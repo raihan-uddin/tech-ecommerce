@@ -24,6 +24,7 @@ import { builderEnabled, engine, engineInput } from "./index";
 import { reopenPicks } from "./quote";
 import { quotePdf } from "./quote-pdf";
 import { EvaluateBody } from "./validators";
+import { dropPrivateFile } from "../private-files";
 
 /**
  * A customer's saved builder packages and their quotations (issues 607, 225; owner, 21 Dec 2026).
@@ -302,7 +303,7 @@ export async function createQuotation(
       share_code,
     })) as unknown as QuotationRow;
   } catch (err) {
-    await files.deleteFiles(file.id).catch(() => undefined);
+    await dropPrivateFile(scope, file.id);
     throw err;
   }
   await recordAudit(scope, {

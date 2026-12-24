@@ -247,6 +247,7 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
 | | staff_note | text, null | call-back notes |
 | `account_deletion_request` | customer_id | text, **unique** | an open request to delete the account (issue 223); plain id, no link. Open requests only: withdrawing, closing and the erase delete the row, the audit log keeps the history. No contact details |
+| `private_file_deletion` | file_key | text, **unique** | a private file that still has to be deleted (issue 1927): a contact ticket's attachment or a quotation's PDF, also of the `builder-account` module. Written with the change that takes the file off its record, deleted for good once the file is gone; the hourly job `delete-private-files` tries again. One file, one record: a copy of a quotation stores its own file. No contact details |
 | | locale | enum `en` \| `bn` | language of the emails about it |
 
 Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.

@@ -6,7 +6,10 @@ import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
 import { apiGet, errorText } from "../../../lib/sdk";
 
-type Status = { emails: { waiting: number; failed: number; failed_days: number } };
+type Status = {
+  emails: { waiting: number; failed: number; failed_days: number };
+  private_files: number;
+};
 
 const TITLE: Pair = { en: "System status", bn: "সিস্টেম স্ট্যাটাস" };
 
@@ -39,13 +42,14 @@ export default function SystemStatusPage() {
   });
   if (!isLoading && !allowed) return <NoAccess />;
   const emails = status.data?.emails;
+  const privateFiles = status.data?.private_files;
   return (
     <Container className="divide-y p-0">
       <PageHeader
         title={TITLE}
         help={{
-          en: "Emails about orders, stock and price alerts, and reviews.",
-          bn: "অর্ডার, স্টক ও দামের অ্যালার্ট এবং রিভিউয়ের ইমেইল।",
+          en: "Emails about orders, stock and price alerts, and reviews, and private files the shop still has to delete.",
+          bn: "অর্ডার, স্টক ও দামের অ্যালার্ট এবং রিভিউয়ের ইমেইল, আর যে ব্যক্তিগত ফাইল শপের এখনো মোছা বাকি।",
         }}
       />
       {status.error && (
@@ -77,6 +81,20 @@ export default function SystemStatusPage() {
             }}
           />
         </>
+      )}
+      {privateFiles !== undefined && (
+        <Count
+          n={privateFiles}
+          bad="orange"
+          label={{
+            en: "Private files waiting to be deleted",
+            bn: "মুছে ফেলার অপেক্ষায় থাকা ব্যক্তিগত ফাইল",
+          }}
+          help={{
+            en: "Files from customers' messages and quotations that could not be deleted for more than a day. The shop tries again every hour. If the number does not go down, tell the developer.",
+            bn: "গ্রাহকদের মেসেজ ও কোটেশনের যে ফাইলগুলো এক দিনের বেশি সময়েও মোছা যায়নি। শপ প্রতি ঘণ্টায় আবার চেষ্টা করে। সংখ্যা না কমলে ডেভেলপারকে জানান।",
+          }}
+        />
       )}
     </Container>
   );

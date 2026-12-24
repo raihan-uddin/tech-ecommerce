@@ -1,3 +1,5 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import R2FileProviderService, { PRIVATE_PREFIX, type R2FileOptions } from "../service";
 
 const bucket = (name: string) => ({
@@ -69,8 +71,7 @@ describe("R2 file provider (#22)", () => {
     expect(await service.getPresignedDownloadUrl({ fileKey: "products/cam.jpg" })).toBe(
       "public-presigned",
     );
-    await service.delete([{ fileKey: "private/x.csv" }, { fileKey: "products/y.jpg" }]);
-    expect(priv.delete).toHaveBeenCalledWith([{ fileKey: "private/x.csv" }]);
+    await service.delete([{ fileKey: "products/y.jpg" }]);
     expect(pub.delete).toHaveBeenCalledWith([{ fileKey: "products/y.jpg" }]);
   });
 
@@ -144,5 +145,65 @@ describe("R2 file provider (#22)", () => {
         private: bucket("shop-media"),
       } as never),
     ).toThrow(/must not be the public bucket/);
+  });
+});
+
+describe("deleting private files (#1927)", () => {
+  let server: http.Server;
+  let answer: (req: http.IncomingMessage, res: http.ServerResponse) => void;
+  let asked: string[] = [];
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      asked.push(`${req.method} ${(req.url ?? "").split("?")[0]}`);
+      answer(req, res);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  });
+  beforeEach(() => {
+    asked = [];
+  });
+  afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  });
+
+  const service = () => {
+    const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return new R2FileProviderService(
+      { logger: console as never },
+      { ...options, private: { ...options.private, endpoint } },
+      () => ({ delete: jest.fn() }) as never,
+      300,
+    );
+  };
+  const error = (status: number, code: string) => (_: unknown, res: http.ServerResponse) => {
+    res.writeHead(status, { "content-type": "application/xml" });
+    res.end(`<?xml version="1.0"?><Error><Code>${code}</Code><Message>x</Message></Error>`);
+  };
+
+  it("asks the private bucket for one file at a time", async () => {
+    answer = (_, res) => res.writeHead(204).end();
+    await service().delete([{ fileKey: "private/a.png" }, { fileKey: "private/b.pdf" }]);
+    expect(asked).toEqual([
+      "DELETE /shop-private/private/a.png",
+      "DELETE /shop-private/private/b.pdf",
+    ]);
+  });
+
+  it("a file that is gone already counts as deleted; a missing bucket does not", async () => {
+    answer = error(404, "NoSuchKey");
+    await expect(service().delete({ fileKey: "private/a.png" })).resolves.toBeUndefined();
+    answer = error(404, "NoSuchBucket");
+    await expect(service().delete({ fileKey: "private/a.png" })).rejects.toThrow();
+  });
+
+  it("throws when access is refused, and when there is no answer in time", async () => {
+    answer = error(403, "AccessDenied");
+    await expect(service().delete({ fileKey: "private/a.png" })).rejects.toThrow();
+    answer = () => undefined;
+    const started = Date.now();
+    await expect(service().delete({ fileKey: "private/a.png" })).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 });

@@ -11,6 +11,7 @@ import {
   PAYMENT_IN_PROGRESS,
 } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { listPrivateFiles, retryPrivateFiles } from "../../src/lib/private-files";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -1088,7 +1089,7 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         const ticket = await sql(
           `insert into contact_ticket (id, ticket_number, name, email, phone, message, locale, attachment_key)
-           values ('tick_lost', 'C-2026-99999', 'Parvin', 'lost@example.test', '01712345065', 'Hello', 'en', 'lost-key')
+           values ('tick_lost', 'C-2026-99999', 'Parvin', 'lost@example.test', '01712345065', 'Hello', 'en', 'private-1-contact-ticket-lost.png')
            returning id`,
         );
         expect(ticket).toHaveLength(1);
@@ -1106,12 +1107,71 @@ medusaIntegrationTestRunner({
           const res = await t.erase();
           expect([res.status, res.data.erased.carts]).toEqual([200, 1]);
           expect(lost).toHaveBeenCalled();
-          expect(deleted).toHaveBeenCalledWith("lost-key");
+          expect(deleted).toHaveBeenCalledWith("private-1-contact-ticket-lost.png");
         } finally {
           lost.mockRestore();
           deleted.mockRestore();
         }
         expect(await audit("customer.erase")).toHaveLength(1);
+      });
+
+      it("erase: a private file that cannot be deleted is tried again until it is gone", async () => {
+        const t = await readyToOrder("01712345066", "files@example.test");
+        const container = getContainer();
+        const key = (n: number) => `private-1-contact-ticket-${n}.png`;
+        // The second ticket was deleted by staff: its file goes too.
+        await sql(
+          `insert into contact_ticket (id, ticket_number, name, email, message, attachment_key, deleted_at)
+           values ('tick_f1', 'C-2026-99991', 'Parvin', 'files@example.test', 'Hello', ?, null),
+                  ('tick_f2', 'C-2026-99992', 'Parvin', 'files@example.test', 'Hello', ?, now())
+           returning id`,
+          [key(1), key(2)],
+        );
+        const waiting = async () =>
+          (await sql(`select file_key from private_file_deletion order by file_key`)).map(
+            (r) => r.file_key,
+          );
+        const deleteFiles = jest
+          .spyOn(container.resolve(Modules.FILE), "deleteFiles")
+          .mockRejectedValue(new Error("storage is down"));
+        try {
+          expect((await t.erase()).status).toBe(200);
+          expect(await waiting()).toEqual([key(1), key(2)]);
+          const status = async () =>
+            (await api.get("/admin/system-status", { headers: t.owner.headers })).data
+              .private_files;
+          expect(await status()).toBe(0);
+          await sql(
+            `update private_file_deletion set created_at = now() - interval '2 days' returning id`,
+          );
+          expect(await status()).toBe(2);
+
+          // One keeps failing: it goes behind the other, and stays.
+          deleteFiles.mockImplementation(async (k) => {
+            if (k === key(1)) throw new Error("storage is down");
+          });
+          expect(await retryPrivateFiles(container)).toEqual({ deleted: 1, failed: 1 });
+          expect(await waiting()).toEqual([key(1)]);
+          deleteFiles.mockResolvedValue(undefined);
+          expect(await retryPrivateFiles(container)).toEqual({ deleted: 1, failed: 0 });
+          expect(await waiting()).toEqual([]);
+
+          // An outage ends the run early; a file of another kind is never deleted.
+          deleteFiles.mockClear();
+          deleteFiles.mockRejectedValue(new Error("storage is down"));
+          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          await listPrivateFiles(pg, [3, 4, 5, 6, 7, 8, 8].map(key));
+          expect(await retryPrivateFiles(container)).toEqual({ deleted: 0, failed: 5 });
+          expect(deleteFiles).toHaveBeenCalledTimes(5);
+          deleteFiles.mockClear();
+          deleteFiles.mockResolvedValue(undefined);
+          await listPrivateFiles(pg, ["products/camera.jpg"]);
+          expect(await retryPrivateFiles(container)).toEqual({ deleted: 6, failed: 1 });
+          expect(deleteFiles).not.toHaveBeenCalledWith("products/camera.jpg");
+          expect(await waiting()).toEqual(["products/camera.jpg"]);
+        } finally {
+          deleteFiles.mockRestore();
+        }
       });
 
       it("erase: the time limit undoes everything and says so", async () => {

@@ -64,7 +64,7 @@ All of the following happens in one database transaction (all or nothing). Runni
 | Stock alerts, price alerts | Email and phone replaced with `erased@erased.invalid`, waiting alerts cancelled | The rows, so the Demand board still counts how many people asked for a product |
 | Product requests | Name, phone, email, the customer's note and staff call notes removed | Product, quantity, date and status (demand counts) |
 | The customer's open deletion request | Deleted | The entry in the Activity log (customer id only) |
-| Contact tickets | Name set to `Erased`; phone, email, order number, message and staff note removed. The private file is deleted after the transaction | Ticket number, topic, status and date. The emailed copy in the shop inbox is a separate copy |
+| Contact tickets | Name set to `Erased`; phone, email, order number, message and staff note removed. The private file is deleted after the transaction. If the file storage does not answer, the shop keeps the file on a list and tries again every hour until it is gone; Settings → System status shows files that wait for more than a day | Ticket number, topic, status and date. The emailed copy in the shop inbox is a separate copy |
 | Builder leads | Name set to `Erased`; mobile, area, note and staff note removed | Request number, type, preferred date, the package, status and date. The emailed copy in the shop inbox is a separate copy |
 
 ## 4. Not changed by the erase action (and why)
