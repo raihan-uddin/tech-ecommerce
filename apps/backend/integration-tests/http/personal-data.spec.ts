@@ -677,124 +677,140 @@ medusaIntegrationTestRunner({
         expect(await audit("customer.erase")).toHaveLength(1);
       });
 
-      it("erase: no text column of the database holds the customer's details afterwards", async () => {
-        const container = getContainer();
-        const owner = await staffUser(container, "owner");
-        const staff = { headers: owner.headers };
-        const { seeded } = await placeOrder(api, container, {
-          option: DELIVERY_DHAKA,
-          provider: COD_PROVIDER,
-        });
-        const zahid = await signUp(
-          "01712345010",
-          "zahid@example.test",
-          "Zahidul",
-          seeded.publishableKey,
-        );
-        const { order } = await placeOrder(api, container, {
-          option: DELIVERY_DHAKA,
-          provider: COD_PROVIDER,
-          authorization: zahid.authorization,
-          email: "zahid.office@example.test",
-          note: "Ring Zahidul's bell",
-          address: { first_name: "Zahidul", address_1: "Lane 71", phone: "01712345011" },
-        });
-        const path = `/admin/orders/${order.id}`;
-        // Staff correct the address twice and the email once, and write on the order.
-        for (const shipping_address of [
-          { address_1: "Lane 72", phone: "01712345012" },
-          { address_1: "Lane 73", last_name: "Hoque" },
-        ]) {
-          expect((await api.post(path, { shipping_address }, staff)).status).toBe(200);
-        }
-        await api.post(path, { email: "zahid.new@example.test" }, staff);
-        await api.post(path, { metadata: { gate: "Ask for Zahidul" } }, staff);
-        await api.post(`${path}/notes`, { text: "Zahidul's brother: 01712345013" }, staff);
-        await api.post(
-          `${path}/cod-call`,
-          { outcome: "confirmed", note: "Spoke to Zahidul" },
-          staff,
-        );
-        // A second cart that never became an order. Its address was typed three times: a new street,
-        // then a new mobile.
-        const { data: open } = await api.post(
-          "/store/carts",
-          { region_id: seeded.regionId, email: "zahid@example.test" },
-          { headers: zahid.headers },
-        );
-        for (const [address_1, phone] of [
-          ["Lane 74", "01712345014"],
-          ["Lane 75", "01712345014"],
-          ["Lane 75", "01712345015"],
-        ]) {
+      // Also when the record was deleted before (issue 2010): that hides rows, but keeps their texts.
+      it.each([
+        ["a customer", false],
+        ["a customer who was deleted before", true],
+      ])(
+        "erase of %s: no text column of the database holds their details afterwards",
+        async (_, deleted) => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const staff = { headers: owner.headers };
+          const { seeded } = await placeOrder(api, container, {
+            option: DELIVERY_DHAKA,
+            provider: COD_PROVIDER,
+          });
+          const zahid = await signUp(
+            "01712345010",
+            "zahid@example.test",
+            "Zahidul",
+            seeded.publishableKey,
+          );
+          const { order } = await placeOrder(api, container, {
+            option: DELIVERY_DHAKA,
+            provider: COD_PROVIDER,
+            authorization: zahid.authorization,
+            email: "zahid.office@example.test",
+            note: "Ring Zahidul's bell",
+            address: { first_name: "Zahidul", address_1: "Lane 71", phone: "01712345011" },
+          });
+          const path = `/admin/orders/${order.id}`;
+          // Staff correct the address twice and the email once, and write on the order.
+          for (const shipping_address of [
+            { address_1: "Lane 72", phone: "01712345012" },
+            { address_1: "Lane 73", last_name: "Hoque" },
+          ]) {
+            expect((await api.post(path, { shipping_address }, staff)).status).toBe(200);
+          }
+          await api.post(path, { email: "zahid.new@example.test" }, staff);
+          await api.post(path, { metadata: { gate: "Ask for Zahidul" } }, staff);
+          await api.post(`${path}/notes`, { text: "Zahidul's brother: 01712345013" }, staff);
           await api.post(
-            `/store/carts/${open.cart.id as string}`,
-            {
-              metadata: { note: "Zahidul again" },
-              shipping_address: { first_name: "Zahidul", address_1, phone, country_code: "bd" },
-            },
+            `${path}/cod-call`,
+            { outcome: "confirmed", note: "Spoke to Zahidul" },
+            staff,
+          );
+          await api.post(
+            "/store/customers/me/addresses",
+            { first_name: "Zahidul", address_1: "Lane 76", city: "Dhaka", country_code: "bd" },
             { headers: zahid.headers },
           );
-        }
-        const cancelled = await api.post(
-          `/store/orders/${order.id}/cancel`,
-          { reason: "Zahidul is moving" },
-          { headers: zahid.headers },
-        );
-        expect(cancelled.status).toBe(200);
+          // A second cart that never became an order. Its address was typed three times: a new street,
+          // then a new mobile.
+          const { data: open } = await api.post(
+            "/store/carts",
+            { region_id: seeded.regionId, email: "zahid@example.test" },
+            { headers: zahid.headers },
+          );
+          for (const [address_1, phone] of [
+            ["Lane 74", "01712345014"],
+            ["Lane 75", "01712345014"],
+            ["Lane 75", "01712345015"],
+          ]) {
+            await api.post(
+              `/store/carts/${open.cart.id as string}`,
+              {
+                metadata: { note: "Zahidul again" },
+                shipping_address: { first_name: "Zahidul", address_1, phone, country_code: "bd" },
+              },
+              { headers: zahid.headers },
+            );
+          }
+          const cancelled = await api.post(
+            `/store/orders/${order.id}/cancel`,
+            { reason: "Zahidul is moving" },
+            { headers: zahid.headers },
+          );
+          expect(cancelled.status).toBe(200);
 
-        const theirs = ["zahid", "hoque", "lane 7", "0171234501", "171234501"];
-        const kept = async () => ({
-          orders: await sql(
-            `select id, display_id, status, currency_code, canceled_at from "order" where id = ?`,
-            [order.id],
-          ),
-          summary: await sql(`select totals from order_summary where order_id = ?`, [order.id]),
-          items: await sql(
-            `select li.title, li.variant_id, li.unit_price, i.quantity from order_item i
+          const theirs = ["zahid", "hoque", "lane 7", "0171234501", "171234501"];
+          const kept = async () => ({
+            orders: await sql(
+              `select id, display_id, status, currency_code, canceled_at from "order" where id = ?`,
+              [order.id],
+            ),
+            summary: await sql(`select totals from order_summary where order_id = ?`, [order.id]),
+            items: await sql(
+              `select li.title, li.variant_id, li.unit_price, i.quantity from order_item i
                join order_line_item li on li.id = i.item_id where i.order_id = ?`,
-            [order.id],
-          ),
-          sessions: await sql(
-            `select s.provider_id, s.amount, s.status, s.data from payment_session s
+              [order.id],
+            ),
+            sessions: await sql(
+              `select s.provider_id, s.amount, s.status, s.data from payment_session s
                join order_payment_collection o using (payment_collection_id)
               where o.order_id = ?`,
-            [order.id],
-          ),
-        });
-        const before = await kept();
-        // The search finds them where they are now, so an empty answer below means something.
-        expect(await columnsWith(theirs)).toEqual(
-          expect.arrayContaining([
-            "account_holder.email",
-            "order.metadata",
-            "order_address.address_1",
-            "order_change_action.details",
-            "payment_session.context",
-          ]),
-        );
+              [order.id],
+            ),
+          });
+          const before = await kept();
+          // The search finds them where they are now, so an empty answer below means something.
+          expect(await columnsWith(theirs)).toEqual(
+            expect.arrayContaining([
+              "account_holder.email",
+              "customer_address.address_1",
+              "order.metadata",
+              "order_address.address_1",
+              "order_change_action.details",
+              "payment_session.context",
+            ]),
+          );
 
-        const done = await eraseCustomer(api, zahid.id, owner.headers);
-        expect(done.status).toBe(200);
-        expect(await columnsWith(theirs)).toEqual([]);
-        expect(await kept()).toEqual(before);
-        const [row] = await sql(`select metadata from "order" where id = ?`, [order.id]);
-        expect(row!.metadata).toEqual({
-          locale: "en",
-          customer_cancel: { at: expect.any(String), by: "customer", outcome: "cancelled" },
-          cod_call: [
-            {
-              outcome: "confirmed",
-              staff_id: owner.user.id,
-              staff_email: owner.user.email,
-              at: expect.any(String),
-            },
-          ],
-        });
-        // The admin still opens the order, with its history.
-        const page = await api.get(`${path}/changes`, { ...staff, ...ok });
-        expect(page.status).toBe(200);
-      });
+          if (deleted) {
+            await removeCustomerAccountWorkflow(container).run({ input: { customerId: zahid.id } });
+          }
+          const done = await eraseCustomer(api, zahid.id, owner.headers);
+          expect(done.status).toBe(200);
+          expect(await columnsWith(theirs)).toEqual([]);
+          expect(await kept()).toEqual(before);
+          const [row] = await sql(`select metadata from "order" where id = ?`, [order.id]);
+          expect(row!.metadata).toEqual({
+            locale: "en",
+            customer_cancel: { at: expect.any(String), by: "customer", outcome: "cancelled" },
+            cod_call: [
+              {
+                outcome: "confirmed",
+                staff_id: owner.user.id,
+                staff_email: owner.user.email,
+                at: expect.any(String),
+              },
+            ],
+          });
+          // The admin still opens the order, with its history.
+          const page = await api.get(`${path}/changes`, { ...staff, ...ok });
+          expect(page.status).toBe(200);
+        },
+      );
 
       it("erase: another customer with the same address, mobile and checkout email keeps everything", async () => {
         const container = getContainer();
