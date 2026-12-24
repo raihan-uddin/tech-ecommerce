@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 // deploy.sh from start to end with docker, crontab and curl stubbed:
+// - The backup comes before the database is replaced; if that fails, the old one is started again
+//   (issue 1948).
 // - docker_version_problem (issue 1897): an old Docker stops a new release before any change, and
 //   only warns on the way back to an older one.
 // - a lost connection does not stop it, and a second deploy at the same time is refused.
@@ -64,6 +66,9 @@ case "$*" in
   "compose version --short") echo "\${COMPOSE:-5.8.1}" ;;
   "version --format "*) echo "\${ENGINE:-29.1.3}" ;;
   *'count(*) from public."user"'*) echo "\${USERS:-0}" ;;
+  *" ps -q --status running postgres") echo "\${DB_RUNS:-}" ;;
+  *"up -d --wait "*" postgres redis meilisearch")
+    if [ "$RELEASE" = "\${DB_FAILS:-}" ]; then echo "postgres is unhealthy"; exit 1; fi ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
     echo "Publishable key (MEDUSA_PUBLISHABLE_KEY): pk_0a1b2c" ;;
@@ -104,7 +109,10 @@ if [ "$1" = -l ]; then cat "$ROOT/cron" 2>/dev/null; else cat > "$ROOT/cron.new"
     writeFileSync(join(bin, name), text);
     chmodSync(join(bin, name), 0o755);
   }
-  writeFileSync(join(dir, "repo/infra/scripts/backup.sh"), "#!/usr/bin/env bash\n");
+  writeFileSync(
+    join(dir, "repo/infra/scripts/backup.sh"),
+    '#!/usr/bin/env bash\necho "backup $2" >> "$ROOT/calls"\n',
+  );
   writeFileSync(join(dir, "cron"), "5 5 * * * /home/deploy/own-job.sh\n");
   const env = {
     COMPOSE_PROJECT_NAME: "shop",
@@ -153,7 +161,7 @@ const BOOTSTRAP = {
   BOOTSTRAP_ADMIN_PASSWORD: randomUUID(),
 };
 const KEYS = { MEDUSA_PUBLISHABLE_KEY: "pk_0a1b2c", MEILI_SEARCH_KEY: "s1", MEILI_ADMIN_KEY: "a1" };
-const START = "--wait-timeout 300";
+const START = "--wait-timeout 300 --remove-orphans";
 
 // Each run starts some hundred small programs: slow on a busy machine.
 describe("deploy.sh", { timeout: 60_000 }, () => {
@@ -234,6 +242,35 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     await hangUp(s, { HOME_PAGE: "500" }, "starting previous release v0 again");
     await vi.waitFor(() => expect(output(s)).toMatch(/v0 again\nUP [^\n]*\nafter/), 30_000);
     await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 1\n$/), 30_000);
+  });
+
+  // Which of these ran, in this order.
+  const steps = (calls: string) =>
+    [
+      ...calls.matchAll(
+        /^backup|releases\/v\d(?=.* (?:up -d --wait .*meilisearch|up -d .*orphans|db:migrate)$)/gm,
+      ),
+    ].map(([step]) => step.replace("releases/", ""));
+
+  it("backs up before it replaces the running database", () => {
+    expect(steps(shop(KEYS).run({ DB_RUNS: "3f2a" }).calls)).toEqual(["backup", "v1", "v1", "v1"]);
+    // Not running (the server was off): it is started for the backup.
+    expect(steps(shop(KEYS).run().calls)).toEqual(["v1", "backup", "v1", "v1"]);
+    // First install: nothing to back up.
+    expect(shop(KEYS).run({ DB_RUNS: "3f2a" }, "--first-install").calls).not.toContain("backup");
+  });
+
+  it("a new database that does not start: the old one comes back, the shop is not touched", () => {
+    const s = shop(KEYS);
+    writeFileSync(join(s.dir, "current-release"), "v0\n");
+    cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
+    const res = s.run({ DB_RUNS: "3f2a", DB_FAILS: "v1" });
+    expect(res.code).toBe(1);
+    expect(steps(res.calls)).toEqual(["backup", "v1", "v0"]);
+    expect(res.calls).toMatch(/v0\/.* up -d --wait --remove-orphans postgres redis meilisearch\n/);
+    expect(res.calls).not.toMatch(/db:migrate/);
+    expect(log(s)).toMatch(/✖ v1 failed: the database, .*\n.*starting previous release v0 again/);
+    expect(readFileSync(join(s.dir, "current-release"), "utf8")).toBe("v0\n");
   });
 
   it("--first-install without keys: sets up, installs the jobs, prints the next command", () => {

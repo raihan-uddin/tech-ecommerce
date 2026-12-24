@@ -20,7 +20,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
    ```sh
    ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-staging vX.Y.Z
    ```
-   The script takes the `infra/` folder from the tag, backs up both databases to R2 (`db/predeploy-vX.Y.Z/`), pulls the images, runs the Medusa migrations, starts everything and runs the smoke test. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero.
+   The script takes the `infra/` folder from the tag, pulls the images, backs up both databases to R2 (`db/predeploy-vX.Y.Z/`), starts the release's Postgres, Redis and Meilisearch (the database is away for some seconds), runs the Medusa migrations, starts everything and runs the smoke test. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero.
 3. **Check staging by hand:** home page, one category, one product, add to cart, a test order, sign in to the admin. Check `dc ps` shows every service healthy.
 4. **Production, after the owner's yes:**
    ```sh

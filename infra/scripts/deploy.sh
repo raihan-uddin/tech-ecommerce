@@ -6,7 +6,7 @@
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
 # that tag), deploy.log and deploy-output.log (everything the last run printed). Images come from GHCR (built by .github/workflows/release.yml).
-# Steps: tunnel check -> pre-deploy backup -> pull -> migrate -> audit log owner role -> with the
+# Steps: tunnel check -> pull -> pre-deploy backup -> data services -> migrate -> audit log owner role -> with the
 # CMS on: its container and the shop's role in its database (cms-shop.sh) -> up --wait -> smoke
 # test -> the API from outside; on failure the previous release is started again (database
 # rollback = restore the pre-deploy dump, README).
@@ -309,8 +309,57 @@ compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
 compose "$VERSION" pull --quiet
 
-# Data services first (no-op when already running).
-compose "$VERSION" up -d --wait postgres redis meilisearch
+take_backup() {
+  log "pre-deploy backup"
+  "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION"
+}
+
+# Container logs are gone with the container: save them first (#31). Never stops a deploy.
+keep_logs() { # <seconds it may take>
+  timeout -k 5 "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
+    || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
+}
+
+# <what failed> [only these services]
+rollback() {
+  log "✖ $VERSION failed: $1"
+  shift
+  # The shop may be down: nothing about the logs may stop or hold up the way back.
+  keep_logs 20 2>/dev/null || true
+  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
+    log "starting previous release $PREVIOUS again"
+    compose "$PREVIOUS" up -d --wait --remove-orphans "$@" || log "✖ previous release did not come up either"
+    if [ "${CMS_SHOP:-false}" != false ]; then cms_rolled_back "$PREVIOUS"; fi
+    # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
+    # the table. compose() spelled out: `timeout` cannot run a shell function.
+    off=$(RELEASE="$PREVIOUS" timeout -k 5 "${CMS_COUNT_TIMEOUT:-10}" docker compose -p "$COMPOSE_PROJECT_NAME" \
+      -f "$(release_dir "$PREVIOUS")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
+      exec -T -e PGOPTIONS="-c statement_timeout=5000 -c search_path=pg_catalog" postgres \
+      psql -U postgres -d payload -Atqc 'select count(*) from public.users where disabled' \
+      < /dev/null 2>/dev/null || true)
+    note=$(cms_switched_off_note "$off" "$PREVIOUS")
+    if [ -n "$note" ]; then log "$note"; fi
+    if [ "${CMS_SHOP:-false}" != false ]; then cms_shop_note "$PREVIOUS"; fi
+  fi
+  exit 1
+}
+
+# The backup comes before the first change. Only when Postgres does not run (first install, or a
+# server that was off) it has to be started for it.
+backup_due=true
+[ "$FIRST_INSTALL" = false ] || backup_due=false
+if [ "$backup_due" = true ] && [ -n "$(compose "$VERSION" ps -q --status running postgres)" ]; then
+  take_backup
+  backup_due=false
+fi
+
+# Data services first. A release makes Postgres new (its init script is mounted from the release's
+# folder, or the image changed): the old shop still serves and is without its database for some
+# seconds. If they do not come up, it gets its own ones back; nothing else was touched yet.
+data=(postgres redis meilisearch)
+compose "$VERSION" up -d --wait --wait-timeout 300 "${data[@]}" \
+  || rollback "the database, Redis or Meilisearch did not start" "${data[@]}"
+if [ "$backup_due" = true ]; then take_backup; fi
 
 # Medusa's admin without Cloudflare Access (ADMIN_ACCESS=off): refuse while staff cannot enrol
 # two-factor, a staff account has no two-factor, or the CMS has no account (admin_off_problem).
@@ -323,11 +372,6 @@ if ! admin_access_on; then
       and f.status = 'enabled' and f.deleted_at is null)")
   problem=$(admin_off_problem "$cms_users" "$no_mfa") || die "$problem"
   if [ -n "$problem" ]; then log "$problem"; fi
-fi
-
-if [ "$FIRST_INSTALL" = false ]; then
-  log "pre-deploy backup"
-  "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION"
 fi
 
 log "medusa migrations"
@@ -372,34 +416,6 @@ if [ "$FIRST_INSTALL" = true ]; then
     exit 0
   fi
 fi
-
-# Container logs are gone with the container: save them first (#31). Never stops a deploy.
-keep_logs() { # <seconds it may take>
-  timeout -k 5 "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
-    || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
-}
-
-rollback() {
-  log "✖ $VERSION failed: $1"
-  # The shop may be down: nothing about the logs may stop or hold up the way back.
-  keep_logs 20 2>/dev/null || true
-  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
-    log "starting previous release $PREVIOUS again"
-    compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
-    if [ "${CMS_SHOP:-false}" != false ]; then cms_rolled_back "$PREVIOUS"; fi
-    # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
-    # the table. compose() spelled out: `timeout` cannot run a shell function.
-    off=$(RELEASE="$PREVIOUS" timeout -k 5 "${CMS_COUNT_TIMEOUT:-10}" docker compose -p "$COMPOSE_PROJECT_NAME" \
-      -f "$(release_dir "$PREVIOUS")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
-      exec -T -e PGOPTIONS="-c statement_timeout=5000 -c search_path=pg_catalog" postgres \
-      psql -U postgres -d payload -Atqc 'select count(*) from public.users where disabled' \
-      < /dev/null 2>/dev/null || true)
-    note=$(cms_switched_off_note "$off" "$PREVIOUS")
-    if [ -n "$note" ]; then log "$note"; fi
-    if [ "${CMS_SHOP:-false}" != false ]; then cms_shop_note "$PREVIOUS"; fi
-  fi
-  exit 1
-}
 
 cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 
