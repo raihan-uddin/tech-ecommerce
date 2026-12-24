@@ -16,12 +16,12 @@ Measured in the rehearsal (made-up data: 21,892 orders, 1,200 products, database
 
 | Shop closed for | Computer | What happened |
 |---|---|---|
-| 172 s | busy | upgrade |
+| 172 and 189 s | busy | upgrade |
 | 429 to 469 s (three runs) | very busy | upgrade |
 | 79 to 443 s (seven runs), 820 s (one) | busy to hardly moving | something failed on purpose, and it went back by itself |
-| about 2 minutes | busy | `--back` later, after new orders |
+| 96 to 212 s (four runs, the whole command) | busy to very busy | `--back` later |
 
-Most of the time goes into stopping and starting the programs, the migrations and the smoke test. Copying the data took 7 to 23 s, so a shop with a few times more orders is closed hardly longer.
+Most of the time goes into stopping and starting the programs, the migrations and the smoke test. Copying the data took 7 to 23 s (89 s in the first run), comparing it 14 to 90 s. Only these two grow with the shop's data.
 
 **Disk:** twice the size of the databases plus 1 GB (1.3 GB for the shop above), and the new images. The old data stays until somebody deletes it.
 
