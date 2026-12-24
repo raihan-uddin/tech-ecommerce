@@ -21,6 +21,7 @@ import { emailConfirmation } from "../email-confirmation.ts";
 import { startGoogle } from "../google-sign-in.ts";
 import { medusa } from "../medusa.ts";
 import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
+import { postReturnRequest, returnBody, type ReturnResult } from "../order-return.ts";
 import { alertCancelReturn } from "../own-demand.ts";
 import { routes } from "../routes.ts";
 
@@ -191,6 +192,26 @@ export async function disconnectGoogle(form: FormData): Promise<void> {
  */
 export async function cancelOrder(id: string, reason: unknown): Promise<CancelResult> {
   return postCancel(String(id), await backendClientHeaders(), cancelReason(reason));
+}
+
+export type ReturnRequestState =
+  { status: "idle" } | Exclude<ReturnResult, { status: "requested" }>;
+
+/**
+ * The signed-in customer asks to return items of their own delivered order (issue 230). The
+ * backend checks the order, the return window and the quantities; on success the order page
+ * says the request was sent.
+ */
+export async function requestReturn(
+  id: string,
+  _prev: ReturnRequestState,
+  form: FormData,
+): Promise<ReturnRequestState> {
+  const body = returnBody(form);
+  if (!body) return { status: "invalid" };
+  const result = await postReturnRequest(String(id), await backendClientHeaders(), body);
+  if (result.status !== "requested") return result;
+  redirect(`${localePath(`${routes.accountOrders}/${id}`, localeOf(form))}?return=requested`);
 }
 
 export type ConnectGoogleState =

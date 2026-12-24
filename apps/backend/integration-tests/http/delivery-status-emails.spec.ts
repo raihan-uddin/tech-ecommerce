@@ -1,0 +1,534 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
+import {
+  PARCEL_COD_FIELDS,
+  parcelCod,
+  syncCourierStatuses,
+  type OrderRow,
+} from "../../src/lib/courier-api/booking";
+import {
+  FAKE_COURIER,
+  FAKE_VALUES,
+  installFakeCourier,
+} from "../../src/lib/courier-api/__tests__/fake-connector";
+import { fakeCouriers, PATHAO_VALUES } from "../../src/lib/courier-api/__tests__/fixtures";
+import { clearPathaoTokens } from "../../src/lib/courier-api/pathao";
+import { retry } from "../../src/lib/courier-api/provider";
+import { BREVO_API } from "../../src/lib/email/brevo";
+import { queueParcelStatusEmail } from "../../src/lib/email/delivery-status-emails";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+} from "../../src/lib/seed-store";
+import { CONNECTORS } from "../../src/modules/integrations/catalog";
+import { prepareValues } from "../../src/modules/integrations/service";
+import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
+import { placeOrder } from "../helpers/checkout";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+// Parcel status emails (issue 508). Brevo and the couriers are fakes on `fetch`: no email and no
+// courier request leaves the test. Test data only (example.test addresses).
+const realFetch = global.fetch;
+let sent: { to: string; subject: string; text: string }[] = [];
+let brevoDown = false;
+
+const brevo: typeof fetch = async (url, init) => {
+  if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+  if (brevoDown) return new Response("{}", { status: 503 });
+  const body = JSON.parse(String(init!.body));
+  sent.push({ to: body.to[0].email, subject: body.subject, text: body.textContent });
+  return new Response(JSON.stringify({ messageId: `<m${sent.length}@test>` }), { status: 201 });
+};
+
+async function configure(container: MedusaContainer, slug: string, values: Record<string, string>) {
+  const { settings, secrets } = prepareValues(slug, CONNECTORS[slug]!, values);
+  await updateConnectorWorkflow(container).run({
+    input: { slug, actor: { user_id: null, role: null }, settings, secrets },
+  });
+}
+
+async function waitFor<T>(fn: () => T | Promise<T>, timeoutMs = 8000): Promise<T> {
+  for (const end = Date.now() + timeoutMs; Date.now() < end;) {
+    const v = await fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return fn();
+}
+/** Long enough for a subscriber to have sent an email that must not be sent. */
+const settle = () => new Promise((r) => setTimeout(r, 1500));
+
+type Row = { template: string; status: string; idempotency_key: string; data: unknown };
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("parcel status emails (issue 508)", () => {
+      const opts = (headers: object) => ({ headers, validateStatus: () => true });
+      let courier: ReturnType<typeof fakeCouriers>;
+
+      beforeEach(async () => {
+        sent = [];
+        brevoDown = false;
+        const container = getContainer();
+        await seedRoles(container);
+        clearPathaoTokens();
+        retry.delaysMs = [0, 0];
+        courier = fakeCouriers(brevo);
+        await configure(container, "email", {
+          provider: "brevo",
+          mode: "sandbox",
+          api_key: "test-api-key-0000000000000000-ABCD",
+          from_email: "orders@example.test",
+          from_name: "Test Shop",
+        });
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      const subjects = (word: string) => sent.filter((s) => s.subject.includes(word));
+      const rows = async (template: string) =>
+        (
+          (await getContainer()
+            .resolve(Modules.NOTIFICATION)
+            .listNotifications({})) as unknown as Row[]
+        ).filter((r) => r.template === template);
+
+      /** A placed order with the staff who handle it, and its parcel once packed. */
+      async function placed(input: {
+        locale?: string;
+        email?: string | null;
+        pickup?: boolean;
+        quantity?: number;
+      }) {
+        const container = getContainer();
+        const { order } = await placeOrder(api, container, {
+          option: input.pickup ? STORE_PICKUP : DELIVERY_DHAKA,
+          provider: input.pickup ? SHOWROOM_PROVIDER : COD_PROVIDER,
+          locale: input.locale,
+          email: input.email,
+          quantity: input.quantity,
+        });
+        const manager = await staffUser(container, "order_manager");
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+        const packed: string[] = [];
+        /** Packs one parcel: everything, or `quantity` of the order's line. Returns its id. */
+        const pack = async (quantity?: number) => {
+          const { data } = await query.graph({
+            entity: "order",
+            fields: ["items.id", "items.quantity"],
+            filters: { id: order.id },
+          });
+          const items = (
+            data[0] as unknown as { items: { id: string; quantity: number }[] }
+          ).items.map((i) => ({ id: i.id, quantity: quantity ?? Number(i.quantity) }));
+          const res = await api.post(
+            `/admin/orders/${order.id}/fulfillments`,
+            { items },
+            opts(manager.headers),
+          );
+          expect(res.status).toBe(200);
+          const { data: withParcel } = await query.graph({
+            entity: "order",
+            fields: ["fulfillments.id"],
+            filters: { id: order.id },
+          });
+          const parcels = (withParcel[0] as unknown as { fulfillments: { id: string }[] })
+            .fulfillments;
+          const id = parcels.find((f) => !packed.includes(f.id))!.id;
+          packed.push(id);
+          return id;
+        };
+        const outForDelivery = (value: boolean) =>
+          api.post(
+            `/admin/orders/${order.id}/tracking`,
+            { out_for_delivery: value },
+            opts(manager.headers),
+          );
+        const markDelivered = (parcelId: string) =>
+          api.post(
+            `/admin/orders/${order.id}/fulfillments/${parcelId}/mark-as-delivered`,
+            {},
+            opts(manager.headers),
+          );
+        return { container, order, manager, pack, outForDelivery, markDelivered };
+      }
+
+      it("courier statuses on a Bangla order: one email per parcel and status, also on a re-run and with two workers", async () => {
+        const o = await placed({ locale: "bn" });
+        const parcel = await o.pack();
+        await configure(o.container, "pathao", PATHAO_VALUES);
+        const booked = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
+          { courier: "pathao" },
+          opts(o.manager.headers),
+        );
+        expect(booked.status).toBe(200);
+        const n = o.order.display_id;
+
+        // In transit has no email.
+        courier.state.pathaoStatus = "In_Transit";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        await settle();
+        expect(await rows("order-out-for-delivery")).toHaveLength(0);
+
+        // Staff tick "out for delivery" first, then the courier reports it for the same parcel:
+        // both use the parcel's key, so there is exactly one email.
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        const out = await waitFor(() => subjects("ডেলিভারি দিতে বের হয়েছে")[0]);
+        courier.state.pathaoStatus = "Assigned_for_Delivery";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        expect(out).toMatchObject({
+          to: "shopper@example.test",
+          subject: `অর্ডার #${n} ডেলিভারি দিতে বের হয়েছে`,
+        });
+        expect(out!.text).toContain("ফোন চালু রাখুন");
+        expect(out!.text).toContain("পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।");
+        expect(out!.text).toContain("কুরিয়ার: Pathao");
+
+        // The job again, and staff unticking and ticking it again: nothing more.
+        expect(await syncCourierStatuses(o.container)).toBe(0);
+        expect((await o.outForDelivery(false)).status).toBe(200);
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        await settle();
+        expect(subjects("ডেলিভারি দিতে বের হয়েছে")).toHaveLength(1);
+        const stored = await rows("order-out-for-delivery");
+        expect(stored).toHaveLength(1);
+        // Ids only in the notification table, like the other order emails.
+        expect(stored[0]).toMatchObject({
+          status: "success",
+          idempotency_key: `order-out-for-delivery:${parcel}`,
+          data: { order_id: o.order.id, locale: "bn", fulfillment_id: parcel },
+        });
+
+        // On hold: a failed attempt to the store, without an email.
+        courier.state.pathaoStatus = "On_Hold";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        // A failed attempt reported by two workers at the same moment: the unique key lets one in.
+        await Promise.all([
+          queueParcelStatusEmail(o.container, parcel, "failed_attempt", "test"),
+          queueParcelStatusEmail(o.container, parcel, "failed_attempt", "test"),
+        ]);
+        const failed = await waitFor(() => subjects("ডেলিভারি দেওয়া যায়নি")[0]);
+        expect(failed!.subject).toBe(`অর্ডার #${n} ডেলিভারি দেওয়া যায়নি`);
+        // Then the job reports it: the same key, nothing more.
+        courier.state.pathaoStatus = "Delivery_Failed";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        await settle();
+        expect(subjects("ডেলিভারি দেওয়া যায়নি")).toHaveLength(1);
+        expect(await rows("order-delivery-failed")).toHaveLength(1);
+
+        // Delivered: the job marks the parcel delivered, and that event alone queues the email.
+        // An SMS template is on, so a second queue call would show as a second SMS line.
+        const text = { en: "Order {order_no} delivered", bn: "অর্ডার {order_no} ডেলিভারি হয়েছে" };
+        await o.container
+          .resolve<{ createShopSettings(row: object): Promise<unknown> }>("shop_settings")
+          .createShopSettings({
+            key: "notifications",
+            value: { templates: { order_delivered: { sms: { enabled: true, body: text } } } },
+          });
+        const info = jest.spyOn(o.container.resolve(ContainerRegistrationKeys.LOGGER), "info");
+        courier.state.pathaoStatus = "Delivered";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        const delivered = await waitFor(() => subjects("ডেলিভারি হয়েছে")[0]);
+        expect(delivered!.subject).toBe(`অর্ডার #${n} ডেলিভারি হয়েছে`);
+        await settle();
+        expect(
+          info.mock.calls.filter(([line]) => String(line).includes("sms order_delivered")),
+        ).toHaveLength(1);
+        await o.container
+          .resolve(Modules.EVENT_BUS)
+          .emit({ name: "delivery.created", data: { id: parcel } });
+        await settle();
+        expect(subjects("ডেলিভারি হয়েছে")).toHaveLength(1);
+        expect(await rows("order-delivered")).toHaveLength(1);
+      });
+
+      it("staff by hand: out for delivery and delivered, once each; a guest without email and a pickup get none", async () => {
+        const o = await placed({});
+        const n = o.order.display_id;
+        // No parcel yet: there is no parcel key to send it under, so nothing is sent.
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        await settle();
+        expect(await rows("order-out-for-delivery")).toEqual([]);
+
+        // Packed (the shop's own delivery, no courier): sent once, under the parcel's key.
+        const parcel = await o.pack();
+        expect((await o.outForDelivery(false)).status).toBe(200);
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        const out = await waitFor(() => subjects("out for delivery")[0]);
+        expect(out!.subject).toBe(`Order #${n} is out for delivery`);
+        expect(out!.text).toContain("Pay cash when it is delivered.");
+        expect((await rows("order-out-for-delivery"))[0]).toMatchObject({
+          idempotency_key: `order-out-for-delivery:${parcel}`,
+          data: { order_id: o.order.id, locale: "en" },
+        });
+        // Unticked and ticked again: no second email.
+        expect((await o.outForDelivery(false)).status).toBe(200);
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        await settle();
+        expect(subjects("out for delivery")).toHaveLength(1);
+
+        expect((await o.markDelivered(parcel)).status).toBe(200);
+        const delivered = await waitFor(() => subjects("has been delivered")[0]);
+        expect(delivered!.subject).toBe(`Order #${n} has been delivered`);
+        expect(delivered!.text).not.toContain("Tracking number");
+        await o.container
+          .resolve(Modules.EVENT_BUS)
+          .emit({ name: "delivery.created", data: { id: parcel } });
+        await settle();
+        expect(subjects("has been delivered")).toHaveLength(1);
+
+        // A guest who gave a mobile number only: nothing is queued.
+        sent = [];
+        const guest = await placed({ email: null });
+        const guestParcel = await guest.pack();
+        expect((await guest.outForDelivery(true)).status).toBe(200);
+        expect((await guest.markDelivered(guestParcel)).status).toBe(200);
+        // A store pickup handed over at the counter: no "delivered" email.
+        const pickup = await placed({ pickup: true });
+        expect((await pickup.markDelivered(await pickup.pack())).status).toBe(200);
+        await settle();
+        expect(sent.filter((s) => /out for delivery|has been delivered/.test(s.subject))).toEqual(
+          [],
+        );
+        expect(await rows("order-out-for-delivery")).toHaveLength(1);
+        expect(await rows("order-delivered")).toHaveLength(1);
+      });
+
+      it("a hold is not a failed attempt; old news is not sent, also by the retry job", async () => {
+        const o = await placed({});
+        const parcel = await o.pack();
+        await configure(o.container, "pathao", PATHAO_VALUES);
+        const booked = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
+          { courier: "pathao" },
+          opts(o.manager.headers),
+        );
+        expect(booked.status).toBe(200);
+
+        // On hold: a failed attempt to the store, but no email. The real one after it sends one.
+        courier.state.pathaoStatus = "On_Hold";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        await settle();
+        expect(await rows("order-delivery-failed")).toEqual([]);
+        courier.state.pathaoStatus = "Delivery_Failed";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        await settle();
+        expect(subjects("could not be delivered")).toHaveLength(1);
+
+        // Out for delivery while Brevo is down; it is delivered before the retry job runs.
+        brevoDown = true;
+        courier.state.pathaoStatus = "Assigned_for_Delivery";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["failure"]);
+        brevoDown = false;
+        courier.state.pathaoStatus = "Delivered";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        await retryFailedEmails(o.container);
+        await settle();
+        expect(subjects("out for delivery")).toEqual([]);
+        expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
+        expect(subjects("has been delivered")).toHaveLength(1);
+
+        // Nothing is queued for a parcel that is delivered, on its way back, or cancelled.
+        const queueBoth = async (id: string) => {
+          for (const status of ["out_for_delivery", "failed_attempt"])
+            await queueParcelStatusEmail(o.container, id, status, "test");
+        };
+        const before = (await rows("order-out-for-delivery")).length;
+        const byHand = await placed({});
+        const late = await byHand.pack();
+        expect((await byHand.markDelivered(late)).status).toBe(200);
+        await queueBoth(late);
+        const back = await (await placed({})).pack();
+        const fulfillments = o.container.resolve(Modules.FULFILLMENT);
+        for (const status of ["returning", "returned", "cancelled"]) {
+          await fulfillments.updateFulfillment(back, { metadata: { courier_booking: { status } } });
+          await queueBoth(back);
+        }
+        await fulfillments.updateFulfillment(back, { metadata: { courier_booking: null } });
+        await fulfillments.cancelFulfillment(back);
+        await queueBoth(back);
+        expect(await rows("order-out-for-delivery")).toHaveLength(before);
+        expect(await rows("order-delivery-failed")).toHaveLength(1);
+      });
+
+      it("a retried email never follows a newer one: out for delivery and failed attempt, both ways", async () => {
+        const book = async () => {
+          const o = await placed({});
+          const parcel = await o.pack();
+          const booked = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
+            { courier: "pathao" },
+            opts(o.manager.headers),
+          );
+          expect(booked.status).toBe(200);
+          return o.container;
+        };
+        const container = getContainer();
+        await configure(container, "pathao", PATHAO_VALUES);
+        const report = async (status: string) => {
+          courier.state.pathaoStatus = status;
+          expect(await syncCourierStatuses(container)).toBe(1);
+        };
+        const words = () =>
+          sent.flatMap((s) => /out for delivery|could not be delivered/.exec(s.subject) ?? []);
+
+        // Out for delivery while Brevo is down, then the attempt fails, then the retry job.
+        await book();
+        brevoDown = true;
+        await report("Assigned_for_Delivery");
+        brevoDown = false;
+        await report("Delivery_Failed");
+        await retryFailedEmails(container);
+        await settle();
+        expect(words()).toEqual(["could not be delivered"]);
+        expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
+        await report("Delivered");
+        await waitFor(() => subjects("has been delivered")[0]);
+
+        // The failed attempt while Brevo is down, then out for delivery again, then the retry job.
+        sent = [];
+        await book();
+        await report("Assigned_for_Delivery");
+        brevoDown = true;
+        await report("Delivery_Failed");
+        brevoDown = false;
+        await report("Assigned_for_Delivery");
+        await retryFailedEmails(container);
+        await settle();
+        expect(words()).toEqual(["out for delivery"]);
+        expect((await rows("order-delivery-failed")).map((r) => r.status)).toEqual([
+          "success",
+          "success",
+        ]);
+      });
+
+      it("an order in two parcels: each email names its parcel; only the one with the cash asks for it", async () => {
+        const o = await placed({ quantity: 2 });
+        const n = o.order.display_id;
+        const first = await o.pack(1);
+        const second = await o.pack(1);
+        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: PARCEL_COD_FIELDS,
+          filters: { id: o.order.id },
+        });
+        const cod_amount = parcelCod(data[0] as unknown as OrderRow, { id: first });
+        expect(cod_amount).toBeGreaterThan(0);
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(first, {
+          metadata: { courier_booking: { courier: "pathao", consignment_id: "T1" }, cod_amount },
+        });
+        await queueParcelStatusEmail(o.container, first, "out_for_delivery", "test");
+        await queueParcelStatusEmail(o.container, second, "out_for_delivery", "test");
+        expect(subjects("out for delivery").map((s) => s.subject)).toEqual([
+          `Parcel 1 of 2 of order #${n} is out for delivery`,
+          `Parcel 2 of 2 of order #${n} is out for delivery`,
+        ]);
+        const [one, two] = subjects("out for delivery");
+        expect(one!.text).toContain("Pay cash when it is delivered.");
+        expect(two!.text).not.toMatch(/cash|৳0/i);
+
+        expect((await o.markDelivered(first)).status).toBe(200);
+        const delivered = await waitFor(() => subjects("has been delivered")[0]);
+        expect(delivered!.subject).toBe(`Parcel 1 of 2 of order #${n} has been delivered`);
+        expect(delivered!.text).not.toContain("Your order has been delivered");
+      });
+
+      it("1 of 2 units packed: 'part of' the order; whole again once the other unit is removed", async () => {
+        const o = await placed({ quantity: 2 });
+        const n = o.order.display_id;
+        const parcel = await o.pack(1);
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        const out = await waitFor(() => subjects("out for delivery")[0]);
+        expect(out!.subject).toBe(`Part of order #${n} is out for delivery`);
+        expect(out!.text).toContain("Part of your order is out for delivery");
+
+        // The unit that is not packed is taken off the order: the parcel is the whole order.
+        const edit = async (path: string, body: object = {}) => {
+          const res = await api.post(`/admin/order-edits${path}`, body, opts(owner.headers));
+          expect([path, res.status]).toEqual([path, 200]);
+        };
+        const owner = await staffUser(o.container, "owner");
+        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["items.id"],
+          filters: { id: o.order.id },
+        });
+        const [item] = (data[0] as unknown as { items: { id: string }[] }).items;
+        await edit("", { order_id: o.order.id });
+        await edit(`/${o.order.id}/items/item/${item!.id}`, { quantity: 1 });
+        await edit(`/${o.order.id}/request`);
+        await edit(`/${o.order.id}/confirm`);
+        expect((await o.markDelivered(parcel)).status).toBe(200);
+        const delivered = await waitFor(() => subjects("has been delivered")[0]);
+        expect(delivered!.subject).toBe(`Order #${n} has been delivered`);
+      });
+
+      it("a courier's callback alone sends the email; the status job after it sends none", async () => {
+        const fake = installFakeCourier();
+        try {
+          const o = await placed({});
+          const parcel = await o.pack();
+          await configure(o.container, FAKE_COURIER, FAKE_VALUES);
+          const booked = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
+            { courier: FAKE_COURIER },
+            opts(o.manager.headers),
+          );
+          expect(booked.status).toBe(200);
+          const consignment = `TC1-${o.order.display_id}`;
+
+          fake.state.status = "out_for_delivery";
+          const hook = await api.post(
+            `/hooks/couriers/${FAKE_COURIER}`,
+            { consignment, reference: String(o.order.display_id), status: "out_for_delivery" },
+            opts({ "x-test-secret": FAKE_VALUES.webhook_secret }),
+          );
+          expect(hook.status).toBe(202);
+          await waitFor(() => subjects("out for delivery")[0]);
+          expect(fake.calls.filter((c) => c.startsWith("track "))).toHaveLength(1);
+
+          // The job asks the courier again: nothing new, no second email.
+          expect(await syncCourierStatuses(o.container)).toBe(0);
+          await settle();
+          expect(fake.calls.filter((c) => c.startsWith("track "))).toHaveLength(2);
+          expect(subjects("out for delivery")).toHaveLength(1);
+          expect(await rows("order-out-for-delivery")).toHaveLength(1);
+        } finally {
+          fake.remove();
+        }
+      });
+
+      it("a switched-off email queues nothing; the others still send", async () => {
+        const o = await placed({});
+        const blank = { en: "", bn: "" };
+        await o.container
+          .resolve<{ createShopSettings(row: object): Promise<unknown> }>("shop_settings")
+          .createShopSettings({
+            key: "notifications",
+            value: {
+              templates: {
+                order_out_for_delivery: { email: { enabled: false, subject: blank, body: blank } },
+              },
+            },
+          });
+        const parcel = await o.pack();
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        await settle();
+        expect(await rows("order-out-for-delivery")).toEqual([]);
+        expect(subjects("out for delivery")).toEqual([]);
+
+        expect((await o.markDelivered(parcel)).status).toBe(200);
+        expect(await waitFor(() => subjects("has been delivered")[0])).toBeTruthy();
+      });
+    });
+  },
+});

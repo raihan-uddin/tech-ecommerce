@@ -241,6 +241,20 @@ medusaIntegrationTestRunner({
         expect(left).toEqual([]);
       });
 
+      it("saving over a package replaces its answers: one left out is gone", async () => {
+        const me = await signUp("01711060715");
+        const wishes = { ...request.answers, target_days: 45 };
+        const pkg = (await save(me, { name: "Home kit", request: { answers: wishes } })).data
+          .package;
+        expect(pkg.request.answers).toEqual(wishes);
+        const res = await api.post(`${PACKAGES}/${pkg.id}`, { name: "Shop kit", request }, me);
+        expect(res.data.package.name).toBe("Shop kit");
+        expect(res.data.package.request.answers).toEqual(request.answers);
+        const again = await api.get(`${PACKAGES}/${pkg.id}`, me);
+        expect(again.data.package.request.answers).toEqual(request.answers);
+        expect(again.data.package.saved).toEqual(res.data.package.saved);
+      });
+
       it("asking again at the same prices gives the same quotation; a new price, a new one", async () => {
         const me = await signUp("01711060711");
         const pkg = (await save(me)).data.package;

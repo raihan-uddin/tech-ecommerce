@@ -68,8 +68,8 @@ const ProductReorderPointsWidget = ({ data: product }: DetailWidgetProps<AdminPr
       <div className="flex flex-col gap-y-1 px-6 py-4">
         <Heading level="h2">{t({ en: "Reorder points", bn: "রিঅর্ডার সীমা" })}</Heading>
         <Help
-          en="Reorder this product when no more than this many can be sold. Leave a box empty for no reorder point. “All locations” counts the stock of every location together."
-          bn="যতগুলো বিক্রি করা যায় তা এই সংখ্যায় বা তার নিচে নামলে পণ্যটি আবার অর্ডার করতে হবে। রিঅর্ডার সীমা না চাইলে ঘরটি খালি রাখুন। “সব লোকেশন” সব লোকেশনের স্টক একসাথে গোনে।"
+          en="Reorder this product when no more than this many can be sold. Leave a box empty for no reorder point. “All locations” counts together the stock of all the locations the shop sells from."
+          bn="যতগুলো বিক্রি করা যায় তা এই সংখ্যায় বা তার নিচে নামলে পণ্যটি আবার অর্ডার করতে হবে। রিঅর্ডার সীমা না চাইলে ঘরটি খালি রাখুন। “সব লোকেশন” মানে দোকান যেসব লোকেশন থেকে বিক্রি করে, সেগুলোর স্টক একসাথে।"
         />
       </div>
       <Table>

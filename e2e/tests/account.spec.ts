@@ -1182,6 +1182,7 @@ for (const bn of [false, true]) {
     const order = await placeOrder(request, token);
     const packed = await placeOrder(request, token);
     const raced = await placeOrder(request, token);
+    const changed = await placeOrder(request, token);
     await staff(request, packed.id, { tracking: { packed_at: "2026-12-02T04:00:00.000Z" } });
     const prefix = bn ? "/bn" : "";
     const words = bn
@@ -1194,6 +1195,7 @@ for (const bn of [false, true]) {
           done: "আপনার অর্ডার বাতিল হয়েছে।",
           cancelled: "বাতিল",
           packed: /অর্ডারটি প্যাক হয়ে গেছে/,
+          changeOpen: /একটি পরিবর্তনের কাজ আগে থেকেই চলছে.*আমাদের কল করুন/,
         }
       : {
           button: "Cancel order",
@@ -1204,6 +1206,7 @@ for (const bn of [false, true]) {
           done: "Your order is cancelled.",
           cancelled: "Cancelled",
           packed: /This order is already packed/,
+          changeOpen: /already processing a change on this order.*Please call us/,
         };
     await signIn(page, phone, `${prefix}/account/orders/${order.id}`, bn);
     const main = page.locator("main");
@@ -1239,5 +1242,173 @@ for (const bn of [false, true]) {
     await page.getByRole("dialog").getByRole("button", { name: words.confirm }).click();
     await expect(main.getByText(words.packed)).toBeVisible();
     await expect(button).toHaveCount(0);
+
+    // Staff have a change open on the order: refused, and the page asks to call.
+    await staff(request, changed.id, { change_open: true });
+    await page.goto(`${prefix}/account/orders/${changed.id}`);
+    await button.click();
+    await page.getByRole("dialog").getByRole("button", { name: words.confirm }).click();
+    await expect(main.getByText(words.changeOpen)).toBeVisible();
+    await expect(main.getByTestId("order-status")).not.toHaveText(words.cancelled);
+  });
+}
+
+// Customer return request (issue 230): "Request return" on a delivered order while the shop's
+// return window is open (7 days in the mock's business settings), the form, and what the order
+// page says afterwards. Not before delivery, not after the window. EN and /bn.
+for (const bn of [false, true]) {
+  test(`${bn ? "/bn " : ""}order detail: request a return inside the window; not before delivery or after it`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await customer(request, phone);
+    const delivered = await placeOrder(request, token, { variants: ["variant_2", "variant_6"] });
+    const placed = await placeOrder(request, token);
+    const old = await placeOrder(request, token);
+    const theirs = await placeOrder(request, await customer(request, newPhone()));
+    const DAY = 86_400_000;
+    const deliver = (id: string, daysAgo: number) =>
+      staff(request, id, {
+        shipments: [
+          {
+            courier: "pathao",
+            tracking_number: "PA-RETURN",
+            tracking_url: "",
+            shipped_at: new Date(Date.now() - (daysAgo + 1) * DAY).toISOString(),
+            delivered_at: new Date(Date.now() - daysAgo * DAY).toISOString(),
+          },
+        ],
+      });
+    await deliver(delivered.id, 1);
+    await deliver(old.id, 8);
+    await deliver(theirs.id, 1);
+    const prefix = bn ? "/bn" : "";
+    const words = bn
+      ? {
+          button: "রিটার্নের অনুরোধ করুন",
+          until: /পর্যন্ত রিটার্নের অনুরোধ করতে পারবেন/,
+          policy: "রিটার্ন নীতি",
+          title: "রিটার্নের অনুরোধ",
+          reason: "কারণ",
+          wrong: "ভুল পণ্য এসেছে",
+          note: "নোট (ঐচ্ছিক)",
+          submit: "রিটার্নের অনুরোধ পাঠান",
+          invalid: "অন্তত একটি পণ্য ও একটি কারণ বেছে নিন।",
+          sent: /আপনার রিটার্নের অনুরোধ আমরা পেয়েছি/,
+          policyNote: "পাঠানোর আগে আমাদের রিটার্ন ও ওয়ারেন্টি নীতি পড়ে নিন।",
+          policyLink: "রিটার্ন ও ওয়ারেন্টি নীতি",
+          changeOpen: /এই অর্ডারে একটি পরিবর্তনের কাজ আগে থেকেই চলছে/,
+          pending: /এই অর্ডারের জন্য রিটার্নের অনুরোধ করা হয়েছে/,
+          closed: /রিটার্নের সময় শেষ হয়ে গেছে/,
+        }
+      : {
+          button: "Request return",
+          until: /You can request a return for this order until \w+ \d{1,2}, \d{4}/,
+          policy: "Returns policy",
+          title: "Request a return",
+          reason: "Reason",
+          wrong: "Wrong item received",
+          note: "Note (optional)",
+          submit: "Send return request",
+          invalid: "Choose at least one item and a reason.",
+          sent: /We have your return request/,
+          policyNote: "Please read our return and warranty policy before you send this.",
+          policyLink: "return and warranty policy",
+          changeOpen: /We are already processing a change on this order\. Please call us\./,
+          pending: /A return has been requested for this order/,
+          closed: /The return period for this order has ended/,
+        };
+    const orderPath = (id: string) => `${prefix}/account/orders/${id}`;
+    await signIn(page, phone, orderPath(delivered.id), bn);
+    const main = page.locator("main");
+    const block = main.getByTestId("return-request");
+    const button = block.getByRole("link", { name: words.button, exact: true });
+
+    // Delivered yesterday: the button, the last day and the policy link.
+    await expect(block).toContainText(words.until);
+    const policy = block.getByRole("link", { name: words.policy, exact: true });
+    await expect(policy).toHaveAttribute("href", `${prefix}/warranty`);
+    expect(await axeViolations(page)).toEqual([]);
+
+    // The form: both lines, nothing ticked. Without an item the request is refused with a message.
+    await button.click();
+    await page.waitForURL((u) => u.pathname === `${orderPath(delivered.id)}/return`);
+    await noindex(page);
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText(words.title);
+    const rows = main.getByTestId("return-item");
+    await expect(rows).toHaveCount(2);
+    // The shop's own conditions are on its policy page: linked above the button, on both clients.
+    await expect(main.getByText(words.policyNote)).toBeVisible();
+    await expect(main.getByText(bn ? /আনবক্সিং ভিডিও/ : /unboxing video/i)).toBeVisible();
+    await expect(main.getByRole("link", { name: words.policyLink, exact: true })).toHaveAttribute(
+      "href",
+      `${prefix}/warranty`,
+    );
+    const reason = main.getByLabel(words.reason, { exact: true });
+    await reason.selectOption({ label: words.wrong });
+    expect(await axeViolations(page)).toEqual([]);
+    await main.getByRole("button", { name: words.submit }).click();
+    await expect(main.getByRole("alert")).toHaveText(words.invalid);
+
+    // Staff opened a change on the order meanwhile: a clear message, here and on the order page.
+    await staff(request, delivered.id, { change_open: true });
+    await rows.first().getByRole("checkbox").check();
+    await reason.selectOption({ label: words.wrong });
+    await main.getByRole("button", { name: words.submit }).click();
+    await expect(main.getByText(words.changeOpen)).toBeVisible();
+    await page.goto(orderPath(delivered.id));
+    await expect(block).toContainText(words.changeOpen);
+    await expect(button).toHaveCount(0);
+    await staff(request, delivered.id, { change_open: false });
+    await page.goto(`${orderPath(delivered.id)}/return`);
+
+    // One of the two lines, with a reason and a note.
+    await rows.first().getByRole("checkbox").check();
+    await reason.selectOption({ label: words.wrong });
+    await main.getByLabel(words.note).fill("The box held another model");
+    await main.getByRole("button", { name: words.submit }).click();
+    await page.waitForURL(
+      (u) => u.pathname === orderPath(delivered.id) && u.searchParams.get("return") === "requested",
+    );
+    await expect(main.getByText(words.sent)).toBeVisible();
+    // One request at a time: it waits for staff, so nothing more can be asked for.
+    await expect(block).toContainText(words.pending);
+    await expect(button).toHaveCount(0);
+    await expect(main).not.toContainText(/[০-৯]/);
+    // The form is gone too: its address goes back to the order.
+    await page.goto(`${orderPath(delivered.id)}/return`);
+    await page.waitForURL((u) => u.pathname === orderPath(delivered.id));
+
+    // Not delivered yet: nothing about returns.
+    await page.goto(orderPath(placed.id));
+    await expect(main.getByRole("heading", { level: 1 })).toContainText(`#${placed.display_id}`);
+    await expect(block).toHaveCount(0);
+
+    // One parcel of two delivered: nothing about returns either.
+    await staff(request, placed.id, {
+      shipments: [1, 0].map((delivered) => ({
+        courier: "pathao",
+        tracking_number: `PA-PART-${delivered}`,
+        tracking_url: "",
+        shipped_at: new Date(Date.now() - 2 * DAY).toISOString(),
+        delivered_at: delivered ? new Date(Date.now() - DAY).toISOString() : null,
+      })),
+    });
+    await page.goto(orderPath(placed.id));
+    await expect(main.getByRole("heading", { level: 1 })).toContainText(`#${placed.display_id}`);
+    await expect(block).toHaveCount(0);
+    await page.goto(`${orderPath(placed.id)}/return`);
+    await page.waitForURL((u) => u.pathname === orderPath(placed.id));
+
+    // Delivered eight days ago: the window is over; no button, and no form.
+    await page.goto(orderPath(old.id));
+    await expect(block).toContainText(words.closed);
+    await expect(button).toHaveCount(0);
+    await page.goto(`${orderPath(old.id)}/return`);
+    await page.waitForURL((u) => u.pathname === orderPath(old.id));
+
+    // Someone else's delivered order: not found.
+    expect((await page.goto(`${orderPath(theirs.id)}/return`))?.status()).toBe(404);
   });
 }

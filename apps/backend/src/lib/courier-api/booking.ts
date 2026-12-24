@@ -9,6 +9,7 @@ import type IntegrationsModuleService from "../../modules/integrations/service";
 import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/record";
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS } from "../couriers";
+import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
 import { COD_PROVIDER } from "../seed-store";
 import { withOrderMetadataLock } from "../order-metadata";
 import { ecourierProvider } from "./ecourier";
@@ -688,14 +689,17 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
  * Asks the courier about one parcel booked by API and saves a changed status; "delivered" marks
  * the fulfilment delivered, as staff would by hand. True when something changed. The status job
  * and the courier's callback both come here, one at a time per parcel, and the parcel is read
- * again inside the lock, so the same news is never applied twice.
+ * again inside the lock, so the same news is never applied twice. The customer's email is queued
+ * once the lock is free, so a slow email provider does not hold up a cancel or a callback.
  */
 export async function refreshStatus(
   container: MedusaContainer,
   fulfillmentId: string,
   provider: ActiveProvider,
 ): Promise<boolean> {
-  return container.resolve(Modules.LOCKING).execute(`courier-status:${fulfillmentId}`, async () => {
+  let news: CourierStatus | null = null;
+  const locking = container.resolve(Modules.LOCKING);
+  const changed = await locking.execute(`courier-status:${fulfillmentId}`, async () => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "fulfillment",
       fields: ["id", "metadata", "delivered_at", "order.id"],
@@ -738,8 +742,24 @@ export async function refreshStatus(
         },
       },
     });
+    // The customer's email for this status, once per parcel (issue 508). Delivered is queued by
+    // `delivery.created` (the workflow above), not a second time here. Both couriers' "on hold" is
+    // a failed attempt to the store, but nobody was at the door: the failed-attempt email waits
+    // for the wording that says so, which may come after a hold.
+    if (next === "failed_attempt" ? isFailedAttempt(raw_status) : next !== booking.status) {
+      if (next !== "delivered") news = next;
+    }
     return true;
   });
+  // Never fails the job or the callback.
+  if (news) {
+    await queueParcelStatusEmail(container, fulfillmentId, news, "courier-status").catch((err) =>
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`[courier] status email not queued: fulfillment=${fulfillmentId} ${err.name}`),
+    );
+  }
+  return changed;
 }
 
 /**
