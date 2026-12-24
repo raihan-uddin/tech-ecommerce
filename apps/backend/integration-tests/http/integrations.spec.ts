@@ -133,7 +133,7 @@ medusaIntegrationTestRunner({
         expect((await call("get", "/admin/integrations/email", sales.headers)).status).toBe(403);
       });
 
-      describe("the admin access connector is Owner only", () => {
+      describe("the admin access, email and payment connectors are Owner only", () => {
         const PATH = "/admin/integrations/cloudflare_access";
         const ACCOUNT = "a".repeat(32);
         const denials = () =>
@@ -182,6 +182,47 @@ medusaIntegrationTestRunner({
           expect(seen.data.integration.edit_requires).toBe("staff.manage");
         });
 
+        it("refuses the Developer on the email connector and audits it; the Owner may change it", async () => {
+          const container = getContainer();
+          const { headers } = await staffUser(container, "developer");
+          const owner = await staffUser(container, "owner");
+          const path = "/admin/integrations/email";
+          expect((await call("post", path, owner.headers, { values: VALUES })).status).toBe(200);
+          for (const values of [{ api_key: `${API_KEY}-2` }, { reply_to: "" }]) {
+            const res = await call("post", path, headers, { values });
+            expect(res.status).toBe(403);
+            expect(res.data.required).toEqual(["staff.manage"]);
+          }
+          const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+          expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
+          const entries = await denials();
+          expect(entries).toHaveLength(2);
+          for (const e of entries) {
+            expect(e).toMatchObject({ actor_role: "developer", entity_id: "email" });
+          }
+          expect(JSON.stringify(entries)).not.toContain(API_KEY);
+        });
+
+        it.each(["sslcommerz", "bkash"])(
+          "refuses the Developer on %s and audits it; the Owner may change it",
+          async (slug) => {
+            const container = getContainer();
+            const developer = await staffUser(container, "developer");
+            const owner = await staffUser(container, "owner");
+            const path = `/admin/integrations/${slug}`;
+            const values = { enabled: "off", mode: "sandbox" };
+            const refused = await call("post", path, developer.headers, { values });
+            expect(refused.status).toBe(403);
+            expect(refused.data.required).toEqual(["staff.manage"]);
+            const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+            expect(await service.getRow(slug)).toBeNull();
+            const entries = await denials();
+            expect(entries).toHaveLength(1);
+            expect(entries[0]).toMatchObject({ actor_role: "developer", entity_id: slug });
+            expect((await call("post", path, owner.headers, { values })).status).toBe(200);
+          },
+        );
+
         it("accepts a save and a clear from the Owner", async () => {
           const { headers } = await staffUser(getContainer(), "owner");
           // Not fully configured, so nothing is sent to Cloudflare.
@@ -196,11 +237,11 @@ medusaIntegrationTestRunner({
 
         it("leaves the other connectors open to the Developer", async () => {
           const { headers } = await staffUser(getContainer(), "developer");
-          const email = await call("post", "/admin/integrations/email", headers, {
-            values: VALUES,
+          const courier = await call("post", "/admin/integrations/steadfast", headers, {
+            values: { mode: "off" },
           });
-          expect(email.status).toBe(200);
-          expect(email.data.integration.edit_requires).toBeNull();
+          expect(courier.status).toBe(200);
+          expect(courier.data.integration.edit_requires).toBeNull();
           const ga4 = await call("post", "/admin/integrations/ga4", headers, {
             values: { measurement_id: "G-ABC123XYZ9" },
           });

@@ -34,6 +34,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   email: {
     name: "Transactional email (Brevo)",
     category: "messaging",
+    edit_requires: "staff.manage", // staff invites and password resets go out through it
     fields: [
       {
         key: "provider",

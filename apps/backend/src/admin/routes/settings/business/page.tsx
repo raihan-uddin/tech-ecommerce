@@ -1487,8 +1487,8 @@ function IntegrationCard({
       {locked && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({
-            en: "Only the Owner can change this: it decides who can open the admin.",
-            bn: "শুধু মালিক এটি বদলাতে পারেন: কে অ্যাডমিন খুলতে পারবেন, তা এখানে ঠিক হয়।",
+            en: "Only the Owner can change this: it affects access, security messages or payments.",
+            bn: "শুধু মালিক এটি বদলাতে পারেন: এটি অ্যাক্সেস, নিরাপত্তার মেসেজ বা পেমেন্টে প্রভাব ফেলে।",
           })}
         </Text>
       )}

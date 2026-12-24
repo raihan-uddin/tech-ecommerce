@@ -6,7 +6,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 
 ## How it works
 - The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
-- The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email. They are not in the env file.
+- The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email, by the Owner. They are not in the env file.
 - A failed email is retried every 10 minutes, at most 6 times, for one day. After that it stays failed. An email that was sent is never sent twice.
 - Password-reset emails go straight to Brevo and are **not** retried: the customer asks for a new link.
 

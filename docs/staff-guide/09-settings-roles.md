@@ -15,7 +15,7 @@ Mostly for the owner and the manager. Where: **Settings**.
 | Delivery | Fees (inside Dhaka and outside), free delivery above an amount (empty = off) |
 | Payments | The customer fee for online payment (percent), if online payment is on |
 | Couriers | Courier booking from the admin (off at launch) |
-| Integrations | Transactional email (Brevo key, sender and **live** mode), Google Analytics 4 id, payment company keys |
+| Integrations | Transactional email (Brevo key, sender and **live** mode), Google Analytics 4 id, payment company keys. Only the Owner can change the email and payment cards |
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 

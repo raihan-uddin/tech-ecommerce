@@ -426,11 +426,11 @@ const settingsRead: Need = {
 };
 
 /** Notification events whose template only the Owner may change (#368 security review). */
-const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset"];
+const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset", "staff_invite"];
 
 /**
- * Setting writes: `tax` is Owner only (#627); a change to the password-reset notification
- * templates is Owner only (#368); a `business` save that changes nothing but
+ * Setting writes: `tax` is Owner only (#627); a change to the password-reset or staff-invite
+ * notification templates is Owner only (#368); a `business` save that changes nothing but
  * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
  */
 const settingsWrite: Need = {
@@ -451,18 +451,18 @@ const settingsWrite: Need = {
       k === "campaign_pages"
     )
       return any("settings.edit", "content.publish");
-    // Password-reset templates carry the reset link (#368 review): changing them is Owner only.
+    // These templates carry a reset or invite link (#368 review): changing them is Owner only.
     if (k === "notifications") {
       const stored = await scope
         .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
         .getSetting("notifications");
-      const resetTemplates = (raw: unknown) => {
+      const ownerTemplates = (raw: unknown) => {
         const read = validateSetting("notifications", raw);
         const v = (read.ok ? read.value : raw) as { templates?: Record<string, unknown> } | null;
         return OWNER_ONLY_TEMPLATES.map((event) => v?.templates?.[event]);
       };
       const next = (body as { value?: unknown } | null)?.value;
-      return isDeepStrictEqual(resetTemplates(stored), resetTemplates(next))
+      return isDeepStrictEqual(ownerTemplates(stored), ownerTemplates(next))
         ? key("settings.edit")
         : OWNER;
     }
