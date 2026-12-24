@@ -11,6 +11,7 @@ type Rule = { id?: string; attribute?: string; value?: unknown };
 type Option = {
   id: string;
   profile: string;
+  typeId?: string;
   code?: string;
   /** In a set for store pickup: checkout offers all of these, by their set and not their code. */
   pickup: boolean;
@@ -27,6 +28,7 @@ async function allOptions(container: MedusaContainer): Promise<Option[]> {
   return options.map((o) => ({
     id: o.id,
     profile: o.shipping_profile_id,
+    typeId: o.type?.id,
     code: o.type?.code,
     pickup: o.service_zone?.fulfillment_set?.type === "pickup",
     rules: o.rules ?? [],
@@ -215,8 +217,8 @@ type OptionBody = {
 };
 type RulesBatch = { create?: Rule[]; update?: Rule[]; delete?: string[] };
 
-/** What the request writes to: one option, its rules, or all options of a zone, set or location. */
-type Target = "new" | "option" | "rules" | "zone" | "set" | "location";
+/** What the request writes to: one option, its rules, or all options of a type, zone, set or location. */
+type Target = "new" | "option" | "rules" | "type" | "zone" | "set" | "location";
 
 /** The options as they would be after the request. */
 async function optionsAfter(req: MedusaRequest, target: Target, now: Option[]): Promise<Option[]> {
@@ -232,6 +234,13 @@ async function optionsAfter(req: MedusaRequest, target: Target, now: Option[]): 
       ...create,
     ];
     return now.map((o) => (o.id === id ? { ...o, rules: rulesOf(o.rules) } : o));
+  }
+
+  // Checkout finds the delivery options by the code of their type.
+  if (target === "type") {
+    const { code } = (req.body ?? {}) as { code?: string };
+    const after = (o: Option) => (req.method === "DELETE" ? undefined : (code ?? o.code));
+    return now.map((o) => (o.typeId === id ? { ...o, code: after(o) } : o));
   }
 
   if (req.method === "POST") {

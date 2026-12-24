@@ -178,9 +178,10 @@ medusaIntegrationTestRunner({
       };
       const setProfile = (id: string, shipping_profile_id: string | null) =>
         admin(`/admin/products/${id}`, { shipping_profile_id });
-      const csvImport = async (rows: string[]) => {
+      const csvImport = async (rows: string[], more = "") => {
         const csv = [
-          "Product Id,Product Handle,Product Title,Product Status,Shipping Profile Id,Variant Title,Variant Manage Inventory,Variant Price BDT,Variant Option 1 Name,Variant Option 1 Value",
+          "Product Id,Product Handle,Product Title,Product Status,Shipping Profile Id,Variant Title,Variant Manage Inventory,Variant Price BDT,Variant Option 1 Name,Variant Option 1 Value" +
+            more,
           ...rows,
         ].join("\n");
         const file = await getContainer().resolve(Modules.FILE).createFiles({
@@ -604,6 +605,70 @@ medusaIntegrationTestRunner({
         expect(
           (await batch({ update: [{ ...OFF[0]!, id: rule("enabled_in_store").id }] })).status,
         ).toBe(200);
+      });
+
+      it("a refused product leaves the new prices of the others unsaved, in a batch and in a CSV", async () => {
+        const heavy = await newProfile("Heavy");
+        const one = await create("one");
+        const two = await create("two");
+        const ids = [one, two].map((p) => p.variants[0]!.id);
+        const prices = async () => {
+          const { data } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({ entity: "variant", fields: ["id", "prices.amount"], filters: { id: ids } });
+          const rows = data as unknown as { id: string; prices: { amount: number }[] }[];
+          return ids.map((id) =>
+            rows.find((v) => v.id === id)?.prices.map((price) => Number(price.amount)),
+          );
+        };
+        expect(await prices()).toEqual([[2500], [2500]]);
+
+        const res = await admin("/admin/products/batch", {
+          update: [
+            {
+              id: one.id,
+              variants: [{ id: ids[0], prices: [{ currency_code: "bdt", amount: 2700 }] }],
+            },
+            { id: two.id, shipping_profile_id: heavy },
+          ],
+        });
+        expect(res.status).toBe(400);
+        expect(res.data.message).toContain('of "By hand two"');
+        expect(await prices()).toEqual([[2500], [2500]]);
+
+        const row = (p: Found, handle: string, profile: string) =>
+          `${p.id},${handle},By hand ${handle},published,${profile},Default variant,TRUE,2700,Default option,Default option value,${p.variants[0]!.id}`;
+        const batches = jest.spyOn(getContainer().resolve(Modules.PRICING), "upsertPriceSets");
+        try {
+          await csvImport([row(one, "one", ""), row(two, "two", heavy)], ",Variant Id");
+          // It runs after the answer: the new prices are written, then the old ones again.
+          await until(async () => batches.mock.calls.length >= 2);
+          expect(batches.mock.calls.length).toBeGreaterThanOrEqual(2);
+        } finally {
+          batches.mockRestore();
+        }
+        await until(async () => (await prices()).every((p) => p?.[0] === 2500));
+        expect(await prices()).toEqual([[2500], [2500]]);
+        expect(await profileOf("two")).toBe(shopProfile);
+      });
+
+      it("the type of the last delivery option keeps the code that checkout looks for", async () => {
+        await create("product");
+        const outside = await seededOption(DELIVERY_OUTSIDE);
+        const del = (path: string, headers = owner) => api.delete(path, { headers, ...ok });
+        for (const o of await getContainer().resolve(Modules.FULFILLMENT).listShippingOptions({})) {
+          if (o.id === outside.id) continue;
+          expect((await del(`/admin/shipping-options/${o.id}`)).status).toBe(200);
+        }
+        const url = `/admin/shipping-option-types/${outside.type.id}`;
+        for (const res of [await admin(url, { code: "truck" }), await del(url)]) {
+          expect(res.status).toBe(400);
+          expect(res.data.message).toContain("it would stop orders for the products");
+        }
+        expect((await admin(url, { label: "Courier" })).status).toBe(200);
+        expect((await seededOption(DELIVERY_OUTSIDE)).id).toBe(outside.id);
+        const viewer = (await staffUser(getContainer(), "order_manager")).headers;
+        expect((await del(url, viewer)).status).toBe(403);
       });
 
       it("a pickup option that has another profile already: named, and products are saved as usual", async () => {

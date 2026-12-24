@@ -2140,6 +2140,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [keepProductsDeliverable("rules")],
     },
+    {
+      matcher: "/admin/shipping-option-types/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [keepProductsDeliverable("type")],
+    },
     // Deleting one of these deletes its delivery options too (issue 1876).
     {
       matcher: "/admin/fulfillment-sets/:id/service-zones/:zone_id",
