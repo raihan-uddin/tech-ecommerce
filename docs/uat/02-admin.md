@@ -141,6 +141,9 @@ For privacy requests. Owner only: Customers, open the customer, card **Personal 
 | A9.5 | Try to sign in on the shop as that customer. Search the old phone in admin. | Sign-in fails. The name, phone and email no longer appear on the customer, the order's addresses or the alerts. Order number, items and totals remain. | |
 | A9.6 | Open **Settings, Activity log**. | The entries `customer.data_export` and `customer.erase` are there with who and when, and hold no name, phone or email. | |
 | A9.7 | Run the erase a second time on the same customer. | It is safe and changes nothing more. | |
+| A9.8 | A second test customer asks for the deletion under **Profile & Security**. Open **Demand → Account deletion** and the customer. | The request is listed. The card **Personal data** shows the date, and what is still open. The order-alert inbox got an email without the customer's name or number. | |
+| A9.9 | With a delivered, unpaid order on that customer, look at **Erase customer** before and after ticking the box. | The button works only after the tick. The amount is shown. | |
+| A9.10 | Erase. | The customer gets the "deleted" email and the card says it was sent. The request is gone from the list. | |
 
 ## A10. Redirects
 
