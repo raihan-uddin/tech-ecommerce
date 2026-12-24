@@ -1,7 +1,5 @@
 {
-  "namespaces": [
-    "public"
-  ],
+  "namespaces": ["public"],
   "name": "public",
   "tables": [
     {
@@ -83,12 +81,7 @@
           "scale": null,
           "default": null,
           "comment": null,
-          "enumItems": [
-            "google",
-            "email_change",
-            "link",
-            "order"
-          ],
+          "enumItems": ["google", "email_change", "link", "order"],
           "mappedType": "enum"
         },
         "token_hash": {
@@ -220,9 +213,7 @@
         },
         {
           "keyName": "customer_email_confirmation_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -339,10 +330,7 @@
           "scale": null,
           "default": "'en'",
           "comment": null,
-          "enumItems": [
-            "en",
-            "bn"
-          ],
+          "enumItems": ["en", "bn"],
           "mappedType": "enum"
         },
         "expires_at": {
@@ -458,9 +446,7 @@
         },
         {
           "keyName": "email_change_token_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -518,10 +504,7 @@
           "scale": null,
           "default": null,
           "comment": null,
-          "enumItems": [
-            "reviews",
-            "alerts"
-          ],
+          "enumItems": ["reviews", "alerts"],
           "mappedType": "enum"
         },
         "created_at": {
@@ -596,9 +579,7 @@
         },
         {
           "keyName": "email_opt_out_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
