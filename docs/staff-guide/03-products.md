@@ -131,7 +131,7 @@ The card **Possible duplicates** shows products with the same model or name. Kee
 
 ## Find products that need work
 
-Where: **Products overview**. Press a filter: **No price**, **No category**, **Stock not counted**, **No description**, **Distributor's copy**, **Needs photo**, **Hidden from Google**, **Needs check**, **Possible duplicates** or **Low stock**. Press a product to open it. A few a day is enough. **Stock not counted** means that **Managed inventory** has no tick: customers can order any number.
+Where: **Products overview**. Press a filter: **No price**, **No category**, **Stock not counted**, **No description**, **Distributor's copy**, **Needs photo**, **Hidden from Google**, **Needs check**, **Possible duplicates** or **Low stock**. Press a product to open it. A few a day is enough. **Stock not counted** means that **Managed inventory** has no tick: customers can order any number, even when nothing is left.
 
 ## The Media library
 
