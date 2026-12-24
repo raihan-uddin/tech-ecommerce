@@ -88,6 +88,7 @@ describe("trackingView status (issue 789 order)", () => {
       packed_at: null,
       out_for_delivery_at: null,
       eta: null,
+      parcel_did_not_arrive: false,
       can_cancel: true,
     });
     expect(await status(order({ fulfillments: [shipped] }))).toBe("shipped");
@@ -213,5 +214,40 @@ describe("lookupInput tracking number (issue 505)", () => {
     expect(trackingSpellings("Dt01")).toEqual(["Dt01", "DT01", "dt01"]);
     expect(trackingSpellings("DT01")).toEqual(["DT01", "dt01"]);
     expect(trackingSpellings("123456")).toEqual(["123456"]);
+  });
+});
+
+describe("a parcel that came back or is lost (issue 1965)", () => {
+  const back = { ...shipped, created_at: T, canceled_at: T };
+  const later = "2026-12-23T04:00:00.000Z";
+  const view = async (over: Partial<TrackingOrderRow>) => {
+    const { status, shipments, parcel_did_not_arrive, can_cancel } = await trackingView(
+      container,
+      order(over),
+    );
+    return { status, shipments: shipments.length, parcel_did_not_arrive, can_cancel };
+  };
+  it("is not on the way, until the order is packed again or cancelled", async () => {
+    expect(await view({ fulfillments: [back] })).toEqual({
+      status: "placed",
+      shipments: 0,
+      parcel_did_not_arrive: true,
+      // Staff decide what happens next, not the customer.
+      can_cancel: false,
+    });
+    const packed = { ...shipped, id: "f2", created_at: later, shipped_at: null };
+    expect(await view({ fulfillments: [packed, back] })).toMatchObject({
+      parcel_did_not_arrive: false,
+    });
+    expect(await view({ fulfillments: [back], status: "canceled" })).toMatchObject({
+      parcel_did_not_arrive: false,
+    });
+  });
+  it("a packed parcel that was cancelled before it left says nothing", async () => {
+    const undone = { ...back, shipped_at: null };
+    expect(await view({ fulfillments: [undone] })).toMatchObject({
+      status: "placed",
+      parcel_did_not_arrive: false,
+    });
   });
 });

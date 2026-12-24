@@ -12,7 +12,7 @@ Rules are checked top to bottom; the first that applies wins.
 
 | #   | Store status               | When                            | Medusa fields                                                                 | What staff do to get there                                   |
 | --- | -------------------------- | ------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 1   | **Cancelled**              | The order is cancelled          | `status = canceled` (or `fulfillment_status = canceled`)                      | Order, Cancel (only while nothing is fulfilled or captured)  |
+| 1   | **Cancelled**              | The order is cancelled          | `status = canceled`                                                           | Order, Cancel (only while nothing is fulfilled or captured)  |
 | 2   | **Returns**                | At least one return is open     | a return with `status` open, requested or partially_received, not cancelled   | Order, Create return                                         |
 | 3   | **Delivered**              | Parcel delivered or picked up   | `fulfillment_status` delivered or partially_delivered                         | Fulfilment, Mark as delivered (courier webhook after area D) |
 | 4   | **Shipped** (with courier) | Handed to the courier           | `fulfillment_status` shipped or partially_shipped                             | Fulfilment, Create shipment (courier and tracking number)    |

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
+import * as notArrived from "../../../lib/not-arrived";
 import { errorText } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
@@ -23,6 +24,14 @@ describe("errorText (server errors in the chosen language)", () => {
     expect(reasons).toHaveLength(5);
     for (const en of reasons) {
       expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(/[\u0980-\u09FF]/);
+    }
+  });
+
+  it("translates every reason a parcel cannot be closed as came back or lost (issue 1965)", () => {
+    const reasons = Object.values(notArrived).filter((v) => typeof v === "string");
+    expect(reasons).toHaveLength(7);
+    for (const en of reasons) {
+      expect(errorText(new FetchError(en, "Conflict", 409)).bn).toMatch(/[\u0980-\u09FF]/);
     }
   });
 

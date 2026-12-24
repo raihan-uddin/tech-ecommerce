@@ -8,7 +8,9 @@ const location_id = z.string().min(1).max(100).optional();
 const cameBack = z.literal("came_back");
 
 export const NotArrivedBody = z.union([
-  z.object({ result: cameBack, sellable: z.literal(true), note: note.optional(), location_id }).strict(),
+  z
+    .object({ result: cameBack, sellable: z.literal(true), note: note.optional(), location_id })
+    .strict(),
   z.object({ result: cameBack, sellable: z.literal(false), note, location_id }).strict(),
   z.object({ result: z.literal("lost"), note, location_id }).strict(),
 ]);

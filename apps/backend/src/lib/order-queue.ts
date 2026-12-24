@@ -293,9 +293,7 @@ export async function loadQueue(
   const rows = orders.map((o) =>
     toRow({ ...o, returns: o.returns?.filter((r) => !over.has(r.id!)) }, codes),
   );
-  const again = new Set(
-    orders.filter((o) => o.fulfillments?.some(didNotArrive)).map((o) => o.id),
-  );
+  const again = new Set(orders.filter((o) => o.fulfillments?.some(didNotArrive)).map((o) => o.id));
   const waiting = rows.filter((r) => again.has(r.id) && r.to_pack.length);
   const short = await unitsShort(
     container,
@@ -304,9 +302,7 @@ export async function loadQueue(
   for (const row of waiting) {
     const items = orders.find((o) => o.id === row.id)!.items ?? [];
     row.short = items.flatMap((i) =>
-      short.has(i.id)
-        ? [{ title: i.product_title ?? i.title, quantity: short.get(i.id)! }]
-        : [],
+      short.has(i.id) ? [{ title: i.product_title ?? i.title, quantity: short.get(i.id)! }] : [],
     );
     if (row.short.length) row.to_pack = [];
   }

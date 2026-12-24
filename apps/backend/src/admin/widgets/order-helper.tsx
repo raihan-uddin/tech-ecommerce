@@ -20,6 +20,9 @@ import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
+import { notArrivedOf } from "../../lib/not-arrived";
+import { ParcelNotArrived } from "../components/parcel-not-arrived";
+import { NOT_ARRIVED } from "../lib/not-arrived";
 import { takaTyped } from "../lib/cod-cash";
 import { formatTaka } from "../lib/money";
 import {
@@ -610,6 +613,16 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
   const { lang, t } = useLang();
   const waiting = waitingForCourier(data.order.fulfillments);
   const shipped = (data.order.fulfillments ?? []).filter((f) => f.shipped_at && !f.canceled_at);
+  // Came back or lost (issue 1965): kept here, so staff see what happened before.
+  const closed = (data.order.fulfillments ?? []).flatMap((f) => {
+    const mark = notArrivedOf(f);
+    return mark ? [{ f, mark }] : [];
+  });
+  /** The number staff know the parcel by, or who brings it. */
+  const nameOf = (f: Fulfillment) =>
+    f.labels?.[0]?.tracking_number ??
+    sandboxNumber(f) ??
+    (ownCarrier(f) === null ? courierName(f) : ownCarrier(f) || t(OWN_DELIVERY_NAME));
   // The courier list comes from the server (#702); if it fails, staff see why (no silent list).
   const couriersQ = useQuery({
     queryKey: ["couriers"],
@@ -739,6 +752,24 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
             )
           );
         })}
+      {canFulfil &&
+        shipped
+          .filter((f) => !f.delivered_at)
+          .map((f) => (
+            <ParcelNotArrived
+              key={`back-${f.id}`}
+              orderId={data.order.id}
+              parcelId={f.id}
+              name={shipped.length > 1 ? nameOf(f) : null}
+            />
+          ))}
+      {closed.map(({ f, mark }) => (
+        <Text key={`closed-${f.id}`} size="small" data-testid="parcel-closed">
+          {[t(NOT_ARRIVED[mark.result]), nameOf(f), shortDate(mark.at, lang)]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+      ))}
       {canFulfil && waiting.length > 0 && couriersQ.isError && (
         <Text size="small" className="text-ui-fg-error">
           {t({ en: "Could not load the courier list:", bn: "কুরিয়ারের তালিকা আনা যায়নি:" })}{" "}

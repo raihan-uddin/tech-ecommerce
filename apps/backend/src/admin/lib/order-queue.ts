@@ -27,6 +27,8 @@ export type QueueRow = {
   tracking_number: string | null;
   status: QueueStatus;
   to_pack: { id: string; quantity: number }[];
+  /** Not enough left on the shelf after a lost or damaged parcel; `to_pack` is then empty (#1965). */
+  short: { title: string; quantity: number }[];
 };
 
 export type QueueResponse = {

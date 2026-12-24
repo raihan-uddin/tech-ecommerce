@@ -211,6 +211,7 @@ export function TrackOrderForm() {
               pickup={order.fulfilment === "pickup"}
               locale={locale}
               eta={etaDate(order, locale)}
+              didNotArrive={!!order.parcel_did_not_arrive && status !== "cancelled"}
             />
             <ReturnStates returns={orderReturns(order)} locale={locale} />
             {found?.cancel ? (

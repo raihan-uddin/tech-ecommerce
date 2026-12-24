@@ -7,11 +7,18 @@ export type PackingLocations = {
     quantity: number;
     requires_shipping: boolean;
     location_ids: string[];
+    /** Units that are not on the shelf any more, after a parcel was lost or damaged (issue 1965). */
+    short: number;
   }[];
   /** `name: null`: the location was deleted. */
   locations: { id: string; name: string | null; editable: boolean }[];
   form_location_id: string | null;
 };
+/** The same words as the server's refusal (lib/packing-location.ts). */
+export const shortText = (title: string, units: number) => ({
+  en: `Not enough in stock: "${title}" is ${units} short. Add stock first, lower the quantity on the order, or cancel the order.`,
+  bn: `যথেষ্ট স্টক নেই: "${title}" ${units}টি কম আছে। আগে স্টক যোগ করুন, অথবা অর্ডারে পরিমাণ কমান, অথবা অর্ডারটি বাতিল করুন।`,
+});
 /** Moving stock needs rights that staff of one location do not have. Follows the steps for them. */
 export const ASK_OWNER = {
   en: "If you don't have permission for this, ask the Owner.",

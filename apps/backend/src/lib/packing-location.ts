@@ -239,19 +239,15 @@ export function packingLocation(
   return { location_id: places[0]! };
 }
 
-/** Asked to pack units the shop does not have (`unitsShort`). */
-function refuseShort(plan: PackingPlan, items: { id?: unknown; quantity?: unknown }[]) {
-  const line = plan.lines.find(
-    (l) =>
-      l.short > 0 &&
-      items.some((i) => i.id === l.id && Number(i.quantity ?? l.quantity) > l.quantity - l.short),
-  );
+/** A line that is short (`unitsShort`). Not even a part of it: Medusa refuses that, in its own words. */
+function refuseShort(plan: PackingPlan, itemIds: string[]) {
+  const line = plan.lines.find((l) => l.short > 0 && itemIds.includes(l.id));
   if (!line) return undefined;
   const refusal: Refusal = {
     code: "short",
     message:
-      `Not enough in stock: "${line.title}" is ${line.short} short. Add stock first, or cancel the order. / ` +
-      `স্টকে যথেষ্ট নেই: "${line.title}" ${line.short}টি কম আছে। আগে স্টক যোগ করুন, অথবা অর্ডারটি বাতিল করুন।`,
+      `Not enough in stock: "${line.title}" is ${line.short} short. Add stock first, lower the quantity on the order, or cancel the order. / ` +
+      `যথেষ্ট স্টক নেই: "${line.title}" ${line.short}টি কম আছে। আগে স্টক যোগ করুন, অথবা অর্ডারে পরিমাণ কমান, অথবা অর্ডারটি বাতিল করুন।`,
   };
   return { refusal };
 }
@@ -271,14 +267,12 @@ export async function packFromReservedLocation(
 ) {
   try {
     const body = req.body as Body;
-    const items = (Array.isArray(body?.items) ? body.items : []).filter(
-      (i): i is { id?: unknown; quantity?: unknown } => !!i && typeof i === "object",
-    );
-    const ids = items.map((i) => i.id).filter((id): id is string => typeof id === "string");
+    const items = Array.isArray(body?.items) ? (body.items as ({ id?: unknown } | null)[]) : [];
+    const ids = items.map((i) => i?.id).filter((id): id is string => typeof id === "string");
     const plan = ids.length ? await packingPlan(req.scope, req.params.id!) : null;
     const asked = typeof body?.location_id === "string" ? body.location_id : undefined;
     const found = plan
-      ? (refuseShort(plan, items) ?? packingLocation(plan, ids, asked, req.params.id!))
+      ? (refuseShort(plan, ids) ?? packingLocation(plan, ids, asked, req.params.id!))
       : undefined;
     if (found && "refusal" in found) {
       res.status(409).json({ type: "not_allowed", ...found.refusal });

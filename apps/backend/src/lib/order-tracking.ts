@@ -75,7 +75,10 @@ export type TrackingOrderRow = {
   status: string;
   metadata: Record<string, unknown> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
-  fulfillments?: (Parameters<typeof shipmentView>[0] & { canceled_at?: unknown; created_at?: unknown })[];
+  fulfillments?: (Parameters<typeof shipmentView>[0] & {
+    canceled_at?: unknown;
+    created_at?: unknown;
+  })[];
   payment_collections?: {
     payments?: { captured_at?: unknown; canceled_at?: unknown; captures?: unknown[] }[];
   }[];
@@ -96,9 +99,7 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
     .filter((f) => parcelState(f) !== "cancelled")
     .sort((a, b) => +new Date(a.created_at as string) - +new Date(b.created_at as string))
     .at(-1);
-  const views = parcels
-    .filter((f) => !f.canceled_at)
-    .map((f) => shipmentView(f, templates));
+  const views = parcels.filter((f) => !f.canceled_at).map((f) => shipmentView(f, templates));
   const shipments = views.filter((s) => s.shipped_at);
   const delivered_at =
     views

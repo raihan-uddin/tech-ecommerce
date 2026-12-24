@@ -445,11 +445,12 @@ const cancelUnclear = (f: FulfilmentRow) => !!carriedBy(f)?.cancel_unclear;
 
 /**
  * The parcel left, or may have, with cash to collect, or brought it in (also a pickup handed over).
- * Not one that was sent out to collect nothing, is coming back, was booked in test mode, or never
+ * Not one that was sent out to collect nothing, is coming back, did not arrive, was booked in test mode, or never
  * has the cash (`canHoldCash`).
  */
 const hasCashOut = (order: CodOrder, f: FulfilmentRow): boolean =>
   sentCod(f) !== 0 &&
+  !didNotArrive(f) &&
   canHoldCash(order, f) &&
   (f.canceled_at
     ? !!pendingOf(f) || (!!carriedBy(f) && !comingBack(f) && !carriedBy(f)!.sandbox)
@@ -461,12 +462,12 @@ export const cashParcels = (order: CodOrder) =>
 export const cashMayBeOut = (order: CodOrder): boolean => cashParcels(order).length > 0;
 
 /**
- * The order's parcels; a cancelled one only while a courier may still hold a parcel for it. One that
- * came back or is lost has no courier's booking any more (lib/parcel-not-arrived.ts).
+ * The order's parcels; a cancelled one only while a courier may still hold a parcel for it. Not one
+ * that staff said came back or is lost (lib/parcel-not-arrived.ts).
  */
 const parcelsOf = (order: CodOrder) =>
   (order.fulfillments ?? []).filter(
-    (f) => !f.canceled_at || (!!carriedBy(f) && !didNotArrive(f)) || !!pendingOf(f),
+    (f) => !f.canceled_at || (!didNotArrive(f) && (!!carriedBy(f) || !!pendingOf(f))),
   );
 
 /**
@@ -996,13 +997,15 @@ export async function refreshStatus(
   const changed = await locking.execute(`courier-status:${fulfillmentId}`, async () => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "fulfillment",
-      fields: ["id", "metadata", "delivered_at", "order.id"],
+      fields: ["id", "metadata", "shipped_at", "delivered_at", "canceled_at", "order.id"],
       filters: { id: fulfillmentId },
     });
     const f = data[0] as unknown as
       (FulfilmentRow & { delivered_at?: unknown; order?: { id: string } | null }) | undefined;
     const booking = f && bookingOf(f);
     if (!f || !booking || FINAL_STATUSES.includes(booking.status)) return false;
+    // Staff said that it came back or is lost: the order went on without it.
+    if (didNotArrive(f)) return false;
     // Only the server the parcel was booked on knows it: the other one may hold another parcel
     // under the same number.
     if (!!booking.sandbox !== provider.sandbox) return false;

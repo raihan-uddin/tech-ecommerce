@@ -13,7 +13,7 @@ import type { CourierStatus } from "./courier-api/provider";
 import { courierName, isOwnDelivery, trackingTemplates } from "./couriers";
 import { isFailedAttempt } from "./email/delivery-status-emails";
 import { dhakaDay, NO_COURIER } from "./order-queue";
-import { notArrivedOf, type NotArrivedMark } from "./parcel-not-arrived";
+import { notArrivedOf, type NotArrivedMark } from "./not-arrived";
 import { STORE_PICKUP } from "./seed-store";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
@@ -144,14 +144,14 @@ export function toShipment(
   const carrier = view.own_delivery && f.metadata?.carried_by;
   const status = statusOf(order, f);
   const raw = booking?.raw_status ?? null;
-  const not_arrived = notArrivedOf(f);
+  const not_arrived = notArrivedOf(f)?.result ?? null;
   const group = not_arrived
     ? "returning"
     : !status
-    ? "waiting"
-    : status === "failed_attempt" && isFailedAttempt(raw)
-      ? "failed"
-      : GROUP[status];
+      ? "waiting"
+      : status === "failed_attempt" && isFailedAttempt(raw)
+        ? "failed"
+        : GROUP[status];
   const times = [f.created_at, f.shipped_at, f.delivered_at, f.canceled_at, booking?.status_at]
     .map((t) => (t ? +new Date(t) : NaN))
     .filter((t) => !Number.isNaN(t));

@@ -26,6 +26,7 @@ const row = (id: string, toPack: number): QueueRow => ({
   courier: null,
   tracking_number: null,
   status: toPack ? "new" : "packed",
+  short: [],
   to_pack: toPack ? [{ id: `item_${id}`, quantity: toPack }] : [],
 });
 

@@ -256,6 +256,8 @@ export interface Tracking {
   packed_at?: string | null;
   out_for_delivery_at?: string | null;
   eta?: string | null;
+  /** The last parcel came back or is lost, and no other one is packed yet (issue 1965). */
+  parcel_did_not_arrive?: boolean;
   /** The customer may still cancel it themselves: not packed yet (issue 1554). */
   can_cancel?: boolean;
   /** How its returns stand, newest first (issue 230). */
@@ -436,6 +438,7 @@ export const TRACKING_MESSAGE_KEYS = [
   "courierStatus",
   "newTab",
   "noShipmentYet",
+  "parcelDidNotArrive",
   "pickupNote",
   "eta",
 ] as const;

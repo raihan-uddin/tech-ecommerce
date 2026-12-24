@@ -246,6 +246,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
           pickup={pickup}
           locale={locale}
           eta={etaDate(tracking, locale)}
+          didNotArrive={tracking.parcel_did_not_arrive}
         />
       </section>
 

@@ -38,9 +38,10 @@ describe("getStoreStatus (#341)", () => {
       "cancelled",
     ],
     [
-      "cancelled fulfilment state alone",
+      // Medusa's word when every parcel of a live order is closed: it is to pack again (#1965).
+      "every parcel cancelled, the order itself not",
       { ...pending, fulfillment_status: "canceled" },
-      "cancelled",
+      "new",
     ],
     [
       "cancelled wins over a paid state",

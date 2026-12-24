@@ -24,6 +24,7 @@ export function GuestStepper({
   pickup,
   locale,
   eta,
+  didNotArrive,
 }: {
   steps: TimelineStep[];
   shipments: Shipment[];
@@ -32,11 +33,18 @@ export function GuestStepper({
   locale: Locale;
   /** The estimated delivery day, already formatted (etaDate); none on older orders (issue 789). */
   eta?: string | null;
+  /** The last parcel came back or is lost, and no other one is packed yet (issue 1965). */
+  didNotArrive?: boolean;
 }) {
   const t = useTranslations("account");
   const last = steps.length - 1;
   return (
     <div className="flex flex-col gap-4">
+      {didNotArrive ? (
+        <p data-testid="did-not-arrive" className="text-body text-fg-primary">
+          {t("parcelDidNotArrive")}
+        </p>
+      ) : null}
       {shipments.length ? (
         <ul aria-label={t("shipments")} className="flex flex-col gap-2">
           {shipments.map((s, i) => (
@@ -73,7 +81,7 @@ export function GuestStepper({
             </li>
           ))}
         </ul>
-      ) : status === "cancelled" || status === "delivered" ? null : (
+      ) : didNotArrive || status === "cancelled" || status === "delivered" ? null : (
         <p className="text-body text-fg-secondary">
           {pickup ? t("pickupNote") : t("noShipmentYet")}
         </p>

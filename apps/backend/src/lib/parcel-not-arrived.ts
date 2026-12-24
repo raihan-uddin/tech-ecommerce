@@ -7,7 +7,23 @@ import {
 } from "@medusajs/framework/utils";
 import { stockChanged } from "../workflows/stock/stock-changed";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
-import { bookedCourier, bookingOf, bookingUnderWay, type FulfilmentRow } from "./courier-api/booking";
+import {
+  activeProvider,
+  bookingOf,
+  bookingUnderWay,
+  type FulfilmentRow,
+} from "./courier-api/booking";
+import {
+  LOCATION_GONE,
+  LOCATION_UNKNOWN,
+  NOT_ON_ITS_WAY,
+  ORDER_CHANGED,
+  OTHER_BEING_BOOKED,
+  RETURN_OPEN,
+  STILL_BOOKED,
+  type NotArrived,
+  type NotArrivedMark,
+} from "./not-arrived";
 import { parcelState } from "./parcel-state";
 import { withStockLock } from "./stock-lock";
 import {
@@ -23,36 +39,6 @@ import {
 // of it in one database transaction, or nothing. No money changes: a closed parcel holds no cash
 // (lib/courier-api/booking.ts), so what is owed is open for the next parcel.
 
-export type NotArrived =
-  | { result: "came_back"; sellable: true; note?: string | undefined }
-  | { result: "came_back"; sellable: false; note: string }
-  | { result: "lost"; note: string };
-
-/** `fulfillment.metadata.not_arrived`: how staff see the parcel. Who, when and why: activity log. */
-export type NotArrivedMark = { result: NotArrived["result"]; at: string };
-
-export function notArrivedOf(f: {
-  metadata?: Record<string, unknown> | null;
-}): NotArrivedMark | null {
-  const m = f.metadata?.not_arrived as NotArrivedMark | null | undefined;
-  return m?.result === "came_back" || m?.result === "lost" ? m : null;
-}
-
-// Shown in Bangla too: admin/lib/sdk.ts has the same sentences as keys.
-export const NOT_ON_ITS_WAY =
-  "This parcel is not on its way any more. Open the order again to see how it stands.";
-export const STILL_BOOKED =
-  "A courier still has a booking for this parcel. Cancel it at the courier first, then try again.";
-export const OTHER_BEING_BOOKED =
-  "A parcel of this order is being booked with a courier right now. Wait two minutes, then try again.";
-export const LOCATION_GONE =
-  "The stock location this parcel was packed at was deleted. Choose the location the order is packed from now.";
-export const LOCATION_UNKNOWN = "This stock location does not exist any more. Choose another one.";
-export const RETURN_OPEN =
-  "Products of this parcel are on a return. Cancel that return first, then try again.";
-export const ORDER_CHANGED =
-  "The order was changed after this parcel left, so this cannot be recorded here. Ask the Owner.";
-
 /** Nothing was written. The route answers 409 with the code and the sentence. */
 export class NotArrivedRefused extends Error {
   constructor(
@@ -65,7 +51,7 @@ export class NotArrivedRefused extends Error {
 
 type OrderRow = {
   id: string;
-  fulfillments?: (FulfilmentRow & {
+  fulfillments?: (Omit<FulfilmentRow, "items"> & {
     location_id?: string | null;
     items?: {
       line_item_id?: string | null;
@@ -140,19 +126,39 @@ async function reserve(
 }
 
 /**
- * Closes a parcel that did not arrive. Call it under the order's lock, with no change open on the
- * order: it takes the stock lock itself (409 when that is busy).
+ * The courier's API still says that it brings the parcel, so the booking must be cancelled there
+ * first. Not once the parcel is coming back or is lost, which a courier cannot cancel any more, nor
+ * when nobody tells us: a parcel booked by hand, or a courier that is switched off.
  */
-export async function closeNotArrived(
-  container: MedusaContainer,
-  input: NotArrived & {
-    order_id: string;
-    fulfillment_id: string;
-    /** Where the goods are now; needed only when the parcel's own location was deleted. */
-    location_id?: string | undefined;
-    actor: AuditActor;
-  },
-) {
+async function courierStillBrings(container: MedusaContainer, f: Pick<FulfilmentRow, "metadata">) {
+  const booking = bookingOf(f);
+  if (!booking || ["returning", "returned", "cancelled"].includes(booking.status)) return false;
+  // No courier's status list has "lost": it stays in the courier's own words.
+  if (/lost|damage|missing/i.test(booking.raw_status ?? "")) return false;
+  return !!(await activeProvider(container, booking.courier));
+}
+
+type Input = NotArrived & {
+  order_id: string;
+  fulfillment_id: string;
+  /** Where the goods are now; needed only when the parcel's own location was deleted. */
+  location_id?: string | undefined;
+  actor: AuditActor;
+};
+
+/**
+ * Closes a parcel that did not arrive. Call it under the order's lock, with no change open on the
+ * order. It waits for a courier's status that is being saved on the parcel (`refreshStatus`), and
+ * takes the stock lock (409 when that is busy).
+ */
+export const closeNotArrived = (container: MedusaContainer, input: Input) =>
+  container
+    .resolve(Modules.LOCKING)
+    .execute(`courier-status:${input.fulfillment_id}`, () => close(container, input), {
+      timeout: 10,
+    });
+
+async function close(container: MedusaContainer, input: Input) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const { data } = await query.graph({
     entity: "order",
@@ -188,8 +194,7 @@ export async function closeNotArrived(
   if (parcels.some((f) => !f.canceled_at && !f.delivered_at && bookingUnderWay(f))) {
     throw new NotArrivedRefused("being_booked", OTHER_BEING_BOOKED);
   }
-  // "returned" is the courier's own last word: the parcel is back.
-  if (bookedCourier(parcel) && bookingOf(parcel)!.status !== "returned") {
+  if (await courierStillBrings(container, parcel)) {
     throw new NotArrivedRefused("still_booked", STILL_BOOKED);
   }
 

@@ -468,6 +468,11 @@ const OrderQueuePage = () => {
                     <Badge size="2xsmall" color={STATUS[r.status].color}>
                       {t(STATUS[r.status].label)}
                     </Badge>
+                    {r.short.length > 0 && (
+                      <Badge size="2xsmall" color="red" className="mt-1 whitespace-nowrap">
+                        {t({ en: "Not enough in stock", bn: "যথেষ্ট স্টক নেই" })}
+                      </Badge>
+                    )}
                   </Table.Cell>
                 </Table.Row>
               ))}
