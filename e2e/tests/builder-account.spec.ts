@@ -766,7 +766,7 @@ test("accepting a quotation there is too little stock for says so, in বাং�
   const status = page.locator("main").getByRole("status");
   for (const [path, text] of [
     ["/account/quotations", /^There is not enough stock for this quotation now/],
-    ["/bn/account/quotations", /^এই কোটেশনের জন্য এখন যথেষ্ট স্টক নেই/],
+    ["/bn/account/quotations", /^এই কোটেশনের সব পণ্য এখন যথেষ্ট স্টকে নেই/],
   ] as const) {
     await page.goto(path);
     const row = page.getByTestId("quotation-row");

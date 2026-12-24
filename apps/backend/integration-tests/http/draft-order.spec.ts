@@ -237,7 +237,8 @@ medusaIntegrationTestRunner({
       });
 
       it("a product on two lines counts once for all its lines; backorder and untracked stay free (issue 1796)", async () => {
-        const { post, get } = as(await staffUser(container, "sales_showroom"));
+        const staff = await staffUser(container, "sales_showroom");
+        const { post, get } = as(staff);
         const draftOf = async (items: object[]) => {
           const created = await post("/admin/draft-orders", {
             region_id: seeded.regionId,
@@ -259,8 +260,19 @@ medusaIntegrationTestRunner({
         const res = await convert(id);
         expect(res.status).toBe(400);
         expect(res.data.message).toMatch(
-          /^Not enough stock\. Showroom camera: 1 short\. .* \/ যথেষ্ট স্টক নেই। Showroom camera: 1 কম। /,
+          /^Not enough stock\. Showroom camera: 1 short\. .* \/ যথেষ্ট স্টক নেই। Showroom camera: 1টি কম। /,
         );
+        // Shown in the language of the staff member's admin.
+        const shown = async (cookie: string) =>
+          (
+            await api.post(
+              `/admin/draft-orders/${id}/convert-to-order`,
+              {},
+              { headers: { ...staff.headers, cookie }, validateStatus: () => true },
+            )
+          ).data.message;
+        expect(await shown("a=1; lng=bn")).toMatch(/^যথেষ্ট স্টক নেই। [^/]*$/);
+        expect(await shown("lng=en")).toMatch(/^Not enough stock\. [^/]*$/);
         expect((await get(`/admin/draft-orders/${id}?fields=id,status`)).data.draft_order).toEqual(
           expect.objectContaining({ status: "draft" }),
         );
