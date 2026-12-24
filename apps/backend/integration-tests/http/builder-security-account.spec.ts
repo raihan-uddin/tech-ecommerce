@@ -101,8 +101,10 @@ medusaIntegrationTestRunner({
         const login = await api.post("/auth/customer/phonepass", { identifier: phone, password });
         return { ...as(login.data.token), id: made.data.customer.id };
       }
-      const save = async (who: Opts, request: object, builder: string | undefined = "security") => {
-        const body = { ...(builder && { builder }), name: "My package", request };
+      const save = async (who: Opts, request: object) => {
+        // A CCTV package is sent as the pages do today: without a builder.
+        const builder = request === cctv ? {} : { builder: "security" };
+        const body = { ...builder, name: "My package", request };
         const res: Res = await api.post(PACKAGES, body, who);
         expect(said(res)).toMatch(/^201 /);
         return res.data.package as Json;
@@ -128,7 +130,7 @@ medusaIntegrationTestRunner({
 
       it("the list has a CCTV and a security package, each priced by its own rules; one bad row does not break it", async () => {
         const me = await signUp("01711060901");
-        const kit = await save(me, cctv, undefined);
+        const kit = await save(me, cctv);
         const doors = await save(me, door("metal"));
         expect(kit).toMatchObject({ builder: "cctv", current: { status: "ok", requested: null } });
         expect(kit).not.toHaveProperty("ask_escape_door");
@@ -372,7 +374,7 @@ medusaIntegrationTestRunner({
           price_changes: [],
           stock_flags: [],
         });
-        expect(JSON.stringify(data)).not.toMatch(/escape_door":(true|false)|customer|phone":/);
+        expect(JSON.stringify(data)).not.toMatch(/"escape_door"|customer|"phone":/);
         // The CCTV route answers CCTV links only; the new one opens both.
         expect((await api.get(`/store/builder/cctv/share/${code}`, guest)).status).toBe(404);
         const kit: Res = await api.post("/store/builder/cctv/share", { request: cctv }, guest);
