@@ -335,7 +335,11 @@ medusaIntegrationTestRunner({
         };
 
         // An open request the Owner did not send along.
-        expect((await erase(rahim.id)).status).toBe(409);
+        const unsent = await erase(rahim.id);
+        expect([unsent.status, unsent.data.message]).toEqual([
+          409,
+          expect.stringContaining("has asked for this meanwhile"),
+        ]);
         await kept();
         expect(await requests()).toHaveLength(1);
 
@@ -344,7 +348,11 @@ medusaIntegrationTestRunner({
         expect((await erase(rahim.id, { request_id: first.id })).status).toBe(409);
         await kept();
         await ask(rahim);
-        expect((await erase(rahim.id, { request_id: first.id })).status).toBe(409);
+        const late = await erase(rahim.id, { request_id: first.id });
+        expect([late.status, late.data.message]).toEqual([
+          409,
+          expect.stringContaining("withdrew the request, or it was closed"),
+        ]);
         await kept();
         // Somebody else's request does not count.
         const other = await newCustomer(api, store, "other@example.test");
@@ -519,7 +527,11 @@ medusaIntegrationTestRunner({
           owed: [{ order: number, amount: 250 }],
         });
 
-        expect((await erase(rahim.id)).status).toBe(409);
+        const unread = await erase(rahim.id);
+        expect([unread.status, unread.data.message]).toEqual([
+          409,
+          expect.stringContaining("still has open returns, warranties or amounts"),
+        ]);
         expect(await emailOf(rahim.id)).toBe("rahim@example.test");
         // What was on the screen before the last payment does not count for it.
         const stale = await erase(rahim.id, { open_points_seen: points.fingerprint });
