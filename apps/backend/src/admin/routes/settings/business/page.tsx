@@ -833,8 +833,8 @@ function TaxSection() {
           )}
           <Text size="small" className="text-ui-fg-subtle">
             {t({
-              en: "A saved rate counts for new carts at once. An order from a cart that was already open can still have no VAT, or too little, on its invoice. After saving, place a test order with a new cart and check the VAT on its invoice.",
-              bn: "হার সেভ করলে সাথে সাথে সব নতুন কার্টে তা ধরা হয়। আগে থেকে খোলা থাকা কার্ট থেকে অর্ডার হলে তার ইনভয়েসে ভ্যাট না থাকতে পারে, বা কম থাকতে পারে। সেভ করার পরে নতুন কার্ট দিয়ে একটি টেস্ট অর্ডার দিন এবং ইনভয়েসে ভ্যাট ঠিক আছে কি না দেখুন।",
+              en: "A saved rate counts for new carts at once. An order from a cart that was already open can still have the old VAT, or none, on its invoice. After saving, place a test order with a new cart and check the VAT on its invoice.",
+              bn: "হার সেভ করলে সাথে সাথে সব নতুন কার্টে তা ধরা হয়। আগে থেকে খোলা থাকা কার্ট থেকে অর্ডার হলে তার ইনভয়েসে আগের হারের ভ্যাট থাকতে পারে, বা ভ্যাট না-ও থাকতে পারে। সেভ করার পরে নতুন কার্ট দিয়ে একটি টেস্ট অর্ডার দিন এবং ইনভয়েসে ভ্যাট ঠিক আছে কি না দেখুন।",
             })}
           </Text>
         </div>
