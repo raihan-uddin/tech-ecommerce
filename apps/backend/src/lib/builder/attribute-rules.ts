@@ -23,6 +23,24 @@ export const DOOR_ATTRIBUTES = [
   "terminal_functions",
   "door_relay",
 ] as const;
+export const isDoorAttribute = (key: string) =>
+  (DOOR_ATTRIBUTES as readonly string[]).includes(key);
+
+/**
+ * The Security builder's safety rules rest on these facts, so only whoever may change the Builder
+ * rules (`builder.edit`) may change them: 403 for a content writer.
+ */
+export const DOOR_FACTS_MESSAGE =
+  "Only staff who may change the Builder rules can change the door fields of a product.";
+
+/** Whether a product's door facts differ between two sets of values (a list in any order). */
+export function doorFactsChanged(
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): boolean {
+  const norm = (v: unknown) => JSON.stringify(Array.isArray(v) ? [...v].sort() : (v ?? null));
+  return DOOR_ATTRIBUTES.some((key) => norm(before[key]) !== norm(after[key]));
+}
 
 export const BUILDER_NUMBER_RULES = contract.BUILDER_NUMBER_RULES;
 export const ROLE_ATTRIBUTES = contract.ROLE_ATTRIBUTES;

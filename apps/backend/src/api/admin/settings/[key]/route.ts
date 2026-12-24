@@ -194,7 +194,7 @@ export async function POST(
             },
           })
           .catch((err: MedusaError) => {
-            if (err.type !== MedusaError.Types.CONFLICT) throw err;
+            if (key !== "builder" || err.type !== MedusaError.Types.CONFLICT) throw err;
             res.status(409).json({ type: "conflict", message: SETTING_CHANGED_MESSAGE });
             return { result: null };
           });

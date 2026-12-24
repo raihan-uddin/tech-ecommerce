@@ -41,16 +41,16 @@ const PARTS: { key: keyof SecuritySettings["accessories"]; name: Pair; help: Pai
     key: "exit_button",
     name: { en: "Exit button", bn: "এক্সিট বাটন" },
     help: {
-      en: "One per door. Without it, every package ends in “Ask an engineer”.",
-      bn: "প্রতি দরজায় একটি। এটি না থাকলে প্রতিটি প্যাকেজ “ইঞ্জিনিয়ারকে জিজ্ঞেস করুন”-এ শেষ হয়।",
+      en: "One per door. Without it, no door package can be ordered online: the customer gets “Ask an engineer”.",
+      bn: "প্রতি দরজায় একটি। এটি না থাকলে কোনো দরজার প্যাকেজ অনলাইনে অর্ডার করা যায় না: গ্রাহক “ইঞ্জিনিয়ারকে জিজ্ঞাসা করুন” দেখেন।",
     },
   },
   {
     key: "power_supply",
     name: { en: "Power supply", bn: "পাওয়ার সাপ্লাই" },
     help: {
-      en: "One per door. If it is not set, the package shows a warning.",
-      bn: "প্রতি দরজায় একটি। ঠিক করা না থাকলে প্যাকেজে সতর্কতা দেখায়।",
+      en: "One per door. If it is not set, the customer sees a warning but can still order the package.",
+      bn: "প্রতি দরজায় একটি। বেছে নেওয়া না থাকলে গ্রাহক সতর্কতা দেখেন, কিন্তু প্যাকেজটি অর্ডার করতে পারেন।",
     },
   },
   {
@@ -66,24 +66,32 @@ const PARTS: { key: keyof SecuritySettings["accessories"]; name: Pair; help: Pai
 /** What the rules always do; not settings. */
 const FIXED_RULES: Pair[] = [
   {
-    en: "A fire or escape door always ends in “Ask an engineer”",
-    bn: "আগুন বা জরুরি অবস্থায় বের হওয়ার দরজা সবসময় “ইঞ্জিনিয়ারকে জিজ্ঞেস করুন”-এ শেষ হয়",
+    en: "If the customer says that one of the doors is a fire or escape door, the package cannot be ordered online. The customer always gets “Ask an engineer”.",
+    bn: "গ্রাহক যদি জানান যে কোনো দরজা দিয়ে আগুন লাগলে বা জরুরি অবস্থায় মানুষ বের হয়, তাহলে প্যাকেজটি অনলাইনে অর্ডার করা যায় না। গ্রাহক সবসময় “ইঞ্জিনিয়ারকে জিজ্ঞাসা করুন” দেখেন।",
   },
   {
-    en: "So does a lock that stays locked in a power cut, or whose behaviour is not known",
-    bn: "বিদ্যুৎ চলে গেলে যে লক লক হয়েই থাকে, বা কী করে জানা নেই, সেটিও",
+    en: "A package cannot be ordered online if its lock stays locked when the power is cut, or if we do not have the maker's information on this. The customer gets “Ask an engineer”.",
+    bn: "বিদ্যুৎ চলে গেলেও যে লক লক হয়েই থাকে, বা এ বিষয়ে যে লকের প্রস্তুতকারকের তথ্য আমাদের কাছে নেই, সেই লকের প্যাকেজ অনলাইনে অর্ডার করা যায় না। গ্রাহক “ইঞ্জিনিয়ারকে জিজ্ঞাসা করুন” দেখেন।",
   },
   {
-    en: "So does a door type without a lock here, and a package without an exit button",
-    bn: "এখানে লক বাছা নেই এমন দরজা এবং এক্সিট বাটন ছাড়া প্যাকেজও",
+    en: "A door package without an exit button cannot be ordered online. The customer gets “Ask an engineer”.",
+    bn: "এক্সিট বাটন ছাড়া দরজার প্যাকেজ অনলাইনে অর্ডার করা যায় না। গ্রাহক “ইঞ্জিনিয়ারকে জিজ্ঞাসা করুন” দেখেন।",
   },
   {
-    en: "The terminal is chosen from the products whose data says they can drive a door lock",
-    bn: "টার্মিনাল বাছা হয় সেসব পণ্য থেকে, যেগুলোর তথ্যে লেখা আছে যে দরজার লক চালাতে পারে",
+    en: "A door type with no lock chosen here cannot be ordered online. The customer gets “Ask an engineer”.",
+    bn: "যে ধরনের দরজার জন্য এখানে লক বেছে নেওয়া নেই, তার প্যাকেজ অনলাইনে অর্ডার করা যায় না। গ্রাহক “ইঞ্জিনিয়ারকে জিজ্ঞাসা করুন” দেখেন।",
   },
   {
-    en: "A lock that is out of stock is asked for, not charged",
-    bn: "স্টকে নেই এমন লকের অনুরোধ নেওয়া হয়, দাম ধরা হয় না",
+    en: "A glass door without a U-bracket cannot be ordered online. The customer gets “Ask an engineer”.",
+    bn: "U-ব্র্যাকেট ছাড়া কাচের দরজার প্যাকেজ অনলাইনে অর্ডার করা যায় না। গ্রাহক “ইঞ্জিনিয়ারকে জিজ্ঞাসা করুন” দেখেন।",
+  },
+  {
+    en: "For a door, the terminal is chosen only from products whose data says “Can drive a door lock”",
+    bn: "দরজার জন্য টার্মিনাল শুধু সেসব পণ্য থেকে বেছে নেওয়া হয়, যেগুলোর তথ্যে “দরজার লক চালাতে পারে” দেওয়া আছে",
+  },
+  {
+    en: "If a lock is out of stock, the shop takes a request for it and charges nothing for it yet",
+    bn: "লক স্টকে না থাকলে দোকান সেটির অনুরোধ নেয়, তখন এর জন্য কোনো টাকা নেওয়া হয় না",
   },
 ];
 
@@ -147,7 +155,7 @@ export function SecurityRules({
           {!on && (
             <Help
               en="Customers cannot see the Security builder (door access and attendance) yet. You can set it up here and test it."
-              bn="গ্রাহকরা এখনো সিকিউরিটি বিল্ডার (দরজার অ্যাক্সেস ও হাজিরা) দেখতে পায় না। এখানে ঠিক করে পরীক্ষা করে রাখা যায়।"
+              bn="গ্রাহকরা এখনো সিকিউরিটি বিল্ডার (দরজার অ্যাক্সেস ও হাজিরা) দেখতে পান না। এখানে সব ঠিক করে আগেই পরীক্ষা করা যায়।"
             />
           )}
         </div>
@@ -156,8 +164,8 @@ export function SecurityRules({
         <div className="px-6 py-4" data-testid="door-products-help">
           <Text size="small" weight="plus">
             {t({
-              en: "No product is marked as a part of a door yet",
-              bn: "এখনো কোনো পণ্য দরজার অংশ হিসেবে চিহ্নিত নয়",
+              en: "No product has its “Part of a door” filled in yet",
+              bn: "এখনো কোনো পণ্যের “দরজার অংশ” ঘর পূরণ করা হয়নি",
             })}
           </Text>
           <Help
@@ -169,8 +177,8 @@ export function SecurityRules({
       <Section
         title={{ en: "Lock and bracket for each door type", bn: "প্রতি ধরনের দরজার লক ও ব্র্যাকেট" }}
         help={{
-          en: "A door type without a lock is “Ask an engineer” for the customer.",
-          bn: "যে ধরনের দরজায় লক বাছা নেই, গ্রাহক সেখানে “ইঞ্জিনিয়ারকে জিজ্ঞেস করুন” দেখেন।",
+          en: "If no lock is chosen for a door type, the customer cannot order it online and gets “Ask an engineer”.",
+          bn: "কোনো ধরনের দরজার জন্য লক বেছে না নিলে গ্রাহক সেটি অনলাইনে অর্ডার করতে পারেন না, “ইঞ্জিনিয়ারকে জিজ্ঞাসা করুন” দেখেন।",
         }}
       >
         {DOOR_TYPES.map((door) => {
@@ -252,8 +260,8 @@ export function SecurityRules({
       <Section
         title={{ en: "Safety rules", bn: "নিরাপত্তার নিয়ম" }}
         help={{
-          en: "The builder always keeps these. They are not settings.",
-          bn: "বিল্ডার এগুলো সবসময় মেনে চলে। এগুলো সেটিংস নয়।",
+          en: "The builder always keeps these rules. They cannot be switched off or changed here.",
+          bn: "বিল্ডার এই নিয়মগুলো সবসময় মেনে চলে। এগুলো এখানে বন্ধ করা বা বদলানো যায় না।",
         }}
       >
         <ul className="flex flex-col gap-y-2">
@@ -289,7 +297,8 @@ export function SecurityTestDrawer({
   const [place, setPlace] = useState<Place>("office");
   const [door, setDoor] = useState<DoorType>("wooden");
   const [count, setCount] = useState(1);
-  const [escape, setEscape] = useState(false);
+  // Not answered yet, as in the shop: the question must never start as "no".
+  const [escape, setEscape] = useState<"yes" | "no" | "">("");
   const [backup, setBackup] = useState(false);
   const [install, setInstall] = useState<"install" | "self">("install");
   const withDoors = purpose !== "attendance";
@@ -299,7 +308,7 @@ export function SecurityTestDrawer({
       const answers: SecurityAnswers =
         purpose === "attendance"
           ? { purpose, ...common }
-          : { purpose, doors: [{ type: door, count }], escape_door: escape, ...common };
+          : { purpose, doors: [{ type: door, count }], escape_door: escape === "yes", ...common };
       return apiPost<{ result: SecurityResult }>("/admin/builder/security/run", {
         settings,
         evaluate: { answers },
@@ -334,7 +343,7 @@ export function SecurityTestDrawer({
               value={purpose}
               onChange={setPurpose}
               items={[
-                ["access", { en: "Open doors", bn: "দরজা খোলা" }],
+                ["access", { en: "Door access", bn: "দরজার অ্যাক্সেস" }],
                 ["access_attendance", { en: "Doors and attendance", bn: "দরজা ও হাজিরা" }],
                 ["attendance", { en: "Attendance only", bn: "শুধু হাজিরা" }],
               ]}
@@ -382,13 +391,18 @@ export function SecurityTestDrawer({
               ]}
             />
           </div>
-          {withDoors &&
-            toggle(
-              "test-escape",
-              { en: "Fire or escape door", bn: "আগুন বা জরুরি অবস্থায় বের হওয়ার দরজা" },
-              escape,
-              setEscape,
-            )}
+          {withDoors && (
+            <Choice
+              id="test-escape"
+              label={{ en: "Fire or escape door", bn: "আগুন লাগলে বা জরুরি অবস্থায় বের হওয়ার দরজা" }}
+              value={escape}
+              onChange={setEscape}
+              items={[
+                ["no", { en: "No", bn: "না" }],
+                ["yes", { en: "Yes", bn: "হ্যাঁ" }],
+              ]}
+            />
+          )}
           {withDoors &&
             toggle("test-backup", { en: "Backup power", bn: "ব্যাকআপ পাওয়ার" }, backup, setBackup)}
           {!valid && (
@@ -403,7 +417,9 @@ export function SecurityTestDrawer({
             <Button
               size="small"
               type="button"
-              disabled={!valid || (withDoors && (count < 1 || count > 99)) || run.isPending}
+              disabled={
+                !valid || (withDoors && (count < 1 || count > 99 || !escape)) || run.isPending
+              }
               isLoading={run.isPending}
               onClick={() => run.mutate()}
             >

@@ -43,7 +43,7 @@ Save. The product page and the home page follow within a minute.
 
 ## Door products (locks, exit buttons, terminals)
 
-The Security builder uses only products whose door fields are filled in. Open the product, card **Specifications**, press **Show door fields**. Fill them in from the maker's datasheet for **that exact model**. If the datasheet does not say it, leave the field empty: do not guess. Then choose the product in **Builder rules**, tab **Security**.
+The Security builder uses only products whose door fields are filled in. Open the product, card **Specifications**, press **Show door fields** (only the Owner and our support, who may change the Builder rules, can fill them in). Fill them in from the maker's datasheet for **that exact model**. If the datasheet does not say it, leave the field empty: do not guess. Then choose the product in **Builder rules**, tab **Security**.
 
 ## Bulk prices (price falls with quantity)
 

@@ -129,7 +129,10 @@ const KNOWN_BN: Record<string, string> = {
     "কাচের দরজায় U-ব্র্যাকেট লাগে, কিন্তু এই পণ্যের ব্র্যাকেটের ধরন U দেওয়া নেই।",
   // src/workflows/settings/update-shop-setting.ts (issue 606)
   "Someone else changed these settings after you opened them. Press Cancel to load the new ones, then make your change again.":
-    "আপনি খোলার পরে অন্য কেউ এই সেটিংস বদলেছেন। নতুন সেটিংস দেখতে বাতিল চাপুন, তারপর আপনার পরিবর্তনটি আবার করুন।",
+    "আপনি খোলার পরে অন্য কেউ এই সেটিংস বদলেছেন। নতুন সেটিংস দেখতে “বাতিল” বাটনে চাপুন, তারপর আপনার পরিবর্তনটি আবার করুন।",
+  // src/lib/builder/attribute-rules.ts (issue 606)
+  "Only staff who may change the Builder rules can change the door fields of a product.":
+    "শুধু যাঁরা বিল্ডারের নিয়ম বদলাতে পারেন, তাঁরাই পণ্যের দরজার ঘরগুলো বদলাতে পারেন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",

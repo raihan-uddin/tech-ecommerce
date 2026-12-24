@@ -20,6 +20,8 @@ type Payload = {
   attributes: AttributeDef[];
   /** The door fields (issue 606) of a product that has none filled in yet. */
   door_attributes: AttributeDef[];
+  /** Attribute ids this role may only look at. */
+  read_only: string[];
   values: AttributeValue[];
 };
 const EMPTY = "__empty";
@@ -113,6 +115,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
 
   const [doorOpen, setDoorOpen] = useState(false);
   const door = q.data?.door_attributes ?? [];
+  const readOnly = q.data?.read_only ?? [];
   const defs = [...(q.data?.attributes ?? []), ...(doorOpen ? door : [])];
   const errors = defs.map((d) => fieldError(d, fields[d.id] ?? null)).filter(Boolean);
   const save = useMutation({
@@ -158,7 +161,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
                 <Field
                   def={d}
                   value={fields[d.id] ?? null}
-                  disabled={!canEdit}
+                  disabled={!canEdit || readOnly.includes(d.id)}
                   onChange={(v) => setFields({ ...fields, [d.id]: v })}
                 />
                 {err && (
@@ -184,10 +187,17 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
       )}
       {defs.some((d) => d.key === "door_part") && (
         <div className="px-6 py-4">
-          <Help
-            en="Door fields: fill them in from the maker's datasheet for this exact model. If it does not say, leave the field empty: do not guess."
-            bn="দরজার ঘরগুলো: ঠিক এই মডেলের প্রস্তুতকারকের ডেটাশিট দেখে পূরণ করুন। সেখানে না থাকলে ঘরটি খালি রাখুন: অনুমান করবেন না।"
-          />
+          {readOnly.length > 0 ? (
+            <Help
+              en="Door fields: only staff who may change the Builder rules can change them."
+              bn="দরজার ঘরগুলো: শুধু যাঁরা বিল্ডারের নিয়ম বদলাতে পারেন, তাঁরাই এগুলো বদলাতে পারেন।"
+            />
+          ) : (
+            <Help
+              en="Door fields: fill them in from the maker's datasheet for this exact model. If it does not say, leave the field empty: do not guess."
+              bn="দরজার ঘরগুলো: ঠিক এই মডেলের প্রস্তুতকারকের ডেটাশিট দেখে পূরণ করুন। সেখানে না থাকলে ঘরটি খালি রাখুন: অনুমান করবেন না।"
+            />
+          )}
         </div>
       )}
       {canEdit && defs.length > 0 && (

@@ -210,7 +210,8 @@ export function Choice<V extends string>({
 }: {
   id: string;
   label: Pair;
-  value: V;
+  /** "" = not answered yet. */
+  value: V | "";
   onChange: (v: V) => void;
   items: [V, Pair][];
 }) {
@@ -222,7 +223,7 @@ export function Choice<V extends string>({
       </Label>
       <Select size="small" value={value} onValueChange={(v) => onChange(v as V)}>
         <Select.Trigger id={id}>
-          <Select.Value />
+          <Select.Value placeholder={t({ en: "Choose", bn: "বেছে নিন" })} />
         </Select.Trigger>
         <Select.Content>
           {items.map(([v, l]) => (

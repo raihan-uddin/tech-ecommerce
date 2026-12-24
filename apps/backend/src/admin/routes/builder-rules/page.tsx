@@ -251,6 +251,9 @@ const BuilderRulesPage = () => {
     onError: (e) => toast.error(t(errorText(e))),
   });
 
+  // Also while a save runs: its answer replaces the form, and what was typed meanwhile.
+  const locked = !canEdit || save.isPending;
+
   // The margin guard's minimum (Settings → Business & legal → Pricing), for the Guards panel.
   const marginSetting = useQuery({
     queryKey: ["settings", "pricing"],
@@ -436,7 +439,7 @@ const BuilderRulesPage = () => {
                           step={0.5}
                           min={0}
                           className="w-28"
-                          disabled={!canEdit}
+                          disabled={locked}
                           value={show(mbps)}
                           onChange={(e) =>
                             set({
@@ -449,7 +452,7 @@ const BuilderRulesPage = () => {
                         {Number.isFinite(mbps) ? `→ ${Math.round(gbPerDay(mbps) * 10) / 10}` : "—"}
                       </Table.Cell>
                       <Table.Cell className="text-right">
-                        {canEdit && resolutions.length > 1 && (
+                        {!locked && resolutions.length > 1 && (
                           <Button
                             size="small"
                             variant="transparent"
@@ -470,7 +473,7 @@ const BuilderRulesPage = () => {
                 })}
               </Table.Body>
             </ScrollTable>
-            {canEdit && (
+            {!locked && (
               <AddResolution
                 taken={resolutions}
                 onAdd={(mp) => set({ bitrate_mbps: { ...value.bitrate_mbps, [mp]: 4 } })}
@@ -489,7 +492,7 @@ const BuilderRulesPage = () => {
                 }}
                 value={value.motion_multiplier}
                 step={0.5}
-                disabled={!canEdit}
+                disabled={locked}
                 onChange={(n) => set({ motion_multiplier: n })}
               />
               <NumberField
@@ -500,7 +503,7 @@ const BuilderRulesPage = () => {
                   bn: "বিল্ডার ডিফল্ট হিসেবে এই লক্ষ্য ধরে।",
                 }}
                 value={value.target_days}
-                disabled={!canEdit}
+                disabled={locked}
                 onChange={(n) => set({ target_days: n })}
               />
             </div>
@@ -519,7 +522,7 @@ const BuilderRulesPage = () => {
                 label={{ en: "Watts per camera", bn: "প্রতি ক্যামেরায় ওয়াট" }}
                 value={value.poe_watts_per_camera}
                 step={0.5}
-                disabled={!canEdit}
+                disabled={locked}
                 onChange={(n) => set({ poe_watts_per_camera: n })}
               />
               <NumberField
@@ -530,7 +533,7 @@ const BuilderRulesPage = () => {
                   bn: "যাতে সুইচ কখনো সীমায় না পৌঁছায়।",
                 }}
                 value={value.poe_spare_percent}
-                disabled={!canEdit}
+                disabled={locked}
                 onChange={(n) => set({ poe_spare_percent: n })}
               />
             </div>
@@ -550,7 +553,7 @@ const BuilderRulesPage = () => {
                   id={`cable-${place}`}
                   label={{ en: `${l.en} (m)`, bn: `${l.bn} (মি.)` }}
                   value={value.cable_m[place]}
-                  disabled={!canEdit}
+                  disabled={locked}
                   onChange={(n) => set({ cable_m: { ...value.cable_m, [place]: n } })}
                 />
               ))}
@@ -604,7 +607,7 @@ const BuilderRulesPage = () => {
                   <Switch
                     id={key}
                     checked={value[key]}
-                    disabled={!canEdit}
+                    disabled={locked}
                     onCheckedChange={(v) => set({ [key]: v })}
                   />
                   <Label htmlFor={key} size="small">
@@ -633,7 +636,7 @@ const BuilderRulesPage = () => {
                   value={value.accessories[key]}
                   name={nameOf(value.accessories[key])}
                   gone={isGone(value.accessories[key])}
-                  disabled={!canEdit}
+                  disabled={locked}
                   onPick={(v) => {
                     picks.onPicked(v);
                     set({ accessories: { ...value.accessories, [key]: v?.id ?? null } });
@@ -646,7 +649,7 @@ const BuilderRulesPage = () => {
                 </Label>
                 <Select
                   size="small"
-                  disabled={!canEdit}
+                  disabled={locked}
                   value={String(value.balun_units_per_camera)}
                   onValueChange={(v) => set({ balun_units_per_camera: Number(v) })}
                 >
@@ -676,7 +679,7 @@ const BuilderRulesPage = () => {
         <SecurityRules
           value={security}
           byPhone={byPhone}
-          disabled={!canEdit}
+          disabled={locked}
           on={status.data?.security_builder}
           doorProducts={status.data?.door_products}
           picks={picks}
@@ -696,7 +699,7 @@ const BuilderRulesPage = () => {
             <RadioGroup
               aria-label={t({ en: "Installation pricing", bn: "ইনস্টলেশনের দাম ঠিক করার নিয়ম" })}
               value={pricing}
-              disabled={!canEdit}
+              disabled={locked}
               onValueChange={(v) =>
                 set({ installation: { ...value.installation, pricing: v as "bands" | "phone" } })
               }
@@ -735,7 +738,7 @@ const BuilderRulesPage = () => {
                     id={`band-up-${i}`}
                     label={{ en: `Parts up to (৳)`, bn: `যন্ত্রাংশ সর্বোচ্চ (৳)` }}
                     value={b.up_to}
-                    disabled={!canEdit || byPhone}
+                    disabled={locked || byPhone}
                     onChange={(n) =>
                       setBands(bands.map((x, j) => (j === i ? { ...x, up_to: n } : x)))
                     }
@@ -744,12 +747,12 @@ const BuilderRulesPage = () => {
                     id={`band-price-${i}`}
                     label={{ en: "Installation price (৳)", bn: "ইনস্টলেশনের দাম (৳)" }}
                     value={b.price}
-                    disabled={!canEdit || byPhone}
+                    disabled={locked || byPhone}
                     onChange={(n) =>
                       setBands(bands.map((x, j) => (j === i ? { ...x, price: n } : x)))
                     }
                   />
-                  {canEdit && !byPhone && bands.length > 1 && (
+                  {!locked && !byPhone && bands.length > 1 && (
                     <Button
                       size="small"
                       variant="transparent"
@@ -769,7 +772,7 @@ const BuilderRulesPage = () => {
                   })}
                 </Text>
               )}
-              {canEdit && !byPhone && bands.length < MAX_BANDS && (
+              {!locked && !byPhone && bands.length < MAX_BANDS && (
                 <div>
                   <Button
                     size="small"
@@ -802,7 +805,7 @@ const BuilderRulesPage = () => {
                 bn: "গ্রাহক 15 ফুটের ওপরে লাগানোর কথা বললে প্রতি ক্যামেরায় যোগ হয়। 0 = বাড়তি নেই।",
               }}
               value={value.installation.above_15ft_per_camera}
-              disabled={!canEdit || byPhone}
+              disabled={locked || byPhone}
               onChange={(n) =>
                 set({ installation: { ...value.installation, above_15ft_per_camera: n } })
               }
@@ -877,7 +880,7 @@ const BuilderRulesPage = () => {
             <RadioGroup
               aria-label={t({ en: "Site survey", bn: "সাইট সার্ভে" })}
               value={survey.mode}
-              disabled={!canEdit}
+              disabled={locked}
               onValueChange={(mode) =>
                 set({
                   site_survey:
@@ -918,7 +921,7 @@ const BuilderRulesPage = () => {
                   bn: "0-র বেশি পূর্ণসংখ্যা। গ্রাহককে দেখানো হয়।",
                 }}
                 value={survey.fee ?? Number.NaN}
-                disabled={!canEdit}
+                disabled={locked}
                 onChange={(n) => set({ site_survey: { mode: "paid", fee: n } })}
               />
             )}
@@ -974,7 +977,7 @@ const BuilderRulesPage = () => {
                 },
                 {
                   en: "“Ask an engineer” is offered when a part is missing",
-                  bn: "কোনো যন্ত্রাংশ না থাকলে “ইঞ্জিনিয়ারকে জিজ্ঞেস করুন” দেখানো হয়",
+                  bn: "কোনো যন্ত্রাংশ না থাকলে “ইঞ্জিনিয়ারকে জিজ্ঞাসা করুন” দেখানো হয়",
                 },
                 {
                   en: "Prices and stock are confirmed when the order is placed (no price hold)",

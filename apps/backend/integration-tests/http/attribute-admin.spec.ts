@@ -10,7 +10,7 @@ import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
 import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
-import { DOOR_ATTRIBUTES } from "../../src/lib/builder/attribute-rules";
+import { DOOR_ATTRIBUTES, DOOR_FACTS_MESSAGE } from "../../src/lib/builder/attribute-rules";
 import { CATALOGUE_ATTRIBUTES } from "../../src/lib/catalogue-attributes";
 import { ATTRIBUTE_PRODUCT_UPDATED } from "../../src/workflows/attribute/set-product-attributes";
 import { staffUser } from "../helpers/staff";
@@ -246,10 +246,12 @@ medusaIntegrationTestRunner({
       });
 
       it("door fields (issue 606): offered on any product, listed once it has one of them", async () => {
-        const read = async () =>
-          (await api.get(path(), { headers: writer.headers, ...ok })).data as {
+        const owner = await staffUser(getContainer(), "owner");
+        const read = async (who = owner) =>
+          (await api.get(path(), { headers: who.headers, ...ok })).data as {
             attributes: { key: string }[];
             door_attributes: { key: string }[];
+            read_only: string[];
           };
         const keys = (list: { key: string }[]) => list.map((a) => a.key);
         // A shop whose attributes were never imported has none to offer.
@@ -266,14 +268,62 @@ medusaIntegrationTestRunner({
         expect(keys(before.door_attributes)).toEqual([...DOOR_ATTRIBUTES]);
         expect(keys(before.attributes)).not.toContain("door_part");
 
-        const saved = await set([
+        // The safety rules rest on these facts: a content writer cannot set them, nor sees them.
+        const lock = [
           { attribute_id: id.door_part, value: "lock" },
           { attribute_id: id.lock_fail_mode, value: "fail_safe" },
-        ]);
+          { attribute_id: id.terminal_functions, value: ["attendance", "access"] },
+        ];
+        const refused = await set(lock);
+        expect([refused.status, refused.data.message]).toEqual([403, DOOR_FACTS_MESSAGE]);
+        expect((await read(writer)).door_attributes).toEqual([]);
+        const saved = await set(lock, owner.headers);
         expect(saved.status).toBe(200);
         expect(saved.data.door_attributes).toEqual([]);
         expect(keys(saved.data.attributes).slice(-5).sort()).toEqual([...DOOR_ATTRIBUTES].sort());
-        expect((await set([{ attribute_id: id.door_part, value: "doorbell" }])).status).toBe(400);
+        expect(saved.data.read_only).toEqual([]);
+        expect(
+          (await set([{ attribute_id: id.door_part, value: "bell" }], owner.headers)).status,
+        ).toBe(400);
+
+        // Afterwards the writer reads them, and saves the other values with them unchanged only.
+        const seen = await read(writer);
+        expect(seen.read_only.sort()).toEqual(Object.values(id).sort());
+        const lens = { attribute_id: ids.lens, value: "2.8mm" };
+        const reordered = { attribute_id: id.terminal_functions, value: ["access", "attendance"] };
+        expect((await set([...lock.slice(0, 2), reordered, lens])).status).toBe(200);
+        for (const values of [
+          [lens],
+          [
+            ...lock.slice(0, 1),
+            lock[2]!,
+            { attribute_id: id.lock_fail_mode, value: "fail_secure" },
+          ],
+          [...lock, { attribute_id: id.door_relay, value: true }],
+        ]) {
+          expect((await set(values)).status).toBe(403);
+        }
+        const csv = `handle,lock_fail_mode\nbullet-4mp,fail_secure\n`;
+        for (const dry_run of [true, false]) {
+          const file = await api.post(
+            "/admin/spec-import",
+            { csv, dry_run },
+            { headers: writer.headers, ...ok },
+          );
+          expect([file.status, file.data.message]).toEqual([403, DOOR_FACTS_MESSAGE]);
+        }
+        const other = await api.post(
+          "/admin/spec-import",
+          { csv: "handle,lens\nbullet-4mp,3.6mm\n" },
+          { headers: writer.headers, ...ok },
+        );
+        expect(other.data).toMatchObject({ updated: 1, errors: [] });
+        expect((await read()).attributes).toEqual(expect.arrayContaining(seen.attributes));
+        const mode = (await service.listProductAttributeValues({
+          product_id: productId,
+          attribute_id: id.lock_fail_mode,
+        })) as unknown as { value_text: string }[];
+        expect(mode.map((v) => v.value_text)).toEqual(["fail_safe"]);
       });
 
       it("validation: wrong type, unknown option, unknown or repeated attribute → 400, no change", async () => {

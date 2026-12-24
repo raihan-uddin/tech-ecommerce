@@ -100,6 +100,10 @@ test.describe("Builder rules", () => {
 
     await main.getByRole("button", { name: "Test a build" }).click();
     const drawer = page.getByRole("dialog", { name: "Test a door package" });
+    // The question about a fire or escape door starts without an answer, and the test waits for it.
+    await expect(drawer.getByRole("button", { name: "Run the builder" })).toBeDisabled();
+    await drawer.getByLabel("Fire or escape door").click();
+    await page.getByRole("option", { name: "No", exact: true }).click();
     const answer = page.waitForResponse((r) => r.url().endsWith("/admin/builder/security/run"));
     await drawer.getByRole("button", { name: "Run the builder" }).click();
     const res = await answer;
