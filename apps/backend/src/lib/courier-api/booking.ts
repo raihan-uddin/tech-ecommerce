@@ -23,6 +23,7 @@ import {
   type ProviderFactory,
 } from "./provider";
 import { steadfastProvider } from "./steadfast";
+import { refuseUnsettled, unsettledOf } from "../payments/unsettled-payments";
 
 /** Couriers with an API provider, by courier code (= integrations connector slug). */
 export const COURIER_PROVIDERS: Record<string, ProviderFactory> = {
@@ -207,6 +208,8 @@ export async function bookFulfilment(
   if (!provider) {
     throw invalid("This courier is not set up for booking from here. Book by hand.");
   }
+  // Read before the order: once it is settled, the order below already says what is due.
+  const unsettled = (await unsettledOf([input.orderId])).get(input.orderId);
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
     fields: ORDER_FIELDS,
@@ -224,6 +227,7 @@ export async function bookFulfilment(
     );
   }
   if (!booking) {
+    refuseUnsettled(unsettled);
     const fulfillments = container.resolve(Modules.FULFILLMENT);
     // Medusa merges metadata on update, so the marker is cleared with null, not by leaving it out.
     const metadata = { ...(f.metadata ?? {}), courier_booking_pending: null };

@@ -4,6 +4,7 @@ import { normalizeBdMobile } from "../bd-mobile";
 import { bookingOf, parcelOf, type OrderRow } from "../courier-api/booking";
 import { courierName } from "../couriers";
 import type { Locale } from "../email/templates";
+import { unsettledOf } from "../payments/unsettled-payments";
 import { sellerOf, type BusinessSetting } from "../invoice/data";
 
 /**
@@ -21,6 +22,8 @@ export type ParcelLabel = {
   parcel: { n: number; count: number };
   /** Cash the courier collects; 0 when paid already or collected with another parcel. */
   cod_amount: number;
+  /** Online money staff must settle first (issue 518): the label warns instead of an amount. */
+  unsettled?: number;
   courier: string | null;
   tracking_number: string | null;
   /** What the QR code holds: the tracking number, or the reference before there is one. */
@@ -153,6 +156,7 @@ export async function buildLabels(
     .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
     .getSetting("business")) as BusinessSetting | null;
   const byId = new Map((data as unknown as LabelOrder[]).map((o) => [o.id, o]));
+  const unsettled = await unsettledOf([...byId.keys()]);
   const labels: ParcelLabel[] = [];
   const unpacked: number[] = [];
   const elsewhere: number[] = [];
@@ -160,7 +164,7 @@ export async function buildLabels(
     const order = byId.get(id);
     if (!order) continue;
     const own = labelsOf(order, business, locale, mine);
-    if (own.length) labels.push(...own);
+    if (own.length) labels.push(...own.map((l) => ({ ...l, unsettled: unsettled.get(id) })));
     else if ((order.fulfillments ?? []).some((f) => !f.canceled_at)) {
       elsewhere.push(order.display_id);
     } else unpacked.push(order.display_id);

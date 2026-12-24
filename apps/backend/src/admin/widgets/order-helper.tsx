@@ -16,6 +16,7 @@ import {
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Help, PageHeader } from "../components/notices";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
@@ -79,6 +80,8 @@ type Loaded = {
   showroom: boolean;
   /** Payments whose refund staff send from the gateway's merchant panel. */
   refundsByHand: { gateway: string; reference: string }[];
+  /** Online money the order does not count, in taka. */
+  unsettled: number;
   me: string;
 };
 
@@ -86,9 +89,11 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { payments: refundsByHand }, { user }] = await Promise.all([
+  const [{ order }, { payments: refundsByHand, unsettled }, { user }] = await Promise.all([
     apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
-    apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
+    apiGet<{ payments: Loaded["refundsByHand"]; unsettled: number }>(
+      `/admin/orders/${id}/refunds-by-hand`,
+    ),
     apiGet<{ user: { email: string } }>("/admin/users/me"),
   ]);
   const optionIds = (order.shipping_methods ?? [])
@@ -110,6 +115,7 @@ async function load(id: string): Promise<Loaded> {
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
     refundsByHand,
+    unsettled,
     me: user.email,
   };
 }
@@ -906,6 +912,25 @@ function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][num
   );
 }
 
+/** Paid online, and ordered with another payment: staff decide in the box on the order queue. */
+function UnsettledSection({ amount }: { amount: number }) {
+  const { lang, t } = useLang();
+  const taka = formatTaka(amount);
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="unsettled-payment">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({
+          en: `This order also has an online payment of ${taka}. Settle it before you send the parcel.`,
+          bn: `এই অর্ডারে ${taka} অনলাইন পেমেন্টও আছে। পার্সেল পাঠানোর আগে এর মীমাংসা করুন।`,
+        })}
+      </Text>
+      <Link to="/order-queue" className="text-ui-fg-interactive-hover hover:underline">
+        {t({ en: "Count it or refund it", bn: "অর্ডারে ধরুন অথবা রিফান্ড করুন" })}
+      </Link>
+    </div>
+  );
+}
+
 /**
  * Hides Medusa's own buttons with these labels while the order page is open (hiddenCoreLabels):
  * "Mark as shipped", so the only way to ship is the courier form below, and "Capture payment" for
@@ -970,6 +995,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         </div>
       )}
       {cancelled && <CustomerCancelSection data={cancelled} />}
+      {!!d?.unsettled && <UnsettledSection amount={d.unsettled} />}
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />
       ))}

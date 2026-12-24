@@ -71,13 +71,20 @@ Search the backend log for `[payments]`.
 | `cart <id>: paid at gateway? completion failed: <message>` (storefront log) | The shopper came back from the gateway and the order could not be placed for a reason other than "not paid yet" (out of stock, changed cart, server error). They were told the payment is safe and that we will contact them | Find the cart's payment in the merchant panel. If it was paid, call the customer: place the order by hand or refund. |
 | `RISKY PAYMENT, check before shipping, reference X` | SSLCOMMERZ flagged the payment (`risk_level` 1). The order was placed | Call the customer before shipping. |
 
-**Money in the merchant panel without an order** can still happen when a shopper pays and then never returns while the notification also fails. Compare the merchant panel with the orders once a day while volumes are low, and refund from the panel.
+**Money in the merchant panel without an order** can still happen when a shopper pays and then never returns while the notification also fails. The list described below shows what the shop knows about. Compare the merchant panel with the orders once a day while volumes are low, and refund from the panel.
 
 **No refund happens by itself.** Staff with the refund permission check and approve each one: open the order, press **Refund** on the payment, enter the amount and save. Cancelling an order, a paid cart that could not become an order, a customer's cancel request, the pickup hold job and a gateway's notification never refund anything.
 
 **Cancelling an order that was paid online.** Admin refuses to cancel while the order still holds money ("First refund the payment on the order … then cancel the order"). With "Send approved refunds through …" off: send the money from the merchant panel, record the refund in admin, then cancel. With it on: refund in admin, see it done, then cancel. If a refund shows in admin and the cancel is still refused, the server stopped while sending it: look in the merchant panel and call us. The same goes for cash that was collected: give it back, record the refund on the order's payment, then cancel. Cash on delivery orders with nothing collected cancel as always.
 
-**An order that is already cancelled**, or a payment that never became an order, cannot be refunded in admin. Send the money from the merchant panel.
+**An order that is already cancelled** cannot be refunded in admin. Send the money from the merchant panel.
+
+**Online money that no order counts** is listed at the top of **Orders → Order queue**, only while there is any. Nothing in that box sends money.
+
+- **Paid, no order: refund needed.** The shop took the money and could not place the order. A payment appears 15 minutes after it was taken, because a late notification may still place the order; it then leaves the list by itself. Call the customer, send the money from the merchant panel, enter the amount and the panel's refund reference, and press **I have sent this refund**.
+- **Paid online, but the order does not count it.** The shopper paid, that checkout failed, and they ordered the same cart with cash on delivery: they would pay twice. Until staff decide, the order page and the parcel label warn, and the courier cannot be booked from admin (shipping by hand only warns). Either **Count it for this order**: the courier then collects nothing, and anything above what is due stays in the list to be refunded. Or refund it as above: the cash stays due. Once a parcel is with the courier, only a refund is possible.
+
+Seeing the list needs "see orders", counting needs "mark as paid", recording a refund needs the refund permission. Each step is in the Activity log.
 
 **The same refund twice.** A second refund of a payment made at the same moment (a double click, two staff members), or of the same amount within a minute, is refused: "Another refund of this payment was just made". Reload the order and check before trying again.
 
