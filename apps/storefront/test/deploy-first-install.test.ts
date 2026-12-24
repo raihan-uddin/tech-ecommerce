@@ -70,6 +70,8 @@ case "$*" in
   *" ps -q --status running postgres") [ -z "\${PS_FAILS:-}" ] || exit 1; echo "\${DB_RUNS:-}" ;;
   *"up -d --wait "*" postgres redis meilisearch")
     case " \${DB_FAILS:-} " in *" $RELEASE "*) echo "postgres is unhealthy"; exit 1 ;; esac ;;
+  "volume ls "*_postgres-data\\$) echo "\${PG_FILES:+shop_postgres-data}" ;;
+  "run --rm --network none "*) echo "\${PG_FILES:-}" ;;
   *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || exit 1 ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
@@ -240,7 +242,8 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(second.status).toBe(1);
     expect(second.stderr).toMatch(/another deploy of .* is still running .*Nothing was changed/);
     await vi.waitFor(() => expect(log(s)).toContain("v1 is live on shop"), 30_000);
-    expect(output(s)).toContain("v1 is live on shop");
+    // Written by another process than deploy.log, so perhaps a moment later.
+    await vi.waitFor(() => expect(output(s)).toContain("v1 is live on shop"), 30_000);
     await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 0\n$/), 30_000);
     // The lock is free again.
     await vi.waitFor(() => expect(s.run().code).toBe(0), 30_000);
@@ -300,6 +303,16 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(shop(KEYS).run({ DB_RUNS: "3f2a" }).calls).not.toContain("docker rm");
   });
 
+  it("removes them on the way back too, before the old release starts", () => {
+    const s = shop(KEYS);
+    writeFileSync(join(s.dir, "current-release"), "v0\n");
+    cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
+    const HALF_MADE = "aaa1 786e62d247d3_shop-postgres-1\\n";
+    const { calls } = s.run({ DB_RUNS: "3f2a", DB_FAILS: "v1", HALF_MADE });
+    const [, afterV1] = calls.split(/v1\/.* up -d .*\n/);
+    expect(afterV1).toMatch(/docker rm aaa1\n[\s\S]*v0\/.* up -d /);
+  });
+
   // The last line on the screen and, before the exit code, in deploy.log: what it says.
   const lastLine = (s: Shop, res: Run) => {
     expect(res.code).toBe(1);
@@ -342,6 +355,16 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(lastLine(same, same.run({ HOME_PAGE: "500" }))).toBe(
       `${NOW.replace(/v0$/, "v1")}   Does it fail again? See docs/runbooks/rollback.md`,
     );
+  });
+
+  it("for a wrong database version, never says to run the same command again", () => {
+    const s = withReleases("v0", "v0");
+    const { code, out, calls } = s.run({ DB_RUNS: "3f2a", PG_FILES: "15" });
+    expect(code).toBe(1);
+    expect(out).toContain("files are from Postgres 15");
+    expect(out).toContain("Nothing was changed and the shop keeps running");
+    expect(out + log(s)).not.toContain("the same command again");
+    expect(steps(calls)).toEqual([]);
   });
 
   it("after a failed way back it never says that the shop runs", () => {

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { getHeapStatistics } from "node:v8";
+import { startReturnWatch } from "./lib/data/backend-return.ts";
 import { startCatalogMemory } from "./lib/data/catalog-memory.ts";
 import { loadDroppedTags } from "./lib/data/dropped-tags.ts";
 import { walkProductsForSitemap } from "./lib/data/products.ts";
@@ -80,6 +81,7 @@ setInterval(() => {
 if (process.env.NEXT_PHASE !== "phase-production-build") {
   loadDroppedTags();
   startCatalogMemory(walkProductsForSitemap);
+  startReturnWatch();
 }
 
 // The CMS container runs scheduled publishes (issue 580): start Payload and its once-a-minute

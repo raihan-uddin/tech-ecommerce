@@ -38,16 +38,36 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 
 1. Cloudflare (client's account): zone, a **tunnel** for this environment (public hostnames `DOMAIN`, `www`, `api`, `admin`, every one → `http://caddy:8080`: the tunnel reaches no other container, and `deploy.sh` stops when one points elsewhere), an **Access** policy on `admin.` (its team domain and AUD tag go into the env file, §5a; it also covers the CMS at `admin.<domain>/cms`) (and on everything for staging). Caddy refuses `admin.` requests that did not pass Access.
 2. R2: a **public** media bucket (custom domain `media.`), a **private** bucket for exports and private files (no public access, no custom domain, no r2.dev URL: R2 ignores per-object ACLs, so anything in a public bucket is public), and a bucket for backups. **Checklist for the private bucket: public access (r2.dev) disabled, no custom domain** (deploy verifies it when `CF_R2_READ_TOKEN` is set, and warns loudly otherwise) with a **write-only** token (Object Write only, this bucket), and lifecycle rules: `*/db/daily/` 7 days, `*/db/weekly/` 28 days, `*/db/monthly/` 180 days, `*/db/predeploy-*` 30 days. Also add R2 **bucket locks** (retention rules): on the `db/` prefixes, at least as long as each lifecycle period; and on the `audit/` prefix for as long as audit history must be kept (e.g. 2 years, no lifecycle delete). Then a leaked token, a mistake or a compromised server cannot delete or overwrite backups or audit history that already left the host.
+
+   **CORS rule on the private bucket.** For Products → Import the admin's browser uploads the CSV file straight to this bucket, with a signed address. Without a rule R2 refuses that, and the Import button stays grey. In the Cloudflare dashboard: R2 → the private bucket → **Settings** → **CORS Policy** → **Add CORS policy** → tab **JSON** → paste, with the installation's own admin address → **Save**:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://admin.example.com"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["Content-Type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+   The origin has no path and no `/` at the end. Never use `*`. The rule does not make the bucket public: an upload still needs the signed address. It can take up to 30 seconds. Source: [Cloudflare, Configure CORS](https://developers.cloudflare.com/r2/buckets/cors/). **To be proven on the first real bucket:** try one import ([new-client.md § 4](../docs/runbooks/new-client.md#4-the-first-day-in-the-admin)) and write the result there.
+
 3. `age-keygen -o owner.key` **on the owner's machine**; the public key goes into `BACKUP_AGE_RECIPIENT`, the private key goes into the vault, never onto the server.
 4. `mkdir -p /srv/tmebd-prod && cp ~/tech-ecommerce/infra/production.env.example /srv/tmebd-prod/.env && chmod 600 /srv/tmebd-prod/.env`, then fill it from the vault (`openssl rand -hex 32` per secret). `TUNNEL_NET` (the network of the tunnel and Caddy) must be free on the server, and different for a second installation on it; `deploy.sh` checks this before it changes anything.
 5. **Step 1 of 2:** `~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod v0.1.0 --first-install`. It needs Docker Compose 5.0.2 or newer and says so otherwise. It
    - creates the database, the first admin from `BOOTSTRAP_ADMIN_*` and the store (sales channel, region, showroom, delivery options, roles);
-   - prints two Meilisearch keys, both limited to the `products` index: a **search-only** public key (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`), and the shop's `MEDUSA_PUBLISHABLE_KEY`;
+   - prints two Meilisearch keys, both limited to the `products` index: a **search-only** key for the storefront server (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`), and the shop's `MEDUSA_PUBLISHABLE_KEY`;
    - installs the cron jobs: nightly backup (02:00 Asia/Dhaka), log watch (every 5 minutes; set the `ALERT_*` SMTP values first), missing-backup check, disk watch;
    - stops there and prints what is next. The shop does not run yet: without its keys it cannot show a page.
 6. **Step 2 of 2:** put the three keys into the env file and the vault, delete the values of `BOOTSTRAP_ADMIN_*`, and run the same command again, with `--first-install`. This starts everything and runs the smoke test. The last line must read `✔ v0.1.0 is live on tmebd-prod`; the shop answers 200 and shows no products yet. Check the jobs with `crontab -l`.
    - Env file values must not contain spaces, quotes, backslashes or `$`; the scripts refuse the file otherwise.
-7. In the admin, before the shop opens (#800): **Settings → Business & legal** → fill the বাংলা address fields (they start empty, so `/bn` shows the English address until then); **Integrations → Transactional email** → Brevo key and sender, mode **live** on production (until then the order confirmation promises an email that is never sent).
+7. In the admin, before the shop opens (#800, #2143): the whole list, in its order, is [new-client.md § 4](../docs/runbooks/new-client.md#4-the-first-day-in-the-admin). None of these is filled in by the installation, or only with a start value:
+   - **Settings → Business & legal:** the বাংলা address fields (until then `/bn` shows the English address), **opening hours**, **order alerts** (empty: nobody is told about a new order), **VAT**, the stock limits, and the **return days** (empty: customers cannot ask for a return);
+   - **Integrations → Transactional email:** Brevo key and sender, mode **live** on production (until then the order confirmation promises an email that is never sent);
+   - **Settings → Locations & Shipping:** the **delivery charges**, inside and outside Dhaka;
+   - **Inventory → Stock count:** the counted **stock**, after step 8.
 8. Load the catalogue: `docs/runbooks/catalogue-first-import.md` (the merged catalogue file is copied to `/srv/<project>/import/`; the server has no ERP database). Then rebuild the search index ([search-reindex.md](../docs/runbooks/search-reindex.md)): until the first reindex the index has no settings and category pages fall back to the slower Store API.
 
 ## 3. Deploy a release
@@ -70,6 +90,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
   2. Stop the apps: `docker compose -p tmebd-staging -f /srv/tmebd-staging/releases/<v>/infra/compose.prod.yaml --env-file /srv/tmebd-staging/.env stop medusa-server medusa-worker storefront`.
   3. `infra/scripts/restore.sh /srv/tmebd-staging medusa medusa.dump.age owner.key` (asks you to type the project name).
   4. Delete the key file from the host, start the apps (`deploy.sh` with the current version) and check the shop.
+  5. Delete the old data (`medusa_before_<time>`) with the command the script printed, after a few days at the latest: it holds customer data.
 - Meilisearch and Redis are not backed up: reindex from Postgres.
 
 ## 5. Security headers (#34)
@@ -175,7 +196,7 @@ The old shop's URL shapes are not documented anywhere in the repo (and its live 
 - Only the five known functions are adopted (re-created when changed); anything else unexpected on the table stops the setup.
 - Two event triggers stop anyone but a superuser dropping the audit log, or creating or changing schemas.
 
-The deploy log records the newest hash-chain link, and the nightly backup writes it next to the audit export (`<stamp>.head`). `restore.sh` releases the protection before a restore and applies it again on exit. Every superuser `psql` here runs with `search_path=pg_catalog`. Background and layers: `docs/architecture/environments.md` §5.1; steps, checks and rollback: `docs/runbooks/audit-db-role.md`.
+The deploy log records the newest hash-chain link, and the nightly backup writes it next to the audit export (`<stamp>.head`). `restore.sh` restores into a new database and protects its audit log before it becomes the live one. Every superuser `psql` here runs with `search_path=pg_catalog`. Background and layers: `docs/architecture/environments.md` §5.1; steps, checks and rollback: `docs/runbooks/audit-db-role.md`.
 
 ## 7. Rules
 

@@ -246,6 +246,9 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | locale | enum `en` \| `bn` | |
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
 | | staff_note | text, null | call-back notes |
+| `account_deletion_request` | customer_id | text, **unique** | an open request to delete the account (issue 223); plain id, no link. Open requests only: withdrawing, closing and the erase delete the row, the audit log keeps the history. No contact details |
+| `private_file_deletion` | file_key | text, **unique** | a private file that still has to be deleted (issue 1927): a contact ticket's attachment or a quotation's PDF, also of the `builder-account` module. Written with the change that takes the file off its record, deleted for good once the file is gone; the hourly job `delete-private-files` tries again. One file, one record: a copy of a quotation stores its own file. No contact details |
+| | locale | enum `en` \| `bn` | language of the emails about it |
 
 Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.
 
@@ -281,7 +284,7 @@ Only signed-in customers write either. A review needs a delivered (or completed)
 | | alt, tags | json, null | alt `{en, bn}`; tags list |
 | | uploaded_by | text, null | staff user id; null for synced |
 
-A product's PDF downloads are `product.metadata.documents`: an ordered list of `{media_id, url, title: {en, bn?}, size_bytes}` set by `POST /admin/products/:id/documents` (at most 10; address and size copied from the library row; the storefront lists them under "Downloads"). "Where used" is computed live from products (images, thumbnail, documents), brand logos and the banner settings, never stored; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
+A product's PDF downloads are `product.metadata.documents`: an ordered list of `{media_id, url, title: {en, bn?}, size_bytes}` set by `POST /admin/products/:id/documents` (at most 10; address and size copied from the library row; the storefront lists them under "Downloads"). "Where used" is computed live from every place in `apps/backend/src/lib/media-places.ts` (product, category and brand pages, banners, theme logos, payment method logos; issue 1970), never stored; a test fails when a field that holds a file's address is missing there; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
 
 ### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |
@@ -343,7 +346,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 |---|---|---|---|
 | `role` | key | text, unique | `owner`, `manager`, `sales`, … or `custom_<n>` |
 | | name, description | json `{en,bn}` | |
-| | is_default | bool | default roles are updated by the seed; custom ones never |
+| | is_default | bool | default roles are written by the seed, and changed in an installed shop only by a step (below); custom ones never |
 | | base_role_key | text, null | for duplicated roles |
 | | refund_limit | int, null | post-launch (Manager's refund limit when refunds ship) |
 | `role_permission` | role_id | fk | |
@@ -378,7 +381,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 
 Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
 
-Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults.
+Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults. The seed runs once, at the install. A later change to a default role reaches an installed shop through a step in `apps/backend/src/migration-scripts` (issue 2023): `medusa db:migrate` runs each step once per shop (Medusa's own `script_migrations` list), it adds or removes only the rights that changed, and writes `role.defaults_update` to the activity log. A test fails when the matrix changes without a step.
 
 **Launch enforcement (minimal, lead decision 3 Dec):**
 - a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)

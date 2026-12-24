@@ -7,7 +7,7 @@ import { localePath } from "../../../i18n/alternates.ts";
 import { asContentDoc } from "../../../lib/cms/page-source.ts";
 import { withoutTitle } from "../../../lib/content-doc.ts";
 import { contentValues, renderContent } from "../../../lib/content.ts";
-import { resolveContentPage } from "../../../lib/data/cms-pages.ts";
+import { resolveContentPage, unpublishedPages } from "../../../lib/data/cms-pages.ts";
 import { ownL10n, pickL10n } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -32,6 +32,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
   const doc = asContentDoc(resolved);
   if (!doc) notFound();
   setRequestLocale(locale);
+  const hidden = await unpublishedPages();
   const [{ values, settings }, t, tFooter] = await Promise.all([
     contentValues(locale),
     getTranslations({ locale, namespace: "aboutPage" }),
@@ -84,7 +85,7 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
           className={prose}
           // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
           dangerouslySetInnerHTML={{
-            __html: renderContent({ ...doc, body: withoutTitle(doc.body) }, values),
+            __html: renderContent({ ...doc, body: withoutTitle(doc.body) }, values, hidden),
           }}
         />
         <dl className="flex flex-col gap-4">
