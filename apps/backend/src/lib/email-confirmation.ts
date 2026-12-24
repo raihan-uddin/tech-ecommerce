@@ -117,23 +117,31 @@ export async function emailConfirmation(
 export const emailConfirmed = async (scope: MedusaContainer, customerId: string) =>
   (await emailConfirmation(scope, customerId)).confirmed;
 
-/**
- * The alert send gate. A guest's alert (no `customer_id`) is not held. An account's alert may be
- * sent only to that account's confirmed address; any other waits (it stays `active`), and a later
- * sweep sends it once the customer has confirmed that address.
- */
-export async function sendableAlerts<T extends { customer_id?: string | null; email: string }>(
+/** The confirmed email (lower case) of each account among these alerts; others have no entry. */
+export async function confirmedEmails(
   scope: MedusaContainer,
-  alerts: T[],
-): Promise<T[]> {
+  alerts: { customer_id?: string | null }[],
+): Promise<Map<string, string>> {
   const ids = [...new Set(alerts.map((a) => a.customer_id).filter((id): id is string => !!id))];
-  if (!ids.length) return alerts;
+  if (!ids.length) return new Map();
   const { rows } = await pgOf(scope).raw(
     `select c.id, lower(c.email) as email from customer c
       where c.id = any(?) and c.deleted_at is null and ${confirmedCustomerSql("c.id")}`,
     [ids],
   );
-  const confirmed = new Map<string, string>(rows.map((r) => [r.id as string, r.email as string]));
+  return new Map(rows.map((r) => [r.id as string, r.email as string]));
+}
+
+/**
+ * The alert send gate, asked again after the hand-over (lib/alert-emails.ts) and right before the
+ * email goes out. A guest's alert (no `customer_id`) is not held. An account's alert may be sent
+ * only to that account's confirmed address.
+ */
+export async function sendableAlerts<T extends { customer_id?: string | null; email: string }>(
+  scope: MedusaContainer,
+  alerts: T[],
+): Promise<T[]> {
+  const confirmed = await confirmedEmails(scope, alerts);
   return alerts.filter((a) => !a.customer_id || confirmed.get(a.customer_id) === lower(a.email));
 }
 

@@ -6,7 +6,8 @@ import type ReorderPointModuleService from "../modules/reorder-point/service";
 /**
  * Reorder points have no foreign key to the product or stock location modules (issue 316), so
  * the points of a deleted variant, product or stock location are soft-deleted here: they would
- * otherwise stay in the table, and a location's point would never be reached or shown again.
+ * otherwise stay in the table, and a location's point would never be reached or shown again. A
+ * variant removed through a product update sends no event: the daily `reorder-report` job clears it.
  */
 export default async function reorderPointCleanup({
   event: { name, data },

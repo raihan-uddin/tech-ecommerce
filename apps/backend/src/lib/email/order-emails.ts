@@ -7,10 +7,16 @@ import {
   varsForPriceDrop,
   varsForReviewRequest,
 } from "../notifications/vars";
-import { parcelOf, type OrderRow as BookingOrder } from "../courier-api/booking";
+import {
+  PARCEL_COD_FIELDS,
+  parcelCod,
+  parcelOf,
+  type OrderRow as BookingOrder,
+} from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { paymentFeeOf, withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
+import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
 import type {
   BACK_IN_STOCK,
@@ -28,8 +34,20 @@ import type {
  * is never sent again; a failed one is retried by the `retry-failed-emails` job.
  */
 
-/** A failed email is sent at most this many times (`retry-failed-emails`, every 10 minutes). */
-export const MAX_EMAIL_ATTEMPTS = 6;
+/**
+ * A failed email is tried again once it is this many minutes old: 10 min, 30 min, 1 h, 4 h, 12 h
+ * (`retry-failed-emails` looks every 10 minutes). Short outages are covered quickly, a daily
+ * sending limit or a long outage by the late tries, all within the job's 24-hour window.
+ */
+const RETRY_AFTER_MIN = [10, 30, 60, 4 * 60, 12 * 60];
+/** The first try and the retries. */
+export const MAX_EMAIL_ATTEMPTS = RETRY_AFTER_MIN.length + 1;
+
+/** Whether an email that failed `attempts` times is to be tried again now. */
+export function retryDue(createdAt: string | Date, attempts: number, now: Date): boolean {
+  const step = RETRY_AFTER_MIN[attempts - 1];
+  return step !== undefined && !(now.getTime() - new Date(createdAt).getTime() < step * 60_000);
+}
 
 const ORDER_FIELDS = [
   "id",
@@ -59,6 +77,9 @@ const ORDER_FIELDS = [
   "shipping_address.phone",
   "shipping_methods.shipping_option_id",
   "payment_collections.payment_sessions.provider_id",
+  "fulfillments.shipped_at",
+  "fulfillments.delivered_at",
+  "fulfillments.canceled_at",
 ];
 
 type OrderRow = {
@@ -83,6 +104,7 @@ type OrderRow = {
   shipping_address?: Record<string, string | null> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
   payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
+  fulfillments?: ({ shipped_at?: unknown; delivered_at?: unknown; canceled_at?: unknown } | null)[];
 };
 
 type OrderPromotion = { code?: string | null; is_automatic?: boolean | null };
@@ -226,6 +248,12 @@ export async function buildOrderEmailData(
       phone: a.phone ?? null,
       fulfilment,
       pickup_ready: !!order.metadata?.pickup_ready,
+      moved_on:
+        !!order.metadata?.pickup_ready ||
+        !!milestonesOf(order.metadata).out_for_delivery_at ||
+        (order.fulfillments ?? []).some(
+          (f) => f && !f.canceled_at && (f.shipped_at || f.delivered_at),
+        ),
       payment: providers.includes(COD_PROVIDER)
         ? "cod"
         : providers.includes(SHOWROOM_PROVIDER)
@@ -456,30 +484,22 @@ export const hasUnpacked = (items: OrderLine[]) =>
         0,
   );
 
-/** Which of the order's parcels this is and the cash it collects, as its label says (`parcelOf`). */
+/** Which of the order's parcels this is and the cash it collects, as its label says (`parcelCod`). */
 async function parcelData(container: MedusaContainer, orderId: string, fulfillmentId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
     fields: [
+      ...PARCEL_COD_FIELDS,
       "display_id",
       "items.quantity",
       "items.metadata",
       "items.detail.fulfilled_quantity",
       "items.detail.written_off_quantity",
-      "fulfillments.id",
-      "fulfillments.created_at",
-      "fulfillments.canceled_at",
-      "fulfillments.metadata",
-      "payment_collections.payments.amount",
-      "payment_collections.payments.provider_id",
-      "payment_collections.payments.captured_at",
-      "payment_collections.payments.canceled_at",
     ],
     filters: { id: orderId },
   });
-  const { n, count, cod_amount } = parcelOf(data[0] as unknown as BookingOrder, {
-    id: fulfillmentId,
-  });
-  const { items } = data[0] as unknown as { items?: OrderLine[] };
-  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(items ?? []) };
+  const order = data[0] as unknown as Omit<BookingOrder, "items"> & { items?: OrderLine[] };
+  const { n, count } = parcelOf(order, { id: fulfillmentId });
+  const cod_amount = parcelCod(order, { id: fulfillmentId });
+  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(order.items ?? []) };
 }

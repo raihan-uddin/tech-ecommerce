@@ -59,7 +59,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
-import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
+import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { ReturnRequestBody } from "./store/orders/[id]/return-request/route";
@@ -76,9 +76,10 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
-import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
+import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import {
+  dropServerParcelKeys,
   holdOrderLock,
   orderInBody,
   orderInPath,
@@ -86,10 +87,18 @@ import {
   orderOfReturn,
   refuseOpenChange,
   refuseUnusedOrderRoute,
+  refuseWhileBooking,
 } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
+import {
+  cartIdOwnerGuard,
+  cartOwnerGuard,
+  collectionOwnerGuard,
+  markCartComplete,
+  markCartRenew,
+} from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { assertStockBeforePayment } from "../lib/cart-stock";
@@ -149,9 +158,8 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
-import { checkProductText, descriptionOutdatesStatus } from "../lib/product-text-guard";
+import { checkProductText } from "../lib/product-text-guard";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
 /**
@@ -243,7 +251,8 @@ export function guardServerOrderMetadata(
 /**
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
  * accepts a shipment without labels, so it is refused here with a clear message. At least
- * TRACKING_NUMBER_MIN characters (issue 1619): the guest lookup matches on this number.
+ * TRACKING_NUMBER_MIN characters (issue 1619) and nothing the guest lookup refuses (issue 1710):
+ * it matches on this number. Spaces at the ends are taken off before it is saved.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
@@ -267,6 +276,14 @@ export function requireTrackingNumber(
     });
     return;
   }
+  if (!labels.every((l) => TRACKING_NUMBER.test((l.tracking_number as string).trim()))) {
+    res.status(400).json({
+      type: "invalid_data",
+      message:
+        "A tracking number has only English letters, digits and signs, no spaces, and at most 64 characters.",
+    });
+    return;
+  }
   // Only http(s) tracking links are stored (they end up in emails and the account page).
   const unsafe = labels.some(
     (l) =>
@@ -280,6 +297,10 @@ export function requireTrackingNumber(
       message: "The tracking URL must start with http:// or https://.",
     });
     return;
+  }
+  // Core has checked and copied the body by now: the copy is what its route saves.
+  for (const l of (req.validatedBody as { labels?: Label[] } | undefined)?.labels ?? []) {
+    l.tracking_number = (l.tracking_number as string).trim();
   }
   next();
 }
@@ -651,70 +672,6 @@ export function guardProductText(
   next();
 }
 
-/**
- * `content_status` says whose text the description is, so a core product update, single or batch,
- * that changes the description clears the mark unless it sets one itself (issue 303). Medusa's
- * edit form resends the description unchanged, hence the comparison with the stored one.
- */
-export async function clearOutdatedContentStatus(
-  req: MedusaRequest,
-  _res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  try {
-    type Write = { id?: unknown; description?: unknown; metadata?: Record<string, unknown> | null };
-    const writes = [req.body, req.validatedBody]
-      .flatMap<{ id: unknown; write: Write | undefined }>((b) => {
-        const body = b as (Write & { update?: unknown }) | undefined;
-        return Array.isArray(body?.update)
-          ? (body.update as Write[]).map((write) => ({ id: write?.id, write }))
-          : [{ id: req.params.id as unknown, write: body }];
-      })
-      .filter(({ write }) => write && typeof write === "object" && "description" in write);
-    const ids = [...new Set(writes.map((w) => w.id))].filter((id) => typeof id === "string");
-    if (ids.length) {
-      const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-        entity: "product",
-        fields: ["id", "description", "metadata"],
-        filters: { id: ids },
-      });
-      const stored = new Map<unknown, (typeof data)[number]>(data.map((p) => [p.id, p]));
-      for (const { id, write } of writes) {
-        if (write && descriptionOutdatesStatus(stored.get(id), write))
-          write.metadata = { ...write.metadata, content_status: "" };
-      }
-    }
-    next();
-  } catch (e) {
-    next(e as Error);
-  }
-}
-
-/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
-export function hideLoaderMetadata(
-  _req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const strip = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(strip);
-    if (!v || typeof v !== "object" || v instanceof Date) return v;
-    return Object.fromEntries(
-      Object.entries(v).map(([k, x]) => {
-        if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
-          const rest = { ...(x as Record<string, unknown>) };
-          delete rest.seo_noindex_auto;
-          return [k, rest];
-        }
-        return [k, strip(x)];
-      }),
-    );
-  };
-  const json = res.json.bind(res);
-  res.json = (body: unknown) => json(strip(body));
-  next();
-}
-
 /** Invoice PDFs: 30 per staff member and 120 per IP in 15 minutes. */
 const invoiceLimit = (name: string) =>
   rateLimit({
@@ -789,7 +746,8 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    // customerFacingAnswers: store answers carry only customer-facing order fields and product
+    // metadata.
     {
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
@@ -973,17 +931,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch, guardProductText, clearOutdatedContentStatus],
+      middlewares: [guardSuccessorMetadataBatch, guardProductText],
     },
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      middlewares: [
-        staffOwnsNoindex,
-        guardSuccessorMetadata,
-        guardProductText,
-        clearOutdatedContentStatus,
-      ],
+      middlewares: [staffOwnsNoindex, guardSuccessorMetadata, guardProductText],
     },
     // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
     { matcher: "/admin/products/import", methods: ["POST"], middlewares: [auditImportStrips] },
@@ -1160,7 +1113,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      middlewares: [requireTrackingNumber],
+      middlewares: [requireTrackingNumber, holdOrderLock(orderInPath), refuseWhileBooking],
     },
     {
       // Own orders only (#624): the route also checks the order's customer.
@@ -1218,6 +1171,17 @@ export default defineMiddlewares({
     {
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [dropServerParcelKeys, holdOrderLock(orderInPath)],
+    },
+    { matcher: "/admin/fulfillments", methods: ["POST"], middlewares: [dropServerParcelKeys] },
+    {
+      matcher: "/admin/fulfillments/:id/shipment",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
     },
@@ -1416,6 +1380,12 @@ export default defineMiddlewares({
         gatewayStockGuard,
         paymentFeeOnSession,
       ],
+    },
+    // Core's update of one payment session: the storefront does not use it, closed.
+    {
+      matcher: "/store/payment-collections/:id/payment-sessions/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
     },
     // Store pickup switch (issue 1434, Theme & layout `store_pickup`): while it is off the pickup
     // options are not listed and cannot be chosen, and "Pay at showroom" (above) is refused.
@@ -2056,7 +2026,7 @@ export default defineMiddlewares({
       matcher: "/hooks/couriers/:courier",
       methods: ["POST"],
       bodyParser: { sizeLimit: "16kb" },
-      middlewares: CALLBACK_RATE_LIMITS.map(rateLimit),
+      middlewares: [hideCallbackQuery, ...CALLBACK_RATE_LIMITS.map(rateLimit)],
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },
@@ -2066,6 +2036,27 @@ export default defineMiddlewares({
       methods: ["POST"],
       additionalDataValidator: { courier: z.string().trim().max(60).optional() },
     },
+    // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
+    // route, and the payment and shipping-option routes that work on a cart.
+    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // `methods`: without them it would also match, and run before, everything below it.
+    { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
+    { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id",
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      middlewares: [cartOwnerGuard],
+    },
+    {
+      matcher: "/store/carts/:id/renew",
+      methods: ["POST"],
+      middlewares: [PUBLIC_LIMITS.cartCreate],
+    },
+    { matcher: "/store/payment-collections", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/payment-collections/:id/*", middlewares: [collectionOwnerGuard] },
+    { matcher: "/store/shipping-options", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/shipping-options/:id/calculate", middlewares: [cartIdOwnerGuard] },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
     // A coupon code reaches a cart only through the rate-limited coupon route (issue 912).
@@ -2158,17 +2149,16 @@ export default defineMiddlewares({
     // How each cart line is sold (issue 840): `sale_unit` on every line.
     { matcher: "/store/carts", middlewares: [addStoreSaleUnits] },
     { matcher: "/store/carts/*", middlewares: [addStoreSaleUnits] },
-    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65); how
-    // each variant is sold (issue 840).
+    // Stock state instead of the exact quantity (#182); how each variant is sold (issue 840).
     {
       matcher: "/store/products",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
     {
       matcher: "/store/products/:id",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
   ],
 });

@@ -6,6 +6,7 @@ import {
   ownAlertView,
   ownPriceAlertView,
 } from "../../../../lib/customer-demand";
+import { alertOwner } from "../../../../lib/alert-emails";
 import { assertDemandOn } from "../../../../lib/demand-settings";
 import { DEMAND_MODULE } from "../../../../modules/demand";
 import type DemandModuleService from "../../../../modules/demand/service";
@@ -14,7 +15,9 @@ import type { StoreCreateAlert } from "../validators";
 
 /**
  * POST /store/demand/alerts {variant_id, email, phone?, locale?}: "Notify me" (#185). No account
- * needed. The answer never says whether the email was already signed up, and holds no PII.
+ * needed; a signed-in customer's alert goes to the account's email (issue 1718). The answer never
+ * says whether the email was already signed up, stopped alert emails or had its new alerts for the
+ * day, and holds no PII.
  * 400 when the shop turned "Notify me" off (`demand.notify_me`, #323).
  */
 export async function POST(
@@ -25,7 +28,7 @@ export async function POST(
   const { website, ...body } = req.validatedBody;
   if (!website) {
     await createStockAlertWorkflow(req.scope).run({
-      input: { ...body, customer_id: customerId(req) },
+      input: { ...body, ...(await alertOwner(req.scope, customerId(req), body.email)) },
     });
   }
   res.status(201).json({ ok: true });

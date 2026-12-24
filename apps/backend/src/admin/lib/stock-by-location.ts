@@ -43,6 +43,12 @@ export type StockByLocation = {
 /** Said of a location with `sells: false`. */
 export const NOT_SOLD: Text = { en: "Not sold in the shop", bn: "দোকানে বিক্রি হয় না" };
 
+/** "1 product in stock", "2 products in stock" on a location's card. */
+export const inStockText = (n: number): Text => ({
+  en: `${n} ${n === 1 ? "product" : "products"} in stock`,
+  bn: `${n}টি পণ্য স্টকে আছে`,
+});
+
 /** The quantity box: a whole number from 0 to 1,000,000, or null when it is not one. */
 export function quantityText(text: string): number | null {
   const s = text.trim();

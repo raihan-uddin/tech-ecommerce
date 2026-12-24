@@ -103,6 +103,8 @@ type Order = Json & {
 };
 
 const carts = new Map<string, Cart>();
+/** The new cart made from a customer's cart, per shopper who asked (POST …/renew). */
+const renewals = new Map<string, Cart>();
 const orders = new Map<string, Order>();
 /** Failed guest lookups per order number (#710). */
 const lookupMisses = new Map<string, number>();
@@ -870,7 +872,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -878,6 +880,48 @@ export function handleCarts(
   if (!c)
     return (json(res, 404, { type: "not_found", message: `Cart id ${m[1]} not found` }), true);
   const [, , sub, lineId] = m;
+
+  // Like the backend (its src/lib/cart-owner.ts): a customer's cart is theirs alone. Anyone else
+  // renews it, or, with a gateway payment open, may only complete it.
+  const foreign = !!c.customer_id && customerFor(req)?.id !== c.customer_id;
+  if (foreign) {
+    const paying = isGateway(c.provider_id) && c.gateway !== "failed";
+    if (paying ? sub !== "complete" : sub !== "renew") {
+      return (
+        json(res, 409, {
+          type: "not_allowed",
+          code: paying ? "cart_paying" : "cart_not_yours",
+          message: paying
+            ? "A payment for this cart is in progress."
+            : "This cart belongs to another customer.",
+        }),
+        true
+      );
+    }
+  }
+  if (sub === "renew" && method === "POST") {
+    if (!foreign) {
+      return (json(res, 200, { cart_id: c.id, lines: {}, skipped: 0, total_changed: false }), true);
+    }
+    const who = customerFor(req);
+    const key = `${c.id}|${who?.id ?? ""}`;
+    const fresh: Cart = renewals.get(key) ?? {
+      id: nextId("cart"),
+      items: c.items.map((l) => ({ ...l, id: nextId("cali") })),
+      ...(who && { customer_id: who.id, email: who.email ?? undefined }),
+    };
+    renewals.set(key, fresh);
+    carts.set(fresh.id, fresh);
+    return (
+      json(res, 200, {
+        cart_id: fresh.id,
+        lines: Object.fromEntries(c.items.map((l, i) => [l.id, fresh.items[i]?.id])),
+        skipped: 0,
+        total_changed: !!c.coupon,
+      }),
+      true
+    );
+  }
 
   if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
   if (!sub && method === "POST") {
@@ -1072,6 +1116,7 @@ export function handleCarts(
           type: "order",
           order: publicOrder(orders.get(c.completed_order_id)!),
           order_token: orderToken(c.completed_order_id),
+          ...(foreign && { guest_return: true }),
         });
       }
       const pickup =
@@ -1144,7 +1189,12 @@ export function handleCarts(
       };
       orders.set(o.id, o);
       c.completed_order_id = o.id;
-      json(res, 200, { type: "order", order: publicOrder(o), order_token: orderToken(o.id) });
+      json(res, 200, {
+        type: "order",
+        order: publicOrder(o),
+        order_token: orderToken(o.id),
+        ...(foreign && { guest_return: true }),
+      });
     });
   }
 

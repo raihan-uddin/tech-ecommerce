@@ -3,6 +3,7 @@ import { Badge, Button, Container, Table, Text, toast, usePrompt } from "@medusa
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText, isConflict } from "../../lib/sdk";
@@ -19,12 +20,14 @@ import {
   recountAfter,
   remaining,
   SHOWN_ROWS,
+  websiteText,
   type CountChange,
   type CountIssue,
   type CountPreview,
   type CountResult,
   type NotApplied,
 } from "../../lib/stock-count";
+import { NOT_SOLD } from "../../lib/stock-by-location";
 
 /** Rows an apply left out or refused, with the stock of their first preview (`from`). */
 type Rest = { name: string; changes: CountChange[] };
@@ -151,8 +154,8 @@ const StockCountPage = () => {
     const ok = await prompt({
       title: t({ en: "Update stock now?", bn: "এখনই স্টক আপডেট করবেন?" }),
       description: t({
-        en: `${p.changes.length} stock quantities will change; ${raised} of them go up. ${COUNT_WARNING.en} The website shows the new stock right away.`,
-        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে; এর মধ্যে ${raised}টির স্টক বাড়বে। ${COUNT_WARNING.bn} ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে।`,
+        en: `${p.changes.length} stock quantities will change; ${raised} of them go up. ${COUNT_WARNING.en} ${websiteText(p).en}`,
+        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে; এর মধ্যে ${raised}টির স্টক বাড়বে। ${COUNT_WARNING.bn} ${websiteText(p).bn}`,
       }),
       confirmText: t({ en: "Update stock", bn: "স্টক আপডেট করুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -247,7 +250,9 @@ const StockCountPage = () => {
                   bn: `${done.not_applied.length}টি সারি আপডেট হয়নি:`,
                 })}
               </Text>
-              <Table>
+              <ScrollTable
+                label={{ en: "Rows that were not updated", bn: "যে সারিগুলো আপডেট হয়নি" }}
+              >
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
@@ -266,7 +271,7 @@ const StockCountPage = () => {
                     </Table.Row>
                   ))}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
               <More shown={SHOWN_ROWS} total={done.not_applied.length} />
               <div>
                 <Button
@@ -297,7 +302,7 @@ const StockCountPage = () => {
               bn: `এই ${recount.length}টি সারি আবার গুনুন এবং শুধু এগুলো আপলোড করুন:`,
             })}
           </Text>
-          <Table>
+          <ScrollTable label={{ en: "Rows to count again", bn: "যে সারিগুলো আবার গুনতে হবে" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>SKU</Table.HeaderCell>
@@ -314,7 +319,7 @@ const StockCountPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
           <More shown={SHOWN_ROWS} total={recount.length} />
           <div>
             <Button size="small" variant="secondary" onClick={() => setRecount([])}>
@@ -331,7 +336,9 @@ const StockCountPage = () => {
             langSwitch={false}
             level="h2"
           />
-          <Table>
+          <ScrollTable
+            label={{ en: "Rows with a problem (skipped)", bn: "সমস্যাযুক্ত সারি (বাদ যাবে)" }}
+          >
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
@@ -350,7 +357,7 @@ const StockCountPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
           <More shown={SHOWN_ROWS} total={issues.length} />
         </Container>
       )}
@@ -427,7 +434,7 @@ const StockCountPage = () => {
                 langSwitch={false}
                 level="h2"
               />
-              <Table>
+              <ScrollTable label={{ en: "Changes", bn: "যা বদলাবে" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>SKU</Table.HeaderCell>
@@ -449,7 +456,16 @@ const StockCountPage = () => {
                     <Table.Row key={`${c.sku}-${c.location}`}>
                       <Table.Cell>{c.sku}</Table.Cell>
                       <Table.Cell>{c.title}</Table.Cell>
-                      <Table.Cell>{c.location}</Table.Cell>
+                      <Table.Cell>
+                        <span className="flex flex-wrap items-center gap-x-2">
+                          {c.location}
+                          {p.not_sold.includes(c.location) && (
+                            <Badge size="2xsmall" color="orange">
+                              {t(NOT_SOLD)}
+                            </Badge>
+                          )}
+                        </span>
+                      </Table.Cell>
                       <Table.Cell className="text-right">{c.from}</Table.Cell>
                       <Table.Cell className="text-right">{c.to}</Table.Cell>
                       <Table.Cell className="text-right">
@@ -467,7 +483,7 @@ const StockCountPage = () => {
                     </Table.Row>
                   ))}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
               <More shown={SHOWN_ROWS} total={p.changes.length} />
             </Container>
           )}

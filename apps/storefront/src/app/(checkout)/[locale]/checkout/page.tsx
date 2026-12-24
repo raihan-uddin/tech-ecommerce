@@ -13,7 +13,7 @@ import {
 import { currentCustomer, listAddresses } from "../../../../lib/account.ts";
 import { groupCartLines } from "../../../../lib/builder/cart-package.ts";
 import { packageInstallations } from "../../../../lib/builder/server.ts";
-import { getCart } from "../../../../lib/cart.ts";
+import { pageCart } from "../../../../lib/cart.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import {
@@ -82,7 +82,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CheckoutPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const loaded = await getCart();
+  const loaded = await pageCart(locale, "checkout");
   if (!loaded?.items?.length) redirect(href(routes.cart, locale));
   // Read before the failed payment's fee line (and with it the session) goes (issue 494).
   const failed = gatewayPayment(loaded) === "failed";

@@ -37,7 +37,9 @@ async function order(
   daysAgo: number | null,
 ) {
   const post = async (path: string, data: Json = {}) =>
-    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Json;
+    (await (
+      await request.post(`${MOCK}${path}`, { data, headers: { authorization: `Bearer ${token}` } })
+    ).json()) as Json;
   const { cart } = (await post("/store/carts")) as { cart: { id: string } };
   for (const variant_id of variants) {
     await post(`/store/carts/${cart.id}/line-items`, { variant_id, quantity: 1 });
