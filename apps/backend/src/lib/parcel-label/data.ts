@@ -116,8 +116,7 @@ export function labelsOf(
     .map((f) => {
       const { n, count, reference } = parcelOf(order, f);
       const own = isOwnDelivery(f.metadata?.courier);
-      // A booking left on an own delivery was cancelled at the courier.
-      const booking = own ? null : bookingOf(f);
+      const booking = bookingOf(f);
       // A test booking has no real parcel: its number is never printed.
       const tracking =
         (!booking?.sandbox && booking?.tracking_number) ||
