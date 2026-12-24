@@ -155,7 +155,7 @@ const T = {
       "We hope you are happy with your order. A short review helps other customers choose.",
     reviewLink: (title: string) => `Write a review: ${title}`,
     reviewNote:
-      "To write a review, sign in to the account you ordered with. We won't send another email about this order.",
+      "To write a review, sign in to the account you ordered with. We will not ask again for a review of this order.",
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -250,10 +250,10 @@ const T = {
     reviewSubject: (n: number) => `অর্ডার #${n} কেমন লাগল?`,
     reviewHeading: "আপনার অর্ডারটি কেমন লাগল?",
     reviewBody:
-      "আশা করি অর্ডারটি পেয়ে আপনি খুশি। আপনার ছোট একটি রিভিউ অন্য ক্রেতাদের পণ্য বেছে নিতে সাহায্য করবে।",
+      "আশা করি অর্ডারটি পেয়ে আপনি খুশি। আপনার ছোট একটি রিভিউ অন্য গ্রাহকদের পণ্য বেছে নিতে সাহায্য করবে।",
     reviewLink: (title: string) => `রিভিউ লিখুন: ${title}`,
     reviewNote:
-      "রিভিউ লিখতে যে অ্যাকাউন্ট দিয়ে অর্ডার করেছিলেন, সেটিতে লগইন করুন। এই অর্ডার নিয়ে আমরা আর কোনো ইমেইল পাঠাব না।",
+      "রিভিউ লিখতে যে অ্যাকাউন্ট দিয়ে অর্ডার করেছিলেন, সেটিতে লগইন করুন। এই অর্ডারের রিভিউ চেয়ে আর ইমেইল পাঠাব না।",
   },
 } satisfies Record<Locale, unknown>;
 
