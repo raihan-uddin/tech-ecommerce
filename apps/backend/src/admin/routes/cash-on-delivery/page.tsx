@@ -352,8 +352,8 @@ const CashOnDeliveryPage = () => {
           <div className="flex flex-col gap-y-1 px-6 py-4">
             <Text weight="plus">{t(PAID_NOTHING)}</Text>
             <Help
-              en="Staff recorded that the customer paid nothing for these orders, newest first. If the courier's statement shows money for one of them, tell the Owner."
-              bn="স্টাফ রেকর্ড করেছেন যে এসব অর্ডারে গ্রাহক কোনো টাকা দেননি, নতুনগুলো আগে। কুরিয়ারের স্টেটমেন্টে এর কোনোটির টাকা থাকলে মালিককে বলুন।"
+              en="Compare these orders with the courier's statement. Staff recorded that the customer paid nothing for them; the latest are first. If the statement shows money for one of them, tell the Owner."
+              bn="এই অর্ডারগুলো কুরিয়ারের স্টেটমেন্টের সাথে মিলিয়ে দেখুন। স্টাফ রেকর্ড করেছেন যে এগুলোতে গ্রাহক কোনো টাকা দেননি; সবশেষে রেকর্ড করা অর্ডার আগে। স্টেটমেন্টে কোনোটির টাকা থাকলে মালিককে বলুন।"
             />
           </div>
           <ScrollTable label={PAID_NOTHING}>
@@ -363,6 +363,9 @@ const CashOnDeliveryPage = () => {
                 <Table.HeaderCell>{t({ en: "Delivered", bn: "ডেলিভারি হয়েছে" })}</Table.HeaderCell>
                 <Table.HeaderCell>
                   {t({ en: "Courier or person", bn: "কুরিয়ার বা ব্যক্তি" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}
                 </Table.HeaderCell>
                 <Table.HeaderCell>
                   {t({ en: "Was to be collected", bn: "নেওয়ার কথা ছিল" })}
@@ -380,6 +383,7 @@ const CashOnDeliveryPage = () => {
                   </Table.Cell>
                   <Table.Cell>{shortDate(r.delivered_at, lang)}</Table.Cell>
                   <Table.Cell>{t(carrierText(r))}</Table.Cell>
+                  <Table.Cell>{r.tracking_number ?? "—"}</Table.Cell>
                   <Table.Cell>{formatTaka(r.to_collect)}</Table.Cell>
                   <Table.Cell>
                     {`${r.recorded_by ?? "—"} · ${shortDate(r.recorded_at, lang)}`}

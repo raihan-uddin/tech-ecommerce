@@ -116,3 +116,23 @@ test("total down, on a phone in Bangla: both choices fit and look the same", asy
   }
   expect(looks[0]).toBe(looks[1]);
 });
+
+test("nothing to pay any more: paid nothing, and the cash page still lists the order", async ({
+  page,
+}) => {
+  const { id, before, after } = await changedOnItsWay(2, 1);
+  const owner = await staffApi("owner");
+  const credit = { amount: after, reference: "goodwill", reference_id: "test" };
+  await ok(await owner.post(`/admin/orders/${id}/credit-lines`, { data: credit }));
+  await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Did the customer pay anything?")).toBeVisible();
+  await page.getByRole("button", { name: "Paid nothing: no refund" }).click();
+  await expect(page.getByText("Paid nothing?", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByText("Saved: the customer paid nothing").first()).toBeVisible();
+  await page.goto("/app/cash-on-delivery", { waitUntil: "domcontentloaded" });
+  const row = page.getByRole("row").filter({ has: page.locator(`a[href$="/orders/${id}"]`) });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("E2ECASH1");
+  await expect(row).toContainText(taka(before));
+});

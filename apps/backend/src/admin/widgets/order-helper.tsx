@@ -801,10 +801,10 @@ const CASH_TEXT = {
 
 type CashDue = ReturnType<typeof cashToRecord>[number];
 
-/** The order's total changed after it left the shop (issue 1845): instead of `help` and `askHelp`. */
 // The two amounts to choose from are long texts: they wrap on a phone.
 const CASH_BUTTON = "h-auto max-w-full self-start whitespace-normal break-words text-left";
 
+/** The order's total changed after it left the shop (issue 1845): instead of `help` and `askHelp`. */
 type ChangeText = {
   help: Pair;
   askHelp?: Pair;
@@ -934,7 +934,8 @@ function CashSection({
       variant: "confirmation",
       title: t(only?.title ?? text.ask(amount)),
       description: t(only?.help ?? changed?.askHelp ?? text.askHelp),
-      confirmText: t(text.confirm),
+      // Nothing was received, so "Cash received" would say the opposite.
+      confirmText: t(p.amount === 0 ? { en: "Confirm", bn: "কনফার্ম করুন" } : text.confirm),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
     });
     if (ok) capture.mutate(p);
