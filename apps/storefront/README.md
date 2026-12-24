@@ -27,6 +27,12 @@ Without a reachable Medusa the home page shows a "temporarily unavailable" note 
 
 Theme: `<html data-theme>` = `client.json` `theme.preset`; the locale layouts inline the CSS of the one palette in use (`lib/theme.ts`, issue 359), so no stylesheet has palette colours; the root not-found page inlines the default one, and the last-resort global-error page links `/palette.css` (a route that serves the default palette). Fonts come from `@technova/tokens/fonts.css` (Inter; Hind Siliguri for বাংলা and ৳).
 
+## Server actions
+
+- From the browser, call an action through `src/lib/safe-action.ts` (`safeAction`, `safeAdd` for the cart, `ActionForm` for a form without its own message): without an answer the page stays and says so, and a lost answer is never shown as "it failed" when the cart or an order may have changed (issue 1847).
+- An action keeps its id from release to release, so **a page from an older release still calls it, with the old fields**. When an action gets a new input, it must check it: refuse a missing one, or fall back to what the old page meant.
+- No inline `"use server"` in a component: what it captures travels to the browser, encrypted with a key that is in the image. Write a module in `src/lib/actions/` (`test/inline-actions.test.ts`).
+
 ## CMS (Payload)
 
 Payload 3 (issue 1303, ADR 0003): admin at `/cms`, REST at `/cms/api/<collection>`. In production it is served at `https://admin.<domain>/cms` by its own container (`storefront-cms` in `infra/compose.prod.yaml`, the same image with `PAYLOAD_ADMIN=on`), behind Cloudflare Access; the shop host answers 404 for `/cms*`. The shop reads published info pages and a published menu when `PAYLOAD_ENABLED=on`. The shop container leaves that off, so live pages stay on Markdown and the menu stays generated.

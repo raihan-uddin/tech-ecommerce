@@ -490,6 +490,7 @@ cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 keep_logs 120
 outside_before=$(outside_status)
 state=switch
+cms_stop_off  # cms-shop.sh: only while the CMS is switched off
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"

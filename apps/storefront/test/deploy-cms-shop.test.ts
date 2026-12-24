@@ -67,7 +67,7 @@ const block = (() => {
 })();
 const deploy = (env?: Record<string, string>) =>
   bash(
-    `VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { :; }; rollback() { echo ROLLBACK; exit 1; }
+    `cms_stop_off() { \${ORDER:+echo STOP_OFF}; }; VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { \${ORDER:+echo LOGS}; }; rollback() { echo ROLLBACK; exit 1; }
      trap 'echo "END read=$CMS_SHOP password=\${CMS_SHOP_DB_PASSWORD:+set} gone=$CMS_UNPUBLISHED_PAGES"' EXIT
      ${block}`,
     env,
@@ -305,5 +305,65 @@ describe("cms-signal.mjs", () => {
     expect(await signal(env)).toBe("the shop answered 429");
     await new Promise((resolve) => server.close(resolve));
     expect(await signal({})).toMatch(/is not set/);
+  });
+});
+
+describe("the CMS is switched off: its container stops (issue 2001)", () => {
+  // `docker` is a program here: xargs cannot run a shell function.
+  const stop = (env: Record<string, string> = {}) =>
+    bash(
+      `D=$(mktemp -d); trap 'rm -r "$D"' EXIT; export D PATH="$D:$PATH"
+       cat > "$D/docker" <<'SH'
+#!/bin/bash
+echo "$*" >> "$D/calls"
+case $1 in
+  ps) [ -z "$NO_PS" ] || exit 1; printf '%s' "$RUNNING" ;;
+  update) [ -z "$NO_UPDATE" ] ;;
+  stop) [ -z "$NO_STOP" ] ;;
+esac
+SH
+       chmod +x "$D/docker"; cms_stop_off; [ ! -e "$D/calls" ] || cat "$D/calls"`,
+      {
+        COMPOSE_PROFILES: "storefront",
+        RUNNING: "",
+        NO_PS: "",
+        NO_UPDATE: "",
+        NO_STOP: "",
+        ...env,
+      },
+    ).out;
+  const PS =
+    "ps -q --filter label=com.docker.compose.project=t --filter label=com.docker.compose.service=storefront-cms";
+
+  it("stops this installation's CMS, also for after a reboot, and never removes it", () => {
+    expect(stop({ RUNNING: "abc123\n" })).toEqual([
+      "LOG   ✔ the CMS is switched off: its container is stopped, its database stays (pictures without R2: docs/runbooks/deploy.md)",
+      PS,
+      "update --restart unless-stopped abc123",
+      "stop abc123",
+    ]);
+  });
+
+  it("deploy.sh does it after the logs are saved and before the new containers start", () => {
+    const { out } = deploy({ COMPOSE_PROFILES: "storefront", HAS_CMS: "f", ORDER: "1" });
+    expect(out.slice(0, 3)).toEqual(["LOGS", "STOP_OFF", SHOP]);
+  });
+
+  it("nothing to stop: says nothing", () => {
+    expect(stop()).toEqual([PS]);
+  });
+
+  it("the CMS is on, also without the shop's own reading: Docker is not asked", () => {
+    for (const COMPOSE_PROFILES of ["storefront,cms", "cms"]) {
+      expect(stop({ COMPOSE_PROFILES, RUNNING: "abc123\n" })).toEqual([""]);
+    }
+  });
+
+  it("a failure warns, and the deploy goes on", () => {
+    expect(stop({ NO_PS: "1" })[0]).toMatch(/⚠⚠⚠ .* may still run/);
+    const failures: Record<string, string>[] = [{ NO_UPDATE: "1" }, { NO_STOP: "1" }];
+    for (const fails of failures) {
+      expect(stop({ RUNNING: "abc123\n", ...fails })[0]).toMatch(/⚠⚠⚠ .* may still run/);
+    }
   });
 });
