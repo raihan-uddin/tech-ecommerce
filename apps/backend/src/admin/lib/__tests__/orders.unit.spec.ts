@@ -27,6 +27,7 @@ import {
   ownDeliveryBody,
   shipmentBody,
   staffNotes,
+  stockShort,
   trackingNumberError,
   trackingUrlError,
   waitingForCourier,
@@ -50,6 +51,13 @@ describe("staff notes (#755)", () => {
     ]);
     expect(staffNotes({ staff_notes: "junk" })).toEqual([]);
     expect(staffNotes(null)).toEqual([]);
+  });
+
+  it("what was missing when a paid order was placed (issue 1820)", () => {
+    const missing = [{ title: "Camera", short: 2 }];
+    expect(stockShort({ stock_short: missing })).toEqual(missing);
+    expect(stockShort({ stock_short: "junk" })).toEqual([]);
+    expect(stockShort(null)).toEqual([]);
   });
 });
 

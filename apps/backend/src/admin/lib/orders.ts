@@ -188,6 +188,12 @@ export function staffNotes(metadata: Metadata): StaffNote[] {
   return Array.isArray(v) ? (v as StaffNote[]) : [];
 }
 
+/** What was missing when a paid order was placed (issue 1820); written by the server at checkout. */
+export function stockShort(metadata: Metadata): { title: string; short: number }[] {
+  const v = metadata?.stock_short;
+  return Array.isArray(v) ? (v as { title: string; short: number }[]) : [];
+}
+
 export type PickupReady = { at: string; by: string } | null;
 
 export function pickupReady(metadata: Metadata): PickupReady {
