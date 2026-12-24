@@ -19,10 +19,10 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
 /**
  * A page of the admin app: the admin host (`admin.<shop domain>`, the Caddy and Cloudflare
- * Access layout) under `/app`, with `?token=`. Locally (a localhost shop) the backend serves the
+ * Access layout) under `/app`, with `?token=` when there is one. Locally (a localhost shop) the backend serves the
  * admin itself. Null without a shop address.
  */
-export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token: string): string | null {
+export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token?: string): string | null {
   let shop: URL;
   try {
     shop = new URL(env.STOREFRONT_URL ?? "");
@@ -35,7 +35,7 @@ export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token: string)
     ? (env.MEDUSA_BACKEND_URL ?? "http://localhost:9000")
     : `https://admin.${host}`;
   const url = new URL(`/app${path}`, base);
-  url.searchParams.set("token", token);
+  if (token) url.searchParams.set("token", token);
   return url.href;
 }
 

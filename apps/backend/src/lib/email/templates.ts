@@ -743,6 +743,44 @@ export function renderLoginAddedNotice(
   );
 }
 
+/** Staff emails about a contact message, a builder request and new product requests (issue 1831). */
+export const STAFF_CONTACT_MESSAGE = "staff-contact-message";
+export const STAFF_BUILDER_LEAD = "staff-builder-lead";
+export const STAFF_PRODUCT_REQUESTS = "staff-product-requests";
+
+/** New product requests: how many, and which products. Never who asked (English: staff read it). */
+export function renderProductRequests(data: {
+  store: OrderEmailData["store"];
+  count: number;
+  products: { title: string; quantity: number }[];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { count, products, url } = data;
+  const subject = count === 1 ? "New product request" : `${count} new product requests`;
+  const more = count - products.length;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p:
+          count === 1
+            ? "A customer asks for a product. Call them: the name and number are in the admin."
+            : `Customers ask for ${count} products. Call them: the names and numbers are in the admin.`,
+      },
+      {
+        rows: [
+          ...products.map((p): [string, string] => [p.title, `Quantity: ${p.quantity}`]),
+          ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
+        ],
+      },
+      ...(url ? [{ link: { label: "Open the Demand page", href: url } }] : []),
+    ],
+    data.store,
+  );
+}
+
 /** The queued back-in-stock email of a "notify me" sign-up (#496). Not an order template. */
 export const BACK_IN_STOCK = "back-in-stock";
 
@@ -842,7 +880,7 @@ export const REVIEW_REQUEST = "review-request";
  * be sent" in Settings → System status as soon as it fails.
  */
 export const RETRIED: readonly (readonly string[])[] = [
-  TEMPLATES,
+  [...TEMPLATES, STAFF_CONTACT_MESSAGE, STAFF_BUILDER_LEAD, STAFF_PRODUCT_REQUESTS],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],
 ];

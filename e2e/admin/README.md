@@ -27,6 +27,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   `tests/changes/product-content.spec.ts`: as the Writer, the product notes widget's Bangla name
   and description and the "whose text" mark, the warranty terms a Writer cannot change, the
   overview's "Distributor's copy" filter and count, and the Bangla labels (issue 303).
+  `tests/changes/safety-words.spec.ts`: the warning on safety promises in product and category
+  texts, which never stops a save (issue 1881).
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
   `tests/changes/shipments.spec.ts`: the Shipments screen (issues 492 and 856) with a parcel sent
   by hand, and booking, areas and price with couriers made up in the browser: none is contacted.
