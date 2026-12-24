@@ -22,7 +22,7 @@ Use your own login only. **Never share a login** and never let someone work unde
 
 ## You cannot sign in
 
-- **"Invalid email or password":** check the address and the password. After 5 wrong tries your sign-in is locked for 15 minutes. The page does not say so, and in that time the right password does not work either. Wait 15 minutes, or ask the Owner to unlock you.
+- **"Invalid email or password":** check the address and the password. After 5 wrong tries your sign-in is locked for 15 minutes. The page does not say so, and in that time the right password does not work either. Wait 15 minutes, or ask the Owner to unlock you. A new password with **Reset** (see below) also ends the lock.
 - **You forgot the password:** press **Reset** beside "Forgot password?" on the sign-in page. The email with the link works once, for 15 minutes. The new password cannot be one of your last 5.
 - **"This staff account is switched off":** ask the Owner.
 

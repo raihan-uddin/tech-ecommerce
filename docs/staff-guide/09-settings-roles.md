@@ -20,7 +20,7 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Couriers | The tracking link of each courier |
 | Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
 
-**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu.
+**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. Change the number that is already there and press **Save**. **Do not empty it, and do not fill an empty column:** an empty box deletes the charge, and a number in the second column can switch off free delivery.
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 
@@ -33,9 +33,10 @@ Bangla address fields start empty: until you fill them the Bangla shop shows the
 1. Choose the look.
 2. Press **Save draft**. Customers see nothing yet.
 3. Press **Preview draft** and look at the shop, also on a phone.
-4. Press **Publish**. Every customer sees it within a minute.
+4. Write a short **Version note**, for example "Eid colours". Without it, **Publish** stays grey.
+5. Press **Publish**. Every customer sees it within a minute.
 
-Not happy? In the list of versions, choose an older one and press **Roll back**. The last 20 are kept.
+Not happy? In the list of versions, choose an older one and press **Roll back**. Every customer sees it within a minute, and a saved draft stays. The last 20 versions are kept. A version whose logo was deleted cannot come back.
 
 ## Notifications
 
@@ -59,7 +60,7 @@ The email has a link that works once, for one day. **Waiting invites** lower on 
 
 ### Someone cannot sign in
 
-- **Locked after wrong passwords:** the list says **Sign-in locked** or **Locked on some networks** beside the person. The lock ends by itself after 15 minutes. The Owner can press **Unlock**. First ask the person if it was really them. If it was not, somebody is guessing the password: tell them to choose a new one.
+- **Locked after wrong passwords:** the list says **Sign-in locked** or **Locked on some networks** beside the person. The lock ends by itself after 15 minutes. The Owner can press **Unlock**. A new password with **Reset** also ends the lock, if the shop's email works. First ask the person if it was really them. If it was not, somebody is guessing the password: tell them to choose a new one.
 - **Forgot password:** they press **Reset** on the sign-in page and get an email that works once, for 15 minutes.
 - Passwords need at least 12 characters. Common passwords and the last 5 are refused.
 
@@ -69,11 +70,18 @@ Every person can add a second step to their own sign-in: open your profile, find
 
 1. Scan the picture with an authenticator app on your phone.
 2. Type the 6 numbers from the app and press **Confirm**.
-3. You now see ten **recovery codes**. Keep them in a safe place, not on the same phone. Then press **Complete**.
+3. You now see ten **recovery codes**. Keep them in a safe place, not on the same phone. Then press **Complete**. Did the window close before you saved the codes? Switch the second step off with the app and set it up again.
 
 From now on the admin asks for the 6 numbers after your password. We advise this for the Owner.
 
-Phone lost? Press **Use a recovery code** at sign-in and type one of the ten codes. No codes either? The Owner switches the account off and on again. That removes the second step, and the person sets it up again. Nobody can do this for the only Owner, so the Owner must keep the codes.
+Phone lost? Press **Use a recovery code** at sign-in and type one of the ten codes. **Each code works once, and you cannot make new ones without the app.** So do not stop there:
+
+1. The same day, ask the Owner to switch your account off and on again. That removes the second step. It also signs you out and cancels the invites you sent that are still waiting.
+2. Sign in and set up the app on the new phone.
+
+No codes either? The Owner does the same for you.
+
+**You are the only Owner?** Nobody in the shop can switch your account off and on. Tell the lead developer at once, while you still have codes. It is better to have a second Owner, see below.
 
 ### Change a role, or switch an account off
 
@@ -81,6 +89,7 @@ Phone lost? Press **Use a recovery code** at sign-in and type one of the ten cod
 - **When someone leaves, the same day:** switch their account off here. They are signed out everywhere at once, and the invites they sent are cancelled. With the Cloudflare sync, this also takes their email out of Cloudflare Access; without it, remove it there by hand too.
 - Answers they gave to customer questions under their own name keep showing that name on the product pages (and to Google). To take the name off: *Reviews & questions → Questions*, type their name in the search box, and choose **Answer as: The shop** on each answer.
 - The last active Owner cannot be switched off or demoted.
+- **Have two Owners.** The second one can press **Unlock** for you and help when your phone is lost. Nobody can be invited as Owner: invite the person with another role first, then use **Change role**.
 - Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
 - The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file.
 
@@ -97,7 +106,7 @@ Phone lost? Press **Use a recovery code** at sign-in and type one of the ten cod
 
 **Settings → System status:** open it when something in the shop does not work. Owner, Manager and Accounts can see it. It checks again every minute.
 
-- Each part says **Works**, **Doesn't work** or **Not set up**. "Doesn't work"? Wait a few minutes. If it stays, tell the developer.
+- Each part says **Works**, **Doesn't work**, **Not set up** or **Not known**. "Doesn't work"? Wait a few minutes. If it stays, tell the developer.
 - **Emails waiting:** the shop sends these again by itself, for up to 12 hours.
 - **Emails not sent:** these are not tried again. Look at the orders of those days and call the customers who need to know something.
 - **Test mode** beside the email service means that no customer gets an email. The Owner sets it to live under **Business & legal → Integrations**.
