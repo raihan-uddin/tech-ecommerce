@@ -1,7 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { IEventBusModuleService } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
+import {
+  ContainerRegistrationKeys,
+  EventPriority,
+  Modules,
+  ProductStatus,
+} from "@medusajs/framework/utils";
 import { createProductsWorkflow, deleteProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import Redis from "ioredis";
@@ -190,7 +195,8 @@ if (!url) {
           };
           // Every product event takes a while, as another subscriber's work would.
           const slow = () => new Promise<void>((r) => setTimeout(r, LOAD > 1000 ? 0 : 20));
-          const names = ["order.updated", "order.canceled", "delivery.created"];
+          const stock = "inventory.inventory-level.updated";
+          const names = ["order.updated", "order.canceled", "delivery.created", stock];
           for (const name of names)
             bus().subscribe(name, probe as never, { subscriberId: "probe" });
           bus().subscribe("product.updated", slow, { subscriberId: "probe-slow" });
@@ -213,9 +219,16 @@ if (!url) {
           for (const [step, name] of order.entries()) {
             await bus().emit({ name, data: { id: "order_probe", step } });
           }
-          await until(() => seen.length === order.length);
+          // A transfer or a delivery by staff (workflows/stock/stock-changed.ts) names its own
+          // priority: it does not wait behind the import either.
+          await bus().emit({
+            name: stock,
+            data: { id: "none", step: order.length },
+            options: { priority: EventPriority.DEFAULT },
+          });
+          await until(() => seen.length === order.length + 1);
           const orderWait = firstAt - emitted;
-          expect(seen).toEqual(order.map((name, step) => `${name}#${step}`));
+          expect(seen).toEqual([...order, stock].map((name, step) => `${name}#${step}`));
           // They did not wait for the import: most of it was still in the queue.
           if (LOAD <= 1000) expect(behind).toBeGreaterThan(LOAD / 2);
           expect(orderWait).toBeLessThan(10_000);
