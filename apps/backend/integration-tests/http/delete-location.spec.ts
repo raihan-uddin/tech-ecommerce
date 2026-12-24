@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
 import {
   createStockLocationsWorkflow,
   linkSalesChannelsToStockLocationWorkflow,
@@ -9,8 +9,11 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER } from "../../src/lib/seed-store";
+import { seedSettings } from "../../src/lib/settings/seed-settings";
+import { replaceSettingValue } from "../../src/lib/shop-setting-value";
 import { forgetSystemStatus } from "../../src/lib/system-status";
 import strandedLinksRepair from "../../src/scripts/stranded-links-repair";
+import { loadAllClients } from "../helpers/clients";
 import { gatewayCart } from "../helpers/gateway-cart";
 import { staffUser } from "../helpers/staff";
 
@@ -136,13 +139,6 @@ medusaIntegrationTestRunner({
               ),
             () => sql(`update "return" set status = 'received' where id = 'return_t'`),
           ],
-          // Started by staff and not confirmed yet.
-          [
-            "Open returns: 1 (",
-            "চলমান রিটার্ন: 1টি (",
-            () => sql(`update "return" set status = 'open' where id = 'return_t'`),
-            () => sql(`update "return" set status = 'canceled' where id = 'return_t'`),
-          ],
           // The next catalogue import needs one.
           [
             "It is the default location: ",
@@ -164,6 +160,73 @@ medusaIntegrationTestRunner({
         expect((await remove(id)).data).toEqual({ id, object: "stock_location", deleted: true });
         expect([await exists(id), await sells(id)]).toEqual([false, false]);
         expect((await options()).status).toBe(200);
+      });
+
+      it("a customer's own return request that staff have not answered yet keeps its location", async () => {
+        await seedSettings(container, loadAllClients()[0]!);
+        const [row] = await sql(`select id, value from shop_setting where key = 'business'`);
+        await replaceSettingValue(container, row!.id, {
+          ...row!.value,
+          support: { ...row!.value.support, return_period_days: 7 },
+        });
+
+        // Their order, packed at the branch, sent and delivered.
+        const id = await branch();
+        const orderId = await order();
+        const customer = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomers({ email: "return@example.test" });
+        const orders = container.resolve(Modules.ORDER);
+        await orders.updateOrders(orderId, { customer_id: customer.id });
+        const { items: lines } = await orders.retrieveOrder(orderId, { relations: ["items"] });
+        const items = [{ id: lines![0]!.id, quantity: 1 }];
+        const staff = async (path: string, body: object = {}) => {
+          const res = await api.post(`/admin/${path}`, body, { ...any, headers: owner });
+          expect([path, res.status, res.data.message]).toEqual([path, 200, undefined]);
+        };
+        await staff(`orders/${orderId}/fulfillments`, { items, location_id: id });
+        const [parcel] = await sql(
+          `select fulfillment_id as id from order_fulfillment where order_id = ?`,
+          [orderId],
+        );
+        const at = `orders/${orderId}/fulfillments/${parcel!.id}`;
+        await staff(`${at}/shipments`, {
+          items,
+          labels: [{ tracking_number: "TEST-10001", tracking_url: "", label_url: "" }],
+        });
+        await staff(`${at}/mark-as-delivered`);
+
+        const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+          .projectConfig.http as { jwtSecret: string };
+        const token = generateJwtToken(
+          {
+            actor_id: customer.id,
+            actor_type: "customer",
+            auth_identity_id: "",
+            app_metadata: { customer_id: customer.id },
+          },
+          { secret: jwtSecret, expiresIn: "1h" },
+        );
+        const [reason] = await orders.listReturnReasons({ value: "dead_on_arrival" });
+        const asked = await api.post(
+          `/store/orders/${orderId}/return-request`,
+          { items, reason_id: reason!.id },
+          { ...any, headers: { ...store, authorization: `Bearer ${token}` } },
+        );
+        expect([asked.status, asked.data.return?.status]).toEqual([200, "open"]);
+
+        const res = await remove(id);
+        expect([res.status, res.data.code]).toEqual([409, "location_in_use"]);
+        expect(res.data.message).toContain("Open returns: 1 (");
+        expect([await exists(id), await sells(id)]).toEqual([true, true]);
+
+        // Staff cancel the request: nothing needs the location any more.
+        const cancelled = await api.delete(`/admin/returns/${asked.data.return.id}/request`, {
+          ...any,
+          headers: owner,
+        });
+        expect(cancelled.status).toBe(200);
+        expect((await remove(id)).status).toBe(200);
       });
 
       it("the location with the delivery options, and the only one that sells, stays", async () => {

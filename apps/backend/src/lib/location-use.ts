@@ -15,7 +15,7 @@ export type LocationUse = {
   reservations: number;
   /** Packed and not handed over: cancelling one puts its stock back here. */
   parcels: number;
-  /** Started or asked for, and not (all) received: their stock comes in here. */
+  /** Not (all) received: their stock comes in here. A customer's own request is `open`. */
   returns: number;
   /** Delivery, pickup and return options of this location. */
   options: number;
@@ -55,7 +55,7 @@ export async function locationUse(
               where location_id = l.id and deleted_at is null and shipped_at is null
                 and delivered_at is null and canceled_at is null) as parcels,
             (select count(*) from "return"
-              where location_id = l.id and deleted_at is null
+              where location_id = l.id and deleted_at is null and canceled_at is null
                 and status in ('open', 'requested', 'partially_received')) as returns,
             (select count(*) from location_fulfillment_set f
                join service_zone z
