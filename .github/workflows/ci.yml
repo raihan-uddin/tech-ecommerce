@@ -46,6 +46,7 @@ jobs:
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
+                docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
                 # The per-palette screenshots (issue 364) only for what can change the look.
@@ -105,6 +106,14 @@ jobs:
       - run: pnpm lint
 
       - run: pnpm typecheck
+
+      # migration-names.unit.spec.ts compares new migration names with every open branch (issue
+      # 1676): tips only, without file contents.
+      - name: Fetch the other branches' file lists
+        run: >-
+          git fetch --quiet --no-tags --depth=1 --filter=blob:none origin
+          '+refs/heads/*:refs/remotes/origin/*'
+          || echo "::warning::Branches not fetched: migration names are checked in this branch only."
 
       - run: pnpm test
 

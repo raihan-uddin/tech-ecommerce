@@ -1,3 +1,4 @@
+import { MATRIX } from "../../../lib/rbac/matrix";
 import { decryptSecret } from "../../../lib/secrets/encryption";
 import { CONNECTORS, connectorDef } from "../catalog";
 import {
@@ -116,6 +117,27 @@ describe("integration connectors (#432)", () => {
     for (const bad of ["UA-12345-1", "GTM-ABC123", "G-abc</script>", "G-"]) {
       expect(prepareValues("ga4", ga4, { measurement_id: bad }).errors).toHaveLength(1);
     }
+  });
+
+  it("the email, admin access and payment connectors need a second permission, and it is a real key", () => {
+    const extra = Object.entries(CONNECTORS).flatMap(([slug, def]) =>
+      def.edit_requires ? [[slug, def.edit_requires]] : [],
+    );
+    expect(extra).toEqual([
+      ["email", "staff.manage"],
+      ["cloudflare_access", "staff.manage"],
+      ["sslcommerz", "staff.manage"],
+      ["bkash", "staff.manage"],
+    ]);
+    // A gateway added later must not forget it.
+    for (const def of Object.values(CONNECTORS)) {
+      if (def.category === "payments") expect(def.edit_requires).toBe("staff.manage");
+    }
+    expect(MATRIX.keys).toContain("staff.manage");
+    expect(publicView("cloudflare_access", CONNECTORS.cloudflare_access!, null)).toMatchObject({
+      edit_requires: "staff.manage",
+    });
+    expect(publicView("ga4", CONNECTORS.ga4!, null)).toMatchObject({ edit_requires: null });
   });
 
   it("meta: a public pixel id, an encrypted token and a test code (issue 558)", () => {

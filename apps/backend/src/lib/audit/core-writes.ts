@@ -224,6 +224,10 @@ export const SELF_AUDITED = [
   "/admin/settings/payments/logo", // media.upload in the route, names and sizes only (issue 1115)
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
+  "/admin/demand/leads/:id", // demand.lead.update in its workflow (issue 610)
+  "/admin/demand/tickets/:id", // demand.ticket.update in its workflow
+  "/admin/quotations", // quotation.create in createStaffQuotation (issue 607)
+  "/admin/quotations/:id/cancel", // quotation.cancel in cancelQuotation
   "/admin/reviews/:id", // review.moderate in its workflow (issue 903)
   "/admin/questions/:id", // question.answer in its workflow
   "/admin/reviews/bulk/approve", // review.moderate per review (issue 326)
@@ -260,6 +264,7 @@ export const SELF_AUDITED = [
   "/admin/products/:id/details",
   "/admin/products/:id/documents", // product.documents.update in its workflow (issue 808)
   "/admin/products/:id/discontinued",
+  "/admin/products/:id/stock-threshold", // product.stock_threshold.update in its workflow
   "/admin/products/:id/seo",
   "/admin/categories/:id/content",
   "/admin/filter-pages", // filter_page.create / update / delete in their workflows (#859)
@@ -267,11 +272,18 @@ export const SELF_AUDITED = [
   "/admin/comparisons", // comparison.create / update / delete in their workflows (#194)
   "/admin/comparisons/:id",
   "/admin/variants/:id/pricing",
+  "/admin/variants/:id/sale-unit", // variant.sale_unit.update in its workflow (issue 840)
   "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
   "/admin/stock-count/preview", // reads only
   "/admin/stock-count/apply", // one entry per changed level, in apply-stock-count
   "/admin/email-opt-outs", // email_opt_out.create in the route, before anything changes
+  "/admin/stock-transfers", // stock.transfer in its workflow (issue 317)
+  "/admin/reorder-points", // reorder_point.set / clear in its workflow (issue 316)
+  "/admin/expected-restocks", // expected_restock.* in their workflows (issue 319)
+  "/admin/expected-restocks/:id",
+  "/admin/expected-restocks/:id/cancel",
+  "/admin/expected-restocks/:id/receive",
   "/admin/customers/:id/erase", // customer.erase in the route, before anything changes
 ];
 
@@ -396,7 +408,7 @@ export async function auditCoreWrites(
   // Read before the handler runs, so `before` is the state before this change.
   const before = found ? await found.snap.read(container, ctxOf()).catch(() => null) : undefined;
 
-  const record = async () => {
+  const record = async (onRetry: () => void) => {
     const ctx = ctxOf();
     let input: AuditInput;
     if (found) {
@@ -418,7 +430,7 @@ export async function auditCoreWrites(
         after: auditBody(path, ctx.body),
       };
     }
-    await recordAuditWithRetry(container, input);
+    await recordAuditWithRetry(container, input, undefined, onRetry);
   };
 
   // Fire once, when the handler sends its response (also if the client has gone away).
@@ -427,8 +439,13 @@ export async function auditCoreWrites(
   res.end = ((...args: unknown[]) => {
     if (!fired) {
       fired = true;
-      // Kept for holdStockLock, which releases the stock lock once "after" has been read.
-      if (res.statusCode < 400) (res.locals as { auditWritten?: unknown }).auditWritten = record();
+      // Kept for holdStockLock, which releases the stock lock once "after" has been read and the
+      // entry was tried once: the retries (6 s and more) run without the lock (issue 1726).
+      if (res.statusCode < 400) {
+        (res.locals as { auditWritten?: unknown }).auditWritten = new Promise<void>((done) => {
+          void record(done).finally(done);
+        });
+      }
     }
     return end(...args);
   }) as typeof res.end;

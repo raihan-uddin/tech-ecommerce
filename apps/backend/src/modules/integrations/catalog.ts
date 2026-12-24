@@ -25,6 +25,8 @@ export type FieldDef = {
 export type ConnectorDef = {
   name: string;
   category: "messaging" | "payments" | "couriers" | "analytics" | "security";
+  /** Permission needed to change this connector, on top of `integrations.keys.edit`. */
+  edit_requires?: string;
   fields: readonly FieldDef[];
 };
 
@@ -32,6 +34,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   email: {
     name: "Transactional email (Brevo)",
     category: "messaging",
+    edit_requires: "staff.manage", // staff invites and password resets go out through it
     fields: [
       {
         key: "provider",
@@ -126,6 +129,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   cloudflare_access: {
     name: "Cloudflare Access (staff sync)",
     category: "security",
+    edit_requires: "staff.manage",
     fields: [
       {
         key: "account_id",

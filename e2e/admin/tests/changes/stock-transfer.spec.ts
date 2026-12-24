@@ -43,3 +43,40 @@ test("transfers stock of a product from one location to another", async ({ page 
   await expect.poll(() => stockAt(owner, item, there.id)).toBe(3);
   await expect(dialog).toHaveCount(0);
 });
+
+test("a refused transfer refreshes the figures on the screen (issue 1726)", async ({ page }) => {
+  const owner = await staffApi("owner");
+  const sku = `E2E-TRF-OLD-${Date.now()}`;
+  await createProduct(owner, { sku, manageInventory: true });
+  const here = await firstLocation(owner);
+  const { stock_location: there } = await ok<{ stock_location: { id: string; name: string } }>(
+    await owner.post("/admin/stock-locations", {
+      data: { name: `E2E refused transfer to ${Date.now()}` },
+    }),
+  );
+  const item = await setStock(owner, sku, here.id, 5);
+
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/stock-by-location");
+  await page.getByPlaceholder("Search product name or SKU").fill(sku);
+  const row = page.getByRole("row").filter({ hasText: sku });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: `Transfer stock: ${sku}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Stock transfer" });
+  await expect(dialog.getByRole("combobox", { name: "From" })).toContainText(`${here.name} (5)`);
+  await dialog.getByRole("combobox", { name: "To" }).click();
+  await page.getByRole("option", { name: there.name }).click();
+  await dialog.getByLabel("Quantity").fill("4");
+
+  // Meanwhile three are gone: only 2 are left, and the screen does not know yet.
+  await ok(
+    await owner.post(`/admin/inventory-items/${item}/location-levels/${here.id}`, {
+      data: { stocked_quantity: 2 },
+    }),
+  );
+  await dialog.getByRole("button", { name: "Transfer stock" }).click();
+  await expect(page.getByText("Only 2 can be moved from this location").first()).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "From" })).toContainText(`${here.name} (2)`);
+  await expect(dialog.getByRole("button", { name: "Transfer stock" })).toBeDisabled();
+  expect(await stockAt(owner, item, here.id)).toBe(2);
+});

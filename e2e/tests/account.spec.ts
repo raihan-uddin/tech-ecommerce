@@ -451,7 +451,7 @@ for (const bn of [false, true]) {
     });
     await page.reload();
     await expect(steps).toHaveCount(5);
-    await expect(steps.nth(3)).toContainText(bn ? "ডেলিভারির পথে" : "Out for delivery");
+    await expect(steps.nth(3)).toContainText(bn ? "ডেলিভারি দিতে বের হয়েছে" : "Out for delivery");
     await expect(steps.nth(3)).toHaveAttribute("data-done", "true");
     await expect(steps.nth(4)).toHaveAttribute("data-done", "false");
     await expect(main.getByTestId("order-status")).toHaveText(
