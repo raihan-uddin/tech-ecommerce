@@ -28,6 +28,8 @@ export type Shipment = {
   raw_status: string | null;
   by_hand: boolean;
   own_delivery: boolean;
+  /** Who brings an own delivery, when staff wrote it down. For staff only. */
+  carried_by: string | null;
   sandbox: boolean;
   booking_unclear: boolean;
   bookable: boolean;

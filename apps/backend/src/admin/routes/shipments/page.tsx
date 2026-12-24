@@ -138,6 +138,11 @@ function CourierCell({ s }: { s: Shipment }) {
             {s.tracking_number}
           </Text>
         ))}
+      {s.carried_by && (
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {s.carried_by}
+        </Text>
+      )}
       {s.by_hand && !s.own_delivery && (
         <Text size="xsmall" className="text-ui-fg-subtle">
           {t({ en: "Sent by hand", bn: "হাতে বুক করা" })}
@@ -279,7 +284,7 @@ const ShipmentsPage = () => {
               <Text size="small">
                 {t({
                   en: "Cash your own team still has to collect",
-                  bn: "গ্রাহকদের কাছ থেকে নিজেদের টিমের এখনো যত ক্যাশ নেওয়া বাকি",
+                  bn: "গ্রাহকদের কাছ থেকে নিজস্ব টিমের এখনো যত ক্যাশ নেওয়া বাকি",
                 })}
                 {": "}
                 <span className="font-medium">{formatTaka(cod.own.total)}</span>

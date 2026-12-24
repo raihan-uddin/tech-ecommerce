@@ -331,7 +331,11 @@ medusaIntegrationTestRunner({
         const own = await packed(container, manager);
         const sent = await api.post(
           `/admin/orders/${own.order.id}/fulfillments/${own.id}/shipments`,
-          { items: own.lines, labels: [], additional_data: { courier: "own_delivery" } },
+          {
+            items: own.lines,
+            labels: [],
+            additional_data: { courier: "own_delivery", carried_by: "Test Rider" },
+          },
           opts(manager.headers),
         );
         expect(sent.status).toBe(200);
@@ -344,6 +348,7 @@ medusaIntegrationTestRunner({
         });
         expect(data.shipments[0]).toMatchObject({
           own_delivery: true,
+          carried_by: "Test Rider",
           courier: "Own delivery",
           tracking_number: null,
         });

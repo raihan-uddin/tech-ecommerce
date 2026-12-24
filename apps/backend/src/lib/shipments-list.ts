@@ -10,7 +10,7 @@ import {
   type OrderRow,
 } from "./courier-api/booking";
 import type { CourierStatus } from "./courier-api/provider";
-import { courierName, trackingTemplates } from "./couriers";
+import { courierName, isOwnDelivery, trackingTemplates } from "./couriers";
 import { isFailedAttempt } from "./email/delivery-status-emails";
 import { dhakaDay, NO_COURIER } from "./order-queue";
 import { STORE_PICKUP } from "./seed-store";
@@ -64,6 +64,8 @@ export type ShipmentRow = {
   by_hand: boolean;
   /** The shop's own people bring it (issue 483): no courier has it, and it has no number. */
   own_delivery: boolean;
+  /** Who brings an own delivery, when staff wrote it down. For staff only. */
+  carried_by: string | null;
   /** Booked on the courier's test server: no real parcel. */
   sandbox: boolean;
   /** A booking got no clear answer: the courier may have the parcel already. */
@@ -112,10 +114,13 @@ const GROUP: Record<CourierStatus, ShipmentGroup> = {
   cancelled: "returning",
 };
 
+/** The courier's booking; one left on an own delivery was cancelled and is not this parcel's. */
+const currentBooking = (f: ParcelRow) => (isOwnDelivery(f.metadata?.courier) ? null : bookingOf(f));
+
 /** The parcel's status: the courier's, else what staff did by hand; null while it waits. */
 function statusOf(order: ShipmentOrder, f: ParcelRow): CourierStatus | null {
   if (f.delivered_at) return "delivered";
-  const booking = bookingOf(f);
+  const booking = currentBooking(f);
   if (booking) return booking.status;
   if (!f.shipped_at) return null;
   // Staff tick "out for delivery" once for the order: it is about the parcels that left by hand.
@@ -130,9 +135,10 @@ export function toShipment(
   templates: Record<string, string>,
 ): ShipmentRow {
   const a = order.shipping_address ?? {};
-  const booking = bookingOf(f);
+  const booking = currentBooking(f);
   const view = shipmentView(f, templates);
   const { n, count } = parcelOf(order, f);
+  const carrier = view.own_delivery && f.metadata?.carried_by;
   const status = statusOf(order, f);
   const raw = booking?.raw_status ?? null;
   const group = !status
@@ -160,7 +166,8 @@ export function toShipment(
     status,
     raw_status: raw,
     by_hand: !booking && !!f.shipped_at,
-    own_delivery: !booking && view.own_delivery,
+    own_delivery: view.own_delivery,
+    carried_by: carrier && typeof carrier === "string" ? carrier : null,
     sandbox: !!booking?.sandbox,
     booking_unclear: !booking && !f.shipped_at && !!pendingOf(f),
     bookable: !f.shipped_at && !f.delivered_at && (!booking || group === "booked"),

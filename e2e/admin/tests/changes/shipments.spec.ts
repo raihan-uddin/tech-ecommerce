@@ -72,7 +72,7 @@ test("shows parcels sent by hand and offers no booking while no courier is conne
       data: {
         items: await lines(owner, own.orderId),
         labels: [],
-        additional_data: { courier: "own_delivery" },
+        additional_data: { courier: "own_delivery", carried_by: "Test Rider" },
       },
     }),
   );
@@ -101,6 +101,7 @@ test("shows parcels sent by hand and offers no booking while no courier is conne
   );
   await expect(row(page, waiting)).toContainText("Waiting for a courier");
   await expect(row(page, own)).toContainText("Own delivery");
+  await expect(row(page, own)).toContainText("Test Rider");
   await expect(row(page, own)).toContainText("On the way");
   await expect(row(page, own)).not.toContainText("Sent by hand");
   await expect(page.getByText(/^Cash your own team still has to collect: ৳/)).toBeVisible();
