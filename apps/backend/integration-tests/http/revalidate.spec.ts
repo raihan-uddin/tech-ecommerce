@@ -131,6 +131,7 @@ medusaIntegrationTestRunner({
         const tags = await waitForTags("product:dahua-hac-hdw1200tlp-a");
         expect(tags).toContain("listing");
 
+        await revalidations.settle();
         received.length = 0;
         const update = await post(
           `/admin/inventory-items/${itemId}/location-levels/${seeded.locationIds[0]}`,
@@ -169,6 +170,7 @@ medusaIntegrationTestRunner({
         expect(applied.data).toMatchObject({ updated: 1 });
         expect(await waitForTags("product:dahua-hac-hdw1200tlp-a")).toContain("listing");
 
+        await revalidations.settle();
         received.length = 0;
         const saved = await post("/admin/settings/stock", { value: { in_stock_min: 10 } });
         expect(saved.status).toBe(200);
