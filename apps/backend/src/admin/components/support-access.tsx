@@ -165,7 +165,7 @@ export function SupportCell({ row, action }: { row: StaffRow; action?: "give" | 
     if (ok) end.mutate();
   }
   return (
-    <div lang={lang} className="flex flex-col items-start gap-y-1">
+    <div lang={lang} className="flex min-w-48 flex-col items-start gap-y-1 py-2">
       <Badge color={row.disabled ? "grey" : "green"} size="2xsmall">
         {row.disabled ? t({ en: "Off", bn: "বন্ধ" }) : t({ en: "On", bn: "চালু" })}
       </Badge>

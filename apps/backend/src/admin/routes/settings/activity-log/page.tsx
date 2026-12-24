@@ -42,7 +42,7 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
   const { t } = useLang();
   const set = (patch: Partial<AuditFilters>) => onChange({ ...f, ...patch });
   return (
-    <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3 xl:grid-cols-7">
+    <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3 xl:grid-cols-4">
       <div className="flex flex-col gap-y-1">
         <Label>{t({ en: "What changed", bn: "কী বদলেছে" })}</Label>
         <Select value={f.action || ALL} onValueChange={(v) => set({ action: v === ALL ? "" : v })}>
