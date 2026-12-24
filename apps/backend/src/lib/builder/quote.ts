@@ -249,8 +249,15 @@ export type QuoteData = {
   scan: string;
 };
 
+/** The part of a priced package its picks come from; a stored quotation has its lines too. */
+type Priced = {
+  lines: readonly { role: string; variant_id: string; quantity: number; mount?: string }[];
+};
+
+type CameraMount = NonNullable<Picks["cameras"]>[number]["mount"];
+
 /** The picks that reproduce this exact package (the QR link opens it). */
-export function picksOf(result: BuildResult): Picks {
+export function picksOf(result: Priced): Picks {
   const pick = (role: string) => {
     const l = result.lines.find((x) => x.role === role);
     return l ? { variant_id: l.variant_id, quantity: l.quantity } : undefined;
@@ -260,7 +267,7 @@ export function picksOf(result: BuildResult): Picks {
     .map((l) => ({
       variant_id: l.variant_id,
       quantity: l.quantity,
-      ...(l.mount ? { mount: l.mount } : {}),
+      ...(l.mount ? { mount: l.mount as CameraMount } : {}),
     }));
   const recorder = pick("recorder");
   const disk = pick("disk");
@@ -278,7 +285,7 @@ export function picksOf(result: BuildResult): Picks {
  * none: without it, reopening the package in the builder would add a switch back (#607 review I2).
  * Used by every link that reopens a package (QR code, "Edit in builder", saved packages).
  */
-export function reopenPicks(result: BuildResult, chosen?: { poe_switch?: unknown } | null): Picks {
+export function reopenPicks(result: Priced, chosen?: { poe_switch?: unknown } | null): Picks {
   const picks = picksOf(result);
   return chosen?.poe_switch === null && !picks.poe_switch ? { ...picks, poe_switch: null } : picks;
 }

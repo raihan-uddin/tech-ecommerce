@@ -79,8 +79,9 @@ export async function quotePdf(
   body: QuoteBody,
   stored?: { number: string; expires_at: Date },
 ) {
-  // The QR code opens the read-only shared link (issue 600); if it cannot be stored, the builder.
-  const code = await createShare(container, body.request, result).then(
+  // The QR code opens the read-only shared link (issue 600), a stored quotation its own link that
+  // staff can withdraw (issue 1786); if it cannot be stored, the builder.
+  const code = await createShare(container, body.request, result, stored?.number).then(
     (s) => s.code,
     (e: Error) => {
       container

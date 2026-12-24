@@ -24,6 +24,7 @@ import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { LeadsTable } from "./leads";
+import { QuotationsTable } from "./quotations";
 import { TicketsTable } from "./tickets";
 
 type Summary = {
@@ -438,6 +439,7 @@ const DemandPage = () => {
           <Tabs.Trigger value="leads">
             {t({ en: "Builder requests", bn: "বিল্ডার অনুরোধ" })}
           </Tabs.Trigger>
+          <Tabs.Trigger value="quotations">{t({ en: "Quotations", bn: "কোটেশন" })}</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="requests">
           <RequestsTable contacts={contacts} canEdit={can("demand.edit")} />
@@ -450,6 +452,9 @@ const DemandPage = () => {
         </Tabs.Content>
         <Tabs.Content value="leads">
           <LeadsTable contacts={contacts} canEdit={can("demand.edit")} />
+        </Tabs.Content>
+        <Tabs.Content value="quotations">
+          <QuotationsTable contacts={contacts} canEdit={can("demand.edit")} />
         </Tabs.Content>
       </Tabs>
     </Container>

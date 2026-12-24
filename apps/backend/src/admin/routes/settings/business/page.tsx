@@ -49,8 +49,11 @@ import {
   STOCK_DEFAULT,
   stockErrors,
   pricingErrors,
+  linkDaysValue,
+  quotationsErrors,
   PRICING_DEFAULT,
   type PricingSettings,
+  type QuotationsSettings,
   taxErrors,
   thresholdHelp,
   TIME_ERROR,
@@ -67,6 +70,7 @@ import {
   type StockSettings,
   type TaxSettings,
 } from "../../../lib/settings";
+import { endNowQuestion } from "../../../lib/quotations";
 
 const DAY_NAMES: Record<string, Pair> = {
   sat: { en: "Saturday", bn: "শনিবার" },
@@ -994,6 +998,117 @@ function PricingSection({ canEdit }: { canEdit: boolean }) {
 }
 
 /**
+ * When quotation share links end (issue 1786): optional, empty = never by themselves. Links that
+ * would stop at once are counted and confirmed before saving.
+ */
+function QuotationsSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["settings", "quotations"],
+    queryFn: () => apiGet<{ value: QuotationsSettings | null }>("/admin/settings/quotations"),
+  });
+  const saved = q.data?.value ?? { link_days: null };
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (q.data) setText(String(q.data.value?.link_days ?? ""));
+  }, [q.data]);
+  const value = linkDaysValue(text);
+  const changed = !!q.data && !same(value, saved);
+  useUnsaved("quotations", changed);
+  const errors = quotationsErrors(value);
+  const save = useMutation({
+    mutationFn: async () => {
+      if (value.link_days !== null) {
+        const { count } = await apiGet<{ count: number }>("/admin/quotation-links/ending", {
+          days: value.link_days,
+        });
+        const ask = endNowQuestion(count);
+        const ok =
+          count === 0 ||
+          (await prompt({
+            title: t(ask.title),
+            description: t(ask.description),
+            confirmText: t({ en: "Save and end links", bn: "সেভ করে লিংক বন্ধ করুন" }),
+            cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
+          }));
+        if (!ok) return false;
+      }
+      await apiPost("/admin/settings/quotations", { value });
+      return true;
+    },
+    onSuccess: (done) => {
+      if (!done) return;
+      toast.success(t({ en: "Quotation setting saved", bn: "কোটেশনের সেটিং সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "quotations"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Quotation links", bn: "কোটেশনের লিংক" }}
+        help={{
+          en: "Optional. Each package builder quotation has a link that opens the package on the website; the QR code on its PDF opens the same link. You can also withdraw a single link on the Demand page, under Quotations.",
+          bn: "ঐচ্ছিক। প্যাকেজ বিল্ডারের প্রতিটি কোটেশনের একটি লিংক থাকে, যা ওয়েবসাইটে প্যাকেজটি খোলে; PDF-এর QR কোডও একই লিংক খোলে। “চাহিদা” (Demand) পেজের “কোটেশন” অংশ থেকে একটি একটি করেও লিংক বন্ধ করা যায়।",
+        }}
+        langSwitch={false}
+        level="h2"
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : (
+        <div className="flex flex-col gap-y-3 px-6 py-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor="link_days">
+                {t({
+                  en: "Days a link works after the quotation expires",
+                  bn: "কোটেশনের মেয়াদ শেষ হওয়ার পর লিংক যত দিন চলবে",
+                })}
+              </Label>
+              <Input
+                id="link_days"
+                type="number"
+                min={1}
+                max={365}
+                step={1}
+                className="w-32"
+                value={text}
+                disabled={!canEdit}
+                aria-invalid={!!errors.link_days}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
+            {canEdit && (
+              <Button
+                size="small"
+                disabled={Object.keys(errors).length > 0 || !changed}
+                isLoading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {t({ en: "Save", bn: "সেভ করুন" })}
+              </Button>
+            )}
+          </div>
+          {errors.link_days ? (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t(errors.link_days)}
+            </Text>
+          ) : (
+            <Help
+              en="Empty: links do not end by themselves. With a number, later quotations and those already sent end by it too. A new link made after the quotation expired counts from the day it was made. If you later enter more days or empty the field, ended links can work again; withdrawn links never do. Links that shoppers share themselves, and older links that are not only for one quotation, never end by this setting."
+              bn="ফাঁকা রাখলে লিংক নিজে থেকে বন্ধ হয় না। দিন লিখলে তা আগে পাঠানো ও পরের সব কোটেশনের লিংকে কার্যকর হয়। কোটেশনের মেয়াদ শেষের পরে নতুন লিংক তৈরি করলে দিন গোনা হয় সেই তারিখ থেকে। পরে দিন বাড়ালে বা ঘরটি ফাঁকা করলে মেয়াদ শেষ হওয়া লিংক আবার কাজ করতে পারে; আপনার বন্ধ করা লিংক আর কখনো কাজ করবে না। গ্রাহকের নিজের শেয়ার করা লিংক এবং একাধিক কোটেশনের পুরোনো লিংক এই সেটিংয়ে বন্ধ হয় না।"
+            />
+          )}
+        </div>
+      )}
+    </Container>
+  );
+}
+
+/**
  * Stock and out-of-stock settings (#314, #323): the low-stock threshold (`stock`) and the two
  * customer forms on out-of-stock products (`demand`). Each has its own Save; both are audited
  * and reach the website at once.
@@ -1721,6 +1836,11 @@ const BusinessSettingsPage = () => {
       key: "pricing",
       label: { en: "Pricing", bn: "দাম" },
       content: settingsView && <PricingSection canEdit={access.edit} />,
+    },
+    {
+      key: "quotations",
+      label: { en: "Quotations", bn: "কোটেশন" },
+      content: settingsView && <QuotationsSection canEdit={access.edit} />,
     },
     { key: "tax", label: { en: "VAT", bn: "ভ্যাট" }, content: access.tax && <TaxSection /> },
     {

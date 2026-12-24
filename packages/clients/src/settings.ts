@@ -162,6 +162,14 @@ export const demandSettingsSchema = z.strictObject({
   waiting_count_min: z.number().int().min(2).max(1000).optional(),
 });
 
+export const quotationsSettingsSchema = z.strictObject({
+  /**
+   * Days after a quotation expires that its share link still opens (issue 1786); null = the link
+   * does not end by itself.
+   */
+  link_days: z.number().int().min(1).max(365).nullable(),
+});
+
 export const checkoutSettingsSchema = z.strictObject({
   /** Shown at checkout and in the order email: staff phone to confirm COD orders. */
   cod_confirm_note: text(400),
@@ -668,6 +676,8 @@ export const SETTINGS_SCHEMAS = {
   shop_by_need: shopByNeedSchema,
   /** Notification templates per event and channel (issue 368). {} = built-in emails, SMS and push off. */
   notifications: notificationsSettingsSchema,
+  /** When quotation share links end (issue 1786); off by default. */
+  quotations: quotationsSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -766,6 +776,7 @@ export function defaultSettings(client: Client): ShopSettings {
     }),
     shop_by_need: {},
     notifications: { templates: {} },
+    quotations: { link_days: null },
   };
 }
 

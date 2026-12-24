@@ -104,6 +104,7 @@ medusaIntegrationTestRunner({
             "campaign_pages",
             "shop_by_need",
             "notifications",
+            "quotations",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({

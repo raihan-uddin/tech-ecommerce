@@ -8,6 +8,7 @@ import {
   paymentRules,
   paymentsSettingsSchema,
   pricingSettingsSchema,
+  quotationsSettingsSchema,
   stockSettingsSchema,
   demandSettingsSchema,
   taxSettingsSchema,
@@ -27,6 +28,7 @@ export type TaxSettings = ShopSettings["tax"];
 export type OrderAlerts = ShopSettings["order_alerts"];
 export type StockSettings = ShopSettings["stock"];
 export type PricingSettings = ShopSettings["pricing"];
+export type QuotationsSettings = ShopSettings["quotations"];
 export type DemandSettings = ShopSettings["demand"];
 export type { DeliverySettings };
 
@@ -217,6 +219,16 @@ export function demandErrors(s: DemandSettings): Record<string, Text> {
 
 export function pricingErrors(s: PricingSettings): Record<string, Text> {
   const r = pricingSettingsSchema.safeParse(s);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+/** Quotation share links (issue 1786): an empty field is null = off; otherwise the days typed. */
+export function linkDaysValue(text: string): QuotationsSettings {
+  return { link_days: text.trim() === "" ? null : Number(text) };
+}
+
+export function quotationsErrors(s: QuotationsSettings): Record<string, Text> {
+  const r = quotationsSettingsSchema.safeParse(s);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
 

@@ -850,6 +850,14 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/quotations/:id", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/quotations/:id/pdf", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/quotations/:id/cancel", need: key("demand.edit") },
+  // Issue 1786: a quotation's share link, as the quotation; the count is for the settings form.
+  { methods: ["POST"], path: "/admin/quotations/:id/share-link", need: key("demand.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/quotations/:id/share-link/withdraw",
+    need: key("demand.edit"),
+  },
+  { methods: ["GET"], path: "/admin/quotation-links/ending", need: key("settings.view") },
   // Reviews and questions (issue 903): one key reads the lists and moderates.
   { methods: ["GET"], path: "/admin/reviews", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },

@@ -86,6 +86,32 @@ class BuilderAccountModuleService extends MedusaService({
   }
 
   /**
+   * Withdraws a share link (issue 1786): the row is soft-deleted and no quotation points at it.
+   * Its fingerprint is freed too, so sharing the same package again makes a new row with a new
+   * code, whatever the unique index covers. Returns the quotations that had the link; a second
+   * call finds none.
+   */
+  @InjectTransactionManager()
+  async withdrawShareLink(
+    code: string,
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<string[]> {
+    const manager = sharedContext.transactionManager!;
+    await manager.execute(
+      `update shared_package
+          set deleted_at = now(), updated_at = now(), fingerprint = 'withdrawn:' || id
+        where code = ? and deleted_at is null`,
+      [code],
+    );
+    const rows = await manager.execute<{ id: string }[]>(
+      `update quotation set share_code = null, updated_at = now()
+        where share_code = ? and deleted_at is null returning id`,
+      [code],
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /**
    * The next quotation number (`Q-YYYY-NNNNN`). The sequence is global; the year is Asia/Dhaka.
    * A failed insert still consumes a number, which is fine: numbers need only be unique.
    */

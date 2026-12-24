@@ -1387,6 +1387,17 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CancelQuotationBody)],
     },
+    // A quotation's share link (issue 1786): no body fields either.
+    {
+      matcher: "/admin/quotations/:id/share-link",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CancelQuotationBody)],
+    },
+    {
+      matcher: "/admin/quotations/:id/share-link/withdraw",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CancelQuotationBody)],
+    },
     {
       matcher: "/admin/demand/tickets/:id",
       methods: ["POST"],

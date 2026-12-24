@@ -149,7 +149,50 @@ test.describe("builder on", () => {
       const res = await page.goto(path);
       expect(res?.status(), path).toBe(404);
       expect(res?.headers()["x-nextjs-cache"], path).toBeUndefined();
+      // Neither the browser nor the edge keeps it: a link can stop or come back (issue 1786).
+      expect(res?.headers()["cache-control"], path).toMatch(/no-store/);
+      expect(res?.headers()["cloudflare-cdn-cache-control"], path).toBeUndefined();
+      await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
+        "content",
+        /noindex/,
+      );
     }
+  });
+
+  test("a dead link says so, with the phone number and two ways on; its code is not reported", async ({
+    page,
+    request,
+  }) => {
+    const reports: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/api/not-found")) reports.push(r.url());
+    });
+    const code = await share(request);
+    const alive = await page.goto(`/b/${code}`);
+    expect(alive?.headers()["cache-control"]).toMatch(/no-store/);
+    for (const [prefix, title, build, quotations] of [
+      ["", "This package link does not work any more", "Make a package", "My quotations"],
+      ["/bn", "এই প্যাকেজের লিংকটি আর কাজ করছে না", "প্যাকেজ তৈরি করুন", "আমার কোটেশন"],
+    ] as const) {
+      await page.goto(`${prefix}/b/${"A".repeat(22)}`);
+      const main = page.locator("main");
+      await expect(main.getByRole("heading", { level: 1 })).toHaveText(title);
+      await expect(main.locator('a[href^="tel:"]')).toBeVisible();
+      await expect(main.getByRole("link", { name: build })).toHaveAttribute(
+        "href",
+        `${prefix}/package-builder`,
+      );
+      await expect(main.getByRole("link", { name: quotations })).toHaveAttribute(
+        "href",
+        `${prefix}/account/quotations`,
+      );
+      const { scroll, client } = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(scroll).toBeLessThanOrEqual(client);
+    }
+    expect(reports).toEqual([]);
   });
 
   test("বাংলা: the same page in Bangla, with Latin digits", async ({ page, request }) => {

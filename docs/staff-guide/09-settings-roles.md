@@ -12,6 +12,7 @@ Mostly for the owner and the manager. Where: **Settings**.
 | Order alerts | The email addresses that get a "new order" email |
 | Stock | Low stock threshold, Notify me and Request switches |
 | VAT | VAT on or off and the rate |
+| Quotations | How many days after a quotation expires its share link still opens. Empty = links do not end by themselves |
 | Delivery | Fees (inside Dhaka and outside), free delivery above an amount (empty = off) |
 | Payments | The customer fee for online payment (percent), if online payment is on |
 | Couriers | Courier booking from the admin (off at launch) |

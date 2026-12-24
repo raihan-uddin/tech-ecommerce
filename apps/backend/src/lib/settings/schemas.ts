@@ -23,6 +23,7 @@ export const SETTING_KEYS = [
   "campaign_pages",
   "shop_by_need",
   "notifications",
+  "quotations",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

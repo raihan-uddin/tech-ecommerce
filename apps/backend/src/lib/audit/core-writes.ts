@@ -228,6 +228,8 @@ export const SELF_AUDITED = [
   "/admin/demand/tickets/:id", // demand.ticket.update in its workflow
   "/admin/quotations", // quotation.create in createStaffQuotation (issue 607)
   "/admin/quotations/:id/cancel", // quotation.cancel in cancelQuotation
+  "/admin/quotations/:id/share-link", // quotation.share_link.create in newQuotationLink
+  "/admin/quotations/:id/share-link/withdraw", // quotation.share_link.withdraw (issue 1786)
   "/admin/reviews/:id", // review.moderate in its workflow (issue 903)
   "/admin/questions/:id", // question.answer in its workflow
   "/admin/reviews/bulk/approve", // review.moderate per review (issue 326)
