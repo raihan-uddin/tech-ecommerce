@@ -9,7 +9,8 @@ Use it when staff say a new price, stock state or setting does not show on the s
 3. **Did the storefront revalidate?** `dc logs --since 15m medusa-worker medusa-server | grep -E 'revalidate|purge'`. Lines starting `[revalidate]` mean the storefront call failed (check `REVALIDATE_SECRET` is the same for backend and storefront, and that the `storefront` container is healthy). Lines starting `[purge]` mean Cloudflare refused or was unreachable: `403` = wrong token or zone, `429` = rate limit (wait a minute). Each failed purge was already sent twice: 2 s apart, or after a `429` as long as Cloudflare asked for (at most 60 s).
 4. **Is the purge configured?** `CF_ZONE_ID` and `CF_PURGE_TOKEN` set in `/srv/<project>/.env`? Without them nothing is purged and pages refresh within the 60 s Edge TTL only. If they are set and the log shows no error, run "Does the purge work?" below: Cloudflare can answer success and remove nothing.
 5. **Still stale after 2 minutes:** Cloudflare dashboard → the zone → Caching → Configuration → **Purge Cache → Custom Purge → Hostname** `<DOMAIN>`. Check the catalogue Cache Rule's Edge TTL is 60 s (ADR 0006 §2) and not longer.
-6. Write down what you found (issue comment or the launch log).
+6. **After an outage of the backend** (`dc logs storefront | grep 'backend back'`): pages made meanwhile show the last known prices, and the shop makes them again by itself, but nothing purges Cloudflare. It gives such a copy up after 60 s, or after about 6 minutes for page types in `EDGE_STALE_PAGES`. If that setting is on, purge the hostname (step 5) once the log says `backend back`.
+7. Write down what you found (issue comment or the launch log).
 
 Admin → Settings → System status shows when Cloudflare was last asked and when that last failed ("Page refresh at Cloudflare"). "Works" means Cloudflare accepted the last request, not that it removed the page (step 4).
 

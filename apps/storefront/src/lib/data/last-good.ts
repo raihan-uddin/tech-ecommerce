@@ -1,8 +1,8 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
-import { MedusaUnavailableError } from "../unavailable.ts";
 import { tags } from "./tags.ts";
+import { isMedusaUnavailable } from "../unavailable.ts";
 
 // The last good answer of every shared Store API read, for while the backend is away (issue 1940).
 //
@@ -31,7 +31,7 @@ interface State {
   /** The start of this outage: one log line, not one for every read. */
   since?: number | undefined;
   /** One of them answered: these pages are to be rendered again. */
-  back?: string[] | undefined;
+  back?: State["failed"] | undefined;
   checking?: boolean;
 }
 
@@ -73,7 +73,7 @@ export async function lastGood<T>(key: string, read: () => Promise<T>): Promise<
     put(state.kept, key, { answer, at: Date.now() });
     return answer;
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     if (err.retry) {
       put(state.failed, key, err.retry);
       if (!state.since) {
@@ -103,7 +103,10 @@ export async function checkReturn(drop: () => Promise<void>): Promise<void> {
   try {
     if (state.back) {
       await drop();
-      for (const key of state.back) state.failed.delete(key);
+      // Not one that failed again since: a page made from its old answer may not be stored yet.
+      for (const [key, retry] of state.back) {
+        if (state.failed.get(key) === retry) state.failed.delete(key);
+      }
       if (state.since) {
         const seconds = Math.round((Date.now() - state.since) / 1000);
         console.log(`backend back after ${seconds} s: pages made meanwhile are rendered again`);
@@ -118,11 +121,11 @@ export async function checkReturn(drop: () => Promise<void>): Promise<void> {
           await retry();
           return true;
         } catch (err) {
-          return !(err instanceof MedusaUnavailableError);
+          return !isMedusaUnavailable(err);
         }
       }),
     );
-    if (answered.includes(true)) state.back = [...state.failed.keys()];
+    if (answered.includes(true)) state.back = new Map(state.failed);
   } finally {
     state.checking = false;
   }

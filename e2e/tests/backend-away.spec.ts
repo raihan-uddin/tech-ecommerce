@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 // The backend goes away right after a change dropped the shop's stored pages and reads (issue
@@ -29,6 +30,8 @@ const away = (request: APIRequestContext, state: "on" | "off") =>
   request.post(`${MOCK}/__mock/away?state=${state}`);
 const stock = (request: APIRequestContext, id: string, state = "") =>
   request.post(`${MOCK}/__mock/stock?product=${id}${state && `&state=${state}`}`);
+
+const wait = (seconds: number) => new Promise((done) => setTimeout(done, seconds * 1000));
 
 /** What the backend sends after a product and a settings change. */
 async function drop(request: APIRequestContext) {
@@ -109,6 +112,37 @@ test("no good page: the visitor reads that the shop is unavailable, with an erro
   }
 });
 
+test("in a longer outage a page made from old answers stays stored until the return", async ({
+  request,
+}) => {
+  test.setTimeout(120_000);
+  // The server's own log, where the run has it: one line at the return.
+  const log = process.env.E2E_SERVER_LOG;
+  const returns = () => (log ? readFileSync(log, "utf8").split("backend back after").length : 1);
+  const cached = async (path: string) => {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(200);
+    return res.headers()["x-nextjs-cache"];
+  };
+  await away(request, "off");
+  await wait(12);
+  await drop(request);
+  for (const path of [PRODUCT, "/about"]) await cached(path);
+  await drop(request);
+  const before = returns();
+  await away(request, "on");
+  for (const path of [PRODUCT, "/about"]) await cached(path);
+  // Longer than three looks of the server, which must not take a failed one for an answer.
+  await wait(20);
+  for (const path of [PRODUCT, "/about"]) {
+    expect(await cached(path), path).toMatch(/^(HIT|STALE)$/);
+  }
+  expect(returns()).toBe(before);
+  await away(request, "off");
+  await wait(20);
+  if (log) expect(returns()).toBe(before + 1);
+});
+
 test("a change made meanwhile shows to the first visitor after the backend's return", async ({
   request,
 }) => {
@@ -122,6 +156,6 @@ test("a change made meanwhile shows to the first visitor after the backend's ret
   expect(await soldOut(request)).toBe(false);
   await away(request, "off");
   // Nobody visits: the page is past its own 10 s, and only the server's own check can drop it.
-  await new Promise((done) => setTimeout(done, 25_000));
+  await wait(25);
   expect(await soldOut(request)).toBe(true);
 });
