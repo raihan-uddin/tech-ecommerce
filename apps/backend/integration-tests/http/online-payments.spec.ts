@@ -328,8 +328,15 @@ medusaIntegrationTestRunner({
 
       it("a payment session cannot be updated from the store; starting one works", async () => {
         const cart = await openCart();
-        const started = await cart.startPayment(COD_PROVIDER);
+        const long = "x".repeat(50_000);
+        const started = await cart.startPayment(COD_PROVIDER, {
+          locale: "bn",
+          shopper: { name: long },
+          other: long,
+        });
         expect(started.status).toBe(200);
+        // Only an online gateway's session starts with data.
+        expect(JSON.stringify((await cart.session()).data)).not.toMatch(/xxx|locale|shopper|other/);
         const headers = {
           "x-publishable-api-key": started.config.headers["x-publishable-api-key"],
         };
