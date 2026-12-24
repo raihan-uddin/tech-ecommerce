@@ -219,6 +219,15 @@ medusaIntegrationTestRunner({
       const again = await api.post(`/store/carts/${cart.id}/complete`, {}, { headers });
       expect(again.data).toMatchObject({ type: "order", order: { id: order.id } });
       expect(again.data.order_token).toBeTruthy();
+
+      // Amounts and quantities are plain numbers, on a completed cart and on the customer's order.
+      const read = await api.get(`/store/orders/${order.id}`, { headers });
+      const amounts = ["total", "subtotal", "item_total", "shipping_total", "discount_total"];
+      for (const answer of [order, again.data.order, read.data.order]) {
+        expect(amounts.map((k) => typeof answer[k])).toEqual(amounts.map(() => "number"));
+        expect(answer.total).toBe(answer.item_total + answer.shipping_total);
+        expect(answer.items[0]).toMatchObject({ quantity: 1, unit_price: 5000 });
+      }
     });
   },
 });
