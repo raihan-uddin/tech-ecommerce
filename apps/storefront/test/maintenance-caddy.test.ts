@@ -115,9 +115,10 @@ async function logLines(text = "") {
  * Caddy has written its request, Go drops the connection ("readLoopPeekFailLocked") and the
  * request is a 502 of its own.
  */
-function startUpstream(headers: string[], body: string) {
+function startUpstream(headers: string[], body: string, status = 200) {
   const flags = headers.flatMap((h) => ["--header", h]);
-  const respond = ["caddy", "respond", "--listen", ":3000", ...flags, "--body", body];
+  const code = ["--status", String(status)];
+  const respond = ["caddy", "respond", "--listen", ":3000", ...code, ...flags, "--body", body];
   execFileSync("docker", ["exec", "-d", name, ...respond]);
   waitForPort("listen");
   return () => {
@@ -322,7 +323,7 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
     // Run against a stand-in storefront that sends what Next.js sends (internal headers) next to
     // what the browser, Cloudflare and crawlers need.
     it("strips internal response headers, and nothing else", async () => {
-      startUpstream(
+      const stopUpstream = startUpstream(
         [
           "Cache-Control: public, s-maxage=60",
           "CDN-Cache-Control: max-age=60",
@@ -367,7 +368,33 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
           "x-nextjs-prerender": "1",
         });
       }
-    });
+      stopUpstream();
+    }, 30_000);
+
+    // Issue 1098: Cloudflare reads this header instead of Cache-Control, and the shop sets it
+    // before it has rendered the page.
+    it("keeps the stale-at-the-edge header on a shareable page only", async () => {
+      const edge = "public, max-age=60, stale-while-revalidate=300";
+      const answer = async (cacheControl: string, status = 200, headers = {}) => {
+        const stopUpstream = startUpstream(
+          [`Cache-Control: ${cacheControl}`, `Cloudflare-CDN-Cache-Control: ${edge}`],
+          "ok",
+          status,
+        );
+        const res = await send("GET", "/some/page", headers);
+        stopUpstream();
+        expect([res.status, res.headers["cache-control"]]).toEqual([status, cacheControl]);
+        return res.headers["cloudflare-cdn-cache-control"];
+      };
+      const shared = "public, s-maxage=60";
+      expect(await answer(shared)).toBe(edge);
+      expect(await answer("s-maxage=60, stale-while-revalidate=31535940")).toBe(edge);
+      expect(await answer("private, no-cache, no-store, max-age=0")).toBeUndefined();
+      expect(await answer("no-store")).toBeUndefined();
+      for (const status of [308, 404, 500, 503])
+        expect([status, await answer(shared, status)]).toEqual([status, undefined]);
+      expect(await answer(shared, 200, { rsc: "1" })).toBeUndefined();
+    }, 60_000);
   });
 });
 
