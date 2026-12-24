@@ -47,6 +47,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 - `deploy.sh` itself is the copy in `~/tech-ecommerce` on the host; only the `infra/` folder it deploys comes from the tag. Before each deploy, put the clone on the release tag: `git -C ~/tech-ecommerce fetch -q --tags origin && git -C ~/tech-ecommerce checkout -q vX.Y.Z` (the clone sits on a tag, so `git pull` fails with "You are not currently on a branch"; seen 14 Dec 2026).
 - Scripts run in the container take positional arguments: `docker compose exec -T medusa-server medusa exec ./src/scripts/<name>.js apply`. `medusa exec` rejects flags such as `--apply`.
 - `deploy.sh` first checks the release's Compose file (`docker compose config`) and stops before touching anything if it is not valid. It also refuses a `DATABASE_URL` without `?sslmode=disable` (the migration would fail with "Knex: Timeout acquiring a connection").
+- Before anything changes, `deploy.sh` looks (read only) for published products that are in no sales channel of the shop and stops when there are any, naming them; switched-off subcategories only give a warning ([medusa-upgrade.md](medusa-upgrade.md)).
 - The steps of a first install, the smoke test and the catalogue load were run on 12 Dec 2026 in the full stack on a laptop (arm64, `infra/README.md` §8), not yet on a host.
 - Releases tagged before the fix for #814 carry a Compose file that Docker Compose refuses (`mapping key "STOREFRONT_URL" already defined`). Deploy a tag cut after that fix. CI now checks the file on every pull request.
 

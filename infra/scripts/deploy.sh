@@ -232,6 +232,17 @@ if ! admin_access_on; then
   if [ -n "$problem" ]; then log "$problem"; fi
 fi
 
+# Published products (and subcategories) the shop would leave out: read only, before anything
+# changes. Stops for products (shop_visibility_problem in lib.sh).
+if [ "$FIRST_INSTALL" = false ]; then
+  read_ok=yes
+  hidden=$(compose "$VERSION" exec -T -e PGOPTIONS="-c default_transaction_read_only=on" postgres \
+    psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atq -f - \
+    < "$(release_dir "$VERSION")/infra/postgres/shop-visibility.sql" 2>/dev/null) || read_ok=no
+  problem=$(shop_visibility_problem "$hidden" "$read_ok") || die "$problem"
+  if [ -n "$problem" ]; then log "$problem"; fi
+fi
+
 if [ "$FIRST_INSTALL" = false ]; then
   log "pre-deploy backup"
   "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION"
