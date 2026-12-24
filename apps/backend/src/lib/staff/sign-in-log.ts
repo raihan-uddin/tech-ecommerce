@@ -4,6 +4,7 @@ import type {
   MedusaRequest,
   MedusaResponse,
 } from "@medusajs/framework/http";
+import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
 import { hit } from "../rate-limit";
 import { pgOf, type Pg } from "./login-lockout";
@@ -31,71 +32,96 @@ export type SignInAction =
   | "auth.session_expired";
 
 /**
- * Anyone can cause these two, so at most `SIGN_IN_LOG_HOURLY_CAP` rows of each are written in a
- * clock hour, for the whole shop and alike for staff and unknown addresses. Counted apart, so a
- * flood of one does not hide the other. The other actions need a right password, a reset link or
- * a lock, and are always written.
+ * At most `SIGN_IN_LOG_HOURLY_CAP` rows are written per counter in a clock hour, for the whole
+ * shop. Three counters, so none can push out the rows of another:
+ * - every row without a staff user, whatever its action, shares one (`NO_STAFF_USER`): anyone can
+ *   cause those, also `auth.login` (a login registered without an invite) and `auth.lockout`;
+ * - failed sign-ins of staff accounts;
+ * - reset links asked for by staff accounts.
+ * The other rows of a staff account (sign-in, lock, reset link used, session run out) are always
+ * written.
  */
 const CAPPED: SignInAction[] = ["auth.login_failed", "auth.password_reset_requested"];
+export const NO_STAFF_USER = "no_staff_user";
 export const SIGN_IN_LOG_HOURLY_CAP = 100;
-/** One row per kind and hour says how many were left out (`detail`: "auth.login_failed 12"). */
+/** One row per counter and hour says how many were left out (`detail`: "auth.login_failed 12"). */
 export const LEFT_OUT = "auth.entries_left_out";
 
-/** Counts a capped entry. True when it is over the cap: it is then only counted in the hour's row. */
-async function overCap(req: MedusaRequest, action: SignInAction) {
-  const hour = new Date(staffClock.now()).toISOString().slice(0, 13); // UTC, 2026-12-24T11
-  const n = await hit(`rl:staff-sign-in-log:${action}:${hour}`, 3600);
+/** The counter a row goes through, or null when it is always written. */
+function counterOf(action: SignInAction, userId: string | null): string | null {
+  if (!userId) return NO_STAFF_USER;
+  return CAPPED.includes(action) ? action : null;
+}
+
+/** Counts an entry. True when it is over the cap: it is then only counted in the hour's row. */
+async function overCap(scope: MedusaContainer, counter: string, at: number) {
+  const hour = new Date(at).toISOString().slice(0, 13); // UTC, 2026-12-24T11
+  const n = await hit(`rl:staff-sign-in-log:${counter}:${hour}`, 3600);
   if (n <= SIGN_IN_LOG_HOURLY_CAP) return false;
-  const first = `${action} 1`;
-  const { rows } = await pgOf(req.scope).raw(
+  const first = `${counter} 1`;
+  const { rows } = await pgOf(scope).raw(
     `insert into staff_sign_in_log as l (id, action, detail) values (?, ?, ?)
      on conflict (id) do update
        set detail = split_part(l.detail, ' ', 1) || ' ' ||
                     (split_part(l.detail, ' ', 2)::bigint + 1),
            updated_at = now()
      returning detail`,
-    [`ssil_left_out_${action}_${hour}`, LEFT_OUT, first],
+    [`ssil_left_out_${counter}_${hour}`, LEFT_OUT, first],
   );
   if (rows[0]?.detail === first) {
-    req.scope
+    scope
       .resolve(ContainerRegistrationKeys.LOGGER)
       .error(
-        `[staff login] more than ${SIGN_IN_LOG_HOURLY_CAP} ${action} entries this hour ` +
+        `[staff login] more than ${SIGN_IN_LOG_HOURLY_CAP} ${counter} entries this hour ` +
           `(${hour} UTC): the rest are only counted`,
       );
   }
   return true;
 }
 
+let lastWrite: Promise<void> = Promise.resolve();
+/** Resolves when every row asked for so far is written (tests read the log after it). */
+export const signInLogWritten = () => lastWrite;
+
 /**
- * Writes one row. A failure is logged (no values) and never fails the request: the answer to a
- * sign-in must not depend on whether the log could be written.
+ * Writes one row, after the ones asked for before it. The sign-in and "Forgot password" routes do
+ * not wait for it: staff and unknown addresses have their own counters, so the work can differ,
+ * and the time of the answer must not. A failure is logged (no values) and never fails the
+ * request.
  */
-export async function recordSignIn(
+export function recordSignIn(
   req: MedusaRequest,
   action: SignInAction,
   who: { userId: string | null; emailHash?: string | null; detail?: string | null },
-) {
-  try {
-    if (CAPPED.includes(action) && (await overCap(req, action))) return;
-    await pgOf(req.scope).raw(
-      `insert into staff_sign_in_log (id, action, user_id, email_hash, detail, ip, user_agent)
-       values (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        generateEntityId(undefined, "ssil"),
-        action,
-        who.userId,
-        who.userId ? null : (who.emailHash ?? null),
-        who.detail ?? null,
-        req.ip ?? null,
-        req.get("user-agent")?.slice(0, 300) ?? null,
-      ],
-    );
-  } catch (err) {
-    req.scope
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(`[staff login] sign-in log write failed (${action}): ${(err as Error).name}`);
-  }
+): Promise<void> {
+  // Read now: the request may be over when the row is written.
+  const { scope } = req;
+  const at = staffClock.now();
+  const row = [
+    generateEntityId(undefined, "ssil"),
+    action,
+    who.userId,
+    who.userId ? null : (who.emailHash ?? null),
+    who.detail ?? null,
+    req.ip ?? null,
+    req.get("user-agent")?.slice(0, 300) ?? null,
+  ];
+  const counter = counterOf(action, who.userId);
+  lastWrite = lastWrite.then(async () => {
+    try {
+      if (counter && (await overCap(scope, counter, at))) return;
+      await pgOf(scope).raw(
+        `insert into staff_sign_in_log (id, action, user_id, email_hash, detail, ip, user_agent)
+         values (?, ?, ?, ?, ?, ?, ?)`,
+        row,
+      );
+    } catch (err) {
+      scope
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`[staff login] sign-in log write failed (${action}): ${(err as Error).name}`);
+    }
+  });
+  return lastWrite;
 }
 
 /**

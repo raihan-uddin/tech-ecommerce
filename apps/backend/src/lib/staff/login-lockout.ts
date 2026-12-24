@@ -315,12 +315,10 @@ export async function staffLoginLockout(
   if (!login) await equaliser.burnPasswordCheck(password);
 
   /** The sign-in log: who (user id, else the keyed hash of the address), never what was typed. */
-  const log = async (action: SignInAction, detail?: string) =>
-    recordSignIn(req, action, {
-      userId: await userIdOf(scope, email),
-      emailHash: account,
-      detail,
-    });
+  const log = async (action: SignInAction, detail?: string) => {
+    const userId = await userIdOf(scope, email);
+    void recordSignIn(req, action, { userId, emailHash: account, detail }); // not waited for
+  };
 
   beforeAnswer(res, async (body) => {
     if (res.statusCode === 200) {
