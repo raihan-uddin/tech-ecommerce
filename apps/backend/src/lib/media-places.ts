@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
 import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
@@ -32,8 +32,35 @@ export interface MediaHit {
   asset?: { source: "product" | "logo" | "banner"; alt?: string };
 }
 
-/** A file's address without `?query` and `#hash`: they still open the same file. */
-export const usageKey = (url: string) => url.trim().split(/[?#]/)[0]!;
+/** The part of a library upload's address that is its own (`generatedStorageKey`). */
+const GENERATED_NAME = /media-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/**
+ * What tells two addresses of one file apart from another file. A library upload: its generated
+ * name, wherever it stands in the address (`/_next/image?url=…` included). Any other file: the
+ * address without `?query` and `#hash`.
+ */
+export function usageKey(url: string): string {
+  let text = url.trim();
+  for (let i = 0; i < 3 && text.includes("%"); i++) {
+    try {
+      text = decodeURIComponent(text);
+    } catch {
+      break; // a plain "%": as decoded as it gets
+    }
+  }
+  return (GENERATED_NAME.exec(text)?.[0].toLowerCase() ?? url.trim().split(/[?#]/)[0]) as string;
+}
+
+/**
+ * `usageKey` in SQL for an address that is not percent-encoded. The regular expression runs only
+ * for the few addresses that can hold a generated name.
+ */
+export const usageKeySql = (url: string) => `case when position('media-' in lower(${url})) > 0
+  then coalesce(
+    substring(lower(${url}) from 'media-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'),
+    split_part(split_part(${url}, chr(63), 1), '#', 1))
+  else split_part(split_part(${url}, chr(63), 1), '#', 1) end`;
 
 /** Only allow public URLs (never private bucket, r2-private://, javascript:, or data:). */
 export function isPublicMediaUrl(url: string): boolean {
@@ -183,6 +210,9 @@ type Names = { en?: string; bn?: string };
 const bn = (name: { bn?: unknown } | undefined) =>
   typeof name?.bn === "string" && name.bn ? { title_bn: name.bn } : {};
 
+/** The keys of `product.metadata` that hold addresses. */
+export const PRODUCT_ADDRESS_KEYS = ["documents", "spec_pdf", "view_360", "og_image"] as const;
+
 type ProductRow = {
   id: string;
   title?: string | null;
@@ -265,23 +295,80 @@ async function all<T>(list: (page: { take: number; skip: number }) => Promise<T[
   }
 }
 
-/** The list: where the library looks before it lets a file go. */
-export const MEDIA_PLACES: Record<string, (container: MedusaContainer) => Promise<MediaHit[]>> = {
-  products: async (container) => {
-    const service = container.resolve(Modules.PRODUCT);
-    const products = await all((page) =>
-      service.listProducts(
-        {},
-        {
-          relations: ["images", "variants"],
-          select: ["id", "title", "handle", "thumbnail", "metadata", "variants.thumbnail"],
-          order: { id: "ASC" },
-          ...page,
-        },
-      ),
-    );
-    return products.flatMap((p) => productMedia(p as ProductRow));
-  },
+/** Products by the files they use (`names`: usage keys), or by a part of their name (`text`). */
+export type ProductsWanted = { names: string[] } | { text: string };
+
+/** An `ilike` pattern for "contains this text". */
+export const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+
+/**
+ * The addresses of the wanted products. A shop has thousands of products with several photos
+ * each, so the database picks them; `productMedia` then reads them like every other place.
+ */
+export async function readProductMedia(
+  container: MedusaContainer,
+  wanted: ProductsWanted,
+): Promise<MediaHit[]> {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+  // The metadata is unpacked once per product: it also holds the long Bangla texts. Its addresses
+  // are then compared as the pieces between the quotes of their JSON.
+  const typed = `jsonb_to_record(case when jsonb_typeof(p.metadata) = 'object' then p.metadata end) as m(${PRODUCT_ADDRESS_KEYS.map((k) => `${k} jsonb`).join(", ")})`;
+  let where: string;
+  let bindings: Record<string, string | string[]>;
+  if ("names" in wanted) {
+    if (!wanted.names.length) return [];
+    // An encoded address does not have to show the name: those are always read.
+    const uses = (url: string) =>
+      `(${usageKeySql(url)} = any(:names) or position('%' in ${url}) > 0)`;
+    where = `p.id in (
+      select product_id from image where deleted_at is null and ${uses("url")}
+      union select product_id from product_variant
+        where deleted_at is null and thumbnail is not null and ${uses("thumbnail")}
+      union select id from product where thumbnail is not null and ${uses("thumbnail")}
+      union select p.id from product p, ${typed},
+          concat_ws(' ', ${PRODUCT_ADDRESS_KEYS.map((k) => `m.${k}`).join(", ")}) as addresses,
+          string_to_table(addresses, '"') as address
+        where position('/' in addresses) > 0 and ${uses("address")})`;
+    bindings = { names: wanted.names };
+  } else {
+    where = "(p.title ilike :like or p.handle ilike :like)";
+    bindings = { like: likePattern(wanted.text) };
+  }
+  const { rows } = (await pg.raw(
+    `select p.id, p.title, p.handle, p.thumbnail,
+       (select to_jsonb(m) from ${typed}) as metadata,
+       (select json_agg(json_build_object('url', i.url) order by i.rank)
+          from image i where i.product_id = p.id and i.deleted_at is null) as images,
+       (select json_agg(json_build_object('thumbnail', v.thumbnail))
+          from product_variant v
+          where v.product_id = p.id and v.deleted_at is null and v.thumbnail is not null) as variants
+     from product p where p.deleted_at is null and ${where} order by p.id`,
+    bindings,
+  )) as { rows: ProductRow[] };
+  return rows.flatMap(productMedia);
+}
+
+/** Addresses of product photos the library has no row for yet (a loader or Medusa's own editor). */
+export async function newProductPhotos(
+  container: MedusaContainer,
+): Promise<{ url: string; alt: string | null }[]> {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+  const { rows } = (await pg.raw(
+    `select x.url, max(x.alt) as alt from (
+       select i.url, i.metadata->>'alt' as alt from image i
+         join product p on p.id = i.product_id and p.deleted_at is null
+         where i.deleted_at is null
+       union all select thumbnail, null from product
+         where deleted_at is null and thumbnail <> ''
+     ) x
+     where not exists (select 1 from media_item m where m.url = x.url and m.deleted_at is null)
+     group by x.url`,
+  )) as { rows: { url: string; alt: string | null }[] };
+  return rows;
+}
+
+/** Every place but products. A shop has few of these, so they are read whole. */
+export const OTHER_PLACES: Record<string, (container: MedusaContainer) => Promise<MediaHit[]>> = {
   categories: async (container) => {
     const service = container.resolve(Modules.PRODUCT);
     const categories = await all((page) =>

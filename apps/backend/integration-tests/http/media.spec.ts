@@ -1,4 +1,4 @@
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -353,6 +353,12 @@ medusaIntegrationTestRunner({
               }),
           ],
           ["product sharing image", asProduct, (url) => productMetadata({ og_image: url })],
+          [
+            "product sharing image, through the shop's picture resizer",
+            asProduct,
+            (url) =>
+              productMetadata({ og_image: `/_next/image?url=${encodeURIComponent(url)}&w=640` }),
+          ],
           ["product 360 photo", asProduct, (url) => productMetadata({ view_360: ["x", url] })],
           [
             "product spec PDF",
@@ -411,6 +417,24 @@ medusaIntegrationTestRunner({
           await free();
           expect({ place, status: (await remove()).status }).toEqual({ place, status: 200 });
         }
+      });
+
+      it("the list is complete for large catalogues: the oldest of 20,500 files is found and deleted", async () => {
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(
+          `insert into media_item (id, url, filename, mime_type, kind, source, created_at)
+           select 'med_t' || n, 'https://media.example.test/t/' || n || '.webp', n || '.webp',
+             'image/webp', 'image', 'upload', now() - n * interval '1 minute'
+           from generate_series(1, 20500) n`,
+        );
+        const last = await list("?limit=2&offset=20498");
+        expect(last.data.count).toBe(20500);
+        expect(last.data.items.map((i: { id: string }) => i.id)).toEqual([
+          "med_t20499",
+          "med_t20500",
+        ]);
+        const gone = await api.delete("/admin/media/med_t20500", { headers: seo.headers, ...ok });
+        expect(gone.status).toBe(200);
       });
 
       it("picks library images for a product: added after its photos, no duplicates, thumbnail when missing; audited", async () => {

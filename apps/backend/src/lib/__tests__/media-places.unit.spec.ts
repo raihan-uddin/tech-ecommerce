@@ -1,11 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { collectMediaUsage } from "../media";
+import { getLibraryItem } from "../media";
 import {
   brandMedia,
   categoryMedia,
-  MEDIA_PLACES,
+  OTHER_PLACES,
+  PRODUCT_ADDRESS_KEYS,
   type MediaHit,
   productMedia,
   SETTING_MEDIA,
@@ -110,8 +112,12 @@ describe("every place that stores a file's address is read (issue 1970)", () => 
 
   it("page texts: each address field of products, categories, brands and filter pages", () => {
     const content = load("content") as Record<string, Schema>;
-    const product = (metadata: unknown) =>
-      productMedia({ id: "p", metadata: metadata as Record<string, unknown> });
+    // Only what the database is asked for (PRODUCT_ADDRESS_KEYS).
+    const product = (value: unknown) => {
+      const all = value as Record<string, unknown>;
+      const metadata = Object.fromEntries(PRODUCT_ADDRESS_KEYS.map((k) => [k, all[k]]));
+      return productMedia({ id: "p", metadata });
+    };
     const readers: Record<string, ((value: unknown) => MediaHit[]) | undefined> = {
       productSeoSchema: product,
       productContentSchema: product,
@@ -227,19 +233,39 @@ describe("what staff read", () => {
   it("an address with a query or a hash is the same file", () => {
     expect(usageKey(` ${IMAGE}?v=2#top`)).toBe(IMAGE);
   });
+
+  it("a library upload is known by its generated name, wherever that stands in the address", () => {
+    const name = `media-${randomUUID()}`;
+    const url = `https://media.example.test/${name}.webp`;
+    const once = encodeURIComponent(url);
+    for (const address of [
+      url,
+      `${url}?v=2`,
+      `https://media.example.test/static/1766000000000-${name}.webp`,
+      `/_next/image?url=${once}&w=640&q=75`,
+      `https://shop.example.test/_next/image?url=${encodeURIComponent(once)}`,
+      `/_next/image?url=${once.replaceAll("-", "%2D")}`,
+      url.toUpperCase(),
+    ]) {
+      expect([address, usageKey(address)]).toEqual([address, name]);
+    }
+    expect(usageKey("https://media.example.test/100%.webp")).toBe(
+      "https://media.example.test/100%.webp",
+    );
+  });
 });
 
 it("a place that cannot be read stops the check: nothing is taken for unused", async () => {
-  const container = {
-    resolve: () => ({
-      listProducts: async () => [],
-      listProductCategories: async () => [],
-      listBrands: async () => [],
-      listShopSettings: async () => {
-        throw new Error("no answer");
-      },
-    }),
+  const service = {
+    listMediaItems: async () => [{ id: "med_1", url: IMAGE }],
+    listProductCategories: async () => [],
+    listBrands: async () => [],
+    listShopSettings: async () => {
+      throw new Error("no answer");
+    },
   };
-  expect(Object.keys(MEDIA_PLACES)).toEqual(["products", "categories", "brands", "settings"]);
-  await expect(collectMediaUsage(container as never)).rejects.toThrow("no answer");
+  expect(Object.keys(OTHER_PLACES)).toEqual(["categories", "brands", "settings"]);
+  await expect(getLibraryItem({ resolve: () => service } as never, "med_1")).rejects.toThrow(
+    "no answer",
+  );
 });

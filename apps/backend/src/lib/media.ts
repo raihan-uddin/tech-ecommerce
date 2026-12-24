@@ -1,14 +1,24 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { MedusaError, Modules } from "@medusajs/framework/utils";
+import {
+  ContainerRegistrationKeys,
+  generateEntityId,
+  MedusaError,
+  Modules,
+} from "@medusajs/framework/utils";
 import { MEDIA_MODULE } from "../modules/media";
 import type MediaModuleService from "../modules/media/service";
 import {
   isPublicMediaUrl,
-  MEDIA_PLACES,
+  likePattern,
+  type MediaHit,
+  newProductPhotos,
+  OTHER_PLACES,
   type ProductDocument,
+  readProductMedia,
   usageKey,
+  usageKeySql,
   type UsageRef,
 } from "./media-places";
 import { sniffImage, type ImageType } from "./upload-types";
@@ -177,119 +187,67 @@ export function normalizeAlt(alt: unknown): AltText | null {
   return { ...(en ? { en } : {}), ...(bn ? { bn } : {}) };
 }
 
-/** Case-insensitive search across filename, alt text (EN/BN), tags, URL, and "where used" titles. */
-export function matchesMediaSearch(
-  item: Pick<MediaRecord, "filename" | "url" | "alt" | "tags">,
-  usedIn: readonly UsageRef[],
-  query: string,
-): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  if (item.filename.toLowerCase().includes(q)) return true;
-  if (item.url.toLowerCase().includes(q)) return true;
-  if (item.alt?.en?.toLowerCase().includes(q)) return true;
-  if (item.alt?.bn?.toLowerCase().includes(q)) return true;
-  if (item.tags?.some((t) => t.toLowerCase().includes(q))) return true;
-  if (
-    usedIn.some(
-      (u) =>
-        u.title.toLowerCase().includes(q) ||
-        (u.title_bn?.toLowerCase().includes(q) ?? false) ||
-        (u.handle?.toLowerCase().includes(q) ?? false),
-    )
-  ) {
-    return true;
-  }
-  return false;
-}
-
-type DiscoveredAsset = {
-  url: string;
-  thumbnail_url: string | null;
-  source: MediaSource;
-  filename: string;
-  alt: AltText | null;
-};
+const named = (ref: UsageRef, q: string) =>
+  [ref.title, ref.title_bn, ref.handle].some((name) => name?.toLowerCase().includes(q));
 
 /**
- * Reads every place of MEDIA_PLACES (media-places.ts) into a live "where used" map, and discovers
- * public media the library does not have yet (loader product photos, staff product uploads, brand
- * logos, banners). A place that cannot be read throws: a file is never taken for unused, and so
- * deleted, because a read failed.
+ * What every place but products uses (`OTHER_PLACES`). A place that cannot be read throws: a file
+ * is never taken for unused, and so deleted, because a read failed.
  */
-export async function collectMediaUsage(container: MedusaContainer): Promise<{
-  usageByUrl: Map<string, UsageRef[]>;
-  discovered: Map<string, DiscoveredAsset>;
-}> {
-  const usageByUrl = new Map<string, UsageRef[]>();
-  const discovered = new Map<string, DiscoveredAsset>();
-  for (const read of Object.values(MEDIA_PLACES)) {
-    for (const { url, ref, asset } of await read(container)) {
-      if (!isPublicMediaUrl(url)) continue;
-      const key = usageKey(url);
-      const list = usageByUrl.get(key) ?? [];
-      if (!list.some((u) => u.type === ref.type && u.id === ref.id)) {
-        list.push(ref);
-        usageByUrl.set(key, list);
-      }
-      if (asset && !discovered.has(url)) {
-        discovered.set(url, {
-          url,
-          thumbnail_url: null,
-          source: asset.source,
-          filename: filenameFromUrl(url),
-          alt: asset.alt ? { en: asset.alt } : null,
-        });
-      }
-    }
-  }
-  return { usageByUrl, discovered };
+async function otherHits(container: MedusaContainer): Promise<MediaHit[]> {
+  const hits: MediaHit[] = [];
+  for (const read of Object.values(OTHER_PLACES)) hits.push(...(await read(container)));
+  return hits.filter((h) => isPublicMediaUrl(h.url));
 }
 
-/**
- * Sync any newly discovered public media URLs (existing loader product photos, brand logos,
- * banners) into `media_item` so they have stable ids, searchable metadata, and alt text.
- */
-export async function syncDiscoveredMedia(
+/** The items with where each is used. `others`: what `otherHits` answered. */
+export async function withUsage(
   container: MedusaContainer,
-  discovered: Map<string, DiscoveredAsset>,
-): Promise<MediaRecord[]> {
-  const mediaService = container.resolve<MediaModuleService>(MEDIA_MODULE);
-  const existing = (await mediaService.listMediaItems({}, { take: 20000 })) as MediaRecord[];
-  const byUrl = new Set(existing.map((m) => m.url));
-  const missing = [...discovered.values()].filter((d) => !byUrl.has(d.url));
-  if (!missing.length) return existing;
-
-  const rows = missing.map((d) => ({
-    file_key: null,
-    url: d.url,
-    thumbnail_url: d.thumbnail_url,
-    filename: d.filename,
-    mime_type: mimeFromUrl(d.url),
-    kind: "image",
-    source: d.source,
-    size_bytes: null,
-    alt: d.alt as Record<string, unknown> | null,
-    tags: [] as unknown as Record<string, unknown>,
-    uploaded_by: null,
-  }));
-  const created: MediaRecord[] = [];
-  // In chunks: one bad or concurrently inserted URL falls back to row by row for that chunk only.
-  for (let i = 0; i < rows.length; i += 200) {
-    const chunk = rows.slice(i, i + 200);
-    try {
-      created.push(...((await mediaService.createMediaItems(chunk)) as MediaRecord[]));
-    } catch {
-      for (const row of chunk) {
-        try {
-          created.push((await mediaService.createMediaItems(row)) as MediaRecord);
-        } catch {
-          // The same URL was inserted by a parallel request: it is in the table already.
-        }
-      }
-    }
+  items: MediaRecord[],
+  others: MediaHit[],
+): Promise<MediaListEntry[]> {
+  const names = [...new Set(items.map((i) => usageKey(i.url)))];
+  const usedBy = new Map<string, UsageRef[]>(names.map((n) => [n, []]));
+  for (const { url, ref } of [...(await readProductMedia(container, { names })), ...others]) {
+    const list = usedBy.get(usageKey(url));
+    if (list && !list.some((u) => u.type === ref.type && u.id === ref.id)) list.push(ref);
   }
-  return [...existing, ...created];
+  return items.map((i) => ({ ...i, used_in: usedBy.get(usageKey(i.url))! }));
+}
+
+/**
+ * Adds public media the library does not have yet (loader product photos, uploads in Medusa's own
+ * product editor, brand logos, banners), so it has a stable id, searchable metadata and alt text.
+ */
+async function addNewMedia(container: MedusaContainer, others: MediaHit[]): Promise<void> {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+  const found = new Map<string, { source: MediaSource; alt?: string | null }>();
+  for (const { url, asset } of others) if (asset && !found.has(url)) found.set(url, asset);
+  const known: { url: string }[] = await pg("media_item")
+    .select("url")
+    .whereNull("deleted_at")
+    .whereIn("url", [...found.keys()]);
+  for (const { url } of known) found.delete(url);
+  for (const { url, alt } of await newProductPhotos(container)) {
+    if (isPublicMediaUrl(url)) found.set(url, { source: "product", alt });
+  }
+  const rows = [...found].map(([url, { source, alt }]) => ({
+    id: generateEntityId(undefined, "med"),
+    url,
+    filename: filenameFromUrl(url),
+    mime_type: mimeFromUrl(url),
+    kind: "image",
+    source,
+    alt: alt ? JSON.stringify({ en: alt }) : null,
+    tags: "[]",
+  }));
+  for (let i = 0; i < rows.length; i += 1000) {
+    // The same address added by a parallel request: it is in the table already.
+    await pg("media_item")
+      .insert(rows.slice(i, i + 1000))
+      .onConflict()
+      .ignore();
+  }
 }
 
 export interface UploadInputFile {
@@ -403,26 +361,6 @@ export async function uploadLibraryFiles(
   return created;
 }
 
-/** Usage references for one media item (checks both url and thumbnail_url). */
-export function usageForItem(
-  item: Pick<MediaRecord, "url" | "thumbnail_url">,
-  usageByUrl: Map<string, UsageRef[]>,
-): UsageRef[] {
-  const out: UsageRef[] = [];
-  const seen = new Set<string>();
-  for (const u of [item.url, item.thumbnail_url]) {
-    if (!u) continue;
-    for (const ref of usageByUrl.get(usageKey(u)) ?? []) {
-      const k = `${ref.type}:${ref.id}`;
-      if (!seen.has(k)) {
-        seen.add(k);
-        out.push(ref);
-      }
-    }
-  }
-  return out;
-}
-
 /**
  * Decodes the base64 `content` of an upload. Strict: only base64 characters, and the size is
  * checked before decoding so a huge string is refused without building the buffer.
@@ -448,32 +386,75 @@ export function decodeUploadContent(content: unknown, name: string): Buffer {
   return bytes;
 }
 
-/** The library as the admin shows it: every item with where it is used, newest first. */
+const COLUMNS = [
+  "id",
+  "file_key",
+  "url",
+  "thumbnail_url",
+  "filename",
+  "mime_type",
+  "kind",
+  "source",
+  "size_bytes",
+  "alt",
+  "tags",
+  "uploaded_by",
+  "created_at",
+  "updated_at",
+];
+
+/** One page of the library as the admin shows it, newest first, each item with where it is used. */
 export async function listLibrary(
   container: MedusaContainer,
   filter: { q?: string; kind?: string; source?: string; mime?: string },
-): Promise<MediaListEntry[]> {
-  const { usageByUrl, discovered } = await collectMediaUsage(container);
-  const all = await syncDiscoveredMedia(container, discovered);
-  const entries = all.map((m) => ({ ...m, used_in: usageForItem(m, usageByUrl) }));
-  const q = filter.q?.trim() ?? "";
-  return entries
-    .filter((m) => !filter.kind || m.kind === filter.kind)
-    .filter((m) => !filter.source || m.source === filter.source)
-    .filter((m) => !filter.mime || m.mime_type === filter.mime)
-    .filter((m) => matchesMediaSearch(m, m.used_in, q))
-    .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+  page: { limit: number; offset: number },
+): Promise<{ items: MediaListEntry[]; count: number }> {
+  const others = await otherHits(container);
+  await addNewMedia(container, others);
+
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+  const found = pg("media_item").whereNull("deleted_at");
+  if (filter.kind) found.where("kind", filter.kind);
+  if (filter.source) found.where("source", filter.source);
+  if (filter.mime) found.where("mime_type", filter.mime);
+  // Search: the file's name, address, alt text and tags, and the names of what uses it.
+  const q = filter.q?.trim().toLowerCase();
+  if (q) {
+    const users = [
+      ...(await readProductMedia(container, { text: q })),
+      ...others.filter((h) => named(h.ref, q)),
+    ];
+    const names = [...new Set(users.map((h) => usageKey(h.url)))];
+    found.whereRaw(
+      `(filename ilike :like or url ilike :like or alt->>'en' ilike :like or alt->>'bn' ilike :like
+        or exists (select 1 from jsonb_array_elements_text(
+          case when jsonb_typeof(tags) = 'array' then tags end) tag where tag ilike :like)
+        or ${usageKeySql("url")} = any(:names))`,
+      { like: likePattern(q), names },
+    );
+  }
+  const [total] = await found.clone().count({ count: "*" });
+  const items: MediaRecord[] = await found
+    .select(COLUMNS)
+    .orderBy([
+      { column: "created_at", order: "desc" },
+      { column: "id", order: "desc" },
+    ])
+    .limit(page.limit)
+    .offset(page.offset);
+  return { items: await withUsage(container, items, others), count: Number(total!.count) };
 }
 
-/** One item with where it is used, or null. Synced first, so a loader photo has its row. */
+/** One item with where it is used, or null. */
 export async function getLibraryItem(
   container: MedusaContainer,
   id: string,
 ): Promise<MediaListEntry | null> {
-  const { usageByUrl, discovered } = await collectMediaUsage(container);
-  const all = await syncDiscoveredMedia(container, discovered);
-  const item = all.find((m) => m.id === id);
-  return item ? { ...item, used_in: usageForItem(item, usageByUrl) } : null;
+  const [item] = (await container
+    .resolve<MediaModuleService>(MEDIA_MODULE)
+    .listMediaItems({ id }, { take: 1 })) as MediaRecord[];
+  if (!item) return null;
+  return (await withUsage(container, [item], await otherHits(container)))[0]!;
 }
 
 /**
