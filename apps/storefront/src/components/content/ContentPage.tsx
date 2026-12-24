@@ -51,8 +51,11 @@ export const prose = cx(
   "[&_th]:border [&_th]:border-line-default [&_th]:bg-surface-page [&_th]:px-3 [&_th]:py-2 [&_th]:text-start [&_th]:font-semibold [&_th]:text-fg-primary",
 );
 
-/** generateMetadata + page for one content route, e.g. `contentRoute("about")`. */
-export function contentRoute(slug: ContentSlug) {
+/**
+ * generateMetadata + page for one content route, e.g. `contentRoute("about")`. `resolve` is the
+ * published page or the Markdown file; only the staff draft preview (issue 580) passes another.
+ */
+export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
   const path = contentPaths[slug];
 
   async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -124,7 +127,7 @@ export function contentRoute(slug: ContentSlug) {
 
   async function ContentRoutePage({ params }: Props) {
     const locale = (await params).locale as Locale;
-    const resolved = await resolveContentPage(slug, locale);
+    const resolved = await resolve(slug, locale);
     if (resolved.outcome === "redirect-en") permanentRedirect(localePath(path, "en"));
     if (resolved.outcome === "not-found") notFound();
     const doc = resolved.outcome === "markdown" ? resolved.doc : undefined;

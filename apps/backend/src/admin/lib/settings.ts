@@ -236,6 +236,7 @@ export type PaymentRule = PaymentsSettings["methods"][number];
 /** Admin → Payments (#494): every method, saved ones in their order, then the rest. */
 export const paymentsValue = (saved: PaymentsSettings | null | undefined): PaymentsSettings => ({
   methods: paymentRules(saved),
+  pickup_hold_hours: saved?.pickup_hold_hours ?? null,
 });
 
 export function paymentsErrors(p: PaymentsSettings): Record<string, Text> {

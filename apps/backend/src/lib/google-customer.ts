@@ -10,6 +10,7 @@ import { GOOGLE, type GoogleProfile } from "../modules/auth-google/service";
 import { createPhoneCustomerAccountWorkflow } from "../workflows/customers/create-phone-customer-account";
 import type { AuditActor } from "./audit/record";
 import { recordAuditWithRetry } from "./audit/record";
+import { confirmCustomerEmail } from "./email-confirmation";
 
 /**
  * The customer account behind a Google sign-in (#920), run once right after the callback, while
@@ -50,6 +51,24 @@ export class GoogleCustomerError extends Error {
   }
 }
 
+/**
+ * Google has verified the login's address: when it is the account's email, that email is
+ * confirmed (issue 1588). An account whose email is another address is left as it is.
+ */
+async function confirmGoogleEmail(
+  scope: MedusaContainer,
+  customerId: string,
+  meta: Record<string, unknown> | null | undefined,
+) {
+  const profile = verifiedProfile(meta);
+  if (!profile) return;
+  const [customer] = await scope
+    .resolve(Modules.CUSTOMER)
+    .listCustomers({ id: customerId }, { select: ["id", "email"], take: 1 });
+  if (customer?.email?.trim().toLowerCase() !== profile.email) return;
+  await confirmCustomerEmail(scope, customerId, profile.email, "google");
+}
+
 function verifiedProfile(meta: Record<string, unknown> | null | undefined): GoogleProfile | null {
   const email = typeof meta?.email === "string" ? meta.email.trim().toLowerCase() : "";
   return email && meta?.email_verified === true ? ({ ...meta, email } as GoogleProfile) : null;
@@ -74,6 +93,7 @@ export async function googleCustomer(
   };
   const linked = identity.app_metadata?.customer_id;
   if (typeof linked === "string" && linked) {
+    await confirmGoogleEmail(scope, linked, google.user_metadata);
     return { customer_id: linked, result: "existing", has_phone: await phoneOf(linked) };
   }
 
@@ -110,6 +130,8 @@ export async function googleCustomer(
       },
     },
   });
+  // The account's email is the address Google verified.
+  await confirmCustomerEmail(scope, customer.id, profile.email, "google");
   await audit("customer.google_created", customer.id);
   return { customer_id: customer.id, result: "created", has_phone: false };
 }
@@ -178,6 +200,14 @@ export async function connectGoogle(
     id: identity.id,
     app_metadata: { ...(identity.app_metadata ?? {}), customer_id: customerId },
   });
+  const connected = await auth.retrieveAuthIdentity(identity.id, {
+    relations: ["provider_identities"],
+  });
+  await confirmGoogleEmail(
+    scope,
+    customerId,
+    connected.provider_identities?.find((p) => p.provider === GOOGLE)?.user_metadata,
+  );
   await recordAuditWithRetry(scope, {
     actor,
     action: "customer.google_connected",

@@ -21,9 +21,26 @@ export async function pruneEmailChangeTokens(container: MedusaContainer, now = n
   return r.rowCount ?? 0;
 }
 
+/**
+ * Clears confirm-your-email links (issue 1588) that expired unused: the token hash, the address
+ * it was sent to and the expiry on `customer_email_confirmation`. An expired link can no longer
+ * be used, so nothing of it is kept; a confirmed address on the same row stays.
+ */
+export async function clearExpiredEmailConfirmLinks(container: MedusaContainer, now = new Date()) {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  const r = await pg.raw(
+    `update customer_email_confirmation
+        set token_hash = null, token_email = null, token_expires_at = null, updated_at = now()
+      where token_expires_at < ?`,
+    [now],
+  );
+  return r.rowCount ?? 0;
+}
+
 export default async function pruneEmailChangeTokensJob(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   try {
+    await clearExpiredEmailConfirmLinks(container);
     const n = await pruneEmailChangeTokens(container);
     if (n) {
       logger.info(
