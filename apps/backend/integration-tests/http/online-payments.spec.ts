@@ -441,10 +441,17 @@ medusaIntegrationTestRunner({
             // A shopper cannot choose the amount or the reference: the server's own are used.
             amount: "1.00",
             ref: "SOMEONEELSE",
+            other: "not kept",
           });
           expect(started.status).toBe(200);
           const s = await cart.session();
           const ref = s.id.replace("payses_", "");
+          expect(started.data.payment_collection.payment_sessions).toMatchObject([{ id: s.id }]);
+          expect(s.data).not.toHaveProperty("other");
+          // The browser gets the payment page only.
+          expect(started.data.payment_collection.payment_sessions[0].data).toEqual({
+            redirect_url: `${SSL}/EasyCheckOut/test${ref}`,
+          });
           expect(s.data).toMatchObject({
             ref,
             amount: cart.total,
@@ -493,6 +500,17 @@ medusaIntegrationTestRunner({
             val_id: `val-${ref}`,
             bank_tran_id: `bank-${ref}`,
           });
+          const shown = await api.post(
+            `/store/carts/${cart.cartId}/complete?fields=${encodeURIComponent("*payment_collections.payments")}`,
+            {},
+            {
+              headers: { "x-publishable-api-key": started.config.headers["x-publishable-api-key"] },
+            },
+          );
+          expect(shown.data.order.payment_collections[0].payments).toMatchObject([
+            { id: payments[0].id, provider_id: SSL_PROVIDER, data: {} },
+          ]);
+          expect(JSON.stringify(shown.data)).not.toContain(`val-${ref}`);
           // No card number is kept.
           expect(JSON.stringify(payments)).not.toContain("432155");
 

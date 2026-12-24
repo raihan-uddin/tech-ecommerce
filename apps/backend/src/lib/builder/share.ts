@@ -5,7 +5,7 @@ import { z } from "@medusajs/framework/zod";
 import type { BuildResult, L10n } from "@technova/clients/builder" with {
   "resolution-mode": "import",
 };
-import type { Part } from "@technova/clients/builder-engine" with { "resolution-mode": "import" };
+import type { Part } from "@technova/clients/builder-parts" with { "resolution-mode": "import" };
 import { BUILDER_ACCOUNT_MODULE } from "../../modules/builder-account";
 import type BuilderAccountModuleService from "../../modules/builder-account/service";
 import { lineChanges, storedLines, type StoredLine } from "../quotation";
