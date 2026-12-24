@@ -26,19 +26,35 @@ import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
 /** Paid by hand: opening or closing a payment calls no gateway. */
 export const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
 
-type ClosedPayment = { payment_session_id: string; amount: number; currency_code: string };
+/** Medusa asks the payment's provider for each change of a session: never a gateway from here. */
+function assertByHand(provider_id: string) {
+  if (!BY_HAND.includes(provider_id)) throw new Error(`${provider_id} is not paid by hand`);
+}
+
+type ClosedPayment = {
+  provider_id: string;
+  payment_session_id: string;
+  amount: number;
+  currency_code: string;
+};
 
 /** A closed payment's session would still count in its collection's authorised amount. */
-export const closeSession = (payments: IPaymentModuleService, p: ClosedPayment) =>
-  payments.updatePaymentSession({
+export async function closeSession(payments: IPaymentModuleService, p: ClosedPayment) {
+  assertByHand(p.provider_id);
+  await payments.updatePaymentSession({
     id: p.payment_session_id,
     data: {},
     amount: p.amount,
     currency_code: p.currency_code,
     status: PaymentSessionStatus.CANCELED,
   });
+}
 
-/** Opens an uncaptured payment; on a second try with the session the first one made (`earlier`). */
+/**
+ * Opens an uncaptured payment of `amount`: what is due now, which after an order change is not what
+ * the closed one was for. The caller holds the order's lock, and tries again when this throws; then
+ * it goes on with the session the first try made (`earlier`).
+ */
 export async function openByHand(
   payments: IPaymentModuleService,
   collectionId: string,
@@ -50,6 +66,7 @@ export async function openByHand(
   },
   earlier?: { id: string },
 ) {
+  assertByHand(input.provider_id);
   const session =
     earlier ?? (await payments.createPaymentSession(collectionId, { ...input, data: {} }));
   await payments.authorizePaymentSession(session.id, {});

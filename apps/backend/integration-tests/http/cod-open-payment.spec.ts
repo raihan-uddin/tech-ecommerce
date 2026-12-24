@@ -407,6 +407,66 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toEqual({ owed: 10080, open: [10080], recorded: 0, waiting: 0 });
       });
 
+      /** Medusa's cancel fails at its last step and is undone; our step opens the payment again. */
+      const undoneCancel = async (id: string) => {
+        const cancel = jest
+          .spyOn(getContainer().resolve(Modules.ORDER), "cancel")
+          .mockRejectedValueOnce(new Error("test failure"));
+        expect((await send(`/admin/orders/${id}/cancel`)).status).toBe(500);
+        expect(cancel).toHaveBeenCalledTimes(1);
+        cancel.mockRestore();
+      };
+
+      it("edits and undone cancels in turn: always one open payment, of the newest amount", async () => {
+        const id = await newOrder(2);
+        await edit(id, 3);
+        await edit(id, 1);
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const session = async () => {
+          const { rows } = await pg.raw(
+            `select s.id, s.metadata from payment p join payment_session s on s.id = p.payment_session_id
+              where p.id = ?`,
+            [await openPayment(id)],
+          );
+          return rows[0] as { id: string; metadata: { cash_out?: number; replaces?: string } };
+        };
+        // As if a parcel had left to collect 5,000.
+        await pg.raw(`update payment_session set metadata = '{"cash_out": 5000}' where id = ?`, [
+          (await session()).id,
+        ]);
+        for (let i = 0; i < 2; i++) {
+          const closed = await openPayment(id);
+          await undoneCancel(id);
+          expect(await money(id)).toEqual({ owed: 5080, open: [5080], recorded: 0, waiting: 0 });
+          expect((await session()).metadata).toEqual({ cash_out: 5000, replaces: closed });
+        }
+        await edit(id, 3);
+        expect(await money(id)).toEqual({ owed: 15080, open: [15080], recorded: 0, waiting: 0 });
+        expect((await session()).metadata?.replaces).toBeUndefined();
+        await undoneCancel(id);
+        expect(await money(id)).toEqual({ owed: 15080, open: [15080], recorded: 0, waiting: 0 });
+      });
+
+      it("a payment left closed by a failed change is opened again for what is owed now", async () => {
+        const id = await newOrder(2);
+        const down = jest
+          .spyOn(getContainer().resolve(Modules.PAYMENT), "createPaymentCollections")
+          .mockRejectedValue(new Error("test failure"));
+        await post(`/admin/orders/${id}/credit-lines`, {
+          amount: 500,
+          reference: "goodwill",
+          reference_id: "test",
+        });
+        down.mockRestore();
+        expect(await money(id)).toMatchObject({ owed: 9580, open: [] });
+        await undoneCancel(id);
+        expect(await money(id)).toEqual({ owed: 9580, open: [9580], recorded: 0, waiting: 0 });
+        expect((await capture(id)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 9580, waiting: 0 });
+        const { payment_collections } = await payments(id);
+        expect(payment_collections.at(-1)).toMatchObject({ status: "completed", amount: 9580 });
+      });
+
       it("a role that may not edit orders is refused, and nothing changes", async () => {
         const id = await newOrder(1);
         await beginEdit(id, 2);
