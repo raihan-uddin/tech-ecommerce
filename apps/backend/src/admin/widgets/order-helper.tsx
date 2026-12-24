@@ -927,8 +927,8 @@ function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }
   if (me?.role !== "owner") {
     return (
       <Help
-        en="If the customer paid nothing at all, record nothing. Only the Owner can give up the delivery charge."
-        bn="গ্রাহক কোনো টাকাই না দিয়ে থাকলে কিছু রেকর্ড করবেন না। ডেলিভারি চার্জ শুধু মালিক ছেড়ে দিতে পারেন।"
+        en="If the customer paid nothing at all, record nothing and tell the Owner. Only the Owner can give up the delivery charge."
+        bn="গ্রাহক কোনো টাকাই না দিয়ে থাকলে কিছু রেকর্ড করবেন না, মালিককে বলুন। ডেলিভারি চার্জ শুধু মালিক ছেড়ে দিতে পারেন।"
       />
     );
   }
@@ -952,7 +952,7 @@ function GiveUpDelivery({ orderId, amount }: { orderId: string; amount: number }
         bn={`গ্রাহক কি কোনো টাকাই দেননি? তাহলে মালিক হিসেবে আপনি ডেলিভারি চার্জের ${a} ছেড়ে দিতে পারেন। কেন ছাড়ছেন, তা লিখুন।`}
       />
       <Label size="xsmall" htmlFor="give-up-note">
-        {t({ en: "Note (only staff see it)", bn: "নোট (শুধু স্টাফ দেখেন)" })}
+        {t({ en: "Note (only staff see this)", bn: "নোট (শুধু স্টাফরা দেখতে পাবেন)" })}
       </Label>
       <Textarea
         id="give-up-note"

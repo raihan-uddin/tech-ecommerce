@@ -131,7 +131,7 @@ With several parcels the box can appear before the money is here. Press only whe
 4. The customer paid only the new amount: press **Paid only ৳…: no refund**, then **Cash received**.
 5. The customer paid another amount, or nothing at all: press nothing and tell the Owner. The order stays on the page **Orders → Cash on delivery** until the Owner has decided.
 
-**All products came back and the customer paid nothing at all?** Then only the delivery charge is still open. The Owner can give it up in the same box: write a note, press **Paid nothing, give up ৳…**, then **Give up ৳…**. The order's total goes down by that amount. The invoice and the customer's order page show it as **Adjustment**. Nothing is refunded and the customer gets no email. This cannot be undone here.
+**All products came back and the customer paid nothing at all?** Then only the delivery charge is still open. The Owner can give it up in the same box: write in the note why, press **Paid nothing, give up ৳…**, then **Give up ৳…**. The order's total goes down by that amount. The invoice and the customer's order page show it as **Adjustment**. Nothing is refunded and the customer gets no email. This cannot be undone here.
 
 If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here.
 

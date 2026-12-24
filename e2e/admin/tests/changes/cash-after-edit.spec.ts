@@ -159,7 +159,7 @@ test("all of it came back and nothing was paid: the Owner gives up the delivery 
   await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
   const give = page.getByRole("button", { name: new RegExp(`^Paid nothing, give up .*${after}$`) });
   await expect(give).toBeDisabled(); // no note yet
-  await page.getByLabel("Note (only staff see it)").fill("Refused at the door");
+  await page.getByLabel("Note (only staff see this)").fill("Refused at the door");
   await give.click();
   await expect(page.getByText("The order's total goes down by")).toBeVisible();
   await page.getByRole("button", { name: new RegExp(`^Give up .*${after}$`) }).click();
