@@ -14,7 +14,11 @@ export function varsForOrder(data: OrderEmailData): Record<string, string> {
     total: formatPrice(data.order.total),
     store_name: data.store.name,
     tracking_url: data.shipment?.tracking_url ?? "",
-    courier: data.shipment?.courier ?? "",
+    courier: data.own_delivery
+      ? data.locale === "bn"
+        ? "আমাদের নিজস্ব টিম"
+        : "our own team"
+      : (data.shipment?.courier ?? ""),
     tracking_number: data.shipment?.tracking_number ?? "",
   };
 }

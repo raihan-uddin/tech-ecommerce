@@ -1329,7 +1329,7 @@
     "statusLine": {
       "processing": "We are preparing your order.",
       "ready_for_pickup": "Ready to collect at the showroom.",
-      "shipped": "Handed to the courier.",
+      "shipped": "On its way.",
       "delivered": "Delivered.",
       "cancelled": "Cancelled."
     },
@@ -1356,6 +1356,7 @@
       "placed": "Order placed",
       "packed": "Packed",
       "shipped": "Handed to courier",
+      "sent": "Sent",
       "out_for_delivery": "Out for delivery",
       "delivered": "Delivered",
       "ready": "Ready for pickup",
@@ -1365,6 +1366,7 @@
     "done": "Done",
     "shipments": "Courier",
     "courier": "Courier: {name}",
+    "ownDelivery": "Our own team brings it",
     "trackingNumber": "Tracking number: {number}",
     "trackOnCourier": "Track on the courier's website",
     "courierStatusLine": "Courier status: {status}",
