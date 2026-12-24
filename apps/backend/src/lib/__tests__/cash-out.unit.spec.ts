@@ -58,6 +58,34 @@ describe("cash out with a parcel (issue 1845)", () => {
     }
   });
 
+  it("the booking was cancelled before the parcel left by hand: it says nothing about its cash", () => {
+    const S = "2026-12-24T08:00:00.000Z";
+    const booked = (status: string, cod: number, over: Partial<FulfilmentRow> = {}, id = "C1") =>
+      sent("ful_1", cod, {
+        shipped_at: null,
+        metadata: {
+          cod_amount: cod,
+          courier_booking: { courier: "pathao", consignment_id: id, status, status_at: T },
+        },
+        ...over,
+      });
+    expect(cashMayBeOut(order(booked("cancelled", 10080)))).toBe(false);
+    const byHand = order(booked("cancelled", 10080, { shipped_at: S }));
+    expect(cashMayBeOut(byHand)).toBe(true);
+    expect(cashOut(byHand, pay(15080, byHand))).toBe(10080);
+    // Cancelled after it left: it comes back.
+    const later = order(booked("cancelled", 10080, { shipped_at: "2026-12-24T03:00:00.000Z" }));
+    expect(cashMayBeOut(later)).toBe(false);
+    // Out with the first booking when the total changed, then sent by hand or booked again for the
+    // same amount, after an advance: the first booking's amount does not count.
+    const first = order(booked("packed", 10080));
+    const again = order(booked("packed", 10080, { shipped_at: S }, "C2"));
+    for (const now of [byHand, again]) {
+      expect(cashOut(now, pay(15080, first, 5000))).toBeNull();
+      expect(nextToRecord(now, pay(15080, first, 5000))).toEqual({ kind: "all", amount: 10080 });
+    }
+  });
+
   it("a booking without an answer when the order changed: it still counts once it is booked", () => {
     const asked = order({
       id: "ful_1",
