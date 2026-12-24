@@ -6,7 +6,7 @@ import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/cont
 import { sitemapContentDocs } from "../../../lib/data/cms-pages.ts";
 import { CmsUnreadable } from "../../../lib/data/cms-read.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
+import { getCategoryMeta, readBrands } from "../../../lib/data/facets.ts";
 import { liveCampaigns } from "../../../lib/catalog/campaigns.ts";
 import { getCampaigns } from "../../../lib/data/campaigns.ts";
 import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
@@ -17,7 +17,6 @@ import { getComparisons } from "../../../lib/data/comparisons.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { readBusinessSettings } from "../../../lib/data/settings.ts";
 import type { RedirectRules } from "../../../lib/redirects.ts";
-import { MedusaUnavailableError } from "../../../lib/data/store.ts";
 import { guideSitemapEntries } from "../../../lib/cms/sitemap-entries.ts";
 import { guideCatalogue } from "../../../lib/data/cms.ts";
 import { siteUrl } from "../../../lib/site.ts";
@@ -46,6 +45,7 @@ import {
   type ContentEntry,
   type SitemapUrl,
 } from "../../../lib/sitemap.ts";
+import { isMedusaUnavailable } from "../../../lib/unavailable.ts";
 
 // Child sitemaps /sitemaps/{pages,categories,brands,price-lists,products,bn}.xml (technical-seo-spec §6,
 // issue 852): EN sitemaps list EN URLs with hreflang alternates; bn.xml lists indexable /bn URLs
@@ -166,7 +166,7 @@ async function allBrandUrls(
 ): Promise<SitemapUrl[]> {
   // Active brands with at least one product (an empty brand page is a 404).
   const used = new Set(products.map((p) => p.brand?.handle));
-  const brands = (await listBrands()).filter((b) => used.has(b.handle));
+  const brands = (await readBrands()).filter((b) => used.has(b.handle));
   const changed = brandLastmod(products);
   return brandUrls(
     brands.map((b) => b.handle),
@@ -278,7 +278,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/sitemaps
       headers: { "content-type": "application/xml; charset=utf-8" },
     });
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError || err instanceof CmsUnreadable)) throw err;
+    if (!(isMedusaUnavailable(err) || err instanceof CmsUnreadable)) throw err;
     // Backend down, or a CMS that cannot be read and was not read before (issue 1891): the pages
     // that staff unpublished are not known then. Answer per request (never cache an empty sitemap); crawlers retry later.
     await connection();

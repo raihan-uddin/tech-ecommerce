@@ -76,6 +76,12 @@
 		-Cloudflare-CDN-Cache-Control
 		match status 201 202 204 206 3xx 4xx 5xx
 	}
+	# The shop sets s-maxage before a page is rendered, so an error page would carry it too: no
+	# cache may keep one after the shop is well again (issue 1940).
+	header {
+		Cache-Control no-store
+		match status 5xx
+	}
 	@next_router_request header RSC *
 	header @next_router_request -Cloudflare-CDN-Cache-Control
 }

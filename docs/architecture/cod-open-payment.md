@@ -133,9 +133,9 @@ changed and it stays "Check".
 or cancel a return; confirm or cancel a claim or exchange; add a credit line. It reads the money before
 Medusa's handler, and puts it right after it, before the answer is sent:
 
-1. Read the order again. Stop if it is cancelled or a draft, or if its payments, cancelled ones
-   included, are not **all** of one by-hand provider (cash on delivery, or showroom). Online or mixed
-   orders are never touched.
+1. Read the order again. Stop if it is cancelled or a draft, if it is no order paid by hand (see
+   "Beside an online payment"), or while an online payment has no result. The payment of another method
+   is never touched.
 2. One open payment of the right amount already, or none when nothing is due: stop. So running it twice
    changes nothing.
 3. Else open one payment for the right amount in the collection that Medusa left waiting, or in a new
@@ -249,8 +249,29 @@ to collect nothing. Now the server refuses both buttons until the delivery, and 
 advance on purpose ("Record an advance" on the order page, in the activity log as
 `payment.advance_received`).
 
-Both hold too when an online payment, received or cancelled, stands beside the cash one. An advance is
-then recorded on the open cash payment only if that is exactly what is owed; nothing is opened or closed.
+Once the parcel is out with the cash, no advance is possible: the refusal then says what to do instead.
+
+### Beside an online payment
+
+One rule, `readCash` in `lib/cash-payment.ts`, for edits, the refusal, the advance and "Cash received"
+(#2094, #2074): an order that **ever had a cash on delivery payment**, also a cancelled one, is a cash
+order, whatever online payment stands beside it. Its open cash payment is what the order still owes after
+all money received, online money included. An edit, or the next advance, makes it exactly that; the
+online payment is never touched. Money is recorded only when staff record it.
+
+Example: 10,080 in cash, then 2,000 is received online. 8,080 is owed, but 10,080 is still open: "Check".
+Staff confirm an edit, also one without a change, or record an advance: 8,080 is open, and the label shows
+it.
+
+**While the online money may still arrive** (a payment that was started and has no result, or one that is
+approved but not received) nobody knows how much cash is due. The parcel says "Check"
+(`otherMoneyUnsure` in `lib/courier-api/booking.ts`), no cash payment is opened, and an advance is refused.
+When the result is known, the next edit or advance puts the cash payment right.
+
+Medusa's "Mark as paid" writes a cash on delivery payment. So an order paid online becomes a cash order
+when staff once used that button for an extra amount. Example: 5,080 paid online, an edit adds 5,000,
+staff press "Mark as paid" for it. A later edit adds another 5,000: that is now open as cash, and the
+courier collects it.
 
 This **read-only** query lists the orders with money recorded before the delivery that is not such an
 advance. Nothing is changed by itself.
