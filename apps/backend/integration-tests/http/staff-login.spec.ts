@@ -6,6 +6,7 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { accountKey, equaliser, pgOf } from "../../src/lib/staff/login-lockout";
 import { staffClock } from "../../src/lib/staff/login-settings";
+import { staffResetsDone } from "../../src/lib/staff/password-policy";
 import { sendStaffPasswordReset } from "../../src/lib/staff/password-reset-email";
 import {
   LEFT_OUT,
@@ -99,6 +100,7 @@ medusaIntegrationTestRunner({
     };
     /** Rows of the staff sign-in log (its own table, kept 180 days), oldest first. */
     const signIns = async (action: string) => {
+      await staffResetsDone();
       await signInLogWritten(); // the routes do not wait for their row
       return (await pg()("staff_sign_in_log")
         .where({ action })
@@ -123,6 +125,7 @@ medusaIntegrationTestRunner({
       realNow = staffClock.now;
     });
     afterEach(async () => {
+      await staffResetsDone();
       await signInLogWritten();
       staffClock.now = realNow;
       jest.restoreAllMocks();
@@ -823,6 +826,61 @@ medusaIntegrationTestRunner({
         expect(await signIns("auth.password_reset_requested")).toMatchObject([
           { user_id: user.id },
         ]);
+      });
+
+      it("failed sign-ins of one account do not use up the rows of another", async () => {
+        const scope = getContainer();
+        const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        const at = Date.parse("2026-12-24T21:10:00Z");
+        staffClock.now = () => at;
+        for (let i = 0; i < SIGN_IN_LOG_HOURLY_CAP + 6; i++) {
+          recordSignIn(req, "auth.login_failed", { userId: "user_target" });
+        }
+        recordSignIn(req, "auth.login_failed", { userId: "user_other" });
+        const failed = await signIns("auth.login_failed");
+        expect(failed.filter((r) => r.user_id === "user_target")).toHaveLength(
+          SIGN_IN_LOG_HOURLY_CAP,
+        );
+        expect(failed.filter((r) => r.user_id === "user_other")).toHaveLength(1);
+        expect(await signIns(LEFT_OUT)).toMatchObject([
+          { user_id: "user_target", detail: "auth.login_failed 6" },
+        ]);
+      });
+
+      it("Forgot password answers before its work: the same for every address, nothing for a bad request", async () => {
+        const user = await staffLogin("later@shop.test");
+        const ask = (body: object) =>
+          api.post("/auth/user/emailpass/reset-password", body, {
+            headers: { "x-forwarded-for": from("192.0.2") },
+            ...ok,
+          }) as Promise<Answer>;
+        // Neither the lookup nor the token can be done while these are locked.
+        const trx = await pg().transaction();
+        let known: Answer, unknown: Answer;
+        try {
+          await trx.raw(
+            `lock table provider_identity, auth_password_reset_token in access exclusive mode`,
+          );
+          known = await ask({ identifier: "later@shop.test" });
+          unknown = await ask({ identifier: "nobody-later@shop.test" });
+        } finally {
+          await trx.rollback();
+        }
+        expect(known.status).toBe(201);
+        expect(shape(unknown)).toEqual(shape(known));
+        const rows = await signIns("auth.password_reset_requested");
+        expect(rows.map((r) => r.user_id).sort()).toEqual([user.id, null]);
+        for (const r of rows) {
+          expect(r.ip).toMatch(/^192\.0\.2\./);
+          expect(r.user_agent).toBeTruthy();
+        }
+        // The work went on to the end: a link for the account, none for the other address.
+        expect(
+          (await pg()("auth_password_reset_token").select("entity_id")).map((r) => r.entity_id),
+        ).toEqual(["later@shop.test"]);
+
+        for (const body of [{}, { identifier: 7 }]) expect((await ask(body)).status).toBe(400);
+        expect(await signIns("auth.password_reset_requested")).toHaveLength(2);
       });
 
       it("a log that cannot keep up: rows with a counter are only counted, the others kept; each has its own time", async () => {

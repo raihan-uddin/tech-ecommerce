@@ -4,6 +4,8 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { getAuthContextFromJwtToken } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ResetPasswordRequest } from "@medusajs/medusa/api/auth/validators";
+import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import common from "./common-passwords.json";
@@ -148,25 +150,60 @@ function resetLinkEmail(req: MedusaRequest): string | null {
   return token?.purpose === "reset" && typeof token.entity_id === "string" ? token.entity_id : null;
 }
 
+let resetWork: Promise<unknown> = Promise.resolve();
+/** Resolves when the work of every "Forgot password" answered so far is done (for tests). */
+export const staffResetsDone = () => resetWork;
+
 /**
- * POST /auth/user/emailpass/reset-password ("Forgot password"): written to the sign-in log
- * for any address, without waiting for the row; the answer says nothing about the address. The
- * user id, else the keyed hash; never the link.
+ * POST /auth/user/emailpass/reset-password ("Forgot password"), in place of core's route: every
+ * address gets the same 201 at once, and the work follows it, so neither the answer nor its time
+ * says anything about the address. The work: a row in the sign-in log (the user id, else the
+ * keyed hash; never the link), then core's own workflow, which emails the link to an account.
  */
-export async function staffResetRequested(
+export function staffResetRequested(
   req: MedusaRequest,
-  _res: MedusaResponse,
+  res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const email = (req.body as { identifier?: unknown } | undefined)?.identifier;
-  if (typeof email === "string" && email) {
-    const userId = (await staffUserOf(req.scope, email))?.id ?? null;
-    recordSignIn(req, "auth.password_reset_requested", {
+  const body = ResetPasswordRequest.safeParse(req.body);
+  // Core refuses it, before it looks at any account.
+  if (!body.success) return next();
+  const { identifier, metadata } = body.data;
+  const { scope } = req;
+  const agent = req.get("user-agent");
+  // Read now: the connection may be closed when the work runs.
+  const from = { scope, ip: req.ip, get: () => agent } as unknown as MedusaRequest;
+  res.sendStatus(201);
+  const work = async () => {
+    if (!identifier) return;
+    const userId = (await staffUserOf(scope, identifier))?.id ?? null;
+    recordSignIn(from, "auth.password_reset_requested", {
       userId,
-      emailHash: accountKey(email),
+      emailHash: accountKey(identifier),
     });
-  }
-  next();
+    const { http } = scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+    const { errors } = await generateResetPasswordTokenWorkflow(scope).run({
+      input: {
+        entityId: identifier,
+        actorType: "user",
+        provider: "emailpass",
+        secret: http.jwtSecret as string,
+        jwtOptions: http.jwtOptions,
+        metadata,
+      },
+      throwOnError: false,
+    });
+    // An address without a login is `invalid_data`: nothing to report.
+    const failed = errors.find((e) => (e.error as { type?: unknown })?.type !== "invalid_data");
+    if (failed) throw failed.error;
+  };
+  const done = work().catch((err: Error & { code?: unknown }) => {
+    // No values: the message can hold the address.
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`[staff login] password reset request failed: ${err?.name} ${err?.code ?? "-"}`);
+  });
+  resetWork = Promise.allSettled([resetWork, done]);
 }
 
 /**

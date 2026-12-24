@@ -74,8 +74,9 @@ Staff never see or set another person's password. A reset link issued before an 
 
 Sign-ins, wrong passwords, locks, reset links and ended sessions, kept for 180 days. The Owner reads it (`GET /admin/sign-in-log`).
 
-- During a flood of attempts it stops at 100 rows an hour for addresses that are not staff, and at 100 failed sign-ins and 100 reset requests for staff accounts. A row "entries left out" says how many more there were. Staff sign-ins, locks, used reset links and ended sessions are always written.
+- During a flood of attempts it stops at 100 rows an hour for addresses that are not staff, and at 100 failed sign-ins for each staff account and 100 reset requests for staff accounts together. A row "entries left out" says how many more there were. Staff sign-ins, locks, used reset links and ended sessions are always written.
 - Rows are written just after the answer, so that nobody waits for the log. A normal stop or restart (a deploy) writes the waiting rows and the "left out" numbers first, for at most 5 seconds. **Only a hard stop (a crash, a kill, a power cut) loses them**: after one, do not read a gap of a few seconds as "nothing happened".
+- "Forgot password" answers at once and does its work after the answer. `password reset request failed` in the backend log = no link was made; the person asks again.
 - `[staff login]` errors in the backend log: `rows are waiting` = the database is too slow to keep up; `sign-in log write failed` = that row is missing, with the error code. Sign-in itself keeps working in both cases.
 
 ## When someone leaves

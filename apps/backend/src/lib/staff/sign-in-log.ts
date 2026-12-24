@@ -33,10 +33,10 @@ export type SignInAction =
 
 /**
  * At most `SIGN_IN_LOG_HOURLY_CAP` rows are written per counter in a clock hour, for the whole
- * shop. Three counters, so none can push out the rows of another:
+ * shop. Separate counters, so none can push out the rows of another:
  * - every row without a staff user, whatever its action, shares one (`NO_STAFF_USER`): anyone can
  *   cause those, also `auth.login` (a login registered without an invite) and `auth.lockout`;
- * - failed sign-ins of staff accounts;
+ * - failed sign-ins of a staff account, a counter for each account;
  * - reset links asked for by staff accounts.
  * The other rows of a staff account (sign-in, lock, reset link used, session run out) are always
  * written.
@@ -44,14 +44,21 @@ export type SignInAction =
 const CAPPED: SignInAction[] = ["auth.login_failed", "auth.password_reset_requested"];
 export const NO_STAFF_USER = "no_staff_user";
 export const SIGN_IN_LOG_HOURLY_CAP = 100;
-/** One row per counter and hour says how many were left out (`detail`: "auth.login_failed 12"). */
+/**
+ * One row per counter and hour says how many were left out (`detail`: "auth.login_failed 12"; the
+ * staff user when the counter is that account's).
+ */
 export const LEFT_OUT = "auth.entries_left_out";
 
+type Counter = { name: string; userId: string | null };
+
 /** The counter a row goes through, or null when it is always written. */
-function counterOf(action: SignInAction, userId: string | null): string | null {
-  if (!userId) return NO_STAFF_USER;
-  return CAPPED.includes(action) ? action : null;
+function counterOf(action: SignInAction, userId: string | null): Counter | null {
+  if (!userId) return { name: NO_STAFF_USER, userId };
+  if (!CAPPED.includes(action)) return null;
+  return { name: action, userId: action === "auth.login_failed" ? userId : null };
 }
+const keyOf = (c: Counter, hour: string) => [c.name, c.userId, hour].filter(Boolean).join("_");
 
 /**
  * Rows with a counter that wait to be written; from here on such a row is only counted as left
@@ -61,7 +68,7 @@ export const SIGN_IN_LOG_MAX_WAITING = 1000;
 /** How often the numbers of left-out rows are written. */
 const LEFT_OUT_EVERY_MS = 10_000;
 
-type LeftOut = { counter: string; hour: string; at: number; n: number; scope: MedusaContainer };
+type LeftOut = { counter: Counter; hour: string; at: number; n: number; scope: MedusaContainer };
 /** Left-out rows not yet in the table, per counter and hour. */
 const leftOut = new Map<string, LeftOut>();
 let flushTimer: NodeJS.Timeout | null = null;
@@ -125,9 +132,9 @@ function logError(scope: MedusaContainer, message: string) {
 }
 
 /** Counts a row that is not written. The number itself is written now and then, not per row. */
-function leaveOut(scope: MedusaContainer, counter: string, at: number) {
+function leaveOut(scope: MedusaContainer, counter: Counter, at: number) {
   const hour = hourOf(at);
-  const key = `${counter}_${hour}`;
+  const key = keyOf(counter, hour);
   const entry = leftOut.get(key) ?? { counter, hour, at, n: 0, scope };
   entry.n++;
   leftOut.set(key, entry);
@@ -141,21 +148,23 @@ function leaveOut(scope: MedusaContainer, counter: string, at: number) {
 async function writeLeftOut(entry: LeftOut) {
   const { counter, hour, at, scope, n } = entry;
   if (!n) return;
+  const key = keyOf(counter, hour);
   const { rows } = await pgOf(scope).raw(
-    `insert into staff_sign_in_log as l (id, action, detail, created_at) values (?, ?, ?, ?)
+    `insert into staff_sign_in_log as l (id, action, user_id, detail, created_at)
+     values (?, ?, ?, ?, ?)
      on conflict (id) do update
        set detail = split_part(l.detail, ' ', 1) || ' ' ||
                     (split_part(l.detail, ' ', 2)::bigint + ?),
            updated_at = now()
      returning (xmax = 0) as first`,
-    [`ssil_left_out_${counter}_${hour}`, LEFT_OUT, `${counter} ${n}`, new Date(at), n],
+    [`ssil_left_out_${key}`, LEFT_OUT, counter.userId, `${counter.name} ${n}`, new Date(at), n],
   );
   entry.n -= n; // more may have been left out meanwhile
-  if (!entry.n) leftOut.delete(`${counter}_${hour}`);
+  if (!entry.n) leftOut.delete(key);
   if ((rows[0] as { first?: unknown } | undefined)?.first) {
     logError(
       scope,
-      `more than ${SIGN_IN_LOG_HOURLY_CAP} ${counter} entries this hour ` +
+      `more than ${SIGN_IN_LOG_HOURLY_CAP} ${counter.name} entries this hour ` +
         `(${hour} UTC), or too many at once: the rest are only counted`,
     );
   }
@@ -199,7 +208,7 @@ export function recordSignIn(
   }
   const write = async () => {
     if (counter) {
-      const n = await hit(`rl:staff-sign-in-log:${counter}:${hourOf(at)}`, 3600);
+      const n = await hit(`rl:staff-sign-in-log:${keyOf(counter, hourOf(at))}`, 3600);
       if (n > SIGN_IN_LOG_HOURLY_CAP) return leaveOut(scope, counter, at);
     }
     await pgOf(scope).raw(
