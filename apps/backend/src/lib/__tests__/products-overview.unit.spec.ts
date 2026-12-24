@@ -208,9 +208,20 @@ describe("products overview query: combined filters and paging", () => {
     expect(r.count).toBe(expected.length);
   });
 
-  it("answers 1,200 rows well inside a second", () => {
-    const t0 = performance.now();
-    queryOverview(all, { ...base, tab: "published", also: ["missing_content"], q: "item" });
-    expect(performance.now() - t0).toBeLessThan(200);
+  // What keeps 1,200 rows fast is one pass over them. Counted in field reads, not in
+  // milliseconds: a clock bound fails on a busy CI runner (issue 1676).
+  it("reads each row a fixed number of times: twice the rows, about twice the work", () => {
+    const fieldReads = (rows: typeof all) => {
+      let reads = 0;
+      const counted = rows.map(
+        (row) => new Proxy(row, { get: (t, key, self) => (reads++, Reflect.get(t, key, self)) }),
+      );
+      queryOverview(counted, { ...base, tab: "published", also: ["missing_content"], q: "item" });
+      return reads;
+    };
+    const once = fieldReads(all);
+    expect(once).toBeGreaterThanOrEqual(N);
+    // Exactly 2× today; under 3× leaves room for a sort (about 2.2×), a row-against-row pass is 4×.
+    expect(fieldReads([...all, ...all])).toBeLessThan(3 * once);
   });
 });
