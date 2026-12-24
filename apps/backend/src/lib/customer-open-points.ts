@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import {
@@ -25,6 +26,8 @@ export type OpenPoints = {
   unpaid: { order: number; amount: number }[];
   /** Whole taka the shop holds above the order's total, per order: a refund to check. */
   owed: { order: number; amount: number }[];
+  /** Names exactly the returns, warranties and amounts above; null when there are none. */
+  fingerprint: string | null;
   /** Other customer records with the same email or mobile, e.g. a guest order's. */
   other_records: { id: string; has_account: boolean }[];
   /** False: the "your data is deleted" email can't be sent, so staff tell the customer. */
@@ -37,9 +40,17 @@ type Pg = {
   raw: (sql: string, bindings: unknown) => Promise<{ rows: Record<string, unknown>[] }>;
 };
 
-/** Points that need the Owner's confirmation before an erase. */
-export const hasWarnings = (p: OpenPoints): boolean =>
-  !!(p.open_returns.length || p.warranty.length || p.unpaid.length || p.owed.length);
+type Warnings = Pick<OpenPoints, "open_returns" | "warranty" | "unpaid" | "owed">;
+
+/**
+ * The points the Owner has to confirm before an erase, as one value: the erase sends back the one
+ * that was on the screen, so a point that came in since is noticed.
+ */
+export function fingerprintOf(p: Warnings): string | null {
+  const points = [p.open_returns, p.warranty, p.unpaid, p.owed];
+  if (!points.some((list) => list.length)) return null;
+  return createHash("sha256").update(JSON.stringify(points)).digest("hex");
+}
 
 /** 404 when there is no such customer. */
 export async function customerOpenPoints(
@@ -119,9 +130,7 @@ export async function customerOpenPoints(
   ]);
 
   const amounts = money.map((r) => ({ order: Number(r.display_id), amount: Number(r.due) }));
-  return {
-    request,
-    open_orders: open,
+  const warnings: Warnings = {
     open_returns: returns.map((r) => Number(r.display_id)),
     warranty: warranty.map((r) => ({
       order: Number(r.display_id),
@@ -130,6 +139,12 @@ export async function customerOpenPoints(
     })),
     unpaid: amounts.filter((a) => a.amount > 0),
     owed: amounts.filter((a) => a.amount < 0).map((a) => ({ ...a, amount: -a.amount })),
+  };
+  return {
+    request,
+    open_orders: open,
+    ...warnings,
+    fingerprint: fingerprintOf(warnings),
     other_records: others.map((r) => ({ id: String(r.id), has_account: r.has_account === true })),
     can_email: mail.can_email,
     email_unconfirmed: mail.unconfirmed,
