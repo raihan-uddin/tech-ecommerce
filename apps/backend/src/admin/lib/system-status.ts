@@ -77,8 +77,8 @@ const WAIT: Text = {
   bn: "কয়েক মিনিট অপেক্ষা করুন। তারপরও না চললে ডেভেলপারকে জানান।",
 };
 const TEST_MODE: Text = {
-  en: "Test mode is on: Brevo accepts the emails but delivers none. To send real emails, set the mode to live in Integrations → Transactional email (Brevo).",
-  bn: "টেস্ট মোড চালু আছে: Brevo ইমেইল গ্রহণ করে, কিন্তু কাউকে পাঠায় না। আসল ইমেইল পাঠাতে ইন্টিগ্রেশন → Transactional email (Brevo)-তে মোড live করুন।",
+  en: "Test mode is on: Brevo accepts the emails but delivers none, and they are not counted below. To send real emails, the Owner sets “Mode” to “Live” in Settings → Business & legal → Integrations → Transactional email (Brevo).",
+  bn: "টেস্ট মোড চালু আছে: Brevo ইমেইল গ্রহণ করে, কিন্তু কারও কাছে পৌঁছে দেয় না। এগুলো নিচের সংখ্যায় ধরা হয় না। আসল ইমেইল পাঠাতে মালিককে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo)-তে “মোড” ঘরে “লাইভ” বেছে নিতে হবে।",
 };
 /** This state is the result of the last refresh, not a new check: waiting changes nothing. */
 const NEXT_REFRESH: Text = {
