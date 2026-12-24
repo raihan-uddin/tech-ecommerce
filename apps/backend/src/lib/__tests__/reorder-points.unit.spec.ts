@@ -65,6 +65,7 @@ describe("reorder points on the stock rows (issue 316)", () => {
       { id: "set", product_id: "set", inventory_items: [part("cam", A), part("dvr", B)] },
       [A, B],
       4,
+      null,
     );
     const hits = (reorderAt: number) =>
       reorderHits(withReorderPoints([set], [point("set", null, reorderAt)], [A, B])[0]!);
@@ -124,6 +125,7 @@ describe("reorder points on the stock rows (issue 316)", () => {
         },
         [A],
         4,
+        null,
       ),
       point: point(variant_id, null, reorderAt),
     });

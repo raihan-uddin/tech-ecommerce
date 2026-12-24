@@ -1,6 +1,9 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -41,6 +44,7 @@ medusaIntegrationTestRunner({
       let own: string;
       let other: string;
       let items: Record<string, string>;
+      let channel: string;
       let owner: Record<string, string>;
       let writer: Record<string, string>;
       let scoped: Record<string, string>;
@@ -51,11 +55,16 @@ medusaIntegrationTestRunner({
         const seeded = await seedStore(container, client!);
         await seedRoles(container);
         own = seeded.locationIds[0]!;
+        channel = seeded.salesChannelId;
         other = (
           await container
             .resolve(Modules.STOCK_LOCATION)
             .createStockLocations({ name: "Second warehouse" })
         ).id;
+        // The shop sells from it too (issue 1761).
+        await linkSalesChannelsToStockLocationWorkflow(container).run({
+          input: { id: other, add: [seeded.salesChannelId] },
+        });
 
         const [profile] = await container
           .resolve(Modules.FULFILLMENT)
@@ -158,6 +167,21 @@ medusaIntegrationTestRunner({
           editable: true,
         });
         expect(JSON.stringify(res.data)).not.toMatch(/price|cost|amount|2500/i);
+      });
+
+      it("a location unlinked from the shop keeps its column but no longer counts (issue 1761)", async () => {
+        expect((await get("?q=SBL-B")).data.rows[0]).toMatchObject({ available: 6, status: "in" });
+        await linkSalesChannelsToStockLocationWorkflow(getContainer()).run({
+          input: { id: other, remove: [channel] },
+        });
+        const { rows } = (await get("")).data;
+        expect(rows.map((r) => [r.sku, r.available, r.status])).toEqual([
+          ["SBL-A", 10, "in"],
+          ["SBL-B", 0, "out"],
+          ["SBL-C", 2, "low"],
+          ["SBL-E", 0, "out"],
+        ]);
+        expect(rows[1]!.levels[other]).toEqual({ stocked: 6, reserved: 0 });
       });
 
       it("low stock only, search and pages are worked out on the server", async () => {

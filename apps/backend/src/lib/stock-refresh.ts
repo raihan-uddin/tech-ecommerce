@@ -8,7 +8,7 @@ import { revalidateProducts } from "./storefront-revalidate";
 /**
  * A new `stock.in_stock_min` (#314) can change the state of any product: the search index stores
  * the state (listings sort and filter on it) and the storefront caches product pages, so both are
- * refreshed. Best effort, never throws: the nightly reindex and the storefront's cache lifetime
+ * refreshed. So can another stock location for the shop's sales channel (issue 1761). Best effort, never throws: the nightly reindex and the storefront's cache lifetime
  * repair a miss.
  */
 export async function refreshStockStates(container: MedusaContainer) {
@@ -17,7 +17,7 @@ export async function refreshStockStates(container: MedusaContainer) {
   try {
     if (meiliConfig()) await reindexSearch(container);
   } catch (err) {
-    logger.warn(`[stock] reindex after a threshold change failed: ${(err as Error).message}`);
+    logger.warn(`[stock] reindex of the stock states failed: ${(err as Error).message}`);
   }
   try {
     const products = await container
@@ -28,6 +28,6 @@ export async function refreshStockStates(container: MedusaContainer) {
       products.map((p) => p.id),
     );
   } catch (err) {
-    logger.warn(`[stock] revalidation after a threshold change failed: ${(err as Error).message}`);
+    logger.warn(`[stock] revalidation of the stock states failed: ${(err as Error).message}`);
   }
 }

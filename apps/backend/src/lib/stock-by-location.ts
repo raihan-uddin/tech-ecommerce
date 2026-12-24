@@ -3,13 +3,21 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { StaffAccess } from "../modules/staff-rbac/service";
 import { overviewStamp, OVERVIEW_MAX_AGE_MS } from "./products-overview";
 import { can, outsideOwnLocation } from "./rbac/guard";
-import { inStockMin, productInStockMin, stockOf, variantQty, type StockState } from "./stock-state";
+import {
+  inStockMin,
+  productInStockMin,
+  sellableLocations,
+  stockOf,
+  variantQty,
+  type SellableLocations,
+  type StockState,
+} from "./stock-state";
 
 /**
  * Stock by location (issue 315): one row per variant with tracked stock, one quantity per stock
  * location, and the variant's stock state in the shop (lib/stock-state, the one rule for "low" in
- * the admin, issue 1676): what a customer can buy over all locations together, against the
- * product's own low-stock level, else the shop's. One location that is nearly empty does not make
+ * the admin, issue 1676): what a customer can buy over all the locations the shop
+ * sells from together (issue 1761), against the product's own low-stock level, else the shop's. One location that is nearly empty does not make
  * a row low; that location's own reorder point flags it (lib/reorder-points.ts).
  *
  * Everyone with `stock.view` sees every location (issue 1615), as on Medusa's own inventory
@@ -41,7 +49,7 @@ export type StockRow = {
   /** By location id; a location without a level for this variant is absent. */
   levels: Record<string, LocationQty>;
   /**
-   * Units that can be sold now, all locations together: the quantity behind `status`, and what an
+   * Units that can be sold now, all locations the shop sells from together: the quantity behind `status`, and what an
    * all-locations reorder point compares. Not the sum of `levels`: a set whose parts lie at
    * different locations can be sold, though no location holds a whole one.
    */
@@ -79,10 +87,16 @@ export type StockVariant = {
 };
 
 /**
- * A variant as a row, for these locations only. A kit (several inventory items) has, per
+ * A variant as a row: a quantity at each of these locations, and the state from the ones the shop
+ * sells from (`sellable`, lib/stock-state; null = every location). A kit (several inventory items) has, per
  * location, as many units as its scarcest part allows.
  */
-export function stockRow(v: StockVariant, locationIds: string[], shopMin: number): StockRow {
+export function stockRow(
+  v: StockVariant,
+  locationIds: string[],
+  shopMin: number,
+  sellable: SellableLocations,
+): StockRow {
   const items = v.inventory_items ?? [];
   const levels: Record<string, LocationQty> = {};
   for (const id of locationIds) {
@@ -99,7 +113,7 @@ export function stockRow(v: StockVariant, locationIds: string[], shopMin: number
     const free = Math.min(...perItem.map((q) => q!.free));
     levels[id] = { stocked, reserved: Math.max(0, stocked - free) };
   }
-  const available = variantQty(v) ?? 0;
+  const available = variantQty(v, sellable) ?? 0;
   return {
     variant_id: v.id,
     product_id: v.product_id,
@@ -150,8 +164,9 @@ type Place = { id: string; name: string };
 
 /** Every row (by product name, then SKU), with a quantity for each of these locations. */
 async function loadRows(container: MedusaContainer, ids: string[]): Promise<StockRow[]> {
-  const [shopMin, { data }] = await Promise.all([
+  const [shopMin, sellable, { data }] = await Promise.all([
     inStockMin(container),
+    sellableLocations(container),
     container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product_variant",
       fields: [
@@ -177,7 +192,7 @@ async function loadRows(container: MedusaContainer, ids: string[]): Promise<Stoc
   for (const v of variants) perProduct.set(v.product_id, (perProduct.get(v.product_id) ?? 0) + 1);
   return (
     variants
-      .map((v) => stockRow(v, ids, shopMin))
+      .map((v) => stockRow(v, ids, shopMin, sellable))
       // The variant's name only tells rows of one product apart ("Default" says nothing).
       .map((r) => (perProduct.get(r.product_id) === 1 ? { ...r, variant_title: null } : r))
       .sort((a, b) => by(a.product_title, b.product_title) || by(a.sku, b.sku))
@@ -187,7 +202,7 @@ async function loadRows(container: MedusaContainer, ids: string[]): Promise<Stoc
 /**
  * The last rows read, in this process (on globalThis so a dev reload keeps one copy). They are
  * reused while the overview's fingerprint (products, variants, links, stock levels, shop
- * settings) and the set of locations are unchanged, and for ten minutes at most.
+ * settings, locations) and the set of locations are unchanged, and for ten minutes at most.
  */
 const memo = ((
   globalThis as { __tnStockByLocation?: { key?: string; at: number; rows: StockRow[] } }

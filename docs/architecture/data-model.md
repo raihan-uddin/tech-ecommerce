@@ -165,7 +165,7 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | location_id | text, null | null = over all locations |
 | | quantity | int, check `>= 0` | reached when the units that can be sold (stocked − reserved) are at or below it |
 
-`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the "Reorder" badge on Stock by location and the daily reorder list, and never a "low" status. **"Low" in the admin always means the shop's stock state** (issue 1676): on a Stock by location row, what customers can buy of that variant over all locations together, never the stock of one location.
+`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the "Reorder" badge on Stock by location and the daily reorder list, and never a "low" status. **"Low" in the admin always means the shop's stock state** (issue 1676): on a Stock by location row, what customers can buy of that variant over all the locations the shop sells from together (issue 1761), never the stock of one location.
 
 **At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
 

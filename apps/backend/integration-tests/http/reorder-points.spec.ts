@@ -1,6 +1,9 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
+} from "@medusajs/medusa/core-flows";
 import reorderReportJob from "../../src/jobs/reorder-report";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { REORDER_REPORT_KEY, runReorderReport } from "../../src/lib/reorder-points";
@@ -50,6 +53,10 @@ medusaIntegrationTestRunner({
             .resolve(Modules.STOCK_LOCATION)
             .createStockLocations({ name: "Second warehouse" })
         ).id;
+        // The shop sells from it too (issue 1761).
+        await linkSalesChannelsToStockLocationWorkflow(container).run({
+          input: { id: other, add: [seeded.salesChannelId] },
+        });
         const [profile] = await container
           .resolve(Modules.FULFILLMENT)
           .listShippingProfiles({ type: "default" });
