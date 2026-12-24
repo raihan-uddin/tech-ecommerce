@@ -46,7 +46,7 @@ export function CardAdd({
     status: "idle",
   });
   return (
-    <form action={action} className="flex min-w-0 flex-1 flex-col gap-1">
+    <form action={action} data-once="" className="flex min-w-0 flex-1 flex-col gap-1">
       {variantId ? (
         <input type="hidden" name="variant_id" value={variantId} />
       ) : (

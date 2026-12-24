@@ -19,7 +19,7 @@ export async function newCart(headers: Record<string, string>): Promise<string> 
   return cart.id;
 }
 
-async function keepCart(id: string) {
+export async function keepCart(id: string) {
   (await cookies()).set(CART_COOKIE, id, {
     httpOnly: true,
     sameSite: "lax",
