@@ -43,6 +43,8 @@ PG=$(docker ps -qf "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
 sql() { # <database> <sql>
   docker exec -e PGAPPNAME=restore.sh -e PGOPTIONS="-c search_path=pg_catalog" "$PG" psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -AtqX -c "$2"
 }
+# The commands this script prints are for later: a release gives Postgres a new container.
+LATER="docker exec \"\$(docker ps -qf label=com.docker.compose.project=$COMPOSE_PROJECT_NAME -f label=com.docker.compose.service=postgres)\" psql -U postgres"
 oid_of() { sql postgres "select oid from pg_database where datname = '$1'"; }
 
 # What writes to this database. Orders placed during the restore would be lost.
@@ -64,6 +66,11 @@ NEW="${DB}_restore_$STAMP"
 OLD="${DB}_before_$STAMP"
 OLD_OID=$(oid_of "$DB")
 [[ $OLD_OID =~ ^[0-9]+$ ]] || { echo "✖ there is no database '$DB' in $COMPOSE_PROJECT_NAME" >&2; exit 1; }
+
+# What earlier restores left: named, never deleted by itself.
+while IFS='|' read -r name size; do
+  [ -z "$name" ] || echo "⚠ left by an earlier restore: '$name' ($size). It holds customer data. If nobody needs it: $LATER -c 'DROP DATABASE \"$name\"'"
+done <<< "$(sql postgres "select datname, pg_size_pretty(pg_database_size(oid)) from pg_database where datname ~ '^(medusa|payload)_(before|restore)_' order by datname")"
 
 echo "This REPLACES database '$DB' of '$COMPOSE_PROJECT_NAME' with $FILE."
 echo "The data of now stays beside it, as '$OLD'."
@@ -101,10 +108,10 @@ on_exit() {
     [ "$DONE" = true ] || say "⚠ stopped after the data was replaced: '$DB' has the data of the backup, but the last steps are missing. The next deploy does them"
     say "✔ restored $DB from $FILE"
     say "  $next"
-    say "  The data from before is in the database '$OLD'. Wrong backup? With the apps stopped, this puts it back: docker exec $PG psql -U postgres -c 'ALTER DATABASE \"$DB\" RENAME TO \"$NEW\"; ALTER DATABASE \"$OLD\" RENAME TO \"$DB\"; ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true'"
-    say "  It holds customer data, also of customers who are erased later. Delete it when all is checked, after a few days at the latest: docker exec $PG psql -U postgres -c 'DROP DATABASE \"$OLD\"'"
+    say "  The data from before is in the database '$OLD'. Wrong backup? With the apps stopped, this puts it back: $LATER -c 'ALTER DATABASE \"$DB\" RENAME TO \"$NEW\"; ALTER DATABASE \"$OLD\" RENAME TO \"$DB\"; ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true'"
+    say "  It holds customer data, also of customers who are erased later. Delete it when all is checked, after a few days at the latest: $LATER -c 'DROP DATABASE \"$OLD\"'"
   else
-    say "⚠⚠⚠ Postgres does not say which data '$DB' has. Do not start the shop. Look: docker exec $PG psql -U postgres -l   ('$DB' = live, '$OLD' = the data from before, '$NEW' = an unfinished copy)"
+    say "⚠⚠⚠ Postgres does not say which data '$DB' has. Do not start the shop. Look: $LATER -l   ('$DB' = live, '$OLD' = the data from before, '$NEW' = an unfinished copy)"
     exit 1
   fi
   if [ "$DB" = medusa ]; then
@@ -128,14 +135,26 @@ free=$(docker exec "$PG" sh -c 'df -Pm "$PGDATA"' | awk 'NR == 2 { print $4 }')
 
 # The dump is read twice (its table of contents, then the data), so it is decrypted into a file
 # inside the Postgres container (pg_restore needs to seek in it), removed on exit.
-age -d -i "$IDENTITY" "$FILE" | docker exec -i "$PG" sh -c 'umask 077 && cat > /tmp/restore.dump' \
-  || fail "the backup could not be decrypted: wrong key, or a damaged file"
+set +e
+age -d -i "$IDENTITY" "$FILE" | docker exec -i "$PG" sh -c 'umask 077 && rm -f /tmp/restore.dump /tmp/restore.toc && cat > /tmp/restore.dump'
+ended=("${PIPESTATUS[@]}")
+set -e
+[ "${ended[1]}" = 0 ] || fail "the decrypted backup could not be written in the Postgres container (the reason is above: a full disk?)"
+[ "${ended[0]}" = 0 ] || fail "the backup could not be decrypted: wrong key, or a damaged file"
 # Leave out what only a superuser may create (the audit log's drop guard, #669): pg_restore runs
 # as the app role. audit-owner.sql creates it afterwards.
 docker exec "$PG" sh -c "umask 077 && pg_restore -l /tmp/restore.dump \
   | grep -v -e ' EVENT TRIGGER ' -e ' technova_guard ' > /tmp/restore.toc" || fail "this file is not a backup that this Postgres can read"
-tables=$(docker exec "$PG" awk '$4 == "TABLE" && $5 != "DATA"' /tmp/restore.toc | wc -l)
-[ "$tables" -gt 0 ] || fail "there are no tables in this backup"
+names=$(docker exec "$PG" awk '$4 == "TABLE" && $5 != "DATA" { print $5 "." $6 }' /tmp/restore.toc)
+[ -n "$names" ] || fail "there are no tables in this backup"
+tables=$(wc -l <<< "$names")
+# The right application's backup? Each has its own table of migrations.
+if [ "$DB" = medusa ]; then own=mikro_orm_migrations other=payload_migrations; else own=payload_migrations other=mikro_orm_migrations; fi
+! grep -qx "public.$other" <<< "$names" || fail "this is a backup of the other database ($([ "$DB" = medusa ] && echo payload || echo medusa)), not of '$DB'"
+if ! grep -qx "public.$own" <<< "$names"; then
+  [ "$(sql "$DB" "select to_regclass('public.$own') is null")" = t ] \
+    || fail "this backup has no table '$own', and the live '$DB' has one: it is not a backup of this shop's '$DB'"
+fi
 
 say "restoring $FILE into the new database $NEW ($tables tables)"
 sql postgres "create database \"$NEW\" owner \"$DB\"" > /dev/null
@@ -152,10 +171,10 @@ found=$(sql "$NEW" "select count(*) from pg_tables where schemaname not in ('pg_
 [ "$found" = "$tables" ] || fail "the new database has ${found:-no} tables, the backup has $tables"
 sql "$NEW" "analyze" > /dev/null
 newest() { # <database>: its newest migration
-  local table=mikro_orm_migrations at=executed_at
-  [ "$DB" = medusa ] || { table=payload_migrations at=created_at; }
-  [ "$(sql "$1" "select to_regclass('public.$table') is not null")" = t ] || { echo none; return; }
-  sql "$1" "select coalesce((select name from public.$table order by $at desc, id desc limit 1), 'none')"
+  local at=executed_at
+  [ "$DB" = medusa ] || at=created_at
+  [ "$(sql "$1" "select to_regclass('public.$own') is not null")" = t ] || { echo none; return; }
+  sql "$1" "select coalesce((select name from public.$own order by $at desc, id desc limit 1), 'none')"
 }
 say "  newest migration: $(newest "$NEW") (the live database: $(newest "$DB")). Do they differ? Then the version to start must fit the backup"
 
@@ -173,14 +192,14 @@ say "changing the names: '$DB' becomes '$OLD', the restored data becomes '$DB'"
 for _ in 1 2 3 4 5; do
   # One transaction, and its commit waits until everything before it is on the disk, the restored
   # data too. Whoever is still connected (a report, a psql) is disconnected first.
-  sql postgres "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname in ('$DB', '$NEW');
+  why=$(sql postgres "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname in ('$DB', '$NEW');
     alter database \"$DB\" rename to \"$OLD\";
     alter database \"$NEW\" rename to \"$DB\";
-    alter database \"$OLD\" allow_connections false" > /dev/null || true
+    alter database \"$OLD\" allow_connections false" 2>&1 > /dev/null) || true
   [ "$(oid_of "$DB")" != "$NEW_OID" ] || break
   sleep 1
 done
-[ "$(oid_of "$DB")" = "$NEW_OID" ] || fail "the names could not be changed: somebody is still connected to '$DB'"
+[ "$(oid_of "$DB")" = "$NEW_OID" ] || fail "the names could not be changed. Postgres says: ${why:-nothing}"
 
 # The restore leaves out every right: until this ran, the shop's read-only role (issue 586) can read
 # nothing.
