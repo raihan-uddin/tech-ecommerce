@@ -140,6 +140,14 @@ export const TRACKING_NUMBER_MIN = 6;
 export const TRACKING_NUMBER = new RegExp(`^[\\x21-\\x7e]{${TRACKING_NUMBER_MIN},64}$`);
 
 /**
+ * How a tracking number may be stored that a guest typed in other letter case: as typed, in
+ * capitals (every courier we book with) or in small letters. A list, so the column's index is used.
+ */
+export const trackingSpellings = (typed: string) => [
+  ...new Set([typed, typed.toUpperCase(), typed.toLowerCase()]),
+];
+
+/**
  * Guest lookup input (#710), from a raw body: the order number as a positive integer ("#12",
  * " 012" and Bangla digits are accepted) and the phone as "01XXXXXXXXX". null = cannot match.
  * The rate limit keys and the route both use this, so two spellings share one counter.
