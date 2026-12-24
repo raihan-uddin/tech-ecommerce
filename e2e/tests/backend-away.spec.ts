@@ -98,6 +98,43 @@ test("every page stays as it was, on the first visit and the next", async ({ req
   }
 });
 
+test("a sitemap or feed is the full one or a 503, never an empty list", async ({ request }) => {
+  test.setTimeout(120_000);
+  const files = [
+    ...["pages", "categories", "brands", "price-lists", "products", "bn"].map(
+      (name) => `/sitemaps/${name}.xml`,
+    ),
+    "/feeds/google.xml",
+    "/feeds/meta.csv",
+  ];
+  const entries = async (path: string) => {
+    const res = await request.get(path);
+    const found = (await res.text()).match(/<loc>|<item>|^[^,\n]+,/gm) ?? [];
+    return { status: res.status(), entries: found.length, retry: res.headers()["retry-after"] };
+  };
+  await away(request, "off");
+  await drop(request);
+  const before = new Map<string, number>();
+  for (const path of files) {
+    const file = await entries(path);
+    expect(file.status, path).toBe(200);
+    before.set(path, file.entries);
+  }
+  expect(before.get("/sitemaps/categories.xml")).toBeGreaterThan(0);
+  await drop(request);
+  await away(request, "on");
+  for (const path of files) {
+    const file = await entries(path);
+    if (file.status === 503) expect(file.retry, path).toBe("600");
+    else expect(file, path).toMatchObject({ status: 200, entries: before.get(path) });
+  }
+  await away(request, "off");
+  await drop(request);
+  for (const path of files) {
+    expect(await entries(path), path).toMatchObject({ status: 200, entries: before.get(path) });
+  }
+});
+
 test("a backend that never answers holds the visitor for one time limit, not for minutes", async ({
   page,
   request,

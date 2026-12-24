@@ -15,9 +15,16 @@ import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-asyn
 // Not limited: writes, and the reads inside anything a shopper starts (a server action): "no
 // answer" is not "failed" there.
 
-/** Numbers behind it: ADR 0006, "a backend that hangs". */
-export const READ_LIMIT_MS = 8000;
-/** For the reads that are slow by nature: a PDF, a page of the whole catalogue (sitemap, feed). */
+/**
+ * One and a half times the slowest good answer. Measured on 25 Dec 2026 with 1,227 products on a
+ * busy machine (load 45 to 56), 900 reads, all answered:
+ * - one page at a time: 95% under 2.6 s, slowest 2.9 s;
+ * - all cached data dropped, 4 pages at once: 95% under 4.7 s, slowest 5.0 s;
+ * - the same with 12 pages at once: 95% under 6.3 s, slowest 6.7 s.
+ * The reads that are slow by nature have the second limit: a page of 200 products (sitemaps,
+ * menus, feeds; slowest 4.6 s, and it grows with the catalogue) and the invoice PDF (not measured).
+ */
+export const READ_LIMIT_MS = 10_000;
 export const SLOW_READ_LIMIT_MS = 30_000;
 /** While the backend hangs, so that a page with several reads does not wait for each. */
 const HANGING_LIMIT_MS = 500;
