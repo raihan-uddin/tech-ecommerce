@@ -128,9 +128,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
   // Only a delivered order can be returned; the backend says whether, and until when.
   const returns =
     tracking.status === "delivered" ? await getReturnInfo(id, await backendClientHeaders()) : null;
-  // After two refusals the text says so for both, so the single refusal is left out.
+  // After two refusals the text says so for both, so a refusal without the shop's message is left out.
   const limit = returns?.block === "request_limit";
-  const states = orderReturns(tracking).filter((r) => !(limit && r.state === "declined"));
+  const states = orderReturns(tracking).filter(
+    (r) => !(limit && r.state === "declined" && !r.message),
+  );
   const refused =
     !states.length || states[0]!.state === "declined" || states[0]!.state === "closed";
   // What the customer can still do, or why not where the states above do not say it already.

@@ -132,8 +132,8 @@ export default function SystemStatusPage() {
               bn: `যে ইমেইল পাঠানো যায়নি, গত ${emails.failed_days} দিনে`,
             }}
             help={{
-              en: "These are not tried again. Look at the orders of those days and call the customers who need to know something.",
-              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার দেখুন এবং যে গ্রাহকদের কিছু জানানো দরকার, তাঁদের কল করুন।",
+              en: "These are not tried again. Look at the orders of those days and at the Demand page, and call the customers who need to know something or who are waiting for an answer.",
+              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার ও “চাহিদা” (Demand) পেজ দেখুন। যে গ্রাহকদের কিছু জানানো দরকার বা যাঁরা উত্তরের অপেক্ষায় আছেন, তাঁদের কল করুন।",
             }}
           />
         </>
