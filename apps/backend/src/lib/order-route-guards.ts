@@ -12,6 +12,7 @@ import {
 import { isOwnDelivery, OWN_DELIVERY } from "./couriers";
 import { withOrderMetadataLock } from "./order-metadata";
 import { openOrderChange } from "./order-return";
+import { untilAnswered } from "./until-answered";
 
 // Order route guards from the issue 1554 and issue 230 security reviews.
 
@@ -100,24 +101,10 @@ export function holdOrderLock(orderIdOf: OrderIdOf) {
       const orderId = await orderIdOf(req);
       if (!orderId) return next();
       res.locals.lockedOrderId = orderId;
-      await withOrderMetadataLock(
-        req.scope,
-        orderId,
-        () =>
-          new Promise<void>((resolve) => {
-            entered = true;
-            const cap = setTimeout(resolve, MAX_HOLD_MS);
-            cap.unref();
-            const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
-            res.end = ((...args: unknown[]) => {
-              const out = end(...args);
-              clearTimeout(cap);
-              resolve();
-              return out;
-            }) as typeof res.end;
-            next();
-          }),
-      );
+      await withOrderMetadataLock(req.scope, orderId, () => {
+        entered = true;
+        return untilAnswered(res, MAX_HOLD_MS, next);
+      });
     } catch (err) {
       if (!entered) next(err);
     }

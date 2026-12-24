@@ -31,6 +31,7 @@ import { GATEWAYS, panelReference } from "./payments/gateways";
 import { refreshPaymentCollectionInCartLock, removePaymentFee } from "./payments/payment-fee";
 import { paymentFeeOf } from "./settings/schemas";
 import { stopIfRedisLost } from "./redis-outage";
+import { untilAnswered } from "./until-answered";
 
 /**
  * Whose cart is it? Core Medusa lets anyone who has a cart's id read, change, take over and
@@ -61,11 +62,16 @@ import { stopIfRedisLost } from "./redis-outage";
  * or taken (issue 1887): a change would drop the payment, and money that arrives later would have
  * no order. Every change gets 409 `cart_payment_open`. Reading, completing and
  * `POST /store/carts/:id/cancel-payment` (`cancelOpenPayment`) go on.
+ *
+ * Starting a payment, changing the cart, cancelling and placing the order take turns (issue 1999,
+ * `inTurn`), so two requests at once cannot open two payments, one for a total the cart no longer
+ * has, or one for a cart that was just ordered with cash on delivery (409 `cart_ordered`).
  */
 
 export const CART_NOT_YOURS = "This cart belongs to another customer.";
 export const CART_PAYING = "A payment for this cart is in progress.";
 export const CART_PAYMENT_OPEN = "An online payment for this cart is open.";
+export const CART_ORDERED = "An order was already placed from this cart.";
 export const CART_PAID = "The payment for this cart was received.";
 
 /** How long after a payment was started somebody may still be paying it, or coming back from it. */
@@ -186,21 +192,63 @@ const REFUSED = {
   paying: { code: "cart_paying", message: CART_PAYING },
   paid: { code: "cart_paid", message: CART_PAID },
   open: { code: "cart_payment_open", message: CART_PAYMENT_OPEN },
+  ordered: { code: "cart_ordered", message: CART_ORDERED },
 };
 
 export function refuseCart(
   res: MedusaResponse,
   id: string,
-  access: Exclude<CartAccess, "own"> | "open",
+  access: Exclude<CartAccess, "own"> | "open" | "ordered",
 ) {
   if (access === "gone") return void res.status(404).json(notFound(id));
   res.status(409).json({ type: "not_allowed", ...REFUSED[access] });
 }
 
+/** How long a request waits for its turn, and a cancel then for the cart's own lock. */
+const TURN_WAIT_S = 20;
+/** Starting a payment asks the gateway twice at most (`GATEWAY_TIMEOUT_MS` each). */
+const MAX_TURN_MS = 90_000;
+
+/**
+ * One at a time per cart. Not the cart's own lock (its id): Medusa's cart workflows take that one
+ * themselves and would wait for this request. Whoever needs both takes this one first.
+ */
+const inTurn = <T>(scope: MedusaContainer, cartId: string, work: () => Promise<T>) =>
+  scope.resolve(Modules.LOCKING).execute(`cart-payment:${cartId}`, work, { timeout: TURN_WAIT_S });
+
+/** The cart whose turn a request already holds: some paths match two of the guards. */
+const turnOf = new WeakMap<object, string>();
+
+/** What a guarded route does to the cart: `pay` starts a payment for it. */
+type Deed = "change" | "pay" | "complete";
+
+/** The cart may have changed while the request waited for its turn, so it is looked at again. */
+async function goInTurn(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+  id: string,
+  deed: Deed,
+) {
+  try {
+    const cart = await readCart(req.scope, id);
+    if (!cart) return next();
+    const { access } = cartAccess(cart, actorOf(req));
+    if (access !== "own") return refuseCart(res, id, access);
+    // Core opens a payment for an ordered cart too. Everything else it answers itself.
+    if (cart.completed_at && deed === "pay") return refuseCart(res, id, "ordered");
+    if (!cart.completed_at && gatewayPayments(cart).length) return refuseCart(res, id, "open");
+  } catch (err) {
+    return next(err);
+  }
+  next();
+}
+
 /** Store middleware: `cartIdOf` finds the cart a request is about; none, or unknown: core answers. */
 const guard =
-  (cartIdOf: (req: MedusaRequest) => unknown) =>
+  (cartIdOf: (req: MedusaRequest) => unknown, changes: "change" | "pay" = "change") =>
   async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    let entered = false;
     try {
       const id = await cartIdOf(req);
       const cart = typeof id === "string" && id ? await readCart(req.scope, id) : undefined;
@@ -208,11 +256,20 @@ const guard =
       const { access, mayComplete, showOrder } = cartAccess(cart, actorOf(req));
       const route = marked.get(req);
       if (access === "own") {
-        const changes = req.method !== "GET" && req.method !== "HEAD" && !route;
-        if (changes && !cart.completed_at && gatewayPayments(cart).length) {
-          return refuseCart(res, cart.id, "open");
+        const reads = req.method === "GET" || req.method === "HEAD";
+        const deed = route === "complete" ? route : !reads && !route && changes;
+        if (!deed || turnOf.get(req) === cart.id) return next();
+        if (cart.completed_at) return deed === "pay" ? refuseCart(res, cart.id, "ordered") : next();
+        // Already open: the shopper is back from the gateway, and completing asks it. A payment
+        // that opened while an order waited for its turn is another matter: `goInTurn` says so.
+        if (gatewayPayments(cart).length) {
+          return deed === "complete" ? next() : refuseCart(res, cart.id, "open");
         }
-        return next();
+        return await inTurn(req.scope, cart.id, async () => {
+          entered = true;
+          turnOf.set(req, cart.id);
+          await untilAnswered(res, MAX_TURN_MS, () => void goInTurn(req, res, next, cart.id, deed));
+        });
       }
       if (route === "renew") return next();
       if (route === "complete" && mayComplete) {
@@ -232,7 +289,8 @@ const guard =
       }
       refuseCart(res, cart.id, access);
     } catch (err) {
-      next(err);
+      // Once it had its turn, the request is answered by the handlers behind.
+      if (!entered) next(err);
     }
   };
 
@@ -256,7 +314,7 @@ export const collectionOwnerGuard = guard(async (req) => {
     filters: { id: req.params.id! },
   });
   return (data[0] as { cart?: { id?: string } | null } | undefined)?.cart?.id;
-});
+}, "pay");
 
 export type RenewedCart = {
   cart_id: string;
@@ -490,9 +548,6 @@ async function copyLines(
  */
 export type CancelledPayment = "cancelled" | "paid" | "ordered" | "unknown";
 
-/** How long a cancel waits for the shopper's return or a notification that is placing the order. */
-const CANCEL_LOCK_S = 20;
-
 /** Activity log: the shopper wanted to cancel, and the gateway did not say whether it was paid. */
 const UNANSWERED = "payment.cancel_unanswered";
 
@@ -501,11 +556,13 @@ const UNANSWERED = "payment.cancel_unanswered";
  * a bKash payment that was approved but not confirmed takes no money: only completing the cart
  * confirms it, and that needs the session deleted here. It holds the lock under which Medusa places
  * orders, so of a cancel and a return at the same moment one wins and the other sees the result.
+ * It takes its turn first, so a payment starting at the same moment is cancelled whole or not yet
+ * there.
  */
-export async function cancelOpenPayment(
-  scope: MedusaContainer,
-  id: string,
-): Promise<CancelledPayment> {
+export const cancelOpenPayment = (scope: MedusaContainer, id: string): Promise<CancelledPayment> =>
+  inTurn(scope, id, () => cancelInTurn(scope, id));
+
+async function cancelInTurn(scope: MedusaContainer, id: string): Promise<CancelledPayment> {
   return scope.resolve(Modules.LOCKING).execute(
     id,
     async () => {
@@ -559,6 +616,6 @@ export async function cancelOpenPayment(
       }
       return "cancelled";
     },
-    { timeout: CANCEL_LOCK_S },
+    { timeout: TURN_WAIT_S },
   );
 }

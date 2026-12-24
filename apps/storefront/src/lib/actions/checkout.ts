@@ -252,7 +252,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
         )?.data?.redirect_url;
       } catch (err) {
         if (isTryAgain(err)) return { status: "tryAgain" };
-        if (cartRefusal(err) === "open") throw err;
+        if (["open", "ordered"].includes(cartRefusal(err) ?? "")) throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -283,6 +283,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     if (isTryAgain(err)) return { status: "tryAgain" };
     // A payment was opened in another tab just now.
     if (cartRefusal(err) === "open") redirect(localePath(routes.checkout, v.locale));
+    if (cartRefusal(err) === "ordered") return { status: "empty" };
     if (err instanceof FetchError && PICKUP_OFF.test(err.message)) return { status: "pickupOff" };
     console.error("place order failed", err);
     return { status: "error" };

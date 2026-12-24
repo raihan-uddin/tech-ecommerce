@@ -28,15 +28,17 @@ export class CartPaymentOpen extends Error {}
  * products. "paying": the same, with a gateway payment open or taken: only the return page
  * (confirmPayment) goes on with it. "paid": that payment arrived and became the customer's order,
  * which is not shown here: the return page says so. "open": the shopper's own cart, which stays as
- * it is while its payment is open (issue 1887): the cart page says so and offers the ways on. The
+ * it is while its payment is open (issue 1887): the cart page says so and offers the ways on.
+ * "ordered": no payment starts for it, an order was just placed from it (issue 1999). The
  * SDK's error keeps the message, not the `code`.
  */
-export function cartRefusal(err: unknown): "other" | "paying" | "paid" | "open" | null {
+export function cartRefusal(err: unknown): "other" | "paying" | "paid" | "open" | "ordered" | null {
   if (err instanceof CartPaymentOpen) return "open";
   if (!(err instanceof FetchError) || err.status !== 409) return null;
   if (/belongs to another customer/i.test(err.message)) return "other";
   if (/payment for this cart was received/i.test(err.message)) return "paid";
   if (/online payment for this cart is open/i.test(err.message)) return "open";
+  if (/order was already placed from this cart/i.test(err.message)) return "ordered";
   return /payment for this cart is in progress/i.test(err.message) ? "paying" : null;
 }
 
