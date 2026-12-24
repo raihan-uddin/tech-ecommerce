@@ -1004,6 +1004,87 @@ medusaIntegrationTestRunner({
           expect(await cart.session()).toMatchObject({ id, status: "pending" });
         });
 
+        /** The last piece, and a payment of it: the cart's own order holds the stock. */
+        const lastPiece = async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await openCart();
+          await trackStock(cart, 1);
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          const { data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          return { ...cart, again: () => cart.startPayment(SSL_PROVIDER) };
+        };
+        const nothingForStaff = async () => {
+          expect(await refundNeeded()).toEqual([]);
+          expect(logged().filter((l) => /COULD NOT BE PLACED|too little stock/.test(l))).toEqual(
+            [],
+          );
+        };
+        /** Waits until the gateway was asked `times` times about a payment. */
+        const gatewayAsked = async (times: number) => {
+          const asked = () => gw.requests.filter((r) => r.url.includes("merchantTransID")).length;
+          for (let i = 0; asked() < times && i < 200; i++) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          expect(asked()).toBe(times);
+        };
+
+        it("pressed again while a slow gateway confirms the order: in progress, nothing for staff", async () => {
+          const cart = await lastPiece();
+          let answer!: () => void;
+          gw.slow = new Promise((r) => (answer = r));
+          const first = cart.complete();
+          await gatewayAsked(1);
+          const again = await cart.again();
+          expect([again.status, again.data.code]).toEqual([409, "cart_paying"]);
+          answer();
+          expect((await first).type).toBe("order");
+          await nothingForStaff();
+        });
+
+        it("the order is made while the gateway is asked about the payment: the same", async () => {
+          const cart = await lastPiece();
+          const inventory = container.resolve(Modules.INVENTORY);
+          // Short for a moment, as when the order's hold is saved before the cart is marked.
+          const [item] = await inventory.listInventoryItems({ sku: "TRACKED" });
+          const [held] = await inventory.createReservationItems([
+            { inventory_item_id: item!.id, location_id: cart.locationId, quantity: 1 },
+          ]);
+          let answer!: () => void;
+          gw.slow = new Promise((r) => (answer = r));
+          const again = cart.again();
+          await gatewayAsked(1);
+          await inventory.deleteReservationItems([held!.id]);
+          const first = cart.complete();
+          await gatewayAsked(2);
+          answer();
+          const res = await again;
+          expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+          expect((await first).type).toBe("order");
+          await nothingForStaff();
+        });
+
+        it("pressed again just after the order was placed: in progress, not sold out", async () => {
+          const cart = await lastPiece();
+          expect((await cart.complete()).type).toBe("order");
+          const again = await cart.again();
+          expect([again.status, again.data.code]).toEqual([409, "cart_paying"]);
+          await nothingForStaff();
+        });
+
+        it("marked as ordered long ago, but there is no order: staff hear of the payment", async () => {
+          const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          const { data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          await container
+            .resolve(Modules.CART)
+            .updateCarts(cart.cartId, {
+              completed_at: new Date(Date.now() - 11 * 60_000),
+            } as never);
+          expect((await cart.again()).data.code).toBe("cart_paying");
+          expect(await refundNeeded()).toHaveLength(1);
+        });
+
         it("the gateway does not answer: the stock message, and the reference is in the log", async () => {
           const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
           const { ref } = (await cart.session()).data;
