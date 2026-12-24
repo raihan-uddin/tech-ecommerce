@@ -737,6 +737,34 @@ medusaIntegrationTestRunner({
         expect(courier.parcels).toHaveLength(1);
       });
 
+      it("a status the store does not know: logged once with ids only, the parcel keeps its status", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        expect(
+          (await api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers))).status,
+        ).toBe(200);
+        const warn = jest.spyOn(
+          o.container.resolve(ContainerRegistrationKeys.LOGGER) as { warn(m: string): void },
+          "warn",
+        );
+        try {
+          courier.state.unknown = "Held at gate\ncall 01700-000000";
+          await syncCourierStatuses(o.container);
+          await syncCourierStatuses(o.container);
+          const lines = warn.mock.calls.map(([m]) => m).filter((m) => m.includes("unknown status"));
+          expect(lines).toEqual([
+            `[courier] unknown status: courier=${FAKE_COURIER} ` +
+              `consignment=${(await o.booking())!.consignment_id} raw="Held at gate\\ncall *"`,
+          ]);
+        } finally {
+          warn.mockRestore();
+        }
+        expect(await o.booking()).toMatchObject({
+          status: "packed",
+          raw_status: courier.state.unknown,
+        });
+      });
+
       it("a parcel being booked cannot be cancelled, on either cancel route", async () => {
         const o = await twoParcels();
         await configure(o.container, FAKE_VALUES);

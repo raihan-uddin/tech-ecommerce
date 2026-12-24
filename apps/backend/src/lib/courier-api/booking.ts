@@ -746,6 +746,16 @@ export async function refreshStatus(
     const { status, raw_status } = await provider.track(booking.consignment_id);
     const next = status ?? booking.status;
     if (next === booking.status && raw_status === booking.raw_status) return false;
+    // Once per new wording: the parcel keeps its status until the word is added to the courier's
+    // map (#486). The courier's own text, so no line breaks and no long number (a phone).
+    if (status === null) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(
+          `[courier] unknown status: courier=${booking.courier} consignment=${booking.consignment_id} ` +
+            `raw=${JSON.stringify(raw_status.replace(/[+\d][\d\s-]{6,}/g, "*"))}`,
+        );
+    }
     if (next === "delivered" && f.order?.id && !f.delivered_at) {
       await markOrderFulfillmentAsDeliveredWorkflow(container).run({
         input: { orderId: f.order.id, fulfillmentId: f.id },
