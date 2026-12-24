@@ -665,13 +665,35 @@ async function checkStaffLink(scope: MedusaContainer, token: string, phone: stri
   throw refused();
 }
 
+/** Whether an email was ever added through the staff-started link, whatever changed later. */
+async function addedByStaffLink(scope: MedusaContainer, customerId: string) {
+  const { rows } = await pgOf(scope).raw(
+    `select 1 from audit_entry
+      where entity_type = 'customer' and entity_id = ? and action = 'customer.email_changed'
+        and after->>'started_by' = 'staff'
+      limit 1`,
+    [customerId],
+  );
+  return rows.length > 0;
+}
+
 /**
  * Takes an email that was not the customer's off their account again (issue 2000;
  * scripts/remove-account-email.ts, docs/runbooks/admin-access.md). Whoever had it may have chosen
  * a password and connected Google, so these go too, with every session and pending link. The
  * number stays the login; the customer gets a new password through a new link from the Owner.
  */
-export async function removeAccountEmail(scope: MedusaContainer, customerId: string) {
+export async function removeAccountEmail(
+  scope: MedusaContainer,
+  customerId: string,
+  force = false,
+) {
+  if (!force && !(await addedByStaffLink(scope, customerId))) {
+    throw new Error(
+      "Nothing was changed: no email was ever added to this account through a link that staff " +
+        "sent. Check the customer id. If it is right, run the command again with the word force after it.",
+    );
+  }
   const login = await passwordLogin(scope, customerId);
   const unknown = await hashPhonepassPassword(randomBytes(32).toString("base64url"));
   const stamp = revocationStamp();

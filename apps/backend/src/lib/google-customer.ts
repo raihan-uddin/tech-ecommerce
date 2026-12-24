@@ -11,6 +11,7 @@ import { createPhoneCustomerAccountWorkflow } from "../workflows/customers/creat
 import type { AuditActor } from "./audit/record";
 import { recordAuditWithRetry } from "./audit/record";
 import { confirmCustomerEmail } from "./email-confirmation";
+import { forgetRevocation } from "./session-revocation";
 
 /**
  * The customer account behind a Google sign-in (#920), run once right after the callback, while
@@ -236,6 +237,7 @@ export async function disconnectGoogle(
     throw new GoogleCustomerError("last_login", 409);
   }
   await scope.resolve(Modules.AUTH).deleteAuthIdentities(google);
+  forgetRevocation(google); // a device signed in with that Google login is signed out now
   await recordAuditWithRetry(scope, {
     actor,
     action: "customer.google_disconnected",

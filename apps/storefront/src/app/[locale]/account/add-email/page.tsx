@@ -56,7 +56,10 @@ export default async function AddEmailPage({ params }: Props) {
           confirmEmail: messages.confirmEmail,
         }}
       >
-        <AddEmailForm forgotHref={href(routes.forgotPassword, locale)} />
+        <AddEmailForm
+          forgotHref={href(routes.forgotPassword, locale)}
+          loginHref={href(routes.login, locale)}
+        />
       </NextIntlClientProvider>
     </AuthShell>
   );

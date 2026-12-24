@@ -1,9 +1,11 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import { checkConnectGrant } from "../../src/lib/google-connect-grant";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { MATRIX } from "../../src/lib/rbac/matrix";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { forgetRevocation } from "../../src/lib/session-revocation";
 import removeAccountEmail from "../../src/scripts/remove-account-email";
 import { GOOGLE } from "../../src/modules/auth-google/service";
 import { loadAllClients } from "../helpers/clients";
@@ -119,14 +121,53 @@ medusaIntegrationTestRunner({
         expect((await login(PHONE, NEW_PASSWORD)).status).toBe(200);
         expect((await login(PHONE, PASSWORD)).status).toBe(401);
 
-        // The customer says it was not them: support takes it all off again.
+        // The customer says it was not them: support takes it all off again, with the sessions of
+        // a Google login that was connected in between and an unused permission to connect one.
         const container = getContainer();
         const session = (await login(PHONE, NEW_PASSWORD)).data.token as string;
-        await container.resolve(Modules.AUTH).createAuthIdentities({
+        const googleLogin = await container.resolve(Modules.AUTH).createAuthIdentities({
           app_metadata: { customer_id: customerId },
           provider_identities: [{ entity_id: "g-2", provider: GOOGLE }],
         });
+        const { http } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+        const bearer = (token: string) => ({ ...store, authorization: `Bearer ${token}` });
+        const withGoogle = bearer(
+          generateJwtToken(
+            {
+              actor_id: customerId,
+              actor_type: "customer",
+              auth_identity_id: googleLogin.id,
+              auth_provider: GOOGLE,
+              app_metadata: { customer_id: customerId },
+            },
+            { secret: http.jwtSecret, expiresIn: "1h" },
+          ),
+        );
+        const paths = ["/store/customers/me", "/store/orders", "/store/customers/me/addresses"];
+        const seen = async () => {
+          const out: number[] = [];
+          for (const path of paths) {
+            out.push((await api.get(path, { headers: withGoogle, ...ok })).status);
+          }
+          return out;
+        };
+        expect(await seen()).toEqual([200, 200, 200]);
+        const { grant } = (
+          await api.post(
+            "/store/customers/me/google/connect-grant",
+            { current_password: NEW_PASSWORD },
+            { headers: bearer(session), ...ok },
+          )
+        ).data;
+        expect(await checkConnectGrant(container, customerId, grant)).toBe(true);
+
         for (let n = 0; n < 2; n++) await removeAccountEmail({ container, args: [customerId] });
+        expect(await checkConnectGrant(container, customerId, grant)).toBe(false);
+        // The command runs beside the server, which keeps what it knew for up to 30 seconds.
+        forgetRevocation([googleLogin.id]);
+        expect(await seen()).toEqual([401, 401, 401]);
+        const refresh = await api.post("/auth/token/refresh", {}, { headers: withGoogle, ...ok });
+        expect(refresh.status).toBe(401);
         expect((await customer()).email).toBeNull();
         expect((await login(PHONE, NEW_PASSWORD)).status).toBe(401);
         const me = await api.get("/store/customers/me", {
@@ -140,6 +181,19 @@ medusaIntegrationTestRunner({
         expect(google).toEqual([]);
         expect(await audit("customer.email_removed")).toHaveLength(2);
         expect((await start()).status).toBe(200);
+      });
+
+      it("taking an email off is refused for an account that got none from staff, unless forced", async () => {
+        const id = await signUp("01812345678", "own@example.test");
+        const container = getContainer();
+        await expect(removeAccountEmail({ container, args: [id] })).rejects.toThrow(
+          /Nothing was changed/,
+        );
+        expect((await customer(id)).email).toBe("own@example.test");
+        expect((await login("01812345678", PASSWORD)).status).toBe(200);
+        await removeAccountEmail({ container, args: [id, "force"] });
+        expect((await customer(id)).email).toBeNull();
+        expect((await login("01812345678", PASSWORD)).status).toBe(401);
       });
 
       it("a wrong number and a dead link get the same answer; the fifth wrong one ends the link", async () => {

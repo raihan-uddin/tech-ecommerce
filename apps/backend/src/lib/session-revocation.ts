@@ -32,7 +32,11 @@ export function credentialsTime(meta: Record<string, unknown> | null | undefined
   return latest;
 }
 
-/** The latest credentials time of a login (auth identity), in ms; null when never changed. */
+/**
+ * The latest credentials time of a login (auth identity), in ms; null when never changed. A login
+ * that is no longer there (disconnected, removed, erased) took its time with it: Infinity, so
+ * every token it gave is over. A token is only ever made for a login that exists.
+ */
 export async function revokedBefore(
   scope: MedusaContainer,
   authIdentityId: string,
@@ -46,7 +50,7 @@ export async function revokedBefore(
       where auth_identity_id = ? and deleted_at is null`,
     [authIdentityId],
   );
-  let until: number | null = null;
+  let until: number | null = rows.length ? null : Infinity;
   for (const r of rows) {
     const t = credentialsTime(r.provider_metadata as Record<string, unknown> | null);
     if (t !== null && (until === null || t > until)) until = t;

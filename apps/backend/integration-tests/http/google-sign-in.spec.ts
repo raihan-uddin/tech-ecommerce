@@ -2,12 +2,13 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
 import { notifyLoginAdded } from "../../src/lib/google-connect-grant";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import GoogleAuthService from "../../src/modules/auth-google/service";
 import { loadAllClients } from "../helpers/clients";
-import { seedRoles, staffUser } from "../helpers/staff";
+import { staffUser } from "../helpers/staff";
 
 // The "new way to sign in" email (issue 1557) is checked as a call; nothing is sent.
 jest.mock("../../src/lib/google-connect-grant", () => ({
@@ -165,6 +166,28 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(entries)).not.toContain("karim@example.test");
         // A shopper's audit row keeps no IP or browser (issue 1506, docs/privacy-data-map.md).
         expect(entries[0]).toMatchObject({ actor_role: "customer", ip: null, user_agent: null });
+      });
+
+      it("erasing a customer ends the Google session of theirs at once", async () => {
+        const token = await googleToken("erase@example.test");
+        const { customer_id } = (await finish(token)).data;
+        const refreshed = await api.post(
+          "/auth/token/refresh",
+          {},
+          { headers: bearer(token), ...ok },
+        );
+        const headers = { ...store, ...bearer(refreshed.data.token) };
+        const me = async () => (await api.get("/store/customers/me", { headers, ...ok })).status;
+        expect(await me()).toBe(200);
+        await seedRoles(getContainer());
+        const owner = await staffUser(getContainer(), "owner");
+        const erased = await api.post(
+          `/admin/customers/${customer_id}/erase`,
+          { confirm: "ERASE" },
+          { headers: owner.headers, ...ok },
+        );
+        expect(erased.status).toBe(200);
+        expect(await me()).toBe(401);
       });
 
       it("a Google account adds its mobile number once; then it cannot be changed or cleared", async () => {

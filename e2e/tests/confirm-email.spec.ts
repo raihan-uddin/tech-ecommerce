@@ -127,6 +127,27 @@ for (const locale of ["en", "bn"] as const) {
     await expect(main.getByRole("status")).toContainText(m.addDone);
     await main.getByRole("link", { name: m.addChoosePassword }).click();
     await expect(page).toHaveURL((u) => u.pathname === at("/account/forgot-password"));
+
+    // Back: the link is used and no longer in the address, so the page says both possibilities.
+    await page.goBack();
+    await expect(main).toContainText(m.addNoLink);
+    await expect(main.getByRole("link", { name: auth.signIn, exact: true })).toHaveAttribute(
+      "href",
+      at("/account/login"),
+    );
+  });
+
+  test(`${locale}: without JavaScript the page to add an email says what to do`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(at("/account/add-email#token=any"));
+    await expect(page.locator("main")).toContainText(
+      (locale === "bn" ? bn : en).confirmEmail.addNoScript,
+    );
+    await context.close();
   });
 
   test(`${locale}: the notice sends the link again, and says when to wait`, async ({

@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "./bd-mobile";
 import { emailHash } from "./email-opt-out";
+import { forgetRevocation } from "./session-revocation";
 
 // A customer's personal data, for an access request ("send me what you hold") and an erasure
 // request ("delete my data"), security review M2. Staff side, Owner only, every run audited
@@ -305,6 +306,7 @@ export async function erasePersonalData(
   );
 
   const quotationFiles: Record<string, unknown>[] = [];
+  let logins: string[] = [];
   const out = await pg.transaction(async (trx) => {
     const run = async (sql: string, bindings: Record<string, unknown>) =>
       (await trx.raw(sql, bindings)).rowCount ?? 0;
@@ -443,11 +445,14 @@ export async function erasePersonalData(
       { id: customerId },
     );
     // No more sign-in: the login rows are the phone and email themselves.
-    out.logins = await run(
+    const deleted = await trx.raw(
       `delete from provider_identity where auth_identity_id in
-         (select id from auth_identity where app_metadata->>'customer_id' = :id)`,
+         (select id from auth_identity where app_metadata->>'customer_id' = :id)
+       returning auth_identity_id`,
       { id: customerId },
     );
+    out.logins = deleted.rows.length;
+    logins = deleted.rows.map((r) => String(r.auth_identity_id));
     await run(`delete from auth_identity where app_metadata->>'customer_id' = :id`, {
       id: customerId,
     });
@@ -459,6 +464,7 @@ export async function erasePersonalData(
     );
     return out;
   });
+  forgetRevocation(logins); // every device is signed out from the next request
 
   const files = container.resolve(Modules.FILE);
   for (const row of quotationFiles) {

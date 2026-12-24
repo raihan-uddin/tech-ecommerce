@@ -393,7 +393,7 @@ function useLinkToken() {
  * the customer enters the mobile number they sign in with. The page tells nothing about the
  * account.
  */
-export function AddEmailForm({ forgotHref }: { forgotHref: string }) {
+export function AddEmailForm({ forgotHref, loginHref }: { forgotHref: string; loginHref: string }) {
   const t = useTranslations("confirmEmail");
   const tAccount = useTranslations("account");
   const tAuth = useTranslations("auth");
@@ -409,6 +409,17 @@ export function AddEmailForm({ forgotHref }: { forgotHref: string }) {
         action={<ButtonLink href={forgotHref}>{t("addChoosePassword")}</ButtonLink>}
       >
         {t("addDone")}
+      </ConfirmResult>
+    );
+  }
+  // No link at all: most likely "back" after the email was added, which this page cannot know.
+  if (token === "") {
+    return (
+      <ConfirmResult
+        variant="info"
+        action={<ButtonLink href={loginHref}>{tAuth("signIn")}</ButtonLink>}
+      >
+        {t("addNoLink")}
       </ConfirmResult>
     );
   }
@@ -454,6 +465,9 @@ export function AddEmailForm({ forgotHref }: { forgotHref: string }) {
           {tAccount("saveError")}
         </Alert>
       ) : null}
+      <noscript>
+        <Alert variant="warning">{t("addNoScript")}</Alert>
+      </noscript>
       <Button type="submit" loading={pending} disabled={!token || pending} className="self-start">
         {t("addButton")}
       </Button>
