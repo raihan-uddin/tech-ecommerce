@@ -4,7 +4,9 @@ import { FetchError } from "@medusajs/js-sdk";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
-import { backendClientHeaders } from "../backend-headers.ts";
+import { currentCustomer } from "../account.ts";
+import { endSession } from "../auth-session.ts";
+import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE, getCart } from "../cart.ts";
 import { getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
 import {
@@ -16,7 +18,7 @@ import {
   toShippingAddress,
   type CheckoutErrors,
 } from "../checkout.ts";
-import { ORDER_COOKIE, orderCookieValue } from "../order.ts";
+import { ORDER_COOKIE, orderCookieValue, PAY_COOKIE } from "../order.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
 
@@ -47,9 +49,6 @@ export type PlaceOrderState =
 const STOCK = /inventory|stock/i;
 const isStockError = (err: unknown) => err instanceof FetchError && STOCK.test(err.message);
 
-/** "delivery" | "pickup" while the shopper is at a gateway, for the confirmation page. */
-const PAY_COOKIE = "tn_pay";
-
 const cookieOptions = (maxAge: number) => ({
   httpOnly: true,
   sameSite: "lax" as const,
@@ -70,13 +69,18 @@ const placed = (result: { order: { id: string } }): Placed => {
 /** The cart is done: remember the order for the confirmation page and go there. */
 async function finish(order: Placed, pickup: boolean, locale: "en" | "bn"): Promise<never> {
   const jar = await cookies();
+  // Tied to the session only while there is one: a customer whose session ended at the gateway
+  // still gets this confirmation, as a guest does. The dead session goes now, so that clearing it
+  // later does not take this order with it.
+  const account = await currentCustomer().then(Boolean, () => jar.has(AUTH_COOKIE));
+  if (!account && jar.has(AUTH_COOKIE)) await endSession();
   jar.delete(CART_COOKIE);
   jar.delete(PAY_COOKIE);
   // The confirmation page reads the order from this cookie: no order id in the URL to guess.
   // The backend shows a guest's order only with its token, so it is kept here too.
   jar.set(
     ORDER_COOKIE,
-    orderCookieValue(order.orderId, pickup, order.token),
+    orderCookieValue(order.orderId, pickup, order.token, account),
     cookieOptions(60 * 60 * 24 * 7),
   );
   redirect(localePath(routes.orderConfirmed, locale));

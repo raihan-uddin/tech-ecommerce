@@ -4,6 +4,7 @@ import { waitMinutes } from "./auth.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { CART_COOKIE } from "./cart.ts";
 import { serverEnv } from "./env.ts";
+import { ORDER_COOKIE, parseOrderCookie, PAY_COOKIE } from "./order.ts";
 import { SIGNED_IN_COOKIE } from "./signed-in.ts";
 import {
   AUTH_EVENT_COOKIE,
@@ -97,6 +98,18 @@ export async function markAuthEvent(name: AuthEventName, method: AuthMethod) {
   });
 }
 
+/**
+ * The session is over (signed out, or the backend no longer accepts it): drop it and everything of
+ * the customer's that this browser holds. That is the cart (it carries their address), the payment
+ * under way and the last order. Language, theme, consent and the browsing lists stay.
+ */
+export async function endSession() {
+  const jar = await cookies();
+  for (const name of [AUTH_COOKIE, SIGNED_IN_COOKIE, CART_COOKIE, PAY_COOKIE, ORDER_COOKIE]) {
+    jar.delete(name);
+  }
+}
+
 /** Store the session and give the guest cart to the customer (#199). */
 export async function startSession(token: string, ip: Record<string, string>) {
   const jar = await cookies();
@@ -114,6 +127,8 @@ export async function startSession(token: string, ip: Record<string, string>) {
     path: "/",
     maxAge: SESSION_MAX_AGE,
   });
+  // An order from an earlier session may be another customer's; a guest's own order stays.
+  if (parseOrderCookie(jar.get(ORDER_COOKIE)?.value)?.account) jar.delete(ORDER_COOKIE);
   const cartId = jar.get(CART_COOKIE)?.value;
   if (!cartId) return;
   try {

@@ -165,9 +165,10 @@ export async function ReviewsPanel({
 export async function QuestionsPanel({
   productId,
   questions,
+  store,
   locale,
   messages,
-}: Common & { productId: string; questions: QuestionPage }) {
+}: Common & { productId: string; questions: QuestionPage; store: string }) {
   const t = await getTranslations({ locale, namespace: "reviews" });
   return (
     <div className={`${card} gap-4`} data-testid="questions-panel">
@@ -181,7 +182,12 @@ export async function QuestionsPanel({
           <AskQuestion productId={productId} loginPath={href(routes.login, locale)} />
         </div>
         {questions.count ? null : <p className="text-body text-fg-secondary">{t("noQuestions")}</p>}
-        <QuestionList productId={productId} initial={questions.questions} total={questions.count} />
+        <QuestionList
+          productId={productId}
+          initial={questions.questions}
+          total={questions.count}
+          store={store}
+        />
       </Strings>
     </div>
   );

@@ -377,10 +377,20 @@ medusaIntegrationTestRunner({
             { stocked_quantity },
             { headers: owner, ...ok },
           );
-        const adjusted = () =>
-          getContainer()
-            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-            .listAuditEntries({ action: "stock.adjust" });
+        /** The manual edits' entries: a core route's entry is written just after its response. */
+        const adjusted = async (count: number) => {
+          const read = () =>
+            getContainer()
+              .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+              .listAuditEntries({ action: "stock.adjust" });
+          const end = Date.now() + 10_000;
+          let found = await read();
+          while (found.length < count && Date.now() < end) {
+            await new Promise((r) => setTimeout(r, 50));
+            found = await read();
+          }
+          return found;
+        };
         expect(levels).toHaveLength(2);
 
         // The source is set to 20 while 4 leave it. One after the other, in either order: the
@@ -398,7 +408,7 @@ medusaIntegrationTestRunner({
             ? [{ from_stocked: 20, to_stocked: 5 }, 16]
             : [{ from_stocked: 10, to_stocked: 5 }, 20],
         );
-        expect(await adjusted()).toHaveLength(1);
+        expect(await adjusted(1)).toHaveLength(1);
 
         // The same at the destination: it is set to 30 while 3 arrive (33, or 30 if the edit
         // came second); the source loses its 3 either way.
@@ -408,7 +418,7 @@ medusaIntegrationTestRunner({
         expect(second[own]).toBe(first[own]! - 3);
         expect([30, 33]).toContain(second[other]);
         expect(await audit()).toHaveLength(2);
-        expect(await adjusted()).toHaveLength(2);
+        expect(await adjusted(2)).toHaveLength(2);
       });
 
       it("a product that stays locked: 409 that says to try again, nothing written", async () => {

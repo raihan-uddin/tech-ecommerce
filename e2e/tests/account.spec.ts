@@ -361,6 +361,8 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
         tracking_url: "https://courier.example.com/track/PX-88213345",
         shipped_at: "2026-12-02T09:05:00.000Z",
         delivered_at: null,
+        courier_status: "in_transit",
+        courier_status_at: "2026-12-02T10:05:00.000Z",
       },
     ],
   });
@@ -375,7 +377,13 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   const link = shipment.getByRole("link", { name: /Track on the courier's website/ });
   await expect(link).toHaveAttribute("href", "https://courier.example.com/track/PX-88213345");
   await expect(link).toHaveAttribute("rel", /noopener/);
+  // What the courier last reported, as on /track-order (issue 1717).
+  await expect(shipment.getByTestId("courier-status")).toHaveText(
+    /^Courier status: In transit · updated .*4:05/,
+  );
+  expect(await axeViolations(page)).toEqual([]);
 
+  // Booked by hand from here on: no courier status, nothing extra shown.
   await staff(request, order.id, {
     shipments: [
       {
@@ -391,6 +399,7 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(steps.nth(2)).toContainText("Delivered");
   await expect(steps.nth(2)).toHaveAttribute("data-done", "true");
   await expect(shipment.getByRole("link")).toHaveCount(0);
+  await expect(shipment.getByTestId("courier-status")).toHaveCount(0);
 });
 
 // Delivery milestones staff set in admin (issue 789): packed, out for delivery and the ETA.
@@ -599,6 +608,8 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
         tracking_url: "https://courier.example.com/track/PX-1",
         shipped_at: "2026-12-02T09:05:00.000Z",
         delivered_at: null,
+        courier_status: "in_transit",
+        courier_status_at: "2026-12-02T10:05:00.000Z",
       },
     ],
   });
@@ -630,6 +641,9 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
   await page.waitForURL((u) => u.pathname === `/bn/account/orders/${order.id}`);
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(`অর্ডার #${order.display_id}`);
   await expect(main.getByTestId("shipment")).toContainText("ট্র্যাকিং নম্বর: PX-1");
+  await expect(main.getByTestId("courier-status")).toHaveText(
+    /^কুরিয়ারের স্ট্যাটাস: পথে আছে · আপডেট .*4:05/,
+  );
   // No Bangla digits anywhere on the page (owner decision).
   await expect(main).not.toContainText(/[০-৯]/);
 });
