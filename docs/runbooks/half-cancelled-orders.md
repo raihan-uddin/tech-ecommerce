@@ -64,3 +64,43 @@ An edit, a return or a credit line before the release with #1845 left cash order
 ## 4. A cash order marked as paid before its delivery
 
 Before the release with #1921, staff could mark a cash on delivery order as paid with Medusa's own buttons before anything was delivered. The read-only query and what to do with each line: [cod-open-payment.md](../architecture/cod-open-payment.md#cash-orders-marked-as-paid-before-the-delivery).
+
+## 5. Recorded cash that is not in the order's balance
+
+Cash is saved on the payment first and then in the order's balance. Before the release with "cash is recorded once", an error between the two left them different. Now the next press on the order puts that right. Run this **read-only** query once per shop after that release, and for an order named in an alert email line `recorded cash not in the order's balance`. It shows order numbers and amounts, no customer data; do not put the result on GitHub.
+
+```sql
+with cash as (
+  select opc.order_id, c.id, c.amount, c.created_at
+    from capture c
+    join payment p on p.id = c.payment_id and p.deleted_at is null
+    join order_payment_collection opc
+      on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
+   where c.deleted_at is null and p.provider_id in ('pp_system_default', 'pp_showroom_default')
+)
+select o.display_id, o.created_at,
+       round(sum(c.amount)) as recorded_cash,
+       round(coalesce(sum(t.amount), 0)) as in_balance,
+       string_agg(round(c.amount) || case when t.id is null then ' (missing)' else '' end,
+                  ', ' order by c.created_at) as each_time
+  from cash c
+  join "order" o on o.id = c.order_id and o.deleted_at is null
+  left join order_transaction t
+    on t.order_id = c.order_id and t.reference = 'capture' and t.reference_id = c.id
+   and t.deleted_at is null
+ group by o.id, o.display_id, o.created_at
+having round(sum(c.amount)) <> round(coalesce(sum(t.amount), 0))
+ order by o.created_at;
+```
+
+An empty list is good. For each order on it, **nobody refunds or records "the difference" before looking**:
+
+1. Open the order and look at the activity log. Compare `each_time` with the cash book: how much did the customer really pay, and how often?
+2. **The money came once, and the last amount is the missing one** (for example `10080 (missing)`): the order still asks for money that the shop has. Nobody collects it again. Run this with the order number; it adds the amount to the balance, records no new money and writes to the activity log:
+
+   ```sh
+   dc run --rm --no-deps medusa-server medusa exec ./src/scripts/book-recorded-cash.js <order number>
+   ```
+
+3. **The same amount is there twice, and the first one is missing** (for example `1000 (missing), 1000`): the customer probably paid once and it was recorded twice. The balance is right then; the payment shows too much. Nothing repairs that by itself. Do not refund it: no money came for it. If the parcel has not left, tell whoever brings it what the customer still owes. Send the order number to the lead.
+4. The cash book says something else: change nothing and ask the lead.

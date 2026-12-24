@@ -17,12 +17,17 @@ type Paid = {
     payments?: {
       provider_id: string;
       currency_code: string;
-      captures?: { id: string; amount: unknown }[] | null;
+      captures?: { id: string; amount: unknown; created_at: string | Date }[] | null;
     }[];
   }[];
 };
 
-/** The captures by hand that the order's balance does not have yet, as its transactions. */
+/**
+ * The captures by hand that the order's balance does not have yet, as its transactions. Decided by the
+ * payment's provider: a gateway's capture is never added here. Only later ones than the balance has: an
+ * older one may be the same money recorded twice, so people look at it first
+ * (docs/runbooks/half-cancelled-orders.md, section 5).
+ */
 async function notBooked(container: MedusaContainer, orderId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
@@ -32,6 +37,7 @@ async function notBooked(container: MedusaContainer, orderId: string) {
       "payment_collections.payments.currency_code",
       "payment_collections.payments.captures.id",
       "payment_collections.payments.captures.amount",
+      "payment_collections.payments.captures.created_at",
     ],
     filters: { id: orderId },
   });
@@ -47,8 +53,10 @@ async function notBooked(container: MedusaContainer, orderId: string) {
       { select: ["reference_id"], take: captures.length },
     );
   const known = new Set(booked.map((t) => t.reference_id));
+  const at = (c: (typeof captures)[number]) => +new Date(c.created_at);
+  const last = Math.max(0, ...captures.filter((c) => known.has(c.id)).map(at));
   return captures
-    .filter((c) => !known.has(c.id))
+    .filter((c) => !known.has(c.id) && at(c) > last)
     .map((c) => ({
       order_id: orderId,
       amount: Number(c.amount),
@@ -59,17 +67,17 @@ async function notBooked(container: MedusaContainer, orderId: string) {
 }
 
 /**
- * Adds what is missing in the order's balance; nothing when it is right. Records no new money. The
- * caller holds the order's lock. When it fails, the owner gets an email (infra/scripts/log-alerts.sh).
+ * Adds what is missing in the order's balance, and says how many taka; 0 when it is right. Records no
+ * new money. The caller holds the order's lock. When it fails, the owner gets an email (infra/scripts/log-alerts.sh).
  */
-export async function bookCaptures(container: MedusaContainer, orderId: string): Promise<void> {
+export async function bookCaptures(container: MedusaContainer, orderId: string): Promise<number> {
   for (let tried = 1; ; tried++) {
     try {
       const missing = await notBooked(container, orderId);
       if (missing.length) {
         await container.resolve(Modules.ORDER).addOrderTransactions(missing);
       }
-      return;
+      return missing.reduce((sum, t) => sum + t.amount, 0);
     } catch (err) {
       if (tried < TRIES) continue;
       const logger = container.resolve(ContainerRegistrationKeys.LOGGER);

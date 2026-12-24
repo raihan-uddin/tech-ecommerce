@@ -1,7 +1,11 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { bookCaptures } from "../../src/lib/capture-cash";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import bookRecordedCash from "../../src/scripts/book-recorded-cash";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { placeOrder } from "../helpers/checkout";
@@ -23,7 +27,7 @@ type Order = {
       id: string;
       captured_at: string | null;
       canceled_at: string | null;
-      captures: { amount: number }[];
+      captures: { id: string; amount: number }[];
     }[];
   }[];
 };
@@ -50,6 +54,7 @@ medusaIntegrationTestRunner({
                 "transactions.amount",
                 "payment_collections.id",
                 "payment_collections.payments.*",
+                "payment_collections.payments.captures.id",
                 "payment_collections.payments.captures.amount",
               ],
               filters: { id },
@@ -166,6 +171,78 @@ medusaIntegrationTestRunner({
           expect(await logged("payment.cash_received")).toBe(1);
           expect(await money()).toEqual({ payments: 10080, balance: 10080, owed: 0 });
         });
+      });
+
+      /** Saved on the payment only, as an error before this rule left it. */
+      const onPaymentOnly = async (amount: number) =>
+        getContainer()
+          .resolve(Modules.PAYMENT)
+          .capturePayment({ payment_id: await openPayment(), amount });
+      const knex = () => getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+
+      it("the balance gets the cash that is missing last, never a gateway's money", async () => {
+        const container = getContainer();
+        await onPaymentOnly(1000);
+        const provider = (id: string) => knex()("payment").update({ provider_id: id });
+        await provider("pp_bkash_bkash");
+        expect(await bookCaptures(container, id)).toBe(0);
+        await provider(COD_PROVIDER);
+        expect(await bookCaptures(container, id)).toBe(1000);
+        expect(await bookCaptures(container, id)).toBe(0);
+        expect(await money()).toEqual({ payments: 1000, balance: 1000, owed: 9080 });
+      });
+
+      it("an older one stays missing: it may be the same money twice, so people look first", async () => {
+        const container = getContainer();
+        await onPaymentOnly(1000);
+        await onPaymentOnly(1000);
+        const twice = paymentsOf(await order())[0]!.captures;
+        const { rows } = await knex().raw(
+          "select id from capture order by created_at desc limit 1",
+        );
+        expect(twice.map((c) => c.id)).toContain(rows[0].id);
+        await container.resolve(Modules.ORDER).addOrderTransactions([
+          {
+            order_id: id,
+            amount: 1000,
+            currency_code: "bdt",
+            reference: "capture",
+            reference_id: rows[0].id,
+          },
+        ]);
+        expect(await bookCaptures(container, id)).toBe(0);
+        expect(await money()).toEqual({ payments: 2000, balance: 1000, owed: 9080 });
+      });
+
+      it("the runbook: its query lists such an order, and its script puts the balance right once", async () => {
+        const container = getContainer();
+        const doc = readFileSync(
+          join(__dirname, "../../../../docs/runbooks/half-cancelled-orders.md"),
+          "utf8",
+        );
+        const query = [...doc.matchAll(/```sql\n([\s\S]*?)```/g)]
+          .map((q) => q[1]!)
+          .find((q) => q.includes("recorded_cash"))!;
+        const listed = async () => {
+          const { rows } = (await knex().raw(query)) as { rows: Record<string, unknown>[] };
+          return rows.map((r) => [Number(r.recorded_cash), Number(r.in_balance), r.each_time]);
+        };
+        const press = () => send(`/admin/orders/${id}/advance`, { amount: 80, open: 10080 });
+        expect((await press()).status).toBe(200);
+        expect(await listed()).toEqual([]);
+        await onPaymentOnly(10000);
+        expect(await listed()).toEqual([[10080, 80, "80, 10000 (missing)"]]);
+
+        const { rows } = await knex().raw('select display_id from "order"');
+        const run = (...args: string[]) => bookRecordedCash({ container, args });
+        await expect(run()).rejects.toThrow("Usage");
+        await expect(run("ten")).rejects.toThrow("Usage");
+        await run("999999");
+        await run(String(rows[0].display_id));
+        await run(String(rows[0].display_id));
+        expect(await listed()).toEqual([]);
+        expect(await money()).toEqual({ payments: 10080, balance: 10080, owed: 0 });
+        expect(await logged("payment.balance_corrected")).toBe(1);
       });
 
       it("nothing was saved: the error stays, and the next press records it", async () => {
