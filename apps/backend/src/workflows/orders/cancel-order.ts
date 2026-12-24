@@ -4,7 +4,6 @@ import {
   ContainerRegistrationKeys,
   Modules,
   PaymentCollectionStatus,
-  PaymentSessionStatus,
 } from "@medusajs/framework/utils";
 import {
   createStep,
@@ -12,7 +11,7 @@ import {
   StepResponse,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../../lib/seed-store";
+import { BY_HAND, closeSession, openByHand } from "../../lib/cash-payment";
 
 type OpenPayment = {
   id: string;
@@ -30,9 +29,6 @@ type Collection = { id: string; status: string; created_at: string; payments?: O
 
 type Undo = { order_id: string; display_id: number; open: OpenPayment[]; not_paid: string[] };
 
-/** Paid by hand: opening a payment again calls no gateway. */
-const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
-
 const TRIES = 3;
 
 async function makePayable(container: MedusaContainer, undo: Undo) {
@@ -48,25 +44,14 @@ async function makePayable(container: MedusaContainer, undo: Undo) {
     const now = payments.find((x) => x.id === p.id);
     // Never closed, or its money arrived while the cancel ran: never ask for it twice.
     if (!now?.canceled_at || now.captures?.length) continue;
-    // The closed session would still count in the collection's authorised amount.
-    await module.updatePaymentSession({
-      id: p.payment_session_id,
-      data: {},
-      amount,
-      currency_code,
-      status: PaymentSessionStatus.CANCELED,
-    });
-    // On a second try, carry on with the session the first one opened.
-    const session =
-      payment_sessions.find((s) => s.metadata?.replaces === p.id) ??
-      (await module.createPaymentSession(p.payment_collection_id, {
-        provider_id: p.provider_id,
-        amount,
-        currency_code,
-        data: {},
-        metadata: { replaces: p.id },
-      }));
-    await module.authorizePaymentSession(session.id, {});
+    await closeSession(module, p);
+    await openByHand(
+      module,
+      p.payment_collection_id,
+      { provider_id: p.provider_id, amount, currency_code, metadata: { replaces: p.id } },
+      // On a second try, carry on with the session the first one opened.
+      payment_sessions.find((s) => s.metadata?.replaces === p.id),
+    );
   }
   if (!undo.not_paid.length) return;
   const due = await module.listPaymentCollections(

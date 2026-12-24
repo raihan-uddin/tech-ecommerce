@@ -26,8 +26,15 @@ const read = async (req: MedusaRequest, entity: string, field: string) =>
       .graph({ entity, fields: [field], filters: { id: req.params.id! } })
   ).data[0] as unknown;
 
-export const orderOfReturn: OrderIdOf = async (req) =>
-  ((await read(req, "return", "order_id")) as { order_id?: string } | undefined)?.order_id;
+/** Returns, claims and exchanges each carry their order's id. */
+const orderOf =
+  (entity: "return" | "order_claim" | "order_exchange"): OrderIdOf =>
+  async (req) =>
+    ((await read(req, entity, "order_id")) as { order_id?: string } | undefined)?.order_id;
+
+export const orderOfReturn = orderOf("return");
+export const orderOfClaim = orderOf("order_claim");
+export const orderOfExchange = orderOf("order_exchange");
 
 export const orderOfPayment: OrderIdOf = async (req) =>
   (
@@ -68,6 +75,7 @@ export function dropServerParcelKeys(
  * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
  *   transfer): core checks for an open change and then writes without a lock, so two at once
  *   could both open and one confirm the other (security review of PR 1680);
+ * - confirming or cancelling such a change: with `keepCashOpenAfter` (issue 1845);
  * - payment capture and marking a collection as paid: no money is taken between a cancel's check
  *   and its end;
  * - refunds, credit lines, the staff cancel and the transfer to a guest, with `refuseOpenChange`

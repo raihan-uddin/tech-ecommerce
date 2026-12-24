@@ -89,7 +89,7 @@ type Loaded = {
 };
 
 const FIELDS =
-  "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
+  "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments,*payment_collections.payments.captures,*payment_collections.payments.payment_session";
 
 async function load(id: string): Promise<Loaded> {
   const [{ order }, { payments: refundsByHand }, { user }] = await Promise.all([
@@ -693,6 +693,8 @@ const CASH_TEXT = {
   },
 } as const;
 
+type CashDue = ReturnType<typeof cashToRecord>[number];
+
 /**
  * Cash on Delivery money (#801) and pay-at-showroom money (#823): after delivery or pickup the
  * payment is still only authorised, and nothing on Medusa's page asks for it. This records the
@@ -717,7 +719,7 @@ function CashSection({
     (order.payment_collections ?? []).flatMap((c) => c.payments ?? []),
   );
   const capture = useMutation({
-    mutationFn: (p: Payment) => apiPost(`/admin/payments/${p.id}/capture`, {}),
+    mutationFn: ({ id, amount }: CashDue) => apiPost(`/admin/payments/${id}/capture`, { amount }),
     onSuccess: () => {
       toast.success(t(text.saved));
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
@@ -726,7 +728,7 @@ function CashSection({
     onError: (e) => toast.error(t(errorText(e))),
   });
   if (!due.length) return null;
-  async function confirm(p: Payment) {
+  async function confirm(p: CashDue) {
     const amount = formatTaka(p.amount);
     const ok = await prompt({
       variant: "confirmation",

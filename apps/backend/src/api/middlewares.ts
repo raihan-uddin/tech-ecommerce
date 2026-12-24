@@ -78,6 +78,7 @@ import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
@@ -89,6 +90,8 @@ import {
   orderInPath,
   orderOfPayment,
   orderOfPaymentCollection,
+  orderOfClaim,
+  orderOfExchange,
   orderOfReturn,
   refuseCancelWhileBooking,
   refuseOpenChange,
@@ -935,7 +938,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/credit-lines",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderInPath), refuseOpenChange],
+      middlewares: [
+        requireKeys("refunds.create"),
+        holdOrderLock(orderInPath),
+        refuseOpenChange,
+        keepCashOpenAfter,
+      ],
     },
     // Batch invoices hold customers' names, phones and addresses (security review M1): a bound
     // on how many one staff member can pull, counted per user (a showroom shares one IP).
@@ -1276,7 +1284,7 @@ export default defineMiddlewares({
       // cancel: money taken then would be on a cancelled order.
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfPayment)],
+      middlewares: [holdOrderLock(orderOfPayment), refuseMoreThanCollected],
     },
     {
       // Can record a capture too, so the same lock; and only for a session of this order.
@@ -1297,6 +1305,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfReturn)],
     },
+    // These change what the order owes. Medusa leaves a cash order without its open payment, or with
+    // a wrong amount: put right before the answer, inside the lock (issue 1845).
+    ...(
+      [
+        ["/admin/order-edits/:id/confirm", orderInPath],
+        ["/admin/returns/:id/request", orderOfReturn],
+        ["/admin/returns/:id/receive/confirm", orderOfReturn],
+        ["/admin/returns/:id/cancel", orderOfReturn],
+        ["/admin/claims/:id/request", orderOfClaim],
+        ["/admin/claims/:id/cancel", orderOfClaim],
+        ["/admin/exchanges/:id/request", orderOfExchange],
+        ["/admin/exchanges/:id/cancel", orderOfExchange],
+      ] as const
+    ).map(([matcher, orderOf]) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [holdOrderLock(orderOf), keepCashOpenAfter],
+    })),
     {
       matcher: "/admin/orders/:id/transfer",
       methods: ["POST"],

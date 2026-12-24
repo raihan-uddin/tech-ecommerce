@@ -338,6 +338,21 @@ function comingBack(f: FulfilmentRow): boolean {
 /** A cancel got no clear answer: it may or may not collect the cash. */
 const cancelUnclear = (f: FulfilmentRow) => !!bookingOf(f)?.cancel_unclear;
 
+/**
+ * A parcel left, or may have, with cash to collect, or brought it in (also a pickup handed over).
+ * Not one that was sent out to collect nothing, is coming back, or was booked in test mode.
+ */
+export const cashMayBeOut = (parcels: FulfilmentRow[]): boolean =>
+  parcels.some(
+    (f) =>
+      sentCod(f) !== 0 &&
+      (f.canceled_at
+        ? !!pendingOf(f) || (!!bookingOf(f) && !comingBack(f) && !bookingOf(f)!.sandbox)
+        : !!pendingOf(f) ||
+          !!f.delivered_at ||
+          (left(f) && !comingBack(f) && !bookingOf(f)?.sandbox)),
+  );
+
 /** The order's parcels; a cancelled one only while a courier may still hold a parcel for it. */
 const parcelsOf = (order: CodOrder) =>
   (order.fulfillments ?? []).filter((f) => !f.canceled_at || !!bookingOf(f) || !!pendingOf(f));

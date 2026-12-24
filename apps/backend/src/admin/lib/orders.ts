@@ -1,3 +1,4 @@
+import { amountToRecord } from "../../lib/cash-out";
 import type { Text } from "./i18n";
 
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
@@ -277,19 +278,24 @@ export type Payment = {
   amount: number;
   captured_at?: string | null;
   canceled_at?: string | null;
+  captures?: { amount: number }[] | null;
+  payment_session?: { metadata?: Record<string, unknown> | null } | null;
 };
 
 /**
  * Cash on Delivery or pay-at-showroom payments nobody has recorded as received, once a parcel
  * was delivered or collected: until then the courier or the customer still holds the cash
- * (#801, #823).
+ * (#801, #823). `amount` = what to record next: when the order's total changed after the parcel left,
+ * first the cash the courier was told to collect (issue 1845).
  */
 export function cashToRecord(
   fulfillments: Fulfillment[] | undefined,
   payments: Payment[] | undefined,
-): Payment[] {
+): { id: string; amount: number }[] {
   const delivered = (fulfillments ?? []).some((f) => f.delivered_at && !f.canceled_at);
-  return delivered ? (payments ?? []).filter((p) => !p.captured_at && !p.canceled_at) : [];
+  return (delivered ? (payments ?? []) : [])
+    .filter((p) => !p.captured_at && !p.canceled_at)
+    .map((p) => ({ id: p.id, amount: amountToRecord(p) }));
 }
 
 const FULL_LINK: Text = {

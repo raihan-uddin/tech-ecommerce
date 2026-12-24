@@ -1,0 +1,410 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+} from "../../src/lib/seed-store";
+import { cancelBlock, CANCEL_FIELDS, type CancelRow } from "../../src/lib/order-cancel";
+import { withOrderMetadataLock } from "../../src/lib/order-metadata";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { placeOrder } from "../helpers/checkout";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(300 * 1000);
+
+// One correct open cash payment after an order edit, a return or a credit line (issue 1845). Orders
+// here are n × 5,000 + 80 delivery taka. Test data only.
+
+type Money = {
+  summary: { pending_difference: number };
+  payment_collections: {
+    id: string;
+    status: string;
+    amount: number;
+    payments: {
+      id: string;
+      amount: number;
+      canceled_at: string | null;
+      captured_at: string | null;
+      captures: { amount: number }[];
+    }[];
+  }[];
+};
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("the open payment of a cash order", () => {
+      let owner: Awaited<ReturnType<typeof staffUser>>;
+      const opts = () => ({ headers: owner.headers, validateStatus: () => true });
+      const send = (path: string, body: object = {}) => api.post(path, body, opts());
+      const post = async (path: string, body: object = {}) => {
+        const res = await send(path, body);
+        expect([path, res.status, res.status === 200 ? "" : res.data]).toEqual([path, 200, ""]);
+        return res.data;
+      };
+      const graph = async <T>(fields: string[], id: string) =>
+        (
+          await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({ entity: "order", fields, filters: { id } })
+        ).data[0] as unknown as T;
+
+      beforeEach(async () => {
+        await seedRoles(getContainer());
+        owner = await staffUser(getContainer(), "owner");
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      const newOrder = async (quantity = 2, provider = COD_PROVIDER, option = DELIVERY_DHAKA) =>
+        (await placeOrder(api, getContainer(), { option, provider, quantity })).order.id;
+      const itemOf = async (id: string) =>
+        (await graph<{ items: { id: string }[] }>(["items.id"], id)).items[0]!.id;
+      const payments = async (id: string) =>
+        await graph<Money>(
+          [
+            "summary.*",
+            "payment_collections.*",
+            "payment_collections.payments.*",
+            "payment_collections.payments.captures.amount",
+          ],
+          id,
+        );
+      /** Owed, the open amounts (one per open payment), what was recorded, collections to be paid. */
+      const money = async (id: string) => {
+        const o = await payments(id);
+        const all = o.payment_collections.flatMap((c) => c.payments);
+        const got = (p: (typeof all)[number]) =>
+          p.captures.reduce((sum, c) => sum + Number(c.amount), 0);
+        return {
+          owed: Number(o.summary.pending_difference),
+          open: all
+            .filter((p) => !p.canceled_at && !p.captured_at)
+            .map((p) => Number(p.amount) - got(p)),
+          recorded: all.reduce((sum, p) => sum + got(p), 0),
+          waiting: o.payment_collections.filter((c) => c.status === "not_paid").length,
+        };
+      };
+      const openPayment = async (id: string) =>
+        (await payments(id)).payment_collections
+          .flatMap((c) => c.payments)
+          .find((p) => !p.canceled_at && !p.captured_at)!.id;
+      const capture = async (id: string, amount?: number) =>
+        send(`/admin/payments/${await openPayment(id)}/capture`, amount ? { amount } : {});
+
+      const beginEdit = async (id: string, quantity: number) => {
+        await post("/admin/order-edits", { order_id: id });
+        await post(`/admin/order-edits/${id}/items/item/${await itemOf(id)}`, { quantity });
+      };
+      const edit = async (id: string, quantity: number) => {
+        await beginEdit(id, quantity);
+        await post(`/admin/order-edits/${id}/confirm`);
+      };
+      const pack = async (id: string, quantity: number) => {
+        const items = [{ id: await itemOf(id), quantity }];
+        await post(`/admin/orders/${id}/fulfillments`, { items });
+        const { fulfillments } = await graph<{ fulfillments: { id: string }[] }>(
+          ["fulfillments.id"],
+          id,
+        );
+        const base = `/admin/orders/${id}/fulfillments/${fulfillments[0]!.id}`;
+        return {
+          ship: () =>
+            post(`${base}/shipments`, {
+              items,
+              labels: [{ tracking_number: "TRACK-001", tracking_url: "", label_url: "" }],
+              additional_data: { courier: "Pathao" },
+            }),
+          deliver: () => post(`${base}/mark-as-delivered`),
+        };
+      };
+      const beginReturn = async (id: string, quantity: number) => {
+        const r = (await post("/admin/returns", { order_id: id })).return.id as string;
+        const items = [{ id: await itemOf(id), quantity }];
+        await post(`/admin/returns/${r}/request-items`, { items });
+        return { id: r, items };
+      };
+      const receive = async (r: { id: string; items: object[] }) => {
+        await post(`/admin/returns/${r.id}/receive`);
+        await post(`/admin/returns/${r.id}/receive-items`, { items: r.items });
+        await post(`/admin/returns/${r.id}/receive/confirm`);
+      };
+      const parcelCash = async (id: string) =>
+        (await api.get(`/admin/orders/${id}/parcel-cash`, opts())).data as {
+          parcels: { cod_amount: number | null; sent: number | null }[];
+          uncollected: number | null;
+        };
+      const audits = (id: string) =>
+        getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "payment.cash_due_changed", entity_id: id });
+
+      it("edits before the parcel leaves: one payment for the new total, label and list show it", async () => {
+        const id = await newOrder(2);
+        await pack(id, 1);
+        for (const [quantity, total] of [
+          [3, 15080],
+          [2, 10080],
+          [2, 10080], // no change of money: Medusa cancels the payment all the same
+        ] as const) {
+          await edit(id, quantity);
+          expect(await money(id)).toEqual({ owed: total, open: [total], recorded: 0, waiting: 0 });
+          expect((await parcelCash(id)).parcels[0]!.cod_amount).toBe(total);
+        }
+        const list = await api.get("/admin/shipments", opts());
+        expect(list.data.shipments.map((s: { cod_amount: number }) => s.cod_amount)).toEqual([
+          10080,
+        ]);
+        const entries = await audits(id);
+        expect(entries).toHaveLength(2);
+        expect(entries.map((e) => [e.before, e.after, e.actor_user_id])).toEqual(
+          expect.arrayContaining([
+            [{ owed: 10080, open: 10080 }, { owed: 15080, open: 15080 }, owner.user.id],
+          ]),
+        );
+        expect((await capture(id)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
+        // All paid, then one more: only the extra is open.
+        await edit(id, 3);
+        expect(await money(id)).toEqual({ owed: 5000, open: [5000], recorded: 10080, waiting: 0 });
+      });
+
+      it("edited before packing: delivered, the cash list's three amounts agree (issue 499)", async () => {
+        const id = await newOrder(1);
+        await edit(id, 3);
+        const parcel = await pack(id, 3);
+        await parcel.ship();
+        await parcel.deliver();
+        // Certain there only with one open payment, equal to the balance and to what the parcel
+        // was sent out to collect.
+        expect(await money(id)).toEqual({ owed: 15080, open: [15080], recorded: 0, waiting: 0 });
+        expect((await parcelCash(id)).parcels[0]!.sent).toBe(15080);
+      });
+
+      it("money received before an edit is not asked for again, and below it nothing is open", async () => {
+        const id = await newOrder(2);
+        expect((await capture(id, 6000)).status).toBe(200);
+        await edit(id, 3);
+        expect(await money(id)).toEqual({ owed: 9080, open: [9080], recorded: 6000, waiting: 0 });
+        expect(cancelBlock(await graph<CancelRow>(CANCEL_FIELDS, id))).toBe("paid_online");
+        await edit(id, 1);
+        expect(await money(id)).toEqual({ owed: -920, open: [], recorded: 6000, waiting: 0 });
+        // Nothing was refunded: staff do that.
+        const { payment_collections } = await payments(id);
+        const paid = payment_collections
+          .flatMap((c) => c.payments)
+          .find((p) => p.captures.length > 0)!;
+        await post(`/admin/payments/${paid.id}/refund`, { amount: 920 });
+        expect((await money(id)).owed).toBe(0);
+      });
+
+      it("a credit line: the open amount goes down with it", async () => {
+        const id = await newOrder(1);
+        await post(`/admin/orders/${id}/credit-lines`, {
+          amount: 500,
+          reference: "goodwill",
+          reference_id: "test",
+        });
+        expect(await money(id)).toEqual({ owed: 4580, open: [4580], recorded: 0, waiting: 0 });
+      });
+
+      it("delivered, not recorded, then a return: the cash is recorded in full and staff refund", async () => {
+        const id = await newOrder(2);
+        const parcel = await pack(id, 2);
+        await parcel.ship();
+        await parcel.deliver();
+        const full = { owed: 10080, open: [10080], recorded: 0, waiting: 0 };
+
+        // Asked for (all that a customer's own request does): nothing about the money changes.
+        const asked = await beginReturn(id, 1);
+        expect(await money(id)).toEqual(full);
+        await post(`/admin/returns/${asked.id}/request`);
+        expect(await money(id)).toEqual(full);
+        await post(`/admin/returns/${asked.id}/cancel`);
+        expect(await money(id)).toEqual(full);
+
+        const again = await beginReturn(id, 1);
+        await post(`/admin/returns/${again.id}/request`);
+        await receive(again);
+        expect(await money(id)).toEqual({ ...full, owed: 5080 });
+        // Not certain for a list, never the lower amount.
+        expect((await parcelCash(id)).parcels[0]).toMatchObject({ cod_amount: null, sent: 10080 });
+        expect((await capture(id)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: -5000, open: [], recorded: 10080, waiting: 0 });
+      });
+
+      it("return accepted after the parcel left, before delivery: the same", async () => {
+        const id = await newOrder(2);
+        const parcel = await pack(id, 2);
+        await parcel.ship();
+        const r = await beginReturn(id, 1);
+        await post(`/admin/returns/${r.id}/request`);
+        expect((await money(id)).open).toEqual([10080]);
+        expect((await parcelCash(id)).parcels[0]).toMatchObject({ cod_amount: 10080, sent: 10080 });
+        await parcel.deliver();
+        await receive(r);
+        expect(await money(id)).toEqual({ owed: 5080, open: [10080], recorded: 0, waiting: 0 });
+        expect((await capture(id)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: -5000, open: [], recorded: 10080, waiting: 0 });
+      });
+
+      it("total up after the parcel left: what the courier collected first, then the rest", async () => {
+        const id = await newOrder(2);
+        const parcel = await pack(id, 2);
+        await parcel.ship();
+        await edit(id, 3);
+        expect(await money(id)).toEqual({ owed: 15080, open: [15080], recorded: 0, waiting: 0 });
+        expect(await parcelCash(id)).toMatchObject({
+          parcels: [{ cod_amount: null, sent: 10080 }],
+          uncollected: 5000,
+        });
+        await parcel.deliver();
+        // Medusa's own button would record all of it.
+        const refused = await capture(id);
+        expect([refused.status, refused.data.code]).toEqual([409, "collected_less"]);
+        expect(refused.data.message).toContain("10080");
+        expect((await capture(id, 10080)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 5000, open: [5000], recorded: 10080, waiting: 0 });
+        // The courier's money is in: a return now lowers the rest, down to nothing.
+        const r = await beginReturn(id, 1);
+        await post(`/admin/returns/${r.id}/request`);
+        expect((await money(id)).open).toEqual([5000]);
+        await receive(r);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
+      });
+
+      it("showroom: edited, then handed over and all of it returned before the payment is recorded", async () => {
+        const id = await newOrder(1, SHOWROOM_PROVIDER, STORE_PICKUP);
+        await edit(id, 2);
+        expect(await money(id)).toEqual({ owed: 10000, open: [10000], recorded: 0, waiting: 0 });
+        await (await pack(id, 2)).deliver();
+        const r = await beginReturn(id, 2);
+        await post(`/admin/returns/${r.id}/request`);
+        await receive(r);
+        expect(await money(id)).toEqual({ owed: 0, open: [10000], recorded: 0, waiting: 0 });
+      });
+
+      it("an exchange and a claim", async () => {
+        for (const kind of ["exchange", "claim"] as const) {
+          const id = await newOrder(2);
+          const parcel = await pack(id, 2);
+          await parcel.ship();
+          await parcel.deliver();
+          const change = (
+            await post(`/admin/${kind}s`, {
+              order_id: id,
+              ...(kind === "claim" && { type: "refund" }),
+            })
+          )[kind].id as string;
+          const items = [{ id: await itemOf(id), quantity: 1 }];
+          await post(`/admin/${kind}s/${change}/inbound/items`, { items });
+          if (kind === "claim") await post(`/admin/claims/${change}/claim-items`, { items });
+          const { items: lines } = await graph<{ items: { variant_id: string }[] }>(
+            ["items.variant_id"],
+            id,
+          );
+          if (kind === "exchange") {
+            await post(`/admin/exchanges/${change}/outbound/items`, {
+              items: [{ variant_id: lines[0]!.variant_id, quantity: 2 }],
+            });
+          }
+          await post(`/admin/${kind}s/${change}/request`);
+          const after = await money(id);
+          expect([kind, after.open, after.waiting]).toEqual([
+            kind,
+            [Math.max(after.owed, 10080)],
+            0,
+          ]);
+          await post(`/admin/${kind}s/${change}/cancel`);
+          expect([kind, (await money(id)).open]).toEqual([kind, [10080]]);
+        }
+      });
+
+      it("an order paid online is left to staff, as before", async () => {
+        const id = await newOrder(1);
+        await capture(id);
+        await getContainer()
+          .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+          .raw("update payment set provider_id = 'pp_test_online'");
+        await edit(id, 2);
+        expect(await money(id)).toEqual({ owed: 5000, open: [], recorded: 5080, waiting: 1 });
+        expect(await audits(id)).toEqual([]);
+      });
+
+      it("two confirms, or a confirm and a capture, at once: one open payment, no money twice", async () => {
+        const id = await newOrder(1);
+        await beginEdit(id, 2);
+        const both = await Promise.all([
+          send(`/admin/order-edits/${id}/confirm`),
+          send(`/admin/order-edits/${id}/confirm`),
+        ]);
+        expect(both.map((r) => r.status).filter((s) => s === 200)).toHaveLength(1);
+        expect(await money(id)).toEqual({ owed: 10080, open: [10080], recorded: 0, waiting: 0 });
+
+        await beginEdit(id, 3);
+        const old = await openPayment(id);
+        await Promise.all([
+          send(`/admin/order-edits/${id}/confirm`),
+          send(`/admin/payments/${old}/capture`),
+        ]);
+        const after = await money(id);
+        expect([after.owed + after.recorded, after.open]).toEqual([15080, [after.owed]]);
+      });
+
+      it("waits for the order's lock", async () => {
+        const id = await newOrder(1);
+        await beginEdit(id, 2);
+        let answered = false;
+        let confirm: Promise<unknown> | undefined;
+        await withOrderMetadataLock(getContainer(), id, async () => {
+          confirm = send(`/admin/order-edits/${id}/confirm`).then(() => (answered = true));
+          await new Promise((r) => setTimeout(r, 1500));
+          expect(answered).toBe(false);
+        });
+        await confirm;
+        expect((await money(id)).open).toEqual([10080]);
+      });
+
+      it("a failure is tried again; after three the edit stands and the owner gets the alert", async () => {
+        const id = await newOrder(1);
+        const module = getContainer().resolve(Modules.PAYMENT);
+        const authorize = jest.spyOn(module, "authorizePaymentSession");
+        authorize.mockRejectedValueOnce(new Error("test failure"));
+        await edit(id, 2);
+        expect(await money(id)).toEqual({ owed: 10080, open: [10080], recorded: 0, waiting: 0 });
+
+        const error = jest.spyOn(getContainer().resolve(ContainerRegistrationKeys.LOGGER), "error");
+        for (let i = 0; i < 3; i++) authorize.mockRejectedValueOnce(new Error("test failure"));
+        await edit(id, 3);
+        expect((await money(id)).open).toEqual([]);
+        // The text infra/scripts/log-alerts.sh looks for, with the record id only.
+        const alerts = error.mock.calls
+          .map(([line]) => String(line))
+          .filter((line) => line.includes("[jobs] ALERT"));
+        expect(alerts).toEqual([
+          `[jobs] ALERT cash payment not opened after an order change: ids=${id}`,
+        ]);
+        // The next edit puts it right.
+        await edit(id, 2);
+        expect(await money(id)).toEqual({ owed: 10080, open: [10080], recorded: 0, waiting: 0 });
+      });
+
+      it("a role that may not edit orders is refused, and nothing changes", async () => {
+        const id = await newOrder(1);
+        await beginEdit(id, 2);
+        const staff = await staffUser(getContainer(), "warehouse_stock");
+        const res = await api.post(
+          `/admin/order-edits/${id}/confirm`,
+          {},
+          { headers: staff.headers, validateStatus: () => true },
+        );
+        expect(res.status).toBe(403);
+        expect(await money(id)).toEqual({ owed: 5080, open: [5080], recorded: 0, waiting: 0 });
+      });
+    });
+  },
+});
