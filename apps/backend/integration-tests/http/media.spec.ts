@@ -405,6 +405,23 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("removing one language of the alt text removes it, and keeps the other", async () => {
+        const {
+          items: [item],
+        } = (await upload([file("one-language.webp", WEBP)])).data as { items: { id: string }[] };
+        const edit = (body: Record<string, unknown>) =>
+          api.post(`/admin/media/${item!.id}`, body, { headers: seo.headers, ...ok });
+        await edit({ alt: { en: "Rack", bn: "র‍্যাক" }, tags: ["rack"] });
+        const res = await edit({ alt: { en: "Rack", bn: "" } });
+        expect(res.status).toBe(200);
+        expect(res.data.item).toMatchObject({ alt: { en: "Rack" }, tags: ["rack"] });
+        expect(res.data.item.alt).toEqual({ en: "Rack" });
+        expect((await edit({ alt: { bn: "র‍্যাক" } })).data.item.alt).toEqual({ bn: "র‍্যাক" });
+        // Tags alone leave the alt text; nothing in both languages clears it.
+        expect((await edit({ tags: [] })).data.item.alt).toEqual({ bn: "র‍্যাক" });
+        expect((await edit({ alt: {} })).data.item.alt).toBeNull();
+      });
+
       it("roles: Content & SEO, Writer, Manager and Owner write; the rest only view; no session gets nothing", async () => {
         const container = getContainer();
         const product = await makeProduct("Role Camera", "role-camera");
