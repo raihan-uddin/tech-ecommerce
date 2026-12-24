@@ -17,7 +17,7 @@ import { Posts } from "./payload/collections/posts.ts";
 import { shopReadsCms } from "./payload/enabled.ts";
 import { Users } from "./payload/collections/users.ts";
 import { editorBangla } from "./payload/editor-bangla.ts";
-import { imageStorage } from "./payload/image-files.ts";
+import { IMAGE_QUEUE, imageFiles, releaseStuckImageJobs } from "./payload/image-files.ts";
 import { Menus } from "./payload/globals/menus.ts";
 import { migrations } from "./payload/migrations/index.ts";
 import { releaseStuckJobs } from "./payload/scheduled-jobs.ts";
@@ -87,6 +87,7 @@ const storage = s3Storage({
   },
   config: s3,
 });
+const images = imageFiles(env.PAYLOAD_S3_BUCKET ?? "", s3);
 
 export default buildConfig({
   // https://admin.<domain> in production (payload/enabled.ts refuses anything else): absolute
@@ -137,14 +138,19 @@ export default buildConfig({
   // (/cms/api/payload-jobs/run) is closed to everyone.
   jobs: {
     access: { run: () => false },
+    tasks: [images.task],
     // Before each check: jobs cut off by a restart go back in the queue.
     shouldAutoRun: async (payload) => {
-      await releaseStuckJobs(payload).catch((err: unknown) =>
-        payload.logger.error({ err, msg: "CMS schedule: stuck jobs not checked" }),
+      await Promise.all([releaseStuckJobs(payload), releaseStuckImageJobs(payload)]).catch(
+        (err: unknown) =>
+          payload.logger.error({ err, msg: "CMS schedule: stuck jobs not checked" }),
       );
       return true;
     },
-    autoRun: env.PAYLOAD_ADMIN === "on" ? [{ cron: "* * * * *", queue: "default" }] : [],
+    autoRun:
+      env.PAYLOAD_ADMIN === "on"
+        ? ["default", IMAGE_QUEUE].map((queue) => ({ cron: "* * * * *", queue }))
+        : [],
   },
   // A new installation gets one draft per info page, from this client's Markdown (issue 530).
   // A slug that is already there is not written again. A failure here must not take the admin down.
@@ -203,7 +209,7 @@ export default buildConfig({
   sharp,
   // REST uploads above 10 MB are refused before they are read into memory.
   upload: { limits: { fileSize: 10_000_000 } },
-  plugins: [r2 ? imageStorage(storage, env.PAYLOAD_S3_BUCKET ?? "", s3) : storage],
+  plugins: [r2 ? images.strict(storage) : storage],
   typescript: { outputFile: path.resolve(dirname, "payload-types.ts") },
   telemetry: false,
 });

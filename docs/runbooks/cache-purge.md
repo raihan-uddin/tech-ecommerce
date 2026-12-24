@@ -21,7 +21,8 @@ Publishing, unpublishing or deleting a guide, an info/policy page or the menus i
 
 | | A visitor can see the old text for |
 |---|---|
-| Normally | up to 60 s (Cloudflare's Edge TTL) |
+| Info and policy pages, menus | up to 60 s (Cloudflare's Edge TTL) |
+| Guides and author pages (`/guides`, `/author`) | up to 10 minutes: they are sent with `s-maxage=600` |
 | Several saves in a row | up to 20 s more: signals go at most every 20 s, and the last save is always sent |
 | Header and footer menus on page types in `EDGE_STALE_PAGES` | up to about 6 minutes ("Old copy while refreshing" below) |
 | More than about 20 minutes of publishing without a break | up to 10 minutes: the CMS sends up to 3 signals a minute, but the shop takes 60 an hour and then refuses them for a while |

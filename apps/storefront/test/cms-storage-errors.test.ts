@@ -114,6 +114,25 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     return () =>
       error.mock.calls.map(([entry]) => (entry as { msg?: string }).msg ?? "").join("\n");
   };
+  type Job = {
+    id: number;
+    waitUntil: string;
+    processing: boolean;
+    hasError: boolean;
+    totalTried: number;
+    input: { image: number; files: string[] };
+  };
+  const jobs = async (image: number) => {
+    const { docs } = await payload.find({ collection: "payload-jobs", pagination: false });
+    return (docs as unknown as Job[]).filter((job) => job.input.image === image);
+  };
+  const sql = (statement: string) =>
+    (payload.db as unknown as { drizzle: { execute: (sql: string) => Promise<unknown> } }).drizzle //
+      .execute(statement);
+  /** As if the wait of every job were over. */
+  const later = () => sql("UPDATE payload_jobs SET wait_until = now() - interval '1 minute'");
+  const run = (queue = "images") => payload.jobs.run({ queue, limit: 100 });
+  const there = (names: string[]) => names.filter((name) => files.has(name));
   const notDeleted = "The image was not deleted. Try again later.";
   const notReplaced = "The image was not saved. The old image is still there. Try again later.";
 
@@ -214,18 +233,17 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       await expect(save).rejects.toMatchObject({ message: notReplaced, isPublic: true });
       expect(kept(doc)).toEqual(before);
       expect(await read(doc.id)).toEqual(entry);
+      expect(await jobs(doc.id)).toEqual([]);
       expect(log()).toMatch(/may be left in the storage: gate.*\.png, gate.*400x/);
     },
     60_000,
   );
 
   it.each(["crop", "replacement"])(
-    "a %s is saved, and old files that stay behind are logged by name",
+    "a %s keeps the old files for an hour, for pages that still show them",
     async (what) => {
       const doc = await upload();
       const old = namesOf(doc);
-      const log = logged();
-      answer = (method, file) => (method === "DELETE" && file === old[0] ? "500" : "ok");
       const saved =
         what === "crop"
           ? await crop(doc.id)
@@ -236,15 +254,112 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
               data: {},
               file: await png(200),
             });
-      expect(namesOf(saved)).toHaveLength(3);
-      expect(namesOf(saved).filter((name) => old.includes(name))).toEqual([]);
-      expect(namesOf(saved).filter((name) => !files.has(name))).toEqual([]);
+      const now = namesOf(saved);
+      expect(now).toHaveLength(3);
+      expect(now.filter((name) => old.includes(name))).toEqual([]);
       expect(saved.url).toContain(saved.filename!);
-      expect(old.filter((name) => files.has(name))).toEqual([old[0]]);
-      expect(log()).toContain(`still in the storage: ${old[0]}`);
+      const [job] = await jobs(doc.id);
+      expect(job!.input.files).toEqual(old);
+      const minutes = (Date.parse(job!.waitUntil) - Date.now()) / 60_000;
+      expect(minutes).toBeGreaterThan(58);
+      expect(minutes).toBeLessThanOrEqual(60);
+
+      await run();
+      expect(there(old)).toEqual(old);
+      await later();
+      // An earlier release runs this queue only, and does not know the job.
+      await run("default");
+      expect(await jobs(doc.id)).toMatchObject([{ hasError: false, totalTried: 0 }]);
+      await run();
+      expect(there(old)).toEqual([]);
+      expect(there(now)).toEqual(now);
+      expect(await jobs(doc.id)).toEqual([]);
     },
     60_000,
   );
+
+  it("the job is tried again, and names the files each time; deleting the image deletes them too", async () => {
+    const doc = await upload();
+    const old = namesOf(doc);
+    const now = namesOf(await crop(doc.id));
+    const log = logged();
+    answer = (method, file) => (method === "DELETE" && file === old[1] ? "500" : "ok");
+    await later();
+    await run();
+    expect(log()).toContain(`still in the storage: ${old[1]}`);
+    const [failed] = await jobs(doc.id);
+    expect(failed).toMatchObject({ hasError: false, processing: false, totalTried: 1 });
+    expect(Date.parse(failed!.waitUntil)).toBeGreaterThan(Date.now() + 4 * 60_000);
+    for (let i = 0; i < 5; i++) {
+      await later();
+      await run();
+    }
+    expect(await jobs(doc.id)).toMatchObject([{ hasError: true, totalTried: 6 }]);
+
+    // The entry stays while an old file is there, and goes with it.
+    const remove = () => payload.delete({ collection: "media", id: doc.id });
+    await expect(remove()).rejects.toThrow(notDeleted);
+    expect(await read(doc.id)).not.toBeNull();
+    expect(await jobs(doc.id)).toHaveLength(1);
+    answer = () => "ok";
+    await remove();
+    expect(there([...old, ...now])).toEqual([]);
+    expect(await jobs(doc.id)).toEqual([]);
+  }, 60_000);
+
+  it("several deleted at once: their old files go too", async () => {
+    const doc = await upload();
+    const old = namesOf(doc);
+    await crop(doc.id);
+    await payload.delete({ collection: "media", where: { id: { equals: doc.id } } });
+    expect(there(old)).toEqual([]);
+    expect(await jobs(doc.id)).toEqual([]);
+  }, 60_000);
+
+  it("the job may run twice, also after a restart, and never deletes a file in use", async () => {
+    const [doc, other] = [await upload(), await upload(50)];
+    const old = namesOf(doc);
+    await crop(doc.id);
+    const [{ input }] = (await jobs(doc.id)) as [Job];
+    // The same work again, with another image's size among the files.
+    await payload.jobs.queue({
+      task: "deleteOldImageFiles",
+      queue: "images",
+      input: { ...input, files: [...old, namesOf(other)[2]!] },
+    });
+    await later();
+    await sql("UPDATE payload_jobs SET processing = true, updated_at = now()");
+    const { releaseStuckImageJobs } = await import("../src/payload/image-files.ts");
+    await releaseStuckImageJobs(payload);
+    expect((await jobs(doc.id)).map((job) => job.processing)).toEqual([true, true]);
+    await sql("UPDATE payload_jobs SET updated_at = now() - interval '11 minutes'");
+    await releaseStuckImageJobs(payload);
+    await run();
+    expect(await jobs(doc.id)).toEqual([]);
+    expect(there(old)).toEqual([]);
+    expect(there(namesOf(other))).toEqual(namesOf(other));
+  }, 60_000);
+
+  it("a new image never takes the name of an old file that waits", async () => {
+    const doc = await upload();
+    await crop(doc.id);
+    expect(namesOf(doc)).not.toContain((await upload()).filename);
+  }, 60_000);
+
+  it("the migration can go down with a job waiting, and up again", async () => {
+    const doc = await upload();
+    await crop(doc.id);
+    const migration =
+      await import("../src/payload/migrations/20261224_192028_old_image_files_job.ts");
+    const { drizzle: db } = payload.db as unknown as { drizzle: never };
+    await migration.down({ db } as never);
+    expect(await jobs(doc.id)).toHaveLength(1);
+    await migration.up({ db } as never);
+    await migration.up({ db } as never);
+    await later();
+    await run();
+    expect(await jobs(doc.id)).toEqual([]);
+  }, 60_000);
 
   it("a new image that cannot be stored leaves no entry", async () => {
     const { totalDocs } = await payload.count({ collection: "media" });
@@ -256,13 +371,16 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     expect((await payload.count({ collection: "media" })).totalDocs).toBe(totalDocs);
   }, 60_000);
 
-  it("two people crop the same image at once: no file is left that no entry uses", async () => {
+  it("two people crop the same image at once: every file has an entry or a job", async () => {
     const doc = await upload();
     const before = new Set(files.keys());
     await Promise.all([crop(doc.id), crop(doc.id)]);
     const added = [...files.keys()].filter((name) => !before.has(name));
-    expect(added.sort()).toEqual(namesOf((await read(doc.id))!).sort());
-    expect(namesOf(doc).filter((name) => files.has(name))).toEqual([]);
+    const waiting = (await jobs(doc.id)).flatMap((job) => job.input.files);
+    expect(waiting).toHaveLength(6);
+    expect([...namesOf(doc), ...added].sort()).toEqual(
+      [...namesOf((await read(doc.id))!), ...waiting].sort(),
+    );
   }, 60_000);
 
   it("a delete during somebody's crop deletes the new files too", async () => {

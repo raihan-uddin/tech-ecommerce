@@ -144,4 +144,5 @@ Phase 4 moves them: an import script reads each client's Markdown and creates Pa
 - [ ] In the admin: upload an image, crop it, duplicate it, delete it. The files appear in and disappear from the bucket; the public addresses work.
 - [ ] Deploy again: the images are still there.
 - [ ] With a wrong `PAYLOAD_S3_SECRET_ACCESS_KEY` for a moment: deleting an image says "The image was not deleted. Try again later." and the image stays in the list, one at a time and with several ticked. With the right key again, deleting works.
+- [ ] Crop an image that a published guide shows. The guide never shows a broken image, and about an hour later the old files are gone from the bucket.
 - [ ] Take one image through every step of "Deleting an image for privacy or legal reasons" (`docs/runbooks/deploy.md`).
