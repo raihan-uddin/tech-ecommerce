@@ -276,9 +276,16 @@ if (!url) {
           ]);
           expect((await post("/auth/customer/google/callback")).status).toBe(503);
 
-          // Redis is back with its data (it writes to disk): the same sign-in is finished.
+          // Redis is back with its data (it writes to disk): the same sign-in is finished, also
+          // while the cache's own connection, which forgets everything until then, comes back last.
           await redisUp();
           await ready();
+          const { providerService } = container.resolve(Modules.CACHING) as never as {
+            providerService: { retrieveProvider: (id: string) => { redisClient: Redis } };
+          };
+          const cache = providerService.retrieveProvider("caching-redis").redisClient;
+          cache.options.retryStrategy = () => 1500;
+          cache.disconnect(true);
           const done = await verify();
           expect([done.status, typeof done.data.token]).toEqual([200, "string"]);
           const start = await google();
