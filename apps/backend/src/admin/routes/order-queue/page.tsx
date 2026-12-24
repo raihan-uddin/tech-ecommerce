@@ -394,7 +394,7 @@ const OrderQueuePage = () => {
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
         ) : (
-          <ScrollTable>
+          <ScrollTable label={{ en: "Order queue", bn: "অর্ডারের তালিকা" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell className="w-10">

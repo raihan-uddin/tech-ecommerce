@@ -1,20 +1,28 @@
 import { expect, test, type Page } from "@playwright/test";
-import { extensionScreens, openScreen, staffState } from "../staff.ts";
+import { extensionScreens, loaded, openScreen, staffState } from "../staff.ts";
 
 // On a phone (390 px) no admin extension screen scrolls sideways, on any of its tabs, in English
 // and Bangla. A wide table scrolls inside its own box (components/scroll-table.tsx).
 
 test.use({ storageState: staffState("owner"), viewport: { width: 390, height: 844 } });
 
-/** What sticks out of <main> on the right: "" when nothing does, else the elements to look at. */
+/** What makes the page scroll sideways: "" when nothing does, else the elements to look at. */
 const tooWide = (page: Page) =>
   page.evaluate(() => {
     const main = document.querySelector("main")!;
-    if (main.scrollWidth <= main.clientWidth + 1) return "";
+    // <main> and everything around it: an element can also stretch the frame of the page only.
+    const frames: Element[] = [];
+    for (let el: Element | null = main; el; el = el.parentElement) frames.push(el);
+    const frame = frames.find((el) => el.scrollWidth > el.clientWidth + 1);
+    if (!frame) return "";
     const edge = main.getBoundingClientRect().left + main.clientWidth + 1;
+    // Inside a box that scrolls by itself; one that is not positioned does not hold an absolute
+    // element.
     const boxed = (el: Element) => {
+      const absolute = getComputedStyle(el).position === "absolute";
       for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
-        if (getComputedStyle(p).overflowX !== "visible") return true;
+        const { overflowX, position } = getComputedStyle(p);
+        if (overflowX !== "visible" && (!absolute || position !== "static")) return true;
       }
       return false;
     };
@@ -25,7 +33,8 @@ const tooWide = (page: Page) =>
       .filter((el) => !out.some((other) => other !== el && el.contains(other)))
       .slice(0, 3)
       .map((el) => `<${el.tagName.toLowerCase()}> "${el.textContent!.trim().slice(0, 40)}"`);
-    return `${main.scrollWidth} px: ${names.join(", ") || "no element found"}`;
+    const which = frame.tagName.toLowerCase();
+    return `<${which}> ${frame.scrollWidth} px: ${names.join(", ") || "no element found"}`;
   });
 
 for (const lang of ["en", "bn"]) {
@@ -50,7 +59,7 @@ for (const lang of ["en", "bn"]) {
         if (count) {
           where += ` › ${await tabs.nth(i).innerText()}`;
           await tabs.nth(i).click();
-          await page.waitForLoadState("networkidle");
+          await loaded(page, where);
         }
         const wide = await tooWide(page);
         if (wide) found.push(`${where}: ${wide}`);

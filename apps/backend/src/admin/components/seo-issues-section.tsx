@@ -244,7 +244,7 @@ export function SeoIssuesSection() {
           </div>
         )}
         {rows.length > 0 && (
-          <ScrollTable>
+          <ScrollTable label={{ en: "Issues", bn: "সমস্যা" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Impact", bn: "প্রভাব" })}</Table.HeaderCell>

@@ -520,7 +520,7 @@ const BuilderRulesPage = () => {
               bn: "প্রতি ক্যামেরার বিটরেট (H.265), যা দিয়ে “কত দিনের রেকর্ডিং” থেকে হার্ডডিস্কের সাইজ হিসাব হয়। গ্রাহককে দেখানো রেকর্ডিং দিন একটি আনুমানিক হিসাব।",
             }}
           >
-            <ScrollTable>
+            <ScrollTable label={{ en: "Recording storage", bn: "রেকর্ডিং স্টোরেজ" }}>
               <Table.Header>
                 <Table.Row>
                   <Table.HeaderCell>

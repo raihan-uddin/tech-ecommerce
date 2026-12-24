@@ -73,7 +73,7 @@ const ProductReorderPointsWidget = ({ data: product }: DetailWidgetProps<AdminPr
           bn="যতগুলো বিক্রি করা যায় তা এই সংখ্যায় বা তার নিচে নামলে পণ্যটি আবার অর্ডার করতে হবে। রিঅর্ডার সীমা না চাইলে ঘরটি খালি রাখুন। “সব লোকেশন” মানে দোকান যেসব লোকেশন থেকে বিক্রি করে, সেগুলোর স্টক একসাথে।"
         />
       </div>
-      <ScrollTable>
+      <ScrollTable label={{ en: "Reorder points", bn: "রিঅর্ডার সীমা" }}>
         <Table.Header>
           <Table.Row>
             <Table.HeaderCell>{t({ en: "Variant", bn: "ভ্যারিয়েন্ট" })}</Table.HeaderCell>

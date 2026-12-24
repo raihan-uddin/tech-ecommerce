@@ -86,7 +86,7 @@ export function AuditHistoryWidget({
           {t({ en: "No history recorded yet.", bn: "এখনও কোনো ইতিহাস নেই।" })}
         </Text>
       ) : (
-        <ScrollTable>
+        <ScrollTable label={{ en: "History", bn: "ইতিহাস" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "When", bn: "কখন" })}</Table.HeaderCell>

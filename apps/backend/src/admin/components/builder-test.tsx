@@ -85,7 +85,7 @@ export function BuildResultView({ result }: { result: BuildResult }) {
         </Text>
       </div>
       {result.lines.length > 0 && (
-        <ScrollTable>
+        <ScrollTable label={{ en: "Parts of the test package", bn: "টেস্ট প্যাকেজের যন্ত্রাংশ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Part", bn: "যন্ত্রাংশ" })}</Table.HeaderCell>

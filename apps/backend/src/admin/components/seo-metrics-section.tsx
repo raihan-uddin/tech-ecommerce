@@ -250,7 +250,7 @@ export function SeoMetricsSection() {
               onChange={(e) => setDraftKeywords(e.target.value)}
             />
             {data.keywords.length > 0 && (
-              <ScrollTable>
+              <ScrollTable label={{ en: "Keywords", bn: "কীওয়ার্ড" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Keyword", bn: "কীওয়ার্ড" })}</Table.HeaderCell>
@@ -282,7 +282,7 @@ export function SeoMetricsSection() {
               <Text size="small" weight="plus">
                 {t({ en: "Top queries", bn: "শীর্ষ কুয়েরি" })}
               </Text>
-              <ScrollTable>
+              <ScrollTable label={{ en: "Top queries", bn: "শীর্ষ কুয়েরি" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Query", bn: "কুয়েরি" })}</Table.HeaderCell>

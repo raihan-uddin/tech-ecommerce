@@ -407,7 +407,7 @@ const AttributesPage = () => {
           bn: "পণ্যের যে স্পেসিফিকেশন থাকতে পারে এবং ক্যাটাগরি যেগুলো দিয়ে ফিল্টার করে। নাম, একক বা অপশনের তালিকা এখানে এডিট করুন; ক্যাটাগরির পেজে ফিল্টার যোগ বা সরান।",
         }}
       />
-      <ScrollTable>
+      <ScrollTable label={{ en: "Spec attributes", bn: "স্পেসিফিকেশন অ্যাট্রিবিউট" }}>
         <Table.Header>
           <Table.Row>
             <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>

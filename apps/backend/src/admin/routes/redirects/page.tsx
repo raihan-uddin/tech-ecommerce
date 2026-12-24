@@ -308,7 +308,7 @@ const RedirectsPage = () => {
           <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
-        <ScrollTable>
+        <ScrollTable label={{ en: "Redirects", bn: "রিডাইরেক্ট" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Old path", bn: "পুরোনো পাথ" })}</Table.HeaderCell>
@@ -438,7 +438,9 @@ function MissingPages({ canEdit }: { canEdit: boolean }) {
           <Text className="text-ui-fg-error">{t(errorText(log.error))}</Text>
         </div>
       ) : (
-        <ScrollTable>
+        <ScrollTable
+          label={{ en: "Pages visitors could not find", bn: "যে পেজ ভিজিটররা খুঁজে পাননি" }}
+        >
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Address", bn: "ঠিকানা" })}</Table.HeaderCell>

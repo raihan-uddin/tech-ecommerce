@@ -204,7 +204,7 @@ const ProductsOverviewPage = () => {
           </div>
         )}
         {rows.length > 0 && (
-          <ScrollTable>
+          <ScrollTable label={{ en: "Products overview", bn: "পণ্যের সারসংক্ষেপ" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>

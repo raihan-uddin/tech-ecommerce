@@ -220,7 +220,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <ScrollTable>
+        <ScrollTable label={{ en: "Product requests", bn: "পণ্যের অনুরোধ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -357,7 +357,7 @@ function AlertsTable({ contacts, canEdit }: { contacts: boolean; canEdit: boolea
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <ScrollTable>
+        <ScrollTable label={{ en: "Notify me", bn: "স্টকে এলে জানান" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>

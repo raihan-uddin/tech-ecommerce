@@ -228,7 +228,7 @@ const StockByLocationPage = () => {
           </div>
         )}
         {rows.length > 0 && (
-          <ScrollTable>
+          <ScrollTable label={{ en: "Stock by location", bn: "লোকেশন অনুযায়ী স্টক" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>

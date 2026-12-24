@@ -295,7 +295,7 @@ const BrandsPage = () => {
           <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
-        <ScrollTable>
+        <ScrollTable label={{ en: "Brands", bn: "ব্র্যান্ড" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Brand", bn: "ব্র্যান্ড" })}</Table.HeaderCell>

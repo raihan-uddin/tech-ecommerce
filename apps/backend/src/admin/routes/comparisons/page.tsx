@@ -472,7 +472,7 @@ const ComparisonsPage = () => {
           <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
-        <ScrollTable>
+        <ScrollTable label={{ en: "Comparisons", bn: "তুলনা পেজ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Products", bn: "পণ্য" })}</Table.HeaderCell>

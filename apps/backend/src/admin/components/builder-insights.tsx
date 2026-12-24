@@ -216,7 +216,10 @@ export function BuilderInsights() {
             ]}
           />
 
-          <ScrollTable data-testid="builder-funnel">
+          <ScrollTable
+            label={{ en: "Steps of the package builder", bn: "প্যাকেজ বিল্ডারের ধাপ" }}
+            data-testid="builder-funnel"
+          >
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Step", bn: "ধাপ" })}</Table.HeaderCell>

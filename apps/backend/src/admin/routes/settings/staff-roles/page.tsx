@@ -513,7 +513,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
         langSwitch={false}
         level="h2"
       />
-      <ScrollTable>
+      <ScrollTable label={{ en: "Waiting invites", bn: "অপেক্ষায় থাকা আমন্ত্রণ" }}>
         <Table.Body>
           {pending.map((i) => {
             const role = roles.find((r) => r.key === inviteRoles?.roles[i.id]);
@@ -605,7 +605,7 @@ const StaffRolesPage = () => {
             <Text className="text-ui-fg-error">{t(errorText(staffQ.error))}</Text>
           </div>
         )}
-        <ScrollTable>
+        <ScrollTable label={{ en: "Staff", bn: "স্টাফ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>

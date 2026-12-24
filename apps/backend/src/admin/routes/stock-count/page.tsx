@@ -250,7 +250,9 @@ const StockCountPage = () => {
                   bn: `${done.not_applied.length}টি সারি আপডেট হয়নি:`,
                 })}
               </Text>
-              <ScrollTable>
+              <ScrollTable
+                label={{ en: "Rows that were not updated", bn: "যে সারিগুলো আপডেট হয়নি" }}
+              >
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
@@ -300,7 +302,7 @@ const StockCountPage = () => {
               bn: `এই ${recount.length}টি সারি আবার গুনুন এবং শুধু এগুলো আপলোড করুন:`,
             })}
           </Text>
-          <ScrollTable>
+          <ScrollTable label={{ en: "Rows to count again", bn: "যে সারিগুলো আবার গুনতে হবে" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>SKU</Table.HeaderCell>
@@ -334,7 +336,9 @@ const StockCountPage = () => {
             langSwitch={false}
             level="h2"
           />
-          <ScrollTable>
+          <ScrollTable
+            label={{ en: "Rows with a problem (skipped)", bn: "সমস্যাযুক্ত সারি (বাদ যাবে)" }}
+          >
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
@@ -430,7 +434,7 @@ const StockCountPage = () => {
                 langSwitch={false}
                 level="h2"
               />
-              <ScrollTable>
+              <ScrollTable label={{ en: "Changes", bn: "যা বদলাবে" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>SKU</Table.HeaderCell>

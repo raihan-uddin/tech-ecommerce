@@ -263,7 +263,7 @@ export function SeoIssuesCard() {
         </div>
       )}
       {data && (
-        <ScrollTable>
+        <ScrollTable label={{ en: "Issues to fix", bn: "ঠিক করার ইস্যু" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Issue", bn: "ইস্যু" })}</Table.HeaderCell>

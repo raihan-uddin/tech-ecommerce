@@ -338,7 +338,7 @@ function IndexingSection() {
           </div>
         )}
         {rows.length > 0 && (
-          <ScrollTable>
+          <ScrollTable label={{ en: "Products and search engines", bn: "পণ্য ও সার্চ ইঞ্জিন" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -528,7 +528,7 @@ function SearchEnginesSection() {
               bn: "পুরো meta ট্যাগ বা শুধু কোডটি পেস্ট করুন। DNS দিয়ে যাচাই করা অ্যাকাউন্টে (ডোমেইন প্রোপার্টি) লাগবে না।",
             })}
           </Text>
-          <ScrollTable>
+          <ScrollTable label={{ en: "Search engine accounts", bn: "সার্চ ইঞ্জিনের অ্যাকাউন্ট" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Account", bn: "অ্যাকাউন্ট" })}</Table.HeaderCell>
