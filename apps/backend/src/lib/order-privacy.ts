@@ -131,12 +131,14 @@ function answerField(key: string, v: unknown): unknown {
   return customerFacing(v);
 }
 
-/** Credit lines with their amount and reason (`reference`); `reference_id` is for staff. */
+/** Credit lines with their amount; `reference` and `reference_id` are for staff. */
 function publicCreditLines(given: unknown): unknown {
   const v = asSent(given);
   if (Array.isArray(v)) return v.map(publicCreditLines);
   if (!v || typeof v !== "object") return v;
-  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "reference_id"));
+  return Object.fromEntries(
+    Object.entries(v).filter(([k]) => k !== "reference" && k !== "reference_id"),
+  );
 }
 
 /** On every /store route: the last filter before an answer is sent. */

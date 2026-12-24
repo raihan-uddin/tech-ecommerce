@@ -157,7 +157,9 @@ medusaIntegrationTestRunner({
       await createOrderCreditLinesWorkflow(container).run({
         input: {
           id: order.id,
-          credit_lines: [{ amount: 100, reference: "goodwill", reference_id: "written by staff" }],
+          credit_lines: [
+            { amount: 100, reference: "written by staff", reference_id: "note by staff" },
+          ],
         },
       });
 
@@ -165,11 +167,20 @@ medusaIntegrationTestRunner({
       const open = (await api.post("/store/carts", { region_id: seeded.regionId }, { headers }))
         .data.cart.id as string;
       const openPaymentPath = await pay(open);
+      await container.resolve(Modules.CART).createCreditLines([
+        {
+          cart_id: open,
+          amount: 10,
+          reference: "written by staff",
+          reference_id: "note by staff",
+        },
+      ]);
 
       const internal = [
         "cod_call",
         "staff_notes",
         "written by staff",
+        "note by staff",
         "created_by",
         '"context"', // of a payment session
         sales.user.id,
@@ -225,17 +236,17 @@ medusaIntegrationTestRunner({
       // What the customer wrote or owns stays.
       const me = await api.get("/store/customers/me", { headers });
       expect(me.data.customer.metadata).toEqual({ signed_up_with: "google" });
+      const cartCredit = await api.get(`/store/carts/${open}?fields=*credit_lines`, { headers });
+      expect(cartCredit.data.cart.credit_lines).toMatchObject([{ amount: 10 }]);
       const own = await api.get(`/store/carts/${cart.id}`, { headers });
       expect(own.data.cart.metadata).toMatchObject({ note: "Call before delivery" });
       const again = await api.post(`/store/carts/${cart.id}/complete`, {}, { headers });
       expect(again.data).toMatchObject({ type: "order", order: { id: order.id } });
       expect(again.data.order_token).toBeTruthy();
 
-      // A credit line shows its amount and reason.
+      // A credit line shows its amount.
       const credited = await api.get(`/store/orders/${order.id}?fields=*credit_lines`, { headers });
-      expect(credited.data.order.credit_lines).toMatchObject([
-        { amount: 100, reference: "goodwill" },
-      ]);
+      expect(credited.data.order.credit_lines).toMatchObject([{ amount: 100 }]);
 
       // Amounts and quantities are plain numbers, on a completed cart and on the customer's order.
       const read = await api.get(`/store/orders/${order.id}`, { headers });

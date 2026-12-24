@@ -145,22 +145,22 @@ describe("store answers carry only customer-facing order fields", () => {
     });
   });
 
-  it("a credit line keeps its amount and reason, on an order and on a cart", () => {
-    const line = { id: "cl1", amount: new BigNumber(100), reference: "goodwill" };
-    const credit_lines = [{ ...line, reference_id: "x" }];
+  it("a credit line keeps its amount, without its references, on an order and on a cart", () => {
+    const line = { id: "cl1", amount: new BigNumber(100) };
+    const credit_lines = [{ ...line, reference: "x", reference_id: "x" }];
     const shown = { credit_lines: [{ ...line, amount: 100 }] };
     expect(
       customerFacing({
         cart: { credit_lines },
         order: { credit_lines },
         customer: { orders: [{ credit_lines }] },
-        items: [{ reference_id: "kept" }],
+        items: [{ reference: "kept", reference_id: "kept" }],
       }),
     ).toEqual({
       cart: shown,
       order: shown,
       customer: { orders: [shown] },
-      items: [{ reference_id: "kept" }],
+      items: [{ reference: "kept", reference_id: "kept" }],
     });
   });
 
