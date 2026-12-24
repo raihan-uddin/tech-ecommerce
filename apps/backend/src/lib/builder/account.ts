@@ -63,6 +63,8 @@ type QuotationRow = {
   expires_at: Date | string;
   accepted_at: Date | string | null;
   pdf_file_id: string | null;
+  share_code: string | null;
+  created_at: Date | string;
 };
 
 const name = z.string().trim().min(1).max(80);
@@ -216,6 +218,19 @@ export class RenderBusy extends Error {}
 export class QuotationLimit extends Error {}
 
 /**
+ * Whether the link on the quotation's PDF still opens: not when staff withdrew it, also not after
+ * they made a new one, which is not on that PDF (issue 1786).
+ */
+async function linkOnPdfWorks(scope: MedusaContainer, q: QuotationRow) {
+  if (!q.share_code) return false;
+  const [link] = await accountService(scope).listSharedPackages(
+    { code: q.share_code },
+    { select: ["id", "created_at"], take: 1 },
+  );
+  return !!link && new Date(link.created_at) <= new Date(q.created_at);
+}
+
+/**
  * Prices the saved package now and stores it as a quotation with its PDF. The PDF goes to the
  * private bucket under a generated name (`builder-quotation-<uuid>.pdf`) before the row is
  * written: no row without its file. Audited `quotation.create`.
@@ -245,6 +260,7 @@ export async function createQuotation(
   )) as unknown as QuotationRow[];
   if (
     latest &&
+    (await linkOnPdfWorks(scope, latest)) &&
     latest.total === result.totals.total &&
     lineChanges(latest.lines as StoredLine[], storedLines(result.lines)).length === 0
   ) {

@@ -680,6 +680,15 @@ export async function erasePersonalData(
     out.saved_packages = await run(`delete from saved_package where customer_id = :id`, {
       id: customerId,
     });
+    // The links of these quotations end with them (issue 1786). A link of before that issue is one
+    // per package, so another customer may have it too: it stays, and names nobody.
+    out.quotation_links = await run(
+      `update shared_package
+          set deleted_at = now(), updated_at = now(), fingerprint = 'withdrawn:' || id
+        where deleted_at is null and fingerprint like 'quotation:%'
+          and code in (select share_code from quotation where customer_id = :id)`,
+      { id: customerId },
+    );
     // The files of exactly the rows deleted here (review L3: no quotation made in between is missed).
     const quotations = await trx.raw(
       `delete from quotation where customer_id = :id returning pdf_file_id`,

@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import type { AuditActor } from "./audit/record";
-import { recordAudit } from "./audit/record";
+import { actorEmail, recordAuditInTransaction } from "./audit/record";
 import { accountService } from "./builder/account";
 import { isOwnLink, shareLink, storeShare, type ShareRequest } from "./builder/share";
 import { linkEndsAt, type StoredLine } from "./quotation";
@@ -15,6 +15,7 @@ import { linkDays } from "./quotation-settings";
 type Linked = {
   id: string;
   source: string;
+  status: string;
   locale: "en" | "bn";
   request: Record<string, unknown> | null;
   expires_at: Date | string;
@@ -71,28 +72,69 @@ export async function staffShareLinks(scope: MedusaContainer, rows: Linked[], no
   return out;
 }
 
-/** A link can be made from a builder quotation; a staff quotation's PDF opens the account. */
-export const canShare = (q: Pick<Linked, "source" | "request">) =>
-  q.source === "builder" && !!q.request;
+/**
+ * A link can be made from a builder quotation, unless it is cancelled; a staff quotation's PDF
+ * opens the account.
+ */
+export const canShare = (q: Pick<Linked, "source" | "request" | "status">) =>
+  q.source === "builder" && !!q.request && q.status !== "cancelled";
 
 const notAllowed = (message: string) => new MedusaError(MedusaError.Types.NOT_ALLOWED, message);
 
+type Trx = {
+  raw: (sql: string, bindings: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+};
+type Pg = Trx & { transaction: <T>(fn: (trx: Trx) => Promise<T>) => Promise<T> };
+const pgOf = (scope: MedusaContainer) =>
+  scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+
+/**
+ * Ends a link: the row is soft-deleted and no quotation points at it. Its fingerprint is freed
+ * too, so sharing the same package again makes a new row with a new code, whatever the unique
+ * index covers. Returns the quotations that had the link; a second call finds none.
+ */
+async function endLink(trx: Trx, code: string): Promise<string[]> {
+  await trx.raw(
+    `update shared_package
+        set deleted_at = now(), updated_at = now(), fingerprint = 'withdrawn:' || id
+      where code = ? and deleted_at is null`,
+    [code],
+  );
+  const { rows } = await trx.raw(
+    `update quotation set share_code = null, updated_at = now()
+      where share_code = ? and deleted_at is null returning id`,
+    [code],
+  );
+  return rows.map((r) => String(r.id));
+}
+
 /**
  * Withdraws the quotation's share link: `/b/{code}` is a 404 at once, and the code never works
- * again. The quotation itself does not change. Audited `quotation.share_link.withdraw`.
+ * again. The quotation itself does not change. Audited `quotation.share_link.withdraw`, in the same
+ * transaction: a withdrawal that cannot be recorded does not happen, and can be tried again.
  */
 export async function withdrawQuotationLink(scope: MedusaContainer, id: string, actor: AuditActor) {
   const svc = accountService(scope);
   const q = await svc.retrieveQuotation(id); // 404 when missing
-  const holders = q.share_code ? await svc.withdrawShareLink(q.share_code) : [];
-  if (!holders.includes(id)) throw notAllowed("This quotation has no share link.");
-  await recordAudit(scope, {
-    actor,
-    action: "quotation.share_link.withdraw",
-    entity_type: "quotation",
-    entity_id: id,
-    before: { number: q.number, share_link: true },
-    after: { share_link: false, other_quotations: holders.filter((h) => h !== id) },
+  const none = () => notAllowed("This quotation has no share link.");
+  const code = q.share_code;
+  if (!code) throw none();
+  const email = await actorEmail(scope, actor.user_id);
+  await pgOf(scope).transaction(async (trx) => {
+    const holders = await endLink(trx, code);
+    if (!holders.includes(id)) throw none();
+    await recordAuditInTransaction(
+      trx,
+      {
+        actor,
+        action: "quotation.share_link.withdraw",
+        entity_type: "quotation",
+        entity_id: id,
+        before: { number: q.number, share_link: true },
+        after: { share_link: false, other_quotations: holders.filter((h) => h !== id) },
+      },
+      email,
+    );
   });
   return svc.retrieveQuotation(id);
 }
@@ -100,15 +142,20 @@ export async function withdrawQuotationLink(scope: MedusaContainer, id: string, 
 /**
  * Makes a new share link for a quotation whose link was withdrawn or has ended, from the parts and
  * prices of the quotation. A link that still works is kept. The PDF already made keeps its old QR
- * code. Audited `quotation.share_link.create`.
+ * code. Audited `quotation.share_link.create`, in the transaction that gives the quotation its link.
  */
 export async function newQuotationLink(scope: MedusaContainer, id: string, actor: AuditActor) {
   const svc = accountService(scope);
   const q = await svc.retrieveQuotation(id); // 404 when missing
+  if (q.status === "cancelled") {
+    throw notAllowed("A cancelled quotation cannot have a new share link.");
+  }
   if (!canShare(q)) throw notAllowed("Only a package builder quotation can have a share link.");
   const now = (await staffShareLinks(scope, [q])).get(id);
   if (now && !now.ended) return q;
-  if (q.share_code) await svc.withdrawShareLink(q.share_code);
+  const pg = pgOf(scope);
+  const old = q.share_code;
+  if (old) await pg.transaction((trx) => endLink(trx, old));
   const { code } = await storeShare(
     scope,
     q.request as unknown as ShareRequest,
@@ -117,22 +164,28 @@ export async function newQuotationLink(scope: MedusaContainer, id: string, actor
     q.number,
   );
   // Two staff at once: both get the same new code, and only one of them writes it.
-  const written = await scope
-    .resolve(ContainerRegistrationKeys.PG_CONNECTION)("quotation")
-    .where({ id })
-    .whereNull("share_code")
-    .whereNull("deleted_at")
-    .update({ share_code: code, updated_at: new Date() });
-  if (written) {
-    await recordAudit(scope, {
-      actor,
-      action: "quotation.share_link.create",
-      entity_type: "quotation",
-      entity_id: id,
-      before: { share_link: false },
-      after: { number: q.number, share_link: true },
-    });
-  }
+  const email = await actorEmail(scope, actor.user_id);
+  await pg.transaction(async (trx) => {
+    const { rows } = await trx.raw(
+      `update quotation set share_code = ?, updated_at = now()
+        where id = ? and share_code is null and deleted_at is null and status <> 'cancelled'
+       returning id`,
+      [code, id],
+    );
+    if (!rows.length) return;
+    await recordAuditInTransaction(
+      trx,
+      {
+        actor,
+        action: "quotation.share_link.create",
+        entity_type: "quotation",
+        entity_id: id,
+        before: { share_link: false },
+        after: { number: q.number, share_link: true },
+      },
+      email,
+    );
+  });
   return svc.retrieveQuotation(id);
 }
 

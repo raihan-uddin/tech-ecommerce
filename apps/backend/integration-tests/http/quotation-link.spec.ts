@@ -114,7 +114,9 @@ medusaIntegrationTestRunner({
         );
         expect(`${res.status} ${JSON.stringify(res.data).slice(0, 200)}`).toMatch(/^201 /);
         const id = res.data.quotation.id as string;
-        return { id, me, code: (await codeOf(id))! };
+        const again = () =>
+          api.post(`${PACKAGES}/${saved.data.package.id}/quote`, { locale: "en" }, me);
+        return { id, me, again, code: (await codeOf(id))! };
       }
       /** The link quotations had before this issue: one per package, whoever shared it. */
       const olderLink = async (ids: string[]) => {
@@ -184,6 +186,97 @@ medusaIntegrationTestRunner({
         expect(after.shared).toEqual(before.shared);
         expect(after.request).toEqual(before.request);
         expect(await open(a.code)).toBe(404);
+      });
+
+      it("asking again gives a quotation whose link opens: the old one only while its own does", async () => {
+        const a = await quoted("01711178610");
+        const same = await a.again();
+        expect(same.data.quotation.id).toBe(a.id);
+
+        await withdraw(a.id);
+        const second = (await a.again()).data.quotation.id as string;
+        expect(second).not.toBe(a.id);
+        expect(await open((await codeOf(second))!)).toBe(200);
+        // Staff made a new link: the PDF already made still has the withdrawn one.
+        await withdraw(second);
+        await create(second);
+        const third = (await a.again()).data.quotation.id as string;
+        expect([a.id, second]).not.toContain(third);
+        expect((await a.again()).data.quotation.id).toBe(third);
+      });
+
+      it("a cancelled quotation gets no new link; its link can still be withdrawn", async () => {
+        const a = await quoted("01711178611");
+        expect((await api.post(`${ADMIN}/${a.id}/cancel`, {}, sales)).status).toBe(200);
+        expect((await api.get(`${ADMIN}/${a.id}`, sales)).data.quotation.can_share).toBe(false);
+        expect((await withdraw(a.id)).status).toBe(200);
+        const refused = await create(a.id);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toBe("A cancelled quotation cannot have a new share link.");
+        expect(await codeOf(a.id)).toBeNull();
+      });
+
+      it("a change that cannot be recorded does not happen, and works when tried again", async () => {
+        const a = await quoted("01711178612");
+        const refuse = (action: string) =>
+          pg().raw(
+            `alter table audit_entry add constraint test_1786 check (action <> '${action}') not valid`,
+          );
+        const allow = () => pg().raw(`alter table audit_entry drop constraint test_1786`);
+
+        await refuse("quotation.share_link.withdraw");
+        expect((await withdraw(a.id)).status).toBe(500);
+        expect(await open(a.code)).toBe(200);
+        expect(await codeOf(a.id)).toBe(a.code);
+        await allow();
+        expect((await withdraw(a.id)).status).toBe(200);
+
+        await refuse("quotation.share_link.create");
+        expect((await create(a.id)).status).toBe(500);
+        expect(await codeOf(a.id)).toBeNull();
+        await allow();
+        expect((await create(a.id)).status).toBe(200);
+        expect(await open((await codeOf(a.id))!)).toBe(200);
+        for (const what of ["withdraw", "create"]) {
+          expect(await audits(`quotation.share_link.${what}`)).toHaveLength(1);
+        }
+      });
+
+      it("erasing a customer ends the links of their quotations, not one another customer has too", async () => {
+        const a = await quoted("01711178613");
+        const b = await quoted("01711178614");
+        const c = await quoted("01711178615");
+        const older = await olderLink([b.id, c.id]);
+        const erase = async (me: Opts) => {
+          const { data } = await api.get("/store/customers/me", me);
+          const res = await api.post(
+            `/admin/customers/${data.customer.id}/erase`,
+            { confirm: "ERASE" },
+            owner,
+          );
+          expect(`${res.status} ${JSON.stringify(res.data)}`).toMatch(/^200 /);
+          return res.data.erased;
+        };
+        expect(await erase(a.me)).toMatchObject({ quotations: 1, quotation_links: 1 });
+        expect(await open(a.code)).toBe(404);
+        expect(await open(older)).toBe(200);
+
+        expect(await erase(b.me)).toMatchObject({ quotations: 1, quotation_links: 0 });
+        expect(await open(older)).toBe(200);
+        expect(await codeOf(c.id)).toBe(older);
+      });
+
+      it("Builder insights counts links of shoppers only, and none that was withdrawn", async () => {
+        const shared = async () =>
+          (await api.get("/admin/builder/insights", owner)).data.records.shared_links as number;
+        const a = await quoted("01711178616");
+        expect(await shared()).toBe(0);
+        await withdraw(a.id);
+        expect(await shared()).toBe(0);
+        await olderLink([a.id]);
+        expect(await shared()).toBe(1);
+        await withdraw(a.id);
+        expect(await shared()).toBe(0);
       });
 
       it.each([
