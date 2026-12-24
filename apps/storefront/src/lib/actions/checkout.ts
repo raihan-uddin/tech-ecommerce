@@ -445,7 +445,7 @@ async function tryOrder(
         )?.data?.redirect_url;
       } catch (err) {
         if (isTryAgain(err)) return { status: lost ?? "tryAgain" };
-        if (cartRefusal(err) === "open" || isPriceRefusal(err)) throw err;
+        if (["open", "ordered"].includes(cartRefusal(err) ?? "") || isPriceRefusal(err)) throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -479,8 +479,9 @@ async function tryOrder(
     unstable_rethrow(err); // a redirect
     if (isPriceRefusal(err) && !again) return tryOrder(prev, form, true);
     const says = (text: RegExp) => err instanceof FetchError && text.test(err.message);
-    // An earlier press became the order while this one was on its way: show that order.
-    if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
+    // An earlier press, or another tab, became the order while this one was on its way: show it.
+    if (err === ORDERED || says(COMPLETED) || cartRefusal(err) === "ordered")
+      return earlierOrder(v, "empty");
     if (isStockError(err)) return { status: "stock" };
     // "Not placed" is certain only when no earlier press may have made the order.
     if (isTryAgain(err)) return { status: lost ?? "tryAgain" };
