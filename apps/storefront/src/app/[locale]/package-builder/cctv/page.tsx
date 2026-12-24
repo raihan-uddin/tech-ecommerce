@@ -78,7 +78,9 @@ export default async function CctvBuilderPage({ params, searchParams }: Props) {
           { label: t("cctvCard") },
         ]}
       />
-      <NextIntlClientProvider messages={{ builder: messages.builder }}>
+      <NextIntlClientProvider
+        messages={{ builder: messages.builder, confirmEmail: messages.confirmEmail }}
+      >
         <NotifyMeProvider on={notify}>
           <BuilderShell
             initialState={state}

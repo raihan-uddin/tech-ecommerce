@@ -18,6 +18,7 @@ const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const OUT_OF_STOCK_SETTINGS = /out-of-stock-settings\.spec\.ts$/;
+const HERO_RULES = /hero-rules\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
@@ -34,6 +35,7 @@ const SHOP_SETTINGS = [
   VISUAL,
   FEATURE_SWITCHES,
   OUT_OF_STOCK_SETTINGS,
+  HERO_RULES,
 ];
 
 // CI runs two halves side by side, each on its own storefront and mock: "pages" (the desktop and
@@ -184,6 +186,14 @@ const config = defineConfig({
       testMatch: OUT_OF_STOCK_SETTINGS,
       dependencies: ["feature-switches"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    // Dynamic hero rules (issue 139) save home banners shop-wide, so they run alone, last. The
+    // spec itself runs at 1440 and 390.
+    {
+      name: "hero-rules",
+      testMatch: HERO_RULES,
+      dependencies: ["out-of-stock-settings"],
+      use: { ...devices["Desktop Chrome"] },
     },
   ],
 });

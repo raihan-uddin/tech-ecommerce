@@ -5,7 +5,7 @@ import { z } from "@medusajs/framework/zod";
 import type { BuildResult, L10n } from "@technova/clients/builder" with {
   "resolution-mode": "import",
 };
-import type { Part } from "@technova/clients/builder-engine" with { "resolution-mode": "import" };
+import type { Part } from "@technova/clients/builder-parts" with { "resolution-mode": "import" };
 import { BUILDER_ACCOUNT_MODULE } from "../../modules/builder-account";
 import type BuilderAccountModuleService from "../../modules/builder-account/service";
 import { lineChanges, storedLines, type StoredLine } from "../quotation";
@@ -175,9 +175,11 @@ export async function createShare(
   const fingerprint = shareFingerprint(kept, lines, total);
   const existing = await byFingerprint(scope, fingerprint);
   if (existing) {
-    // A new PDF or message now carries this code: it counts as used (issue 1589).
+    // A new PDF or message now carries this code: it counts as used (issue 1589), which keeps it
+    // from the cleanup job. Read again: the job may have deleted it just before (issue 1710).
     await noteViewed(scope, existing);
-    return { code: existing.code };
+    const kept = await byFingerprint(scope, fingerprint);
+    if (kept) return { code: kept.code };
   }
   try {
     const row = await service(scope).createSharedPackages({

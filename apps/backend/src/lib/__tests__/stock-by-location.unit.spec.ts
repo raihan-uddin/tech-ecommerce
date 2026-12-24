@@ -33,7 +33,7 @@ const variant = (over: Partial<StockVariant> = {}): StockVariant => ({
 
 describe("stock by location rows (issue 315)", () => {
   it("a quantity per location, the reserved part, and the state from what can be sold", () => {
-    expect(stockRow(variant(), ["A", "B"], 4)).toEqual({
+    expect(stockRow(variant(), ["A", "B"], 4, null)).toEqual({
       variant_id: "variant_1",
       product_id: "prod_1",
       product_title: "Bullet 4MP",
@@ -46,11 +46,88 @@ describe("stock by location rows (issue 315)", () => {
     });
   });
 
-  it("only the locations asked for count: the state is that of those locations", () => {
-    const row = stockRow(variant(), ["B"], 4);
-    expect(row.levels).toEqual({ B: { stocked: 3, reserved: 0 } });
-    expect(row).toMatchObject({ available: 3, status: "low" });
-    expect(stockRow(variant(), [], 4)).toMatchObject({ levels: {}, available: 0, status: "out" });
+  it("low is about all locations together, as the shop sells them; one near-empty location is not low (issue 1676)", () => {
+    const at = (a: number, b: number) =>
+      stockRow(
+        variant({
+          inventory_items: [
+            {
+              inventory_item_id: "iitem_1",
+              inventory: { location_levels: [level("A", a), level("B", b)] },
+            },
+          ],
+        }),
+        ["A", "B"],
+        4,
+        null,
+      ).status;
+    expect(at(1, 9)).toBe("in"); // one left at A, ten to buy
+    expect(at(2, 2)).toBe("in"); // two and two: four to buy
+    expect(at(2, 1)).toBe("low"); // three to buy
+    expect(at(0, 0)).toBe("out");
+  });
+
+  it("a kit with its parts at different locations has the shop's state, though no location holds a whole one", () => {
+    const v = variant({
+      inventory_items: [
+        {
+          inventory_item_id: "cam",
+          inventory: { location_levels: [level("A", 6), level("B", 0)] },
+        },
+        {
+          inventory_item_id: "dvr",
+          inventory: { location_levels: [level("A", 0), level("B", 6)] },
+        },
+      ],
+    });
+    expect(stockRow(v, ["A", "B"], 4, null)).toMatchObject({ available: 6, status: "in" });
+  });
+
+  describe("only locations the shop sells from count (issue 1761)", () => {
+    const sells = new Set(["A"]);
+
+    it("an unlinked location keeps its column, and does not make the product in stock", () => {
+      const row = stockRow(variant(), ["A", "B"], 9, sells);
+      expect(row).toMatchObject({
+        levels: { A: { stocked: 10, reserved: 2 }, B: { stocked: 3, reserved: 0 } },
+        available: 8, // not 11
+        status: "low",
+      });
+      expect(stockRow(variant(), ["A", "B"], 9, new Set(["C"]))).toMatchObject({
+        available: 0,
+        status: "out",
+      });
+    });
+
+    it("a deleted location has no column, and its leftover stock counts for nothing", () => {
+      const v = variant({
+        inventory_items: [
+          {
+            inventory_item_id: "iitem_1",
+            inventory: { location_levels: [level("A", 2), level("gone", 50)] },
+          },
+        ],
+      });
+      expect(stockRow(v, ["A"], 4, sells)).toMatchObject({
+        levels: { A: { stocked: 2, reserved: 0 } },
+        available: 2,
+        status: "low",
+      });
+    });
+
+    it("a set with a part only at a deleted location cannot be sold", () => {
+      const v = variant({
+        inventory_items: [
+          { inventory_item_id: "cam", inventory: { location_levels: [level("A", 6)] } },
+          { inventory_item_id: "dvr", inventory: { location_levels: [level("gone", 6)] } },
+        ],
+      });
+      expect(stockRow(v, ["A"], 4, sells)).toMatchObject({
+        levels: {},
+        available: 0,
+        status: "out",
+      });
+    });
   });
 
   it("low and out follow the shop's level, or the product's own", () => {
@@ -67,6 +144,7 @@ describe("stock by location rows (issue 315)", () => {
         }),
         ["A"],
         4,
+        null,
       ).status;
     expect([at(4), at(3), at(1), at(0)]).toEqual(["in", "low", "low", "out"]);
     expect(at(8, { in_stock_min: 10 })).toBe("low");
@@ -82,17 +160,18 @@ describe("stock by location rows (issue 315)", () => {
       }),
       ["A"],
       4,
+      null,
     );
     expect(row).toMatchObject({ levels: { A: { stocked: 2, reserved: 2 } }, status: "out" });
   });
 
   it("no inventory item or no level: nothing at that location, and not editable in place", () => {
-    expect(stockRow(variant({ inventory_items: [] }), ["A"], 4)).toMatchObject({
+    expect(stockRow(variant({ inventory_items: [] }), ["A"], 4, null)).toMatchObject({
       inventory_item_id: null,
       levels: {},
       status: "out",
     });
-    expect(stockRow(variant(), ["C"], 4).levels).toEqual({});
+    expect(stockRow(variant(), ["C"], 4, null).levels).toEqual({});
   });
 
   it("one item, one unit per sale (1 or not set): editable in place", () => {
@@ -109,6 +188,7 @@ describe("stock by location rows (issue 315)", () => {
         }),
         ["A"],
         4,
+        null,
       );
     for (const per of [1, null, undefined]) {
       expect(one(per)).toMatchObject({
@@ -131,6 +211,7 @@ describe("stock by location rows (issue 315)", () => {
       }),
       ["A"],
       4,
+      null,
     );
     // 10 on the shelf = 2 bundles; saving "2" would have written 2 units, not 8.
     expect(row).toMatchObject({
@@ -158,6 +239,7 @@ describe("stock by location rows (issue 315)", () => {
       }),
       ["A", "B"],
       4,
+      null,
     );
     // A: 10 cameras = 2 kits, 1 free recorder = 1 kit to sell. B has no recorder: no kit there.
     expect(row).toMatchObject({
@@ -264,7 +346,10 @@ describe("stock by location: every location for everyone, rows kept between requ
         throw new Error(`unexpected ${key}`);
       },
     }) as never;
-  const rows = (ids: string[]) => [stockRow(variant(), ids, 4)];
+  const rows = (ids: string[], sellable: ReadonlySet<string> | null = null) => ({
+    rows: [stockRow(variant(), ids, 4, sellable)],
+    sellable,
+  });
   const limited: StaffAccess = {
     role: "warehouse_stock",
     permissions: ["stock.view", "stock.edit"],
@@ -280,8 +365,8 @@ describe("stock by location: every location for everyone, rows kept between requ
     const container = containerWith(() => "a");
     const mine = await loadStockByLocation(container, limited, read);
     expect(mine.locations).toEqual([
-      { id: "A", name: "Showroom", skus_in_stock: 1, editable: false },
-      { id: "B", name: "Warehouse", skus_in_stock: 1, editable: true },
+      { id: "A", name: "Showroom", skus_in_stock: 1, sells: true, editable: false },
+      { id: "B", name: "Warehouse", skus_in_stock: 1, sells: true, editable: true },
     ]);
     expect(mine.rows[0]).toMatchObject({
       levels: { A: { stocked: 10, reserved: 2 }, B: { stocked: 3, reserved: 0 } },
@@ -293,6 +378,21 @@ describe("stock by location: every location for everyone, rows kept between requ
     expect(all.locations.map((l) => l.editable)).toEqual([true, true]);
     expect(all.rows).toBe(mine.rows);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("says which locations the shop sells from, also from the kept rows; every one when none is linked (issue 1761)", async () => {
+    const sells = async (sellable: ReadonlySet<string> | null) => {
+      forgetStockByLocation();
+      const read = jest.fn(async (_c: unknown, ids: string[]) => rows(ids, sellable));
+      const container = containerWith(() => "a");
+      const first = await loadStockByLocation(container, owner, read);
+      const kept = await loadStockByLocation(container, owner, read);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(kept.locations).toEqual(first.locations);
+      return kept.locations.map((l) => l.sells);
+    };
+    expect(await sells(new Set(["A"]))).toEqual([true, false]);
+    expect(await sells(null)).toEqual([true, true]);
   });
 
   it("reads again when the fingerprint or the locations change, and always without a fingerprint", async () => {

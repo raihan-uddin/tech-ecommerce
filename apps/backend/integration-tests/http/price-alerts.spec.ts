@@ -9,6 +9,8 @@ import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import demandPriceDropEmail from "../../src/subscribers/demand-price-drop-email";
+import { PRICE_DROPPED } from "../../src/workflows/demand/price-alerts";
 import { loadAllClients } from "../helpers/clients";
 import { confirmEmail } from "../helpers/email-confirmation";
 import { configureEmail, mockBrevo } from "../helpers/email";
@@ -318,6 +320,82 @@ medusaIntegrationTestRunner({
         await new Promise((r) => setTimeout(r, 800));
         expect((await statuses())["typed@example.com"]).toBe("active");
         expect(brevo.sent).toHaveLength(0);
+      });
+
+      it("an address changed after the hand-over: the alert and the guest alert claimed with it wait again (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        await member("01711158851", "mine@example.test");
+        const customerId = await confirmEmail(container, "mine@example.test");
+        // Both claimed for one email: the account's alert is the older one, so the event names it.
+        const claimed = {
+          variant_id: variantId,
+          product_id: productId,
+          email: "typed@example.com",
+          target_amount: 2850,
+          status: "sending" as const,
+        };
+        const own = await demand.createPriceAlerts({ ...claimed, customer_id: customerId });
+        const guest = await demand.createPriceAlerts(claimed);
+        const byId = async () =>
+          Object.fromEntries((await demand.listPriceAlerts({})).map((a) => [a.id, a.status]));
+        const handOver = () =>
+          demandPriceDropEmail({
+            event: { name: PRICE_DROPPED, data: { id: own.id } },
+            container,
+          } as unknown as Parameters<typeof demandPriceDropEmail>[0]);
+
+        await handOver();
+        expect(await byId()).toEqual({ [own.id]: "active", [guest.id]: "active" });
+        await handOver(); // the same event again finds nothing to send
+        expect(brevo.sent).toHaveLength(0);
+
+        // The sweeps send the guest alert once; the account's alert stays held.
+        await sweepPriceAlerts(container);
+        for (let i = 0; i < 100 && (await byId())[guest.id] !== "notified"; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        await sweepPriceAlerts(container);
+        await new Promise((r) => setTimeout(r, 500));
+        expect(await byId()).toEqual({ [own.id]: "active", [guest.id]: "notified" });
+        expect(brevo.sent.map((m) => m.to)).toEqual(["typed@example.com"]);
+      });
+
+      it("a customer who asks again changes the address of their own waiting alert only (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const first = await member("01711158841", "first@example.test");
+        const second = await member("01711158842", "second@example.test");
+        await confirmEmail(container, "first@example.test");
+        await confirmEmail(container, "second@example.test");
+        const body = { variant_id: variantId, target_amount: 2700 };
+        // Another address, then the confirmed one: sent. The other order: held.
+        for (const [email, headers] of [
+          ["typed1@example.com", first],
+          ["typed1@example.com", store],
+          ["first@example.test", first],
+          ["second@example.test", second],
+          ["typed2@example.com", second],
+        ] as const) {
+          expect((await alert({ ...body, email }, headers)).status).toBe(201);
+        }
+        const rows = await demand.listPriceAlerts({});
+        expect(rows.map((r) => [r.email, !!r.customer_id]).sort()).toEqual([
+          ["first@example.test", true],
+          ["typed1@example.com", false],
+          ["typed2@example.com", true],
+        ]);
+
+        await setPrice(2700);
+        for (let i = 0; i < 100 && brevo.sent.length < 2; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        await new Promise((r) => setTimeout(r, 500));
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
+          "first@example.test",
+          "typed1@example.com",
+        ]);
+        expect((await statuses())["typed2@example.com"]).toBe("active");
       });
 
       it("a customer lists and cancels only their own price alerts; a guest alert is never theirs", async () => {
