@@ -204,9 +204,33 @@ medusaIntegrationTestRunner({
         expect(await stock()).toEqual(moved);
         expect(await audit("stock.transfer")).toHaveLength(1);
         // The shop and the search hear of it, also when only the second try could tell them.
-        expect(JSON.stringify(events.mock.calls)).toContain("inventory-level.updated");
+        const sent = JSON.stringify(events.mock.calls);
+        expect(sent).toContain('"inventory.inventory-level.updated"');
+        expect(sent).toContain('"inventory-level.updated"');
         await letGo();
         expect(await stock()).toEqual(moved);
+      });
+
+      it("the shop cannot be told after the commit: logged, and staff see the success", async () => {
+        const bus = container.resolve(Modules.EVENT_BUS);
+        const emit = bus.emit.bind(bus);
+        // Medusa's workflows call it too, for their own events.
+        jest.spyOn(bus, "emit").mockImplementation((async (events: any, ...rest: any[]) => {
+          if (JSON.stringify(events).includes("inventory-level.updated")) throw new Error("no bus");
+          return (emit as any)(events, ...rest);
+        }) as any);
+        const log = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "error");
+        const { result } = await transferStock(container, {
+          transfer_id: randomUUID(),
+          variant_id,
+          from_location_id: here,
+          to_location_id: there,
+          quantity: 4,
+          actor,
+        });
+        expect(result.repeated).toBe(false);
+        expect(await stock()).toEqual({ [here]: 6, [there]: 9 });
+        expect(String(log.mock.calls)).toContain("[stock] saved, but the shop pages");
       });
 
       it("the same transfer twice at once without the shop's lock: the database alone moves it once", async () => {
@@ -223,7 +247,7 @@ medusaIntegrationTestRunner({
           .spyOn(container.resolve(Modules.LOCKING), "execute")
           .mockImplementation((_keys, job) => job());
         const both = await Promise.all([1, 2].map(() => transferStock(container, input)));
-        expect(both[0]!.result).toEqual(both[1]!.result);
+        expect(both.map((r) => r.result.repeated).sort()).toEqual([false, true]);
         expect(await stock()).toEqual({ [here]: 6, [there]: 9 });
         // Different transfers at once: never more than there is.
         const three = await Promise.allSettled(

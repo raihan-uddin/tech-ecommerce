@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
-import { errorText, TRANSFER_DONE } from "../../src/admin/lib/sdk";
+import { errorText } from "../../src/admin/lib/sdk";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { STOCK_BUSY_MESSAGE } from "../../src/lib/stock-lock";
@@ -159,6 +159,7 @@ medusaIntegrationTestRunner({
           from: { location_id: own, stocked_quantity: 6 },
           to: { location_id: other, stocked_quantity: 9 },
           note: "For the weekend sale",
+          repeated: false,
         });
         expect(await stock("TRF-A")).toEqual({ [own]: 6, [other]: 9 });
 
@@ -237,6 +238,9 @@ medusaIntegrationTestRunner({
         ]) {
           expect([body, (await post(body)).status]).toEqual([body, 400]);
         }
+        // A page from before transfers had an id: the server's own words, in both languages.
+        const old = await post({ ...good, transfer_id: undefined });
+        expect(old.data.message).toMatch(/^This page is out of date\. .* \/ পেজটি পুরোনো/);
         const unknown = await post({ ...good, variant_id: "variant_nope" });
         expect(unknown.status).toBe(404);
         const untracked = await transfer("TRF-D", own, other, 1);
@@ -358,15 +362,21 @@ medusaIntegrationTestRunner({
         const both = await Promise.all([send(), send()]);
         const again = await send();
         expect([...both, again].map((r) => r.status)).toEqual([200, 200, 200]);
-        expect(both[1]!.data).toEqual(both[0]!.data);
-        expect(again.data).toEqual(both[0]!.data);
+        // One of the three moved the units, the others say that they did not.
+        const moved = { ...again.data.transfer, repeated: expect.any(Boolean) };
+        for (const res of both) expect(res.data.transfer).toMatchObject(moved);
+        expect([...both, again].map((r) => r.data.transfer.repeated).sort()).toEqual([
+          false,
+          true,
+          true,
+        ]);
         expect(await stock("TRF-A")).toEqual({ [own]: 6, [other]: 9 });
         expect(await audit()).toHaveLength(1);
 
         // Other values under the same id: refused, so nobody believes that they were moved.
         const changed = await send(2);
         expect(changed.status).toBe(400);
-        expect(changed.data.message).toBe(TRANSFER_DONE);
+        expect(changed.data.message).toMatch(/^An earlier try .* Nothing was moved now\. Reload/);
         inBangla(changed.data.message);
         // A new transfer of the same units is a new one.
         expect((await transfer("TRF-A", own, other, 4)).status).toBe(200);

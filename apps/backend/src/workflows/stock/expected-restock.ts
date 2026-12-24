@@ -272,7 +272,7 @@ const receiveStep = createStep(
       );
       return units;
     });
-    return new StepResponse({ expected_restock: after, stocked_quantity, inventory_item_id });
+    return new StepResponse({ expected_restock: after, stocked_quantity });
   },
 );
 
@@ -284,19 +284,7 @@ const receiveStep = createStep(
 export const receiveExpectedRestockWorkflow = createWorkflow(
   "receive-expected-restock",
   (input: ReceiveInput) => {
-    const received = receiveStep(input);
-    stockChanged(
-      transform({ input, received }, ({ input, received }) => ({
-        inventory_item_id: received.inventory_item_id,
-        location_id: [input.location_id],
-      })),
-    );
-    return new WorkflowResponse(
-      transform({ received }, ({ received: { expected_restock, stocked_quantity } }) => ({
-        expected_restock,
-        stocked_quantity,
-      })),
-    );
+    return new WorkflowResponse(receiveStep(input));
   },
 );
 
@@ -304,11 +292,20 @@ export const receiveExpectedRestockWorkflow = createWorkflow(
  * Receives a record under its own lock, then the stock lock of its product (issue 1622: the one
  * every stock write takes), so the level the workflow reads is still the level it adds to.
  */
-export const receiveExpectedRestock = (container: MedusaContainer, input: ReceiveInput) =>
-  withExpectedRestockLock(container, input.id, async () => {
-    const record = await openRecord(container, input.id);
-    const variant = await trackedVariant(container, record.variant_id);
-    return withStockLock(container, [variant.inventory_items![0]!.inventory_item_id], () =>
-      receiveExpectedRestockWorkflow(container).run({ input }),
-    );
-  });
+export async function receiveExpectedRestock(container: MedusaContainer, input: ReceiveInput) {
+  const { inventory_item_id, done } = await withExpectedRestockLock(
+    container,
+    input.id,
+    async () => {
+      const record = await openRecord(container, input.id);
+      const variant = await trackedVariant(container, record.variant_id);
+      const { inventory_item_id } = variant.inventory_items![0]!;
+      const done = await withStockLock(container, [inventory_item_id], () =>
+        receiveExpectedRestockWorkflow(container).run({ input }),
+      );
+      return { inventory_item_id, done };
+    },
+  );
+  await stockChanged(container, { inventory_item_id, location_id: [input.location_id] });
+  return done;
+}

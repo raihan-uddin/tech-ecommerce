@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorText, TRANSFER_DONE } from "../lib/sdk";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
 import { NOT_SOLD, transferQuantity, type StockRow } from "../lib/stock-by-location";
 
 type Place = { id: string; name: string; editable?: boolean; sells?: boolean };
@@ -26,7 +26,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
   // One per transfer. Kept after an error, because the transfer may have gone through: trying
-  // again then moves nothing a second time.
+  // again then moves nothing a second time. A closed drawer is a new transfer.
   const [id, setId] = useState(() => crypto.randomUUID());
   // Every location is a possible destination, also those this staff member is not shown.
   const all = useQuery({
@@ -51,9 +51,13 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const quantity = source ? transferQuantity(text, free(source.id)) : null;
   const name = row.sku || row.product_title;
 
+  const show = (visible: boolean) => {
+    setOpen(visible);
+    if (!visible) setId(crypto.randomUUID());
+  };
   const move = useMutation({
     mutationFn: () =>
-      apiPost("/admin/stock-transfers", {
+      apiPost<{ transfer: { repeated: boolean } }>("/admin/stock-transfers", {
         transfer_id: id,
         variant_id: row.variant_id,
         from_location_id: source!.id,
@@ -61,18 +65,25 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
         quantity,
         ...(note.trim() ? { note: note.trim() } : {}),
       }),
-    onSuccess: () => {
-      toast.success(t({ en: "Stock transferred", bn: "স্টক স্থানান্তর হয়েছে" }));
-      setOpen(false);
+    onSuccess: ({ transfer }) => {
+      if (transfer.repeated) {
+        toast.info(
+          t({
+            en: "This transfer had already gone through. Nothing was moved again.",
+            bn: "এই স্থানান্তরটি আগেই হয়ে গেছে। আবার কোনো স্টক সরানো হয়নি।",
+          }),
+        );
+      } else {
+        toast.success(t({ en: "Stock transferred", bn: "স্টক স্থানান্তর হয়েছে" }));
+      }
+      show(false);
       setTo("");
       setText("");
       setNote("");
-      setId(crypto.randomUUID());
       return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
     },
     onError: (e) => {
       toast.error(t(errorText(e)));
-      if (e.message === TRANSFER_DONE) setId(crypto.randomUUID());
       // A refusal usually means the figures shown are out of date (sold or moved meanwhile).
       return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
     },
@@ -86,7 +97,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
     note: t({ en: "Note (optional)", bn: "নোট (ঐচ্ছিক)" }),
   };
   return (
-    <Drawer open={open} onOpenChange={setOpen}>
+    <Drawer open={open} onOpenChange={show}>
       <Drawer.Trigger asChild>
         <Button
           size="small"

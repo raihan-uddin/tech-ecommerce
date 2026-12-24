@@ -87,10 +87,12 @@ type Transferred = {
   from_stocked: number;
   to_stocked: number;
   note: string | null;
+  /** An earlier try had moved the units; this one moved nothing. */
+  repeated: boolean;
 };
 
 const ALREADY_DONE =
-  "An earlier try of this transfer went through with other values. Check the stock, then try again.";
+  "An earlier try of this transfer went through with other values. Nothing was moved now. Reload the page and check the stock before you transfer more.";
 
 /** One id per staff member and transfer: nobody can take, or ask about, somebody else's. */
 const entryId = ({ actor, transfer_id }: TransferStockInput) =>
@@ -114,7 +116,7 @@ async function earlierTry(
       (key) => did[key] === input[key],
     ) && did.note === maskSecrets(input.note ?? null);
   if (!same) throw invalid(ALREADY_DONE);
-  return { ...did, inventory_item_id: rows[0].entity_id as string };
+  return { ...did, inventory_item_id: rows[0].entity_id as string, repeated: true };
 }
 
 /** Moves the units, once per `transfer_id`. Run under the stock lock (`transferStock`). */
@@ -147,6 +149,7 @@ const moveStep = createStep(
         from_stocked: source!.stocked - quantity,
         to_stocked: target!.stocked + quantity,
         note: input.note ?? null,
+        repeated: false,
       };
       await setStocked(trx, source!, result.from_stocked);
       await setStocked(trx, target!, result.to_stocked);
@@ -182,12 +185,6 @@ export const transferStockWorkflow = createWorkflow(
   "transfer-stock",
   (input: TransferStockInput) => {
     const moved = moveStep(input);
-    stockChanged(
-      transform({ input, moved }, ({ input, moved }) => ({
-        inventory_item_id: moved.inventory_item_id,
-        location_id: [input.from_location_id, input.to_location_id],
-      })),
-    );
     return new WorkflowResponse(
       transform({ input, moved }, ({ input, moved }) => ({
         variant_id: input.variant_id,
@@ -197,6 +194,7 @@ export const transferStockWorkflow = createWorkflow(
         from: { location_id: input.from_location_id, stocked_quantity: moved.from_stocked },
         to: { location_id: input.to_location_id, stocked_quantity: moved.to_stocked },
         note: moved.note,
+        repeated: moved.repeated,
       })),
     );
   },
@@ -213,7 +211,12 @@ export const transferStockWorkflow = createWorkflow(
 export async function transferStock(container: MedusaContainer, input: TransferStockInput) {
   // Unlocked, only to learn the lock key; everything is read again inside the lock.
   const { item } = await transferable(container, input.variant_id);
-  return withStockLock(container, [item.inventory_item_id], () =>
+  const done = await withStockLock(container, [item.inventory_item_id], () =>
     transferStockWorkflow(container).run({ input }),
   );
+  await stockChanged(container, {
+    inventory_item_id: done.result.inventory_item_id,
+    location_id: [input.from_location_id, input.to_location_id],
+  });
+  return done;
 }

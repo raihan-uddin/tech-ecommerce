@@ -52,10 +52,6 @@ export function errorMessage(err: unknown): string {
   return err instanceof Error && err.message ? err.message : FALLBACK;
 }
 
-/** Answer to a transfer whose earlier try went through with other values (transfer-stock.ts). */
-export const TRANSFER_DONE =
-  "An earlier try of this transfer went through with other values. Check the stock, then try again.";
-
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
   // src/lib/return-notice.ts (issue 1835)
@@ -159,8 +155,13 @@ const KNOWN_BN: Record<string, string> = {
   "The quantity must be a whole number from 0 to 1,000,000.":
     "পরিমাণ 0 থেকে 10,00,000 এর মধ্যে একটি পূর্ণ সংখ্যা হতে হবে।",
   // src/workflows/stock/transfer-stock.ts (issue 317) and the location rule in src/lib/rbac/guard.ts
-  [TRANSFER_DONE]:
-    "এই স্থানান্তরের আগের একটি চেষ্টা অন্য তথ্যে সফল হয়েছে। স্টক দেখে নিন, তারপর আবার চেষ্টা করুন।",
+  "An earlier try of this transfer went through with other values. Nothing was moved now. Reload the page and check the stock before you transfer more.":
+    "এই স্থানান্তরটি আগের চেষ্টায় অন্য তথ্য দিয়ে হয়ে গেছে। এখন কোনো স্টক সরানো হয়নি। আরও স্টক সরানোর আগে পেজটি রিলোড করে স্টক দেখে নিন।",
+  // src/workflows/stock/expected-restock.ts (issue 319)
+  "This record is already received and can no longer be changed.":
+    "এই স্টক আগেই বুঝে নেওয়া হয়েছে, এটি আর বদলানো যায় না।",
+  "This record is already cancelled and can no longer be changed.":
+    "এই আসন্ন স্টক আগেই বাতিল করা হয়েছে, এটি আর বদলানো যায় না।",
   "This record was changed meanwhile. Reload the page.":
     "এর মধ্যে এই রেকর্ডটি বদলে গেছে। পেজটি রিলোড করুন।",
   "Pick two different locations.": "দুটি আলাদা লোকেশন বেছে নিন।",
