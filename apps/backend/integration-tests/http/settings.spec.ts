@@ -1066,7 +1066,7 @@ medusaIntegrationTestRunner({
         expect(front.data.storefront.notifications).toBeUndefined();
       });
 
-      it("notifications (issue 368 review): reset templates are Owner only and must keep the link", async () => {
+      it("notifications (issue 368 review): reset and invite templates are Owner only and must keep the link", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
         const developer = await staffUser(container, "developer");
@@ -1102,6 +1102,11 @@ medusaIntegrationTestRunner({
         );
         expect(invite.status).toBe(400);
         expect(invite.data.message).toMatch(/must include \{invite_url\}/);
+        const inviteEmail = withReset("staff_invite", "Join: {invite_url}");
+        expect((await postSetting("notifications", inviteEmail, developer.headers)).status).toBe(
+          403,
+        );
+        expect((await postSetting("notifications", inviteEmail, owner.headers)).status).toBe(200);
         const saved = withReset("password_reset", "Open {reset_url}");
         expect((await postSetting("notifications", saved, owner.headers)).status).toBe(200);
         // Other events can still be edited with settings.edit while the reset template is unchanged.

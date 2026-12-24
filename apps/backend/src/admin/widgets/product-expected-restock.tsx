@@ -139,7 +139,7 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
       title: t({ en: "Add to stock now?", bn: "এখনই স্টকে যোগ করবেন?" }),
       description: t({
         en: `${quantity} units will be added to the stock at ${location.name}. The record is closed as received.`,
-        bn: `${location.name}-এর স্টকে ${quantity}টি যোগ হবে। রেকর্ডটি “পাওয়া গেছে” হিসেবে বন্ধ হবে।`,
+        bn: `${location.name}-এর স্টকে ${quantity}টি যোগ হবে। রেকর্ডটি “স্টকে তোলা হয়েছে” হিসেবে বন্ধ হবে।`,
       }),
       confirmText: t({ en: "Add to stock", bn: "স্টকে যোগ করুন" }),
       cancelText: t(CANCEL),
@@ -149,7 +149,7 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
       write.mutate({
         path: `/admin/expected-restocks/${r.id}/receive`,
         body: { location_id: location.id, quantity },
-        done: { en: "Received: stock updated", bn: "পাওয়া গেছে: স্টক আপডেট হয়েছে" },
+        done: { en: "Received: stock updated", bn: "স্টকে তোলা হয়েছে" },
       });
     }
   };
@@ -211,7 +211,7 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
       ) : (
         <ul
           className="flex flex-col divide-y divide-ui-border-base"
-          aria-label={t({ en: "Open expected restocks", bn: "চলমান আসন্ন স্টক" })}
+          aria-label={t({ en: "Open expected restocks", bn: "যে স্টক আসা বাকি" })}
         >
           {open.map((r) => (
             <li key={r.id} className="flex flex-col gap-y-2 py-2">
@@ -301,13 +301,13 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
           >
             {t({
               en: `Received and cancelled (${closed.length})`,
-              bn: `পাওয়া ও বাতিল হওয়া (${closed.length})`,
+              bn: `স্টকে তোলা ও বাতিল হওয়া (${closed.length})`,
             })}
           </Button>
           {showClosed && (
             <ul
               className="flex flex-col gap-y-2"
-              aria-label={t({ en: "Received and cancelled", bn: "পাওয়া ও বাতিল হওয়া" })}
+              aria-label={t({ en: "Received and cancelled", bn: "স্টকে তোলা ও বাতিল হওয়া" })}
             >
               {closed.map((r) => (
                 <li key={r.id} className="flex items-start justify-between gap-x-2">
@@ -325,7 +325,7 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
                   </Text>
                   <Badge size="2xsmall" color={r.status === "received" ? "green" : "grey"}>
                     {r.status === "received"
-                      ? t({ en: "Received", bn: "পাওয়া গেছে" })
+                      ? t({ en: "Received", bn: "স্টকে তোলা হয়েছে" })
                       : t({ en: "Cancelled", bn: "বাতিল" })}
                   </Badge>
                 </li>
@@ -452,7 +452,7 @@ function RestockForm({
           {qty === null && quantity !== ""
             ? t({
                 en: "Enter a whole number from 1 to 100,000.",
-                bn: "১ থেকে ১,০০,০০০ এর মধ্যে একটি পূর্ণ সংখ্যা লিখুন।",
+                bn: "1 থেকে 1,00,000 এর মধ্যে একটি পূর্ণ সংখ্যা লিখুন।",
               })
             : t({
                 en: "The expected date cannot be in the past.",
