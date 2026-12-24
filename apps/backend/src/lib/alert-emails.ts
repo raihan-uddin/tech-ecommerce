@@ -178,10 +178,18 @@ type Trx = {
   raw(sql: string, bindings?: unknown[]): Promise<{ rows: { email?: string | null }[] }>;
 };
 type Pg = { transaction<T>(fn: (trx: Trx) => Promise<T>): Promise<T> };
-/** Each kind's table, id prefix and own columns: what the person asked for. */
+/**
+ * Each kind's table, id prefix and own columns (what the person asked for), and whether staff
+ * asked for the alert's email once more (only a stock alert can be re-armed).
+ */
 const TABLES = {
-  stock: { table: "stock_alert", prefix: "salert", own: "phone" },
-  price: { table: "price_alert", prefix: "palert", own: "target_amount" },
+  stock: {
+    table: "stock_alert",
+    prefix: "salert",
+    own: "phone",
+    rearmed: "old.rearm_count > 0",
+  },
+  price: { table: "price_alert", prefix: "palert", own: "target_amount", rearmed: "false" },
 } as const;
 
 /**
@@ -190,11 +198,13 @@ const TABLES = {
  * because the old id is used up: it is in the email's idempotency key and in the stop link of
  * an email that may have arrived. It keeps `created_at`, its place in the queue. A sweep then
  * decides over it like over any other: price, stock, a confirmed address and the stop list.
- * No new row when the account has no address (erased, deleted) or signed up again meanwhile, also
- * when that newer alert was already sent.
+ * No new row when the account has no address (erased, deleted) or signed up again meanwhile and
+ * that newer alert waits, was sent (unless staff re-armed this one), or was cancelled at the
+ * account's address. A cancellation there is the person's own or a stop of that address; a newer
+ * alert that ended only because the address changed has another one and does not count.
  */
 async function moveToAccount(scope: MedusaContainer, kind: Kind, id: string, customerId: string) {
-  const { table, prefix, own } = TABLES[kind];
+  const { table, prefix, own, rearmed } = TABLES[kind];
   const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
   await pg.transaction(async (trx) => {
     // The customer first, like an erase (lib/personal-data.ts), so that the two take turns.
@@ -216,9 +226,11 @@ async function moveToAccount(scope: MedusaContainer, kind: Kind, id: string, cus
            select 1 from ${table} n
             where n.customer_id = old.customer_id and n.variant_id = old.variant_id
               and n.created_at > old.created_at and n.deleted_at is null
-              and n.status in ('active', 'sending', 'notified'))
+              and (n.status in ('active', 'sending')
+                or (n.status = 'notified' and not (${rearmed}))
+                or (n.status = 'cancelled' and lower(n.email) = ?)))
        on conflict do nothing`,
-      [generateEntityId(undefined, prefix), email, id],
+      [generateEntityId(undefined, prefix), email, id, email],
     );
   });
 }

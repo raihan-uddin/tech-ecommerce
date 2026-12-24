@@ -421,6 +421,45 @@ medusaIntegrationTestRunner({
         ]);
       });
 
+      it("moved, but they cancelled the newer alert: no email; one that ended with the old address does not count (issue 1852)", async () => {
+        const next = "moved@example.test";
+        const { me, customer_id } = await movedInOutage("01711171818", next);
+        expect((await stockAlert(0, me)).status).toBe(201);
+        const [newer] = await demand.listStockAlerts({ status: "active" });
+        const res = await api.delete(`/store/demand/alerts/${newer!.id}`, { headers: me, ...ok });
+        expect(res.status).toBe(200);
+        // The newer price alert ended at the address the account left.
+        await duePrice(1, { customer_id, email: EMAIL, status: "cancelled" });
+
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        await sweep();
+        expect(alertMails().map((m) => [m.to, m.subject.split(":")[0]])).toEqual([
+          [next, "Price drop"],
+        ]);
+        expect(await demand.listStockAlerts({ status: "active" })).toEqual([]);
+      });
+
+      it("moved after staff re-armed the alert: it is sent although a newer one was already (issue 1852)", async () => {
+        const next = "moved@example.test";
+        const { customer_id } = await movedInOutage("01711171819", next);
+        await demand.updateStockAlerts({ selector: {}, data: { rearm_count: 1 } });
+        await demand.createStockAlerts({
+          variant_id: variants[0]!.id,
+          product_id: variants[0]!.product_id,
+          customer_id,
+          email: next,
+          status: "notified",
+        });
+
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        await sweep();
+        expect(
+          alertMails()
+            .filter((m) => m.subject.startsWith("Back in stock"))
+            .map((m) => m.to),
+        ).toEqual([next]);
+      });
+
       it("erased meanwhile: the alert ends and no new one names the person (issue 1852)", async () => {
         const { customer_id } = await movedInOutage("01711171815", "moved@example.test");
         const [stock] = await demand.listStockAlerts({});
