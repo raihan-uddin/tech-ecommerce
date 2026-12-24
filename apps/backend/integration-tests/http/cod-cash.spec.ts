@@ -82,6 +82,7 @@ medusaIntegrationTestRunner({
               additional_data: { courier },
             }),
           deliver: () => post(`${base}/mark-as-delivered`),
+          cancel: () => post(`${base}/cancel`),
         };
       }
       async function delivered(courier = "Pathao", tracking = "PATHAO-1") {
@@ -328,6 +329,26 @@ medusaIntegrationTestRunner({
         ]);
         expect(resultsOf(await receive(rows))).toEqual(["recorded"]);
         expect((await recorded(order.id)).captures).toEqual([rows[0]!.amount]);
+      });
+
+      it("delivered without being marked shipped: only the parcel with the cash is recorded", async () => {
+        const order = await newOrder(2);
+        const one = await pack(order.id);
+        await (await pack(order.id)).deliver();
+        expect(await list()).toEqual([]);
+
+        // The parcel with the cash is cancelled: staff check, and no amount can be recorded.
+        await one.cancel();
+        expect(await list()).toEqual([expect.objectContaining({ amount: null })]);
+
+        await (await pack(order.id)).deliver();
+        const rows = await list();
+        const total = Number(
+          (await graph<{ total: number }>("order", ["total"], { id: order.id }))[0]!.total,
+        );
+        expect(rows).toEqual([expect.objectContaining({ order_id: order.id, amount: total })]);
+        expect(resultsOf(await receive(rows))).toEqual(["recorded"]);
+        expect((await recorded(order.id)).captures).toEqual([total]);
       });
 
       it("own delivery: who carried it, without a tracking number, and recorded the same way", async () => {

@@ -629,6 +629,12 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
+  // Replaces core's route, with the rule of every other fulfilment route (issue 1890).
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
   // Several parcels at once: the same key at every parcel's own location.
   {
     methods: ["POST"],

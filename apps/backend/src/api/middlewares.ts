@@ -1269,6 +1269,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
     },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath)],
+    },
     // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
     // after the order lock above (same path, registered first).
     {

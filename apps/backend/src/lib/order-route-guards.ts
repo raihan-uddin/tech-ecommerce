@@ -81,7 +81,7 @@ export function dropServerParcelKeys(
  * Holds the order's one lock (`orderMetadataLockKey`, the one the customer cancel, the customer
  * return request and the packed milestone take) until the core handler has answered. On:
  * - creating a fulfilment: not between the customer cancel's check and its cancel (L1);
- * - marking a parcel shipped and cancelling one: which parcel collects the cash is saved at that
+ * - marking a parcel shipped or delivered and cancelling one: which parcel collects the cash is saved at that
  *   moment and depends on the order's other parcels (#495);
  * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
  *   transfer): core checks for an open change and then writes without a lock, so two at once
