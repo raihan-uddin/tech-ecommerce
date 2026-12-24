@@ -59,7 +59,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
-import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
+import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { ReturnRequestBody } from "./store/orders/[id]/return-request/route";
@@ -79,6 +79,7 @@ import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-p
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import {
+  dropServerParcelKeys,
   holdOrderLock,
   orderInBody,
   orderInPath,
@@ -86,10 +87,18 @@ import {
   orderOfReturn,
   refuseOpenChange,
   refuseUnusedOrderRoute,
+  refuseWhileBooking,
 } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
+import {
+  cartIdOwnerGuard,
+  cartOwnerGuard,
+  collectionOwnerGuard,
+  markCartComplete,
+  markCartRenew,
+} from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -1131,7 +1140,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      middlewares: [requireTrackingNumber],
+      middlewares: [requireTrackingNumber, holdOrderLock(orderInPath), refuseWhileBooking],
     },
     {
       // Own orders only (#624): the route also checks the order's customer.
@@ -1189,6 +1198,17 @@ export default defineMiddlewares({
     {
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [dropServerParcelKeys, holdOrderLock(orderInPath)],
+    },
+    { matcher: "/admin/fulfillments", methods: ["POST"], middlewares: [dropServerParcelKeys] },
+    {
+      matcher: "/admin/fulfillments/:id/shipment",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
     },
@@ -2038,7 +2058,7 @@ export default defineMiddlewares({
       matcher: "/hooks/couriers/:courier",
       methods: ["POST"],
       bodyParser: { sizeLimit: "16kb" },
-      middlewares: CALLBACK_RATE_LIMITS.map(rateLimit),
+      middlewares: [hideCallbackQuery, ...CALLBACK_RATE_LIMITS.map(rateLimit)],
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },
@@ -2048,6 +2068,27 @@ export default defineMiddlewares({
       methods: ["POST"],
       additionalDataValidator: { courier: z.string().trim().max(60).optional() },
     },
+    // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
+    // route, and the payment and shipping-option routes that work on a cart.
+    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // `methods`: without them it would also match, and run before, everything below it.
+    { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
+    { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id",
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      middlewares: [cartOwnerGuard],
+    },
+    {
+      matcher: "/store/carts/:id/renew",
+      methods: ["POST"],
+      middlewares: [PUBLIC_LIMITS.cartCreate],
+    },
+    { matcher: "/store/payment-collections", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/payment-collections/:id/*", middlewares: [collectionOwnerGuard] },
+    { matcher: "/store/shipping-options", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/shipping-options/:id/calculate", middlewares: [cartIdOwnerGuard] },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
     // A coupon code reaches a cart only through the rate-limited coupon route (issue 912).

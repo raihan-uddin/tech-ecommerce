@@ -1,4 +1,5 @@
 import type { CollectionConfig, TextFieldSingleValidation } from "payload";
+import { bilingual, say } from "../../lib/cms/admin-text.ts";
 import { anyone, contentPublish, contentWrite } from "../access.ts";
 import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
 
@@ -25,13 +26,13 @@ export const altRequired: TextFieldSingleValidation = async (value, { id, req })
     });
     if (filled(en.alt)) return true;
   }
-  return "Alt text is required";
+  return say(req, bilingual("Alt text is required", "অল্ট টেক্সট (ছবির বর্ণনা) লিখুন"));
 };
 
 export const Media: CollectionConfig = {
   slug: "media",
-  labels: { singular: "Image", plural: "Images" },
-  admin: { group: "Content" },
+  labels: { singular: bilingual("Image", "ছবি"), plural: bilingual("Images", "ছবি") },
+  admin: { group: bilingual("Content", "কনটেন্ট") },
   access: { read: anyone, create: contentWrite, update: contentPublish, delete: contentPublish },
   hooks: { afterChange: [revalidateContent], afterDelete: [revalidateContentDelete] },
   upload: {
@@ -53,6 +54,7 @@ export const Media: CollectionConfig = {
       // (a first upload made in Bangla). The shop shows the page's language, else the other one
       // (lib/cms/present.ts `picture`), so /bn falls back to the English alt.
       name: "alt",
+      label: bilingual("Alt", "অল্ট টেক্সট (ছবির বর্ণনা)"),
       type: "text",
       localized: true,
       validate: altRequired,

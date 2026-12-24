@@ -1,5 +1,5 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { isGatewayProvider } from "./gateways";
+import { cutText, isGatewayProvider } from "./gateways";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -28,7 +28,7 @@ export function allowedStartData(provider: unknown, data: unknown): Record<strin
       shopper: Object.fromEntries(
         SHOPPER_KEYS.filter((k) => typeof shopper[k] === "string").map((k) => [
           k,
-          (shopper[k] as string).slice(0, SHOPPER_TEXT_MAX),
+          cutText(shopper[k] as string, SHOPPER_TEXT_MAX),
         ]),
       ),
     }),
