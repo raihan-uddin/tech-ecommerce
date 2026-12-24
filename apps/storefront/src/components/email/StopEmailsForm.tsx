@@ -18,7 +18,7 @@ export function StopEmailsForm({
   contactHref,
 }: {
   accountHref: string;
-  contactHref: string;
+  contactHref?: string | undefined;
 }) {
   const t = useTranslations("emailStop");
   const [token, setToken] = useState<string | null>(null);
@@ -56,9 +56,11 @@ export function StopEmailsForm({
   const ways = (
     <div className="flex flex-wrap gap-3">
       <ButtonLink href={accountHref}>{t("toAccount")}</ButtonLink>
-      <ButtonLink href={contactHref} variant="secondary">
-        {t("toContact")}
-      </ButtonLink>
+      {contactHref ? (
+        <ButtonLink href={contactHref} variant="secondary">
+          {t("toContact")}
+        </ButtonLink>
+      ) : null}
     </div>
   );
   if (state.status === "dead" || state.status === "late") {

@@ -119,6 +119,7 @@ const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProduc
             {t({ en: "Show as a tile on the home page", bn: "হোম পেজে টাইল হিসেবে দেখান" })}
           </Label>
           <Switch
+            className="shrink-0"
             id="category_featured"
             checked={form.featured}
             disabled={!canEdit}

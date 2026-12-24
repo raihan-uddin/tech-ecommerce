@@ -19,6 +19,7 @@ import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx"
 import { routing } from "../../i18n/routing.ts";
 import { CART_DRAWER_KEYS } from "../../lib/cart-drawer-keys.ts";
 import { href } from "../../lib/catalog/categories.ts";
+import { linkablePages } from "../../lib/data/cms-pages.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import {
   addressLine,
@@ -119,7 +120,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const [theme, preview] = await Promise.all([currentTheme(), themePreview()]);
   // Uploaded logos (issue 357) replace the built-in ones slot by slot.
   const logos = themeLogoSets(theme, logo);
-  const { tree, navCategories, navMenus, footerColumns } = await buildNavMenus({
+  const { tree, navCategories, navMenus, footerColumns, hiddenPages } = await buildNavMenus({
     locale,
     categories,
     menuCatalog,
@@ -128,6 +129,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     settings,
     theme,
   });
+  const linkable = await linkablePages(locale);
   const hotline = settings?.hotline;
   // Deals-first home layout (issue 362, Figma 140:4610): the sale bar above the header, on every
   // page while the shop has that layout and an offer runs. Imported only then.
@@ -227,7 +229,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}
-                privacyHref={href(routes.privacy, locale)}
+                privacyHref={linkable("privacy") ? href(routes.privacy, locale) : undefined}
                 labels={{
                   label: tConsent("label"),
                   text: tConsent("text"),
@@ -249,6 +251,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 megaMenus={navMenus}
                 hotline={hotline}
                 tagline={ownL10n(settings?.tagline, locale)}
+                hiddenPages={hiddenPages}
                 stores={!!settings && !!addressLine(settings, locale)}
                 offers={offers}
                 builder={theme.flags.package_builder}
@@ -273,6 +276,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 paymentMarks={storefront?.payment_marks}
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}
+                hiddenPages={hiddenPages}
                 showroomPay={theme.flags.store_pickup}
                 columns={footerColumns}
               />

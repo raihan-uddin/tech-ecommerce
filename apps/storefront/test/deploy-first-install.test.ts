@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 // deploy.sh from start to end with docker, crontab and curl stubbed:
+// - The backup comes before the database is replaced; if that fails, the old one is started again
+//   (issue 1948).
 // - docker_version_problem (issue 1897): an old Docker stops a new release before any change, and
 //   only warns on the way back to an older one.
 // - a lost connection does not stop it, and a second deploy at the same time is refused.
@@ -64,6 +66,13 @@ case "$*" in
   "compose version --short") echo "\${COMPOSE:-5.8.1}" ;;
   "version --format "*) echo "\${ENGINE:-29.1.3}" ;;
   *'count(*) from public."user"'*) echo "\${USERS:-0}" ;;
+  "ps -a "*"status=created"*) printf '%b' "\${HALF_MADE:-}" ;;
+  *" ps -q --status running postgres") [ -z "\${PS_FAILS:-}" ] || exit 1; echo "\${DB_RUNS:-}" ;;
+  *"up -d --wait "*" postgres redis meilisearch")
+    case " \${DB_FAILS:-} " in *" $RELEASE "*) echo "postgres is unhealthy"; exit 1 ;; esac ;;
+  "volume ls "*_postgres-data\\$) echo "\${PG_FILES:+shop_postgres-data}" ;;
+  "run --rm --network none "*) echo "\${PG_FILES:-}" ;;
+  *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || exit 1 ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
     echo "Publishable key (MEDUSA_PUBLISHABLE_KEY): pk_0a1b2c" ;;
@@ -79,7 +88,8 @@ exit 0
 type Shop = {
   dir: string;
   env: (extra?: Record<string, string>) => NodeJS.ProcessEnv;
-  run: (env?: Record<string, string>, ...flags: string[]) => Run;
+  /** `args`: flags, or another version than v1 first. */
+  run: (env?: Record<string, string>, ...args: string[]) => Run;
 };
 type Run = { code: number | null; out: string; calls: string; cron: string; current: boolean };
 let n = 0;
@@ -104,7 +114,10 @@ if [ "$1" = -l ]; then cat "$ROOT/cron" 2>/dev/null; else cat > "$ROOT/cron.new"
     writeFileSync(join(bin, name), text);
     chmodSync(join(bin, name), 0o755);
   }
-  writeFileSync(join(dir, "repo/infra/scripts/backup.sh"), "#!/usr/bin/env bash\n");
+  writeFileSync(
+    join(dir, "repo/infra/scripts/backup.sh"),
+    '#!/usr/bin/env bash\necho "backup $2" >> "$ROOT/calls"\n',
+  );
   writeFileSync(join(dir, "cron"), "5 5 * * * /home/deploy/own-job.sh\n");
   const env = {
     COMPOSE_PROJECT_NAME: "shop",
@@ -123,11 +136,16 @@ if [ "$1" = -l ]; then cat "$ROOT/cron" 2>/dev/null; else cat > "$ROOT/cron.new"
   return {
     dir,
     env: runEnv,
-    run: (extra = {}, ...flags) => {
+    run: (extra = {}, ...args) => {
       rmSync(join(dir, "calls"), { force: true });
       const res = spawnSync(
         "bash",
-        [join(dir, "repo/infra/scripts/deploy.sh"), dir, "v1", ...flags],
+        [
+          join(dir, "repo/infra/scripts/deploy.sh"),
+          dir,
+          ...(/^v/.test(args[0] ?? "") ? [] : ["v1"]),
+          ...args,
+        ],
         {
           encoding: "utf8",
           env: runEnv(extra),
@@ -153,7 +171,7 @@ const BOOTSTRAP = {
   BOOTSTRAP_ADMIN_PASSWORD: randomUUID(),
 };
 const KEYS = { MEDUSA_PUBLISHABLE_KEY: "pk_0a1b2c", MEILI_SEARCH_KEY: "s1", MEILI_ADMIN_KEY: "a1" };
-const START = "--wait-timeout 300";
+const START = "--wait-timeout 300 --remove-orphans";
 
 // Each run starts some hundred small programs: slow on a busy machine.
 describe("deploy.sh", { timeout: 60_000 }, () => {
@@ -172,7 +190,9 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
       const back = shop(KEYS);
       writeFileSync(join(back.dir, "current-release"), "v1.2\n");
       expect(back.run(old)).toMatchObject({ code: 0 });
-      expect(log(back)).toMatch(/⚠⚠⚠ this server has Docker .* Going on/);
+      expect(log(back)).toMatch(
+        /⚠⚠⚠ this server has Docker .* .*probably fail and start v1\.2 again\. Update/,
+      );
     }
   });
 
@@ -188,6 +208,7 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     const script = await hangUp(s, { SLOW: "30" }, "UP ");
     const stop = /To stop it on purpose: (pkill -TERM -s \d+)\n/i.exec(log(s))![1]!;
     expect(spawnSync("bash", ["-c", stop]).status).toBe(0);
+    await vi.waitFor(() => expect(log(s)).toMatch(/→ ⚠⚠⚠ THE SHOP MAY BE OFF\. Run/), 30_000);
     await vi.waitFor(() => {
       const next = spawnSync("bash", [script, s.dir, "v1"], { encoding: "utf8", env: s.env() });
       expect(next.status).toBe(0);
@@ -221,7 +242,8 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(second.status).toBe(1);
     expect(second.stderr).toMatch(/another deploy of .* is still running .*Nothing was changed/);
     await vi.waitFor(() => expect(log(s)).toContain("v1 is live on shop"), 30_000);
-    expect(output(s)).toContain("v1 is live on shop");
+    // Written by another process than deploy.log, so perhaps a moment later.
+    await vi.waitFor(() => expect(output(s)).toContain("v1 is live on shop"), 30_000);
     await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 0\n$/), 30_000);
     // The lock is free again.
     await vi.waitFor(() => expect(s.run().code).toBe(0), 30_000);
@@ -234,6 +256,140 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     await hangUp(s, { HOME_PAGE: "500" }, "starting previous release v0 again");
     await vi.waitFor(() => expect(output(s)).toMatch(/v0 again\nUP [^\n]*\nafter/), 30_000);
     await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 1\n$/), 30_000);
+  });
+
+  // Which of these ran, in this order.
+  const steps = (calls: string) =>
+    [
+      ...calls.matchAll(
+        /^backup|releases\/v\d(?=.* (?:up -d --wait .*meilisearch|up -d .*orphans|db:migrate)$)/gm,
+      ),
+    ].map(([step]) => step.replace("releases/", ""));
+
+  it("backs up before it replaces the running database", () => {
+    expect(steps(shop(KEYS).run({ DB_RUNS: "3f2a" }).calls)).toEqual(["backup", "v1", "v1", "v1"]);
+    // Not running (the server was off): it is started for the backup.
+    expect(steps(shop(KEYS).run().calls)).toEqual(["v1", "backup", "v1", "v1"]);
+    // First install: nothing to back up.
+    expect(shop(KEYS).run({ DB_RUNS: "3f2a" }, "--first-install").calls).not.toContain("backup");
+  });
+
+  it("a new database that does not start: the old one comes back, the shop is not touched", () => {
+    const s = shop(KEYS);
+    writeFileSync(join(s.dir, "current-release"), "v0\n");
+    cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
+    const res = s.run({ DB_RUNS: "3f2a", DB_FAILS: "v1" });
+    expect(res.code).toBe(1);
+    expect(steps(res.calls)).toEqual(["backup", "v1", "v0"]);
+    expect(res.calls).toMatch(/v0\/.* up -d --wait --remove-orphans postgres redis meilisearch\n/);
+    expect(res.calls).not.toMatch(/db:migrate/);
+    expect(log(s)).toMatch(/✖ v1 failed: the database, .*\n.*starting previous release v0 again/);
+    expect(readFileSync(join(s.dir, "current-release"), "utf8")).toBe("v0\n");
+  });
+
+  it("changes nothing when it cannot see whether the database runs", () => {
+    const res = shop(KEYS).run({ PS_FAILS: "1" });
+    expect(res.code).toBe(1);
+    expect(res.out).toContain("✖ could not see whether Postgres runs. Nothing was changed");
+    expect(steps(res.calls)).toEqual([]);
+  });
+
+  it("removes what a stopped deploy left half made, before it starts anything", () => {
+    const HALF_MADE = "aaa1 786e62d247d3_shop-medusa-server-1\\nbbb2 shop-redis-1\\n";
+    const { code, calls } = shop(KEYS).run({ DB_RUNS: "3f2a", HALF_MADE });
+    expect(code).toBe(0);
+    expect(calls.match(/^docker rm .*$/gm)).toEqual(["docker rm aaa1"]);
+    expect(calls.indexOf("docker rm")).toBeLessThan(calls.indexOf("up -d"));
+    expect(shop(KEYS).run({ DB_RUNS: "3f2a" }).calls).not.toContain("docker rm");
+  });
+
+  it("removes them on the way back too, before the old release starts", () => {
+    const s = shop(KEYS);
+    writeFileSync(join(s.dir, "current-release"), "v0\n");
+    cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
+    const HALF_MADE = "aaa1 786e62d247d3_shop-postgres-1\\n";
+    const { calls } = s.run({ DB_RUNS: "3f2a", DB_FAILS: "v1", HALF_MADE });
+    const [, afterV1] = calls.split(/v1\/.* up -d .*\n/);
+    expect(afterV1).toMatch(/docker rm aaa1\n[\s\S]*v0\/.* up -d /);
+  });
+
+  // The last line on the screen and, before the exit code, in deploy.log: what it says.
+  const lastLine = (s: Shop, res: Run) => {
+    expect(res.code).toBe(1);
+    const said = res.out.trim().split("\n").at(-1)!;
+    expect(said).toMatch(/^\S+Z → /);
+    expect(log(s).trim().split("\n").at(-2)).toBe(said);
+    return said
+      .slice(said.indexOf("→") + 2)
+      .replaceAll(join(s.dir, "repo/infra/scripts"), "SCRIPTS")
+      .replaceAll(s.dir, "DIR");
+  };
+  const withReleases = (current: string, ...others: string[]) => {
+    const s = shop(KEYS);
+    writeFileSync(join(s.dir, "current-release"), `${current}\n`);
+    for (const v of others)
+      cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases", v), { recursive: true });
+    return s;
+  };
+  const UNTOUCHED =
+    "The shop's own containers were not touched: the shop is as it was before this command. ";
+  const SAME = "Fix what is said above, then run the same command again";
+  const CAUSE = "Do not try v1 again before the cause is found: look at the lines above";
+  const OFF = "Is the shop off? Then run: SCRIPTS/deploy.sh DIR v0";
+  const NOW = "⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: SCRIPTS/deploy.sh DIR v0";
+
+  it("after a stop, the last line says what runs now and what to do", () => {
+    const last = (env: Record<string, string>) => {
+      const s = withReleases("v0", "v0");
+      return lastLine(s, s.run({ DB_RUNS: "3f2a", ...env }));
+    };
+    expect(last({ PS_FAILS: "1" })).toBe(`Nothing was changed. ${SAME}`);
+    expect(last({ MIGRATE_FAILS: "1" })).toBe(`${UNTOUCHED}${SAME}. ${OFF}`);
+    expect(last({ DB_FAILS: "v1" })).toBe(`${UNTOUCHED}${CAUSE}. ${OFF}`);
+    // The server was off: the way back started only the databases.
+    expect(last({ DB_FAILS: "v1", DB_RUNS: "" })).toBe(`${UNTOUCHED}${CAUSE}. ${OFF}`);
+    expect(last({ HOME_PAGE: "500" })).toBe(`The shop runs v0 again. ${CAUSE}`);
+    expect(last({ DB_FAILS: "v1 v0" })).toBe(NOW);
+    // The same release again: there is no older one to go back to.
+    const same = withReleases("v1");
+    expect(lastLine(same, same.run({ HOME_PAGE: "500" }))).toBe(
+      `${NOW.replace(/v0$/, "v1")}   Does it fail again? See docs/runbooks/rollback.md`,
+    );
+  });
+
+  it("for a wrong database version, never says to run the same command again", () => {
+    const s = withReleases("v0", "v0");
+    const { code, out, calls } = s.run({ DB_RUNS: "3f2a", PG_FILES: "15" });
+    expect(code).toBe(1);
+    expect(out).toContain("files are from Postgres 15");
+    expect(out).toContain("Nothing was changed and the shop keeps running");
+    expect(out + log(s)).not.toContain("the same command again");
+    expect(steps(calls)).toEqual([]);
+  });
+
+  it("after a failed way back it never says that the shop runs", () => {
+    // The command that the last line gave, stopped by its migration.
+    const s = withReleases("v0", "v0");
+    expect(lastLine(s, s.run({ DB_RUNS: "3f2a", DB_FAILS: "v1 v0" }))).toBe(NOW);
+    const again = s.run({ DB_RUNS: "3f2a", MIGRATE_FAILS: "1" }, "v0");
+    expect(lastLine(s, again)).toBe(`${UNTOUCHED}${SAME}. ${OFF}`);
+    // Another release whose database does not start; this time the way back works.
+    const other = withReleases("v0", "v0", "v2");
+    expect(lastLine(other, other.run({ DB_RUNS: "3f2a", DB_FAILS: "v2 v0" }, "v2"))).toBe(NOW);
+    expect(lastLine(other, other.run({ DB_RUNS: "3f2a", DB_FAILS: "v1" }))).toBe(
+      `${UNTOUCHED}${CAUSE}. ${OFF}`,
+    );
+  });
+
+  it("--first-install: 'does not run yet' only where no release is live", () => {
+    const s = shop(KEYS);
+    expect(lastLine(s, s.run({ DB_FAILS: "v1" }, "--first-install"))).toBe(
+      `The shop does not run yet. ${SAME}`,
+    );
+    const live = withReleases("v0", "v0");
+    expect(lastLine(live, live.run({ MIGRATE_FAILS: "1" }, "--first-install"))).toBe(
+      `${UNTOUCHED}${SAME}. ${OFF}`,
+    );
   });
 
   it("--first-install without keys: sets up, installs the jobs, prints the next command", () => {

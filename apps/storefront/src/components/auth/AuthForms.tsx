@@ -241,7 +241,14 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
   );
 }
 
-export function RegisterForm({ next }: { next: string }) {
+export function RegisterForm({
+  next,
+  legalLinks,
+}: {
+  next: string;
+  /** Whether the shop has the page to link to; without it the words stand alone (issue 1981). */
+  legalLinks: { terms: boolean; privacy: boolean };
+}) {
   const t = useTranslations("auth");
   const locale = useLocale();
   const err = useErrorText();
@@ -335,16 +342,22 @@ export function RegisterForm({ next }: { next: string }) {
           aria-invalid={f.errors.terms ? true : undefined}
           label={t.rich("terms", {
             // New tab: reading the terms must not lose the filled-in form.
-            terms: (c) => (
-              <Link href={routes.terms} target="_blank" className="underline">
-                {c}
-              </Link>
-            ),
-            privacy: (c) => (
-              <Link href={routes.privacy} target="_blank" className="underline">
-                {c}
-              </Link>
-            ),
+            terms: (c) =>
+              legalLinks.terms ? (
+                <Link href={routes.terms} target="_blank" className="underline">
+                  {c}
+                </Link>
+              ) : (
+                c
+              ),
+            privacy: (c) =>
+              legalLinks.privacy ? (
+                <Link href={routes.privacy} target="_blank" className="underline">
+                  {c}
+                </Link>
+              ) : (
+                c
+              ),
           })}
         />
         {f.errors.terms ? (
