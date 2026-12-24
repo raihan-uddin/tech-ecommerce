@@ -6,10 +6,18 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { ResetPasswordRequest } from "@medusajs/medusa/api/auth/validators";
 import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
+import { digest } from "../rate-limit";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import common from "./common-passwords.json";
-import { accountKey, pgOf, removeLocks, staffUserOf } from "./login-lockout";
+import {
+  accountKey,
+  loginUserOf,
+  pgOf,
+  removeLocks,
+  staffUserOf,
+  storedLoginOf,
+} from "./login-lockout";
 import { beforeAnswer, staffLoginSettings } from "./login-settings";
 import { recordSignIn } from "./sign-in-log";
 
@@ -63,6 +71,12 @@ export async function matchesHistoryHash(password: string, hash: string) {
 
 const rbacOf = (scope: MedusaContainer) => scope.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
 
+/**
+ * The login a password history belongs to: the keyed hash of its address exactly as stored, so
+ * a login with another spelling of the address has a history of its own.
+ */
+const loginKey = (email: string) => digest(email);
+
 /** Whether `password` is the login's current password or one of its last `keep`. */
 export async function usedBefore(
   scope: MedusaContainer,
@@ -77,7 +91,7 @@ export async function usedBefore(
     .authenticate("emailpass", { body: { email, password } });
   if (current.success) return true;
   const rows = await rbacOf(scope).listStaffPasswordHistories(
-    { account_key: accountKey(email) },
+    { account_key: loginKey(email) },
     { order: { created_at: "DESC" }, take: keep },
   );
   let used = false;
@@ -93,7 +107,7 @@ export async function rememberPassword(
   keep: number,
 ) {
   const rbac = rbacOf(scope);
-  const account_key = accountKey(email);
+  const account_key = loginKey(email);
   if (keep > 0) {
     await rbac.createStaffPasswordHistories({
       account_key,
@@ -126,7 +140,7 @@ export async function prunePasswordHistory(scope: MedusaContainer, now = Date.no
   );
   if (!users || !off) return 0;
   const left = new Set(off.map((s) => s.user_id));
-  const current = users.filter((u) => u.email && !left.has(u.id)).map((u) => accountKey(u.email));
+  const current = users.filter((u) => u.email && !left.has(u.id)).map((u) => loginKey(u.email));
   if (!current.length) return 0;
   const { rows } = await pgOf(scope).raw(
     `delete from staff_password_history
@@ -184,7 +198,8 @@ export function staffResetRequested(
     const { http } = scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
     const { errors } = await generateResetPasswordTokenWorkflow(scope).run({
       input: {
-        entityId: identifier,
+        // Core makes a link only for the stored spelling of a login.
+        entityId: (await storedLoginOf(scope, identifier)) ?? identifier,
         actorType: "user",
         provider: "emailpass",
         secret: http.jwtSecret as string,
@@ -207,13 +222,14 @@ export function staffResetRequested(
 }
 
 /**
- * A reset link was used: the sign-in lock is cleared (a locked-out person gets back in this
- * way), every session and token from before ends, and it goes to the sign-in log.
+ * A reset link was used: it goes to the sign-in log. When its login is that of a staff user, the
+ * sign-in lock is cleared (a locked-out person gets back in this way) and every session and token
+ * from before ends.
  */
 async function passwordWasReset(req: MedusaRequest, email: string) {
-  await removeLocks(pgOf(req.scope), accountKey(email));
-  const userId = (await staffUserOf(req.scope, email))?.id ?? null;
+  const userId = (await loginUserOf(req.scope, email))?.id ?? null;
   if (userId) {
+    await removeLocks(pgOf(req.scope), accountKey(email));
     await req.scope.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).revokeSessions(userId);
   }
   recordSignIn(req, "auth.password_reset_completed", {

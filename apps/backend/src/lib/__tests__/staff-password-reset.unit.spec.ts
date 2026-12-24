@@ -27,7 +27,10 @@ function container(over: { user?: boolean; disabled?: boolean; connector?: boole
         return { warn: (m: string) => logs.push(m), error: (m: string) => logs.push(m) };
       }
       if (key === ContainerRegistrationKeys.PG_CONNECTION) {
-        const rows = over.user === false ? [] : [{ id: "user_1", email: "Staff@Shop.example" }];
+        const rows =
+          over.user === false
+            ? []
+            : [{ id: "user_1", email: "Staff@Shop.example", own_login: true }];
         return { raw: async () => ({ rows }) };
       }
       if (key === STAFF_RBAC_MODULE) {

@@ -91,7 +91,7 @@ export function CompareSearch({
                       focus,
                     )}
                   >
-                    <span lang="en">{p.title}</span>
+                    <span lang={p.lang}>{p.title}</span>
                   </button>
                 </li>
               ))}

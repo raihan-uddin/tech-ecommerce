@@ -563,7 +563,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     const returnsLink = [
       { label: "Returns", link: { type: "page" as LinkType, value: "returns" } },
     ];
-    expect(await draftWarnings(returnsLink)).toMatch(/^megaItems\.0\.link\.value: .*not published/);
+    expect(await draftWarnings(returnsLink)).toMatch(/^Menu item 1 \(Returns\): .*not published/);
     expect(
       await draftWarnings([
         { label: "Away", link: { type: "path", value: "https://example.com" } },
@@ -1086,6 +1086,11 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       expect(await whoIs(first)).toBeNull();
       expect(await whoIs(second)).toBeNull();
       await expect(signIn(mail("leaver"))).rejects.toThrow(/switched off/);
+      const inBangla = { i18n: { language: "bn-BD" } } as never;
+      const data = { email: mail("leaver"), password: pw };
+      await expect(payload.login({ collection: "users", data, req: inBangla })).rejects.toThrow(
+        "এই অ্যাকাউন্টটি বন্ধ করা আছে। মালিকের সাথে যোগাযোগ করুন।",
+      );
       // Its preview links and open previews on the shop stop too; so do those of a deleted account.
       expect(await mayPreview(payload, String(leaver.id))).toBe(false);
       expect(await mayPreview(payload, "999999")).toBe(false);

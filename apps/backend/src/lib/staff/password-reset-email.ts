@@ -15,7 +15,7 @@ import type IntegrationsModuleService from "../../modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import { adminAppUrl } from "./invite-email";
-import { staffUserOf } from "./login-lockout";
+import { loginUserOf } from "./login-lockout";
 
 /** Core's reset token lasts 15 minutes (generate-reset-password-token workflow). */
 export const STAFF_RESET_TTL_MINUTES = 15;
@@ -25,7 +25,7 @@ export type PasswordResetEvent = { entity_id?: unknown; actor_type?: unknown; to
 /**
  * Email a staff member the admin's reset link (`auth.password_reset` for `user`). Core answers
  * the request the same way whether or not the account exists; this sends only to an existing,
- * switched-on staff account. Straight to Brevo: the token is never stored elsewhere or logged.
+ * switched-on staff account, and only for the login that signs it in. Straight to Brevo: the token is never stored elsewhere or logged.
  * A saved template can replace the wording. Email switched off sends nothing. The token itself
  * is created by core before this runs. SMS and push are logged only (no provider, no staff phone).
  */
@@ -37,7 +37,7 @@ export async function sendStaffPasswordReset(
   if (data.actor_type !== "user") return "skipped";
   if (typeof data.entity_id !== "string" || typeof data.token !== "string") return "skipped";
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-  const user = await staffUserOf(container, data.entity_id);
+  const user = await loginUserOf(container, data.entity_id);
   if (!user) return "skipped";
   const [security] = await container
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)

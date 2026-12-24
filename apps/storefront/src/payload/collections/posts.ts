@@ -1,4 +1,5 @@
-import type { CollectionConfig } from "payload";
+import type { CollectionConfig, PayloadRequest } from "payload";
+import { bilingual, say } from "../../lib/cms/admin-text.ts";
 import {
   contentPublish,
   contentView,
@@ -6,7 +7,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
-import { banglaStatusField } from "../bangla-status.ts";
+import { banglaStatusField, liveBanglaStatus, noteOneLanguage } from "../bangla-status.ts";
 import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
 import {
@@ -25,24 +26,27 @@ import { SLUG, readingMinutes, richTextPlain, slugify, validateGuideSlug } from 
 // Later slices add the product-card and comparison-table blocks (they need the Medusa picker).
 
 export const POST_TYPES = [
-  { value: "buying-guide", label: "Buying guide" },
-  { value: "comparison", label: "Comparison" },
-  { value: "review", label: "Review" },
-  { value: "how-to", label: "How-to" },
-  { value: "tech-news", label: "Tech news" },
-  { value: "deals", label: "Deals" },
-  { value: "methodology", label: "Methodology" },
+  { value: "buying-guide", label: bilingual("Buying guide", "কেনার গাইড") },
+  { value: "comparison", label: bilingual("Comparison", "তুলনা") },
+  { value: "review", label: bilingual("Review", "রিভিউ") },
+  { value: "how-to", label: bilingual("How-to", "কীভাবে") },
+  { value: "tech-news", label: bilingual("Tech news", "টেক নিউজ") },
+  { value: "deals", label: bilingual("Deals", "ডিল") },
+  { value: "methodology", label: bilingual("Methodology", "পদ্ধতি") },
 ] as const;
 
 export const Posts: CollectionConfig = {
   slug: "posts",
-  labels: { singular: "Article", plural: "Articles" },
+  labels: { singular: bilingual("Article", "লেখা"), plural: bilingual("Articles", "লেখা") },
   admin: {
     useAsTitle: "title",
     defaultColumns: ["title", "type", "author", "_status", "bangla", "updatedAt"],
-    group: "Content",
+    group: bilingual("Content", "কনটেন্ট"),
     // "Preview": the draft on the shop, for this staff member only (issue 580).
     preview: previewUrl("posts"),
+    components: {
+      edit: { PublishButton: "./payload/admin/publish-button.tsx#PublishFromOpenVersion" },
+    },
   },
   access: {
     read: readPublished,
@@ -56,7 +60,7 @@ export const Posts: CollectionConfig = {
   // the person who scheduled it (so it needs content.publish then and when it runs).
   versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
-    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave],
+    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave, noteOneLanguage],
     beforeChange: [
       keepScheduledText,
       // The first publish stamps the date shown as "Published"; editors may change it.
@@ -65,7 +69,7 @@ export const Posts: CollectionConfig = {
           ? { ...data, publishedAt: new Date().toISOString() }
           : data,
     ],
-    afterChange: [revalidateContent, indexNowContent],
+    afterChange: [liveBanglaStatus("title", ["body"]), revalidateContent, indexNowContent],
     afterDelete: [revalidateContentDelete],
   },
   fields: [
@@ -78,9 +82,16 @@ export const Posts: CollectionConfig = {
         components: { Field: "./payload/admin/schedule-status.tsx#ScheduleStatus" },
       },
     },
-    { name: "title", type: "text", required: true, localized: true },
+    {
+      name: "title",
+      label: bilingual("Title", "শিরোনাম"),
+      type: "text",
+      required: true,
+      localized: true,
+    },
     {
       name: "slug",
+      label: bilingual("Slug", "স্লাগ"),
       type: "text",
       required: true,
       unique: true,
@@ -88,7 +99,10 @@ export const Posts: CollectionConfig = {
       validate: validateGuideSlug,
       admin: {
         position: "sidebar",
-        description: "URL: /guides/{slug}, same in both languages. Made from the English title.",
+        description: bilingual(
+          "URL: /guides/{slug}, same in both languages. Made from the English title.",
+          "URL: /guides/{slug}, দুই ভাষায় একই। ইংরেজি শিরোনাম থেকে তৈরি হয়।",
+        ),
       },
       hooks: {
         beforeValidate: [
@@ -99,6 +113,7 @@ export const Posts: CollectionConfig = {
     },
     {
       name: "type",
+      label: bilingual("Type", "ধরন"),
       type: "select",
       required: true,
       defaultValue: "buying-guide",
@@ -109,87 +124,149 @@ export const Posts: CollectionConfig = {
     banglaStatusField("title", ["body"]),
     {
       name: "featured",
+      label: bilingual("Featured", "ফিচার্ড"),
       type: "checkbox",
       defaultValue: false,
       admin: {
         position: "sidebar",
-        description:
+        description: bilingual(
           "Shown as the hero on /guides. If more than one is ticked, the newest Updated date wins.",
+          "/guides পেজে সবার ওপরে বড় করে দেখায়। একাধিক লেখায় টিক থাকলে যেটির আপডেটের তারিখ সবচেয়ে নতুন, সেটি দেখায়।",
+        ),
       },
     },
-    { name: "author", type: "relationship", relationTo: "authors", required: true },
+    {
+      name: "author",
+      label: bilingual("Author", "লেখক"),
+      type: "relationship",
+      relationTo: "authors",
+      required: true,
+    },
     {
       type: "row",
       fields: [
-        { name: "publishedAt", type: "date", label: "Published", admin: { width: "50%" } },
+        {
+          name: "publishedAt",
+          type: "date",
+          label: bilingual("Published", "প্রকাশের তারিখ"),
+          admin: { width: "50%" },
+        },
         {
           name: "contentUpdatedAt",
           type: "date",
-          label: "Updated",
+          label: bilingual("Updated", "আপডেটের তারিখ"),
           required: true,
           admin: {
             width: "50%",
-            description: "The date readers see. Change it when the advice changes.",
+            description: bilingual(
+              "The date readers see. Change it when the advice changes.",
+              "পাঠক এই তারিখটি দেখেন। লেখায় দেওয়া পরামর্শ বদলালে তারিখটিও বদলান।",
+            ),
           },
         },
       ],
     },
-    { name: "coverImage", type: "upload", relationTo: "media" },
+    {
+      name: "coverImage",
+      label: bilingual("Cover Image", "কভার ছবি"),
+      type: "upload",
+      relationTo: "media",
+    },
     {
       name: "shortAnswer",
+      label: bilingual("Short Answer", "সংক্ষেপে উত্তর"),
       type: "textarea",
       localized: true,
-      admin: { description: "The answer-first box at the top (2–3 sentences)." },
+      admin: {
+        description: bilingual(
+          "The answer-first box at the top (2–3 sentences).",
+          "লেখার শুরুতে উত্তরের বক্স (2–3টি বাক্য)।",
+        ),
+      },
     },
-    { name: "body", type: "richText", localized: true },
+    { name: "body", label: bilingual("Body", "মূল লেখা"), type: "richText", localized: true },
     {
       name: "readingTime",
+      label: bilingual("Reading Time", "পড়ার সময়"),
       type: "number",
       localized: true,
-      admin: { readOnly: true, position: "sidebar", description: "Minutes, from the body." },
+      admin: {
+        readOnly: true,
+        position: "sidebar",
+        description: bilingual("Minutes, from the body.", "মিনিটে, মূল লেখা থেকে হিসাব করা।"),
+      },
       hooks: {
         beforeChange: [({ siblingData }) => readingMinutes(richTextPlain(siblingData.body))],
       },
     },
     {
       name: "faqs",
+      label: bilingual("FAQ", "প্রশ্নোত্তর"),
       type: "array",
       localized: true,
-      labels: { singular: "Question", plural: "FAQ" },
+      labels: { singular: bilingual("Question", "প্রশ্ন"), plural: bilingual("FAQ", "প্রশ্নোত্তর") },
       fields: [
-        { name: "question", type: "text", required: true },
-        { name: "answer", type: "textarea", required: true },
+        { name: "question", label: bilingual("Question", "প্রশ্ন"), type: "text", required: true },
+        { name: "answer", label: bilingual("Answer", "উত্তর"), type: "textarea", required: true },
       ],
     },
     {
       name: "relatedProducts",
+      label: bilingual("Related products", "সম্পর্কিত পণ্য"),
       type: "array",
-      labels: { singular: "Product", plural: "Related products" },
-      admin: { description: "Product handles, e.g. dahua-dh-bp3ew-4g." },
+      labels: {
+        singular: bilingual("Product", "পণ্য"),
+        plural: bilingual("Related products", "সম্পর্কিত পণ্য"),
+      },
+      admin: {
+        description: bilingual(
+          "Product handles, e.g. dahua-dh-bp3ew-4g.",
+          "পণ্যের হ্যান্ডেল, যেমন dahua-dh-bp3ew-4g।",
+        ),
+      },
       fields: [
         {
           name: "handle",
+          label: bilingual("Handle", "হ্যান্ডেল"),
           type: "text",
           required: true,
-          validate: (v: unknown) =>
-            typeof v === "string" && SLUG.test(v) ? true : "A product handle",
+          validate: (v: unknown, { req }: { req: PayloadRequest }) =>
+            typeof v === "string" && SLUG.test(v)
+              ? true
+              : say(req, bilingual("A product handle", "পণ্যের সঠিক হ্যান্ডেল দিন")),
         },
       ],
     },
     {
       name: "seo",
       type: "group",
-      label: "SEO",
+      label: bilingual("SEO", "SEO"),
       fields: [
-        { name: "title", type: "text", localized: true, admin: { description: "Default: title" } },
-        { name: "description", type: "textarea", localized: true },
+        {
+          name: "title",
+          label: bilingual("Title", "শিরোনাম"),
+          type: "text",
+          localized: true,
+          admin: { description: bilingual("Default: title", "ফাঁকা রাখলে শিরোনামটিই ব্যবহার হয়।") },
+        },
+        {
+          name: "description",
+          label: bilingual("Description", "বিবরণ"),
+          type: "textarea",
+          localized: true,
+        },
         {
           name: "image",
           type: "upload",
           relationTo: "media",
           localized: true,
-          label: "Share image",
-          admin: { description: "English and Bangla can use different images." },
+          label: bilingual("Share image", "শেয়ার করার ছবি"),
+          admin: {
+            description: bilingual(
+              "English and Bangla can use different images.",
+              "ইংরেজি ও বাংলায় আলাদা ছবি দেওয়া যায়।",
+            ),
+          },
         },
       ],
     },

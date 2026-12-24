@@ -629,6 +629,10 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/courier-bookings",
     need: stockAt(key("orders.fulfil"), bulkParcelLocations),
   },
+  // Where the order's stock is reserved (issue 1779): names of locations, no quantities in stock.
+  { methods: ["GET"], path: "/admin/orders/:id/packing-locations", need: key("orders.view") },
+  // What each parcel's courier collects (#495): amounts the order page shows anyway.
+  { methods: ["GET"], path: "/admin/orders/:id/parcel-cash", need: key("orders.view") },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
@@ -660,9 +664,10 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("integrations.keys.edit"),
   },
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
-  // A courier's own price and area lookups: nothing of the shop's is read.
-  { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.view") },
-  { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.view") },
+  // A courier's own price and area lookups, for staff who book parcels: nothing of the shop's is
+  // read. Not under /admin/integrations, whose courier connectors only the Owner may use.
+  { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.fulfil") },
+  { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.fulfil") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.
   { methods: ["GET"], path: "/admin/brands", need: key("catalogue.view") },
   { methods: ["POST"], path: "/admin/brands", need: key("catalogue.edit") },

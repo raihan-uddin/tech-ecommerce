@@ -263,6 +263,15 @@ rollback() {
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
+    # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
+    # the table. compose() spelled out: `timeout` cannot run a shell function.
+    off=$(RELEASE="$PREVIOUS" timeout -k 5 "${CMS_COUNT_TIMEOUT:-10}" docker compose -p "$COMPOSE_PROJECT_NAME" \
+      -f "$(release_dir "$PREVIOUS")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
+      exec -T -e PGOPTIONS="-c statement_timeout=5000 -c search_path=pg_catalog" postgres \
+      psql -U postgres -d payload -Atqc 'select count(*) from public.users where disabled' \
+      < /dev/null 2>/dev/null || true)
+    note=$(cms_switched_off_note "$off" "$PREVIOUS")
+    if [ -n "$note" ]; then log "$note"; fi
   fi
   exit 1
 }

@@ -34,7 +34,7 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 ## First login: the Owner of a new installation
 
 1. Before the first deploy, the person installing sets `BOOTSTRAP_ADMIN_EMAIL` (the client owner's own address) and `BOOTSTRAP_ADMIN_PASSWORD` (a one-time password, `openssl rand -hex 16`) in `/srv/<project>/.env`. The password goes to the owner through the vault, never by chat or email.
-2. The first deploy creates that user (`deploy.log`: `first admin user`), with the address in lower case: the owner types it in lower case to sign in. The seed, run after it, gives the first admin user the **Owner** role ([catalogue-first-import.md](catalogue-first-import.md)).
+2. The first deploy creates that user (`deploy.log`: `first admin user`), with the address in lower case. Capitals do not matter when signing in or asking for a reset link, also for an account saved with capitals. The seed, run after it, gives the first admin user the **Owner** role ([catalogue-first-import.md](catalogue-first-import.md)).
 3. **Delete both `BOOTSTRAP_*` lines from the env file** after that deploy. They are only read on a first install.
 4. The owner's email must be allowed through Access before they can reach the login page (`ADMIN_ACCESS=on`): it is the one address typed into the Access group by hand ([cloudflare-access.md](cloudflare-access.md) "One-time setup").
 5. The owner opens `https://admin.<domain>/app`, passes Access (code by email) and signs in with the one-time password.
@@ -69,6 +69,8 @@ Our own support account has the Developer role and stays switched off. The Owner
 | CMS password | *Forgot password* on the `/cms` sign-in page (10 per IP and 3 per email in 15 minutes) |
 
 Staff never see or set another person's password. A reset link issued before an account was switched off is not cancelled, but the account answers "switched off" while it is off.
+
+**Going to the release that holds PR 1705** (later than v0.35.0): every staff member signs in once more after the deploy, because older sign-ins have no session record. Scripts and API clients that use a staff token from before it are refused as well: they need a new one. Tell the staff before the deploy.
 
 ## Staff sign-in log
 
