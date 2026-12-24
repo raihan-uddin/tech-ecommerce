@@ -249,7 +249,7 @@ export function trackingNumberError(tracking: string): Text | null {
   return n > 0 && n < TRACKING_NUMBER_MIN
     ? {
         en: `Enter the full tracking number (at least ${TRACKING_NUMBER_MIN} characters)`,
-        bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে ৬ অক্ষর)",
+        bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে 6 অক্ষর)",
       }
     : null;
 }

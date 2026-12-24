@@ -381,15 +381,13 @@ function ReviewList() {
     onSuccess: ({ approved, results }) => {
       const failed = results.length - approved;
       if (approved) {
-        toast.success(
-          t({ en: `${approved} approved`, bn: `${approved.toLocaleString("bn")}টি অনুমোদিত` }),
-        );
+        toast.success(t({ en: `${approved} approved`, bn: `${approved}টি অনুমোদিত` }));
       }
       if (failed) {
         toast.error(
           t({
             en: `${failed} could not be approved. They are still ticked: try again.`,
-            bn: `${failed.toLocaleString("bn")}টি অনুমোদন করা যায়নি। সেগুলো নির্বাচিত আছে: আবার চেষ্টা করুন।`,
+            bn: `${failed}টি অনুমোদন করা যায়নি। সেগুলো নির্বাচিত আছে: আবার চেষ্টা করুন।`,
           }),
         );
       }
@@ -413,7 +411,7 @@ function ReviewList() {
           <Label htmlFor="reviews-select-all" size="small">
             {t({
               en: `Select the reviews on this page (up to ${BULK_MAX})`,
-              bn: "এই পেজের রিভিউগুলো নির্বাচন করুন (সর্বোচ্চ ১০টি)",
+              bn: "এই পেজের রিভিউগুলো নির্বাচন করুন (সর্বোচ্চ 10টি)",
             })}
           </Label>
           <Button
@@ -423,7 +421,7 @@ function ReviewList() {
           >
             {t({
               en: `Approve selected (${selected.length})`,
-              bn: `নির্বাচিতগুলো অনুমোদন করুন (${selected.length.toLocaleString("bn")})`,
+              bn: `নির্বাচিতগুলো অনুমোদন করুন (${selected.length})`,
             })}
           </Button>
         </div>
@@ -554,7 +552,7 @@ function BlockedList() {
       <Text size="small" className="text-ui-fg-subtle px-6 py-3">
         {t({
           en: "These customers cannot write reviews or ask questions. They are not told why. What they sent before stays in the lists.",
-          bn: "এই গ্রাহকরা রিভিউ লিখতে বা প্রশ্ন করতে পারেন না। কারণ তাঁদের জানানো হয় না। আগে যা পাঠিয়েছেন তা তালিকায় থাকে।",
+          bn: "এই গ্রাহকরা রিভিউ লিখতে বা প্রশ্ন করতে পারেন না। কেন ব্লক করা হয়েছে, তা তাঁদের জানানো হয় না। আগে যা পাঠিয়েছেন তা তালিকায় থাকে।",
         })}
       </Text>
       {blocks.map((b) => (

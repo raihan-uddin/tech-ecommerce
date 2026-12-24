@@ -254,9 +254,9 @@ test.describe("on", () => {
     try {
       const checks: [string, number, number, string][] = [
         ["", 1440, 900, "Download PDF quote of this cart"],
-        ["/bn", 1440, 900, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["/bn", 1440, 900, "কার্টের PDF কোটেশন ডাউনলোড"],
         ["", 390, 844, "Download PDF quote of this cart"],
-        ["/bn", 390, 844, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["/bn", 390, 844, "কার্টের PDF কোটেশন ডাউনলোড"],
       ];
       for (const [prefix, width, height, name] of checks) {
         await page.setViewportSize({ width, height });
@@ -1030,7 +1030,7 @@ test.describe("on", () => {
 
       const words = [
         ["", "Installation", "Paid at installation. Not part of this order.", "Total"],
-        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পরিশোধ করবেন। এই অর্ডারের অংশ নয়।", "মোট"],
+        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।", "মোট"],
       ] as const;
       for (const [prefix, label, note, totalLabel] of words) {
         await page.goto(`${prefix}/cart`);

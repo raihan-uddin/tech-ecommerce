@@ -116,7 +116,7 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
   },
   "at most 2 decimals": {
     en: "Use at most 2 decimals, like 1.75",
-    bn: "দশমিকের পরে সর্বোচ্চ ২ ঘর, যেমন 1.75",
+    bn: "দশমিকের পরে সর্বোচ্চ 2 ঘর, যেমন 1.75",
   },
   "only online payment methods can carry a fee": {
     en: "Only online payment methods can carry a fee",

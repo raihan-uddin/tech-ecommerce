@@ -1201,7 +1201,7 @@
   },
   "track": {
     "title": "Track your order",
-    "description": "See the status and courier tracking number of your order with your order number and mobile number.",
+    "description": "See the status of your order with your order number or tracking number and your mobile number.",
     "intro": "No account needed — enter your order ID and the phone number used at checkout.",
     "orderNumber": "Order ID",
     "orderIdPlaceholder": "1024",
