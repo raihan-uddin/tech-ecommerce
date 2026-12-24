@@ -1,21 +1,26 @@
 # 9. Settings and staff roles (সেটিংস ও রোল)
 
-Mostly for the owner and the manager. Where: **Settings**.
+[এই পেজটি বাংলায় পড়ুন](bn/09-settings-roles.md)
+
+Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can change settings. The Manager and Accounts can look at them.
 
 ## Business & legal
 
-**Settings → Business & legal** has tabs. Fill every one before opening the shop. `[screenshot]`
+**Settings → Business & legal** has tabs. Each part has its own **Save** button. Fill every tab before opening the shop. `[screenshot]`
 
 | Tab | What to set |
 |---|---|
 | Business details | Shop name, address (English **and Bangla**), phones, email, opening hours and map link if you have them, legal numbers when you have them |
-| Order alerts | The email addresses that get a "new order" email |
-| Stock | Low stock threshold, Notify me and Request switches |
-| VAT | VAT on or off and the rate |
-| Delivery | Fees (inside Dhaka and outside), free delivery above an amount (empty = off) |
-| Payments | The customer fee for online payment (percent), if online payment is on |
-| Couriers | Courier booking from the admin (off at launch) |
-| Integrations | Transactional email (Brevo key, sender and **live** mode), Google Analytics 4 id, payment company keys. Only the Owner can change the email, payment and courier cards |
+| Order alerts | The email addresses that get a "new order" email (one per line, up to 10) |
+| Stock | When "Low stock" shows, the Notify me and Request switches, where sold out products show ([chapter 2](02-stock.md)) |
+| Pricing | The minimum margin. Staff who may see the cost price get a warning when a price goes below it. They can still save |
+| VAT | The VAT rate, and whether prices already include it. Ask your accountant first. It counts for new orders |
+| Delivery | Free delivery above an amount (empty = off) |
+| Payments | The order and the names of the payment methods, from and up to which amount each one shows, for which districts, and the customer fee for online payment (percent). You can also let unpaid pickup orders be cancelled after some hours (empty = never) |
+| Couriers | The tracking link of each courier |
+| Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
+
+**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu.
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 
@@ -23,25 +28,79 @@ Bangla address fields start empty: until you fill them the Bangla shop shows the
 
 ## Theme & layout
 
-**Settings → Theme & layout:** choose the colour palette and the home page hero (a, b or c). Publishing needs the right permission. It goes live at once.
+**Settings → Theme & layout:** logos, colours, the block at the top of the home page, the header, the home page layout and the sign-in page. Only the Owner can change it.
+
+1. Choose the look.
+2. Press **Save draft**. Customers see nothing yet.
+3. Press **Preview draft** and look at the shop, also on a phone.
+4. Press **Publish**. Every customer sees it within a minute.
+
+Not happy? In the list of versions, choose an older one and press **Roll back**. The last 20 are kept.
+
+## Notifications
+
+**Settings → Notifications:** the words of the emails that the shop sends. An empty box keeps the built-in text. Keep the words in curly brackets, such as `{order_no}`: the shop puts the real number there. Look at the preview before you save. SMS and push are not connected yet: switching one on sends nothing.
 
 ## Staff and roles
 
-**Settings → Roles & staff** (Owner).
+**Settings → Roles & staff.** The Owner can do everything here. The Manager can only invite people, and only as Sales / Showroom or Warehouse / Stock.
 
-- **Invite** a person with their own email and pick **one role**: Owner, Order manager, Content & SEO, Writer and so on. `[screenshot]`
-- The person gets an **invite email** with a link (it works once; **Resend** sends a new one). If no email arrives, Settings → Users → Invite → … → *Copy invite link* and send it yourself.
-- **Cloudflare Access** (the email code before the admin login): once *Integrations → Cloudflare Access (staff sync)* is saved (only the Owner can change it), inviting someone lets their email through automatically. Without the sync, add the email by hand (`docs/runbooks/cloudflare-access.md`).
-- **When someone leaves, the same day:** switch their account off here. With the sync, this also takes their email out of Cloudflare Access; without it, remove it there by hand too. Answers they gave to customer questions under their own name keep showing that name on the product pages (and to Google). To take the name off: *Reviews & questions → Questions*, type their name in the search box, and choose **Answer as: The shop** on each answer.
-- **Forgot password:** staff use *Forgot password* on the admin sign-in page and get an email link that works once, for 15 minutes.
-- The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file.
+### Invite someone
+
+1. Press **Invite staff**.
+2. Type the person's own email. Use named accounts only. No shared logins.
+3. Pick **one role**. The window shows what the role can and cannot do. `[screenshot]`
+4. Sales / Showroom and Warehouse / Stock also need a showroom or warehouse.
+5. Press **Send invite**.
+
+The email has a link that works once, for one day. **Waiting invites** lower on the page shows who has not accepted yet: **Resend** sends a new link, **Cancel invite** stops it. If no email arrives, Settings → Users → Invite → … → *Copy invite link* and send it yourself.
+
+**Cloudflare Access** (the email code before the admin login): once *Integrations → Cloudflare Access (staff sync)* is saved (only the Owner can change it), inviting someone lets their email through automatically. Without the sync, add the email by hand (`docs/runbooks/cloudflare-access.md`).
+
+### Someone cannot sign in
+
+- **Locked after wrong passwords:** the list says **Sign-in locked** or **Locked on some networks** beside the person. The lock ends by itself after 15 minutes. The Owner can press **Unlock**. First ask the person if it was really them. If it was not, somebody is guessing the password: tell them to choose a new one.
+- **Forgot password:** they press **Reset** on the sign-in page and get an email that works once, for 15 minutes.
+- Passwords need at least 12 characters. Common passwords and the last 5 are refused.
+
+### An authenticator app
+
+Every person can add a second step to their own sign-in: open your profile, find **Two-factor authentication**, and press **Enable**.
+
+1. Scan the picture with an authenticator app on your phone.
+2. Type the 6 numbers from the app and press **Confirm**.
+3. You now see ten **recovery codes**. Keep them in a safe place, not on the same phone. Then press **Complete**.
+
+From now on the admin asks for the 6 numbers after your password. We advise this for the Owner.
+
+Phone lost? Press **Use a recovery code** at sign-in and type one of the ten codes. No codes either? The Owner switches the account off and on again. That removes the second step, and the person sets it up again. Nobody can do this for the only Owner, so the Owner must keep the codes.
+
+### Change a role, or switch an account off
+
+- **Change role:** press the button with the three dots beside the person, then **Change role**.
+- **When someone leaves, the same day:** switch their account off here. They are signed out everywhere at once, and the invites they sent are cancelled. With the Cloudflare sync, this also takes their email out of Cloudflare Access; without it, remove it there by hand too.
+- Answers they gave to customer questions under their own name keep showing that name on the product pages (and to Google). To take the name off: *Reviews & questions → Questions*, type their name in the search box, and choose **Answer as: The shop** on each answer.
 - The last active Owner cannot be switched off or demoted.
 - Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
-- Use named accounts only. No shared logins.
+- The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file.
 
 ## Activity log
 
-**Settings → Activity log:** who changed what and when (prices, stock, settings, roles). Check it when something changed and nobody knows why. Keys and passwords are never shown in it.
+**Settings → Activity log:** who changed what and when (prices, stock, orders, settings, roles). Owner, Manager and Accounts can open it. Check it when something changed and nobody knows why.
+
+- Choose what changed, or a date at **From** and **To**. **Details** shows the value before and after.
+- **Export CSV** saves the list that you see as a file. Only the Owner and Accounts can do this.
+- Orders, products and stock pages have a **History** card with their own last 20 changes.
+- Nobody can change or delete an entry. Keys and passwords are never shown in it.
+
+## System status
+
+**Settings → System status:** open it when something in the shop does not work. Owner, Manager and Accounts can see it. It checks again every minute.
+
+- Each part says **Works**, **Doesn't work** or **Not set up**. "Doesn't work"? Wait a few minutes. If it stays, tell the developer.
+- **Emails waiting:** the shop sends these again by itself, for up to 12 hours.
+- **Emails not sent:** these are not tried again. Look at the orders of those days and call the customers who need to know something.
+- **Test mode** beside the email service means that no customer gets an email. The Owner sets it to live under **Business & legal → Integrations**.
 
 ## Taking the shop offline for a short time
 
