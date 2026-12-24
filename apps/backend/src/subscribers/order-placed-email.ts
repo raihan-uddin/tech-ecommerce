@@ -3,7 +3,7 @@ import { buildOrderEmailData, orderAlertRecipients, queueEmail } from "../lib/em
 
 /**
  * Order placed (#487): the customer's confirmation (COD: "we'll call to confirm"; pickup: "we'll
- * tell you when it's ready") and the staff alert. Runs in the worker after the order exists, so
+ * tell you when it's ready"), if they gave an email, and the staff alert for every order (issue 2135). Runs in the worker after the order exists, so
  * email problems never block checkout. Idempotent per order (and per staff address).
  */
 export default async function orderPlacedEmail({
@@ -12,13 +12,15 @@ export default async function orderPlacedEmail({
 }: SubscriberArgs<{ id: string }>) {
   const email = await buildOrderEmailData(container, data.id);
   if (!email) return;
-  await queueEmail(container, {
-    to: email.order.email,
-    template: "order-placed",
-    ref: { order_id: data.id, locale: email.locale },
-    idempotency_key: `order-placed:${data.id}`,
-    trigger: name,
-  });
+  if (email.order.email) {
+    await queueEmail(container, {
+      to: email.order.email,
+      template: "order-placed",
+      ref: { order_id: data.id, locale: email.locale },
+      idempotency_key: `order-placed:${data.id}`,
+      trigger: name,
+    });
+  }
   for (const to of await orderAlertRecipients(container)) {
     await queueEmail(container, {
       to,

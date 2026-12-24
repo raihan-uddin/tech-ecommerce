@@ -1,4 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules } from "@medusajs/framework/utils";
+import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
@@ -31,6 +33,7 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         await seedRoles(container);
         const seeded = await seedStore(container, client!);
+        resetRateLimits(); // each test signs a customer up
         staff = await staffUser(container, "sales_showroom");
         // Amina signs up with her phone (stored as 01XXXXXXXXX, like every customer of the store).
         const reg = await api.post("/auth/customer/phonepass/register", {
@@ -122,6 +125,80 @@ medusaIntegrationTestRunner({
         expect(await search("babul@example")).toEqual(["babul@example.test"]);
         expect(await search("01999999999")).toEqual([]);
         expect(await search("+8801999999999")).toEqual([]);
+      });
+
+      it("orders and drafts are found by the same forms of the number (#2058)", async () => {
+        const address = (phone: string, first_name: string) => ({ phone, first_name });
+        const orders = await getContainer()
+          .resolve(Modules.ORDER)
+          .createOrders([
+            { currency_code: "bdt", shipping_address: address("01712345001", "Farida") },
+            { currency_code: "bdt", shipping_address: address("01812345002", "Gazi") },
+            {
+              currency_code: "bdt",
+              status: "draft",
+              is_draft_order: true,
+              shipping_address: address("01712345001", "Farida"),
+            } as object, // `is_draft_order` is missing in core's type
+          ]);
+        const owner = await staffUser(getContainer(), "owner");
+        const find = async (list: "orders" | "draft-orders", q: string) => {
+          const res = await api.get(`/admin/${list}?q=${encodeURIComponent(q)}`, {
+            headers: owner.headers,
+            ...ok,
+          });
+          expect(res.status).toBe(200);
+          const rows = (res.data.orders ?? res.data.draft_orders) as { id: string }[];
+          return rows.map((o) => orders.findIndex((made) => made.id === o.id));
+        };
+        for (const q of [
+          "01712345001",
+          "+8801712345001",
+          "8801712345001",
+          "01712-345001",
+          "+880 1712 345001",
+          "+88017123",
+          "Farida",
+        ]) {
+          expect([q, await find("orders", q)]).toEqual([q, [0]]);
+          expect([q, await find("draft-orders", q)]).toEqual([q, [2]]);
+        }
+        expect(await find("orders", "+8801999999999")).toEqual([]);
+        expect(await find("orders", String(orders[1]!.display_id))).toContain(1);
+      });
+
+      it("an export takes the same forms of the number as its list (#2058)", async () => {
+        await getContainer()
+          .resolve(Modules.ORDER)
+          .createOrders([
+            { currency_code: "bdt", shipping_address: { phone: "01712345678", city: "Bogura" } },
+            { currency_code: "bdt", shipping_address: { phone: "01812345678", city: "Sylhet" } },
+          ]);
+        const owner = await staffUser(getContainer(), "owner");
+        /** What the export wrote into its file: it runs in the background. */
+        const files = jest.spyOn(getContainer().resolve(Modules.FILE), "getUploadStream");
+        const exported = async (list: "orders" | "customers") => {
+          files.mockClear();
+          const started = await api.post(
+            `/admin/${list}/export?q=${encodeURIComponent("+880 1712-345678")}`,
+            {},
+            { headers: owner.headers, ...ok },
+          );
+          expect(started.status).toBe(202);
+          for (let i = 0; i < 100 && !files.mock.results[0]; i++) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          const { fileKey, promise } = await files.mock.results[0]!.value;
+          await promise;
+          return (await getContainer().resolve(Modules.FILE).getAsBuffer(fileKey)).toString();
+        };
+        const orders = await exported("orders");
+        expect(orders).toContain("Bogura");
+        expect(orders).not.toContain("Sylhet");
+        const customers = await exported("customers");
+        expect(customers).toContain("amina@example.test");
+        expect(customers).not.toContain("babul@example.test");
+        files.mockRestore();
       });
 
       it("list and detail show the phone; staff without customers.view are refused", async () => {
