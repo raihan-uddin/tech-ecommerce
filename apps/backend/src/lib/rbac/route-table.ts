@@ -845,6 +845,16 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/expected-restocks/:id/receive",
     need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
   },
+  // Reorder points (issue 316). The all-locations point (`location_id: null`) is not a location
+  // of their own for staff limited to one.
+  { methods: ["GET"], path: "/admin/reorder-points", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/reorder-points/report", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/products/:id/reorder-points", need: key("stock.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/reorder-points",
+    need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
   // Stock transfer (issue 317). Lead's decision of 24 Dec 2026, recorded on the issue (the owner
   // may overrule): staff limited to one location may transfer FROM their own location TO any
   // other. Only the source (`from_location_id`) is checked here, on purpose: a transfer moves
