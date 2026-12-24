@@ -6,7 +6,7 @@
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
 # that tag), deploy.log and deploy-output.log (everything the last run printed). Images come from GHCR (built by .github/workflows/release.yml).
-# Steps: tunnel check -> pre-deploy backup -> pull -> migrate -> audit log owner role -> with the
+# Steps: tunnel check -> pull -> pre-deploy backup -> data services -> migrate -> audit log owner role -> with the
 # CMS on: its container and the shop's role in its database (cms-shop.sh) -> up --wait -> smoke
 # test -> the API from outside; on failure the previous release is started again (database
 # rollback = restore the pre-deploy dump, README).
@@ -61,6 +61,37 @@ load_env "$ENV_FILE"
 
 # A full disk must not end the script here: a rollback still has to start the previous release.
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
+
+# After every stop: one line that says what runs now and what to do (issue 1948). `state` is what
+# this run did: nothing -> data (only Postgres, Redis, Meilisearch) -> switch -> live, or after
+# `rollback`: data-back, back, back-failed, no-way-back. Whether the shop itself ran before is not
+# known here, so before the switch it only says that the shop was not touched.
+state=nothing
+say_state() { # <exit code>
+  [ "$1" != 0 ] || return 0
+  local say same="Fix what is said above, then run the same command again"
+  local cause="Do not try $VERSION again before the cause is found: look at the lines above"
+  local current="$SCRIPTS/deploy.sh $ENV_DIR ${PREVIOUS:-$VERSION}"
+  local untouched="The shop's own containers were not touched: the shop is as it was before this command"
+  case "$state" in
+    nothing) say="Nothing was changed. $same" ;;
+    data) say="$untouched. $same. Is the shop off? Then run: $current" ;;
+    data-back) say="$untouched. $cause. Is the shop off? Then run: $current" ;;
+    back) say="The shop runs $PREVIOUS again. $cause" ;;
+    live) say="The shop runs $VERSION. Look at the lines above" ;;
+    no-way-back) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $current   Does it fail again? See docs/runbooks/rollback.md" ;;
+    *) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $current" ;;
+  esac
+  if [ "$FIRST_INSTALL" = true ] && [ -z "${PREVIOUS:-}" ]; then
+    say="The shop does not run yet. $same"
+  fi
+  # To the file first: after a stop on purpose nobody reads the output any more.
+  say="$(date -u +%FT%TZ) → $say"
+  echo "$say" >> "$LOG" || true
+  echo "$say" || true
+}
+trap 'say_state $?' EXIT
+trap 'exit 143' TERM  # stopped on purpose: with this the line comes too
 
 # The infra/ folder of the release itself, so compose files always match the images.
 release_dir() { echo "$ENV_DIR/releases/$1"; }
@@ -298,7 +329,7 @@ check_tunnel() { # <version>
 problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)" \
   "$(docker version --format '{{.Server.Version}}' 2>/dev/null)") || {
   if [ -n "$PREVIOUS" ] && [ "$(printf '%s\n' "$PREVIOUS" "$VERSION" | sort -V | tail -n 1)" = "$PREVIOUS" ]; then
-    log "  ⚠⚠⚠ $problem. Going on: this is not a newer release"
+    log "  ⚠⚠⚠ $problem. This will probably fail and start $PREVIOUS again. Update Docker first"
   else
     die "$problem. Nothing was changed"
   fi
@@ -309,8 +340,74 @@ compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
 compose "$VERSION" pull --quiet
 
-# Data services first (no-op when already running).
-compose "$VERSION" up -d --wait postgres redis meilisearch
+take_backup() {
+  log "pre-deploy backup"
+  "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION"
+}
+
+# Container logs are gone with the container: save them first (#31). Never stops a deploy.
+keep_logs() { # <seconds it may take>
+  timeout -k 5 "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
+    || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
+}
+
+# <what failed> [only these services]
+rollback() {
+  log "✖ $VERSION failed: $1"
+  shift
+  # The shop may be down: nothing about the logs may stop or hold up the way back.
+  keep_logs 20 2>/dev/null || true
+  state=no-way-back
+  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
+    log "starting previous release $PREVIOUS again"
+    if compose "$PREVIOUS" up -d --wait --remove-orphans "$@"; then
+      if [ $# = 0 ]; then state=back; else state=data-back; fi
+    else
+      log "✖ previous release did not come up either"
+      state=back-failed
+    fi
+    if [ "${CMS_SHOP:-false}" != false ]; then cms_rolled_back "$PREVIOUS"; fi
+    # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
+    # the table. compose() spelled out: `timeout` cannot run a shell function.
+    off=$(RELEASE="$PREVIOUS" timeout -k 5 "${CMS_COUNT_TIMEOUT:-10}" docker compose -p "$COMPOSE_PROJECT_NAME" \
+      -f "$(release_dir "$PREVIOUS")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
+      exec -T -e PGOPTIONS="-c statement_timeout=5000 -c search_path=pg_catalog" postgres \
+      psql -U postgres -d payload -Atqc 'select count(*) from public.users where disabled' \
+      < /dev/null 2>/dev/null || true)
+    note=$(cms_switched_off_note "$off" "$PREVIOUS")
+    if [ -n "$note" ]; then log "$note"; fi
+    if [ "${CMS_SHOP:-false}" != false ]; then cms_shop_note "$PREVIOUS"; fi
+  fi
+  exit 1
+}
+
+# The backup comes before the first change. Only when Postgres does not run (first install, or a
+# server that was off) it has to be started for it.
+backup_due=true
+[ "$FIRST_INSTALL" = false ] || backup_due=false
+running=$(compose "$VERSION" ps -q --status running postgres) \
+  || die "could not see whether Postgres runs. Nothing was changed"
+if [ "$backup_due" = true ] && [ -n "$running" ]; then
+  take_backup
+  backup_due=false
+fi
+
+# A deploy that was stopped in the middle of the switch leaves new containers that were never started,
+# still under Compose's own passing name (<12 characters>_<name>). With them the next `up` removes the
+# new one, does not start the old one, and fails (seen with Compose 5.8.1).
+docker ps -a --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter status=created \
+  --format '{{.ID}} {{.Names}}' | awk '$2 ~ /^[0-9a-f]+_/ { print $1 }' | xargs -r docker rm > /dev/null \
+  || log "  ⚠ could not remove half-made containers of an earlier deploy"
+
+# Data services first. A release makes Postgres new (its init script is mounted from the release's
+# folder, or the image changed): the old shop still serves and is without its database for some
+# seconds. If they do not come up, it gets its own ones back; nothing else was touched yet.
+data=(postgres redis meilisearch)
+state=switch
+compose "$VERSION" up -d --wait --wait-timeout 300 "${data[@]}" \
+  || rollback "the database, Redis or Meilisearch did not start" "${data[@]}"
+state=data
+if [ "$backup_due" = true ]; then take_backup; fi
 
 # Medusa's admin without Cloudflare Access (ADMIN_ACCESS=off): refuse while staff cannot enrol
 # two-factor, a staff account has no two-factor, or the CMS has no account (admin_off_problem).
@@ -323,11 +420,6 @@ if ! admin_access_on; then
       and f.status = 'enabled' and f.deleted_at is null)")
   problem=$(admin_off_problem "$cms_users" "$no_mfa") || die "$problem"
   if [ -n "$problem" ]; then log "$problem"; fi
-fi
-
-if [ "$FIRST_INSTALL" = false ]; then
-  log "pre-deploy backup"
-  "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION"
 fi
 
 log "medusa migrations"
@@ -373,38 +465,11 @@ if [ "$FIRST_INSTALL" = true ]; then
   fi
 fi
 
-# Container logs are gone with the container: save them first (#31). Never stops a deploy.
-keep_logs() { # <seconds it may take>
-  timeout -k 5 "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
-    || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
-}
-
-rollback() {
-  log "✖ $VERSION failed: $1"
-  # The shop may be down: nothing about the logs may stop or hold up the way back.
-  keep_logs 20 2>/dev/null || true
-  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
-    log "starting previous release $PREVIOUS again"
-    compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
-    if [ "${CMS_SHOP:-false}" != false ]; then cms_rolled_back "$PREVIOUS"; fi
-    # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
-    # the table. compose() spelled out: `timeout` cannot run a shell function.
-    off=$(RELEASE="$PREVIOUS" timeout -k 5 "${CMS_COUNT_TIMEOUT:-10}" docker compose -p "$COMPOSE_PROJECT_NAME" \
-      -f "$(release_dir "$PREVIOUS")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
-      exec -T -e PGOPTIONS="-c statement_timeout=5000 -c search_path=pg_catalog" postgres \
-      psql -U postgres -d payload -Atqc 'select count(*) from public.users where disabled' \
-      < /dev/null 2>/dev/null || true)
-    note=$(cms_switched_off_note "$off" "$PREVIOUS")
-    if [ -n "$note" ]; then log "$note"; fi
-    if [ "${CMS_SHOP:-false}" != false ]; then cms_shop_note "$PREVIOUS"; fi
-  fi
-  exit 1
-}
-
 cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 
 keep_logs 120
 outside_before=$(outside_status)
+state=switch
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
@@ -413,6 +478,7 @@ check_outside "$outside_before" || rollback "not reachable from outside any more
 warm_up "$VERSION"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
+state=live
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
