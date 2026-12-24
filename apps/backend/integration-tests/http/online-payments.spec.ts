@@ -284,6 +284,7 @@ medusaIntegrationTestRunner({
         };
         return {
           cartId,
+          collectionId: payment_collection.id as string,
           store,
           headers,
           variantId: product!.variants[0]!.id,
@@ -682,23 +683,37 @@ medusaIntegrationTestRunner({
           expect((await other.startPayment(SSL_PROVIDER)).status).toBe(200);
         });
 
+        it("the limit counts the payment collection, however its id is written", async () => {
+          const cart = await openCart();
+          for (let i = 0; i < 5; i++) {
+            expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          }
+          for (const path of [
+            `/store/payment-collections/${cart.collectionId.replace("_", "%5F")}/payment-sessions`,
+            `/store/Payment-Collections/${cart.collectionId}/Payment-Sessions`,
+          ]) {
+            const res = await api.post(
+              path,
+              { provider_id: SSL_PROVIDER },
+              { headers: cart.headers, validateStatus: () => true },
+            );
+            expect([path, res.status]).toEqual([path, 429]);
+          }
+        });
+
         describe("IPN", () => {
           // Signed like SSLCOMMERZ signs it: an unsigned IPN is dropped before anything is asked.
-          const ipn = (fields: Record<string, string>) => {
+          const ipn = (fields: Record<string, string>, provider = "sslcommerz_default") => {
             const signed: Record<string, string> = {
               ...fields,
               store_id: SSL_KEYS.store_id,
               verify_key: "status,store_id,tran_id",
             };
             signed.verify_sign = ipnSignature(signed, SSL_KEYS.store_password);
-            return api.post(
-              "/hooks/payment/sslcommerz_default",
-              new URLSearchParams(signed).toString(),
-              {
-                headers: { "content-type": "application/x-www-form-urlencoded" },
-                validateStatus: () => true,
-              },
-            );
+            return api.post(`/hooks/payment/${provider}`, new URLSearchParams(signed).toString(), {
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              validateStatus: () => true,
+            });
           };
           const orderOf = async (cartId: string) => {
             const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -760,6 +775,8 @@ medusaIntegrationTestRunner({
             const fields = { status: "VALID", tran_id: "1".repeat(26) };
             for (let i = 0; i < 5; i++) expect((await ipn(fields)).status).toBe(200);
             expect((await ipn(fields)).status).toBe(429);
+            // Medusa takes the provider with or without its "pp_" prefix: one limit for both.
+            expect((await ipn(fields, "pp_sslcommerz_default")).status).toBe(429);
             expect((await ipn({ ...fields, tran_id: "2".repeat(26) })).status).toBe(200);
           });
         });
@@ -1286,6 +1303,30 @@ medusaIntegrationTestRunner({
           expect(Number(feeItem.unit_price)).toBe(fee(before.total, 2));
           const payments = await orderPayment(done.order!.id);
           expect(payments[0]).toMatchObject({ provider_id: BKASH_PROVIDER, amount: expected });
+        });
+
+        it("the fee is the same however the path is written", async () => {
+          await switchOn("bkash", BKASH_KEYS);
+          expect((await setFees({ bkash: 2 })).status).toBe(200);
+          const cart = await openCart();
+          const before = await cartRow(cart.cartId);
+          const id = cart.collectionId;
+          for (const path of [
+            `/store/Payment-Collections/${id}/payment-sessions`,
+            `/store/payment-collections/${id.replace("_", "%5F")}/payment-sessions/`,
+          ]) {
+            await cart.startPayment(COD_PROVIDER);
+            expect((await cartRow(cart.cartId)).feeLines).toBe(0);
+            const res = await api.post(
+              path,
+              { provider_id: BKASH_PROVIDER },
+              { headers: cart.headers },
+            );
+            expect(res.status).toBe(200);
+            const after = await cartRow(cart.cartId);
+            expect([path, after.feeLines, after.fee]).toEqual([path, 1, fee(before.total, 2)]);
+            expect((await cart.session()).data.amount).toBe(after.total.toFixed(2));
+          }
         });
 
         it("SSLCOMMERZ: the fee follows items, delivery and the method; 0 % adds nothing", async () => {

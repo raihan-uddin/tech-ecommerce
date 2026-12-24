@@ -9,6 +9,7 @@ import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
 import { UpdateLeadBody } from "./admin/demand/leads/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
+import { StopEmailsBody } from "./admin/email-opt-outs/route";
 import { BlockReviewAuthorBody } from "./admin/review-blocks/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { BulkApproveReviewsBody } from "./admin/reviews/bulk/approve/route";
@@ -26,9 +27,12 @@ import { ShareBody } from "../lib/builder/share";
 import {
   builderOn,
   EvaluateBody,
+  packageBuilderOn,
   QuickQuoteBody,
   QuickQuotesBody,
+  securityBuilderOn,
 } from "../lib/builder/validators";
+import { SecurityEvaluateBody } from "../lib/builder/security";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -90,6 +94,7 @@ import {
   refuseUnusedOrderRoute,
   refuseWhileBooking,
 } from "../lib/order-route-guards";
+import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -365,6 +370,29 @@ noteTurnstileConfig();
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
+type Contact = { email?: string; phone?: string };
+/** The contact a Security package sends with a requested lock (issue 606). */
+const packageContact = (body: unknown) =>
+  (body as { source?: { contact?: Contact } } | undefined)?.source?.contact;
+/** Product requests, from their own form and from a Security package: counted together. */
+const demandRequestLimit = rateLimit({
+  name: "demand-request",
+  windowSec: 600,
+  perIp: 20,
+  perIdentifier: 5,
+  identifiers: (req) => {
+    const b = packageContact(req.validatedBody) ?? (req.validatedBody as Contact);
+    return [b.email, b.phone];
+  },
+});
+/** Runs a guard only when the package comes with a contact. */
+const withContact =
+  (guard: (...args: Parameters<ReturnType<typeof rateLimit>>) => unknown) =>
+  async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    if (packageContact(req.body)) await guard(req, res, next);
+    else next();
+  };
+
 /** Wishlist writes (issue 196): plenty for a shopper tapping hearts, not for a script. */
 const wishlistOn = requireThemeFlag("wishlist");
 // Reviews and questions (issues 1428, 1429): 404 for shoppers while the shop has them off.
@@ -469,6 +497,8 @@ export const staffResetLimit = rateLimit({
   perIdentifier: 3,
   identifiers: bodyKey("identifier"),
 });
+/** Setting the new password from the emailed link, as for customers: room for a few mistakes. */
+const staffResetUpdateLimit = rateLimit({ name: "staff-reset-update", windowSec: 900, perIp: 10 });
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
@@ -490,7 +520,7 @@ const gatewaySessionLimit = rateLimit({
   // Shoppers on mobile data share addresses (CGNAT); the per-cart limit is the tight one.
   perIp: 30,
   perIdentifier: 5,
-  identifiers: (req) => [/\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1]],
+  identifiers: (req) => [req.params.id],
 });
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
@@ -509,9 +539,8 @@ async function paymentFeeOnSession(
   next: MedusaNextFunction,
 ) {
   try {
-    const collectionId = /\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1];
     const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-    if (collectionId) await applyPaymentFee(req.scope, decodeURIComponent(collectionId), provider);
+    await applyPaymentFee(req.scope, req.params.id!, provider);
     next();
   } catch (err) {
     next(err);
@@ -528,7 +557,7 @@ const couponLimit = rateLimit({
   windowSec: 900,
   perIp: 20,
   perIdentifier: 8,
-  identifiers: (req) => [/\/carts\/([^/]+)\//.exec(req.originalUrl)?.[1]],
+  identifiers: (req) => [req.params.id],
   countStatuses: [400],
 });
 
@@ -827,6 +856,17 @@ export default defineMiddlewares({
     // The insights counter (issue 569): the route checks the body and the switch itself, so every
     // call gets the same empty answer.
     { matcher: "/store/builder/metrics", methods: ["POST"], middlewares: [metricsLimit] },
+    // Security Package Builder (issue 606): 404 while the theme's `security_builder` is off.
+    {
+      matcher: "/store/builder/security/evaluate",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(SecurityEvaluateBody),
+      ],
+    },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
       matcher: "/store/builder/leads",
@@ -846,7 +886,15 @@ export default defineMiddlewares({
     {
       matcher: "/admin/*",
       // holdStockLock (issue 1622): core stock writes run alone per product, audit included.
-      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, holdStockLock, auditCoreWrites],
+      // checkStockEdit (issue 1813): the quantity's limits and "changed meanwhile", under that lock.
+      middlewares: [
+        adminWriteGuard,
+        rbacGuard,
+        bindAuditActor,
+        holdStockLock,
+        checkStockEdit,
+        auditCoreWrites,
+      ],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
@@ -1354,6 +1402,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(BulkApproveReviewsBody)],
     },
     {
+      matcher: "/admin/email-opt-outs",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(StopEmailsBody)],
+    },
+    {
       matcher: "/admin/review-blocks",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(BlockReviewAuthorBody)],
@@ -1431,7 +1484,8 @@ export default defineMiddlewares({
       middlewares: [pickupShippingGuard],
     },
     {
-      matcher: "/hooks/payment/sslcommerz_default",
+      // Every provider name: Medusa takes it with or without its "pp_" prefix.
+      matcher: "/hooks/payment/:provider",
       methods: ["POST"],
       middlewares: [
         rateLimit({
@@ -1688,16 +1742,7 @@ export default defineMiddlewares({
         turnstileGrantsReuse,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreateRequest),
-        rateLimit({
-          name: "demand-request",
-          windowSec: 600,
-          perIp: 20,
-          perIdentifier: 5,
-          identifiers: (req) => {
-            const b = req.validatedBody as { email?: string; phone?: string };
-            return [b.email, b.phone];
-          },
-        }),
+        demandRequestLimit,
       ],
     },
     // Customer phone + password login (#213, src/lib/phonepass.ts). Windows of 15 min; per-IP
@@ -1955,6 +2000,11 @@ export default defineMiddlewares({
       middlewares: [staffResetLimit],
     },
     {
+      matcher: "/auth/user/emailpass/update",
+      methods: ["POST"],
+      middlewares: [staffResetUpdateLimit],
+    },
+    {
       matcher: "/auth/user/emailpass/register",
       methods: ["POST"],
       middlewares: [staffRegisterLimit],
@@ -2136,10 +2186,15 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/packages",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        packageBuilderOn,
         builderBurst,
         builderLimit,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        // A contact makes a product request: the same limits and bot check as its own form.
+        withContact(demandIpGuard),
+        withContact(turnstile),
         validateAndTransformBody(AddPackageBody),
+        withContact(demandRequestLimit),
       ],
     },
     // Removing a package is NOT behind `builderOn` on purpose: once the builder is switched off,
