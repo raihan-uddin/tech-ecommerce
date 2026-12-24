@@ -40,7 +40,10 @@ export type NagadConfig = {
   merchant_private_key: string;
   /** Nagad's RSA public key from the merchant portal (PEM or bare base64). */
   nagad_public_key: string;
-  /** The server's public IPv4, sent as X-KM-IP-V4. */
+  /**
+   * The server's public IPv4, sent as X-KM-IP-V4 (guide differs: 5.2.2 calls that header the
+   * client's IP, and Nagad's portal registers the merchant server's address separately).
+   */
   server_ip: string;
   /**
    * How requests are signed. The guide says SHA1withRSA; every published integration signs
@@ -54,23 +57,32 @@ export type NagadConfig = {
 const der = (key: string) =>
   Buffer.from(key.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, ""), "base64");
 
-function privateKey(cfg: NagadConfig): KeyObject {
-  for (const type of ["pkcs8", "pkcs1"] as const) {
-    try {
-      return createPrivateKey({ key: der(cfg.merchant_private_key), format: "der", type });
-    } catch {
-      // try the other encoding
-    }
+const rsa = (read: () => KeyObject): KeyObject | null => {
+  try {
+    const key = read();
+    return key.asymmetricKeyType === "rsa" ? key : null;
+  } catch {
+    return null;
   }
-  throw new GatewayError("the Nagad merchant private key cannot be read");
+};
+/** The merchant's private key as pasted in admin; null when it is not a readable RSA key. */
+export const readPrivateKey = (pasted: string) =>
+  rsa(() => createPrivateKey({ key: der(pasted), format: "der", type: "pkcs8" })) ??
+  rsa(() => createPrivateKey({ key: der(pasted), format: "der", type: "pkcs1" }));
+/** Nagad's public key as pasted in admin; null when it is not a readable RSA key. */
+export const readPublicKey = (pasted: string) =>
+  rsa(() => createPublicKey({ key: der(pasted), format: "der", type: "spki" }));
+
+function privateKey(cfg: NagadConfig): KeyObject {
+  const key = readPrivateKey(cfg.merchant_private_key);
+  if (!key) throw new GatewayError("the Nagad merchant private key cannot be read");
+  return key;
 }
 
 function publicKey(cfg: NagadConfig): KeyObject {
-  try {
-    return createPublicKey({ key: der(cfg.nagad_public_key), format: "der", type: "spki" });
-  } catch {
-    throw new GatewayError("the Nagad public key cannot be read");
-  }
+  const key = readPublicKey(cfg.nagad_public_key);
+  if (!key) throw new GatewayError("the Nagad public key cannot be read");
+  return key;
 }
 
 /** `sensitiveData` and `signature` for a request (guide 5.1.1). */

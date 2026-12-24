@@ -199,17 +199,39 @@ medusaIntegrationTestRunner({
         expect(logged()).toContain("[payments] nagad: could not start a payment");
 
         expect((await save({ server_ip: "not-an-ip" })).status).toBe(400);
+        // A key that cannot be read is refused when it is saved, not at the first payment.
+        const half = secret.slice(0, secret.length / 2);
+        expect((await save({ merchant_private_key: half })).status).toBe(400);
+        expect((await save({ merchant_private_key: NAGAD_KEYS.nagad_public_key })).status).toBe(
+          400,
+        );
+        expect((await save({ nagad_public_key: "A".repeat(392) })).status).toBe(400);
+        expect(logged()).not.toContain(half);
         expect((await save({ signature: "md5" })).status).toBe(400);
         expect((await save({ merchant_id: "../../x" })).status).toBe(400);
       });
 
-      it("refunds are by hand: recorded, staff are told, Nagad is not called; one nobody asked for is audited", async () => {
+      it("the cart changes while Nagad's page is open: staff are told to look later", async () => {
+        await switchOn();
+        const cart = await atNagad();
+        const { orderId } = nagad.only().order;
+        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+        expect(logged()).toContain(`PAYMENT PAGE LEFT OPEN for reference ${orderId}`);
+      });
+
+      it("refunds are by hand: recorded, staff are told, Nagad is not called; one nobody approved is not recorded", async () => {
         await switchOn();
         const cart = await atNagad();
         shopper("Success");
         const done = await cart.complete();
         const [payment] = await orderPayments(container, done.order!.id);
         const calls = nagad.requests.length;
+        const { orderId } = nagad.only().order;
+        // The order page tells staff to send the money, with the id Nagad's panel knows.
+        const page = await api.get(`/admin/orders/${done.order!.id}/refunds-by-hand`, {
+          headers: owner,
+        });
+        expect(page.data).toEqual({ payments: [{ gateway: "Nagad", reference: orderId }] });
         const refund = () =>
           api.post(
             `/admin/payments/${payment.id}/refund`,
@@ -217,8 +239,10 @@ medusaIntegrationTestRunner({
             { headers: owner, validateStatus: () => true },
           );
         const both = await Promise.all([refund(), refund()]);
-        expect(both.map((r) => r.status)).toEqual([200, 200]);
-        expect(logged()).toContain("REFUND NEEDED BY HAND: send 500.00 BDT");
+        expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(logged()).toContain(
+          `REFUND NEEDED BY HAND: send 500.00 BDT from the merchant panel for reference ${orderId}`,
+        );
         const audited = async () => {
           const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
             raw: (sql: string, bindings: unknown[]) => Promise<{ rows: { action: string }[] }>;
@@ -232,12 +256,12 @@ medusaIntegrationTestRunner({
         // Staff's own refunds are in the log as their requests (#294).
         expect(await audited()).toEqual([]);
 
-        // What Medusa does when a paid cart cannot become an order.
-        await container
-          .resolve(Modules.PAYMENT)
-          .refundPayment({ payment_id: payment.id, amount: 50 });
+        // What Medusa does when a paid cart cannot become an order: nobody approved it.
+        await expect(
+          container.resolve(Modules.PAYMENT).refundPayment({ payment_id: payment.id, amount: 50 }),
+        ).rejects.toThrow("need a staff member's approval");
         expect(await audited()).toEqual(["payment.refund_needed"]);
-        expect((await orderPayments(container, done.order!.id))[0].refunds).toHaveLength(3);
+        expect((await orderPayments(container, done.order!.id))[0].refunds).toHaveLength(1);
         expect(nagad.requests).toHaveLength(calls);
       });
     });

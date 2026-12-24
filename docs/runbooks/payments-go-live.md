@@ -100,10 +100,12 @@ Nagad online payment (merchant checkout), API version `v-0.2.0`, from the "Nagad
 | Merchant ID | The merchant's id for the API | Nagad's onboarding email / merchant portal |
 | Merchant private key | **Our** RSA key (2048 bit). We make the key pair on the server, give Nagad the **public** half and paste the private half here. It never leaves the server and is never sent by email or chat | Made by us: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out merchant-private.pem`, then `openssl pkey -in merchant-private.pem -pubout -out merchant-public.pem` (send only `merchant-public.pem` to Nagad; delete `merchant-private.pem` after pasting) |
 | Nagad public key | Nagad's RSA public key for the merchant | Merchant portal → key management, or the onboarding email |
-| Server public IP address | The server's public IPv4. Nagad registers it; calls from another address are refused | The VPS's address (`curl -4 ifconfig.me` on the server) |
+| Server public IP address | The server's public IPv4, sent with every call as `X-KM-IP-V4`. **Guide differs, ask Nagad:** the guide (5.2.2) calls that header the client's IP address. The merchant server address registered in Nagad's portal is a separate setting; enter it there too | The VPS's address (`curl -4 ifconfig.me` on the server) |
 | Request signature | Leave empty (= sha256). Set `sha1` only if Nagad's sandbox answers "Failed to verify signature" | See "Needs the real keys" |
 
-The keys can be pasted with or without their `-----BEGIN…` / `-----END…` lines.
+The keys can be pasted with or without their `-----BEGIN…` / `-----END…` lines. A key that cannot be read is refused when it is saved.
+
+**The order id.** Nagad gets the last 20 of our reference's 26 characters. Log lines and the refund note on the order page show those 20, exactly as Nagad's merchant panel does (`order_id` in the payment's data; `ref` is our own longer one).
 
 **Tell Nagad:** the callback address `https://<domain>/checkout/payment/return` (and `https://<domain>/bn/checkout/payment/return`), and the server's public IP.
 
@@ -119,9 +121,12 @@ The keys can be pasted with or without their `-----BEGIN…` / `-----END…` lin
 - [ ] Pay, then close the browser before Nagad returns to the shop: **no order is placed** (Nagad has no server notification in this integration). Find the payment in Nagad's merchant panel and place the order by hand or refund it. This is the case the daily check below exists for.
 - [ ] Open `/checkout/payment/return` by hand without paying: no order.
 - [ ] Backend log has no `[payments] nagad` error line and no part of a key appears in the log.
-- [ ] Refund part of a test order in admin: the log says `REFUND NEEDED BY HAND`; send it from Nagad's merchant panel.
+- [ ] Change the cart (or choose cash on delivery) while Nagad's page is still open: the log says `PAYMENT PAGE LEFT OPEN` with Nagad's order id. Look that id up in the merchant panel later: if it was paid after all, refund it there.
+- [ ] Refund part of a test order in admin: the order page says to send it from the Nagad merchant panel, with the order id to look for; the log says `REFUND NEEDED BY HAND`; send it from Nagad's merchant panel.
 
-**Refunds are always by hand for Nagad:** the guide has no refund API. A refund in admin records it; send the money from the merchant panel.
+**Refunds are always by hand for Nagad:** the guide has no refund API. Staff send the money from the merchant panel and record the refund in admin; the order page says so.
+
+**Never use sandbox mode on a live shop:** Nagad's sandbox is plain HTTP and takes no real money.
 
 **Needs the real keys** (nothing here has run against Nagad): every line above, and these points where the guide is unclear or silent, each with what to change if the sandbox disagrees:
 
@@ -130,7 +135,14 @@ The keys can be pasted with or without their `-----BEGIN…` / `-----END…` lin
 | Request signature | SHA256withRSA (what published merchant integrations use) | The guide's text says SHA1withRSA: set Request signature = `sha1` |
 | Live API address | `https://api.mynagad.com/api/dfs` | Send us the address from the go-live email (a code change) |
 | Sandbox API address | `http://sandbox.mynagad.com:10080/remote-payment-gateway-1.0/api/dfs` | Same |
-| `X-KM-IP-V4` header | The "Server public IP address" field | Check the address Nagad registered |
+| Sandbox port and path | Port 10080 with `/remote-payment-gateway-1.0/api/dfs` (the guide) | Ask whether port 30001 with `/api/dfs` is the current one (a code change) |
+| `X-KM-IP-V4` header (guide differs, ask Nagad) | The server's public address from the "Server public IP address" field | Ask whether it must be the shopper's address (guide 5.2.2, a code change), and check the server address registered in the portal |
+| `X-KM-Client-Type` header | Always `PC_WEB` | Ask whether phones must be sent as `MOBILE_WEB` (a code change) |
+| Initialize address | `check-out/initialize` | Ask whether it is `checkout/initialize` (a code change) |
+| Field names | We send `datetime` inside the sealed data, and read `challenge` or `random` | Ask whether it is `dateTime` (a code change) |
+| Clock | Bangladesh time from the server's clock, which must be kept right (NTP) | Error `16_0006_076`: check `timedatectl` on the server first |
+| Who makes the key pair | The client's server makes it; Nagad gets the public half | Ask whether Nagad's portal makes it instead, and then paste the private key it shows |
+| Refund API | None in the guide | Ask whether one exists now; until then refunds stay by hand |
 | Order id | The last 20 characters of our payment reference (letters and digits; Nagad allows 5 to 20) | Tell us Nagad's rule |
 
 ## Notifications from the gateway

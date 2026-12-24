@@ -27,6 +27,7 @@ const nagadConfig = (cfg: GatewayConfig): NagadConfig => ({
 class NagadPaymentProvider extends GatewayPaymentProvider {
   static identifier = "nagad";
   protected readonly slug = "nagad";
+  protected override readonly paidUnheard = true;
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
     // Nagad allows 5 to 20 letters and digits: the last 20 of the session's 26 (4 of its

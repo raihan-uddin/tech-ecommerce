@@ -1,4 +1,5 @@
 import { z } from "@medusajs/framework/zod";
+import { readPrivateKey, readPublicKey } from "../../lib/payments/nagad";
 import type { ConnectorDef, FieldDef } from "./catalog";
 
 // Online payment gateways (#494, #500, #506). Every one ships switched off: a method shows at
@@ -82,16 +83,23 @@ export const PAYMENT_CONNECTORS: Record<string, ConnectorDef> = {
         label_bn: "মার্চেন্ট প্রাইভেট কী",
         secret: true,
         required: true,
-        schema: z.string().min(100).max(5000),
+        schema: z
+          .string()
+          .max(5000)
+          .refine((v) => !!readPrivateKey(v), "not a readable RSA private key"),
       },
       {
         key: "nagad_public_key",
         label: "Nagad public key",
         label_bn: "Nagad পাবলিক কী",
         required: true,
-        schema: z.string().min(100).max(2000),
+        schema: z
+          .string()
+          .max(2000)
+          .refine((v) => !!readPublicKey(v), "not a readable RSA public key"),
       },
-      // Sent with every call (X-KM-IP-V4); Nagad registers the server's address.
+      // Sent with every call as X-KM-IP-V4. Guide differs, ask Nagad: the guide (5.2.2) calls that
+      // header the client's IP; the portal registers the merchant server's address separately.
       {
         key: "server_ip",
         label: "Server public IP address",
