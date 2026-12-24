@@ -13,7 +13,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     .resolve(Modules.USER)
     .listInvites({ id: req.params.id! }, { take: 1 });
   if (!invite || invite.accepted || new Date(invite.expires_at) < new Date()) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, "This invite is no longer waiting.");
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "This invite is no longer waiting. Reload the page.");
   }
   await recordAudit(req.scope, {
     actor: auditActor(req),

@@ -33,7 +33,7 @@ const USED_BEFORE =
   "You used this password recently. Choose another. / এই পাসওয়ার্ড সম্প্রতি ব্যবহার করেছেন। অন্য একটি দিন।";
 /** Said for every reset link core refuses (401): it does not tell why. */
 export const RESET_LINK_INVALID =
-  "This reset link has expired or was used already. Ask for a new one on the sign-in page. / এই রিসেট লিংকের মেয়াদ শেষ, অথবা এটি আগেই ব্যবহার হয়েছে। লগইন পেজ থেকে নতুন লিংক নিন।";
+  "This reset link does not work. It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / এই রিসেট লিংকটি কাজ করছে না। হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।";
 
 /** Upper bound so a huge body cannot make scrypt work for nothing (same cap as customers). */
 export const PASSWORD_MAX = 128;

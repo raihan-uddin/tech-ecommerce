@@ -530,7 +530,7 @@ medusaIntegrationTestRunner({
         // Used once: the same link sets nothing again.
         const again = await update(first, "third-pw-" + randomUUID());
         expect(again.status).toBe(401);
-        expect(again.data.message).toMatch(/^This reset link has expired or was used already/);
+        expect(again.data.message).toMatch(/^This reset link does not work/);
 
         // The last two passwords cannot come back (history = 2: RIGHT, second).
         for (const old of [RIGHT, second]) {

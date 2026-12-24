@@ -565,7 +565,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
         .write([new ClipboardItem({ "text/plain": text })])
         .catch(async () => {
           await link; // a refusal of the server says why itself
-          throw new Error("The link could not be copied. Try again.");
+          throw new Error("The link could not be copied. Try again, or use another browser.");
         });
     },
     onSuccess: () =>
