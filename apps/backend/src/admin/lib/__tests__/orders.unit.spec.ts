@@ -114,7 +114,7 @@ describe("manual courier", () => {
     expect(trackingNumberError("")).toBeNull();
     expect(trackingNumberError(" PA1234 ")).toBeNull();
     expect(trackingNumberError("NA")?.en).toMatch(/at least 6/);
-    expect(trackingNumberError(" PA123 ")?.bn).toMatch(/৬/);
+    expect(trackingNumberError(" PA123 ")?.bn).toMatch(/6/);
   });
   it("makes a link only of an http(s) tracking URL (security review L1)", () => {
     expect(safeTrackingHref(" https://steadfast.com.bd/t/123 ")).toBe(

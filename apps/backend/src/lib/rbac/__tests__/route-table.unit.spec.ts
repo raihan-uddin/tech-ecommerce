@@ -747,14 +747,14 @@ describe("Notifications (issue 368)", () => {
     expect(await hiddenMenu(role("content_seo"), scope)).toContain("/settings/notifications");
   });
 
-  it("changing a password-reset template is Owner only (security review)", async () => {
+  it("changing a password-reset or staff-invite template is Owner only (security review)", async () => {
     const reset = (body: string) => ({
       email: { enabled: true, subject: { en: "", bn: "" }, body: { en: body, bn: "" } },
     });
     const post = (templates: Record<string, unknown>) =>
       needFor("POST", "/admin/settings/notifications", { value: { templates } });
     stored = { templates: {} };
-    for (const event of ["password_reset", "staff_password_reset"]) {
+    for (const event of ["password_reset", "staff_password_reset", "staff_invite"]) {
       expect(await post({ [event]: reset("Open {reset_url}") })).toEqual({ owner: true });
       expect(
         await can("developer", "POST", "/admin/settings/notifications", {
@@ -762,9 +762,6 @@ describe("Notifications (issue 368)", () => {
         }),
       ).toBe(false);
     }
-    expect(await post({ staff_invite: reset("Join {invite_url}") })).toEqual({
-      all: ["settings.edit"],
-    });
     // Unchanged reset template, other events edited: settings.edit is enough.
     stored = { templates: { password_reset: reset("Open {reset_url}") } };
     expect(

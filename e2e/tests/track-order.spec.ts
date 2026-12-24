@@ -305,6 +305,12 @@ for (const prefix of ["", "/bn"] as const) {
     const byOrder = choice.getByRole("radio", { name: bn ? "অর্ডার নম্বর" : "Order ID" });
     const byTracking = choice.getByRole("radio", { name: bn ? "ট্র্যাকিং নম্বর" : "Tracking number" });
     await expect(byOrder).toBeChecked();
+    // One intro for both choices (issue 1717).
+    await expect(
+      main.getByText(
+        bn ? /অর্ডার নম্বর অথবা ট্র্যাকিং নম্বর, আর/ : /enter your order ID or tracking number, and/,
+      ),
+    ).toBeVisible();
     // Keyboard: the arrow key moves the choice, and the field follows it.
     await byOrder.focus();
     await page.keyboard.press("ArrowRight");

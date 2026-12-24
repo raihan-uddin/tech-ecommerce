@@ -8,6 +8,7 @@ import {
   type Shipment,
   type TimelineStep,
 } from "../../lib/orders.ts";
+import { CourierStatusLine } from "../track/CourierStatusLine.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -60,23 +61,26 @@ export function TrackingTimeline({
                   <li
                     key={i}
                     data-testid="shipment"
-                    className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right text-body text-fg-secondary"
+                    className="flex flex-col items-end gap-1 text-right text-body text-fg-secondary"
                   >
-                    {line ? <span>{line}</span> : null}
-                    {s.tracking_url ? (
-                      <a
-                        href={s.tracking_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={cx(
-                          "rounded-xs font-semibold text-brand-primary-text underline",
-                          focus,
-                        )}
-                      >
-                        {t("trackOnCourier")}
-                        <span className="sr-only"> ({t("newTab")})</span>
-                      </a>
-                    ) : null}
+                    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                      {line ? <span>{line}</span> : null}
+                      {s.tracking_url ? (
+                        <a
+                          href={s.tracking_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={cx(
+                            "rounded-xs font-semibold text-brand-primary-text underline",
+                            focus,
+                          )}
+                        >
+                          {t("trackOnCourier")}
+                          <span className="sr-only"> ({t("newTab")})</span>
+                        </a>
+                      ) : null}
+                    </div>
+                    <CourierStatusLine shipment={s} locale={locale} />
                   </li>
                 );
               })}

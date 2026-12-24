@@ -18,6 +18,8 @@ esac
 EOF
 cat > "$T/bin/curl" <<'EOF'
 #!/usr/bin/env bash
+if [ -n "${FAKE_CURL_FAIL:-}" ]; then exit 28; fi
+case " $* " in *" --max-time "*) ;; *) echo "no --max-time" >&2; exit 2 ;; esac
 while [ $# -gt 0 ]; do
   if [ "$1" = --upload-file ]; then cp "$2" "$FAKE_SENT/mail.$(ls "$FAKE_SENT" | grep -c '^mail')"; fi
   shift
@@ -72,8 +74,84 @@ grep -qE '^ +1 Scheduled job seo-metrics failed$' "$mail" || fail "seo-metrics i
 echo "✔ names and record ids only: the scheduled jobs' error messages stay out"
 
 cat > "$FAKE_LOG" <<'EOF'
-{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update"}
+{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update id=variant_01A"}
 EOF
 run 2 "an [audit] ALERT line is still reported"
+
+sed -i 's/variant_01A/variant_01B/' "$FAKE_LOG"
+run 2 "a second lost row within the hour: no email yet"
+echo '{"level":"error","message":"Scheduled job seo-metrics failed with error: timeout"}' > "$FAKE_LOG"
+run 3 "a failed job within that hour is still emailed at once"
+! grep -qF 'variant_01' "$T/sent/mail.2" || fail "the held audit line went out before the hour"
+: > "$FAKE_LOG"
+touch -d '-61 min' "$T/env/log-alerts.audit-sent"
+run 4 "after the hour the held row is emailed"
+grep -qF 'action=price.update id=variant_01B' "$T/sent/mail.3" || fail "the held row is not in the email"
+! grep -qF 'variant_01A' "$T/sent/mail.3" || fail "the first row was sent twice"
+run 4 "each lost row is emailed once"
+
+HELD="$T/env/log-alerts.audit-held"
+rows() { # <first> <last>: one lost-row log line per number
+  seq -f '{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update id=row_%04g"}' "$1" "$2"
+}
+ids() { grep -ohE 'row_[0-9]+' "$@" || true; }
+hour_later() { touch -d '-61 min' "$T/env/log-alerts.audit-sent"; }
+fails() { # <what is tested>: the run must fail, send nothing and keep every waiting line
+  local before
+  before=$(mails) && cp "$HELD" "$T/held.before"
+  ! bash "$HERE/log-alerts.sh" "$T/env" > "$T/out" 2>&1 || fail "$1: the script reported success"
+  [ "$(mails)" = "$before" ] || fail "$1: an email went out"
+  cmp -s "$HELD" "$T/held.before" || fail "$1: the waiting lines changed"
+  echo "✔ $1"
+}
+
+rows 1 60 > "$FAKE_LOG"
+run 4 "60 lost rows within the hour: all wait"
+: > "$FAKE_LOG"
+hour_later
+FAKE_CURL_FAIL=1 fails "a mail that cannot be sent: the 60 rows keep waiting"
+run 5 "60 waiting rows: one email"
+[ "$(ids "$T/sent/mail.4")" = "$(rows 1 60 | ids)" ] || fail "the email does not list all 60 rows once"
+[ ! -e "$HELD" ] || fail "sent rows are still waiting"
+
+rows 1 1100 > "$FAKE_LOG"
+hour_later
+run 6 "1100 rows at once: one email"
+: > "$FAKE_LOG"
+run 6 "the rest waits for the hour"
+hour_later
+run 7 "the next 500 an hour later"
+hour_later
+run 8 "the last 100 an hour after that"
+[ "$(ids "$T/sent/mail.5" | wc -l)" = 500 ] || fail "the first email does not have 500 rows"
+grep -qF '(600 more wait for a later email' "$T/sent/mail.5" || fail "the first email does not name the rest"
+[ "$(ids "$T/sent/mail.5" "$T/sent/mail.6" "$T/sent/mail.7")" = "$(rows 1 1100 | ids)" ] \
+  || fail "the three emails do not list all 1100 rows once"
+[ ! -e "$HELD" ] || fail "sent rows are still waiting"
+
+rows 1 5 > "$FAKE_LOG"
+run 8 "five rows wait"
+rows 6 9 > "$FAKE_LOG"
+if [ -e /dev/full ]; then # writing there fails with "No space left on device"
+  since=$(cat "$T/env/log-alerts.since")
+  ln -s /dev/full "$HELD.tmp"
+  fails "a full disk leaves the waiting rows alone"
+  [ "$(cat "$T/env/log-alerts.since")" = "$since" ] || fail "a full disk moved the log window on"
+fi
+
+if command -v flock > /dev/null; then
+  cp "$HELD" "$T/held.before"
+  exec 8< "$T/env" && flock -n 8
+  run 8 "another run still going: this one does nothing"
+  cmp -s "$HELD" "$T/held.before" || fail "a skipped run changed the waiting rows"
+  exec 8<&-
+fi
+mkdir "$T/noflock"
+for tool in bash cat chmod cp date dirname find grep head ls mktemp mv rm sed sort stat tail touch tr uniq wc; do
+  ln -s "$(command -v "$tool")" "$T/noflock/$tool"
+done
+hour_later
+PATH="$T/bin:$T/noflock" run 9 "a server without flock: the script still works"
+[ "$(ids "$T/sent/mail.8")" = "$(rows 1 9 | ids)" ] || fail "the email does not list rows 1 to 9 once"
 
 echo "log-alerts.sh: all checks passed"
