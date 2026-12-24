@@ -347,7 +347,7 @@ medusaIntegrationTestRunner({
         expect(await rows("order-delivery-failed")).toHaveLength(1);
       });
 
-      it("an order in two parcels: each email names its parcel and only the first asks for cash", async () => {
+      it("an order in two parcels: each email names its parcel and none asks for an amount", async () => {
         const o = await placed({ quantity: 2 });
         const n = o.order.display_id;
         const first = await o.pack(1);
@@ -363,13 +363,42 @@ medusaIntegrationTestRunner({
           `Parcel 1 of 2 of order #${n} is out for delivery`,
           `Parcel 2 of 2 of order #${n} is out for delivery`,
         ]);
-        expect(subjects("out for delivery")[0]!.text).toMatch(/Pay ৳[\d,]+ in cash/);
-        expect(subjects("out for delivery")[1]!.text).not.toContain("in cash");
+        for (const s of subjects("out for delivery")) expect(s.text).not.toMatch(/cash/i);
 
         expect((await o.markDelivered(first)).status).toBe(200);
         const delivered = await waitFor(() => subjects("has been delivered")[0]);
         expect(delivered!.subject).toBe(`Parcel 1 of 2 of order #${n} has been delivered`);
         expect(delivered!.text).not.toContain("Your order has been delivered");
+      });
+
+      it("1 of 2 units packed: 'part of' the order; whole again once the other unit is removed", async () => {
+        const o = await placed({ quantity: 2 });
+        const n = o.order.display_id;
+        const parcel = await o.pack(1);
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        const out = await waitFor(() => subjects("out for delivery")[0]);
+        expect(out!.subject).toBe(`Part of order #${n} is out for delivery`);
+        expect(out!.text).toContain("Part of your order is out for delivery");
+
+        // The unit that is not packed is taken off the order: the parcel is the whole order.
+        const edit = async (path: string, body: object = {}) => {
+          const res = await api.post(`/admin/order-edits${path}`, body, opts(owner.headers));
+          expect([path, res.status]).toEqual([path, 200]);
+        };
+        const owner = await staffUser(o.container, "owner");
+        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["items.id"],
+          filters: { id: o.order.id },
+        });
+        const [item] = (data[0] as unknown as { items: { id: string }[] }).items;
+        await edit("", { order_id: o.order.id });
+        await edit(`/${o.order.id}/items/item/${item!.id}`, { quantity: 1 });
+        await edit(`/${o.order.id}/request`);
+        await edit(`/${o.order.id}/confirm`);
+        expect((await o.markDelivered(parcel)).status).toBe(200);
+        const delivered = await waitFor(() => subjects("has been delivered")[0]);
+        expect(delivered!.subject).toBe(`Order #${n} has been delivered`);
       });
 
       it("a switched-off email queues nothing; the others still send", async () => {

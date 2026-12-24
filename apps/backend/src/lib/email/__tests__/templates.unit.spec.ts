@@ -1,5 +1,5 @@
 import { isFailedAttempt } from "../delivery-status-emails";
-import { contactLines } from "../order-emails";
+import { contactLines, hasUnpacked } from "../order-emails";
 import {
   renderBackInStock,
   renderEmail,
@@ -175,14 +175,14 @@ describe("order email templates (#487)", () => {
     expect(noHotline.text).not.toContain("Hotline");
   });
 
-  it("parcel status emails with more than one parcel name the parcel and its own amount", () => {
+  it("parcel status emails with more than one parcel name the parcel and no amount to pay", () => {
     const first = { ...base, parcel: { n: 1, count: 2, cod_amount: 125060 } };
     const second = { ...base, parcel: { n: 2, count: 2, cod_amount: 0 } };
     const out = renderEmail("order-out-for-delivery", first);
     expect(out.subject).toBe("Parcel 1 of 2 of order #1042 is out for delivery");
     expect(out.text).toContain("Parcel 1 of 2 of your order is out for delivery");
-    expect(out.text).toContain("Pay ৳1,25,060 in cash when it is delivered.");
-    expect(renderEmail("order-out-for-delivery", second).text).not.toMatch(/Pay .*when it is/);
+    for (const parcel of [first, second])
+      expect(renderEmail("order-out-for-delivery", parcel).text).not.toMatch(/cash/i);
     const delivered = renderEmail("order-delivered", second);
     expect(delivered.subject).toBe("Parcel 2 of 2 of order #1042 has been delivered");
     expect(delivered.text).toContain("Parcel 2 of 2 of your order has been delivered");
@@ -195,9 +195,7 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-out-for-delivery", bn(first)).subject).toBe(
       "অর্ডার #1042-এর পার্সেল 1 / 2 ডেলিভারি দিতে বের হয়েছে",
     );
-    expect(renderEmail("order-out-for-delivery", bn(first)).text).toContain(
-      "পণ্য হাতে পাওয়ার পর ক্যাশে ৳1,25,060 পেমেন্ট করবেন।",
-    );
+    expect(renderEmail("order-out-for-delivery", bn(first)).text).not.toContain("ক্যাশে");
     expect(renderEmail("order-delivered", bn(second)).text).toContain(
       "আপনার অর্ডারের পার্সেল 2 / 2 ডেলিভারি হয়েছে",
     );
@@ -219,6 +217,51 @@ describe("order email templates (#487)", () => {
         parcel: { n: 1, count: 1, cod_amount: 0 },
       }).text,
     ).not.toContain("Pay cash");
+  });
+
+  it("one parcel while other units are not packed: 'part of' the order, in all three emails", () => {
+    const partial = { ...base, parcel: { n: 1, count: 1, cod_amount: 125060, partial: true } };
+    const cases = [
+      ["order-out-for-delivery", "is out for delivery", "ডেলিভারি দিতে বের হয়েছে"],
+      ["order-delivered", "has been delivered", "ডেলিভারি হয়েছে"],
+      ["order-delivery-failed", "could not be delivered", "ডেলিভারি দেওয়া যায়নি"],
+    ] as const;
+    for (const [id, en, bangla] of cases) {
+      const mail = renderEmail(id, partial);
+      expect(mail.subject).toBe(`Part of order #1042 ${en}`);
+      expect(mail.text).toContain(
+        id === "order-delivery-failed"
+          ? "We could not deliver part of your order"
+          : `Part of your order ${en}`,
+      );
+      const inBangla = renderEmail(id, bn(partial));
+      expect(inBangla.subject).toBe(`অর্ডার #1042-এর একটি অংশ ${bangla}`);
+      expect(inBangla.text).toContain(`আপনার অর্ডারের একটি অংশ ${bangla}`);
+      // Everything packed: today's text.
+      const whole = { ...partial, parcel: { ...partial.parcel, partial: false } };
+      expect(renderEmail(id, whole)).toEqual(renderEmail(id, base));
+    }
+    expect(renderEmail("order-out-for-delivery", partial).text).toContain(
+      "Pay cash when it is delivered.",
+    );
+  });
+
+  it("hasUnpacked: removed or written-off units and the payment fee line do not count", () => {
+    const line = (quantity: number, fulfilled_quantity: number, written_off_quantity = 0) => ({
+      quantity,
+      detail: { fulfilled_quantity, written_off_quantity },
+    });
+    expect(hasUnpacked([line(2, 1)])).toBe(true);
+    expect(hasUnpacked([line(2, 2), line(1, 0)])).toBe(true);
+    expect(hasUnpacked([line(2, 2)])).toBe(false);
+    expect(hasUnpacked([line(1, 1), line(0, 0)])).toBe(false); // a line removed by an order edit
+    expect(hasUnpacked([line(2, 1, 1)])).toBe(false);
+    const fee = {
+      quantity: 1,
+      metadata: { payment_fee: { code: "sslcommerz", percent: 2 } },
+      detail: { fulfilled_quantity: 0 },
+    };
+    expect(hasUnpacked([line(1, 1), fee])).toBe(false);
   });
 
   it("only the courier's 'delivery failed' is a failed attempt, never a hold", () => {

@@ -9,7 +9,7 @@ import {
 } from "../notifications/vars";
 import { parcelOf, type OrderRow as BookingOrder } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { withoutPaymentFee } from "../settings/schemas";
+import { paymentFeeOf, withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { readShipment } from "../shipments";
 import type {
@@ -428,12 +428,36 @@ export async function emailDataFor(
   };
 }
 
+type OrderLine = {
+  quantity: number;
+  metadata?: Record<string, unknown> | null;
+  detail?: { fulfilled_quantity?: number | null; written_off_quantity?: number | null } | null;
+};
+
+/**
+ * Whether any unit is not in a parcel yet. Units removed from the order are no longer in
+ * `quantity`; the online-payment fee line is never packed.
+ */
+export const hasUnpacked = (items: OrderLine[]) =>
+  items.some(
+    (i) =>
+      !paymentFeeOf(i) &&
+      Number(i.quantity) -
+        Number(i.detail?.fulfilled_quantity ?? 0) -
+        Number(i.detail?.written_off_quantity ?? 0) >
+        0,
+  );
+
 /** Which of the order's parcels this is and the cash it collects, as its label says (`parcelOf`). */
 async function parcelData(container: MedusaContainer, orderId: string, fulfillmentId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
     fields: [
       "display_id",
+      "items.quantity",
+      "items.metadata",
+      "items.detail.fulfilled_quantity",
+      "items.detail.written_off_quantity",
       "fulfillments.id",
       "fulfillments.created_at",
       "fulfillments.canceled_at",
@@ -448,5 +472,6 @@ async function parcelData(container: MedusaContainer, orderId: string, fulfillme
   const { n, count, cod_amount } = parcelOf(data[0] as unknown as BookingOrder, {
     id: fulfillmentId,
   });
-  return { n, count, cod_amount };
+  const { items } = data[0] as unknown as { items?: OrderLine[] };
+  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(items ?? []) };
 }
