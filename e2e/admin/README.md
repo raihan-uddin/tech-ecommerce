@@ -17,6 +17,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   hidden screen, each allowed screen opens, each hidden one shows the "no access" notice. A new
   page under `apps/backend/src/admin/routes` needs a `MENU_PAGES` entry (a backend unit test fails
   until it has one).
+- `tests/phone-width.spec.ts`: no extension screen or tab scrolls sideways at 390 px, EN and বাংলা;
+  it names the screen and the element that is too wide
 - `tests/a11y.spec.ts`: axe (WCAG 2 A/AA + best practice, contrast off) on every extension screen
   as the Owner; serious and critical violations fail.
 - `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search
