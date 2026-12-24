@@ -8,6 +8,7 @@ import { openScreen, staffState } from "../../staff.ts";
 test.use({ storageState: staffState("accounts"), viewport: { width: 390, height: 844 } });
 
 test("records the cash of several delivered orders at once", async ({ page }) => {
+  test.setTimeout(90_000); // two orders are placed, packed, shipped and delivered first
   const owner = await staffApi("owner");
   const store = await storeApi(owner);
   const stamp = Date.now();
