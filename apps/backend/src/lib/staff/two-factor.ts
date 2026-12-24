@@ -1,4 +1,10 @@
-import type { AuthContext } from "@medusajs/framework/http";
+import type {
+  AuthContext,
+  AuthenticatedMedusaRequest,
+  MedusaNextFunction,
+  MedusaRequest,
+  MedusaResponse,
+} from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { pgOf } from "./login-lockout";
 
@@ -28,6 +34,34 @@ export async function twoFactorStep(
   );
   if (!rows.length) return "setup";
   return auth.mfa_challenge_completed_at ? null : "sign_in";
+}
+
+/**
+ * `POST /auth/mfa/recovery-codes`: only the first codes of a setup, within 10 minutes after it was
+ * switched on, as the last step of Medusa's own window. Core asks for no code here, so a session
+ * left open could otherwise make codes and remove the setup with one. New codes come with a new
+ * setup: removing the old one asks for a code from the app. Both times are the database's own.
+ */
+export async function firstRecoveryCodesOnly(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const { rows } = await pgOf(req.scope).raw(
+    `select 1 from auth_mfa_factor f
+      where f.auth_identity_id = ? and f.status = 'enabled' and f.deleted_at is null
+        and f.updated_at > now() - interval '10 minutes'
+        and not exists (select 1 from auth_mfa_recovery_code c
+          where c.auth_identity_id = f.auth_identity_id and c.deleted_at is null
+            and c.created_at >= f.updated_at)`,
+    [(req as AuthenticatedMedusaRequest).auth_context?.auth_identity_id ?? null],
+  );
+  if (rows.length) return next();
+  res.status(403).json({
+    type: "not_allowed",
+    message:
+      'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again.',
+  });
 }
 
 /** The staff accounts that have it set up. */

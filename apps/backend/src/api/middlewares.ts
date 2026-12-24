@@ -159,6 +159,7 @@ import { staffPasswordRules, staffResetRequested } from "../lib/staff/password-p
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import { staffSessions } from "../lib/staff/sessions";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
+import { firstRecoveryCodesOnly } from "../lib/staff/two-factor";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -2151,6 +2152,11 @@ export default defineMiddlewares({
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
     { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: staffMfaLimits },
+    {
+      matcher: "/auth/mfa/recovery-codes",
+      methods: ["POST"],
+      middlewares: [firstRecoveryCodesOnly],
+    },
     {
       matcher: "/auth/mfa/challenges/:id/verify",
       methods: ["POST"],

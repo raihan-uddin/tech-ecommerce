@@ -248,6 +248,54 @@ medusaIntegrationTestRunner({
         expect((await codeLogin(boss.email, code!, "recovery_code")).status).toBe(400);
       });
 
+      it("recovery codes are made once per setup; new ones need a code from the app", async () => {
+        const boss = await owner();
+        await requires(boss.headers, "owner", true);
+        const make = async (headers: object) => {
+          const res = await call("post", "/auth/mfa/recovery-codes", headers, {});
+          return [res.status, res.data.message ?? null];
+        };
+        const refused = [
+          403,
+          'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again.',
+        ];
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const stored = () => pg("auth_mfa_recovery_code").orderBy("id").pluck("id");
+        const before = await stored();
+        expect(before).toHaveLength(10);
+        expect(await make(boss.headers)).toEqual(refused);
+        const anywhere = await call("post", "/AUTH/mfa/recovery-codes/", boss.headers, {});
+        expect(anywhere.status).toBe(403);
+        // Nothing was made or replaced: the codes of before still work.
+        expect(await stored()).toEqual(before);
+        expect((await codeLogin(boss.email, boss.recovery[0]!, "recovery_code")).status).toBe(200);
+
+        // Disable and set up again, with the role requiring it, in the same session.
+        const disabled = await call("delete", `/auth/mfa/factors/${boss.factor}`, boss.headers, {
+          method: "totp",
+          code: totp(boss.secret),
+        });
+        expect(disabled.status).toBe(200);
+        expect((await call("get", "/admin/products", boss.headers)).data.code).toBe(
+          "two_factor_setup",
+        );
+        expect(await make(boss.headers)).toEqual(refused); // nothing switched on: no codes
+        const anew = await setUp(boss.headers);
+        expect(anew.recovery).toHaveLength(10);
+        expect((await call("get", "/admin/products", boss.headers)).status).toBe(200);
+
+        // Without codes, 10 minutes after it was switched on.
+        await pg("auth_mfa_recovery_code").delete();
+        const since = (minutes: number) =>
+          pg("auth_mfa_factor")
+            .where({ id: anew.factor })
+            .update({ updated_at: new Date(Date.now() - minutes * 60_000) });
+        await since(11);
+        expect(await make(boss.headers)).toEqual(refused);
+        await since(9);
+        expect((await make(boss.headers))[0]).toBe(200);
+      });
+
       it("the Owner role: only an Owner whose own code works can require it", async () => {
         const boss = await staff("owner");
         const refused = async (headers: object) => {
