@@ -171,8 +171,7 @@ export function packingLocation(
           "This stock is reserved at a deleted location. In Inventory, add the stock to a location " +
           "you use. Then open Reservations, choose Edit in the menu of this order's reservation, " +
           "and change the location. Then pack from there. / " +
-          "এই স্টক মুছে ফেলা একটি লোকেশনে সংরক্ষিত। ইনভেন্টরিতে আপনার ব্যবহার করা একটি লোকেশনে " +
-          "স্টক যোগ করুন। তারপর Reservations খুলুন, এই অর্ডারের রিজার্ভেশনের মেনু থেকে Edit বেছে " +
+          "এই স্টক মুছে ফেলা একটি লোকেশনে সংরক্ষিত। আপনারা এখন যে লোকেশন ব্যবহার করেন, ইনভেন্টরিতে সেখানে স্টক যোগ করুন। তারপর Reservations খুলুন, এই অর্ডারের রিজার্ভেশনের মেনু থেকে Edit বেছে " +
           "নিয়ে লোকেশন বদলান। এরপর সেখান থেকে প্যাক করুন।",
       },
     };
