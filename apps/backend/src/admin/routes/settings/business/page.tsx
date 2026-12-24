@@ -54,6 +54,7 @@ import {
   PRICING_DEFAULT,
   type PricingSettings,
   taxErrors,
+  testModeAtCheckout,
   thresholdHelp,
   TIME_ERROR,
   timeInputValue,
@@ -694,10 +695,10 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title={{ en: "New-order alerts", bn: "নতুন অর্ডারের অ্যালার্ট" }}
+        title={{ en: "Order alerts", bn: "অর্ডার অ্যালার্ট" }}
         help={{
-          en: "Staff emails that get a message for every new order (one per line, up to 10).",
-          bn: "প্রতিটি নতুন অর্ডারে যে স্টাফদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।",
+          en: "These addresses get an email about new orders, cancellations and return requests from customers, contact form messages (Tickets), product requests and builder requests. One per line, up to 10.",
+          bn: "নতুন অর্ডার, গ্রাহকের অর্ডার বাতিল ও রিটার্নের অনুরোধ, যোগাযোগ ফর্মের মেসেজ (টিকিট), পণ্যের অনুরোধ ও বিল্ডার অনুরোধ এলে এই ঠিকানাগুলোতে ইমেইল যায়। প্রতি লাইনে একটি, সর্বোচ্চ 10টি।",
         }}
         langSwitch={false}
         level="h2"
@@ -1636,6 +1637,14 @@ function IntegrationCard({
           </div>
         ))}
       </div>
+      {testModeAtCheckout(item) && (
+        <Text size="small" className="text-ui-fg-error">
+          {t({
+            en: "Test mode is on at checkout: orders look paid, but no real money arrives. Before customers order, set “Mode” to “Live” and enter the live keys, or switch “Show at checkout” off.",
+            bn: "চেকআউটে টেস্ট মোড চালু আছে: অর্ডার পেইড দেখাবে, কিন্তু আসল টাকা আসবে না। গ্রাহক অর্ডার করার আগে “মোড” ঘরে “লাইভ” বেছে নিন এবং লাইভ কী দিন, অথবা “চেকআউটে দেখান” বন্ধ করুন।",
+          })}
+        </Text>
+      )}
       {canEdit && item.category === "payments" && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({
