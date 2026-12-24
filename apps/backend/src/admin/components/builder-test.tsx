@@ -139,7 +139,7 @@ export function BuildResultView({ result }: { result: BuildResult }) {
                 ? "—"
                 : t({
                     en: `${result.storage.days_continuous} days 24/7, ${result.storage.days_motion} on motion`,
-                    bn: `২৪/৭ ${result.storage.days_continuous} দিন, মোশনে ${result.storage.days_motion} দিন`,
+                    bn: `24/7 ${result.storage.days_continuous} দিন, মোশনে ${result.storage.days_motion} দিন`,
                   })}
             </dd>
           </>
@@ -302,7 +302,7 @@ export function TestBuildDrawer({
               />
             </div>
             {select("test-recording", { en: "Recording", bn: "রেকর্ডিং" }, recording, setRecording, [
-              ["continuous", { en: "24/7", bn: "২৪/৭" }],
+              ["continuous", { en: "24/7", bn: "24/7" }],
               ["motion", { en: "On motion", bn: "মোশনে" }],
             ])}
             {select("test-install", { en: "Installation", bn: "ইনস্টলেশন" }, install, setInstall, [

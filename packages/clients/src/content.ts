@@ -46,6 +46,9 @@ export const CONTENT_LIMITS = {
   list_items: 10,
   list_item: 200,
   summary: 600,
+  product_title: 200,
+  product_description: 10000,
+  warranty_text: 600,
   compare_with: COMPARE_LIMIT,
   bought_with: BOUGHT_WITH_LIMIT,
   model: 120,
@@ -111,14 +114,19 @@ const upTo =
       input: ctx.value,
     });
   };
-/** Plain text that may have line breaks. */
-const text = (max: number) => z.string().trim().check(upTo(max)).refine(noHtml, M.no_html);
+/**
+ * Plain text that may have line breaks. Saved in Unicode's composed form (NFC), so the same
+ * Bangla word typed on two keyboards is stored and searched as one spelling. The length is
+ * counted on the text as typed, which is what the admin's counter shows.
+ */
+const text = (max: number) =>
+  z.string().trim().check(upTo(max)).refine(noHtml, M.no_html).normalize("NFC");
 /** One line of plain text: runs of whitespace (line breaks too) become one space. */
 const line = (max: number) =>
   z
     .string()
     .transform((s) => s.replace(/\s+/g, " ").trim())
-    .pipe(z.string().check(upTo(max)).refine(noHtml, M.no_html));
+    .pipe(z.string().check(upTo(max)).refine(noHtml, M.no_html).normalize("NFC"));
 /** `{en, bn}`; either language may be empty. */
 const pair = <T extends z.ZodType<string>>(t: T) => z.strictObject({ en: t, bn: t });
 
@@ -141,6 +149,14 @@ const pastDate = z
   });
 
 const someKey = (v: object) => Object.keys(v).length > 0;
+
+/**
+ * What staff mark a product's text as (issue 303): written by this shop, or the distributor's
+ * copy. A product nobody marked counts as distributor copy, and one without a description as
+ * `missing` (the products overview works that out; it is never saved).
+ */
+export const CONTENT_STATUSES = ["unique", "distributor_copy"] as const;
+export type ContentStatus = (typeof CONTENT_STATUSES)[number];
 
 const seoFields = {
   seo_title: line(L.seo_title).optional(),
@@ -196,6 +212,9 @@ const handles = (max: number) =>
  * and `bought_with` hold product handles; `video_url` a YouTube or Vimeo link or an uploaded
  * `.mp4` (issue 733); `view_360` the 360° view's photos in turning order. Which host may serve the
  * uploaded files is checked by the backend route (its media storage), not here.
+ * Issue 303: `title_bn` and `description_bn` (the product's name and description on the Bangla
+ * page; English stays the product's own title and description), `warranty_text` and
+ * `warranty_text_bn` (the warranty terms in words) and `content_status` ("" clears the mark).
  */
 export const productContentSchema = z
   .strictObject({
@@ -211,6 +230,11 @@ export const productContentSchema = z
       .refine((s) => s === "" || publicStaffName(s) !== null, M.public_name)
       .optional(),
     reviewed_at: pastDate.optional(),
+    title_bn: line(L.product_title).optional(),
+    description_bn: text(L.product_description).optional(),
+    warranty_text: text(L.warranty_text).optional(),
+    warranty_text_bn: text(L.warranty_text).optional(),
+    content_status: z.enum(["", ...CONTENT_STATUSES]).optional(),
     compare_with: handles(L.compare_with).optional(),
     bought_with: handles(L.bought_with).optional(),
     spec_pdf: z
