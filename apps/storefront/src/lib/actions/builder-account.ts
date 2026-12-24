@@ -271,7 +271,7 @@ export async function saveBuilderPackage(_prev: SaveState, form: FormData): Prom
 }
 
 export type EmailQuoteState =
-  | { status: "idle" | "no_email" | "limit" | "not_ready" | "error" }
+  | { status: "idle" | "no_email" | "email_not_confirmed" | "limit" | "not_ready" | "error" }
   | { status: "sent"; to: string; at: number };
 
 /**
@@ -304,7 +304,8 @@ export async function emailBuilderQuote(
   }
   if (answer.status === 401) toSignIn();
   if (answer.status === 409) {
-    return { status: answer.body.code === "no_email" ? "no_email" : "not_ready" };
+    const { code } = answer.body;
+    return { status: code === "no_email" || code === "email_not_confirmed" ? code : "not_ready" };
   }
   if (answer.status === 429) return { status: "limit" };
   return { status: "error" };
