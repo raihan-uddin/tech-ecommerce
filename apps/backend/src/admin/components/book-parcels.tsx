@@ -1,6 +1,6 @@
 import { Button, Drawer, Input, Label, Text } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { bookingDestination, courierLabel, DESTINATION_LABELS, type Courier } from "../lib/orders";
 import { apiPost, errorText, isRefusal } from "../lib/sdk";
@@ -18,7 +18,7 @@ import { Help } from "./notices";
 type Result =
   | { fulfillment_id: string; ok: true; booking: { tracking_number: string } }
   | { fulfillment_id: string; ok: false; message: string };
-/** What came of one parcel; `null` = its turn has not come yet. */
+/** What came of one parcel. One without an outcome was not started yet, or is being booked now. */
 type Outcome = { ok: true; tracking: string } | { ok: false; why: Pair };
 
 function Destination({
@@ -59,6 +59,8 @@ function Destination({
  * Books the ticked parcels with one courier (POST /admin/courier-bookings). One request per
  * parcel: a courier can take a minute to answer, and fifty in one request would outlast the
  * connection. So each result shows as it arrives and a lost answer is about one parcel only.
+ * When the page is closed half way, the server still finishes the parcel it was given and the rest
+ * are not started: the list shows which are with a courier, and a parcel is never booked twice.
  */
 export function BookParcels({
   parcels,
@@ -118,6 +120,13 @@ export function BookParcels({
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
   });
+  const running = book.isPending;
+  useEffect(() => {
+    if (!running) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [running]);
   const done = Object.values(outcomes);
   const booked = done.filter((o) => o.ok).length;
 
@@ -160,6 +169,7 @@ export function BookParcels({
           <ul className="flex flex-col divide-y">
             {parcels.map((p) => {
               const outcome = outcomes[p.id];
+              const now = running && p.id === parcels.find((x) => !outcomes[x.id])?.id;
               return (
                 <li key={p.id} className="flex flex-col gap-y-2 py-3">
                   <div className="flex flex-wrap justify-between gap-x-3">
@@ -181,6 +191,13 @@ export function BookParcels({
                       value={places[p.id] ?? {}}
                       onChange={(v) => setPlaces({ ...places, [p.id]: v })}
                     />
+                  )}
+                  {running && !outcome && (
+                    <Text size="small" className="text-ui-fg-subtle">
+                      {now
+                        ? t({ en: "Booking now…", bn: "এখন বুক হচ্ছে…" })
+                        : t({ en: "Not started yet", bn: "এখনো শুরু হয়নি" })}
+                    </Text>
                   )}
                   {outcome?.ok && (
                     <Text size="small" className="text-ui-tag-green-text">

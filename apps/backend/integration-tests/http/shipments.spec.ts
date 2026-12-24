@@ -198,6 +198,61 @@ medusaIntegrationTestRunner({
         expect((await list(manager, "?limit=1&offset=1")).data).toMatchObject({ count: 3 });
       });
 
+      it("a page closed half way: the parcel sent is booked once, the next one was not started", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "order_manager");
+        const first = await packed(container, manager);
+        const second = await packed(container, manager);
+        await connect(container);
+        const book = (p: typeof first, signal?: AbortSignal) =>
+          api.post(
+            "/admin/courier-bookings",
+            {
+              courier: FAKE_COURIER,
+              parcels: [{ order_id: p.order.id, fulfillment_id: p.id }],
+            },
+            { ...opts(manager.headers), signal },
+          );
+        const groups = async () =>
+          Object.fromEntries(
+            (await list(manager)).data.shipments.map((s) => [
+              s.id,
+              [s.group, s.bookable, s.booking_unclear],
+            ]),
+          );
+        const asked = () => courier.calls.filter((c) => c.startsWith("book "));
+
+        // The browser goes away while the courier is still working on the first parcel.
+        courier.state.bookMs = 3000;
+        const page = new AbortController();
+        const left = book(first, page.signal).catch(() => "gone");
+        while (!asked().length) await new Promise((r) => setTimeout(r, 50));
+        page.abort();
+        expect(await left).toBe("gone");
+        expect(await groups()).toEqual({
+          [first.id]: ["waiting", true, true], // not certain yet, and the screen says so
+          [second.id]: ["waiting", true, false],
+        });
+
+        // Staff open the screen again and book both: the first waits for its own booking.
+        const again = await book(first);
+        expect(again.data.results).toEqual([
+          {
+            fulfillment_id: first.id,
+            ok: false,
+            message: expect.stringMatching(/already shipped/),
+          },
+        ]);
+        expect(asked()).toHaveLength(1);
+        courier.state.bookMs = 0;
+        expect((await book(second)).data.results).toEqual([expect.objectContaining({ ok: true })]);
+        expect(asked()).toHaveLength(2);
+        expect(await groups()).toEqual({
+          [first.id]: ["booked", false, false],
+          [second.id]: ["booked", false, false],
+        });
+      });
+
       it("permissions: no orders.view is refused; no customers.view hides the phone; limits", async () => {
         const container = getContainer();
         const manager = await staffUser(container, "order_manager");

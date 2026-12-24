@@ -246,3 +246,73 @@ test("books ticked parcels, shows each result, and asks a courier for areas and 
       .toBe(true);
   }
 });
+
+test("a reload half way: what is booked, being booked and not started shows, and nothing is offered twice", async ({
+  page,
+}) => {
+  const owner = await staffApi("owner");
+  const [first, second, third] = (await packed(owner, 3)) as [Parcel, Parcel, Parcel];
+  await page.route("**/admin/couriers", async (route) => {
+    const res = await route.fetch();
+    const { couriers } = (await res.json()) as { couriers: { code: string }[] };
+    await route.fulfill({
+      response: res,
+      json: {
+        couriers: couriers.map((c) => (c.code === "pathao" ? { ...c, api: true, actions: [] } : c)),
+      },
+    });
+  });
+  // The first booking goes through (the parcel really leaves, as the server does it), the second
+  // gets no answer.
+  const sent: unknown[] = [];
+  await page.route("**/admin/courier-bookings", async (route) => {
+    const [p] = (route.request().postDataJSON() as { parcels: { fulfillment_id: string }[] })
+      .parcels;
+    sent.push(p!.fulfillment_id);
+    if (sent.length > 1) return; // never answered
+    const parcel = [first, second, third].find((x) => x.id === p!.fulfillment_id)!;
+    await ok(
+      await owner.post(`/admin/orders/${parcel.orderId}/fulfillments/${parcel.id}/shipments`, {
+        data: {
+          items: await lines(owner, parcel.orderId),
+          labels: [{ tracking_number: "TC-9", tracking_url: "", label_url: "" }],
+          additional_data: { courier: "Pathao" },
+        },
+      }),
+    );
+    await route.fulfill({
+      json: {
+        results: [{ fulfillment_id: parcel.id, ok: true, booking: { tracking_number: "TC-9" } }],
+      },
+    });
+  });
+
+  await open(page);
+  for (const p of [first, second, third]) await tick(page, p);
+  await page.getByRole("button", { name: "Book selected (3)" }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByRole("button", { name: "Book with Pathao" }).click();
+  const item = (p: Parcel) => drawer.getByRole("listitem").filter({ hasText: `#${p.displayId}` });
+  // Booked in the order of the list: last packed first.
+  await expect(item(third)).toContainText("Booked: TC-9");
+  await expect(item(second)).toContainText("Booking now…");
+  await expect(item(first)).toContainText("Not started yet");
+  await expect(drawer.getByRole("button", { name: "Close" }).last()).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeVisible();
+
+  // The browser asks before it leaves; staff leave all the same.
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.type());
+    void d.accept();
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  expect(asked).toEqual(["beforeunload"]);
+  await expect(row(page, third)).toContainText("TC-9");
+  await expect(row(page, second)).toContainText("Waiting for a courier");
+  await expect(row(page, first)).toContainText("Waiting for a courier");
+  for (const p of [first, second, third]) await tick(page, p);
+  await expect(page.getByRole("button", { name: "Book selected (2)" })).toBeVisible();
+  expect(sent).toEqual([third.id, second.id]);
+});
