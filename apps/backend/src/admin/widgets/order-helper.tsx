@@ -1132,14 +1132,14 @@ function StockShortSection({ missing }: { missing: ReturnType<typeof stockShort>
         {missing.map((m) => (
           <li key={m.title}>
             <Text size="small">
-              {m.title}: {t({ en: `${m.short} missing`, bn: `${m.short}টি কম` })}
+              {m.title}: {t({ en: `${m.short} missing`, bn: `${m.short}টি কম পড়েছে` })}
             </Text>
           </li>
         ))}
       </ul>
       <Help
         en="This was the stock when the order was placed. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself."
-        bn="এটি অর্ডার দেওয়ার সময়ের স্টক। কম থাকা পণ্য সংগ্রহ করুন, অথবা গ্রাহককে কল করে অন্য কিছু ঠিক করুন। নিজে থেকে কোনো রিফান্ড হয় না।"
+        bn="এটি অর্ডার দেওয়ার সময়ের স্টক। কম থাকা পণ্য সংগ্রহ করুন, অথবা গ্রাহককে কল করে কথা বলে নিন, এর বদলে কী করা যায়। নিজে থেকে কোনো রিফান্ড হয় না।"
       />
     </div>
   );
