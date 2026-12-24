@@ -165,10 +165,20 @@ medusaIntegrationTestRunner({
         );
         expect(own).toMatchObject({ disabled: false, price_difference: 0 });
         expect(own.functions).toContain("access");
-        expect(JSON.stringify(res.data)).not.toMatch(/cost|margin|sku/i);
+        // Only these fields: no cost, supplier, SKU or stock count.
+        const fields =
+          "brand disabled disabled_reason functions path price price_difference product_id stock thumbnail title variant_id";
+        for (const o of res.data.options as object[]) {
+          expect(fields.split(" ")).toEqual(expect.arrayContaining(Object.keys(o)));
+        }
         // Nothing is offered while the door question is not answered.
         const answers = { ...door("wooden").answers, escape_door: undefined };
         expect((await terminals({ answers })).status).toBe(400);
+        // Limited together with the other builder routes: 60 a minute per IP.
+        const statuses: number[] = [];
+        for (let i = 0; i < 59; i++) statuses.push((await terminals({ answers })).status);
+        expect(statuses.slice(-2)).toEqual([400, 429]);
+        expect((await evaluate(door("metal"))).status).toBe(429);
       });
 
       it("evaluate: a bad body is a 400, and an escape door is an engineer's job", async () => {
