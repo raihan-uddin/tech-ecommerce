@@ -1,45 +1,81 @@
-# 4. Categories, brand pages and redirects (ক্যাটাগরি)
+# 4. Categories, brands and redirects (ক্যাটাগরি)
 
-## Categories
+[এই পেজটি বাংলায় পড়ুন](bn/04-categories-redirects.md)
 
-Where: **Products → Categories**. Open a category. This is Medusa's own tree: you can nest categories, drag to reorder, and hide one.
+Who can do this: the Owner, the Manager and Developer / our support can change everything here. Content & SEO can change category texts, filter pages and redirects, but cannot create categories or brands.
 
-On a category's page you will also see our cards:
+Changes on this page reach the shop within minutes. There is no draft, so read your text once more before you save.
 
-- **Content:** the intro and the text shown with the category on the shop.
-- **Filters** (facets): which spec filters (for example Resolution) the shop shows for this category.
-- **Brand pages for Google:** see below.
+## Create a category
 
-Save each card after you change it. `[screenshot]`
+1. **Products → Categories → Create**.
+2. Fill in **Title** in English. Leave **Handle** empty: the address is made from the title.
+3. Is the category not ready yet? Set **Status** to **Inactive**. Customers then do not see it.
+4. Press **Continue**. Drag the category to its place in the tree. Drop it under another category to make it a sub-category.
+5. Press **Save**. The page of the category opens. `[screenshot]`
 
-## Brand pages for Google (filter pages)
+To change the order later: **Categories → Edit ranking**.
 
-These are pages such as `/cctv-camera/dahua`: a category plus one brand, with their own intro, built so people searching Google for "Dahua CCTV camera" can land on them.
+## Fill in a category
 
-1. Open the category, find **Brand pages for Google**.
-2. Add a page: pick the brand and write a short intro in English and in Bangla (your own words).
-3. Save. The page opens on the shop. Pages not on this list are not shown to Google.
-4. Deleting a page sends its old address to the category page automatically (a redirect is added).
+Open the category. Save each card after you change it.
 
-A shop with no pages here starts with none: add them over time.
+- **Category page text:** the Bangla name, the tile on the home page, the icon, the menu group, the intro, the text under the products, questions and answers, and the texts for Google. Fill in both languages. A language you leave empty shows nothing in that language. Only the Bangla name is different: without it, the Bangla site shows the English name.
+- **Filters:** which filters customers see beside the products, for example Resolution. Filters for brand, price and stock are always there. Content & SEO cannot change this card.
+- **Products in this category:** a count only. Drafts are counted too.
+- **Filter pages for Google:** see below.
+
+## Filter pages for Google
+
+A filter page is a page for one category and one brand, or for one category and one filter value. Examples: `/cctv-camera/dahua` and `/cctv-camera/4mp`. People who search Google for "Dahua CCTV camera" can land on it. Google is asked not to list any other filter.
+
+1. Open the category and find the card **Filter pages for Google**.
+2. Choose **A brand** or **A filter value**, and then which one.
+3. Write a short text in **Text under the heading**, in English and in Bangla. Use your own words. **Add page** stays grey until both are filled in.
+4. Leave the other boxes empty if you like: the shop then writes the title itself.
+5. Press **Add page**. `[screenshot]`
+
+**Show to Google** off = customers can still open the page, but Google is asked not to list it. If you delete the page, its address leads to the category from then on.
 
 ## Brands
 
-**Products → Brands.** Add or edit a brand and its name. If you change a brand's address (handle), the old address redirects to the new one by itself.
+Where: **Products → Brands**.
+
+1. Press **New brand**. Fill in **Name**. The web address is filled in for you.
+2. Add a logo and a description if you have them. Press **Save**.
+3. For the longer text of the brand page, press **Page text** beside the brand.
+
+- Switch off **Show on the website** to hide a brand.
+- Only a brand without products can be deleted.
+- If you change the address of a brand, the old address leads to the new one by itself.
 
 ## Redirects
 
-Where: **Redirects**. Use it when a page address changed and old links (Google, WhatsApp, old printouts) should still work.
+Where: **Redirects**. A redirect sends an old page address to a new one, so that old links from Google, WhatsApp or a printed paper still work.
 
-1. Type the **Old path** and the **New path**. Paths start with `/` and have no domain (`/old-page` to `/new-page`).
-2. Press **Add redirect**. It reaches the shop within a minute.
-3. The same rule covers the Bangla address (`/bn/...`).
-4. Delete a redirect when it is no longer needed. The old address then shows "page not found".
+The shop adds many redirects by itself, for example when you change the address of a product, a brand or a category. Look in the list first.
 
-**A page that is gone for good.** If a product or page was removed and has no replacement, choose **Gone for good (410)** in "What happens" and leave out the new path. Visitors and Google then see "this page has been removed" with a link to the home page, and Google drops the address sooner than with "page not found". If the address is used by a published page again, the "gone" rule is removed by itself.
+1. Fill in **Old path** and **New path**. A path starts with `/` and has no domain: `/old-page` and `/new-page`.
+2. Press **Add redirect**. It works on the shop within a minute.
 
-**Many at once (CSV).** In **Import from a CSV file**, choose a file or paste lines like `/old-page,/new-page` (old path, new path, type). Leave the type out for 301; for a page that is gone write `/removed-page,,410`. Press **Check the file** first: it lists every line it will refuse and why (a path that already has a redirect, a loop, a language prefix like `/bn`, a wrong path), and saves nothing. Then **Import the good lines**. At most 2000 lines at a time. Every saved line is in the Activity log.
+One redirect is enough for both languages: do not add `/bn` yourself.
 
-**Pages visitors could not find.** At the bottom of the Redirects page is a list of the addresses that showed "page not found" in the last 90 days, most asked first, with how many times, the last day, which site linked to it, and a **suggested page**: the closest category or product by name. Check the suggestion, then press **Create 301** to send visitors there, **Gone (410)** if the page is removed for good, or **Hide** to take a junk address off the list (a robot probing for `/wp-login`, for example). Only the address and the linking site are recorded, nothing about the visitor. A page that already has a redirect is not listed.
+**Is the page gone for good, without a new one?** Choose **Gone for good (410)** under **What happens**. Visitors then read that the page has been removed, and Google forgets the address sooner.
 
-Many redirects are added for you (for example when a product, brand or page address changes). Look at the list before adding one.
+If you delete a redirect, the old address shows "page not found" again.
+
+### Many redirects at once
+
+1. Under **Import from a CSV file**, choose a file or paste the lines. One redirect per line, at most 2000 lines:
+   - `/old-page,/new-page` for a page that moved
+   - `/removed-page,,410` for a page that is gone for good
+2. Press **Check the file**. Nothing is saved yet. The admin shows which lines it refuses, and why.
+3. Correct the refused lines. Then press **Import the good lines**.
+
+### Pages visitors could not find
+
+At the bottom of the page is a list of addresses that showed "page not found" in the last 90 days, the most asked first. Look at it once a week. For each address:
+
+- **Create 301** sends visitors to the suggested page. Check the suggestion first: it is only the closest name.
+- **Gone (410)** is for a page that was removed for good.
+- **Hide** takes a junk address off the list, for example `/wp-login`.
