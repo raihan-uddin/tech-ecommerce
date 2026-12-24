@@ -165,6 +165,12 @@ medusaIntegrationTestRunner({
           expect(short.status).toBe(400);
           expect(short.data.message).toMatch(/at least 6 characters/);
         }
+        // Issue 1710: only what the guest lookup can find.
+        for (const tracking_number of ["PA 1234", "PA12\u200b34", "পিএ১২৩৪", "x".repeat(65)]) {
+          const odd = await ship([{ tracking_number, tracking_url: "", label_url: "" }]);
+          expect(odd.status).toBe(400);
+          expect(odd.data.message).toMatch(/no spaces/);
+        }
         const evil = await ship([
           { tracking_number: "PA1234", tracking_url: "javascript:alert(1)", label_url: "" },
         ]);
@@ -217,7 +223,8 @@ medusaIntegrationTestRunner({
           `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
           {
             items: lines,
-            labels: [{ tracking_number: "PA1234", tracking_url: "", label_url: "" }],
+            // Saved without the spaces at the ends (issue 1710): the answers below are exact.
+            labels: [{ tracking_number: " PA1234 ", tracking_url: "", label_url: "" }],
             // The admin sends the courier here; backend's shipment hook stores it on the fulfilment.
             additional_data: { courier: "pathao" },
           },

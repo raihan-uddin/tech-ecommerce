@@ -39,6 +39,8 @@ describe("api host: storefront-only Store routes", () => {
       "/store/redirects/",
       "/store/not-found",
       "/store/not-found/",
+      "/store/email-opt-out",
+      "/store/email-opt-out/",
       "/store/builder/metrics",
       "/store/builder/metrics/",
       "/store/meta/events",

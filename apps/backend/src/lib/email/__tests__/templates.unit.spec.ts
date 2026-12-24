@@ -267,6 +267,17 @@ describe("order email templates (#487)", () => {
     expect(hasUnpacked([line(1, 1), fee])).toBe(false);
   });
 
+  it("order placed, sent late: a receipt without 'we'll call you' and how to pay", () => {
+    const placed = (o: Partial<OrderEmailData["order"]>) =>
+      renderEmail("order-placed", { ...base, order: { ...base.order, ...o } }).text;
+    expect(placed({})).toContain("We'll call you to confirm");
+    const late = placed({ moved_on: true });
+    expect(late).toContain("Thank you, your order is placed");
+    expect(late).toContain("Total");
+    expect(late).not.toMatch(/call you|Pay cash/);
+    expect(placed({ fulfilment: "pickup", moved_on: true })).not.toContain("ready to collect");
+  });
+
   it("only the courier's 'delivery failed' is a failed attempt, never a hold", () => {
     for (const raw of ["Delivery_Failed", "delivery failed", " Delivery-Failed "])
       expect(isFailedAttempt(raw)).toBe(true);

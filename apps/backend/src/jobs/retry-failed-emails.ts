@@ -2,23 +2,29 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, NotificationStatus } from "@medusajs/framework/utils";
 import { demandSettings } from "../lib/demand-settings";
 import { backInStockKey } from "../lib/email/back-in-stock";
-import { MAX_EMAIL_ATTEMPTS } from "../lib/email/order-emails";
+import { MAX_EMAIL_ATTEMPTS, retryDue } from "../lib/email/order-emails";
 import { emailChannelOff, eventForQueuedTemplate } from "../lib/notifications/gate";
 import { revalidateWaitingCount } from "../lib/waiting-count";
 import { reviewRequestHour } from "../lib/email/review-request";
-import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST } from "../lib/email/templates";
+import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
-import { backInStockWorkflow } from "../workflows/demand/back-in-stock";
+import { availableQuantities, backInStockWorkflow } from "../workflows/demand/back-in-stock";
 import { priceDropWorkflow } from "../workflows/demand/price-alerts";
 
-/** Failed emails are retried every 10 minutes, at most MAX_EMAIL_ATTEMPTS times, for one day. */
+/** Failed emails are retried in steps (`retryDue`), at most MAX_EMAIL_ATTEMPTS tries, for one day. */
 export { MAX_EMAIL_ATTEMPTS };
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Failed emails read per query, and retried per run. */
 const PAGE = 100;
 /** Emails that follow the shop's Notify me switch (back in stock, price drop). */
 const NOTIFY_ME_TEMPLATES: string[] = [BACK_IN_STOCK, PRICE_DROP];
+/** The emails this job may retry, by turn. Any other template (-1) is left alone. */
+const PRIORITY: string[][] = [[...TEMPLATES], NOTIFY_ME_TEMPLATES, [REVIEW_REQUEST]];
+const priorityOf = (n: { template?: string | null }) =>
+  PRIORITY.findIndex((templates) => templates.includes(n.template ?? ""));
+/** A run stops after this long (each email can wait 15 s for Brevo), before the next one starts. */
+const RUN_MS = 8 * 60 * 1000;
 
 /**
  * Retries failed emails (#487), for example while Brevo is down or before the email connector is
@@ -49,19 +55,26 @@ export async function retryFailedEmails(container: MedusaContainer, now = new Da
   }
   // Notify me off (Business & legal → Stock, #1430): its emails wait, retried once it is on again.
   const notifyOn = (await demandSettings(container)).notify_me;
-  const isReview = (n: Row) => n.template === REVIEW_REQUEST;
   const due = failed.filter(
     (n) =>
       n.idempotency_key &&
-      attemptsOf(n) < MAX_EMAIL_ATTEMPTS &&
+      priorityOf(n) >= 0 &&
+      retryDue(n.created_at, attemptsOf(n), now) &&
       (notifyOn || !NOTIFY_ME_TEMPLATES.includes(n.template ?? "")) &&
       // A review request (issue 559) is not sent at night: it waits for the morning.
-      (!isReview(n) || reviewRequestHour(now)),
+      (n.template !== REVIEW_REQUEST || reviewRequestHour(now)),
   );
-  // Oldest first, at most PAGE a run; review requests only after every other email.
-  const batch = [...due.filter((n) => !isReview(n)), ...due.filter(isReview)].slice(0, PAGE);
+  const soldOut = await soldOutAlerts(container, due);
+  // At most PAGE a run: order emails, then stock and price alerts, then review requests; the
+  // oldest first in each (the sort keeps their order).
+  const batch = due
+    .filter((n) => !soldOut.has(n.id))
+    .sort((a, b) => priorityOf(a) - priorityOf(b))
+    .slice(0, PAGE);
+  const started = Date.now();
   let retried = 0;
   for (const n of batch) {
+    if (Date.now() - started >= RUN_MS) break; // the rest is still due at the next run
     retried++;
     await notifications
       .createNotifications({
@@ -81,6 +94,33 @@ export async function retryFailedEmails(container: MedusaContainer, now = new Da
       .resolve(ContainerRegistrationKeys.LOGGER)
       .info(`[email] retried ${retried} failed email(s)`);
   }
+}
+
+/**
+ * Back-in-stock emails whose product sold out again while they waited: not sent, as they would
+ * not be true. They keep their tries and go out if stock returns within the day; otherwise the
+ * sweep below ends the alert as `failed`.
+ */
+async function soldOutAlerts(
+  container: MedusaContainer,
+  rows: { id: string; template?: string | null; data?: Record<string, unknown> | null }[],
+): Promise<Set<string>> {
+  const alertOf = new Map(
+    rows
+      .filter((n) => n.template === BACK_IN_STOCK && n.data?.stock_alert_id)
+      .map((n) => [n.id, String(n.data!.stock_alert_id)]),
+  );
+  if (!alertOf.size) return new Set();
+  const alerts = await container
+    .resolve<DemandModuleService>(DEMAND_MODULE)
+    .listStockAlerts(
+      { id: [...new Set(alertOf.values())] },
+      { select: ["id", "variant_id"], take: alertOf.size },
+    );
+  const variants = [...new Set(alerts.map((a) => a.variant_id))];
+  const units = variants.length ? await availableQuantities(container, variants) : new Map();
+  const gone = new Set(alerts.filter((a) => !(units.get(a.variant_id) > 0)).map((a) => a.id));
+  return new Set([...alertOf].filter(([, alert]) => gone.has(alert)).map(([id]) => id));
 }
 
 /**

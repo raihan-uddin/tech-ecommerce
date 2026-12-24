@@ -333,7 +333,7 @@ medusaIntegrationTestRunner({
         brevoDown = false;
         courier.state.pathaoStatus = "Delivered";
         expect(await syncCourierStatuses(o.container)).toBe(1);
-        await retryFailedEmails(o.container);
+        await retryFailedEmails(o.container, new Date(Date.now() + 10 * 60_000));
         await settle();
         expect(subjects("out for delivery")).toEqual([]);
         expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
@@ -389,7 +389,7 @@ medusaIntegrationTestRunner({
         await report("Assigned_for_Delivery");
         brevoDown = false;
         await report("Delivery_Failed");
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, new Date(Date.now() + 10 * 60_000));
         await settle();
         expect(words()).toEqual(["could not be delivered"]);
         expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
@@ -404,7 +404,7 @@ medusaIntegrationTestRunner({
         await report("Delivery_Failed");
         brevoDown = false;
         await report("Assigned_for_Delivery");
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, new Date(Date.now() + 10 * 60_000));
         await settle();
         expect(words()).toEqual(["out for delivery"]);
         expect((await rows("order-delivery-failed")).map((r) => r.status)).toEqual([
@@ -532,6 +532,29 @@ medusaIntegrationTestRunner({
         } finally {
           fake.remove();
         }
+      });
+
+      it("the retry job sends nothing for a parcel booked in test mode after its email had failed", async () => {
+        const o = await placed({});
+        const parcel = await o.pack();
+        brevoDown = true;
+        for (const status of ["out_for_delivery", "delivered"])
+          await queueParcelStatusEmail(o.container, parcel, status, "test");
+        brevoDown = false;
+        const statuses = async () =>
+          [...(await rows("order-out-for-delivery")), ...(await rows("order-delivered"))].map(
+            (r) => r.status,
+          );
+        expect(await statuses()).toEqual(["failure", "failure"]);
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(parcel, {
+          metadata: { courier_booking: { courier: "pathao", status: "packed", sandbox: true } },
+        });
+        sent = [];
+        await retryFailedEmails(o.container, new Date(Date.now() + 10 * 60_000));
+        await settle();
+        expect(sent).toEqual([]);
+        // Settled, so no later run tries again.
+        expect(await statuses()).toEqual(["success", "success"]);
       });
 
       it("a switched-off email queues nothing; the others still send", async () => {

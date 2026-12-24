@@ -116,7 +116,7 @@ export async function refuseOpenChange(
     type: "not_allowed",
     code: "order_change_open",
     message:
-      "Confirm or cancel the open return or change first. / আগে খোলা রিটার্ন বা পরিবর্তনটি নিশ্চিত অথবা বাতিল করুন।",
+      "Confirm or cancel the open return or change first. / এই অর্ডারে একটি রিটার্ন বা পরিবর্তন এখনো চলমান। আগে সেটি কনফার্ম বা বাতিল করুন।",
   });
 }
 

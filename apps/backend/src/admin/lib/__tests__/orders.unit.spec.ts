@@ -116,6 +116,13 @@ describe("manual courier", () => {
     expect(trackingNumberError("NA")?.en).toMatch(/at least 6/);
     expect(trackingNumberError(" PA123 ")?.bn).toMatch(/6/);
   });
+  it("tracking number: no spaces or other characters inside (issue 1710)", () => {
+    for (const typed of ["PA 1234", "PA12\u200b34", "পিএ১২৩৪", "x".repeat(65)]) {
+      expect(trackingNumberError(typed)?.en).toMatch(/no spaces/);
+      expect(trackingNumberError(typed)?.bn).toMatch(/ফাঁকা/);
+    }
+    expect(trackingNumberError("DH-12/34_a")).toBeNull();
+  });
   it("makes a link only of an http(s) tracking URL (security review L1)", () => {
     expect(safeTrackingHref(" https://steadfast.com.bd/t/123 ")).toBe(
       "https://steadfast.com.bd/t/123",

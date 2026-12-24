@@ -13,7 +13,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
-import { parcelEmailOutdated } from "../../lib/email/delivery-status-emails";
+import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
 import {
@@ -84,6 +84,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // switched off after the email was queued sends nothing and is not retried.
     const data = (n.data ?? {}) as AlertData & { _attempts?: number };
     const alertId = alert?.id(data);
+    // The order moved on while the email waited (cancelled, delivered, collected): done, not sent.
+    if (await orderEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
+      return { id: "skipped" };
+    }
     try {
       const result = await this.sendEmail(n);
       if (alert && alertId) await alert.settle(appContainer, alertId, "notified");
@@ -105,10 +109,6 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     const review = n.template === REVIEW_REQUEST;
     if (!alert && !review && !(TEMPLATES as readonly string[]).includes(n.template)) {
       throw new Error(`Unknown email template: ${n.template}`);
-    }
-    // "Out for delivery" for a parcel that was delivered meanwhile (issue 508): done, not failed.
-    if (await parcelEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
-      return { id: "skipped" };
     }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)

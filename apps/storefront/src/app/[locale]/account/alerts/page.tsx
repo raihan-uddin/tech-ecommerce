@@ -47,9 +47,10 @@ export default async function AlertsPage({ params, searchParams }: Props) {
   if (!demandFlags((await getStorefrontSettings())?.demand).notify) notFound();
   const here = withQuery(routes.accountAlerts, sp);
   const customer = await requireCustomer(locale, here);
-  const [t, tProduct, messages, alerts] = await Promise.all([
+  const [t, tProduct, tCart, messages, alerts] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "product" }),
+    getTranslations({ locale, namespace: "cart" }),
     getMessages({ locale }),
     listAlerts(locale, here),
   ]);
@@ -192,6 +193,7 @@ export default async function AlertsPage({ params, searchParams }: Props) {
                             shortLabel={tProduct("add")}
                             ariaLabel={tProduct("addToCartFor", { title: name })}
                             errorLabel={tProduct("addError")}
+                            stockLabel={tCart("stock")}
                           />
                         ) : (
                           <ButtonLink

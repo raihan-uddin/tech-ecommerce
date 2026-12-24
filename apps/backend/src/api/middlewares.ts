@@ -76,7 +76,7 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
-import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
+import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import {
   dropServerParcelKeys,
@@ -138,6 +138,7 @@ import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/co
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
+import { sessionStartData } from "../lib/payments/session-data";
 import { plainPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
@@ -243,7 +244,8 @@ export function guardServerOrderMetadata(
 /**
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
  * accepts a shipment without labels, so it is refused here with a clear message. At least
- * TRACKING_NUMBER_MIN characters (issue 1619): the guest lookup matches on this number.
+ * TRACKING_NUMBER_MIN characters (issue 1619) and nothing the guest lookup refuses (issue 1710):
+ * it matches on this number. Spaces at the ends are taken off before it is saved.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
@@ -267,6 +269,14 @@ export function requireTrackingNumber(
     });
     return;
   }
+  if (!labels.every((l) => TRACKING_NUMBER.test((l.tracking_number as string).trim()))) {
+    res.status(400).json({
+      type: "invalid_data",
+      message:
+        "A tracking number has only English letters, digits and signs, no spaces, and at most 64 characters.",
+    });
+    return;
+  }
   // Only http(s) tracking links are stored (they end up in emails and the account page).
   const unsafe = labels.some(
     (l) =>
@@ -280,6 +290,10 @@ export function requireTrackingNumber(
       message: "The tracking URL must start with http:// or https://.",
     });
     return;
+  }
+  // Core has checked and copied the body by now: the copy is what its route saves.
+  for (const l of (req.validatedBody as { labels?: Label[] } | undefined)?.labels ?? []) {
+    l.tracking_number = (l.tracking_number as string).trim();
   }
   next();
 }
@@ -1402,7 +1416,18 @@ export default defineMiddlewares({
     {
       matcher: "/store/payment-collections/:id/payment-sessions",
       methods: ["POST"],
-      middlewares: [showroomSessionGuard, gatewaySessionGuard, paymentFeeOnSession],
+      middlewares: [
+        showroomSessionGuard,
+        gatewaySessionGuard,
+        sessionStartData,
+        paymentFeeOnSession,
+      ],
+    },
+    // Core's update of one payment session: the storefront does not use it, closed.
+    {
+      matcher: "/store/payment-collections/:id/payment-sessions/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
     },
     // Store pickup switch (issue 1434, Theme & layout `store_pickup`): while it is off the pickup
     // options are not listed and cannot be chosen, and "Pay at showroom" (above) is refused.
