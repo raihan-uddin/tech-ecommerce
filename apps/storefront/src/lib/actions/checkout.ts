@@ -12,7 +12,13 @@ import { CART_COOKIE, cartId as cartInBrowser, cartRefusal, getCart, hasPayment 
 import { renewCart } from "../cart-session.ts";
 import { toCartView } from "../cart-view.ts";
 import { checkCartPrices, getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
-import { parseSeen, priceChanges, type PriceChanges } from "../checkout-price.ts";
+import {
+  parseSeen,
+  priceChanges,
+  shownNow,
+  type PriceChanges,
+  type SeenPrices,
+} from "../checkout-price.ts";
 import {
   deliveryCodeFor,
   gatewayPayment,
@@ -50,6 +56,10 @@ export type PlaceOrderState =
   | {
       status: "price_changed";
       changes: PriceChanges;
+      /** What the notice shows; `seen` of the next submit with the same choices. */
+      shown: SeenPrices;
+      /** The charge on the cart, promotions included, per option a notice has shown. */
+      charges: Record<string, number>;
       /** What the shopper typed: without JavaScript the page is rendered anew. */
       values: CheckoutInput & { payment: string };
     }
@@ -367,15 +377,25 @@ async function tryOrder(
 
     // The cart now holds everything the order will cost. Anything the page showed differently is
     // shown and confirmed first, before a payment starts.
-    const changes = priceChanges(seen, prices.answer, {
+    const now = {
       cart: toCartView(fresh),
       option: option.id,
       payment: method.code,
       feePercent: method.fee_percent ?? 0,
-    });
+    };
+    const changes = priceChanges(seen, prices.answer, now);
     if (changes) {
-      refresh(); // the page's own amounts, and with them what the next submit says was shown
-      return { status: "price_changed", changes, values: { ...v, payment: method.code } };
+      refresh(); // the page's own amounts
+      return {
+        status: "price_changed",
+        changes,
+        shown: shownNow(now),
+        charges: {
+          ...(prev.status === "price_changed" ? prev.charges : {}),
+          [option.id]: now.cart.shipping ?? 0,
+        },
+        values: { ...v, payment: method.code },
+      };
     }
 
     if (onlinePaymentCode(method.provider_id)) {

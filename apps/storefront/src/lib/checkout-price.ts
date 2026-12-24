@@ -65,6 +65,30 @@ export interface PriceAnswer {
   coupon_removed?: string;
 }
 
+/** The cart with the shopper's choices on it, as the order would be placed from it. */
+export interface PricesNow {
+  cart: CartView;
+  option: string;
+  payment: string;
+  feePercent: number;
+}
+
+/**
+ * What a notice shows, and so what the page says it showed when the shopper confirms it with the
+ * same choices: a notice never comes twice with the same figures.
+ */
+export function shownNow({ cart, option, payment, feePercent }: PricesNow) {
+  const delivery = cart.shipping ?? 0;
+  return {
+    items_total: cart.subtotal,
+    lines: Object.fromEntries(cart.items.map((i) => [i.id, i.unitPrice])),
+    option,
+    delivery,
+    payment,
+    total: cart.subtotal + delivery + paymentFee(cart.subtotal + delivery, feePercent),
+  } satisfies SeenPrices;
+}
+
 /**
  * What differs between the page and the cart as it is now, or null when the shopper has seen
  * everything they will pay. A charge the page did not show yet (the district was chosen in the
@@ -73,10 +97,10 @@ export interface PriceAnswer {
 export function priceChanges(
   seen: SeenPrices | null,
   answer: PriceAnswer | null,
-  now: { cart: CartView; option: string; payment: string; feePercent: number },
+  now: PricesNow,
 ): PriceChanges | null {
   const { cart } = now;
-  const delivery = cart.shipping ?? 0;
+  const { total, delivery } = shownNow(now);
   const lines = seen
     ? cart.items.flatMap((i): PriceChange[] => {
         const from = Object.hasOwn(seen.lines, i.id) ? seen.lines[i.id] : undefined;
@@ -89,7 +113,6 @@ export function priceChanges(
   const shown = seen && seen.option === now.option && seen.delivery !== null ? seen : null;
   const charge =
     shown && shown.delivery !== delivery ? { from: shown.delivery!, to: delivery } : undefined;
-  const total = cart.subtotal + delivery + paymentFee(cart.subtotal + delivery, now.feePercent);
   const was = shown && shown.payment === now.payment ? shown.total : undefined;
   const coupon = answer?.coupon_removed;
 

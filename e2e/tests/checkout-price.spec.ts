@@ -18,6 +18,7 @@ type Prices = {
   not_sold?: string[];
   down?: boolean;
   coupon_ends?: "check" | "address" | "order";
+  delivery_off?: number;
 };
 type PlacedOrder = { total: number; item_total: number };
 
@@ -210,6 +211,73 @@ test("the coupon's last use is gone, pressed three times in a row: one question,
   await page.waitForLoadState("networkidle");
   await expect(notice(page)).toContainText("was ৳2,940, now ৳3,260");
   expect(await c.orders()).toEqual([]);
+});
+
+const totalOf = (page: Page) => page.locator("dl").filter({ hasText: "Total payable" });
+
+for (const [off, charge] of [
+  [100, 0],
+  [50, 30],
+] as const) {
+  test(`an automatic promotion takes ${off}% off delivery: one notice, then the order`, async ({
+    page,
+    isMobile,
+  }) => {
+    const c = await filledCheckout(page, isMobile);
+    await c.prices({ delivery_off: off });
+    await c.place();
+    const n = notice(page);
+    await expect(n).toContainText(`was ৳60, now ৳${charge}`);
+    // The option and the summary show the charge the cart has.
+    await expect(totalOf(page)).toContainText(`৳${(3200 + charge).toLocaleString("en")}`);
+    await expect(page.locator("label").filter({ hasText: "Home Delivery" })).toContainText(
+      charge ? `৳${charge}` : "FREE",
+    );
+    await n.getByRole("button", { name: `Order at ৳3,2${charge || "00"}` }).click();
+    await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+    expect(await c.orders()).toMatchObject([{ total: 3200 + charge }]);
+  });
+}
+
+test("a delivery promotion: another option asks once, back to the first asks nothing", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile);
+  await c.prices({ delivery_off: 50 });
+  await c.place();
+  await expect(notice(page)).toContainText("was ৳60, now ৳30");
+  await page.locator("[name='address.division']").selectOption("chattogram");
+  await page.locator("[name='address.district']").selectOption("chattogram");
+  await typeArea(page, "Upazila / Thana", "Test Area");
+  await notice(page)
+    .getByRole("button", { name: /Order at/ })
+    .click();
+  await expect(notice(page)).toContainText("was ৳120, now ৳60");
+  await page.locator("[name='address.division']").selectOption("dhaka");
+  await page.locator("[name='address.district']").selectOption("dhaka");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
+  await expect(totalOf(page)).toContainText("৳3,230");
+  await notice(page).getByRole("button", { name: "Order at ৳3,230" }).click();
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([{ total: 3230 }]);
+});
+
+test("a delivery promotion known to the cart is on the page at once; its end is asked once", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile);
+  await c.prices({ delivery_off: 100 });
+  await c.place();
+  await expect(notice(page)).toContainText("was ৳60, now ৳0");
+  await c.prices({ delivery_off: 0 });
+  await notice(page).getByRole("button", { name: "Order at ৳3,200" }).click();
+  await expect(notice(page)).toContainText("was ৳0, now ৳60");
+  expect(await c.orders()).toEqual([]);
+  await notice(page).getByRole("button", { name: "Order at ৳3,260" }).click();
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([{ total: 3260 }]);
 });
 
 test("another tab still shows the old price: it is asked too", async ({ page, isMobile }) => {
