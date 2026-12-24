@@ -563,7 +563,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     const returnsLink = [
       { label: "Returns", link: { type: "page" as LinkType, value: "returns" } },
     ];
-    expect(await draftWarnings(returnsLink)).toMatch(/^megaItems\.0\.link\.value: .*not published/);
+    expect(await draftWarnings(returnsLink)).toMatch(/^Menu item 1 \(Returns\): .*not published/);
     expect(
       await draftWarnings([
         { label: "Away", link: { type: "path", value: "https://example.com" } },

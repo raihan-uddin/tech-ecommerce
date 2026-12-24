@@ -1,9 +1,20 @@
 import { expect, test } from "@playwright/test";
-import { createProduct, firstLocation, ok, setStock, staffApi, stockAt } from "../../api.ts";
+import {
+  createLocation,
+  createProduct,
+  deleteLocations,
+  firstLocation,
+  ok,
+  setStock,
+  staffApi,
+  stockAt,
+} from "../../api.ts";
 import { openScreen, staffState } from "../../staff.ts";
 
 // Stock transfer (issue 317), as the Owner: "Transfer" on a row of Stock by location moves
 // units from one location to another; more than the location has cannot be sent.
+
+test.afterEach(deleteLocations);
 
 test.use({ storageState: staffState("owner") });
 
@@ -12,12 +23,8 @@ test("transfers stock of a product from one location to another", async ({ page 
   const sku = `E2E-TRF-${Date.now()}`;
   await createProduct(owner, { sku, manageInventory: true });
   const here = await firstLocation(owner);
-  const { stock_location: there } = await ok<{ stock_location: { id: string; name: string } }>(
-    await owner.post("/admin/stock-locations", {
-      // Not named after the SKU: the name is a column header, and the row is found by the SKU.
-      data: { name: `E2E transfer to ${Date.now()}` },
-    }),
-  );
+  // Not named after the SKU: the name is a column header, and the row is found by the SKU.
+  const there = await createLocation(owner, `E2E transfer to ${Date.now()}`);
   const item = await setStock(owner, sku, here.id, 5);
 
   await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
@@ -55,11 +62,7 @@ test("a refused transfer refreshes the figures on the screen (issue 1726)", asyn
   const sku = `E2E-TRF-OLD-${Date.now()}`;
   await createProduct(owner, { sku, manageInventory: true });
   const here = await firstLocation(owner);
-  const { stock_location: there } = await ok<{ stock_location: { id: string; name: string } }>(
-    await owner.post("/admin/stock-locations", {
-      data: { name: `E2E refused transfer to ${Date.now()}` },
-    }),
-  );
+  const there = await createLocation(owner, `E2E refused transfer to ${Date.now()}`);
   const item = await setStock(owner, sku, here.id, 5);
 
   await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });

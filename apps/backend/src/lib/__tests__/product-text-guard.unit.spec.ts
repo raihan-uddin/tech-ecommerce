@@ -48,6 +48,14 @@ describe("product text guard", () => {
         metadata: { content_status: "distributor_copy" },
       }),
     ).toBe(false);
+    // The stored mark sent back, as an exported file does, says nothing about the new words.
+    const sentBack = { metadata: { content_status: "unique" } };
+    expect(descriptionOutdatesStatus(stored, { description: "New words.", ...sentBack })).toBe(
+      true,
+    );
+    expect(descriptionOutdatesStatus(stored, { description: "Old words.", ...sentBack })).toBe(
+      false,
+    );
     // Nothing to clear.
     expect(
       descriptionOutdatesStatus({ description: "Old", metadata: {} }, { description: "N" }),
