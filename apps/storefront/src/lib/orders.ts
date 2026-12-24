@@ -258,7 +258,24 @@ export interface Tracking {
   eta?: string | null;
   /** The customer may still cancel it themselves: not packed yet (issue 1554). */
   can_cancel?: boolean;
+  /** How its returns stand, newest first (issue 230). */
+  returns?: OrderReturn[];
 }
+
+const RETURN_STATES = ["asked", "accepted", "received", "declined", "closed"] as const;
+
+/** One return of an order: its state and the day it was begun (docs/architecture/tracking-feed.md). */
+export interface OrderReturn {
+  state: (typeof RETURN_STATES)[number];
+  begun_at: string;
+}
+
+/** The returns to show; a state this build has no text for is left out. */
+export const orderReturns = (t: Pick<Tracking, "returns">): OrderReturn[] =>
+  (t.returns ?? []).filter((r) => RETURN_STATES.includes(r.state));
+
+/** The "returnRequest" messages ReturnStates needs. */
+export const RETURN_STATE_MESSAGE_KEYS = ["begun", "state"] as const;
 
 /**
  * The badge, tab and progress status. Packed is still being prepared and out for delivery is on
