@@ -74,6 +74,16 @@ describe("CSV import metadata guard", () => {
     expect(() => normalise(row({ content_status: "missing" }))).toThrow("content_status");
     const { toUpdate } = normalise(row({ title_bn: " নাম \n এক ", content_status: "unique" }));
     expect(toUpdate.prod_1!.metadata).toEqual({ title_bn: "নাম এক", content_status: "unique" });
+
+    // Both guards on one row: the guarded key is left out and noted, the text is cleaned.
+    const mixed = normalise(row({ successor_id: "prod_target", warranty_text: " 1 year " }));
+    expect(mixed.toUpdate.prod_1!.metadata).toEqual({ warranty_text: "1 year" });
+    expect(recordAuditWithRetry).toHaveBeenCalledTimes(1);
+    // A refused file writes nothing, so nothing is noted.
+    expect(() => normalise(row({ successor_id: "prod_target", title_bn: "<b>x</b>" }))).toThrow(
+      "plain text",
+    );
+    expect(recordAuditWithRetry).toHaveBeenCalledTimes(1);
   });
 
   it("passes rows without a metadata column through", () => {

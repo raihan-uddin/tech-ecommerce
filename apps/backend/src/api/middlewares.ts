@@ -613,9 +613,9 @@ export function guardProductText(
 }
 
 /**
- * `content_status` says whose text the description is, so a core product update that changes the
- * description clears the mark unless it sets one itself (issue 303). Medusa's edit form resends
- * the description unchanged, hence the comparison with the stored one.
+ * `content_status` says whose text the description is, so a core product update, single or batch,
+ * that changes the description clears the mark unless it sets one itself (issue 303). Medusa's
+ * edit form resends the description unchanged, hence the comparison with the stored one.
  */
 export async function clearOutdatedContentStatus(
   req: MedusaRequest,
@@ -623,18 +623,26 @@ export async function clearOutdatedContentStatus(
   next: MedusaNextFunction,
 ) {
   try {
-    const sent = req.body as { description?: unknown; metadata?: unknown } | undefined;
-    if (sent && "description" in sent) {
+    type Write = { id?: unknown; description?: unknown; metadata?: Record<string, unknown> | null };
+    const writes = [req.body, req.validatedBody]
+      .flatMap<{ id: unknown; write: Write | undefined }>((b) => {
+        const body = b as (Write & { update?: unknown }) | undefined;
+        return Array.isArray(body?.update)
+          ? (body.update as Write[]).map((write) => ({ id: write?.id, write }))
+          : [{ id: req.params.id as unknown, write: body }];
+      })
+      .filter(({ write }) => write && typeof write === "object" && "description" in write);
+    const ids = [...new Set(writes.map((w) => w.id))].filter((id) => typeof id === "string");
+    if (ids.length) {
       const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
         entity: "product",
-        fields: ["description", "metadata"],
-        filters: { id: req.params.id },
+        fields: ["id", "description", "metadata"],
+        filters: { id: ids },
       });
-      if (descriptionOutdatesStatus(data[0], sent)) {
-        for (const b of [req.body, req.validatedBody]) {
-          const body = b as { metadata?: Record<string, unknown> | null } | undefined;
-          if (body) body.metadata = { ...body.metadata, content_status: "" };
-        }
+      const stored = new Map<unknown, (typeof data)[number]>(data.map((p) => [p.id, p]));
+      for (const { id, write } of writes) {
+        if (write && descriptionOutdatesStatus(stored.get(id), write))
+          write.metadata = { ...write.metadata, content_status: "" };
       }
     }
     next();
@@ -909,7 +917,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch, guardProductText],
+      middlewares: [guardSuccessorMetadataBatch, guardProductText, clearOutdatedContentStatus],
     },
     {
       matcher: "/admin/products/:id",
