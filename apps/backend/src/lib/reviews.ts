@@ -50,6 +50,7 @@ export function pageParams(query: unknown) {
     .object({
       limit: z.coerce.number().int().min(1).max(50).default(10),
       offset: z.coerce.number().int().min(0).default(0),
+      faq: z.enum(["1"]).optional(), // questions only (issue 327)
     })
     .safeParse(query);
   if (!parsed.success) {
@@ -166,10 +167,14 @@ type QuestionRow = {
   author_name: string | null;
   answer: string | null;
   answered_at: Date | string | null;
+  answered_by?: string | null;
   created_at: Date | string;
 };
 
-/** An answered question as the product page shows it. */
+/**
+ * An answered question as the product page shows it. `answered_by` is the staff member's display
+ * name, or null when the shop answered (issue 327): never an email or an id.
+ */
 export function questionView(q: QuestionRow) {
   return {
     id: q.id,
@@ -178,6 +183,7 @@ export function questionView(q: QuestionRow) {
     created_at: q.created_at,
     answer: q.answer,
     answered_at: q.answered_at,
+    answered_by: q.answered_by ?? null,
   };
 }
 
