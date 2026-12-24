@@ -12,7 +12,10 @@ export const RolePermissionsBody = z
         z
           .string()
           .refine((k) => MATRIX.keys.includes(k), "Unknown permission.")
-          .refine((k) => !isDeniedForCustomRole(k), "Your own roles cannot have this permission."),
+          .refine(
+            (k) => !isDeniedForCustomRole(k),
+            "A role made by the shop cannot have this permission.",
+          ),
       )
       .max(100),
   })

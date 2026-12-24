@@ -50,3 +50,40 @@ test("duplicates a role, changes the copy and deletes it; default roles only res
   await expect(page.getByText("Role deleted").first()).toBeVisible();
   expect(await copy()).toBeUndefined();
 });
+
+test("the drawers say what holds for that role: a location for a copy, no advice to duplicate", async ({
+  page,
+}) => {
+  const open = async (role: string, item: string) => {
+    await page.getByRole("button", { name: `Actions: ${role}` }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  const place = page.getByText("Each person with this copy also needs a showroom or warehouse");
+  const advice = page.getByText("Duplicate it and change the copy.");
+  const locked = page.getByText("This role cannot be changed or duplicated.");
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/settings/staff-roles");
+
+  for (const [role, scoped] of [
+    ["Sales / Showroom", true],
+    ["Warehouse / Stock", true],
+    ["Accounts", false],
+  ] as const) {
+    await open(role, "Duplicate");
+    await expect(page.getByLabel("Name in English")).toBeVisible();
+    await expect(place).toHaveCount(scoped ? 1 : 0);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  for (const [role, copies] of [
+    ["Owner", false],
+    ["Developer / our support", false],
+    ["Accounts", true],
+  ] as const) {
+    await open(role, "Show permissions");
+    await expect(copies ? advice : locked).toBeVisible();
+    await expect(copies ? locked : advice).toHaveCount(0);
+    await page.getByRole("button", { name: "Close", exact: true }).last().click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});

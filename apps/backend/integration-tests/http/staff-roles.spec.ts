@@ -62,6 +62,10 @@ medusaIntegrationTestRunner({
         expect(role).toMatchObject({
           key: expect.stringMatching(/^custom_[0-9a-f]{10}$/),
           name: NAME,
+          description: {
+            en: "Made by the shop, based on the Order manager role.",
+            bn: `দোকানের তৈরি, ${MATRIX.roles.order_manager!.name.bn} রোলের ভিত্তিতে।`,
+          },
           is_default: false,
           base_role_key: "order_manager",
           permissions: sorted(MATRIX.roles.order_manager!.permissions),

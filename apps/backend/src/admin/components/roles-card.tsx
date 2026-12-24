@@ -23,6 +23,7 @@ import {
   canDuplicate,
   DENIED_CUSTOM_KEYS,
   keyLabel,
+  needsLocation,
   PERMISSION_GROUPS,
   type RoleInfo,
   type StaffRow,
@@ -58,7 +59,7 @@ function DuplicateDrawer({ role, onClose }: { role: RoleInfo; onClose: () => voi
     ({ left_out }) => {
       toast.success(t({ en: "Role duplicated", bn: "রোলের কপি তৈরি হয়েছে" }), {
         ...(left_out.length && {
-          description: `${t({ en: "Not copied", bn: "কপি হয়নি" })}: ${left_out
+          description: `${t({ en: "Not copied, because only default roles can have this", bn: "কপি হয়নি, কারণ এগুলো শুধু ডিফল্ট রোলে থাকতে পারে" })}: ${left_out
             .map((k) => keyLabel(k, lang))
             .join(", ")}`,
         }),
@@ -76,9 +77,15 @@ function DuplicateDrawer({ role, onClose }: { role: RoleInfo; onClose: () => voi
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
           <Help
-            en="The copy starts with the same permissions. Afterwards choose what it may do."
-            bn="কপিতে শুরুতে একই অনুমতি থাকে। এরপর কপিটি কী করতে পারবে তা বেছে নিন।"
+            en="The copy starts with the same permissions, except those that only default roles can have. Nobody has the new role until you give it to someone: first check what it may do."
+            bn="কপিতে শুরুতে একই অনুমতি থাকে, শুধু যেগুলো কেবল ডিফল্ট রোলে থাকতে পারে সেগুলো বাদে। আপনি কাউকে না দেওয়া পর্যন্ত নতুন রোলটি কারও থাকে না: আগে দেখে নিন এতে কী কী করা যাবে।"
           />
+          {needsLocation(role) && (
+            <Help
+              en="Each person with this copy also needs a showroom or warehouse, as with the original role."
+              bn="মূল রোলের মতো এই কপির প্রত্যেকের জন্যও একটি শোরুম বা গুদাম বেছে দিতে হবে।"
+            />
+          )}
           <div className="flex flex-col gap-y-1">
             <Label htmlFor="role-name-en">{t({ en: "Name in English", bn: "ইংরেজিতে নাম" })}</Label>
             <Input
@@ -138,10 +145,17 @@ function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => v
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
           {role.is_default ? (
             <>
-              <Help
-                en="A default role cannot be changed. Duplicate it and change the copy."
-                bn="ডিফল্ট রোল বদলানো যায় না। রোলটি ডুপ্লিকেট করে কপিটি বদলান।"
-              />
+              {canDuplicate(role) ? (
+                <Help
+                  en="A default role cannot be changed. Duplicate it and change the copy."
+                  bn="ডিফল্ট রোল বদলানো যায় না। রোলটি ডুপ্লিকেট করে কপিটি বদলান।"
+                />
+              ) : (
+                <Help
+                  en="This role cannot be changed or duplicated."
+                  bn="এই রোলটি বদলানো বা ডুপ্লিকেট করা যায় না।"
+                />
+              )}
               <ul className="list-disc pl-5">
                 {can.map((label) => (
                   <li key={label}>
@@ -153,8 +167,8 @@ function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => v
           ) : (
             <>
               <Help
-                en="Changes count at once for everyone with this role."
-                bn="বদলালে এই রোলের সবার জন্য সাথে সাথে কার্যকর হয়।"
+                en="When you save, the changes count at once for everyone with this role."
+                bn="সেভ করলে এই রোলের সবার জন্য পরিবর্তনগুলো সাথে সাথে কার্যকর হয়।"
               />
               <div className="flex flex-col divide-y">
                 {PERMISSION_GROUPS.map((group) => (
@@ -178,8 +192,8 @@ function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => v
               </div>
               <Text size="small" className="text-ui-fg-subtle">
                 {t({
-                  en: "Never possible with your own roles",
-                  bn: "নিজের রোলে কখনো দেওয়া যায় না",
+                  en: "Never possible in a role made by the shop",
+                  bn: "দোকানের তৈরি রোলে কখনো দেওয়া যায় না",
                 })}
                 : {DENIED_CUSTOM_KEYS.map((k) => keyLabel(k, lang)).join(", ")}
               </Text>
@@ -209,7 +223,7 @@ function RoleRow({ role, people }: { role: RoleInfo; people: number }) {
   const [open, setOpen] = useState<"permissions" | "duplicate" | null>(null);
   const reset = useRoleChange(
     () => apiPost(`/admin/roles/${role.key}/reset`, {}),
-    () => toast.success(t({ en: "Role is back to its default", bn: "রোলটি আগের ডিফল্টে ফিরেছে" })),
+    () => toast.success(t({ en: "Role is back to its default", bn: "রোলটি ডিফল্টে ফিরেছে" })),
   );
   const remove = useRoleChange(
     () => apiDelete(`/admin/roles/${role.key}`),
@@ -240,7 +254,9 @@ function RoleRow({ role, people }: { role: RoleInfo; people: number }) {
       </Table.Cell>
       <Table.Cell>
         <Badge color={role.is_default ? "grey" : "blue"} size="2xsmall">
-          {role.is_default ? t({ en: "Default", bn: "ডিফল্ট" }) : t({ en: "Your own", bn: "নিজের" })}
+          {role.is_default
+            ? t({ en: "Default", bn: "ডিফল্ট" })
+            : t({ en: "Made by the shop", bn: "দোকানের তৈরি" })}
         </Badge>
       </Table.Cell>
       <Table.Cell>{people}</Table.Cell>
@@ -272,18 +288,18 @@ function RoleRow({ role, people }: { role: RoleInfo; people: number }) {
                   confirm(
                     {
                       en: `Reset ${role.name.en} to default?`,
-                      bn: `${role.name.bn} রোলটি ডিফল্টে ফেরাবেন?`,
+                      bn: `${role.name.bn} রোলটি ডিফল্টে ফিরিয়ে নেবেন?`,
                     },
                     {
-                      en: "The role gets its original name and permissions again.",
-                      bn: "রোলটি আবার শুরুর নাম ও অনুমতি ফিরে পাবে।",
+                      en: "The role gets its default name and permissions again. This counts at once for everyone with this role.",
+                      bn: "রোলটি আবার ডিফল্ট নাম ও অনুমতি ফিরে পাবে। এই রোলের সবার জন্য এটি সাথে সাথে কার্যকর হবে।",
                     },
-                    { en: "Reset", bn: "ডিফল্টে ফেরান" },
+                    { en: "Reset", bn: "ডিফল্টে ফিরিয়ে নিন" },
                     () => reset.mutate(undefined),
                   )
                 }
               >
-                {t({ en: "Reset to default", bn: "ডিফল্টে ফেরান" })}
+                {t({ en: "Reset to default", bn: "ডিফল্টে ফিরিয়ে নিন" })}
               </DropdownMenu.Item>
             ) : (
               <DropdownMenu.Item
@@ -325,8 +341,8 @@ export function RolesCard({ roles, staff }: { roles: RoleInfo[]; staff: StaffRow
       <PageHeader
         title={title}
         help={{
-          en: "What each role may do. To make your own role, duplicate one and change the copy.",
-          bn: "কোন রোলে কী করা যায়। নিজের রোল তৈরি করতে একটি রোল ডুপ্লিকেট করে কপিটি বদলান।",
+          en: "What each role may do. To make a new role, duplicate one and change the copy.",
+          bn: "কোন রোলে কী করা যায়। নতুন রোল তৈরি করতে একটি রোল ডুপ্লিকেট করে কপিটি বদলান।",
         }}
         langSwitch={false}
         level="h2"

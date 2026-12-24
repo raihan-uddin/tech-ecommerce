@@ -76,8 +76,8 @@ const duplicateStep = createStep(
             key: `custom_${randomBytes(5).toString("hex")}`,
             name,
             description: {
-              en: `Your own role, copied from ${from.en}.`,
-              bn: `আপনার নিজের রোল, ${from.bn} থেকে কপি করা।`,
+              en: `Made by the shop, based on the ${from.en} role.`,
+              bn: `দোকানের তৈরি, ${from.bn} রোলের ভিত্তিতে।`,
             },
             is_default: false,
             base_role_key: base,
