@@ -295,7 +295,44 @@ type OrderOfReturns = { id: string; customer_id: string | null };
 
 /** `returnList` of an order, for the staff card. */
 export async function orderReturnList(container: MedusaContainer, order: OrderOfReturns) {
-  return returnList(...(await returnsWithNotices(container, order)));
+  const list = returnList(...(await returnsWithNotices(container, order)));
+  const partly = list.filter((r) => r.partly_received).map((r) => r.id);
+  const waiting = partly.length ? await stillWaiting(container, partly) : new Set<string>();
+  return list.map((r) => ({ ...r, partly_received: waiting.has(r.id) }));
+}
+
+/**
+ * Which of these partly received returns still wait for products. Medusa 2.23 keeps "partially
+ * received", and the last quantity only, when the units of one line arrive on different days, so
+ * this adds up what staff confirmed each time.
+ */
+async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
+  const orders = container.resolve(Modules.ORDER);
+  const [returns, changes] = await Promise.all([
+    orders.listReturns({ id: returnIds }, { relations: ["items"], take: null }),
+    orders.listOrderChanges({ return_id: returnIds, status: "confirmed" } as object, {
+      relations: ["actions"],
+      take: null,
+    }),
+  ]);
+  const received = new Map<string, number>();
+  for (const change of changes) {
+    for (const a of change.actions ?? []) {
+      if (!["RECEIVE_RETURN_ITEM", "RECEIVE_DAMAGED_RETURN_ITEM"].includes(a.action)) continue;
+      const { reference_id, quantity } = a.details as { reference_id: string; quantity: number };
+      const line = `${change.return_id}:${reference_id}`;
+      received.set(line, (received.get(line) ?? 0) + Number(quantity));
+    }
+  }
+  return new Set(
+    returns
+      .filter((r) =>
+        (r.items ?? []).some(
+          (i) => (received.get(`${r.id}:${i.item_id}`) ?? 0) < Number(i.quantity),
+        ),
+      )
+      .map((r) => r.id),
+  );
 }
 
 /** `returnStates` of an order, for the tracking answers (signed in and guest). */
