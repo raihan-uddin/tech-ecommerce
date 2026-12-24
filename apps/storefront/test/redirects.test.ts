@@ -72,7 +72,10 @@ describe("redirectLocation", () => {
     expect(locate("/")).toBeNull();
     expect(locate("/bn")).toBeNull();
     expect(locate("/Old-Cameras")).toBe("/cctv-camera"); // one hop: lowercase + rule
-    expect(locate("/en/old-cameras")).toBeNull(); // "en" has no prefix on this site
+    // English has no prefix on this site: straight to the rule's target, not to /old-cameras first.
+    expect(locate("/en/old-cameras")).toBe("/cctv-camera");
+    expect(locate("/en/gone")).toBe("/");
+    expect(locate("/en/cctv-camera")).toBeNull(); // no rule: the proxy drops the prefix
   });
 
   it("folds uppercase paths to lowercase in one hop without breaking /bn, Bangla or order IDs (issue 852)", () => {

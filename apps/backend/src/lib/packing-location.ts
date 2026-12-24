@@ -114,7 +114,10 @@ export async function packingPlan(
   };
 }
 
-type Refusal = { code: "reserved_elsewhere" | "split_locations" | "split_set"; message: string };
+type Refusal = {
+  code: "reserved_elsewhere" | "split_locations" | "split_set" | "deleted_location";
+  message: string;
+};
 
 /**
  * The location to pack `itemIds` from, or why that cannot be done in one go. `undefined` when
@@ -156,6 +159,22 @@ export function packingLocation(
           `These products are reserved at different locations (${list(en)}). ` +
           "Pack each location on its own. / " +
           `এই পণ্যগুলো আলাদা লোকেশনে সংরক্ষিত (${list(bn)})। প্রতিটি লোকেশন আলাদা করে প্যাক করুন।`,
+      },
+    };
+  }
+  // Medusa cannot pack at a deleted location. The order page says the same (admin/lib/packing.ts).
+  if (plan.locations.some((l) => l.id === places[0] && l.name === null)) {
+    return {
+      refusal: {
+        code: "deleted_location",
+        message:
+          "This stock is reserved at a deleted location. In Inventory, add the stock to a location " +
+          "you use. Then open Reservations, choose Edit in the menu of this order's reservation, " +
+          "and change the location. Then pack from there. " +
+          "If you don't have permission for this, ask the Owner. / " +
+          "এই স্টক মুছে ফেলা একটি লোকেশনে সংরক্ষিত। আপনারা এখন যে লোকেশন ব্যবহার করেন, ইনভেন্টরিতে সেখানে স্টক যোগ করুন। তারপর Reservations খুলুন, এই অর্ডারের রিজার্ভেশনের মেনু থেকে Edit বেছে " +
+          "নিয়ে লোকেশন বদলান। এরপর সেখান থেকে প্যাক করুন।" +
+          " এই কাজের অনুমতি না থাকলে Owner-কে বলুন।",
       },
     };
   }

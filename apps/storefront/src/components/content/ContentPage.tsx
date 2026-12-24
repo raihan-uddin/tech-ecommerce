@@ -22,6 +22,7 @@ import {
   type ContentSlug,
 } from "../../lib/content.ts";
 import { contentNav, resolveContentPage } from "../../lib/data/cms-pages.ts";
+import { fitTitle } from "../../lib/seo-fit.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { faqPageJsonLd, localBusiness } from "../../lib/structured-data.ts";
@@ -72,7 +73,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
       const other = locale === "en" ? "bn" : "en";
       const alt = await resolveContentPage(slug, other);
       return {
-        title,
+        title: fitTitle([title], site.name).title,
         ...(description ? { description } : {}),
         alternates: await siteAlternates(
           path,
@@ -100,8 +101,8 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
     const title = (doc.seoTitle && fillText(doc.seoTitle, values)) || doc.title;
     const description = doc.seoDescription && fillText(doc.seoDescription, values);
     return {
-      // The layout template adds the shop's display name, as on every other page.
-      title,
+      // The layout template adds the shop's display name, as on every other page, while it fits.
+      title: fitTitle([title], site.name).title,
       ...(description ? { description } : {}),
       // hreflang only between approved (indexable) versions, as in the sitemap; none on a draft.
       alternates: await siteAlternates(

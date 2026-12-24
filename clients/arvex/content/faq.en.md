@@ -21,7 +21,7 @@ Put the product in your cart, open the cart and continue to checkout. Give your 
 
 The payment methods you can use are shown at checkout. Cash is accepted in these ways:
 
-- **Cash on delivery:** you pay the courier when the parcel is handed to you.
+- **Cash on delivery:** you pay the delivery person when the parcel is handed to you.
 - **Pay at showroom:** pick **Store Pickup** at checkout and pay when you come to collect.
 
 ### Is anything added to the price at checkout?
@@ -46,7 +46,7 @@ Collecting from the showroom is free. Checkout shows the charge before you place
 
 ### When will my order arrive?
 
-That depends on where you live and on the courier, so the website does not promise a delivery time. We give you an estimate when we call to confirm the order.
+That depends on where you live and on who carries the parcel, so the website does not promise a delivery time. We give you an estimate when we call to confirm the order.
 
 ### Can I pick up my order myself?
 
@@ -84,7 +84,7 @@ The manufacturer's terms decide. Typically a warranty excludes physical damage, 
 
 ### Where can I see the status of my order?
 
-Signed-in customers find their orders under **My Account → My Orders**. If you ordered without signing in, go to [Track order](/track-order) and enter the order number and the mobile number you ordered with. Once the order is with the courier, the courier tracking number appears with it.
+Signed-in customers find their orders under **My Account → My Orders**. If you ordered without signing in, go to [Track order](/track-order) and enter the order number and the mobile number you ordered with. Once the order is with a courier, the courier tracking number appears with it. Orders carried by our own team have no such number; go by the order status instead.
 
 ### Who do I contact about an order?
 

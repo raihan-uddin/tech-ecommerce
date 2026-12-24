@@ -113,3 +113,9 @@ export const cutText = (value: string, max: number) =>
 /** A display string from the shopper for the gateway's page: trimmed, capped, never trusted. */
 export const text = (value: unknown, max: number, fallback: string) =>
   (typeof value === "string" && cutText(value.trim(), max)) || fallback.slice(0, max);
+
+/** Like `text`, for an email or a phone number: whole, or the fallback. A part is another one. */
+export function whole(value: unknown, max: number, fallback: string) {
+  const own = typeof value === "string" ? value.trim() : "";
+  return own && cutText(own, max) === own ? own : fallback;
+}
