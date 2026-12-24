@@ -20,6 +20,7 @@ vi.mock("../src/lib/data/settings.ts", async (original) => ({
   getStorefrontSettings: async () => null,
 }));
 vi.mock("../src/lib/data/cms-pages.ts", () => ({
+  unpublishedPages: async () => [],
   contentNav: async () => [],
   resolveContentPage: vi.fn(),
 }));
@@ -81,15 +82,26 @@ describe("text from the CMS is plain Markdown", () => {
 
   it("on the home page, which shows the FAQ's first questions", () => {
     const doc = { title: "FAQ", status: "approved", body: `## T\n\n### Q?\n\n${TEXT}` };
-    check(renderFaq(doc, {}).groups[0]!.items[0]!.answerHtml);
+    check(renderFaq(doc, {}, []).groups[0]!.items[0]!.answerHtml);
   });
 
   it("a picture from this site or the CMS's own media address stays", () => {
     vi.stubEnv("PAYLOAD_S3_FILE_URL", "https://media.example.test");
-    const html = (body: string) => renderContent({ title: "", status: "approved", body }, {});
+    const html = (body: string) => renderContent({ title: "", status: "approved", body }, {}, []);
     expect(html("![x](/logo.png)")).toContain('<img src="/logo.png" alt="x">');
     expect(html("![x](https://media.example.test/a.png)")).toContain("<img src=");
     expect(html("![x](https://other.example.test/a.png)")).not.toContain("<img");
+  });
+
+  it("an address that only looks like a path on this site is refused", () => {
+    const html = (body: string) => renderContent({ title: "", status: "approved", body }, {}, []);
+    for (const start of ["/&#47;", "/&#x2F;", "/&sol;", "/&bsol;", "/&#9;/", "/&Tab;/", "/\\\\"]) {
+      const out = html(`![x](${start}evil.test/a.png) [y](${start}evil.test/b)`);
+      expect(out, start).not.toMatch(/<img|<a /);
+      expect(out).toContain("x y");
+    }
+    const plain = html("![x](/a.png?a=1&b=2) [y](/s?a=1&b=2)");
+    expect(plain).toMatch(/<img .*<a /);
   });
 });
 
@@ -112,6 +124,7 @@ describe("the clients' own page files", () => {
                 [...body.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => [m[1]!, `@@${m[1]}@@`]),
               ),
             },
+            [],
           )
             .replace(/<h(\d) id="[\w-]+">/g, "<h$1>")
             .replace(/@@([\w.]+)@@/g, "{{$1}}");
