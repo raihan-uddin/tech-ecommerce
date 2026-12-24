@@ -333,6 +333,10 @@ medusaIntegrationTestRunner({
         await retryFailedEmails(container, inMinutes(10));
         expect((await rows()).map((r) => r.status)).toEqual(["success"]);
         expect(requests()).toHaveLength(1);
+        // The retried email has its stop link too.
+        const { order_id } = (await rows())[0]!.data as { order_id: string };
+        const token = stopToken("o", order_id, requests()[0]!.to);
+        expect(requests()[0]!.text).toContain(`#token=${token}`);
         expect(await run()).toBe(0);
         expect(requests()).toHaveLength(1);
       });
@@ -372,6 +376,7 @@ medusaIntegrationTestRunner({
           expect(requests()[0]!.headers).toEqual({
             "List-Unsubscribe": `<https://shop.example.test/api/email-opt-out?token=${token}>`,
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            idempotencyKey: expect.any(String), // lib/email/interrupted.ts
           });
           expect(custom.text).toMatch(/^Please review: /);
           for (const part of [custom.text, custom.html])
@@ -450,7 +455,7 @@ medusaIntegrationTestRunner({
           for (let i = 0; i < 100 && !toGuest(); i++) await new Promise((r) => setTimeout(r, 100));
           expect(toGuest()?.text).toBeTruthy();
           expect(toGuest()!.text).not.toContain("email-preferences");
-          expect(toGuest()!.headers).toBeUndefined();
+          expect(toGuest()!.headers).toEqual({ idempotencyKey: expect.any(String) });
         } finally {
           await pg.raw(`alter table email_opt_out_away rename to email_opt_out`);
         }

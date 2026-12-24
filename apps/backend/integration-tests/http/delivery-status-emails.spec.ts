@@ -348,6 +348,70 @@ medusaIntegrationTestRunner({
         expect(subjects("could not be delivered")).toHaveLength(1);
       });
 
+      it("own delivery: sent and delivered once each, also by the retry job, and none from a courier status", async () => {
+        const o = await placed({});
+        const parcel = await o.pack();
+        await configure(o.container, "pathao", PATHAO_LIVE);
+        const fulfillments = o.container.resolve(Modules.FULFILLMENT);
+        // Left from a test booking that was cancelled before our own people took the parcel.
+        const booking = { courier: "pathao", consignment_id: "DTEST1", tracking_number: "DTEST1" };
+        await fulfillments.updateFulfillment(parcel, {
+          metadata: { courier_booking: { ...booking, status: "cancelled", sandbox: true } },
+        });
+        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["items.id", "items.quantity"],
+          filters: { id: o.order.id },
+        });
+        const items = (
+          data[0] as unknown as { items: { id: string; quantity: number }[] }
+        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+        const states = async (template: string) => (await rows(template)).map((r) => r.status);
+        const retryTwice = async () => {
+          for (let i = 0; i < 2; i++) {
+            await retryFailedEmails(o.container, new Date(Date.now() + 10 * 60_000));
+            await settle();
+          }
+        };
+
+        brevoDown = true;
+        const shipped = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${parcel}/shipments`,
+          { items, labels: [], additional_data: { courier: "own_delivery", checked: true } },
+          opts(o.manager.headers),
+        );
+        expect(shipped.status).toBe(200);
+        await waitFor(async () => (await states("order-shipped"))[0] === "failure");
+        expect(await states("order-shipped")).toEqual(["failure"]);
+        brevoDown = false;
+        await retryTwice();
+        expect(subjects("is on its way")).toHaveLength(1);
+        expect(subjects("is on its way")[0]!.text).toContain("Our own team");
+
+        // A courier that still answers about the old booking changes nothing.
+        await fulfillments.updateFulfillment(parcel, {
+          metadata: { courier_booking: { ...booking, status: "in_transit" } },
+        });
+        for (const status of ["Assigned_for_Delivery", "Delivery_Failed", "Delivered"]) {
+          courier.state.pathaoStatus = status;
+          expect(await syncCourierStatuses(o.container)).toBe(0);
+        }
+        await settle();
+        expect(subjects("is on its way")).toHaveLength(1);
+        expect(subjects("has been delivered")).toEqual([]);
+
+        brevoDown = true;
+        expect((await o.markDelivered(parcel)).status).toBe(200);
+        await waitFor(async () => (await states("order-delivered"))[0] === "failure");
+        expect(await states("order-delivered")).toEqual(["failure"]);
+        brevoDown = false;
+        await retryTwice();
+        expect(subjects("is on its way")).toHaveLength(1);
+        expect(subjects("has been delivered")).toHaveLength(1);
+        expect(await rows("order-out-for-delivery")).toEqual([]);
+        expect(await rows("order-delivery-failed")).toEqual([]);
+      });
+
       it("a hold is not a failed attempt; old news is not sent, also by the retry job", async () => {
         const o = await placed({});
         const parcel = await o.pack();
@@ -377,6 +441,8 @@ medusaIntegrationTestRunner({
         brevoDown = false;
         courier.state.pathaoStatus = "Delivered";
         expect(await syncCourierStatuses(o.container)).toBe(1);
+        // Saved as sent before the job's clock is ten minutes ahead: to the job it would look cut off.
+        await waitFor(async () => (await rows("order-delivered"))[0]?.status === "success");
         await retryFailedEmails(o.container, new Date(Date.now() + 10 * 60_000));
         await settle();
         expect(subjects("out for delivery")).toEqual([]);
@@ -437,6 +503,19 @@ medusaIntegrationTestRunner({
         await settle();
         expect(words()).toEqual(["could not be delivered"]);
         expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
+        await report("Delivered");
+        await waitFor(() => subjects("has been delivered")[0]);
+
+        // Out for delivery while Brevo is down, then only on hold: it still goes out.
+        sent = [];
+        await book();
+        brevoDown = true;
+        await report("Assigned_for_Delivery");
+        brevoDown = false;
+        await report("On_Hold");
+        await retryFailedEmails(container, new Date(Date.now() + 10 * 60_000));
+        await settle();
+        expect(words()).toEqual(["out for delivery"]);
         await report("Delivered");
         await waitFor(() => subjects("has been delivered")[0]);
 

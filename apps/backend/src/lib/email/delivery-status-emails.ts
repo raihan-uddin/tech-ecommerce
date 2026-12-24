@@ -3,6 +3,8 @@ import { readShipment } from "../shipments";
 import { buildOrderEmailData, queueEmail } from "./order-emails";
 import { orderEmailOutdated } from "./outdated";
 
+export { isFailedAttempt } from "./outdated";
+
 /**
  * Parcel status emails (issue 508): out for delivery, delivered and a failed delivery attempt.
  * One email per parcel and status: on every path the idempotency key is
@@ -15,13 +17,6 @@ const TEMPLATES = {
   delivered: "order-delivered",
   failed_attempt: "order-delivery-failed",
 } as const;
-
-/**
- * A courier's wording for an attempt that really failed at the customer's door. An allow-list:
- * Pathao's "Delivery Failed"; Steadfast has no such status. A hold (`on_hold`, `hold`) is not one.
- */
-export const isFailedAttempt = (raw: string | null) =>
-  /^delivery[\s_-]+failed$/i.test(raw?.trim() ?? "");
 
 /**
  * A parcel reached `status` (a store status of COURIER_STATUSES): from the courier status job,

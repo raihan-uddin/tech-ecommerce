@@ -4,6 +4,7 @@ import { asValue } from "@medusajs/framework/awilix";
 import { Modules } from "@medusajs/framework/utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
+import pickupReadyEmail from "../../src/subscribers/pickup-ready-email";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import {
   COD_PROVIDER,
@@ -249,6 +250,26 @@ medusaIntegrationTestRunner({
         const receipt = sent.find((s) => s.subject === `Order #${order.display_id} received`)!;
         expect(receipt.text).toContain("Thank you, your order is placed");
         expect(receipt.text).not.toMatch(/We'll tell you when|Pay at the showroom/);
+
+        // "Ready" queued while Brevo is down; staff take the mark off, a retry comes, and they
+        // set it again: the customer gets the email, once.
+        const orders = container.resolve(Modules.ORDER);
+        const ready = async (on: boolean) => {
+          const metadata = { pickup_ready: on ? { at: new Date().toISOString() } : null };
+          await orders.updateOrders([{ id: order.id, metadata }]);
+          const event = { name: "order.updated", data: { id: order.id }, metadata: {} };
+          await pickupReadyEmail({ event, container, pluginOptions: {} } as never);
+        };
+        const readyEmails = () => sent.filter((s) => /ready/i.test(s.subject));
+        brevoDown = true;
+        await ready(true);
+        brevoDown = false;
+        await ready(false);
+        await retryFailedEmails(container, inMinutes(10));
+        expect(readyEmails()).toEqual([]);
+        await ready(true);
+        await ready(true);
+        expect(readyEmails()).toHaveLength(1);
 
         // A delivery from before issue 483 that staff had marked "out for delivery" as an order.
         brevoDown = true;

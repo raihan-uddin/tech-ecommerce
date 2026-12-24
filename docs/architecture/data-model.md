@@ -471,7 +471,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | status_code, summary | | |
 | | payload | json | redacted; 90-day retention |
 | `webhook_event` | source | text | **built (#438, 24 Dec 2026)**: who sent the event, namespaced: `courier:<id>`, `payment:<id>` |
-| | event_hash | text | sha-256 of source and body; unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
+| | event_hash | text | sha-256 of source and body (a payment gateway's: of its signature, which covers every signed field); unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
 | | reference | text, null | what it is about on our side (order number); indexed |
 | | payload | json | only the fields the source's code allows (no name, phone or address), text cut to 200 characters |
 | | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
