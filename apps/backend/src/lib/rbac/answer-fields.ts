@@ -241,12 +241,15 @@ export function visibleFields(
   return kept.length ? kept.join(",") : undefined;
 }
 
-/** Paths of the names in a filter: `$and`, `$gte` and list positions are not names. */
+/** The operators Medusa's list filters know, and list positions: not names. */
+const NOT_NAMES = /^(\$(and|or|eq|ne|in|nin|gt|gte|lt|lte|like|ilike|re|contains)|\d+)$/;
+
+/** Paths of the names in a filter. */
 function* filterPaths(value: unknown, names: string[]): Generator<string[]> {
   const entries = value && typeof value === "object" ? Object.entries(value) : [];
   if (entries.length) {
     for (const [key, inner] of entries) {
-      const more = /^(\$.*|\d+)$/.test(key) ? [] : key.split(".");
+      const more = NOT_NAMES.test(key) ? [] : key.split(".");
       yield* filterPaths(inner, [...names, ...more]);
     }
   } else {
@@ -266,6 +269,7 @@ export function maySelectBy(
   can: (key: string) => boolean,
 ): boolean {
   const fine = (names: string[]) => {
+    if (names.some((name) => name.startsWith("$"))) return false; // an operator nobody knows
     const verdict = judgePath(path, names, can);
     return verdict === "yes" || (verdict === "unknown" && names.length < 2);
   };
