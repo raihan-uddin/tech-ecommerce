@@ -25,6 +25,7 @@ import { CATALOGUE_ATTRIBUTES } from "./catalogue-attributes";
 import type { CategoryFacet } from "./category-facets";
 import type { ClientFilterPage } from "./client";
 import { CURRENCY } from "./seed-store";
+import { shopShippingProfileId } from "./shop-shipping-profile";
 import { withStockLock } from "./stock-lock";
 
 /** Price and cost refreshes by the loader are audited as the system (#294, #67). */
@@ -351,13 +352,11 @@ export async function importCatalogue(
   if (!salesChannelId || !locationId) {
     throw new Error("Store has no default sales channel or location: run the store seed first");
   }
-  // Every product needs a shipping profile, or the cart cannot be completed (#756): the seed's
-  // default profile, the one its delivery and pickup options use.
-  const [shippingProfile] = await container
-    .resolve(Modules.FULFILLMENT)
-    .listShippingProfiles({ type: "default" }, { take: 1 });
-  if (!shippingProfile) {
-    throw new Error("No default shipping profile: run the store seed first");
+  // Every product needs the shipping profile of checkout's options, or the cart cannot be
+  // completed (#756, issue 1876).
+  const shippingProfileId = await shopShippingProfileId(container);
+  if (!shippingProfileId) {
+    throw new Error("The shop has no delivery option yet: run the store seed first");
   }
 
   const rows: ImportReportRow[] = [];
@@ -639,7 +638,7 @@ export async function importCatalogue(
           description: p.content?.short_description || undefined,
           category_ids: [categoryId.get(p.category.handle)!].filter(Boolean),
           sales_channels: [{ id: salesChannelId }],
-          shipping_profile_id: shippingProfile.id,
+          shipping_profile_id: shippingProfileId,
           options: [{ title: "Default", values: ["Default"] }],
           metadata: publicMetadata(p, statusOf(p), copyRule),
           variants: [
@@ -839,7 +838,7 @@ export async function importCatalogue(
       report(p, notes.length ? "update" : "unchanged", notes.join("; "));
     }
   }
-  // 5b. Products imported before #756 (or created without one) get the default profile.
+  // 5b. Products imported before #756 (or created without one) get the shop's profile.
   const missingProfile: string[] = [];
   for (const batch of chunks([...existing.values()])) {
     const { data } = await query.graph({
@@ -856,7 +855,7 @@ export async function importCatalogue(
     await link.create(
       missingProfile.map((product_id) => ({
         [Modules.PRODUCT]: { product_id },
-        [Modules.FULFILLMENT]: { shipping_profile_id: shippingProfile.id },
+        [Modules.FULFILLMENT]: { shipping_profile_id: shippingProfileId },
       })),
     );
   }

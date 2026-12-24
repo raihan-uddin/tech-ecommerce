@@ -28,14 +28,14 @@ type BrandUndo = {
  * - A changed description clears the `content_status` mark of the old text (issue 1739), unless
  *   the update comes with `additional_data: {description_approved: true}`: the catalogue loader
  *   says so for text the owner approved. Not accepted from the admin API.
- * - A shipping profile that was taken away becomes the shop's one again, and one that no delivery
- *   option uses is refused (issue 1876).
+ * - A shipping profile that was taken away becomes the shop's one again, and another one than
+ *   checkout needs is refused (issue 1876).
  */
 updateProductsWorkflow.hooks.productsUpdated(
   async ({ products, additional_data }, ctx) => {
     const { container } = ctx;
     const run = ctx as { runId?: string; transactionId?: string; eventGroupId?: string };
-    const profiles = await pendingShippingProfiles(container, run);
+    const profiles = await pendingShippingProfiles(container, run, products);
     let brandUndo: BrandUndo | undefined;
     const data = (additional_data ?? {}) as {
       brand_id?: string | null;

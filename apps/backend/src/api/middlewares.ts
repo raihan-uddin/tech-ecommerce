@@ -178,9 +178,10 @@ import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
-import { keepProductsDeliverable } from "../lib/shop-shipping-profile";
+import { keepProductsDeliverable, notePickupProfiles } from "../lib/shop-shipping-profile";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
+import { container } from "@medusajs/framework";
 import { MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
@@ -387,6 +388,8 @@ export const turnstile = turnstileGuard();
 export const turnstileGrantsReuse = turnstileGuard({ grantReuse: true });
 export const turnstileAcceptsReuse = turnstileGuard({ acceptReuse: true });
 noteTurnstileConfig();
+// This file is read once at start, when the modules are ready.
+if (process.env.NODE_ENV !== "test") void notePickupProfiles(container);
 
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
@@ -2125,12 +2128,17 @@ export default defineMiddlewares({
     {
       matcher: "/admin/shipping-options",
       methods: ["POST"],
-      middlewares: [revalidateSettingsAfterWrite],
+      middlewares: [keepProductsDeliverable("new"), revalidateSettingsAfterWrite],
     },
     {
       matcher: "/admin/shipping-options/:id",
       methods: ["POST", "DELETE"],
       middlewares: [keepProductsDeliverable("option"), revalidateSettingsAfterWrite],
+    },
+    {
+      matcher: "/admin/shipping-options/:id/rules/batch",
+      methods: ["POST"],
+      middlewares: [keepProductsDeliverable("rules")],
     },
     // Deleting one of these deletes its delivery options too (issue 1876).
     {

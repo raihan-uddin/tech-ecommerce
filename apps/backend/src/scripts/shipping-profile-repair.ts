@@ -1,8 +1,10 @@
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import {
+  PICKUP_PROFILE_NOTE,
+  pickupWithOtherProfile,
   productsWithoutShippingProfile,
-  productsWithUnusedProfile,
+  productsWithOtherProfile,
   shippingProfileLinks,
   shopShippingProfileId,
 } from "../lib/shop-shipping-profile";
@@ -13,8 +15,9 @@ import {
  * Gives every product without a shipping profile the one the shop's delivery options use:
  * without it, an order with that product is refused. A dry run unless `apply` is given: it lists
  * the handles and writes nothing. Adds only the missing link: a profile that is set stays,
- * orders are not touched, and a second run finds nothing. A product with a profile that no delivery
- * option uses cannot be ordered either (issue 1876): it is listed, staff choose another one.
+ * orders are not touched, and a second run finds nothing. A product with
+ * another profile cannot be ordered either (issue 1876): it is listed, staff choose the right one.
+ * So is a pickup option with another profile than the delivery options.
  * Steps: the runbook
  * docs/runbooks/products-without-shipping-profile.md.
  */
@@ -26,24 +29,25 @@ export default async function shippingProfileRepair({ container, args }: ExecArg
     .resolve(ContainerRegistrationKeys.QUERY)
     .graph({ entity: "product", fields: ["id", "handle", "status"] });
   const products = data as { id: string; handle: string; status: string }[];
+  // Options that this script does not change either: staff do, in Settings.
+  for (const name of await pickupWithOtherProfile(container))
+    logger.warn(PICKUP_PROFILE_NOTE(name));
+  const profileId = await shopShippingProfileId(container);
+  if (!profileId) throw new Error("The shop has no delivery option yet: run the store seed first");
+
   const byId = new Map(products.map((p) => [p.id, p]));
-  const unused = await productsWithUnusedProfile(container, [...byId.keys()]);
-  // Before anything below can stop the script.
-  for (const { id, profile } of unused) {
+  const wrong = await productsWithOtherProfile(container, [...byId.keys()], profileId);
+  for (const { id, profile } of wrong) {
     const p = byId.get(id)!;
-    logger.info(
-      `${p.handle} (${p.status}): no delivery option uses its shipping profile "${profile}"`,
-    );
+    logger.info(`${p.handle} (${p.status}): has the shipping profile "${profile}"`);
   }
-  if (unused.length) {
+  if (wrong.length) {
     logger.info(
-      `${unused.length} product${unused.length > 1 ? "s have" : " has"} a shipping profile that no delivery option uses. ` +
-        "Not changed here: choose another one on the product's page.",
+      `Orders with the ${wrong.length} product(s) above are refused: checkout needs another shipping profile. ` +
+        "Not changed here: choose the right one on the product's page, or take it away there.",
     );
   }
 
-  const profileId = await shopShippingProfileId(container);
-  if (!profileId) throw new Error("The shop has no delivery option yet: run the store seed first");
   const missing = await productsWithoutShippingProfile(
     container,
     products.map((p) => p.id),

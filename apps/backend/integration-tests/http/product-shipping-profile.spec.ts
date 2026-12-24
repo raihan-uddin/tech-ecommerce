@@ -2,17 +2,18 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { batchProductsWorkflow, createShippingOptionsWorkflow } from "@medusajs/medusa/core-flows";
+import { batchProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
   DELIVERY_DHAKA,
+  DELIVERY_OUTSIDE,
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
   seedStore,
 } from "../../src/lib/seed-store";
-import { shippingProfileLinks } from "../../src/lib/shop-shipping-profile";
+import { notePickupProfiles, shippingProfileLinks } from "../../src/lib/shop-shipping-profile";
 import shippingProfileRepair from "../../src/scripts/shipping-profile-repair";
 import { REDIRECT_MODULE } from "../../src/modules/redirect";
 import type RedirectModuleService from "../../src/modules/redirect/service";
@@ -139,24 +140,41 @@ medusaIntegrationTestRunner({
             .resolve(Modules.FULFILLMENT)
             .createShippingProfiles([{ name, type: name.toLowerCase() }])
         )[0]!.id;
-      /** One more option next to the shop's own ones. */
-      const addOption = async (shipping_profile_id: string, rules?: object[]) => {
-        const fulfillment = getContainer().resolve(Modules.FULFILLMENT);
-        const [option] = await fulfillment.listShippingOptions({}, { relations: ["type"] });
-        const input = {
+      /** The seeded option with this type code. */
+      const seededOption = async (code: string) =>
+        (
+          await getContainer()
+            .resolve(Modules.FULFILLMENT)
+            .listShippingOptions({}, { relations: ["type", "rules"] })
+        ).find((o) => o.type.code === code)!;
+      const ON = [
+        { attribute: "enabled_in_store", value: "true", operator: "eq" },
+        { attribute: "is_return", value: "false", operator: "eq" },
+      ];
+      const OFF = [{ ...ON[0]!, value: "false" }, ON[1]!];
+      /** What Medusa's form sends for a new option next to the one with `code`. */
+      const newOption = async (code: string, shipping_profile_id: string, rules = ON) => {
+        const like = await seededOption(code);
+        return admin("/admin/shipping-options", {
           name: "Truck",
           price_type: "flat",
-          provider_id: option!.provider_id,
-          service_zone_id: option!.service_zone_id,
+          provider_id: like.provider_id,
+          service_zone_id: like.service_zone_id,
           shipping_profile_id,
           type: { label: "Truck", description: "Truck", code: "truck" },
           prices: [{ currency_code: "bdt", amount: 300 }],
-          ...(rules && { rules }),
-        };
-        const { result } = await createShippingOptionsWorkflow(getContainer()).run({
-          input: [input] as never,
+          rules,
         });
-        return result[0]!;
+      };
+      /** Past the admin's check: as it may be in a shop from before. */
+      const giveOption = async (code: string, shipping_profile_id: string) =>
+        getContainer()
+          .resolve(Modules.FULFILLMENT)
+          .updateShippingOptions((await seededOption(code)).id, { shipping_profile_id });
+      const giveProduct = async (id: string, from: string, to: string) => {
+        const link = getContainer().resolve(ContainerRegistrationKeys.LINK);
+        await link.dismiss(shippingProfileLinks([id], from));
+        await link.create(shippingProfileLinks([id], to));
       };
       const setProfile = (id: string, shipping_profile_id: string | null) =>
         admin(`/admin/products/${id}`, { shipping_profile_id });
@@ -297,11 +315,9 @@ medusaIntegrationTestRunner({
           .resolve(Modules.FULFILLMENT)
           .createShippingProfiles([{ name: "Heavy", type: "heavy" }]);
         const good = await create("good");
-        // Chosen before issue 1876: no delivery option uses it.
+        // Chosen before issue 1876, and a pickup option of that time too.
         const chosen = await create("chosen");
-        const link = getContainer().resolve(ContainerRegistrationKeys.LINK);
-        await link.dismiss(shippingProfileLinks([chosen.id], shopProfile));
-        await link.create(shippingProfileLinks([chosen.id], heavy!.id));
+        await giveProduct(chosen.id, shopProfile, heavy!.id);
         const old = await createWithout("old");
         const oldUntracked = await createWithout("old-untracked", false);
         expect(await listed()).toEqual([3, "chosen, old, old-untracked"]);
@@ -315,8 +331,8 @@ medusaIntegrationTestRunner({
 
         const dry = await repair();
         const unused = [
-          'chosen (published): no delivery option uses its shipping profile "Heavy"',
-          "1 product has a shipping profile that no delivery option uses. Not changed here: choose another one on the product's page.",
+          'chosen (published): has the shipping profile "Heavy"',
+          "Orders with the 1 product(s) above are refused: checkout needs another shipping profile. Not changed here: choose the right one on the product's page, or take it away there.",
         ];
         expect(dry).toEqual([
           ...unused,
@@ -358,28 +374,80 @@ medusaIntegrationTestRunner({
         expect(line!.requires_shipping).toBe(false);
       });
 
-      it("delivery options with different profiles: never a guess, and no product is left behind", async () => {
+      it("delivery options with different profiles: no product is saved until staff make them the same", async () => {
         const heavy = await newProfile("Heavy");
-        const old = await createWithout("old");
-        await addOption(heavy);
+        const old = await create("old");
+        const without = await createWithout("without");
+        await giveOption(DELIVERY_OUTSIDE, heavy);
 
-        const res = await admin("/admin/products", form("unclear"));
-        expect(res.status).toBe(400);
-        expect(res.data.message).toContain("choose the shipping profile of the product");
+        const answers = {
+          form: await admin("/admin/products", form("unclear")),
+          batch: await admin("/admin/products/batch", { create: [form("unclear")] }),
+          chosen: await admin("/admin/products", form("unclear", { shipping_profile_id: heavy })),
+          taken: await setProfile(old.id, null),
+        };
+        for (const [way, res] of Object.entries(answers)) {
+          expect([way, res.status]).toEqual([way, 400]);
+          expect(res.data.message).toContain(
+            "This was not saved: the shop's delivery options have",
+          );
+        }
         expect(await find("unclear")).toBeUndefined();
-        await expect(repair("apply")).rejects.toThrow("more than one shipping profile");
-        expect((await find("old"))!.shipping_profile?.id).toBeUndefined();
-        expect(old.id).toMatch(/^prod_/);
+        expect(await profileOf("old")).toBe(shopProfile);
+        expect((await admin(`/admin/products/${old.id}`, { title: "Other edit" })).status).toBe(
+          200,
+        );
+        await expect(repair("apply")).rejects.toThrow("different shipping profiles");
+        expect(await profileOf("without")).toBeNull();
 
-        const clear = await create("clear", { shipping_profile_id: heavy });
-        expect(await profileOf("clear")).toBe(heavy);
-        // Taking it away is a guess too: refused, and the product keeps it.
-        const taken = await setProfile(clear.id, null);
-        expect(taken.status).toBe(400);
-        expect(taken.data.message).toContain("choose the shipping profile of the product");
-        expect(await profileOf("clear")).toBe(heavy);
-        expect((await setProfile(clear.id, shopProfile)).status).toBe(200);
-        expect(await profileOf("clear")).toBe(shopProfile);
+        // "Edit option", one after the other; the first one the wrong way, and back.
+        const change = async (code: string, shipping_profile_id: string) => {
+          const res = await admin(`/admin/shipping-options/${(await seededOption(code)).id}`, {
+            shipping_profile_id,
+            rules: ON,
+          });
+          expect([code, res.status, res.data.message]).toEqual([code, 200, undefined]);
+        };
+        await change(DELIVERY_DHAKA, heavy);
+        await change(DELIVERY_DHAKA, shopProfile);
+        await change(DELIVERY_OUTSIDE, shopProfile);
+        const made = await create("clear");
+        await repair("apply");
+        for (const way of [COD, PICKUP]) {
+          const cart = await checkout([old, made, without], way);
+          expect((await cart()).order?.id).toMatch(/^order_/);
+        }
+        expect(await listed()).toEqual([0, null]);
+      });
+
+      it("a second profile with its own option: checkout cannot sell it, so no product gets it", async () => {
+        const heavy = await newProfile("Heavy");
+        const one = await create("one");
+        const other = await create("other");
+        // An option that checkout does not offer changes nothing for products.
+        expect((await newOption(DELIVERY_DHAKA, heavy)).status).toBe(200);
+        const made = await create("made");
+        expect(await profileOf("made")).toBe(shopProfile);
+        const res = await setProfile(one.id, heavy);
+        expect(res.status).toBe(400);
+        expect(res.data.message).toContain(
+          'Choose "Default" as the “Shipping profile” of this product. With "Heavy", our checkout cannot',
+        );
+
+        // Why: with the other profile every order is refused, by delivery and by pickup.
+        await giveProduct(one.id, shopProfile, heavy);
+        expect(await listed()).toEqual([1, "one"]);
+        for (const way of [COD, PICKUP]) {
+          for (const products of [[one], [one, other]]) {
+            expect((await (await checkout(products, way))()).refused).toContain(REFUSED);
+          }
+        }
+        expect((await setProfile(one.id, null)).status).toBe(200);
+        for (const way of [COD, PICKUP]) {
+          for (const products of [[one], [one, other, made]]) {
+            expect((await (await checkout(products, way))()).order?.id).toMatch(/^order_/);
+          }
+        }
       });
 
       it("taken away on the product's page or in a batch: the shop's one is set again, orders go through", async () => {
@@ -406,8 +474,6 @@ medusaIntegrationTestRunner({
 
       it("a profile that no delivery option uses is refused on every way, and nothing is written", async () => {
         const heavy = await newProfile("Heavy");
-        // A return is no delivery.
-        await addOption(heavy, [{ attribute: "is_return", value: "true", operator: "eq" }]);
         const one = await create("one");
         const other = await create("other");
         const wrong = { shipping_profile_id: heavy };
@@ -420,15 +486,24 @@ medusaIntegrationTestRunner({
               { id: one.id, ...wrong },
             ],
           }),
+          batchNew: await admin("/admin/products/batch", { create: [form("new", wrong)] }),
           form: await admin("/admin/products", form("new", wrong)),
           unknown: await setProfile(one.id, "sp_missing"),
           empty: await setProfile(one.id, ""),
         };
         for (const [way, res] of Object.entries(answers)) {
           expect([way, res.status]).toEqual([way, 400]);
-          expect(res.data.message).toContain("No shipping option uses the shipping profile");
+          expect(res.data.message).toContain("our checkout cannot take orders for it");
         }
-        expect(answers.page.data.message).toContain('"Heavy"');
+        // One product: "this product"; several in one go: its name.
+        const [en, bn] = answers.batch.data.message.split(" / ");
+        expect(en).toContain(
+          'Choose "Default" as the “Shipping profile” of "By hand one". With "Heavy"',
+        );
+        expect(bn).toContain('"By hand one" পণ্যটির “Shipping profile” হিসেবে "Default" বেছে নিন।');
+        expect(answers.batchNew.data.message).toContain('of "By hand new"');
+        expect(answers.page.data.message).toContain("of this product");
+        expect(answers.form.data.message).toContain("এই পণ্যের “Shipping profile” হিসেবে");
         await csvImport([
           `,by-csv,By CSV,published,,One,TRUE,2500,Size,One`,
           `,by-csv-wrong,By CSV wrong,published,${heavy},One,TRUE,2500,Size,One`,
@@ -447,50 +522,116 @@ medusaIntegrationTestRunner({
         expect((await (await checkout([one, other]))()).order?.id).toMatch(/^order_/);
       });
 
-      it("the last delivery option of a profile that products use cannot go or change", async () => {
+      it("shipping options: a change that would stop orders is refused, on every way", async () => {
         const fulfillment = getContainer().resolve(Modules.FULFILLMENT);
         const heavy = await newProfile("Heavy");
-        const truck = await addOption(heavy);
-        const del = (url: string) => api.delete(url, { headers: owner, ...ok });
-        const option = `/admin/shipping-options/${truck.id}`;
-
-        // Nothing uses the profile: free to change.
-        expect((await admin(option, { shipping_profile_id: shopProfile })).status).toBe(200);
-        expect((await admin(option, { shipping_profile_id: heavy })).status).toBe(200);
-
-        const big = await create("big", { shipping_profile_id: heavy });
-        const before = await fulfillment.listShippingOptions({});
-        const [set] = await fulfillment.listFulfillmentSets(
-          { service_zones: { shipping_options: { id: truck.id } } } as never,
-          { relations: ["service_zones"] },
-        );
-        const answers = {
-          remove: await del(option),
-          change: await admin(option, { shipping_profile_id: shopProfile }),
-          zone: await del(
-            `/admin/fulfillment-sets/${set!.id}/service-zones/${set!.service_zones[0]!.id}`,
-          ),
-          set: await del(`/admin/fulfillment-sets/${set!.id}`),
-          location: await del(`/admin/stock-locations/${seeded.locationIds[0]}`),
+        const url = async (code: string) =>
+          `/admin/shipping-options/${(await seededOption(code)).id}`;
+        const del = (path: string) => api.delete(path, { headers: owner, ...ok });
+        const refused = (
+          answers: Record<string, { status: number; data: { message: string } }>,
+        ) => {
+          for (const [way, res] of Object.entries(answers)) {
+            expect([way, res.status]).toEqual([way, 400]);
+            expect(res.data.message).toContain(
+              'it would stop orders for the products with the shipping profile "Default" (1).',
+            );
+          }
         };
-        for (const [way, res] of Object.entries(answers)) {
-          expect([way, res.status]).toEqual([way, 400]);
-          expect(res.data.message).toContain("no shipping option would use the shipping profile");
-        }
-        expect(answers.remove.data.message).toContain(
-          '"Heavy", and orders with products that have it (1)',
-        );
-        expect((await fulfillment.listShippingOptions({})).length).toBe(before.length);
-        // Other edits, one of several options, and a role without the right.
-        expect((await admin(option, { name: "Big truck" })).status).toBe(200);
-        expect((await admin(option, { shipping_profile_id: heavy })).status).toBe(200);
-        const viewer = (await staffUser(getContainer(), "order_manager")).headers;
-        expect((await api.delete(option, { headers: viewer, ...ok })).status).toBe(403);
-        const spare = await addOption(heavy);
-        expect((await del(`/admin/shipping-options/${spare.id}`)).status).toBe(200);
+        const dhaka = await url(DELIVERY_DHAKA);
+        const outside = await url(DELIVERY_OUTSIDE);
+        const pickup = await url(STORE_PICKUP);
 
-        expect((await setProfile(big.id, shopProfile)).status).toBe(200);
-        expect((await del(option)).status).toBe(200);
+        // No product yet: free to change.
+        expect((await admin(dhaka, { shipping_profile_id: heavy })).status).toBe(200);
+        expect((await admin(dhaka, { shipping_profile_id: shopProfile })).status).toBe(200);
+        const product = await create("product");
+
+        // Another profile, also of a pickup option or on a new one that checkout offers.
+        refused({
+          delivery: await admin(outside, { shipping_profile_id: heavy }),
+          pickup: await admin(pickup, { shipping_profile_id: heavy }),
+          newPickup: await newOption(STORE_PICKUP, heavy),
+        });
+        expect((await newOption(STORE_PICKUP, heavy, OFF)).status).toBe(200);
+        expect((await admin(outside, { name: "Outside" })).status).toBe(200);
+        const viewer = (await staffUser(getContainer(), "order_manager")).headers;
+        expect((await api.delete(outside, { headers: viewer, ...ok })).status).toBe(403);
+
+        // Delivery off one by one: then the shop is pickup only, and pickup decides.
+        expect((await admin(outside, { rules: OFF })).status).toBe(200);
+        expect((await del(dhaka)).status).toBe(200);
+        expect((await (await checkout([product], PICKUP))()).order?.id).toMatch(/^order_/);
+        expect((await setProfile(product.id, heavy)).status).toBe(400);
+        await create("second");
+        expect(await profileOf("second")).toBe(shopProfile);
+        await admin("/admin/products/batch", { delete: [(await find("second"))!.id] });
+
+        const pickups = (
+          await fulfillment.listShippingOptions(
+            {},
+            { relations: ["rules", "service_zone.fulfillment_set"] },
+          )
+        ).filter((o) => o.service_zone.fulfillment_set.type === "pickup");
+        const last = pickups.find((o) => `/admin/shipping-options/${o.id}` === pickup)!;
+        for (const o of pickups) {
+          if (o.id === last.id || o.name === "Truck") continue;
+          expect((await del(`/admin/shipping-options/${o.id}`)).status).toBe(200);
+        }
+        const rule = (attribute: string) => last.rules.find((x) => x.attribute === attribute)!;
+        const batch = (body: object) => admin(`${pickup}/rules/batch`, body);
+        const before = await fulfillment.listShippingOptions({});
+        const { id: zone, fulfillment_set: set } = last.service_zone;
+        refused({
+          off: await admin(pickup, { shipping_profile_id: shopProfile, rules: OFF }),
+          onlyRules: await admin(pickup, { rules: OFF }),
+          rulesBatch: await batch({
+            update: [{ ...ON[1]!, id: rule("is_return").id, value: "true" }],
+          }),
+          rulesReplaced: await batch({
+            delete: [rule("enabled_in_store").id],
+            create: [OFF[0]],
+          }),
+          remove: await del(pickup),
+          zone: await del(`/admin/fulfillment-sets/${set.id}/service-zones/${zone}`),
+          set: await del(`/admin/fulfillment-sets/${set.id}`),
+          location: await del(`/admin/stock-locations/${seeded.locationIds[0]}`),
+          // Delivery back on, with a profile that the products do not have.
+          deliveryOn: await admin(outside, { shipping_profile_id: heavy, rules: ON }),
+        });
+        expect((await fulfillment.listShippingOptions({})).length).toBe(before.length);
+        expect((await admin(outside, { rules: ON })).status).toBe(200);
+        expect(
+          (await batch({ update: [{ ...OFF[0]!, id: rule("enabled_in_store").id }] })).status,
+        ).toBe(200);
+      });
+
+      it("a pickup option that has another profile already: named, and products are saved as usual", async () => {
+        const heavy = await newProfile("Heavy");
+        await giveOption(STORE_PICKUP, heavy);
+        const note = "has another shipping profile than the delivery options";
+        const product = await create("product");
+        expect(await profileOf("product")).toBe(shopProfile);
+        expect((await (await checkout([product]))()).order?.id).toMatch(/^order_/);
+
+        const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
+        const warn = jest.spyOn(logger, "warn");
+        const warned = () => warn.mock.calls.filter(([line]) => String(line).includes(note)).length;
+        try {
+          await repair();
+          expect(warned()).toBe(1);
+          await notePickupProfiles(getContainer());
+          expect(warned()).toBe(2);
+          const pickup = await seededOption(STORE_PICKUP);
+          const url = `/admin/shipping-options/${pickup.id}`;
+          expect((await admin(url, { name: "Showroom" })).status).toBe(200);
+          expect((await admin(url, { shipping_profile_id: shopProfile })).status).toBe(200);
+          await repair();
+          expect(warned()).toBe(2);
+        } finally {
+          warn.mockRestore();
+        }
+        expect((await (await checkout([product], PICKUP))()).order?.id).toMatch(/^order_/);
       });
 
       it("a redirect that cannot be saved leaves neither the product nor its link", async () => {

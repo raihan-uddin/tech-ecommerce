@@ -275,12 +275,17 @@ export async function applyPendingProductSlugRedirects(
 /** Called from the same hook, before it writes anything: `shippingProfilesToAdd`. */
 export async function pendingShippingProfiles(
   container: MedusaContainer,
-  ctx: { runId?: string; transactionId?: string },
+  ctx: { runId?: string; transactionId?: string; parentStepIdempotencyKey?: string },
+  products: { id: string; title: string }[],
 ) {
   const key = runKey(ctx);
   const ids = pendingProfileChanges.get(key) ?? [];
   pendingProfileChanges.delete(key);
-  return shippingProfilesToAdd(container, ids);
+  return shippingProfilesToAdd(
+    container,
+    products.filter((p) => ids.includes(p.id)),
+    !!ctx.parentStepIdempotencyKey,
+  );
 }
 
 /** Sent with the activity log entry as its data; `subscribers/content-marks-cleared.ts` writes it. */
@@ -359,11 +364,11 @@ export async function restoreContentMarks(
 //    way to create a product (admin form, API, batch, CSV, our import) runs this workflow, and
 //    an error here creates nothing.
 createProductsWorkflow.hooks.productsCreated(
-  async ({ products }, { container }) => {
-    const profiles = await shippingProfilesToAdd(
-      container,
-      products.map((p) => p.id),
-    );
+  async ({ products }, ctx) => {
+    const { container } = ctx;
+    // Part of a batch or an import when another workflow runs this one.
+    const named = !!(ctx as { parentStepIdempotencyKey?: string }).parentStepIdempotencyKey;
+    const profiles = await shippingProfilesToAdd(container, products, named);
     const livePaths = products
       .filter((p) => p.status === "published")
       .map((p) => (p.handle ? normalizeRedirectPath(`/${p.handle}`) : null))
