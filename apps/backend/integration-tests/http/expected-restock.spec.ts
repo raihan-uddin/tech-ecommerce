@@ -313,6 +313,29 @@ medusaIntegrationTestRunner({
         expect(await stocked()).toBe(12);
       });
 
+      it("each write adds exactly one activity-log row (issue 1726)", async () => {
+        const total = async () => {
+          await new Promise((r) => setTimeout(r, 500)); // a stray row lands after the response
+          const rows = await getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({}, { order: { created_at: "ASC" }, take: null });
+          return rows.map((r) => r.action);
+        };
+        const first = await create();
+        const id = first.data.expected_restock.id as string;
+        expect((await post(`/${id}`, { quantity: 12 })).status).toBe(200);
+        expect((await post(`/${id}/receive`, { location_id: location })).status).toBe(200);
+        const second = await create();
+        expect((await post(`/${second.data.expected_restock.id}/cancel`)).status).toBe(200);
+        expect(await total()).toEqual([
+          "expected_restock.create",
+          "expected_restock.update",
+          "expected_restock.receive",
+          "expected_restock.create",
+          "expected_restock.cancel",
+        ]);
+      });
+
       it("two deliveries of one product received at once: both are added, each audited", async () => {
         const ids = [
           (await create({ quantity: 10 })).data.expected_restock.id,

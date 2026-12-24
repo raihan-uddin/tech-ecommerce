@@ -18,7 +18,10 @@ More actions on each card:
 - **Hide** takes an approved review or answered question off the shop and keeps it under the status **Hidden**. **Show again** puts it back.
 - **Delete** removes it for good; it cannot be brought back from this page. Only roles that may publish content see it. When unsure, use Hide.
 - **Approve selected**: tick up to 10 waiting reviews (or the box above the list) and approve them in one go. If some fail, they stay ticked.
-- **Block customer** stops that customer from writing reviews and questions. They are not told why. What they already sent stays in the list. To undo, open the **Blocked customers** tab and press **Unblock**. Needs the customers permission as well.
+- **Answer as** (questions): choose **The shop** or **My name**. The product page shows "Answered by" with that name. "My name" uses the first and last name in your profile, so fill those in first. Your name goes on with the answer you save: to put it on an answer that is already there, choose **My name**, check the text and press **Save text**. A name stays on its answer after the person leaves the shop; to take it off, find their answers (type the name in the search box), choose **The shop** on each: it is saved at once.
+- **Show in product FAQ** (answered questions): turn it on for a good, general question. It then also shows in the product page's "Frequently asked questions" block and is given to Google as an FAQ. Keep it for answers that stay true.
+- The number on the **Questions** tab and beside **Reviews & questions** in the menu is how many questions wait for an answer.
+- **Block customer** stops that customer from writing reviews and questions. They are not told why. What they already sent stays in the list. To undo, open the **Blocked customers** tab and press **Unblock**. Needs the customers permission as well. **Block first, then delete:** the block is made from one of the customer's reviews or questions, so once all of them are deleted there is nothing left to block from.
 
 ## Demand: Notify me and product requests
 

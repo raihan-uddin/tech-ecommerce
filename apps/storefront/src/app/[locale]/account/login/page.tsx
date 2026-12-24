@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Alert } from "@technova/ui";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { LoginForm } from "../../../../components/auth/AuthForms.tsx";
 import { GoogleSignIn } from "../../../../components/auth/GoogleButton.tsx";
@@ -9,6 +10,7 @@ import { AuthShell } from "../../../../components/auth/AuthShell.tsx";
 import { ClearSignedIn } from "../../../../components/shell/SignedIn.tsx";
 import { safeNext } from "../../../../lib/auth.ts";
 import { currentCustomer } from "../../../../lib/account.ts";
+import { AUTH_COOKIE } from "../../../../lib/backend-headers.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { getBusinessSettings, pickL10n } from "../../../../lib/data/settings.ts";
 import { googleSignInOn } from "../../../../lib/google-sign-in.ts";
@@ -74,7 +76,7 @@ export default async function LoginPage({ params, searchParams }: Props) {
         </>
       }
     >
-      <ClearSignedIn />
+      <ClearSignedIn ended={(await cookies()).has(AUTH_COOKIE)} />
       {googleMessage ? (
         <Alert variant={google === "cancelled" ? "info" : "error"} live>
           {googleMessage}

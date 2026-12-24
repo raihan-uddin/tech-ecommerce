@@ -161,7 +161,11 @@ medusaIntegrationTestRunner({
             seo_verification: { google: "", bing: "" },
             // Every crawler allowed until the shop blocks one (issue 520).
             robots: { blocked: [] },
-            analytics: { ga4_measurement_id: null },
+            analytics: {
+              ga4_measurement_id: null,
+              meta_pixel_id: null,
+              meta_server_events: false,
+            },
             demand: { notify_me: true, product_requests: true },
             // Sold-out products after the rest until the shop changes it (issue 817).
             listing: { out_of_stock: "last" },
@@ -264,7 +268,32 @@ medusaIntegrationTestRunner({
         );
         expect(saved.status).toBe(200);
         const res = await api.get("/store/settings/storefront", { headers: store });
-        expect(res.data.storefront.analytics).toEqual({ ga4_measurement_id: "G-TEST000001" });
+        expect(res.data.storefront.analytics).toEqual({
+          ga4_measurement_id: "G-TEST000001",
+          meta_pixel_id: null,
+          meta_server_events: false,
+        });
+      });
+
+      it("store: the Meta pixel id reaches the storefront, the token never does (issue 558)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const save = (values: Record<string, string>) =>
+          api.post("/admin/integrations/meta", { values }, opts(owner.headers));
+        expect((await save({ pixel_id: "123456789012345" })).status).toBe(200);
+        const pixelOnly = await api.get("/store/settings/storefront", { headers: store });
+        expect(pixelOnly.data.storefront.analytics).toMatchObject({
+          meta_pixel_id: "123456789012345",
+          meta_server_events: false,
+        });
+
+        const token = `EAAB${"t".repeat(120)}`;
+        expect((await save({ access_token: token })).status).toBe(200);
+        const res = await api.get("/store/settings/storefront", { headers: store });
+        expect(res.data.storefront.analytics).toMatchObject({
+          meta_pixel_id: "123456789012345",
+          meta_server_events: true,
+        });
+        expect(JSON.stringify(res.data)).not.toContain(token);
       });
 
       it("admin: owner edits business (validated, audited); view/edit per matrix", async () => {
@@ -1036,7 +1065,7 @@ medusaIntegrationTestRunner({
         expect(front.data.storefront.notifications).toBeUndefined();
       });
 
-      it("notifications (issue 368 review): reset templates are Owner only and must keep the link", async () => {
+      it("notifications (issue 368 review): reset and invite templates are Owner only and must keep the link", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
         const developer = await staffUser(container, "developer");
@@ -1072,6 +1101,11 @@ medusaIntegrationTestRunner({
         );
         expect(invite.status).toBe(400);
         expect(invite.data.message).toMatch(/must include \{invite_url\}/);
+        const inviteEmail = withReset("staff_invite", "Join: {invite_url}");
+        expect((await postSetting("notifications", inviteEmail, developer.headers)).status).toBe(
+          403,
+        );
+        expect((await postSetting("notifications", inviteEmail, owner.headers)).status).toBe(200);
         const saved = withReset("password_reset", "Open {reset_url}");
         expect((await postSetting("notifications", saved, owner.headers)).status).toBe(200);
         // Other events can still be edited with settings.edit while the reset template is unchanged.
