@@ -625,6 +625,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/courier-bookings",
     need: stockAt(key("orders.fulfil"), bulkParcelLocations),
   },
+  // Where the order's stock is reserved (issue 1779): names of locations, no quantities in stock.
+  { methods: ["GET"], path: "/admin/orders/:id/packing-locations", need: key("orders.view") },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
