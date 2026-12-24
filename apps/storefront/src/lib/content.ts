@@ -1,7 +1,7 @@
 import "server-only";
-import { formatPrice } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
+import { bannerValues } from "./banner-copy.ts";
 import {
   fillMarkdown,
   parseFaq,
@@ -80,7 +80,6 @@ export async function contentValues(
     getTranslations({ locale, namespace: "days" }),
     getTranslations({ locale, namespace: "footer" }),
   ]);
-  const fee = (n: number | undefined) => (n === undefined ? undefined : formatPrice(n));
   const map = s?.address?.maps_url;
   return {
     settings: s,
@@ -102,8 +101,7 @@ export async function contentValues(
       "legal.tin": s?.legal?.tin,
       "legal.bin": s?.legal?.bin,
       "legal.dbid": s?.legal?.dbid,
-      "delivery.insideDhaka": fee(storefront?.delivery?.inside_dhaka),
-      "delivery.outsideDhaka": fee(storefront?.delivery?.outside_dhaka),
+      ...bannerValues(storefront?.delivery),
       "site.url": new URL(siteUrl()).host,
     },
   };

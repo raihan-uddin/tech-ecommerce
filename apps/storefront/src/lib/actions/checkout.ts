@@ -41,6 +41,8 @@ export type PlaceOrderState =
   | { status: "stock" }
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff" }
+  /** Home delivery to this district has no price in the admin. */
+  | { status: "zoneOff"; district: string }
   | { status: "error" }
   /** The payment provider could not start the payment: nothing was charged. */
   | { status: "gateway" }
@@ -205,8 +207,11 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
         ? choices.find((c) => !c.pickup && c.code === deliveryCodeFor(v.address!.district))
         : choices.find((c) => c.pickup && c.id === v.method);
     if (!option) {
+      if (v.method === "delivery") {
+        return { status: "zoneOff", district: v.address!.district };
+      }
       // The page still showed pickup, but the backend no longer offers it (issue 1462).
-      return v.method !== "delivery" && !choices.some((c) => c.pickup)
+      return !choices.some((c) => c.pickup)
         ? { status: "pickupOff" }
         : { status: "invalid", errors: { method: "invalid" } };
     }

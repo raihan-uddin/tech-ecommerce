@@ -68,8 +68,8 @@ export interface CheckoutFormProps {
   /** What a coupon took off the items (issue 912) and its code; shown as its own line. */
   discount?: number;
   coupon?: string | undefined;
-  /** Seeded delivery options (fees live from Medusa); undefined if not offered. */
-  delivery: { inside: ShippingChoice; outside: ShippingChoice } | undefined;
+  /** Seeded delivery options (fees live from Medusa); undefined if not offered, also one of them. */
+  delivery: { inside: ShippingChoice | undefined; outside: ShippingChoice | undefined } | undefined;
   pickups: ShippingChoice[];
   /** Showroom address line for the pickup card (from business settings). */
   pickupAddress: string | undefined;
@@ -374,9 +374,11 @@ export function CheckoutForm(p: CheckoutFormProps) {
     const name = ADDRESS_FIELDS.includes(first) ? `address.${first}` : first;
     formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
   }, [clientErrors]);
+  const zone = district === DHAKA_DISTRICT ? p.delivery?.inside : p.delivery?.outside;
+  const zoneOff = isDelivery && !!district && !zone;
   const fee = isDelivery
     ? district
-      ? (district === DHAKA_DISTRICT ? p.delivery!.inside : p.delivery!.outside).amount
+      ? (zone?.amount ?? null)
       : null
     : isPickup
       ? (p.pickups.find((o) => o.id === method)?.amount ?? 0)
@@ -399,10 +401,13 @@ export function CheckoutForm(p: CheckoutFormProps) {
           {
             value: "delivery",
             title: t("homeDelivery"),
-            description: `${t("homeDeliveryText")} · ${t("deliveryFees", {
-              inside: fees(p.delivery.inside.amount),
-              outside: fees(p.delivery.outside.amount),
-            })}`,
+            description:
+              p.delivery.inside && p.delivery.outside
+                ? `${t("homeDeliveryText")} · ${t("deliveryFees", {
+                    inside: fees(p.delivery.inside.amount),
+                    outside: fees(p.delivery.outside.amount),
+                  })}`
+                : t("homeDeliveryText"),
             icon: <IconTruck size={22} />,
             panel: addressPanel,
           },
@@ -459,15 +464,17 @@ export function CheckoutForm(p: CheckoutFormProps) {
       ? t("stock")
       : state.status === "pickupOff"
         ? t("pickupOff")
-        : state.status === "error"
-          ? t("error")
-          : state.status === "gateway"
-            ? t("gateway")
-            : state.status === "empty"
-              ? t("empty")
-              : Object.keys(errors).length
-                ? t("formError")
-                : null;
+        : state.status === "zoneOff" && state.district === district && !zoneOff
+          ? t("zoneOff")
+          : state.status === "error"
+            ? t("error")
+            : state.status === "gateway"
+              ? t("gateway")
+              : state.status === "empty"
+                ? t("empty")
+                : Object.keys(errors).length
+                  ? t("formError")
+                  : null;
   // The online-payment fee (issue 494) of the chosen method, on items + delivery, as the backend
   // charges it when the payment starts (same formula, `@technova/clients/payment-fee`). Free
   // delivery is already in `fee`, decided before the payment fee. Cash on delivery and pay at
@@ -622,6 +629,11 @@ export function CheckoutForm(p: CheckoutFormProps) {
               required
             />
           </div>
+          {zoneOff || !methods.length ? (
+            <Alert variant="error" live>
+              {t(zoneOff ? "zoneOff" : "noMethods")}
+            </Alert>
+          ) : null}
           {message("method") ? (
             <p role="alert" className="text-caption text-status-danger-text">
               {message("method")}
@@ -749,7 +761,8 @@ export function CheckoutForm(p: CheckoutFormProps) {
             fee === null
               ? {
                   label: t("delivery"),
-                  display: isDelivery ? t("deliveryAfterDistrict") : t("deliveryPending"),
+                  display:
+                    isDelivery && !zoneOff ? t("deliveryAfterDistrict") : t("deliveryPending"),
                 }
               : fee === 0
                 ? {
