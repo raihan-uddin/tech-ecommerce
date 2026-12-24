@@ -11,6 +11,7 @@ import { CART_COOKIE, cartId as cartInBrowser, cartRefusal, getCart, hasPayment 
 import { renewCart } from "../cart-session.ts";
 import { getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
 import {
+  answerLost,
   deliveryCodeFor,
   gatewayPayment,
   isGatewayPage,
@@ -35,12 +36,13 @@ import { routes } from "../routes.ts";
 
 export type PlaceOrderState =
   | { status: "idle" }
-  | { status: "invalid"; errors: CheckoutErrors }
+  /** `lost`: see `answerLost`, also below. */
+  | { status: "invalid"; errors: CheckoutErrors; lost?: boolean }
   /** No open cart (already ordered in another tab, or the cookie expired). */
   | { status: "empty" }
   | { status: "stock" }
   /** Store pickup was switched off after this page was rendered (issue 1462). */
-  | { status: "pickupOff" }
+  | { status: "pickupOff"; lost?: boolean }
   | { status: "error" }
   /** The answer was lost, here or on the way to the browser: the order may have been placed. */
   | { status: "noAnswer" }
@@ -151,8 +153,9 @@ const hasPendingGatewayPayment = (cart: {
   );
 
 export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
+  const lost = answerLost(prev);
   const parsed = parseCheckout(form);
-  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  if (!parsed.ok) return { status: "invalid", errors: parsed.errors, lost };
   const v = parsed.value;
 
   // Back from a gateway and ordering again: the first payment may have gone through without
@@ -186,7 +189,7 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
     } catch (err) {
       if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
       console.error("place order: could not renew the cart", err);
-      return { status: prev.status === "noAnswer" ? "noAnswer" : "error" };
+      return { status: lost ? "noAnswer" : "error" };
     }
     // Never an order for another total than the page showed.
     if (review) redirect(localePath(routes.checkout, v.locale));
@@ -212,8 +215,8 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
     if (!option) {
       // The page still showed pickup, but the backend no longer offers it (issue 1462).
       return v.method !== "delivery" && !choices.some((c) => c.pickup)
-        ? { status: "pickupOff" }
-        : { status: "invalid", errors: { method: "invalid" } };
+        ? { status: "pickupOff", lost }
+        : { status: "invalid", errors: { method: "invalid" }, lost };
     }
 
     const shippingAddress = toShippingAddress(v);
@@ -237,7 +240,7 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
     const { payment_methods } = await getPaymentMethods(cart.id, v.locale);
     const chosen = form.get("payment");
     const method = chosen ? payment_methods.find((m) => m.code === chosen) : payment_methods[0];
-    if (!method) return { status: "invalid", errors: { payment: "invalid" } };
+    if (!method) return { status: "invalid", errors: { payment: "invalid" }, lost };
     const { cart: fresh } = await sdk.store.cart.retrieve(cart.id, {}, headers);
 
     if (onlinePaymentCode(method.provider_id)) {
@@ -301,12 +304,13 @@ export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise
       return { status: "noAnswer" };
     }
     if (isStockError(err)) return { status: "stock" };
-    if (err instanceof FetchError && PICKUP_OFF.test(err.message)) return { status: "pickupOff" };
+    if (err instanceof FetchError && PICKUP_OFF.test(err.message))
+      return { status: "pickupOff", lost };
     console.error("place order failed", err);
     // An earlier press is being completed now, and holds the cart.
     if (says(BUSY)) return { status: "noAnswer" };
     // Before the last step this press made no order, but one whose answer was lost still may.
-    if (!completing) return { status: prev.status === "noAnswer" ? "noAnswer" : "error" };
+    if (!completing) return { status: lost ? "noAnswer" : "error" };
     // The backend looked at the cart and refused the order (4xx): there is none.
     const refused = err instanceof FetchError && !!err.status && err.status < 500;
     return { status: refused ? "error" : "noAnswer" };
