@@ -554,6 +554,15 @@ The module's tables are described in its models (`apps/backend/src/modules/build
 
 A link not used for 12 months is deleted, except one a stored quotation points at (whatever its status) and one whose package a customer has saved.
 
+### 2.17 `return_notice`: what staff tell the customer about a return (issue 1835)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `return_notice` | return_id | text, **unique** | Medusa's return; plain id, no link and no foreign key (another module's table) |
+| | message | text, null, check 1 to 500 characters | why staff declined the customer's request or cancelled their return, for the customer to read |
+| | finished_at | timestamptz, null | staff marked their work on a received return as finished; says nothing about money |
+
+One row per return at most; no row, or a row with both null, means staff said nothing. The table exists because Medusa soft-deletes a declined request and then no longer updates it, so `return.metadata` cannot hold the message. The order, the customer and the state are read from the return and never copied. Who wrote it is in the audit log (`order.return_notice`), without the text. Rows are never soft-deleted: a removed or erased message is null. Written only by `lib/return-notice.ts`: under the order's lock, the message only on a declined or cancelled return the customer began (never an exchange or a claim), `finished_at` only on a return that is received, fully or partly.
+
 ## 3. Payload (CMS) collections
 Payload stores its data in the same Postgres server, in its **own database** `payload` (ADR 0003). It is not part of the Medusa model and never joins with it; it refers to Medusa records by id or handle only.
 

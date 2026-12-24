@@ -61,15 +61,17 @@ inside `cancel`, while the order can still be cancelled.
 | `can_cancel`          | boolean              | The customer may still cancel the order (issue 1554)                                              |
 | `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
 | `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |
-| `returns`             | array                | Newest first: `{state, begun_at}` per return to show, see below (issue 230)                       |
+| `returns`             | array                | Newest first: `{state, begun_at, message?}` per return to show, see below (issues 230, 1835)      |
 
 Each entry of `returns` (`returnStates` in `lib/order-return.ts`) has the day the return was begun
-and its `state`. It carries no id, item, note or reason: Medusa has no field where staff write a
-reason for the customer, and notes are internal.
+and its `state`. It carries no id, item, note or reason: those are internal. A `declined` or `closed`
+one also has `message` when staff wrote the customer why (plain text, at most 500 characters,
+`return_notice`, issue 1835); without one the key is missing.
 
 - `asked`: the customer's request, not decided yet.
 - `accepted`: staff confirmed the return. It says nothing about a refund.
 - `received`: staff received products from it, all or some.
+- `finished`: staff marked their work on a received return as finished. It says nothing about a refund.
 - `declined`: staff cancelled the request instead of confirming it.
 - `closed`: staff cancelled the return after accepting it.
 
