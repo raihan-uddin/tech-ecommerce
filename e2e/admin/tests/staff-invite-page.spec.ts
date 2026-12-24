@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { staffState } from "../staff.ts";
 
 // The invite and reset pages before sign-in (issue 2137): the shop instead of Medusa, the password
 // rule, and the server's own reason for a refusal. The server's refusals are played in the browser.
@@ -43,9 +44,42 @@ test("the invite page: shop, invited email, rule, and why a password is refused"
   await expect(create).toBeEnabled(); // another password can be tried at once
 });
 
+test("a link that has expired is explained, in both languages", async ({ page }) => {
+  await page.goto(
+    `/app/invite?token=${token({ id: "i", jti: "j", email: "a@b.invalid", exp: 1 })}`,
+  );
+  await expect(page.getByText(/This invite link does not work\. \/ /)).toBeVisible();
+  await page.goto("/app/reset-password?token=x");
+  await expect(page.getByText(/This reset link does not work\. \/ /)).toBeVisible();
+});
+
 test("the reset page: shop and rule", async ({ page }) => {
   const link = token({ entity_id: "new@staff.e2e.invalid", provider: "emailpass" });
   await page.goto(`/app/reset-password?token=${link}`);
   await expect(page.getByText("Reset your password")).toBeVisible();
   await expect(page.getByText(/Not one you used recently/)).toBeVisible();
+});
+
+test.describe("without email", () => {
+  test.use({ storageState: staffState("owner") });
+
+  test("the owner is told, and copies the link while the notice is still there", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const email = `copy-${Date.now()}@staff.e2e.invalid`;
+    await page.goto("/app/settings/staff-roles");
+    await page.getByRole("button", { name: "Invite staff" }).click();
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("combobox").last().click();
+    await page.getByRole("option", { name: /Writer/ }).click();
+    await page.getByRole("button", { name: "Send invite" }).click();
+    await expect(page.getByText(/^No email was sent\./)).toBeVisible();
+    await page.getByRole("row", { name: email }).getByRole("button", { name: "Copy link" }).click();
+    await expect(page.getByText(/^Link copied\./)).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      "/app/invite?token=",
+    );
+  });
 });

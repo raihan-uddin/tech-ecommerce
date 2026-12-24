@@ -92,7 +92,9 @@ const NO_EMAIL: Words = {
 /** Asks the server after an invite was sent: did it go out by email? No answer: `sent`. */
 async function toastSent(qc: QueryClient, t: (words: Words) => string, sent: Words) {
   const info = await qc.fetchQuery({ ...invitesInfo, staleTime: 0 }).catch(() => null);
-  if (info?.email_ready === false) toast.warning(t(NO_EMAIL), { duration: 15_000 });
+  // At the top: in the usual corner it lies over the "Copy link" it speaks of.
+  if (info?.email_ready === false)
+    toast.warning(t(NO_EMAIL), { duration: 15_000, position: "top-center" });
   else toast.success(t(sent));
 }
 

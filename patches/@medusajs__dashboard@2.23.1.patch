@@ -256,8 +256,10 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4ee1e7e6d1f139d846fea9a7f5655714
 +    successTitle: "Your account is ready. / আপনার অ্যাকাউন্ট তৈরি হয়েছে।",
 +    successHint: "Sign in now. / এখন লগইন করুন।",
 +    successAction: "Sign in · লগইন",
-     invalidTokenTitle: "Your invite token is invalid",
-     invalidTokenHint: "Try requesting a new invite link.",
+-    invalidTokenTitle: "Your invite token is invalid",
+-    invalidTokenHint: "Try requesting a new invite link.",
++    invalidTokenTitle: "This invite link does not work. / এই আমন্ত্রণ লিংকটি কাজ করছে না।",
++    invalidTokenHint: "It has expired, was used already or was replaced by a newer one. Open the link in the newest invite email, or ask the person who invited you for a new invite. / এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা এর বদলে নতুন লিংক পাঠানো হয়েছে। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
      passwordMismatch: "Passwords do not match",
 @@ -16164,8 +16164,8 @@ var en_default = {
      tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
@@ -268,8 +270,10 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4ee1e7e6d1f139d846fea9a7f5655714
 +    successfulResetTitle: "Your password was changed. / আপনার পাসওয়ার্ড বদলানো হয়েছে।",
 +    successfulReset: "Sign in now. / এখন লগইন করুন।",
      passwordMismatch: "Passwords do no match",
-     invalidLinkTitle: "Your reset link is invalid",
-     invalidLinkHint: "Try resetting your password again."
+-    invalidLinkTitle: "Your reset link is invalid",
+-    invalidLinkHint: "Try resetting your password again."
++    invalidLinkTitle: "This reset link does not work. / এই রিসেট লিংকটি কাজ করছে না।",
++    invalidLinkHint: "It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।"
 @@ -20243,9 +20243,9 @@ var enGB_default = {
      alreadyHaveAccount: "Already have an account? - <0>Log in</0>",
      emailTooltip: "Your email cannot be changed. If you would like to use another email, a new invite must be sent.",
@@ -280,8 +284,10 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4ee1e7e6d1f139d846fea9a7f5655714
 +    successTitle: "Your account is ready. / আপনার অ্যাকাউন্ট তৈরি হয়েছে।",
 +    successHint: "Sign in now. / এখন লগইন করুন।",
 +    successAction: "Sign in · লগইন",
-     invalidTokenTitle: "Your invite token is invalid",
-     invalidTokenHint: "Try requesting a new invite link.",
+-    invalidTokenTitle: "Your invite token is invalid",
+-    invalidTokenHint: "Try requesting a new invite link.",
++    invalidTokenTitle: "This invite link does not work. / এই আমন্ত্রণ লিংকটি কাজ করছে না।",
++    invalidTokenHint: "It has expired, was used already or was replaced by a newer one. Open the link in the newest invite email, or ask the person who invited you for a new invite. / এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা এর বদলে নতুন লিংক পাঠানো হয়েছে। সবচেয়ে নতুন আমন্ত্রণ ইমেইলের লিংকটি খুলুন, অথবা যিনি আমন্ত্রণ পাঠিয়েছেন তাঁর কাছে নতুন আমন্ত্রণ চান।",
      passwordMismatch: "Passwords do not match",
 @@ -20273,8 +20273,8 @@ var enGB_default = {
      tokenExpiresIn: "Token expires in <0>{{time}}</0> minutes",
@@ -292,8 +298,10 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4ee1e7e6d1f139d846fea9a7f5655714
 +    successfulResetTitle: "Your password was changed. / আপনার পাসওয়ার্ড বদলানো হয়েছে।",
 +    successfulReset: "Sign in now. / এখন লগইন করুন।",
      passwordMismatch: "Passwords do not match",
-     invalidLinkTitle: "Your reset link is invalid",
-     invalidLinkHint: "Try resetting your password again."
+-    invalidLinkTitle: "Your reset link is invalid",
+-    invalidLinkHint: "Try resetting your password again."
++    invalidLinkTitle: "This reset link does not work. / এই রিসেট লিংকটি কাজ করছে না।",
++    invalidLinkHint: "It may have expired, been used already or be incomplete. Ask for a new one on the sign-in page. / হয়তো এর মেয়াদ শেষ, এটি আগেই ব্যবহার হয়েছে, অথবা লিংকটি সম্পূর্ণ নয়। লগইন পেজ থেকে নতুন লিংক নিন।"
 @@ -145357,12 +145357,7 @@ var useGlobalShortcuts = () => {
    const { hasPermission } = usePermissions();
    const { mutateAsync } = useLogout();
