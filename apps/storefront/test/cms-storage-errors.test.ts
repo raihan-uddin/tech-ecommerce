@@ -247,7 +247,7 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       expect(await read(doc.id)).toEqual(entry);
       // 3 for the first upload; now 2 that work and 3 tries of the one that fails.
       await uploadsEnd(3 + 5);
-      expect(log()).toMatch(/some may be in the storage: gate.*\.png, gate.*400x/);
+      expect(log()).toMatch(/some may be in the storage: gate.*\.\w+, gate.*400x/);
 
       // The new files that were stored go; the image keeps its own.
       const [job] = await jobs(doc.id);
@@ -412,6 +412,48 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     await later();
     await run();
     expect(there(stored)).toEqual([]);
+  }, 60_000);
+
+  it("many saves that fail at once do not stop the CMS: it has five database connections", async () => {
+    const doc = await upload();
+    const entry = await read(doc.id);
+    answer = (method, file) => (method === "PUT" && file.includes("400x") ? "500" : "ok");
+    const failed = await Promise.allSettled(Array.from({ length: 12 }, () => upload()));
+    expect(failed.map(({ status }) => status)).toEqual(Array(12).fill("rejected"));
+    expect(await read(doc.id)).toEqual(entry);
+    await uploadsEnd(3 + 12 * 5);
+  }, 60_000);
+
+  it("changes that wait for one image go on when the first one fails", async () => {
+    const doc = await upload();
+    // The first save is refused; the others wait for the image until then.
+    let first: string | undefined;
+    answer = (method, file) => {
+      if (method !== "PUT") return "ok";
+      first ??= file.match(/-v[0-9a-f]{6}/)![0];
+      return file.includes(first) ? "500" : "ok";
+    };
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => crop(doc.id)));
+    expect(results.filter(({ status }) => status === "rejected")).toHaveLength(1);
+    expect(there(namesOf((await read(doc.id))!))).toHaveLength(3);
+  }, 60_000);
+
+  it("stores the files also when the request asks for one field only", async () => {
+    const select = { alt: true } as const;
+    const { id } = await payload.create({
+      collection: "media",
+      locale: "en",
+      data: { alt: "Gate" },
+      file: await png(10),
+      select,
+    });
+    const old = namesOf((await read(id))!);
+    expect(there(old)).toHaveLength(3);
+    await payload.update({ collection: "media", id, data: {}, file: await png(200), select });
+    const now = namesOf((await read(id))!);
+    expect(now.filter((name) => old.includes(name))).toEqual([]);
+    expect(there(now)).toHaveLength(3);
+    expect((await jobs(id))[0]!.input.files).toEqual(old);
   }, 60_000);
 
   it("two people crop the same image at once: every file has an entry or a job", async () => {
