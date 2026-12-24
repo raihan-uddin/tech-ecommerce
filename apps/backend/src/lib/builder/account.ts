@@ -262,7 +262,12 @@ export async function createQuotation(
   const number = await svc.nextQuotationNumber();
   const quoted_at = new Date();
   const expires_at = quotationExpiry(quoted_at);
-  const { pdf } = await quotePdf(scope, result, { request, locale }, { number, expires_at });
+  const { pdf, share_code } = await quotePdf(
+    scope,
+    result,
+    { request, locale },
+    { number, expires_at },
+  );
   if (!pdf) throw new RenderBusy();
 
   const files = scope.resolve(Modules.FILE);
@@ -293,6 +298,8 @@ export async function createQuotation(
       quoted_at,
       expires_at,
       pdf_file_id: file.id,
+      // The shared link printed on the PDF as its QR code: kept while this quotation exists.
+      share_code,
     })) as unknown as QuotationRow;
   } catch (err) {
     await files.deleteFiles(file.id).catch(() => undefined);

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import type { BuildResult, L10n } from "@technova/clients/builder" with {
   "resolution-mode": "import",
@@ -120,7 +121,35 @@ type SharedRow = {
   total_at_share: number;
   lines_at_share: unknown;
   created_at: Date | string;
+  last_viewed_at: Date | string | null;
 };
+
+/** A link's `last_viewed_at` is written at most once in this long (issue 1589). */
+export const VIEW_STAMP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Notes that the link was used (opened, or shared again), for the cleanup job. Nothing is written
+ * while the last note, or the link itself, is under a day old: the row in hand decides, and the
+ * update checks again, so many views at once still write once. Never fails the request.
+ */
+async function noteViewed(scope: MedusaContainer, row: SharedRow, now = new Date()) {
+  const due = new Date(now.getTime() - VIEW_STAMP_MS);
+  if (new Date(row.last_viewed_at ?? row.created_at) > due) return;
+  try {
+    const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+      raw: (sql: string, bindings: unknown[]) => Promise<unknown>;
+    };
+    await pg.raw(
+      `update shared_package set last_viewed_at = ?
+        where id = ? and coalesce(last_viewed_at, created_at) <= ?`,
+      [now, row.id, due],
+    );
+  } catch (err) {
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`shared package: last view not noted: ${(err as Error).message}`);
+  }
+}
 
 const service = (scope: MedusaContainer) =>
   scope.resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
@@ -145,7 +174,11 @@ export async function createShare(
   const total = result.totals.total;
   const fingerprint = shareFingerprint(kept, lines, total);
   const existing = await byFingerprint(scope, fingerprint);
-  if (existing) return { code: existing.code };
+  if (existing) {
+    // A new PDF or message now carries this code: it counts as used (issue 1589).
+    await noteViewed(scope, existing);
+    return { code: existing.code };
+  }
   try {
     const row = await service(scope).createSharedPackages({
       code: newShareCode(),
@@ -169,6 +202,7 @@ export async function shareView(scope: MedusaContainer, code: string) {
   const [found] = await service(scope).listSharedPackages({ code }, { take: 1 });
   if (!found) return null;
   const row = found as unknown as SharedRow;
+  await noteViewed(scope, row);
   const { catalogue, ctx } = await engineInput(scope);
   const request = row.request as ShareRequest;
   const result = engine.evaluate(request, catalogue, ctx);

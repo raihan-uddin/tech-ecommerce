@@ -41,6 +41,25 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # No secret in the image (#124): the first platform is built into the runner's own Docker,
+      # checked (build history and files), and only then is anything pushed. The push below reuses
+      # this build. The script comes from the commit that holds this workflow, so re-building an
+      # older tag is checked too.
+      - name: Fetch the image check
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git show FETCH_HEAD:tools/guardrails/check-image-secrets.sh > "$RUNNER_TEMP/check-image-secrets.sh"
+          echo "SCAN_PLATFORM=${PLATFORMS%%,*}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/docker/backend.Dockerfile
+          platforms: ${{ env.SCAN_PLATFORM }}
+          load: true
+          tags: scan/backend:${{ env.TAG }}
+          cache-from: type=gha,scope=backend
+      - name: No secrets in the image
+        run: bash "$RUNNER_TEMP/check-image-secrets.sh" "scan/backend:$TAG"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -89,6 +108,25 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # No secret in the image (#124), as in the backend job.
+      - name: Fetch the image check
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git show FETCH_HEAD:tools/guardrails/check-image-secrets.sh > "$RUNNER_TEMP/check-image-secrets.sh"
+          echo "SCAN_PLATFORM=${PLATFORMS%%,*}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/docker/storefront.Dockerfile
+          platforms: ${{ env.SCAN_PLATFORM }}
+          build-args: CLIENT=${{ matrix.client }}
+          load: true
+          tags: scan/storefront-${{ matrix.client }}:${{ env.TAG }}
+          cache-from: type=gha,scope=storefront-${{ matrix.client }}
+      - name: No secrets in the image
+        env:
+          IMAGE: scan/storefront-${{ matrix.client }}:${{ env.TAG }}
+        run: bash "$RUNNER_TEMP/check-image-secrets.sh" "$IMAGE"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
