@@ -15,9 +15,11 @@ vi.mock("payload", () => ({ getPayload: async () => ({}) }));
 vi.mock("@payload-config", () => ({ default: {} }));
 vi.mock("../src/lib/bangla-site.ts", () => ({ shownLocales: async () => ["en", "bn"] }));
 const readBusinessSettings = vi.fn(async () => null);
+const readPublishedTheme = vi.fn(async () => null);
 vi.mock("../src/lib/data/settings.ts", async (original) => ({
   ...(await original<object>()),
   readBusinessSettings,
+  readPublishedTheme,
 }));
 vi.mock("../src/lib/data/flash-deal.ts", () => ({ getFlashDeal: async () => null }));
 vi.mock("../src/lib/data/comparisons.ts", () => ({ getComparisons: async () => [] }));
@@ -29,7 +31,7 @@ vi.mock("../src/lib/data/categories.ts", () => ({ listCategories: async () => []
 vi.mock("../src/lib/data/filter-pages.ts", () => ({ getFilterPages: async () => [] }));
 vi.mock("../src/lib/data/redirects.ts", () => ({ getCachedRedirectRules: async () => [] }));
 vi.mock("../src/lib/data/facets.ts", () => ({
-  listBrands: async () => [],
+  readBrands: async () => [],
   getCategoryMeta: async () => ({}),
 }));
 vi.mock("../src/lib/data/products.ts", () => ({
@@ -68,6 +70,12 @@ it.each(["pages.xml", "bn.xml"])("%s: 503 while the CMS cannot be read", async (
 it.each(["pages.xml", "bn.xml"])("%s: 503 while the backend is away", async (file) => {
   readBusinessSettings.mockRejectedValueOnce(new MedusaUnavailableError("down"));
   await unavailable(file);
+});
+
+// Pages that are switched off (Bangla site, package builder) must not be listed (issue 1996).
+it("503 while the shop's switches cannot be read", async () => {
+  readPublishedTheme.mockRejectedValueOnce(new MedusaUnavailableError("down"));
+  await unavailable("categories.xml");
 });
 
 it("a CMS that was read before: the last answer counts, unpublished pages stay out", async () => {
