@@ -17,6 +17,13 @@ import { openScreen, staffState } from "../../staff.ts";
 
 test.use({ storageState: staffState("warehouse_stock") });
 
+// The locations a test makes are taken away again: every location is a column on this screen.
+const made: string[] = [];
+test.afterEach(async () => {
+  const owner = await staffApi("owner");
+  for (const id of made.splice(0)) await ok(await owner.delete(`/admin/stock-locations/${id}`));
+});
+
 test("finds a product, filters to low stock and changes a quantity in place", async ({ page }) => {
   const owner = await staffApi("owner");
   const sku = `E2E-SBL-${Date.now()}`;
@@ -53,6 +60,7 @@ test("sees another location read-only; a refused save shows the server's reason 
   const { stock_location: other } = await ok<{ stock_location: { id: string; name: string } }>(
     await owner.post("/admin/stock-locations", { data: { name: `E2E second branch ${stamp}` } }),
   );
+  made.push(other.id);
   // The shop sells from it too, so its 7 count (issue 1761).
   await ok(
     await owner.post(`/admin/stock-locations/${other.id}/sales-channels`, {
@@ -77,7 +85,9 @@ test("sees another location read-only; a refused save shows the server's reason 
   await asked;
   const row = page.getByRole("row").filter({ hasText: sku });
   await expect(row).toHaveCount(1);
-  expect([...new Set(searches)]).toEqual([sku]);
+  // Longer than the pause it waits for: a second request would have gone out by now.
+  await page.waitForTimeout(1000);
+  expect(searches).toEqual([sku]);
 
   // The other branch's 7 is there to read (2 + 7 is not low), with nothing to click.
   await expect(row.getByRole("cell", { name: "7", exact: true })).toBeVisible();
