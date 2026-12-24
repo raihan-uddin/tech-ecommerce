@@ -3,11 +3,8 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { syncAccessGroup } from "../../../../lib/staff/cf-access";
 import { auditActor } from "../../../../lib/audit/actor";
-import {
-  connectorView,
-  lockConnector,
-  refreshStorefront,
-} from "../../../../lib/integrations/admin";
+import { withConnectorLock } from "../../../../lib/connector-lock";
+import { connectorView, refreshStorefront } from "../../../../lib/integrations/admin";
 import { connectorDef } from "../../../../modules/integrations/catalog";
 import { prepareValues } from "../../../../modules/integrations/service";
 import { updateConnectorWorkflow } from "../../../../workflows/integrations/update-connector";
@@ -42,7 +39,8 @@ export async function POST(
   const { settings, secrets, errors } = prepareValues(slug, def, req.validatedBody.values);
   if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
 
-  await lockConnector(req.scope, slug, () =>
+  // One change to a connector at a time; 409 "try again" when another one keeps it busy.
+  await withConnectorLock(req.scope, slug, () =>
     updateConnectorWorkflow(req.scope).run({
       input: { slug, settings, secrets, actor: auditActor(req) },
     }),

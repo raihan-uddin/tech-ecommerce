@@ -1,9 +1,17 @@
+import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import type { Context } from "@medusajs/framework/types";
-import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
+import {
+  generateEntityId,
+  InjectManager,
+  InjectTransactionManager,
+  MedusaContext,
+  MedusaService,
+} from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { decryptSecret, encryptSecret } from "../../lib/secrets/encryption";
 import { connectorDef, CONNECTORS, type ConnectorDef, type FieldDef } from "./catalog";
 import { IntegrationConnector } from "./models/integration-connector";
+import { WebhookEvent } from "./models/webhook-event";
 
 export type Values = Record<string, string>;
 /** Secret fields as encrypted envelopes, as stored. */
@@ -134,7 +142,10 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
  * Integrations connector store (#432). Writes go through the `update-integration-connector`
  * workflow (audited, fail-closed). `getConfig` is for server code only.
  */
-class IntegrationsModuleService extends MedusaService({ IntegrationConnector }) {
+class IntegrationsModuleService extends MedusaService({
+  IntegrationConnector,
+  WebhookEvent,
+}) {
   async getRow(slug: string): Promise<ConnectorRow | null> {
     const [row] = await this.listIntegrationConnectors({ slug });
     return (row as ConnectorRow | undefined) ?? null;
@@ -174,6 +185,66 @@ class IntegrationsModuleService extends MedusaService({ IntegrationConnector }) 
   async view(slug: string) {
     const def = connectorDef(slug);
     return def ? publicView(slug, def, await this.getRow(slug)) : null;
+  }
+
+  /** The result of "Test connection" on a saved connector. The message never holds a key. */
+  async saveTest(slug: string, ok: boolean, message: string | null) {
+    const row = await this.getRow(slug);
+    if (!row) return;
+    await this.updateIntegrationConnectors({
+      id: row.id,
+      last_test_at: new Date(),
+      last_test_ok: ok,
+      last_test_message: message?.slice(0, 300) ?? null,
+    });
+  }
+
+  /**
+   * Stores an inbound event once. `created` is false when the same event (same source, same
+   * hash) is already stored: then only its `deliveries` count goes up. One statement, so two
+   * arriving at once store one row and nothing can delete the row between the insert and the
+   * count; any database error is thrown. `payload` must already be cut down to the fields the
+   * source allows.
+   */
+  @InjectManager()
+  async storeInboundEvent(
+    event: {
+      source: string;
+      eventHash: string;
+      reference?: string | null;
+      payload: Record<string, unknown>;
+    },
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<{ id: string; created: boolean }> {
+    // xmax is 0 only on a row this statement inserted (an updated row carries the updater's id).
+    const [row] = await sharedContext.manager!.execute<{ id: string; created: boolean }[]>(
+      `insert into "webhook_event" ("id", "source", "event_hash", "reference", "payload")
+       values (?, ?, ?, ?, ?::jsonb)
+       on conflict ("source", "event_hash") where deleted_at is null
+       do update set "deliveries" = "webhook_event"."deliveries" + 1, "updated_at" = now()
+       returning "id", (xmax = 0) as "created"`,
+      [
+        generateEntityId(undefined, "whev"),
+        event.source,
+        event.eventHash,
+        event.reference ?? null,
+        JSON.stringify(event.payload),
+      ],
+    );
+    return { id: row!.id, created: row!.created };
+  }
+
+  /** Deletes inbound events not touched since `before`; the number deleted. */
+  @InjectManager()
+  async pruneInboundEvents(
+    before: Date,
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<number> {
+    const rows = await sharedContext.manager!.execute<{ id: string }[]>(
+      `delete from "webhook_event" where "updated_at" < ? returning "id"`,
+      [before],
+    );
+    return rows.length;
   }
 }
 

@@ -1,11 +1,8 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../../../lib/audit/actor";
-import {
-  connectorView,
-  lockConnector,
-  refreshStorefront,
-} from "../../../../../../lib/integrations/admin";
+import { withConnectorLock } from "../../../../../../lib/connector-lock";
+import { connectorView, refreshStorefront } from "../../../../../../lib/integrations/admin";
 import { removeConnectorKeyWorkflow } from "../../../../../../workflows/integrations/remove-connector-key";
 
 /** Shown in the admin (Bangla: admin/lib/sdk.ts). */
@@ -22,7 +19,7 @@ const BLOCKED = {
  */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
   const { slug, field } = req.params as { slug: string; field: string };
-  await lockConnector(req.scope, slug, async () => {
+  await withConnectorLock(req.scope, slug, async () => {
     const saved = (await connectorView(req.scope, slug)).fields.find(
       (f) => f.key === field && f.secret,
     );
