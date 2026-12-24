@@ -836,6 +836,17 @@ export function withStopLink(
 /** The queued review request of a delivered order (issue 559). Not an order template. */
 export const REVIEW_REQUEST = "review-request";
 
+/**
+ * The emails `retry-failed-emails` sends again, by turn. A new template that is queued as a
+ * notification has to be listed here: any other is never tried again, and counts under "could not
+ * be sent" in Settings → System status as soon as it fails.
+ */
+export const RETRIED: readonly (readonly string[])[] = [
+  TEMPLATES,
+  [BACK_IN_STOCK, PRICE_DROP],
+  [REVIEW_REQUEST],
+];
+
 export type ReviewRequestData = {
   locale: Locale;
   store: OrderEmailData["store"];
