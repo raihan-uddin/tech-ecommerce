@@ -26,9 +26,12 @@ import { ShareBody } from "../lib/builder/share";
 import {
   builderOn,
   EvaluateBody,
+  packageBuilderOn,
   QuickQuoteBody,
   QuickQuotesBody,
+  securityBuilderOn,
 } from "../lib/builder/validators";
+import { SecurityEvaluateBody } from "../lib/builder/security";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -341,6 +344,29 @@ noteTurnstileConfig();
 
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
+type Contact = { email?: string; phone?: string };
+/** The contact a Security package sends with a requested lock (issue 606). */
+const packageContact = (body: unknown) =>
+  (body as { source?: { contact?: Contact } } | undefined)?.source?.contact;
+/** Product requests, from their own form and from a Security package: counted together. */
+const demandRequestLimit = rateLimit({
+  name: "demand-request",
+  windowSec: 600,
+  perIp: 20,
+  perIdentifier: 5,
+  identifiers: (req) => {
+    const b = packageContact(req.validatedBody) ?? (req.validatedBody as Contact);
+    return [b.email, b.phone];
+  },
+});
+/** Runs a guard only when the package comes with a contact. */
+const withContact =
+  (guard: (...args: Parameters<ReturnType<typeof rateLimit>>) => unknown) =>
+  async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    if (packageContact(req.body)) await guard(req, res, next);
+    else next();
+  };
 
 /** Wishlist writes (issue 196): plenty for a shopper tapping hearts, not for a script. */
 const wishlistOn = requireThemeFlag("wishlist");
@@ -864,6 +890,17 @@ export default defineMiddlewares({
     // The insights counter (issue 569): the route checks the body and the switch itself, so every
     // call gets the same empty answer.
     { matcher: "/store/builder/metrics", methods: ["POST"], middlewares: [metricsLimit] },
+    // Security Package Builder (issue 606): 404 while the theme's `security_builder` is off.
+    {
+      matcher: "/store/builder/security/evaluate",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(SecurityEvaluateBody),
+      ],
+    },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
       matcher: "/store/builder/leads",
@@ -1687,16 +1724,7 @@ export default defineMiddlewares({
         turnstileGrantsReuse,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreateRequest),
-        rateLimit({
-          name: "demand-request",
-          windowSec: 600,
-          perIp: 20,
-          perIdentifier: 5,
-          identifiers: (req) => {
-            const b = req.validatedBody as { email?: string; phone?: string };
-            return [b.email, b.phone];
-          },
-        }),
+        demandRequestLimit,
       ],
     },
     // Customer phone + password login (#213, src/lib/phonepass.ts). Windows of 15 min; per-IP
@@ -2114,10 +2142,15 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/packages",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        packageBuilderOn,
         builderBurst,
         builderLimit,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        // A contact makes a product request: the same limits and bot check as its own form.
+        withContact(demandIpGuard),
+        withContact(turnstile),
         validateAndTransformBody(AddPackageBody),
+        withContact(demandRequestLimit),
       ],
     },
     // Removing a package is NOT behind `builderOn` on purpose: once the builder is switched off,

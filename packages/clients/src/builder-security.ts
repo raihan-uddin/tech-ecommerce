@@ -119,6 +119,12 @@ export type SecurityRole =
 
 export type SecurityLine = Omit<Line, "role" | "mount"> & { role: SecurityRole };
 
+/** Beside the name and mobile a package with a `requested` lock asks for: what they are used for. */
+export const LOCK_REQUEST_CONTACT: L10n = {
+  en: "This lock is out of stock. Give your name and mobile number: we use them to call you about this lock.",
+  bn: "এই লক এখন স্টকে নেই। আপনার নাম ও মোবাইল নম্বর দিন: এই লকের ব্যাপারে আপনাকে ফোন করতে আমরা এগুলো ব্যবহার করব।",
+};
+
 /** A lock that is out of stock: asked for, not charged. No price on purpose. */
 export interface RequestedItem {
   role: "lock";
