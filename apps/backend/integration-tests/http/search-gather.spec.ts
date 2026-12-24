@@ -1,0 +1,313 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { IEventBusModuleService } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow, deleteProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import Redis from "ioredis";
+import searchFlushJob, { config as flushJobConfig } from "../../src/jobs/search-flush";
+import { redisDirtyProducts } from "../../src/lib/search/dirty";
+import { flushSearch, markSearchDirty, resetSearchGathering } from "../../src/lib/search/gather";
+import { seedStore } from "../../src/lib/seed-store";
+import { loadAllClients } from "../helpers/clients";
+
+/**
+ * A slow search server or a big import must not hold up order events (issue 2105). The app boots
+ * with the Redis event bus as in production (the other specs use Medusa's in-memory one) and a
+ * stand-in search server that can hang or refuse one product. Needs a real Redis; uses
+ * database 14 and EMPTIES it: never give it a Redis that others use.
+ *
+ * EVENT_LOAD (default 300) product events are sent; with EVENT_LOAD=6000 the first test is the
+ * measurement of the issue and prints its times.
+ */
+jest.setTimeout(30 * 60 * 1000);
+
+const url = process.env.TEST_REDIS_URL;
+const redisUrl = (() => {
+  const u = new URL(url ?? "redis://localhost:6379");
+  u.pathname = "/14";
+  return u.toString();
+})();
+const LOAD = Number(process.env.EVENT_LOAD ?? 300);
+const QUEUE = "RedisEventBusService:events-queue";
+
+// The stand-in search server. A task succeeds at once, never ends (`hang`), or fails when its
+// documents hold a product of `refused`.
+const server = {
+  hang: false,
+  refused: new Set<string>(),
+  written: [] as string[],
+  removed: [] as string[],
+  requests: 0,
+  /** Document writes asked for (not the questions about a task). */
+  writes: 0,
+  tasks: new Map<number, { ok: boolean; ids: string[]; removal: boolean; counted?: boolean }>(),
+};
+const fake: Server = createServer((req, res) => {
+  server.requests++;
+  let text = "";
+  req.on("data", (chunk) => (text += chunk));
+  req.on("end", () => {
+    res.setHeader("content-type", "application/json");
+    const task = /^\/tasks\/(\d+)/.exec(req.url ?? "");
+    if (task) {
+      const t = server.tasks.get(Number(task[1]));
+      const done = !server.hang && !!t?.ok;
+      if (done && !t.counted) {
+        t.counted = true;
+        (t.removal ? server.removed : server.written).push(...t.ids);
+      }
+      res.end(
+        JSON.stringify({ status: server.hang ? "processing" : done ? "succeeded" : "failed" }),
+      );
+      return;
+    }
+    if (req.method === "GET") {
+      res.end(JSON.stringify({ results: [], total: 0 }));
+      return;
+    }
+    const uid = server.tasks.size + 1;
+    const body: unknown = text ? JSON.parse(text) : null;
+    const ids = Array.isArray(body)
+      ? body.map((d) => (typeof d === "string" ? d : (d as { id: string }).id))
+      : [];
+    const removal = !!req.url?.includes("delete-batch");
+    if (!removal) server.writes++;
+    server.tasks.set(uid, { ok: !ids.some((id) => server.refused.has(id)), ids, removal });
+    res.end(JSON.stringify({ taskUid: uid }));
+  });
+});
+
+const until = async (done: () => boolean | Promise<boolean>, ms = 60_000) => {
+  const end = Date.now() + ms;
+  while (!(await done())) {
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+
+if (!url) {
+  describe.skip("search gathering beside the event queue (needs Redis)", () => {
+    it("skipped", () => undefined);
+  });
+} else {
+  process.env.REDIS_URL = redisUrl;
+  const saved = { host: process.env.MEILISEARCH_HOST, index: process.env.MEILISEARCH_INDEX };
+  const empty = async () => {
+    const redis = new Redis(redisUrl);
+    await redis.flushdb();
+    redis.disconnect();
+  };
+  medusaIntegrationTestRunner({
+    hooks: {
+      beforeServerStart: async () => {
+        await empty();
+        await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
+        process.env.MEILISEARCH_HOST = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+        process.env.MEILISEARCH_INDEX = "search_gather_spec";
+      },
+    },
+    testSuite: ({ getContainer }) => {
+      describe("search gathering beside the event queue (issue 2105)", () => {
+        let redis: Redis;
+        let productIds: string[];
+        const bus = () =>
+          getContainer().resolve(Modules.EVENT_BUS) as IEventBusModuleService & {
+            emit(message: object | object[], options?: object): Promise<void>;
+          };
+        const queued = async () =>
+          (await redis.zcard(`${QUEUE}:prioritized`)) +
+          (await redis.llen(`${QUEUE}:wait`)) +
+          (await redis.llen(`${QUEUE}:active`));
+        // Waiting or being written (a product marked again while it is written is in both).
+        const marked = async () =>
+          (await redis.sunion("search:dirty", "search:dirty:working")).length;
+        const settle = async () => {
+          await until(async () => (await queued()) === 0, 20 * 60_000);
+          resetSearchGathering();
+          await flushSearch(getContainer(), { force: true });
+        };
+
+        beforeAll(() => {
+          redis = new Redis(redisUrl);
+        });
+        beforeEach(async () => {
+          const container = getContainer();
+          const [client] = loadAllClients();
+          const seeded = await seedStore(container, client!);
+          const { result } = await createProductsWorkflow(container).run({
+            input: {
+              products: Array.from({ length: 40 }, (_, i) => ({
+                title: `Load product ${i}`,
+                handle: `load-${i}`,
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    sku: `LOAD-${i}`,
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 100 + i }],
+                  },
+                ],
+              })),
+            },
+          });
+          productIds = result.map((p) => p.id);
+          server.hang = false;
+          server.refused.clear();
+          await settle();
+          server.written.length = 0;
+          server.removed.length = 0;
+        });
+        afterAll(async () => {
+          delete process.env.REDIS_URL;
+          for (const [key, value] of [
+            ["MEILISEARCH_HOST", saved.host],
+            ["MEILISEARCH_INDEX", saved.index],
+          ] as const) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+          }
+          fake.close();
+          redis.disconnect();
+          await empty();
+        });
+
+        it("order events pass a waiting import and keep their order while the search server hangs; no search update is lost", async () => {
+          const container = getContainer();
+          const seen: string[] = [];
+          let firstAt = 0;
+          let behind = 0;
+          const probe = async (event: { name: string; data: { step?: number } }) => {
+            if (!seen.length) {
+              firstAt = Date.now();
+              behind = await queued();
+            }
+            seen.push(`${event.name}#${event.data.step}`);
+          };
+          // Every product event takes a while, as another subscriber's work would.
+          const slow = () => new Promise<void>((r) => setTimeout(r, LOAD > 1000 ? 0 : 20));
+          const names = ["order.updated", "order.canceled", "delivery.created"];
+          for (const name of names)
+            bus().subscribe(name, probe as never, { subscriberId: "probe" });
+          bus().subscribe("product.updated", slow, { subscriberId: "probe-slow" });
+
+          server.hang = true;
+          const writesBefore = server.writes;
+          let peak = 0;
+          const watch = setInterval(() => {
+            peak = Math.max(peak, process.memoryUsage().rss);
+          }, 250);
+          const started = Date.now();
+          const events = Array.from({ length: LOAD }, (_, i) => ({
+            name: "product.updated",
+            data: { id: productIds[i % productIds.length]! },
+          }));
+          for (let i = 0; i < events.length; i += 500) await bus().emit(events.slice(i, i + 500));
+          const emitted = Date.now();
+          // One order: edited, cancelled, edited again, then its delivery note.
+          const order = ["order.updated", "order.canceled", "order.updated", "delivery.created"];
+          for (const [step, name] of order.entries()) {
+            await bus().emit({ name, data: { id: "order_probe", step } });
+          }
+          await until(() => seen.length === order.length);
+          const orderWait = firstAt - emitted;
+          expect(seen).toEqual(order.map((name, step) => `${name}#${step}`));
+          // They did not wait for the import: most of it was still in the queue.
+          if (LOAD <= 1000) expect(behind).toBeGreaterThan(LOAD / 2);
+          expect(orderWait).toBeLessThan(10_000);
+
+          // The import's events end although the search server never answers; nothing is in the
+          // index yet and every product is still marked.
+          await until(async () => (await queued()) === 0, 20 * 60_000);
+          const drained = Date.now() - emitted;
+          expect(server.written).toEqual([]);
+          expect(await marked()).toBe(productIds.length);
+
+          // The server answers again: the next run writes every product, in few requests.
+          server.hang = false;
+          resetSearchGathering();
+          await flushSearch(container, { force: true });
+          clearInterval(watch);
+          expect([...new Set(server.written)].sort()).toEqual([...productIds].sort());
+          expect(await marked()).toBe(0);
+          // The whole import became a handful of index writes.
+          expect(server.writes - writesBefore).toBeLessThan(8);
+
+          for (const name of names) {
+            bus().unsubscribe(name, probe as never, { subscriberId: "probe" });
+          }
+          bus().unsubscribe("product.updated", slow, { subscriberId: "probe-slow" });
+          process.stdout.write(
+            `\nMEASURED load=${LOAD} emit=${emitted - started}ms order_wait=${orderWait}ms ` +
+              `behind=${behind} drained=${drained}ms peak_rss=${Math.round(peak / 1048576)}MB\n`,
+          );
+        });
+
+        it("a deleted product leaves the index; a product the server refuses does not hold back the others and is not asked again at once", async () => {
+          const container = getContainer();
+          const errors = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "error");
+          const [gone, bad, ...rest] = productIds;
+          await deleteProductsWorkflow(container).run({ input: { ids: [gone!] } });
+          await until(() => server.removed.includes(gone!));
+          await settle();
+          expect(await marked()).toBe(0);
+
+          server.refused.add(bad!);
+          server.written.length = 0;
+          resetSearchGathering();
+          await markSearchDirty(container, [bad!, ...rest.slice(0, 6)]);
+          await flushSearch(container, { force: true });
+          expect([...new Set(server.written)].sort()).toEqual(rest.slice(0, 6).sort());
+          expect(await redis.smembers("search:dirty")).toEqual([bad]);
+          expect(errors.mock.calls.map((c) => String(c[0])).join("\n")).toContain(bad!);
+
+          // The minute job right after: the gatherer is pausing, the server is not asked.
+          const asked = server.requests;
+          await searchFlushJob(container);
+          expect(server.requests).toBe(asked);
+          expect(flushJobConfig.schedule).toBe("* * * * *");
+
+          // Repaired: the next run after the pause writes it.
+          server.refused.clear();
+          resetSearchGathering();
+          await searchFlushJob(container);
+          expect(server.written).toContain(bad);
+          expect(await marked()).toBe(0);
+          errors.mockRestore();
+        });
+
+        it("two workers (a deploy): only the holder of the lock takes; a stopped run's part is found again", async () => {
+          const other = new Redis(redisUrl);
+          const a = redisDirtyProducts(redis, 2000);
+          const b = redisDirtyProducts(other, 2000);
+          await a.add(["p1", "p2", "p3"]);
+          const release = await a.lock();
+          expect(release).not.toBeNull();
+          expect(await b.lock()).toBeNull();
+          expect(await b.take(10)).toEqual([]); // no lock, nothing taken
+          expect((await a.take(2)).length).toBe(2);
+          await b.add(["p1", "p2", "p3"]); // an event on the other worker meanwhile
+          expect(await a.waiting()).toBe(3);
+          // The holder stops without a word: its lock runs out, the other takes over and finds
+          // the part it had taken.
+          await new Promise((r) => setTimeout(r, 2200));
+          expect(await a.take(10)).toEqual([]); // too late for the old holder
+          const mine = await b.lock();
+          expect(mine).not.toBeNull();
+          await b.recover();
+          expect((await b.take(10)).sort()).toEqual(["p1", "p2", "p3"]);
+          await b.done(["p1", "p2", "p3"]);
+          await release!(); // the old holder's release does not free the new holder's lock
+          expect(await a.lock()).toBeNull();
+          await mine!();
+          expect(await marked()).toBe(0);
+          other.disconnect();
+        });
+      });
+    },
+  });
+}

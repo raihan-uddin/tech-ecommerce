@@ -19,6 +19,9 @@ export function meiliConfig(env = process.env): MeiliConfig | null {
 
 export class MeiliError extends Error {}
 
+/** The longest one request may take (issue 2105); a task is waited for separately. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
 export async function meili<T = unknown>(
   cfg: MeiliConfig,
   method: string,
@@ -33,7 +36,8 @@ export async function meili<T = unknown>(
       ...(cfg.key ? { authorization: `Bearer ${cfg.key}` } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal,
+    // A server that accepts the request and never answers must not hold the caller for ever.
+    signal: signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const text = await res.text();
   const json = text ? JSON.parse(text) : null;

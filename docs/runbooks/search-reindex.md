@@ -36,5 +36,5 @@ It ends with a log line `Search: indexed <n> products, removed <m> stale documen
 ## If it fails
 - `dc ps`: is `meilisearch` healthy? `dc logs meilisearch`.
 - The backend needs `MEILI_ADMIN_KEY` in the env file (printed once by the first-install deploy; `infra/README.md` §2). Without a host or key the backend skips syncing and logs nothing useful.
-- Sync errors during normal work are logged as `[search] sync failed` by the worker: `dc logs medusa-worker | grep '\[search\]'`.
+- Sync errors during normal work are logged by the worker as `[search] <n> products not indexed` (the server) or `[search] products that cannot be indexed: <ids>` (single products): `dc logs medusa-worker | grep '\[search\]'`. The products stay marked in Redis (`search:dirty`) and are written when the server answers again, without a reindex; how many wait: `dc exec redis redis-cli scard search:dirty`.
 - The storefront reads the index with the **search-only** key: `MEILI_SEARCH_KEY` in the env file, which Compose hands to the storefront as `MEILISEARCH_SEARCH_KEY`. Never give it the admin key. With that key empty the storefront quietly uses the slower Store API fallback for search and listings: after the first install, check that search requests reach Meilisearch (`dc logs meilisearch`).
