@@ -24,6 +24,7 @@ export async function meili<T = unknown>(
   method: string,
   path: string,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const res = await fetch(`${cfg.host}${path}`, {
     method,
@@ -32,6 +33,7 @@ export async function meili<T = unknown>(
       ...(cfg.key ? { authorization: `Bearer ${cfg.key}` } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   const text = await res.text();
   const json = text ? JSON.parse(text) : null;
