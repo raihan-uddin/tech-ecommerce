@@ -81,8 +81,9 @@ export async function POST(
   }
   const out = await requestDeletion(req.scope, customerId, body.locale);
   if (!out) return refuse(409, "erased", "This account's data is already deleted.");
-  if (out.created) await sendDeletionReceived(req.scope, customerId, body.locale);
   res.status(out.created ? 201 : 200).json({ deletion_request: shown(out.request) });
+  // The request is saved: the answer does not wait for the emails, and they never throw.
+  if (out.created) void sendDeletionReceived(req.scope, customerId, body.locale);
 }
 
 /** DELETE: takes the request back. Safe to repeat. */

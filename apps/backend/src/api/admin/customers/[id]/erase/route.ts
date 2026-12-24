@@ -23,12 +23,12 @@ export const EraseCustomerBody = z
  * security review M2): removes the customer's personal details from the customer, addresses,
  * orders, deliveries, carts, reviews, questions, alerts and requests, and their sign-in; keeps
  * orders and amounts (docs/runbooks/personal-data-requests.md).
- * - 400 while an order is still open.
+ * - 400 while an order is still open, or an email to the customer is being sent.
  * - 409 while a return, a warranty or an amount is open (lib/customer-open-points.ts) and
  *   `open_points_seen` is not true; when `request_id` is not open any more (withdrawn or closed);
  *   and when the customer has an open request that was not sent along.
  * - 200 `{erased: {<what>: <rows>}, done_email}`: `done_email` is what became of the email to a
- *   customer who asked for this (`sent`, `failed`, `no_address`), null without a request.
+ *   customer who asked for this (`sent`, `failed`, `no_address`, `not_confirmed`), null without a request.
  * The audit entry (who, when; no personal data) commits together with the erase.
  */
 export async function POST(
@@ -50,6 +50,6 @@ export async function POST(
   });
   res.json({
     erased,
-    done_email: request ? await sendDeletionDone(req.scope, request.email, request.locale) : null,
+    done_email: request ? await sendDeletionDone(req.scope, request) : null,
   });
 }

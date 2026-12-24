@@ -9,7 +9,7 @@
 A signed-in customer can ask for the deletion under **Profile & Security**. They confirm it with their password (or with their Google login when the account has no password), so that request does come from the account. It is only a request: **nothing is ever deleted automatically.**
 
 - Staff see it in **Demand → Account deletion**, on the customer's page and in an email to the order-alert addresses. That email names nobody; it links to the customer's page.
-- The customer can withdraw it until the erase. They get an email when it is received and one when it is done.
+- The customer can withdraw it until the erase. They get an email when it is received and one when it is done, only at a **confirmed** email address.
 - The **Owner** finishes it on the customer's page: **Erase customer** (section 3), or **Close without deleting**, for example when the customer changed their mind on the phone. Closing sends no email: tell the customer yourself.
 - Only open requests are stored. The Activity log keeps the history: `customer.deletion_request`, `.withdraw`, `.close` and `customer.erase`.
 
@@ -30,12 +30,12 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 
 ## 3. Erase (deletion request)
 
-**Erase customer**, type `ERASE`, confirm. It is refused while one of the customer's orders is neither delivered (or collected) nor cancelled: erasing the address would stop the delivery. Finish or cancel those orders first.
+**Erase customer**, type `ERASE`, confirm. It is refused while one of the customer's orders is neither delivered (or collected) nor cancelled: erasing the address would stop the delivery. Finish or cancel those orders first. It is also refused for up to a minute while an email to the customer is being sent ("An email is being sent, try again in a minute"): wait, then press it again.
 
 The card lists what is still open. Read it before you erase:
 
 - **Open returns, products under warranty, amounts still to be paid, refunds to check** do not stop the erase, but you have to tick that you have read them. Settle them first where you can: after the erase you have no name or number to reach the customer.
-- When no email can be sent to the customer, the card asks you to **note their mobile number** before you erase.
+- When no email can be sent to the customer, the card asks you to **note their mobile number** before you erase. When their email address was never confirmed, the dialog says so: **tell them before you erase**, their contact details are gone afterwards.
 - **Other records with the same email or mobile**, for example a guest order's. Each one is erased on its own page.
 
 If the customer withdrew the request, or sent one after you opened the page, the erase is refused and nothing changes. Reload the page and look again.
@@ -46,12 +46,13 @@ All of the following happens in one database transaction (all or nothing). Runni
 |---|---|---|
 | Customer record | Name, email, phone and company removed; marked `erased_at` | The record itself, because orders point to it. It shows as a nameless customer. |
 | Saved addresses | Emptied and deleted | Nothing |
-| Sign-in | Login (phone / email) and its password deleted; the customer can no longer sign in | Nothing. A new account with the same number is a new customer. |
-| Orders | Email removed; delivery and billing address: name, phone, company, street, postcode removed | Order number, date, items, prices, discounts, delivery fee, payments and totals (accounts and tax records, refunds, warranty claims). City, district and country stay: they set the delivery charge and the sales area in reports, and do not identify a person on their own. |
-| Returns | The note on each return, the customer's and any staff wrote, removed | The return, its items, reason and amounts |
+| Sign-in | Login (phone / email) and its password deleted; the customer can no longer sign in, and a device that is still signed in is signed out with its next click | Nothing. A new account with the same number is a new customer. |
+| Orders | Email removed; delivery and billing address, also every earlier version from before staff corrected it: name, phone, company, street, postcode removed. The checkout note, the customer's reason for cancelling, staff notes, the notes of confirmation calls and any extra field staff added are removed. The change history keeps what was changed, when and by whom, not the old and new text | Order number, date, items, prices, discounts, delivery fee, payments and totals (accounts and tax records, refunds, warranty claims). City, district and country stay: they set the delivery charge and the sales area in reports, and do not identify a person on their own. Of a confirmation call and a cancel: the outcome, the time and who |
+| Returns, exchanges, order edits | The note on each, the customer's and any staff wrote, removed | The return, its items, reason and amounts |
 | Courier deliveries | The delivery address copied onto each shipment emptied the same way | Tracking numbers, courier, dates |
-| Carts | Email and addresses removed | Cart lines (stock and sales reports) |
-| Emails sent | The recipient address on each sent-email record replaced | Template, the order or alert id and the send status |
+| Carts | Email, addresses and the checkout note removed. A cart that is not an order yet is closed | Cart lines (stock and sales reports) |
+| Payments | The email and customer details the shop hands to a payment provider removed | Amounts, status, references and the provider's own data (section 4) |
+| Emails sent | The recipient address on each sent-email record replaced, also when an order had another email than the account | Template, the order or alert id and the send status |
 | Emails the person stopped (review requests, price and stock alerts) | Nothing | A hash of the address and the topic, only so that no such email is sent to them again. The export lists the topics and dates |
 | Reviews and questions | The public name ("Rahim U.") removed: they show without a name ("Customer" in admin). Ones staff had deleted, and a block on the account, are removed completely | The text, rating and staff answers: product content other shoppers rely on, no longer linked to a name |
 | Stock alerts, price alerts | Email and phone replaced with `erased@erased.invalid`, waiting alerts cancelled | The rows, so the Demand board still counts how many people asked for a product |
@@ -62,8 +63,10 @@ All of the following happens in one database transaction (all or nothing). Runni
 
 ## 4. Not changed by the erase action (and why)
 
-- **Activity log (audit).** Append-only by design (a database trigger refuses changes); it is the record of who did what. Customer and order changes are logged with field names only, never values, so it holds no customer details.
+- **Activity log (audit).** Append-only by design (a database trigger refuses changes); it is the record of who did what. Customer and order changes are logged with field names only, never values. A staff note and the note of a confirmation call are logged as "written, when and by whom", without the text; **entries from before 25 Dec 2026 can still hold the text of such a note.**
 - **Payment records** at the gateway and the payment rows in the shop (bKash / SSLCOMMERZ references, which may include the payer's number or email). They are needed to reconcile and refund. The gateways keep their own copies under their own rules.
+- **Notes on a refund**, typed by staff: part of the payment record. Write no name or number in them.
+- **The working copy of a checkout.** Medusa keeps a finished checkout for 3 days. The erase deletes the copy in the database; the one in Redis expires by itself after those 3 days.
 - **Backups.** Encrypted database backups in R2 keep the old data until they expire (see `infra/README.md` §4). The erase is not re-run on restore: if a backup older than the erase is ever restored, erase the customer again.
 - **Emails already delivered** (in the customer's and the shop's mailboxes) and the email provider's sending log (Brevo: delete the contact there by hand if they are listed).
 - **A contact ticket or builder lead sent under another mobile or email, or by a guest with no customer record.** The erase finds these only by the customer's own email and phone (a mobile is matched in any form: 01…, +880…), so such an entry is cleared by hand. In **Demand → Tickets** and **Leads**, search for the mobile or email the person gives and confirm with them that the entry is theirs. The screen changes only the status and the staff note, so ask the developer to clear the entry's personal fields (the same fields as in section 3). Closed tickets and leads are also erased automatically 24 months after closing.

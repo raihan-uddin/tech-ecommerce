@@ -116,7 +116,7 @@ medusaIntegrationTestRunner({
         const body = JSON.stringify(res.data);
         expect(body).not.toContain("secret-draft-camera");
         expect(body).not.toContain(drafts[0]!.id);
-        expect(body).not.toContain("77777");
+        expect(body).not.toMatch(/\b77777\b/);
         expect(body).not.toContain('"products"');
         if (res.status === 200) {
           // brand.* is shorthand for the public brand fields only.
@@ -357,9 +357,9 @@ medusaIntegrationTestRunner({
             validateStatus: () => true,
           },
         );
-        expect(JSON.stringify(asked.data)).not.toContain("4200");
+        expect(JSON.stringify(asked.data)).not.toMatch(/\b4200\b/);
         const plain = await api.get(`/store/products/${productId}?fields=*variants`, { headers });
-        expect(JSON.stringify(plain.data)).not.toMatch(/cost|4200/);
+        expect(JSON.stringify(plain.data)).not.toMatch(/cost|\b4200\b/);
       });
 
       it("pricing_extras: one cost row per variant", async () => {

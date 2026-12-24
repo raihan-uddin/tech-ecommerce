@@ -166,19 +166,15 @@ export async function loginMethods(scope: MedusaContainer, customerId: string) {
   return { password: providers.has("phonepass"), google: providers.has(GOOGLE) };
 }
 
+type Callback = { query: Record<string, string>; url: string; headers: Record<string, unknown> };
+
 /**
- * "Connect Google" on Profile (#920): the signed-in customer finishes a Google sign-in (the code
- * and state from Google's redirect, checked by the provider like any callback), and that Google
- * login is linked to them. Refused when the Google login already belongs to another customer, or
- * when this customer already has a Google login. The customer is already signed in, so no
- * password is asked again.
+ * Google's answer to a signed-in customer, checked by the provider like any callback (401
+ * `not_google`). The provider saves a login for a Google account it sees for the first time:
+ * `drop` removes it again when this call made it and it belongs to nobody.
  */
-export async function connectGoogle(
-  scope: MedusaContainer,
-  customerId: string,
-  callback: { query: Record<string, string>; url: string; headers: Record<string, unknown> },
-  actor: AuditActor,
-): Promise<{ connected: true }> {
+async function googleAnswer(scope: MedusaContainer, callback: Callback) {
+  const started = new Date();
   const auth = scope.resolve(Modules.AUTH);
   const result = await auth.validateCallback(GOOGLE, {
     url: callback.url,
@@ -189,12 +185,40 @@ export async function connectGoogle(
   });
   if (!result.success || !result.authIdentity) throw new GoogleCustomerError("not_google", 401);
   const identity = result.authIdentity;
+  const drop = async () => {
+    const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+    const { rows } = await pg.raw(
+      `select id from auth_identity
+        where id = ? and created_at >= ? and app_metadata->>'customer_id' is null`,
+      [identity.id, started],
+    );
+    if (rows.length) await auth.deleteAuthIdentities([identity.id]);
+  };
+  return { identity, drop };
+}
+
+/**
+ * "Connect Google" on Profile (#920): the signed-in customer finishes a Google sign-in (the code
+ * and state from Google's redirect, checked by the provider like any callback), and that Google
+ * login is linked to them. Refused when the Google login already belongs to another customer, or
+ * when this customer already has a Google login. The customer is already signed in, so no
+ * password is asked again.
+ */
+export async function connectGoogle(
+  scope: MedusaContainer,
+  customerId: string,
+  callback: Callback,
+  actor: AuditActor,
+): Promise<{ connected: true }> {
+  const auth = scope.resolve(Modules.AUTH);
+  const { identity, drop } = await googleAnswer(scope, callback);
   const linked = identity.app_metadata?.customer_id;
   if (linked === customerId) return { connected: true };
   if (typeof linked === "string" && linked) {
     throw new GoogleCustomerError("linked_elsewhere", 409);
   }
   if ((await customerLogins(scope, customerId)).some((l) => l.provider === GOOGLE)) {
+    await drop();
     throw new GoogleCustomerError("already_connected", 409);
   }
   await auth.updateAuthIdentities({
@@ -226,17 +250,11 @@ export async function connectGoogle(
 export async function confirmWithGoogle(
   scope: MedusaContainer,
   customerId: string,
-  callback: { query: Record<string, string>; url: string; headers: Record<string, unknown> },
+  callback: Callback,
 ) {
-  const result = await scope.resolve(Modules.AUTH).validateCallback(GOOGLE, {
-    url: callback.url,
-    headers: callback.headers as Record<string, string>,
-    query: callback.query,
-    body: {},
-    protocol: "https",
-  });
-  if (!result.success || !result.authIdentity) throw new GoogleCustomerError("not_google", 401);
-  if (result.authIdentity.app_metadata?.customer_id !== customerId) {
+  const { identity, drop } = await googleAnswer(scope, callback);
+  if (identity.app_metadata?.customer_id !== customerId) {
+    await drop();
     throw new GoogleCustomerError("wrong_google", 403);
   }
 }

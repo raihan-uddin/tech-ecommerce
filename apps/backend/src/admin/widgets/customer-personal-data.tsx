@@ -22,10 +22,11 @@ type OpenPoints = {
   owed: { order: number; amount: number }[];
   other_records: { id: string; has_account: boolean }[];
   can_email: boolean;
+  email_unconfirmed: boolean;
 };
 
 /** What became of the email to a customer who asked for the erase; null: there was no request. */
-type DoneEmail = "sent" | "failed" | "no_address" | null;
+type DoneEmail = "sent" | "failed" | "no_address" | "not_confirmed" | null;
 
 /**
  * Personal data requests (security review M2, docs/runbooks/personal-data-requests.md): the
@@ -53,6 +54,8 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
 
   const points = q.data?.open_points;
   const request = points?.request ?? null;
+  /** They asked for this, but the shop does not email an address that was never confirmed. */
+  const unconfirmed = !!request && !!points?.email_unconfirmed;
   const orders = (numbers: number[]) => numbers.map((n) => `#${n}`).join(", ");
   const amounts = (rows: { order: number; amount: number }[]) =>
     rows.map((r) => `#${r.order}: ${formatTaka(r.amount)}`).join(", ");
@@ -96,10 +99,19 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
   const erase = async () => {
     const ok = await prompt({
       title: t({ en: "Erase this customer's personal data?", bn: "এই গ্রাহকের ব্যক্তিগত তথ্য মুছবেন?" }),
-      description: t({
-        en: "Name, phone, email and addresses are removed from the account, orders, deliveries, reviews, questions, alerts and requests, and the customer can no longer sign in. Orders and amounts stay. This cannot be undone.",
-        bn: "অ্যাকাউন্ট, অর্ডার, ডেলিভারি, রিভিউ, প্রশ্ন, অ্যালার্ট ও অনুরোধ থেকে নাম, ফোন, ইমেইল ও ঠিকানা মুছে যাবে, আর গ্রাহক আর লগইন করতে পারবেন না। অর্ডার ও টাকার হিসাব থাকবে। এটি আর ফেরানো যাবে না।",
-      }),
+      description: [
+        unconfirmed &&
+          t({
+            en: "This customer's email address is not confirmed, so no email will be sent. Tell them before you erase: their contact details are gone afterwards.",
+            bn: "এই গ্রাহকের ইমেইল ঠিকানা নিশ্চিত করা হয়নি, তাই কোনো ইমেইল যাবে না। তথ্য মোছার আগেই গ্রাহককে নিজে জানিয়ে দিন: পরে তাঁর যোগাযোগের তথ্য আর থাকবে না।",
+          }),
+        t({
+          en: "Name, phone, email and addresses are removed from the account, orders, deliveries, reviews, questions, alerts and requests, and the customer can no longer sign in. Orders and amounts stay. This cannot be undone.",
+          bn: "অ্যাকাউন্ট, অর্ডার, ডেলিভারি, রিভিউ, প্রশ্ন, অ্যালার্ট ও অনুরোধ থেকে নাম, ফোন, ইমেইল ও ঠিকানা মুছে যাবে, আর গ্রাহক আর লগইন করতে পারবেন না। অর্ডার ও টাকার হিসাব থাকবে। এটি আর ফেরানো যাবে না।",
+        }),
+      ]
+        .filter(Boolean)
+        .join(" "),
       verificationText: "ERASE",
       confirmText: t({ en: "Erase", bn: "মুছুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -180,10 +192,15 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
                   en: "The email to the customer was not confirmed as sent. Tell them yourself.",
                   bn: "গ্রাহকের ইমেইলটি গেছে কি না নিশ্চিত নয়। নিজে জানিয়ে দিন।",
                 })
-              : t({
-                  en: "The customer had no email address. Tell them yourself.",
-                  bn: "গ্রাহকের কোনো ইমেইল ঠিকানা ছিল না। নিজে জানিয়ে দিন।",
-                })}
+              : doneEmail === "not_confirmed"
+                ? t({
+                    en: "The customer's email address was not confirmed, so no email was sent.",
+                    bn: "গ্রাহকের ইমেইল ঠিকানা নিশ্চিত করা ছিল না, তাই কোনো ইমেইল পাঠানো হয়নি।",
+                  })
+                : t({
+                    en: "The customer had no email address. Tell them yourself.",
+                    bn: "গ্রাহকের কোনো ইমেইল ঠিকানা ছিল না। নিজে জানিয়ে দিন।",
+                  })}
         </Text>
       ) : null}
       {erased ? null : (

@@ -3,8 +3,8 @@ import { ok, staffApi, storeApi, throwawaySecret } from "../../api.ts";
 import { staffState } from "../../staff.ts";
 
 // Requests to delete an account (issue 223): the list on the Demand page, the card on the
-// customer's page, closing a request, and an erase that says what became of the last email (no
-// email connector here, so it asks the Owner to tell the customer).
+// customer's page, closing a request, and an erase that says before and after that no email goes
+// to an address that was never confirmed.
 
 test.use({ storageState: staffState("owner") });
 
@@ -58,12 +58,13 @@ test("a deletion request: listed, closed without deleting, asked again and erase
   await ask();
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(card).toContainText("The customer asked to delete the account on");
-  // No email connector here, so the Owner has to tell the customer.
+  // The address of this account was never confirmed, so nothing is sent to it.
   await expect(card).toContainText("Note the customer's mobile number first");
   await card.getByRole("button", { name: "Erase customer" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Tell them before you erase");
   await page.getByRole("alertdialog").getByRole("textbox").fill("ERASE");
   await page.getByRole("alertdialog").getByRole("button", { name: "Erase", exact: true }).click();
-  await expect(card.getByRole("status")).toContainText("was not confirmed as sent", {
+  await expect(card.getByRole("status")).toContainText("was not confirmed, so no email was sent", {
     timeout: 20_000,
   });
   const { customer } = await ok<{ customer: { email: string | null } }>(

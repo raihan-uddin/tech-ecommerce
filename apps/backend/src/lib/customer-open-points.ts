@@ -1,6 +1,10 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { canEmail, openDeletionRequest, type DeletionRequest } from "./account-deletion-request";
+import {
+  openDeletionRequest,
+  requestEmail,
+  type DeletionRequest,
+} from "./account-deletion-request";
 import { named, openOrders, personalDataCustomer } from "./personal-data";
 
 // What is still running with a customer, shown to the Owner before an erase (issue 223). Open
@@ -25,6 +29,8 @@ export type OpenPoints = {
   other_records: { id: string; has_account: boolean }[];
   /** False: the "your data is deleted" email can't be sent, so staff tell the customer. */
   can_email: boolean;
+  /** The account has an email address that was never confirmed: nothing is sent there. */
+  email_unconfirmed: boolean;
 };
 
 type Pg = {
@@ -45,10 +51,10 @@ export async function customerOpenPoints(
   const who = named(customer);
   const rows = async (sql: string, bindings: unknown) => (await pg.raw(sql, bindings)).rows;
 
-  const [request, emailable, open, returns, money, warranty, others] = await Promise.all([
+  const [request, mail, open, returns, money, warranty, others] = await Promise.all([
     openDeletionRequest(container, customerId),
-    canEmail(container, customer.email),
-    openOrders(container, customerId),
+    requestEmail(container, customerId),
+    openOrders(pg, customerId),
     rows(
       `select distinct o.display_id from "return" r join "order" o on o.id = r.order_id
         where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
@@ -125,6 +131,7 @@ export async function customerOpenPoints(
     unpaid: amounts.filter((a) => a.amount > 0),
     owed: amounts.filter((a) => a.amount < 0).map((a) => ({ ...a, amount: -a.amount })),
     other_records: others.map((r) => ({ id: String(r.id), has_account: r.has_account === true })),
-    can_email: emailable,
+    can_email: mail.can_email,
+    email_unconfirmed: mail.unconfirmed,
   };
 }

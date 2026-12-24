@@ -8,6 +8,7 @@ import { INTEGRATIONS_MODULE } from "../modules/integrations";
 import type IntegrationsModuleService from "../modules/integrations/service";
 import { recordAuditInTransaction, actorEmail, type AuditActor } from "./audit/record";
 import { PRIVACY_CUSTOMER_ACTOR } from "./customer-credentials";
+import { emailConfirmation } from "./email-confirmation";
 import { sendBrevoEmail, type BrevoConfig, type EmailMessage } from "./email/brevo";
 import { orderAlertRecipients, storeInfo } from "./email/order-emails";
 import {
@@ -15,6 +16,7 @@ import {
   renderDeletionReceived,
   renderStaffDeletionRequest,
 } from "./email/templates";
+import type { DoneRequest } from "./personal-data";
 import { adminAppUrl } from "./staff/invite-email";
 
 // "Delete my account" is a request (issue 223): the customer asks, the Owner erases with the
@@ -138,13 +140,22 @@ const emailConfig = async (scope: MedusaContainer) =>
   (await scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getConfig("email"))
     ?.values as unknown as BrevoConfig | undefined;
 
-/** False when no email can go to this address: there is none, or the email connector is not set up. */
-export const canEmail = async (scope: MedusaContainer, address: string | null): Promise<boolean> =>
-  !!address?.trim() && !!(await emailConfig(scope));
+/**
+ * Whether the customer can be emailed about their request: only at a confirmed address (issue
+ * 1588), and with the email connector set up. `unconfirmed`: there is an address, not confirmed.
+ */
+export async function requestEmail(scope: MedusaContainer, customerId: string) {
+  const { email, confirmed } = await emailConfirmation(scope, customerId);
+  return {
+    can_email: confirmed && !!(await emailConfig(scope)),
+    unconfirmed: !!email && !confirmed,
+  };
+}
 
 /**
- * After a new request: "received" to the customer and a link to the order-alert recipients (no
- * customer details). Sent directly, so no address is stored. Never throws: the request stands.
+ * After a new request: "received" to the customer's confirmed address, and a link to the
+ * order-alert recipients (no customer details). Sent directly, so no address is stored. Never
+ * throws: the request stands.
  */
 export async function sendDeletionReceived(
   scope: MedusaContainer,
@@ -163,13 +174,10 @@ export async function sendDeletionReceived(
     const config = await emailConfig(scope);
     if (!config) return void logger.warn("deletion request: email connector is not configured");
     await attempt("customer", async () => {
-      const { rows } = await pgOf(scope).raw(`select email from customer where id = ?`, [
-        customerId,
-      ]);
-      const to = (rows[0]?.email as string | null | undefined)?.trim();
-      if (!to) return;
+      const { email, confirmed } = await emailConfirmation(scope, customerId);
+      if (!email || !confirmed) return;
       await sendBrevoEmail(config, {
-        to: [{ email: to }],
+        to: [{ email }],
         ...renderDeletionReceived(locale, { store: await storeInfo(scope, locale) }),
         tags: ["customer-deletion-received"],
       });
@@ -189,22 +197,22 @@ export async function sendDeletionReceived(
   });
 }
 
-export type DoneEmail = "sent" | "failed" | "no_address";
+export type DoneEmail = "sent" | "failed" | "no_address" | "not_confirmed";
 
 const DONE_RETRY_MS = [500, 1500];
 
 /**
- * "Your data is deleted", to the address read before the erase. The account holds no address any
- * more, so the result goes back to the Owner, who tells the customer when it was not sent. A
- * timeout is not tried again: the email may have gone out.
+ * "Your data is deleted", to the confirmed address read before the erase. The account holds no
+ * address any more, so the result goes back to the Owner. A timeout is not tried again: the email
+ * may have gone out.
  */
 export async function sendDeletionDone(
   scope: MedusaContainer,
-  address: string | null,
-  locale: "en" | "bn",
+  { email, confirmed, locale }: DoneRequest,
 ): Promise<DoneEmail> {
-  const to = address?.trim();
+  const to = email?.trim();
   if (!to) return "no_address";
+  if (!confirmed) return "not_confirmed";
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
   try {
     const config = await emailConfig(scope);

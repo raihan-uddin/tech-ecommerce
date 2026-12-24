@@ -90,6 +90,7 @@ import {
   orderOfPayment,
   orderOfPaymentCollection,
   orderOfReturn,
+  refuseCancelWhileBooking,
   refuseOpenChange,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
@@ -1235,15 +1236,15 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [checkLabels, dropServerParcelKeys],
     },
-    {
-      matcher: "/admin/fulfillments/:id/shipment",
-      methods: ["POST"],
+    ...["/admin/fulfillments/:id/shipment", "/admin/fulfillments/:id/cancel"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
       middlewares: [refuseUnusedOrderRoute],
-    },
+    })),
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderInPath)],
+      middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
     },
     // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
     // after the order lock above (same path, registered first).

@@ -15,6 +15,8 @@ import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
 import { CUSTOMER_PASSWORD, newCustomer } from "../helpers/customer";
 import { configureEmail, mockBrevo } from "../helpers/email";
+import { confirmEmail } from "../helpers/email-confirmation";
+import { eraseCustomer } from "../helpers/erase";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
@@ -73,12 +75,20 @@ medusaIntegrationTestRunner({
       const pointsOf = async (id: string) =>
         (await api.get(`/admin/customers/${id}/open-points`, { headers: owner.headers, ...ok }))
           .data.open_points;
-      const erase = (id: string, body: object = {}) =>
-        api.post(
-          `/admin/customers/${id}/erase`,
-          { confirm: "ERASE", ...body },
-          { headers: owner.headers, ...ok },
-        );
+      const erase = (id: string, body: object = {}) => eraseCustomer(api, id, owner.headers, body);
+      /** A new account whose email is confirmed: only that one gets emails about a request. */
+      const shopper = async (email: string) => {
+        const who = await newCustomer(api, store, email);
+        await confirmEmail(container, who);
+        return who;
+      };
+      /** The answer to a request does not wait for its emails. */
+      const emailed = async (count: number) => {
+        for (let i = 0; i < 100 && emails().length < count; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        expect(emails()).toHaveLength(count);
+      };
       /** Without the "Confirm your email address" one that every new account gets. */
       const emails = () => brevo.sent.filter((m) => !m.subject.startsWith("Confirm your email"));
       const emailOf = async (id: string) =>
@@ -104,7 +114,7 @@ medusaIntegrationTestRunner({
       afterEach(() => jest.restoreAllMocks());
 
       it("asks with the password, once; the customer and staff are told; nothing is deleted", async () => {
-        const rahim = await newCustomer(api, store, "rahim@example.test");
+        const rahim = await shopper("rahim@example.test");
         const other = await newCustomer(api, store, "other@example.test");
         expect((await api.get(PATH, { headers: store, ...ok })).status).toBe(401);
         expect((await ask({ id: "", headers: store })).status).toBe(401);
@@ -125,8 +135,8 @@ medusaIntegrationTestRunner({
           expect.objectContaining({ customer_id: rahim.id, locale: "bn", deleted_at: null }),
         ]);
 
+        await emailed(2);
         const [toCustomer, toStaff] = emails();
-        expect(emails()).toHaveLength(2);
         expect(toCustomer).toMatchObject({ to: "rahim@example.test" });
         expect(toCustomer!.subject).toContain("মুছে ফেলার অনুরোধ");
         expect(toStaff!.to).toBe(STAFF_INBOX);
@@ -162,11 +172,11 @@ medusaIntegrationTestRunner({
       });
 
       it("two requests at the same time make one row and one email each", async () => {
-        const rahim = await newCustomer(api, store, "rahim@example.test");
+        const rahim = await shopper("rahim@example.test");
         const both = await Promise.all([ask(rahim), ask(rahim)]);
         expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
         expect(await requests()).toHaveLength(1);
-        expect(emails()).toHaveLength(2);
+        await emailed(2);
         expect(await audit("customer.deletion_request")).toHaveLength(1);
       });
 
@@ -241,6 +251,25 @@ medusaIntegrationTestRunner({
         const wrong = await ask(karim, body);
         expect([wrong.status, wrong.data.code]).toEqual([403, "wrong_google"]);
         expect(await requests()).toHaveLength(0);
+        // Another Google account: a login made by this check does not stay, one from before does.
+        const logins = async (sub: string) =>
+          (await rows(`select id from provider_identity where entity_id = ?`, [sub])).length;
+        await container
+          .resolve(Modules.AUTH)
+          .createAuthIdentities([
+            { provider_identities: [{ provider: "google", entity_id: "before" }] },
+          ]);
+        jest
+          .spyOn(GoogleAuthService.prototype, "validateCallback")
+          .mockImplementationOnce(async (_req, service) => ({
+            success: true,
+            authIdentity: await service.create({ entity_id: "new-one" }),
+          }));
+        expect((await ask(karim, body)).data.code).toBe("wrong_google");
+        googleAnswers("before");
+        expect((await ask(karim, body)).data.code).toBe("wrong_google");
+        expect([await logins("new-one"), await logins("before")]).toEqual([0, 1]);
+        expect([await logins("salma"), await logins("karim")]).toEqual([1, 1]);
         googleAnswers("karim");
         expect((await ask(karim, body)).status).toBe(201);
 
@@ -292,7 +321,7 @@ medusaIntegrationTestRunner({
       });
 
       it("erase takes the request the Owner saw, and tells the customer after it", async () => {
-        const rahim = await newCustomer(api, store, "rahim@example.test");
+        const rahim = await shopper("rahim@example.test");
         await ask(rahim);
         const first = (await pointsOf(rahim.id)).request;
         expect(first).toEqual({ id: expect.any(String), created_at: expect.any(String) });
@@ -316,6 +345,8 @@ medusaIntegrationTestRunner({
         // Somebody else's request does not count.
         const other = await newCustomer(api, store, "other@example.test");
         await ask(other);
+        // Received twice (rahim, and staff each time), and staff about the other account.
+        await emailed(5);
         const theirs = (await pointsOf(other.id)).request;
         expect((await erase(rahim.id, { request_id: theirs.id })).status).toBe(409);
         await kept();
@@ -349,14 +380,18 @@ medusaIntegrationTestRunner({
       });
 
       it("says when the last email was not sent, or there was no address", async () => {
-        const rahim = await newCustomer(api, store, "rahim@example.test");
-        const karim = await newCustomer(api, store, "karim@example.test");
+        const rahim = await shopper("rahim@example.test");
+        const karim = await shopper("karim@example.test");
         await ask(rahim);
         await ask(karim);
+        await emailed(4);
         await rows(`update customer set email = null where id = ?`, [karim.id]);
         // Without an address the Owner is told to note the mobile number first.
         expect((await pointsOf(rahim.id)).can_email).toBe(true);
-        expect((await pointsOf(karim.id)).can_email).toBe(false);
+        expect(await pointsOf(karim.id)).toMatchObject({
+          can_email: false,
+          email_unconfirmed: false,
+        });
         const warn = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "warn");
         brevo.down = true;
         const failed = await erase(rahim.id, {
@@ -368,6 +403,18 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(warn.mock.calls)).not.toContain("rahim@");
         const none = await erase(karim.id, { request_id: (await pointsOf(karim.id)).request.id });
         expect([none.status, none.data.done_email]).toEqual([200, "no_address"]);
+      });
+
+      it("an address that was never confirmed gets no email; the Owner sees it before and after", async () => {
+        const rahim = await newCustomer(api, store, "rahim@example.test");
+        expect((await ask(rahim)).status).toBe(201);
+        await emailed(1);
+        expect(emails()[0]!.to).toBe(STAFF_INBOX);
+        const points = await pointsOf(rahim.id);
+        expect(points).toMatchObject({ can_email: false, email_unconfirmed: true });
+        const done = await erase(rahim.id, { request_id: points.request.id });
+        expect([done.status, done.data.done_email]).toEqual([200, "not_confirmed"]);
+        expect(emails()).toHaveLength(1);
       });
 
       it("a request sent while the erase runs never stays behind", async () => {

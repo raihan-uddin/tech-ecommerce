@@ -2,7 +2,9 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "./bd-mobile";
 import { recordAuditInTransaction, actorEmail, type AuditActor } from "./audit/record";
+import { confirmedCustomerSql } from "./email-confirmation";
 import { emailHash } from "./email-opt-out";
+import { forgetRevocation } from "./session-revocation";
 
 // A customer's personal data, for an access request ("send me what you hold") and an erasure
 // request ("delete my data"), security review M2. Staff side, Owner only, every run audited
@@ -15,6 +17,8 @@ import { emailHash } from "./email-opt-out";
 
 /** What replaces an email in rows that need one (alerts, requests): never deliverable. */
 export const ERASED_EMAIL = "erased@erased.invalid";
+
+export const EMAIL_BEING_SENT = "An email is being sent, try again in a minute.";
 
 type Pg = {
   raw: (
@@ -60,9 +64,46 @@ const PRICE_MATCH = `(customer_id = :id or lower(email) = lower(:email))`;
  * only, never `customer_id`, so another person's ticket is not included.
  */
 const CONTACT_MATCH = `(lower(email) = lower(:email) or (cast(:phone as text) is not null and phone = :phone))`;
-/** The return-item actions of the customer's orders: `internal_note` holds the return's note. */
-const RETURN_NOTE_ACTIONS = `action = 'RETURN_ITEM' and internal_note is not null
-  and order_id in (select id from "order" where customer_id = :id)`;
+const OWN_ORDERS = `(select id from "order" where customer_id = :id)`;
+/**
+ * Every edit of an order's address or email makes a new row or value and leaves the old one in the
+ * order's change history (`details` = `{type, old, new}`), the only place that still names it.
+ */
+const ORDER_EDITS = (type: string) => `
+  select details->'old'${type} as v from order_change_action
+   where action = 'UPDATE_ORDER_PROPERTIES' and order_id in ${OWN_ORDERS}
+  union select details->'new'${type} from order_change_action
+   where action = 'UPDATE_ORDER_PROPERTIES' and order_id in ${OWN_ORDERS}`;
+/**
+ * Sent-email records (`notification n`) of the customer. An order can have another email than the
+ * account; a "new order" email to staff about the same order is not theirs.
+ */
+const OWN_EMAILS = `(n.receiver_id = :id or n."to" = :email
+  or (cast(:phone as text) is not null and n."to" = :phone)
+  or (n.resource_type = 'order' and n.resource_id in ${OWN_ORDERS}
+      and lower(n."to") in (
+        select lower(email) from "order" where customer_id = :id and email is not null
+        union select lower(v) from (${ORDER_EDITS("#>>'{}'")}) edits where v like '%@%')))`;
+/**
+ * Medusa writes the whole record back, address included, when a send ends. So while one runs (a
+ * new record, or one marked `_sending` by a later try) the erase waits.
+ */
+const BEING_SENT = `(n.status = 'pending' and n.created_at > now() - interval '1 minute')
+  or cast(n.data->>'_sending' as timestamptz) > now() - interval '1 minute'`;
+/**
+ * What stays of an order's metadata: the language, the milestones, and of the call log and the
+ * customer's own cancel what happened and when. Texts (the checkout note, staff notes, call notes,
+ * the reason for the cancel) and any key staff typed in themselves go.
+ */
+const KEPT_ORDER_METADATA = `jsonb_strip_nulls(jsonb_build_object(
+  'locale', metadata->'locale',
+  'tracking', metadata->'tracking',
+  'pickup_ready', metadata->'pickup_ready',
+  'customer_cancel', case when jsonb_typeof(metadata->'customer_cancel') = 'object'
+    then (metadata->'customer_cancel') - 'reason' end,
+  'cod_call', case when jsonb_typeof(metadata->'cod_call') = 'array' then
+    (select jsonb_agg(c - 'note') from jsonb_array_elements(metadata->'cod_call') c
+      where jsonb_typeof(c) = 'object') end))`;
 /**
  * Builder leads (issue 610) are a guest form with a mobile and no email or customer id: matched by
  * the customer's phone only.
@@ -255,8 +296,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
 }
 
 /** Orders that are neither delivered (or collected) nor cancelled: erasing would stop them. */
-export async function openOrders(container: MedusaContainer, customerId: string) {
-  const pg = pgOf(container);
+export async function openOrders(pg: Pick<Pg, "raw">, customerId: string) {
   const { rows } = await pg.raw(
     `select o.display_id from "order" o
       where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
@@ -273,10 +313,13 @@ export async function openOrders(container: MedusaContainer, customerId: string)
 
 export type EraseResult = Record<string, number>;
 
+/** Where, and in which language, to tell a customer who asked for the erase that it is done. */
+export type DoneRequest = { email: string | null; confirmed: boolean; locale: "en" | "bn" };
+
 /**
  * Removes the customer's personal details everywhere, keeping the rows the shop must keep
  * (orders and their amounts, reviews' and questions' text, demand counts). Refused (400 not_allowed) while
- * an order is still open. Running it again changes nothing more.
+ * an order is still open or an email to them is being sent. Running it again changes nothing more.
  *
  * With the customer's own request (issue 223) the request is taken first: when it was withdrawn or
  * closed meanwhile, nothing is erased (409). `request` in the answer is where and in which
@@ -287,33 +330,15 @@ export async function erasePersonalData(
   container: MedusaContainer,
   customerId: string,
   { actor, requestId }: { actor: AuditActor; requestId?: string },
-): Promise<{
-  erased: EraseResult;
-  request: { email: string | null; locale: "en" | "bn" } | null;
-}> {
-  const pg = pgOf(container);
-  const customer = await customerOf(pg, customerId);
-  const open = await openOrders(container, customerId);
-  if (open.length) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      `Orders ${open.map((n) => `#${n}`).join(", ")} are not delivered or cancelled yet. ` +
-        "Finish or cancel them first.",
-    );
-  }
+): Promise<{ erased: EraseResult; request: DoneRequest | null }> {
   const staffEmail = await actorEmail(container, actor.user_id);
-  const who = named(customer);
   const at = new Date().toISOString();
-  const ticketFiles = await qOf(
-    pg,
-    `select attachment_key from contact_ticket
-      where ${CONTACT_MATCH} and deleted_at is null and attachment_key is not null`,
-    who,
-  );
-
+  let ticketFiles: Record<string, unknown>[] = [];
+  let logins: string[] = [];
   const quotationFiles: Record<string, unknown>[] = [];
-  let request: { email: string | null; locale: "en" | "bn" } | null = null;
-  const out = await pg.transaction(async (trx) => {
+  let request: DoneRequest | null = null;
+  const out = await pgOf(container).transaction(async (trx) => {
+    let locale: unknown;
     if (requestId) {
       const { rows } = await trx.raw(
         `delete from account_deletion_request
@@ -326,12 +351,24 @@ export async function erasePersonalData(
           "The customer withdrew the request, or it was closed. Nothing was erased.",
         );
       }
-      request = { email: customer.email, locale: rows[0].locale === "bn" ? "bn" : "en" };
+      locale = rows[0].locale;
     }
-    // A new request waits for this lock and then finds the account erased
+    // The checks run on the locked customer, so two erases take turns and an order placed until
+    // here is seen. A new request waits for this lock and then finds the account erased
     // (lib/account-deletion-request.ts), so none is left behind.
-    await trx.raw(`select 1 from customer where id = :id for update`, { id: customerId });
-    if (!requestId) {
+    await trx.raw(`select 1 from customer where id = ? for update`, [customerId]);
+    const customer = await customerOf(trx, customerId);
+    if (requestId) {
+      // Read before the erase takes the address and its confirmation.
+      const [mail] = await qOf(trx, `select ${confirmedCustomerSql(":id")} as confirmed`, {
+        id: customerId,
+      });
+      request = {
+        email: customer.email,
+        confirmed: mail?.confirmed === true,
+        locale: locale === "bn" ? "bn" : "en",
+      };
+    } else {
       const { rows } = await trx.raw(
         `select 1 from account_deletion_request where customer_id = :id and deleted_at is null`,
         { id: customerId },
@@ -343,20 +380,95 @@ export async function erasePersonalData(
         );
       }
     }
+    const open = await openOrders(trx, customerId);
+    if (open.length) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `Orders ${open.map((n) => `#${n}`).join(", ")} are not delivered or cancelled yet. ` +
+          "Finish or cancel them first.",
+      );
+    }
+    const who = named(customer);
+    const sending = await qOf(
+      trx,
+      `select 1 from notification n where ${OWN_EMAILS} and (${BEING_SENT}) limit 1`,
+      who,
+    );
+    if (sending.length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, EMAIL_BEING_SENT);
+    ticketFiles = await qOf(
+      trx,
+      `select attachment_key from contact_ticket
+        where ${CONTACT_MATCH} and deleted_at is null and attachment_key is not null`,
+      who,
+    );
     const run = async (sql: string, bindings: Record<string, unknown>) =>
       (await trx.raw(sql, bindings)).rowCount ?? 0;
     const blankAddress = `first_name = null, last_name = null, company = null, phone = null,
       address_1 = null, address_2 = null, postal_code = null, metadata = null, updated_at = now()`;
     const out: EraseResult = {};
 
+    // An address typed again at checkout makes a new row and leaves the old one without a cart.
+    // Nothing names its customer, so the versions are followed one by one: each has the mobile, or
+    // the name and street, of one already found. Only rows without a cart are removed.
+    out.old_cart_addresses = await run(
+      `with recursive loose as (
+         select a.id, nullif(a.phone, '') as phone, lower(nullif(a.first_name, '')) as name,
+                lower(nullif(a.address_1, '')) as street
+           from cart_address a
+          where not exists (select 1 from cart c
+                             where a.id in (c.shipping_address_id, c.billing_address_id))
+       ), own as (
+         select '' as id, cast(:phone as text) as phone, null as name, null as street
+         union
+         select id, nullif(phone, ''), lower(nullif(first_name, '')), lower(nullif(address_1, ''))
+           from (
+             select id, phone, first_name, address_1 from customer_address where customer_id = :id
+             union all
+             select x.id, x.phone, x.first_name, x.address_1 from order_address x join "order" o
+               on x.id in (o.shipping_address_id, o.billing_address_id) where o.customer_id = :id
+             union all
+             select x.id, x.phone, x.first_name, x.address_1 from cart_address x join cart c
+               on x.id in (c.shipping_address_id, c.billing_address_id) where c.customer_id = :id
+           ) known
+         union
+         select l.id, l.phone, l.name, l.street from loose l join own
+           on l.phone = own.phone or (l.name = own.name and l.street = own.street)
+       )
+       delete from cart_address where id in (select id from loose) and id in (select id from own)`,
+      who,
+    );
     out.order_addresses = await run(
       `update order_address set ${blankAddress}
         where id in (select shipping_address_id from "order" where customer_id = :id
-                     union select billing_address_id from "order" where customer_id = :id)`,
+                     union select billing_address_id from "order" where customer_id = :id
+                     union (select v from (${ORDER_EDITS("->>'id'")}) edits))
+          and not exists (select 1 from "order" o where o.customer_id is distinct from :id
+                           and order_address.id in (o.shipping_address_id, o.billing_address_id))`,
       { id: customerId },
     );
+    // Before the orders' own email and history go: they say which records are the customer's.
+    out.notifications = await run(
+      `update notification n set "to" = 'erased', updated_at = now() where ${OWN_EMAILS}`,
+      who,
+    );
     out.orders = await run(
-      `update "order" set email = null, updated_at = now() where customer_id = :id`,
+      `update "order" set email = null, metadata = ${KEPT_ORDER_METADATA}, updated_at = now()
+        where customer_id = :id`,
+      { id: customerId },
+    );
+    // The change history keeps that something changed, when and by whom, not the old and new value.
+    out.order_history = await run(
+      `update order_change_action set details = details - 'old' - 'new' - 'original_email',
+              updated_at = now()
+        where action in ('UPDATE_ORDER_PROPERTIES', 'TRANSFER_CUSTOMER')
+          and order_id in ${OWN_ORDERS}`,
+      { id: customerId },
+    );
+    await run(
+      `update order_change set internal_note = null, description = null, declined_reason = null,
+              updated_at = now()
+        where order_id in ${OWN_ORDERS}
+          and coalesce(internal_note, description, declined_reason) is not null`,
       { id: customerId },
     );
     out.delivery_addresses = await run(
@@ -373,14 +485,44 @@ export async function erasePersonalData(
                      union select billing_address_id from cart where customer_id = :id)`,
       { id: customerId },
     );
+    // A cart that is not an order yet ends here: finished later, it would put new details on the
+    // erased customer.
     out.carts = await run(
-      `update cart set email = null, updated_at = now() where customer_id = :id`,
+      `update cart set email = null, updated_at = now(),
+              metadata = jsonb_strip_nulls(jsonb_build_object('locale', metadata->'locale')),
+              deleted_at = case when completed_at is null then coalesce(deleted_at, now())
+                                else deleted_at end
+        where customer_id = :id`,
+      { id: customerId },
+    );
+    // What Medusa hands a payment provider about the customer. Amounts, references and the
+    // provider's own data stay (refunds, the accounts).
+    out.payment_sessions = await run(
+      `update payment_session set context = cast('{}' as jsonb), updated_at = now()
+        where payment_collection_id in (
+                select payment_collection_id from order_payment_collection
+                 where order_id in ${OWN_ORDERS}
+                union select payment_collection_id from cart_payment_collection
+                 where cart_id in (select id from cart where customer_id = :id))`,
+      { id: customerId },
+    );
+    out.account_holders = await run(
+      `update account_holder set email = null, updated_at = now()
+        where id in (select account_holder_id from customer_account_holder where customer_id = :id)`,
+      { id: customerId },
+    );
+    // Medusa keeps a finished checkout run, cart included, for 3 days (its copy in Redis expires
+    // by itself after the same time).
+    out.checkout_runs = await run(
+      `delete from workflow_execution
+        where workflow_id = 'complete-cart'
+          and context->'data'->'payload'->>'id' in (select id from cart where customer_id = :id)`,
       { id: customerId },
     );
     out.return_notes =
       (await run(
         `update order_change_action set internal_note = null, updated_at = now()
-          where ${RETURN_NOTE_ACTIONS}`,
+          where internal_note is not null and order_id in ${OWN_ORDERS}`,
         { id: customerId },
       )) +
       (await run(
@@ -390,11 +532,6 @@ export async function erasePersonalData(
                   where o.customer_id = :id)`,
         { id: customerId },
       ));
-    out.notifications = await run(
-      `update notification set "to" = 'erased', updated_at = now()
-        where receiver_id = :id or "to" = :email or (cast(:phone as text) is not null and "to" = :phone)`,
-      who,
-    );
     // Reviews and questions staff deleted (issue 326) are on no page: they go completely. So does
     // the block: the account can no longer sign in.
     for (const table of ["product_review", "product_question"]) {
@@ -477,9 +614,11 @@ export async function erasePersonalData(
          (select id from auth_identity where app_metadata->>'customer_id' = :id)`,
       { id: customerId },
     );
-    await run(`delete from auth_identity where app_metadata->>'customer_id' = :id`, {
-      id: customerId,
-    });
+    const { rows: gone } = await trx.raw(
+      `delete from auth_identity where app_metadata->>'customer_id' = :id returning id`,
+      { id: customerId },
+    );
+    logins = gone.map((l) => String(l.id));
     out.customer = await run(
       `update customer set first_name = null, last_name = null, email = null, phone = null,
               company_name = null, metadata = cast(:meta as jsonb), updated_at = now()
@@ -493,6 +632,8 @@ export async function erasePersonalData(
     );
     return out;
   });
+  // Their open sessions end with the next request (lib/session-revocation.ts).
+  forgetRevocation(logins);
 
   const files = container.resolve(Modules.FILE);
   for (const row of quotationFiles) {
