@@ -21,6 +21,7 @@ describe("sign-in log (issue 1922)", () => {
     expect(en({ detail: "two_factor" })).toEqual(["Signed in", "With a two-factor code"]);
     // The password alone is no sign-in yet.
     expect(en({ detail: "two_factor_pending" })[0]).toBe("Password accepted");
+    expect(en({ detail: "switched_off" })).toEqual(["No access", "This account is switched off"]);
     expect(en({ action: "auth.login_failed", detail: "wrong_password" })[1]).toBe("Wrong password");
     expect(en({ action: "auth.lockout", detail: "account" })[1]).toContain("everywhere");
     expect(en({ action: "auth.entries_left_out", detail: "no_staff_user 12" })[1]).toBe(

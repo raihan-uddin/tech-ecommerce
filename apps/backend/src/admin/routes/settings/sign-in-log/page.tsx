@@ -127,6 +127,12 @@ const SignInLogPage = () => {
           options={SIGN_IN_ACTIONS.map((a) => ({ value: a.value, label: t(a.label) }))}
         />
       </div>
+      {staffQ.isError && (
+        <Text className="text-ui-fg-error px-6 py-4">
+          {t({ en: "The staff list did not load.", bn: "স্টাফের তালিকা লোড হয়নি।" })}{" "}
+          {t(errorText(staffQ.error))}
+        </Text>
+      )}
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (

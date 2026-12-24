@@ -19,7 +19,8 @@ export const LEFT_OUT = "auth.entries_left_out";
 
 /** The choices of the "What happened" filter. */
 export const SIGN_IN_ACTIONS: { value: string; label: Text }[] = [
-  { value: "auth.login", label: { en: "Signed in", bn: "লগইন করেছেন" } },
+  // Also the rows titled "Password accepted" and "No access".
+  { value: "auth.login", label: { en: "Password was right", bn: "পাসওয়ার্ড ঠিক ছিল" } },
   { value: "auth.login_failed", label: { en: "Sign-in failed", bn: "লগইন হয়নি" } },
   { value: "auth.lockout", label: { en: "Sign-in locked", bn: "লগইন লক হয়েছে" } },
   {
@@ -68,6 +69,8 @@ function detailOf(row: SignInRow): Text | null {
     };
   }
   switch (`${action} ${detail}`) {
+    case "auth.login switched_off":
+      return { en: "This account is switched off", bn: "অ্যাকাউন্টটি বন্ধ করা আছে" };
     case "auth.login two_factor_pending":
       return {
         en: "Waiting for the two-factor code",
@@ -104,10 +107,13 @@ function detailOf(row: SignInRow): Text | null {
 export function whatHappened(row: SignInRow): { title: Text; detail: Text | null } {
   const known = SIGN_IN_ACTIONS.find((a) => a.value === row.action)?.label;
   let title = known ?? { en: row.action, bn: row.action };
-  if (row.action === "auth.login" && !row.user_id) {
-    title = { en: "No access", bn: "ঢুকতে পারেননি" };
-  } else if (row.action === "auth.login" && row.detail === "two_factor_pending") {
-    title = { en: "Password accepted", bn: "পাসওয়ার্ড ঠিক ছিল" };
+  if (row.action === "auth.login") {
+    title =
+      !row.user_id || row.detail === "switched_off"
+        ? { en: "No access", bn: "ঢুকতে পারেননি" }
+        : row.detail === "two_factor_pending"
+          ? { en: "Password accepted", bn: "পাসওয়ার্ড ঠিক ছিল" }
+          : { en: "Signed in", bn: "লগইন করেছেন" };
   }
   return { title, detail: detailOf(row) };
 }

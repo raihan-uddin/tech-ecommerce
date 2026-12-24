@@ -29,4 +29,13 @@ test.describe("sign-in log, Owner", () => {
     await expect(page).toHaveURL(new RegExp(`/settings/staff-roles#${id}$`));
     await expect(main.locator("tr.bg-ui-bg-highlight")).toHaveCount(1);
   });
+
+  test("says so when the list of staff does not load", async ({ page }) => {
+    await page.route("**/admin/staff", (route) => route.fulfill({ status: 500, json: {} }));
+    await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+    await openScreen(page, "/settings/sign-in-log");
+    await expect(page.locator("main").getByText("The staff list did not load.")).toBeVisible({
+      timeout: 20_000,
+    });
+  });
 });

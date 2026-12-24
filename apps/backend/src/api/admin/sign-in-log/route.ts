@@ -1,5 +1,6 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
+import { LEFT_OUT } from "../../../lib/staff/sign-in-log";
 import { STAFF_RBAC_MODULE } from "../../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../../modules/staff-rbac/service";
 
@@ -27,12 +28,14 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
     .listAndCountStaffSignInLogs(
       {
+        // The rows about left-out entries belong to nobody, and some count tries of staff.
+        ...(user_id === "none" ? { user_id: null, action: { $ne: LEFT_OUT } } : {}),
+        ...(user_id && user_id !== "none" ? { user_id } : {}),
         ...(action ? { action } : {}),
-        ...(user_id ? { user_id: user_id === "none" ? null : user_id } : {}),
       },
       {
         select: ["id", "action", "user_id", "detail", "ip", "user_agent", "created_at"],
-        order: { created_at: "DESC" },
+        order: { created_at: "DESC", id: "DESC" },
         take: limit,
         skip: offset,
       },

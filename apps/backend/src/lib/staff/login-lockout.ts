@@ -3,6 +3,8 @@ import { promisify } from "node:util";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId } from "@medusajs/framework/utils";
+import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
+import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import { digest, networkKey } from "../rate-limit";
 import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
 import { recordSignIn, type SignInAction } from "./sign-in-log";
@@ -372,6 +374,14 @@ export async function storedLoginOf(scope: MedusaContainer, typed: string) {
  */
 export const lookupAddress = (typed: string) => typed.replaceAll("\0", "\uFFFD");
 
+/** A switched-off account still passes the password check; every admin route then refuses it. */
+async function isSwitchedOff(scope: MedusaContainer, userId: string): Promise<boolean> {
+  const [security] = await scope
+    .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+    .listStaffSecurities({ user_id: userId }, { select: ["disabled"] });
+  return !!security?.disabled;
+}
+
 /**
  * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: the
  * attempt is counted on the way in, a locked sign-in is refused with core's own 401 even when the
@@ -425,10 +435,12 @@ export async function staffLoginLockout(
       if (user) await clearFailures(pg, account, network);
       else await giveBack(pg, attempt.rows);
       const pending = !!(body as { mfa_required?: unknown } | null)?.mfa_required;
+      const off = !!user && (await isSwitchedOff(scope, user.id));
       recordSignIn(req, "auth.login", {
         userId: user?.id ?? null,
         emailHash: account,
-        detail: pending ? "two_factor_pending" : null,
+        // As it is now: the account can be switched on again later.
+        detail: off ? "switched_off" : pending ? "two_factor_pending" : null,
       });
       return body;
     }
