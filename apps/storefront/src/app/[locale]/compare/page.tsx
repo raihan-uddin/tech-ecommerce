@@ -459,6 +459,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
                                 ariaLabel={tProduct("addToCartFor", { title: p.title })}
                                 errorLabel={tProduct("addError")}
                                 stockLabel={tCart("stock")}
+                                addedLabel={tCart("added")}
                               />
                             </div>
                           ) : null}

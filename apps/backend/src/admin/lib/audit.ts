@@ -11,6 +11,7 @@ export const ACTION_GROUPS: { value: string; label: Text }[] = [
   { value: "cost.", label: { en: "Cost prices", bn: "কেনা দাম" } },
   { value: "stock.", label: { en: "Stock", bn: "স্টক" } },
   { value: "order.", label: { en: "Orders", bn: "অর্ডার" } },
+  { value: "payment.", label: { en: "Payments and refunds", bn: "পেমেন্ট ও রিফান্ড" } },
   { value: "products.", label: { en: "Products", bn: "পণ্য" } },
   { value: "role.", label: { en: "Roles", bn: "রোল" } },
   { value: "user.", label: { en: "Staff accounts", bn: "স্টাফ অ্যাকাউন্ট" } },
