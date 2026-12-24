@@ -1,11 +1,12 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type { MedusaContainer } from "@medusajs/framework/types";
 import { z } from "@medusajs/framework/zod";
 import { previewDraft } from "../theme-preview-access";
-import { builderEnabled } from "./index";
+import { builderEnabled, securityBuilderEnabled } from "./index";
 
 /** Request bodies of the builder routes (contract: `@technova/clients/builder`). */
 
-const PLACES = ["home", "shop", "office", "factory", "warehouse", "other"] as const;
+export const PLACES = ["home", "shop", "office", "factory", "warehouse", "other"] as const;
 const count = z.number().int().min(0).max(64);
 const PRIORITIES = ["budget", "quality", "brand_match"] as const;
 
@@ -145,16 +146,29 @@ export const OptionsQuery = z.object({
  * member previewing a draft that switches the builder on (issue 1423: a valid preview SESSION
  * token in `x-theme-preview-token`, checked like `GET /store/theme/preview`) may use it too.
  */
-export async function builderOn(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
-  if (await builderEnabled(req.scope)) return next();
-  const draft = await previewDraft(req);
-  if (draft.ok && draftBuilderOn(draft.theme)) return next();
-  res.status(404).json({ type: "not_found", message: "The package builder is not available." });
+export const builderOn = whileOn("package_builder", builderEnabled);
+
+/** The same for the Security builder: its own switch `security_builder`, off by default (#606). */
+export const securityBuilderOn = whileOn("security_builder", securityBuilderEnabled);
+
+/** The cart takes packages of every builder: each behind its own switch. */
+export const packageBuilderOn: typeof builderOn = (req, res, next) =>
+  (req.body as { source?: { kind?: unknown } } | undefined)?.source?.kind === "security"
+    ? securityBuilderOn(req, res, next)
+    : builderOn(req, res, next);
+
+type BuilderFlag = "package_builder" | "security_builder";
+
+function whileOn(flag: BuilderFlag, enabled: (container: MedusaContainer) => Promise<boolean>) {
+  return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    if (await enabled(req.scope)) return next();
+    const draft = await previewDraft(req);
+    if (draft.ok && draftBuilderOn(draft.theme, flag)) return next();
+    res.status(404).json({ type: "not_found", message: "The package builder is not available." });
+  };
 }
 
 /** Whether a theme draft switches the builder on (only an explicit `true`). */
-export function draftBuilderOn(theme: unknown): boolean {
-  return (
-    (theme as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true
-  );
+export function draftBuilderOn(theme: unknown, flag: BuilderFlag = "package_builder"): boolean {
+  return (theme as { flags?: Record<string, unknown> } | null)?.flags?.[flag] === true;
 }

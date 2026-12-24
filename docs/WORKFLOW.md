@@ -115,7 +115,7 @@ Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:ka
 | **Respond** | Status labels `status:in-progress`, `status:blocked`, `status:in-review` set by whoever starts, blocks or opens a PR on an issue | GitHub issues |
 
 ### Keeping CI free
-GitHub private repos on a personal account include 2,000 Actions minutes a month; with **no payment method / spending limit $0**, CI stops at the limit and is **never charged**. To stay well inside it:
+The repo is public, so standard GitHub runners cost no Actions minutes; what is scarce is runners at the same time. If it goes private again: 2,000 minutes a month are included, and with a spending limit of $0 CI stops there and is never charged. To keep the queue short:
 - Every workflow uses `concurrency` with `cancel-in-progress` and a `timeout-minutes`.
 - Docs-only changes (`docs/**`, `*.md`) skip build/test CI: on PRs a few-second `detect code changes` job skips the jobs (so required checks still pass), on `main` via `paths-ignore`. `infra/` and the workflows other than `ci.yml` need no heavy job (`infra/postgres/` does run the backend jobs: an integration spec reads its SQL).
 - **Checks by area (owner, 17 Dec):** the same job decides which heavy jobs a PR needs. **Backend integration** and the **admin e2e** (Playwright on the built backend, issue 853; `e2e/admin/` also triggers it) run when `apps/backend`, a shared package (`packages/*` other than `ui`/`tokens`), `clients/`, the lockfile, CI or any unrecognised path changes. **e2e (both clients) and the CMS smoke** run when `apps/storefront`, `e2e/`, `packages/ui`, `packages/tokens`, a shared package, `clients/` or any unrecognised path changes. The backend integration suite runs in four parallel shards; the required check `backend integration tests` is a gate job that passes only when every shard passed or the change detection skipped them. A skipped required check counts as passed. Lint · typecheck · test · build always runs.
@@ -123,7 +123,7 @@ GitHub private repos on a personal account include 2,000 Actions minutes a month
 - **Lighthouse** runs on `main` after a storefront-side merge and by hand from the Actions tab (also on a PR branch), not on pull requests: its timing budgets are noisy on shared runners.
 - pnpm store and Turborepo caches are restored in CI.
 - Secret scanning uses the free gitleaks CLI, not a licensed action.
-- If minutes ever run short: register a **self-hosted runner** on the dev Mac (free, no minutes used) instead of paying.
-- `python3 tools/status/status.py` shows recent CI runs; check minutes used under GitHub → Settings → Billing.
+- No self-hosted runner while the repo is public: a pull request could run its code on that machine.
+- `python3 tools/status/status.py` shows recent CI runs.
 
 **Routine.** The lead runs the status script at the start of every session and after every agent report; blocked items and owner questions are asked to the owner in the chat, not left in issues. Agents push after each deliverable so a restart loses nothing.

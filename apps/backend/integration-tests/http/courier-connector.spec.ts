@@ -4,10 +4,12 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import pruneJob from "../../src/jobs/webhook-events-prune";
 import {
   CANCEL_UNKNOWN,
+  CANCEL_WHILE_BOOKING,
   COD_UNSURE,
   BOOKING_UNDER_WAY,
   MODE_SWITCHED,
   OTHER_MODE,
+  OWN_UNCHECKED,
   PARCEL_MAYBE_THERE,
   syncCourierStatuses,
   TEST_BOOKED,
@@ -19,6 +21,7 @@ import {
 } from "../../src/lib/courier-api/__tests__/fake-connector";
 import { CourierError } from "../../src/lib/courier-api/provider";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { withOrderMetadataLock } from "../../src/lib/order-metadata";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -560,7 +563,17 @@ medusaIntegrationTestRunner({
         const cancel = (id: string) =>
           api.post(`${url(id)}/cancel`, { reason: "test" }, opts(manager.headers));
         const metadata = async (id: string) => (await all()).find((f) => f.id === id)!.metadata;
-        return { container, order, seeded, manager, a, b, book, cancel, metadata };
+        const shipOwn = (id: string, extra: object = {}) =>
+          api.post(
+            `/admin/orders/${order.id}/fulfillments/${id}/shipments`,
+            {
+              items: [{ id: items[0]!.id, quantity: 1 }],
+              labels: [],
+              additional_data: { courier: "own_delivery", ...extra },
+            },
+            opts(manager.headers),
+          );
+        return { container, order, seeded, manager, a, b, book, cancel, metadata, shipOwn };
       }
 
       it("COD: two parcels booked at the same moment collect the money once", async () => {
@@ -661,12 +674,20 @@ medusaIntegrationTestRunner({
 
         courier.state.fail = new CourierError("Test courier did not answer.");
         expect((await o.book(o.a)).status).toBe(422);
-        const cancelled = await api.post(
-          `/admin/orders/${o.order.id}/fulfillments/${o.a}/cancel`,
-          {},
-          headers,
-        );
-        expect(cancelled.status).toBe(200);
+        const cancel = () =>
+          api.post(`/admin/orders/${o.order.id}/fulfillments/${o.a}/cancel`, {}, headers);
+        // The attempt may still be running, as far as the store knows.
+        expect((await cancel()).data.message).toBe(CANCEL_WHILE_BOOKING);
+        const marker = (await o.metadata(o.a))!.courier_booking_pending as object;
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(o.a, {
+          metadata: {
+            courier_booking_pending: {
+              ...marker,
+              at: new Date(Date.now() - 131_000).toISOString(),
+            },
+          },
+        });
+        expect((await cancel()).status).toBe(200);
         const asked = courier.calls.length;
         const refused = await o.book(o.b);
         expect(refused.status).toBe(400);
@@ -727,6 +748,153 @@ medusaIntegrationTestRunner({
         expect(courier.parcels).toHaveLength(1);
       });
 
+      it("a status the store does not know: logged once with ids only, the parcel keeps its status", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        expect(
+          (await api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers))).status,
+        ).toBe(200);
+        const warn = jest.spyOn(
+          o.container.resolve(ContainerRegistrationKeys.LOGGER) as { warn(m: string): void },
+          "warn",
+        );
+        try {
+          courier.state.unknown = "Held at gate\ncall 01700-000000";
+          await syncCourierStatuses(o.container);
+          await syncCourierStatuses(o.container);
+          const lines = warn.mock.calls.map(([m]) => m).filter((m) => m.includes("unknown status"));
+          expect(lines).toEqual([
+            `[courier] unknown status: courier=${FAKE_COURIER} ` +
+              `consignment=${(await o.booking())!.consignment_id} raw="Held at gate\\ncall *"`,
+          ]);
+        } finally {
+          warn.mockRestore();
+        }
+        expect(await o.booking()).toMatchObject({
+          status: "packed",
+          raw_status: courier.state.unknown,
+        });
+      });
+
+      it("a parcel being booked cannot be cancelled, on either cancel route", async () => {
+        const o = await twoParcels();
+        await configure(o.container, FAKE_VALUES);
+        courier.state.bookMs = 1500;
+        const booking = o.book(o.a);
+        while (!courier.calls.some((c) => c.startsWith("book "))) {
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        const headers = opts(o.manager.headers);
+        const cancel = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${o.a}/cancel`,
+          {},
+          headers,
+        );
+        expect(cancel.status).toBe(400);
+        expect(cancel.data.message).toBe(CANCEL_WHILE_BOOKING);
+        // Medusa's own route has neither the lock nor this check: closed.
+        expect((await api.post(`/admin/fulfillments/${o.a}/cancel`, {}, headers)).status).toBe(404);
+        expect((await booking).status).toBe(200);
+        const [f] = await o.container.resolve(Modules.FULFILLMENT).listFulfillments({ id: o.a });
+        expect(f).toMatchObject({ canceled_at: null, shipped_at: expect.anything() });
+        // The other parcel, which nobody books, is cancelled as before.
+        expect(
+          (await api.post(`/admin/orders/${o.order.id}/fulfillments/${o.b}/cancel`, {}, headers))
+            .status,
+        ).toBe(200);
+      });
+
+      it("finishing a saved booking waits for the order's lock: shipped once, with its quantity", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const at = new Date(Date.now() - 131_000).toISOString();
+        const saved = {
+          courier: FAKE_COURIER,
+          consignment_id: "TC-OLD-1",
+          tracking_number: "TC-OLD-1",
+          status: "packed",
+          raw_status: null,
+          booked_at: at,
+          status_at: at,
+        };
+        await o.container
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(o.id, { metadata: { courier_booking: saved, cod_amount: 0 } });
+        const quantities = async () => {
+          const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+            entity: "order",
+            fields: ["items.id", "items.quantity", "items.detail.shipped_quantity"],
+            filters: { id: o.order.id },
+          });
+          return (
+            data[0] as unknown as {
+              items: { id: string; quantity: number; detail: { shipped_quantity: number } }[];
+            }
+          ).items.map((i) => ({
+            id: i.id,
+            quantity: Number(i.quantity),
+            shipped: Number(i.detail.shipped_quantity),
+          }));
+        };
+        const items = (await quantities()).map(({ id, quantity }) => ({ id, quantity }));
+        const headers = opts(o.manager.headers);
+        const both = await withOrderMetadataLock(o.container, o.order.id, async () => {
+          const started = [
+            api.post(o.base, { courier: FAKE_COURIER }, headers),
+            api.post(
+              `/admin/orders/${o.order.id}/fulfillments/${o.id}/shipments`,
+              {
+                items,
+                labels: [{ tracking_number: "TC-OLD-1", tracking_url: "", label_url: "" }],
+              },
+              headers,
+            ),
+          ];
+          await new Promise((r) => setTimeout(r, 1500));
+          expect((await o.fulfilment()).shipped_at).toBeNull(); // both wait
+          return started;
+        });
+        const results = await Promise.all(both);
+        expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+        expect((await o.fulfilment()).shipped_at).toBeTruthy();
+        for (const line of await quantities()) expect(line.shipped).toBe(line.quantity);
+        expect(courier.calls).toEqual([]);
+        // The activity log says "booked" only when the booking was finished, not when refused.
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        expect(await audit.listAuditEntries({ action: "courier.book" })).toHaveLength(
+          results[0]!.status === 200 ? 1 : 0,
+        );
+      });
+
+      it("a saved booking that left meanwhile is not finished and not logged as booked", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const at = new Date(Date.now() - 131_000).toISOString();
+        const parcels = o.container.resolve(Modules.FULFILLMENT);
+        await parcels.updateFulfillment(o.id, {
+          metadata: {
+            courier_booking: {
+              courier: FAKE_COURIER,
+              consignment_id: "TC-OLD-2",
+              tracking_number: "TC-OLD-2",
+              status: "packed",
+              raw_status: null,
+              booked_at: at,
+              status_at: at,
+            },
+          },
+        });
+        const [finish] = await withOrderMetadataLock(o.container, o.order.id, async () => {
+          const started = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
+          await new Promise((r) => setTimeout(r, 1000));
+          await parcels.updateFulfillment(o.id, { shipped_at: new Date() });
+          return [started]; // in a list: a promise returned bare would be waited for in the lock
+        });
+        expect((await finish!).status).toBe(400);
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        expect(await audit.listAuditEntries({ action: "courier.book" })).toEqual([]);
+      });
+
       it("a test booking that never finished is not shipped by hand with any number", async () => {
         const o = await twoParcels();
         await configure(o.container, { ...FAKE_VALUES, mode: "sandbox" });
@@ -779,6 +947,13 @@ medusaIntegrationTestRunner({
         expect(shown).toMatchObject({ cod_amount: null, test_cod_amount: 0 });
         expect((await o.book(o.b, { sandbox: true })).status).toBe(200);
         expect(courier.parcels.at(-1)!.cod_amount).toBe(shown.test_cod_amount);
+        // Both left with a test booking: no real parcel collects the money, and the page says so.
+        const cash = await api.get(
+          `/admin/orders/${o.order.id}/parcel-cash`,
+          opts(o.manager.headers),
+        );
+        expect(cash.data.uncollected).toBe(courier.parcels[0]!.cod_amount);
+        expect(cash.data.uncollected).toBeGreaterThan(0);
       });
 
       it("a cancel waits for a booking of the same order", async () => {
@@ -818,6 +993,66 @@ medusaIntegrationTestRunner({
         expect((await book({ checked: true })).status).toBe(422);
         expect(await marker()).toEqual(first);
         expect((await book()).status).toBe(400); // staff must look at the portal again
+      });
+
+      it("own delivery after a booking without an answer: only when staff looked at the courier (#483)", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const headers = opts(o.manager.headers);
+        const pending = {
+          courier: FAKE_COURIER,
+          reference: "R-1",
+          at: new Date(Date.now() - 131_000).toISOString(),
+        };
+        await o.container
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(o.id, { metadata: { courier_booking_pending: pending } });
+        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["items.id", "items.quantity"],
+          filters: { id: o.order.id },
+        });
+        const items = (
+          data[0] as unknown as { items: { id: string; quantity: number }[] }
+        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+        const ship = (extra: object = {}) =>
+          api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${o.id}/shipments`,
+            { items, labels: [], additional_data: { courier: "own_delivery", ...extra } },
+            headers,
+          );
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const logged = () => audit.listAuditEntries({ action: "courier.own_delivery_checked" });
+        for (const extra of [{}, { checked: false }]) {
+          const refused = await ship(extra);
+          expect(refused.status).toBe(400);
+          expect(refused.data.message).toBe(OWN_UNCHECKED);
+        }
+        const kept = (await o.fulfilment()).metadata!;
+        expect(kept.courier_booking_pending).toEqual(pending);
+        expect(await logged()).toEqual([]);
+
+        expect((await ship({ checked: true })).status).toBe(200);
+        expect((await o.fulfilment()).metadata).toMatchObject({ courier: "own_delivery" });
+        expect(await logged()).toMatchObject([{ entity_id: o.id, before: pending }]);
+      });
+
+      it("own delivery after an earlier parcel that may be at the courier: the same question (#483)", async () => {
+        const o = await twoParcels();
+        const pending = { courier: FAKE_COURIER, reference: "R-2", at: "2026-12-01T00:00:00Z" };
+        await o.container
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(o.a, { metadata: { courier_booking_pending: pending } });
+        const cancelled = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${o.a}/cancel`,
+          {},
+          opts(o.manager.headers),
+        );
+        expect(cancelled.status).toBe(200);
+        const refused = await o.shipOwn(o.b);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toBe(OWN_UNCHECKED);
+        expect((await o.shipOwn(o.b, { checked: true })).status).toBe(200);
       });
 
       it("a cancel without a clear answer says the outcome is unknown", async () => {

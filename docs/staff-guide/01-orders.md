@@ -15,6 +15,19 @@ A cash on delivery (COD) order stays "New" until you record the cash. It can be 
 5. Pack the confirmed orders. Tick them in the queue and press **Mark packed**, or open an order and create the fulfilment. Do this only when the products are really packed.
 6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed.
 7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. `[screenshot]`
+   **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
+
+## Where is a parcel?
+
+Open **Orders → Shipments**. Every packed parcel is there, also the ones you booked by hand; showroom pickups are not. The numbers on the tabs count the parcels:
+
+- **Waiting for a courier**: packed, not sent yet.
+- **Booked**, **On the way**, **On hold**, **Failed attempt**, **Returned or cancelled**: what the courier reports. A parcel sent by hand stays **On the way** until you mark the order delivered.
+- **Delivered**.
+
+Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left; when it says that some amounts are not certain, ask the office.
+
+If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a **Problem**, it was not booked now: the reason is next to it, read it before you try again. **Not certain** means the courier may have the parcel already: look on the courier's website before you book it again. Leaving the page stops the parcels that were not started yet. **Courier price and areas** shows what the courier charges; it books nothing.
 
 ## When the parcel is delivered
 

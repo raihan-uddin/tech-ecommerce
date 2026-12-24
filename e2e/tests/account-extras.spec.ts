@@ -241,7 +241,7 @@ test("/bn stock alerts: Bangla labels with Latin digits; signed out goes to logi
   expect(new URL(page.url()).searchParams.get("next")).toBe("/bn/account/alerts");
   await signIn(page, phone, "/bn/account/alerts", true);
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("দাম ও স্টক অ্যালার্ট");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("দাম ও স্টকের অ্যালার্ট");
   const rows = main.getByTestId("alert-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.first().getByTestId("alert-status")).toContainText("স্টকে ফিরেছে");
@@ -397,7 +397,7 @@ test("/bn dashboard: the alerts panel in Bangla with Latin digits", async ({ pag
   await notify(request, token, "variant_0");
   await signIn(page, phone, "/bn/account", true);
   const panel = page.getByTestId("alerts-panel");
-  await expect(panel.getByRole("heading", { name: "দাম ও স্টক অ্যালার্ট" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "দাম ও স্টকের অ্যালার্ট" })).toBeVisible();
   await expect(panel.getByTestId("alerts-panel-row")).toHaveCount(1);
   await expect(panel.getByRole("link", { name: /^সব দেখুন →?$/ })).toHaveAttribute(
     "href",
