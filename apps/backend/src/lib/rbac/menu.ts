@@ -48,6 +48,7 @@ export const MENU_PAGES: Record<string, string | string[]> = {
   "/settings/theme": "/admin/settings/theme",
   "/settings/staff-roles": "/admin/staff",
   "/settings/activity-log": "/admin/audit",
+  "/settings/sign-in-log": "/admin/sign-in-log",
   "/settings/system-status": "/admin/system-status",
   "/settings/tax-regions": "/admin/tax-regions",
   "/settings/return-reasons": "/admin/return-reasons",
