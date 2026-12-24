@@ -716,7 +716,6 @@ export function renderLoginAddedNotice(
   );
 }
 
-/** The queued back-in-stock email of a "notify me" sign-up (#496). Not an order template. */
 /** Staff emails about a contact message, a builder request and new product requests (issue 1831). */
 export const STAFF_CONTACT_MESSAGE = "staff-contact-message";
 export const STAFF_BUILDER_LEAD = "staff-builder-lead";
@@ -737,7 +736,12 @@ export function renderProductRequests(data: {
     subject,
     [
       { h: subject },
-      { p: "A customer asks for a product. Call them: the name and number are in the admin." },
+      {
+        p:
+          count === 1
+            ? "A customer asks for a product. Call them: the name and number are in the admin."
+            : `Customers ask for ${count} products. Call them: the names and numbers are in the admin.`,
+      },
       {
         rows: [
           ...products.map((p): [string, string] => [p.title, `Quantity: ${p.quantity}`]),
@@ -750,6 +754,7 @@ export function renderProductRequests(data: {
   );
 }
 
+/** The queued back-in-stock email of a "notify me" sign-up (#496). Not an order template. */
 export const BACK_IN_STOCK = "back-in-stock";
 
 export type BackInStockData = {

@@ -1,9 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { asValue } from "@medusajs/framework/awilix";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
-import { announceProductRequests } from "../../src/jobs/staff-request-alerts";
+import runAlerts, { announceProductRequests } from "../../src/jobs/staff-request-alerts";
 import { sendBuilderLead } from "../../src/lib/builder-lead";
+import { erasePersonalData } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { DEMAND_MODULE } from "../../src/modules/demand";
@@ -131,7 +132,7 @@ medusaIntegrationTestRunner({
         expect(brevo.sent[0]!.text).toContain("Area: Uttara");
       });
 
-      it("product requests: one email per run with their number, never who asked; told once", async () => {
+      it("product requests: one email per address with their number, never who asked; told once", async () => {
         const container = getContainer();
         expect(await announceProductRequests(container, later(2))).toBe(0);
         for (let i = 0; i < 3; i++) expect((await request()).status).toBe(201);
@@ -158,6 +159,90 @@ medusaIntegrationTestRunner({
         brevo.down = false;
         await retryFailedEmails(container, later(13));
         expect(brevo.sent.map((m) => m.subject)).toEqual(["New product request"]);
+      });
+
+      it("several requests: the sentence says how many; one address that was not told gets them at the next run", async () => {
+        const container = getContainer();
+        await request();
+        await request();
+        // The row for the second address is not stored: a database error, or a stop in between.
+        const notifications = container.resolve(Modules.NOTIFICATION);
+        const create = notifications.createNotifications.bind(notifications);
+        const broken = jest
+          .spyOn(notifications, "createNotifications")
+          .mockImplementation((async (n: { to: string }) => {
+            if (n.to === STAFF[1]) throw new Error("the database is gone");
+            return create(n as never);
+          }) as never);
+        expect(await announceProductRequests(container, later(2))).toBe(2);
+        expect(brevo.sent.map((m) => m.to)).toEqual([STAFF[0]]);
+        expect(brevo.sent[0]!.text).toContain("Customers ask for 2 products.");
+        broken.mockRestore();
+
+        expect(await announceProductRequests(container, later(32))).toBe(2);
+        expect(brevo.sent.map((m) => m.to)).toEqual(STAFF);
+        // An address added later hears of the open requests of the last day, the others do not.
+        recipients = [...STAFF, "new@example.test"];
+        expect(await announceProductRequests(container, later(62))).toBe(2);
+        expect(brevo.sent.map((m) => m.to)).toEqual([...STAFF, "new@example.test"]);
+      });
+
+      it("an erased customer's request is not announced, nor sent by a retry", async () => {
+        const container = getContainer();
+        recipients = [STAFF[0]!];
+        const customer = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomers({ email: "asha@example.test", has_account: true });
+        await demand.createProductRequests({
+          product_text: "Camera",
+          name: "Asha Karim",
+          phone: "01700000001",
+          quantity: 1,
+          customer_id: customer.id,
+          locale: "en",
+        } as never);
+        brevo.down = true;
+        expect(await announceProductRequests(container, later(2))).toBe(1);
+        await erasePersonalData(container, customer.id);
+        const [erased] = await demand.listProductRequests({});
+        expect(erased).toMatchObject({ status: "open", name: "Erased" });
+        brevo.down = false;
+        await retryFailedEmails(container, later(13));
+        expect(brevo.sent).toHaveLength(0);
+        recipients = [STAFF[1]!]; // never told so far
+        expect(await announceProductRequests(container, later(32))).toBe(0);
+        expect(brevo.sent).toHaveLength(0);
+      });
+
+      it("a send that was cut off is repeated by the retry job", async () => {
+        const container = getContainer();
+        recipients = [STAFF[0]!];
+        brevo.down = true;
+        await request();
+        expect(await announceProductRequests(container, later(2))).toBe(1);
+        // What a worker that stopped while sending leaves behind.
+        await container
+          .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+          .raw("update notification set status = 'pending'");
+        brevo.down = false;
+        expect(await announceProductRequests(container, later(32))).toBe(0);
+        await retryFailedEmails(container, later(5));
+        expect(brevo.sent.map((m) => m.subject)).toEqual(["New product request"]);
+        expect((await rows()).map((r) => r.status)).toEqual(["success"]);
+      });
+
+      it("the job leaves the work to a run that is still going", async () => {
+        const container = getContainer();
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await request();
+        // Old enough to be announced by the job, which takes the time from the clock.
+        await pg.raw("update product_request set created_at = now() - interval '5 minutes'");
+        await container
+          .resolve(Modules.LOCKING)
+          .execute("staff-request-alerts", () => runAlerts(container), { timeout: 5 });
+        expect(brevo.sent).toHaveLength(0);
+        await runAlerts(container);
+        expect(brevo.sent).toHaveLength(2);
       });
 
       it("handled before the run, or nobody to tell: no email, and nothing marked as told", async () => {

@@ -29,9 +29,10 @@ type Message = { subject: string; html: string; text: string };
 const demandOf = (container: MedusaContainer) =>
   container.resolve<DemandModuleService>(DEMAND_MODULE);
 
-/** New requests staff have not handled yet, made in [since, until). */
+/** New requests staff have not handled yet, made in [since, until). An erase blanks the mobile. */
 export const requestsBetween = (since: string, until: string) => ({
   status: "open" as const,
+  phone: { $ne: "" },
   created_at: { $gte: new Date(since), $lt: new Date(until) },
 });
 
