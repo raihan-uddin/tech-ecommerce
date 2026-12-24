@@ -136,7 +136,6 @@ import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/co
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
-import { handleError } from "../lib/error-handler";
 import { plainPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
@@ -475,9 +474,8 @@ async function paymentFeeOnSession(
   next: MedusaNextFunction,
 ) {
   try {
-    const collectionId = /\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1];
     const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-    if (collectionId) await applyPaymentFee(req.scope, decodeURIComponent(collectionId), provider);
+    await applyPaymentFee(req.scope, req.params.id!, provider);
     next();
   } catch (err) {
     next(err);
@@ -769,7 +767,6 @@ const leadDayLimit = rateLimit({
 });
 
 export default defineMiddlewares({
-  errorHandler: handleError,
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.

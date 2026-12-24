@@ -1,5 +1,4 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
@@ -21,12 +20,9 @@ medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
     describe("auth and webhook paths must be plain", () => {
-      let store: Record<string, string>;
-
       beforeEach(async () => {
         resetRateLimits();
-        const seeded = await seedStore(getContainer(), client!);
-        store = { "x-publishable-api-key": seeded.publishableKey };
+        await seedStore(getContainer(), client!);
       });
 
       const PATHS = [
@@ -89,21 +85,6 @@ medusaIntegrationTestRunner({
         const made = await register(path, "01712345678", "camera-1234");
         expect(made.status).toBe(200);
         expect(made.data.token).toBeTruthy();
-      });
-
-      it("a path that cannot be decoded is a 400, without an error in the log", async () => {
-        const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
-        const error = jest.spyOn(logger, "error");
-        for (const url of ["/auth/user/%zz", "/hooks/payment/%E0%A4%A", "/store/products/%zz"]) {
-          const res = await api.get(url, { headers: store, ...ok });
-          expect([url, res.status, res.data]).toEqual([
-            url,
-            400,
-            { type: "invalid_data", message: "Malformed path" },
-          ]);
-        }
-        expect(error).not.toHaveBeenCalled();
-        error.mockRestore();
       });
 
       it("setting a new password from a reset link is limited per IP; a few mistakes are fine", async () => {

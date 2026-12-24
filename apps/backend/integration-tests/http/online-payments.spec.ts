@@ -591,12 +591,17 @@ medusaIntegrationTestRunner({
           for (let i = 0; i < 5; i++) {
             expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
           }
-          const res = await api.post(
+          for (const path of [
             `/store/payment-collections/${cart.collectionId.replace("_", "%5F")}/payment-sessions`,
-            { provider_id: SSL_PROVIDER },
-            { headers: cart.headers, validateStatus: () => true },
-          );
-          expect(res.status).toBe(429);
+            `/store/Payment-Collections/${cart.collectionId}/Payment-Sessions`,
+          ]) {
+            const res = await api.post(
+              path,
+              { provider_id: SSL_PROVIDER },
+              { headers: cart.headers, validateStatus: () => true },
+            );
+            expect([path, res.status]).toEqual([path, 429]);
+          }
         });
 
         describe("IPN", () => {
@@ -977,6 +982,30 @@ medusaIntegrationTestRunner({
           expect(Number(feeItem.unit_price)).toBe(fee(before.total, 2));
           const payments = await orderPayment(done.order!.id);
           expect(payments[0]).toMatchObject({ provider_id: BKASH_PROVIDER, amount: expected });
+        });
+
+        it("the fee is the same however the path is written", async () => {
+          await switchOn("bkash", BKASH_KEYS);
+          expect((await setFees({ bkash: 2 })).status).toBe(200);
+          const cart = await openCart();
+          const before = await cartRow(cart.cartId);
+          const id = cart.collectionId;
+          for (const path of [
+            `/store/Payment-Collections/${id}/payment-sessions`,
+            `/store/payment-collections/${id.replace("_", "%5F")}/payment-sessions/`,
+          ]) {
+            await cart.startPayment(COD_PROVIDER);
+            expect((await cartRow(cart.cartId)).feeLines).toBe(0);
+            const res = await api.post(
+              path,
+              { provider_id: BKASH_PROVIDER },
+              { headers: cart.headers },
+            );
+            expect(res.status).toBe(200);
+            const after = await cartRow(cart.cartId);
+            expect([path, after.feeLines, after.fee]).toEqual([path, 1, fee(before.total, 2)]);
+            expect((await cart.session()).data.amount).toBe(after.total.toFixed(2));
+          }
         });
 
         it("SSLCOMMERZ: the fee follows items, delivery and the method; 0 % adds nothing", async () => {
