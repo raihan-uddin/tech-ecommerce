@@ -24,7 +24,7 @@ The wording is Arvex's own: no sentence is copied from another client's pages. T
 - **Returns (owner, 18 Dec 2026, like Star Tech):** an online order that arrives with a manufacturing fault is replaced if reported within 24 hours of delivery (box intact, an unbroken unboxing video from receiving the parcel to opening it, checked at the showroom); no change-of-mind returns; a refund only when a faulty product cannot be replaced, within 3–10 working days. Return period in admin Support: 1 day.
 - **Warranty:** the manufacturer's warranty, claimed through the showroom with the invoice.
 - **Installation:** offered on request (About us); no booking flow is described.
-- **Privacy:** names the courier, Brevo (email), Google Analytics (only after consent), YouTube (only when a product video is played) and the error-monitoring service.
+- **Privacy:** names the courier, Brevo (email), Google Analytics (only after consent), YouTube (only when a product video is played) and the error-monitoring service. Meta (Facebook, Instagram) is named as "only if we use Meta's advertising tools, and only after Accept" (issue 558): the page is static, so the wording holds whether the Meta connector is on or off.
 - Name, address, phone, email, opening hours and legal ids are `{{placeholders}}` filled from admin settings, which are first seeded from `clients/arvex/client.json`. A line whose setting is empty is left out, so the legal ids appear by themselves once they are entered.
 
 ## Not in the pages, on purpose

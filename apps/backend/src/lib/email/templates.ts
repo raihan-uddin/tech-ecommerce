@@ -448,7 +448,7 @@ export function renderEmail(
           },
           {
             p: asked
-              ? "It was paid online, so it was not cancelled. Call the customer, then cancel it and send the refund by hand."
+              ? "It was paid online, so it was not cancelled. Call the customer, then refund it in admin and cancel it."
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
           {

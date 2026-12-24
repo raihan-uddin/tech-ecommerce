@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
+import { TrackingTimeline } from "../src/components/account/TrackingTimeline.tsx";
 import { GuestStepper } from "../src/components/track/GuestStepper.tsx";
 import { TrackOrderForm } from "../src/components/track/TrackOrderForm.tsx";
 import {
@@ -79,7 +80,11 @@ describe("courier status labels", () => {
   });
 });
 
-describe("GuestStepper courier status line", () => {
+// The guest lookup and the account order page (issue 1717) show the same line.
+describe.each([
+  ["GuestStepper", GuestStepper],
+  ["TrackingTimeline", TrackingTimeline],
+] as const)("%s courier status line", (_name, Stepper) => {
   const shipment = (over: Partial<Shipment>): Shipment => ({
     courier: "Pathao",
     tracking_number: "DT010126TESTAB",
@@ -91,7 +96,7 @@ describe("GuestStepper courier status line", () => {
   const stepper = (locale: "en" | "bn", shipments: Shipment[]) =>
     render(
       locale,
-      createElement(GuestStepper, {
+      createElement(Stepper, {
         steps: [{ key: "placed", at: "2026-12-22T06:00:00.000Z", done: true }],
         shipments,
         status: "shipped",
@@ -136,6 +141,13 @@ describe("TrackOrderForm", () => {
     expect(html).toContain('name="display_id"');
     expect(html).not.toContain('name="tracking_number"');
     expect(html).toMatch(/<label[^>]*>Phone number/);
+  });
+
+  it("the intro fits both choices, in English and Bangla (issue 1717)", () => {
+    const en = render("en", createElement(TrackOrderForm));
+    expect(en).toContain("enter your order ID or tracking number, and the phone number");
+    const bn = render("bn", createElement(TrackOrderForm));
+    expect(bn).toContain("অর্ডার নম্বর অথবা ট্র্যাকিং নম্বর, আর চেকআউটে দেওয়া মোবাইল নম্বর");
   });
 
   it("is translated", () => {
