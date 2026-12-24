@@ -8,20 +8,23 @@ export type LocationUse = {
   name: string;
   /** A sales channel sells from this location only. */
   only_selling: boolean;
+  /** The store's default location: the catalogue import puts new stock here. */
+  is_default: boolean;
   /** Stock items with a quantity here. */
   stock: number;
   reservations: number;
   /** Packed and not handed over: cancelling one puts its stock back here. */
   parcels: number;
-  /** Asked for and not (all) received: their stock comes in here. */
+  /** Started or asked for, and not (all) received: their stock comes in here. */
   returns: number;
   /** Delivery, pickup and return options of this location. */
   options: number;
 };
 
-type Row = Record<Exclude<keyof LocationUse, "name" | "only_selling">, string> & {
+type Row = Record<Exclude<keyof LocationUse, "name" | "only_selling" | "is_default">, string> & {
   name: string;
   only_selling: boolean;
+  is_default: boolean;
 };
 type Pg = { raw(sql: string, bindings: unknown[]): Promise<{ rows: Row[] }> };
 
@@ -42,6 +45,8 @@ export async function locationUse(
                                         where other.sales_channel_id = mine.sales_channel_id
                                           and other.stock_location_id <> l.id
                                           and other.deleted_at is null)) as only_selling,
+            exists (select 1 from store
+                     where default_location_id = l.id and deleted_at is null) as is_default,
             (select count(*) from inventory_level
               where location_id = l.id and deleted_at is null and stocked_quantity <> 0) as stock,
             (select count(*) from reservation_item
@@ -51,7 +56,7 @@ export async function locationUse(
                 and delivered_at is null and canceled_at is null) as parcels,
             (select count(*) from "return"
               where location_id = l.id and deleted_at is null
-                and status in ('requested', 'partially_received')) as returns,
+                and status in ('open', 'requested', 'partially_received')) as returns,
             (select count(*) from location_fulfillment_set f
                join service_zone z
                  on z.fulfillment_set_id = f.fulfillment_set_id and z.deleted_at is null
@@ -66,6 +71,7 @@ export async function locationUse(
   return {
     name: row.name,
     only_selling: row.only_selling,
+    is_default: row.is_default,
     stock: Number(row.stock),
     reservations: Number(row.reservations),
     parcels: Number(row.parcels),
@@ -81,6 +87,11 @@ export function locationInUse(use: LocationUse): string | null {
       use.only_selling,
       "The shop sells only from here: connect another location first.",
       "শপ শুধু এখান থেকেই বিক্রি করে: আগে অন্য একটি লোকেশন যুক্ত করুন।",
+    ],
+    [
+      use.is_default,
+      "It is the default location: choose another one first (Settings → Store → Default location).",
+      "এটি ডিফল্ট লোকেশন: আগে অন্য একটি বেছে নিন (Settings → Store → Default location)।",
     ],
     [
       use.reservations,

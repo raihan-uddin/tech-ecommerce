@@ -3,6 +3,7 @@ import { locationInUse, type LocationUse } from "../location-use";
 const unused: LocationUse = {
   name: "Banani",
   only_selling: false,
+  is_default: false,
   stock: 0,
   reservations: 0,
   parcels: 0,

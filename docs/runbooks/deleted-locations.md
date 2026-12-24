@@ -4,6 +4,8 @@
 
 When the server stops in the middle of deleting a stock location, or a location's delivery or pickup, the link to it can stay behind. No screen shows such a link. The deleted location stays deleted; only the link is removed here.
 
+If the store seed has to run as well, remove the links here first, then run the seed.
+
 Set `P`, `V` and `dc()` as in [README.md](README.md).
 
 ## 1. Is there one (read-only)

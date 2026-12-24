@@ -136,6 +136,20 @@ medusaIntegrationTestRunner({
               ),
             () => sql(`update "return" set status = 'received' where id = 'return_t'`),
           ],
+          // Started by staff and not confirmed yet.
+          [
+            "Open returns: 1 (",
+            "চলমান রিটার্ন: 1টি (",
+            () => sql(`update "return" set status = 'open' where id = 'return_t'`),
+            () => sql(`update "return" set status = 'canceled' where id = 'return_t'`),
+          ],
+          // The next catalogue import needs one.
+          [
+            "It is the default location: ",
+            "এটি ডিফল্ট লোকেশন: ",
+            () => sql(`update store set default_location_id = ?`, [id]),
+            () => sql(`update store set default_location_id = ?`, [main]),
+          ],
         ];
         for (const [en, bn, start, end] of uses) {
           await start();
