@@ -44,9 +44,13 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
-  // The courier messages of lib/courier-api/booking.ts (COD_UNSURE, CANCEL_UNKNOWN).
-  "Another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, so the Cash on Delivery amount for this one is not certain. Book this parcel by hand with the right amount to collect.":
-    "এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা তার বুকিংয়ের স্পষ্ট উত্তর পাওয়া যায়নি। তাই এই পার্সেলে ক্যাশ অন ডেলিভারির কত টাকা নিতে হবে তা নিশ্চিত নয়। সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি হাতে বুক করুন।",
+  // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).
+  "It is not certain how much cash this parcel must collect: another parcel of this order was sent by hand, cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
+    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল হাতে পাঠানো হয়েছে, বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা তার স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি হাতে বুক করুন।",
+  "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.":
+    "এই অর্ডারের আগের একটি পার্সেল এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। আবার বুক করার আগে কুরিয়ার পোর্টালে দেখে নিন।",
+  "This parcel was booked while the courier was in the other mode (test or live). Switch the mode back to go on with it, or handle it by hand on the courier's website.":
+    "কুরিয়ার অন্য মোডে (টেস্ট বা লাইভ) থাকার সময় এই পার্সেলটি বুক হয়েছিল। কাজ চালিয়ে যেতে আগের মোডে ফিরে যান, অথবা কুরিয়ারের ওয়েবসাইটে হাতে করুন।",
   "The courier gave no clear answer. The parcel may or may not be cancelled: check it on the courier's website.":
     "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",

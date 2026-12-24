@@ -57,6 +57,8 @@ medusaIntegrationTestRunner({
             configured: false,
           }),
           expect.objectContaining({ slug: "ga4", configured: false }),
+          // Meta Pixel and Conversions API (issue 558): off until a pixel id is saved.
+          expect.objectContaining({ slug: "meta", category: "analytics", configured: false }),
           // Payment gateways ship switched off and without keys.
           expect.objectContaining({ slug: "sslcommerz", category: "payments", configured: false }),
           expect.objectContaining({ slug: "bkash", category: "payments", configured: false }),

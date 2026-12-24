@@ -1,15 +1,21 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "../bd-mobile";
-import { bookingOf, parcelOf, type OrderRow } from "../courier-api/booking";
+import {
+  bookingOf,
+  PARCEL_COD_FIELDS,
+  parcelCod,
+  parcelOf,
+  type OrderRow,
+} from "../courier-api/booking";
 import { courierName } from "../couriers";
 import type { Locale } from "../email/templates";
 import { sellerOf, type BusinessSetting } from "../invoice/data";
 
 /**
  * What one printed parcel label shows (issue 495): one label per packed parcel (fulfilment).
- * The sender comes from `shop_settings.business` at print time, the amount to collect from the
- * same rule the courier booking sends (`parcelOf`).
+ * The sender comes from `shop_settings.business` at print time, the amount to collect from
+ * `parcelCod`.
  */
 export type ParcelLabel = {
   fulfillment_id: string;
@@ -19,8 +25,11 @@ export type ParcelLabel = {
   /** The order number, with "-n" from the second parcel on: what the courier is given. */
   reference: string;
   parcel: { n: number; count: number };
-  /** Cash the courier collects; 0 when paid already or collected with another parcel. */
-  cod_amount: number;
+  /**
+   * Cash the courier collects; 0 when paid already or collected with another parcel. null when
+   * that is not certain: the label then says to check with the office.
+   */
+  cod_amount: number | null;
   courier: string | null;
   tracking_number: string | null;
   /** What the QR code holds: the tracking number, or the reference before there is one. */
@@ -34,7 +43,7 @@ type LabelFulfilment = NonNullable<OrderRow["fulfillments"]>[number] & {
 export type LabelOrder = Omit<OrderRow, "fulfillments"> & { fulfillments?: LabelFulfilment[] };
 
 export const LABEL_ORDER_FIELDS = [
-  "id",
+  ...PARCEL_COD_FIELDS,
   "display_id",
   "shipping_address.first_name",
   "shipping_address.last_name",
@@ -44,16 +53,8 @@ export const LABEL_ORDER_FIELDS = [
   "shipping_address.city",
   "shipping_address.province",
   "shipping_address.postal_code",
-  "fulfillments.id",
-  "fulfillments.created_at",
-  "fulfillments.canceled_at",
   "fulfillments.location_id",
-  "fulfillments.metadata",
   "fulfillments.labels.tracking_number",
-  "payment_collections.payments.amount",
-  "payment_collections.payments.provider_id",
-  "payment_collections.payments.captured_at",
-  "payment_collections.payments.canceled_at",
 ];
 
 /** Longest text printed per field: a label is one small page, whatever was typed at checkout. */
@@ -100,7 +101,8 @@ export function labelsOf(
   return (order.fulfillments ?? [])
     .filter((f) => !f.canceled_at && mine(f.location_id ?? null))
     .map((f) => {
-      const { n, count, reference, cod_amount } = parcelOf(order, f);
+      const { n, count, reference } = parcelOf(order, f);
+      const cod = parcelCod(order, f);
       const booking = bookingOf(f);
       // A test booking has no real parcel: its number is never printed.
       const tracking =
@@ -124,7 +126,8 @@ export function labelsOf(
         order_number: order.display_id,
         reference,
         parcel: { n, count },
-        cod_amount,
+        // While no parcel has left, any of them may be the one that collects: not certain either.
+        cod_amount: cod.state === "sure" ? cod.amount : null,
         courier:
           clip(courierName(booking?.courier ?? f.metadata?.courier), MAX_TEXT.courier) || null,
         tracking_number: tracking ? clip(tracking, MAX_TEXT.code) : null,
