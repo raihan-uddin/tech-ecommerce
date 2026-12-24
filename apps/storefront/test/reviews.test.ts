@@ -6,6 +6,9 @@ import {
   NO_REVIEWS,
   parseQuestion,
   parseReview,
+  productFaq,
+  productFaqJsonLd,
+  type Question,
   ratedSummary,
   reviewJsonLd,
   type ReviewPage,
@@ -155,5 +158,110 @@ describe("ratedSummary (quick view stars, issue 849)", () => {
     expect(ratedSummary({ average: null, count: 0, distribution: {} })).toBeNull();
     expect(ratedSummary({ average: 4, count: 0, distribution: {} })).toBeNull();
     expect(ratedSummary(undefined)).toBeNull();
+  });
+});
+
+describe("product FAQ (issue 327)", () => {
+  const question = (over: Partial<Question>): Question => ({
+    id: "pques_1",
+    question: "Does it work with a Dahua NVR?",
+    author: "Salma K.",
+    created_at: "2026-12-01T08:00:00.000Z",
+    answer: "Yes, over ONVIF.",
+    answered_at: "2026-12-02T08:00:00.000Z",
+    ...over,
+  });
+
+  it("rows carry the question, the answer and who answered: the staff name, else the shop", () => {
+    const rows = productFaq(
+      [
+        question({ answered_by: "Tania Rahman" }),
+        question({ id: "pques_2", answered_by: null }),
+        question({ id: "pques_3", answered_by: "  " }),
+        question({ id: "pques_4" }),
+      ],
+      "Demo Store",
+    );
+    expect(rows.map((r) => [r.id, r.answeredBy, r.byStaff])).toEqual([
+      ["pques_1", "Tania Rahman", true],
+      ["pques_2", "Demo Store", false],
+      ["pques_3", "Demo Store", false],
+      ["pques_4", "Demo Store", false],
+    ]);
+    expect(rows[0]).toMatchObject({
+      question: "Does it work with a Dahua NVR?",
+      answer: "Yes, over ONVIF.",
+    });
+  });
+
+  it("leaves out a row without a question or an answer, and stops at 20", () => {
+    const rows = productFaq(
+      [
+        question({ id: "a", answer: "   " }),
+        question({ id: "b", question: "" }),
+        question({ id: "c", answer: null as unknown as string }),
+        question({ id: "d" }),
+      ],
+      "Demo Store",
+    );
+    expect(rows.map((r) => r.id)).toEqual(["d"]);
+    const many = Array.from({ length: 30 }, (_, i) => question({ id: `q${i}` }));
+    expect(productFaq(many, "Demo Store")).toHaveLength(20);
+  });
+
+  it("no rows, no markup", () => {
+    expect(productFaqJsonLd([])).toBeNull();
+    expect(productFaqJsonLd(productFaq([], "Demo Store"))).toBeNull();
+  });
+
+  it("FAQPage says exactly what the rows show, and nothing about the customer or staff account", () => {
+    const rows = productFaq(
+      [
+        question({ answered_by: "Tania Rahman" }),
+        question({ id: "pques_2", question: "Is the adapter in the box?", answer: "Yes." }),
+      ],
+      "Demo Store",
+    );
+    const ld = productFaqJsonLd(rows);
+    expect(ld).toEqual({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [
+        {
+          "@type": "Question",
+          name: "Does it work with a Dahua NVR?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Yes, over ONVIF.",
+            author: { "@type": "Person", name: "Tania Rahman" },
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Is the adapter in the box?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Yes.",
+            author: { "@type": "Organization", name: "Demo Store" },
+          },
+        },
+      ],
+    });
+    // The asker's name and the ids are not part of the FAQ.
+    expect(JSON.stringify(ld)).not.toMatch(/Salma|pques_/);
+  });
+
+  it("markup in a question or answer stays text, and cannot close the script element once written", () => {
+    const attack = "</script><script>alert(1)</script>";
+    const rows = productFaq([question({ question: `Is it ${attack} safe?`, answer: attack })], "S");
+    const ld = productFaqJsonLd(rows)!;
+    const entity = (ld.mainEntity as { name: string; acceptedAnswer: { text: string } }[])[0]!;
+    expect(entity.name).toBe(`Is it ${attack} safe?`);
+    expect(entity.acceptedAnswer.text).toBe(attack);
+    // As the product page writes every JSON-LD block: "<" escaped.
+    const written = JSON.stringify(ld).replace(/</g, "\\u003c");
+    expect(written).not.toContain("<");
+    expect(written.toLowerCase()).not.toContain("</script");
+    expect(JSON.parse(written)).toEqual(ld);
   });
 });

@@ -651,7 +651,9 @@
     "questionHint": "10 to 500 characters. We answer on this page.",
     "questionSubmit": "Send question",
     "questionSent": "Thank you. Your question will show here once we answer it.",
-    "showMoreQuestions": "Show more questions"
+    "showMoreQuestions": "Show more questions",
+    "faqTitle": "Frequently asked questions",
+    "answeredBy": "Answered by {name}"
   },
   "stock": {
     "outTitle": "Out of stock right now",
