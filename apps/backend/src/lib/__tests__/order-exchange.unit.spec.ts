@@ -29,9 +29,9 @@ const exchange = (over: Partial<OrderExchange> = {}): OrderExchange => ({
 });
 const parcel = (over: object, ...lines: [string, number][]) => ({
   id: "f",
-  shipped_at: T,
-  delivered_at: null,
-  canceled_at: null,
+  shipped_at: T as string | null,
+  delivered_at: null as string | null,
+  canceled_at: null as string | null,
   labels: [],
   items: lines.map(([line_item_id, quantity]) => ({ line_item_id, quantity })),
   ...over,
@@ -78,8 +78,8 @@ it("each of the replacement's parcels, and what is in none of them", async () =>
   expect(await read()).toMatchObject({ parcels: [], waiting: 2, pickup: false });
   // Packed, not handed over: it has not left yet. A cancelled parcel is none.
   const packed = { ...replacement, shipped_at: null };
-  expect(await read(packed as never)).toMatchObject({ parcels: [], waiting: 2 });
-  expect(await read({ ...replacement, canceled_at: LATER } as never)).toMatchObject({ waiting: 2 });
+  expect(await read(packed)).toMatchObject({ parcels: [], waiting: 2 });
+  expect(await read({ ...replacement, canceled_at: LATER })).toMatchObject({ waiting: 2 });
   expect(await read(replacement)).toMatchObject({
     parcels: [{ shipped_at: LATER, delivered_at: null }],
     waiting: 1,
