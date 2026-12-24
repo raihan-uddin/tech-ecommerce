@@ -1,6 +1,9 @@
 import type { ICartModuleService, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import type { BuilderSettings } from "@technova/clients/builder" with {
+  "resolution-mode": "import",
+};
 import type { EngineContext, Part } from "@technova/clients/builder-parts" with {
   "resolution-mode": "import",
 };
@@ -90,12 +93,16 @@ export const RequestContactBody = z.strictObject({
 });
 export type RequestContact = z.infer<typeof RequestContactBody>;
 
-/** The package for these answers, from today's catalogue, prices and stock. */
+/**
+ * The package for these answers, from today's catalogue, prices and stock. `draft`: the rules of
+ * an admin "Test a build" instead of the saved ones.
+ */
 export async function evaluateSecurityPackage(
   container: MedusaContainer,
   body: SecurityEvaluateBody,
+  draft?: BuilderSettings,
 ): Promise<SecurityResult> {
-  const { catalogue, ctx } = await engineInput(container);
+  const { catalogue, ctx } = await engineInput(container, draft);
   const result = evaluateSecurity(body, catalogue, ctx);
   logUncosted(container.resolve(ContainerRegistrationKeys.LOGGER), result, catalogue);
   return result;

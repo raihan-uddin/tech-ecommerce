@@ -85,6 +85,17 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   for (const line of result.attributeOptions)
     logger.info(`${dryRun ? "[dry run] would add options " : "added options "}${line}`);
 
+  if (counts.attribute_values_refused)
+    logger.warn(
+      `${counts.attribute_values_refused} attribute values refused and left out: ` +
+        `see "attribute refused" in the report`,
+    );
+  if (counts.attribute_values_changed)
+    logger.warn(
+      `${counts.attribute_values_changed} stored spec values ${dryRun ? "would be " : ""}replaced ` +
+        `with the file's: see "spec changed" in the report for the old ones`,
+    );
+
   mkdirSync(outDir, { recursive: true });
   const report = path.join(
     outDir,

@@ -33,6 +33,12 @@ export function loadCategoryConfig(
   const byResearch = new Map<string, string>();
   for (const r of treeRows) {
     const handle = r.handle!.trim();
+    // The same characters the admin takes (backend: src/lib/category-handle.ts).
+    if (!/^[\p{L}\p{M}\p{N}_-]+$/u.test(handle)) {
+      throw new CategoryConfigError(
+        `"${handle}": use only letters, digits and dashes in a category handle`,
+      );
+    }
     if (tree.has(handle)) throw new CategoryConfigError(`Duplicate category handle: ${handle}`);
     const researchCategory = r.research_category?.trim() || null;
     tree.set(handle, {
