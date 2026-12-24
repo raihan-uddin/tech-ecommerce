@@ -137,7 +137,7 @@ medusaIntegrationTestRunner({
               status: "draft",
               is_draft_order: true,
               shipping_address: address("01712345001", "Farida"),
-            },
+            } as object, // `is_draft_order` is missing in core's type
           ]);
         const owner = await staffUser(getContainer(), "owner");
         const find = async (list: "orders" | "draft-orders", q: string) => {
