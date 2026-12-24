@@ -90,6 +90,7 @@ import {
   refuseWhileBooking,
 } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
+import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import {
@@ -1218,6 +1219,13 @@ export default defineMiddlewares({
       methods: ["POST" as const],
       middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
     })),
+    // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
+    // after the order lock above (same path, registered first).
+    {
+      matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [packFromReservedLocation],
+    },
     {
       // Core's cancel refunds what is captured: a capture must not land between the customer's or
       // the pickup hold's last check and that cancel, or a refund would start with no staff.
