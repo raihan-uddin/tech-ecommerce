@@ -74,7 +74,7 @@ const KNOWN_BN: Record<string, string> = {
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
   // The public staff name (issue 1736): api/admin/reviews/helpers.ts, lib/comparisons.ts
   "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.":
-    "আগে আপনার প্রোফাইলে নাম দিন (সর্বোচ্চ ৮০ অক্ষর): পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
+    "আগে আপনার প্রোফাইলে নাম দিন (সর্বোচ্চ 80 অক্ষর): পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
   "The name in your profile cannot be an email address or a user id: the product page shows it with the answer.":
     "আপনার প্রোফাইলের নাম ইমেইল ঠিকানা বা ইউজার আইডি হতে পারবে না: পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
   "The author name cannot be an email address or a user id: customers see it.":
