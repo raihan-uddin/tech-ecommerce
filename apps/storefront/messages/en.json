@@ -979,6 +979,8 @@
     "payRetry": "Retry Payment",
     "payChange": "Change Payment Method",
     "payNone": "There is no payment to confirm here.",
+    "payReceivedTitle": "Payment received",
+    "payReceived": "The payment for this cart was received and the order is placed. Please do not pay for it again. To see the order, log in with the account that was used for the payment.",
     "payCheckAgain": "Check again",
     "payBack": "Back to checkout",
     "payCart": "View Cart",
