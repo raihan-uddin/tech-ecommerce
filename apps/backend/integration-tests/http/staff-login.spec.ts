@@ -118,8 +118,11 @@ medusaIntegrationTestRunner({
           actor_user_id: null,
           after: { locked: "network", minutes: 15 },
         });
-        expect(entries[0]!.ip).toMatch(/^198\.51\.100\./);
+        // The activity log is kept for ever: no client address, no browser.
+        expect(entries[0]).toMatchObject({ ip: null, user_agent: null });
         const stored = JSON.stringify(entries[0]);
+        expect(stored).not.toContain("198.51.100.");
+        expect(stored).not.toContain(accountKey("lock1@shop.test"));
         for (const secret of [WRONG, RIGHT, "lock1@shop.test"])
           expect(stored).not.toContain(secret);
 
@@ -217,12 +220,8 @@ medusaIntegrationTestRunner({
         expect(rows.find((r) => r.network !== "*")!.locked_until).not.toBeNull();
         expect(rows.find((r) => r.network === "*")!.locked_until).toBeNull();
         expect((await login("ghost@shop.test", WRONG)).status).toBe(401);
-        const [entry] = await audits("auth.lockout");
-        expect(entry).toMatchObject({
-          entity_id: null,
-          after: { locked: "network", email_hash: accountKey("ghost@shop.test") },
-        });
-        expect(JSON.stringify(entry)).not.toContain("ghost@shop.test");
+        // Not a staff account: its lock leaves nothing in the activity log.
+        expect(await audits("auth.lockout")).toEqual([]);
       });
 
       it("a lock ends after 15 minutes; attempts while locked do not extend it; a sign-in clears the count", async () => {
