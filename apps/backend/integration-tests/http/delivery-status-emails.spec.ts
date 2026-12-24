@@ -3,6 +3,11 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import { syncCourierStatuses } from "../../src/lib/courier-api/booking";
+import {
+  FAKE_COURIER,
+  FAKE_VALUES,
+  installFakeCourier,
+} from "../../src/lib/courier-api/__tests__/fake-connector";
 import { fakeCouriers, PATHAO_VALUES } from "../../src/lib/courier-api/__tests__/fixtures";
 import { clearPathaoTokens } from "../../src/lib/courier-api/pathao";
 import { retry } from "../../src/lib/courier-api/provider";
@@ -399,6 +404,41 @@ medusaIntegrationTestRunner({
         expect((await o.markDelivered(parcel)).status).toBe(200);
         const delivered = await waitFor(() => subjects("has been delivered")[0]);
         expect(delivered!.subject).toBe(`Order #${n} has been delivered`);
+      });
+
+      it("a courier's callback alone sends the email; the status job after it sends none", async () => {
+        const fake = installFakeCourier();
+        try {
+          const o = await placed({});
+          const parcel = await o.pack();
+          await configure(o.container, FAKE_COURIER, FAKE_VALUES);
+          const booked = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
+            { courier: FAKE_COURIER },
+            opts(o.manager.headers),
+          );
+          expect(booked.status).toBe(200);
+          const consignment = `TC1-${o.order.display_id}`;
+
+          fake.state.status = "out_for_delivery";
+          const hook = await api.post(
+            `/hooks/couriers/${FAKE_COURIER}`,
+            { consignment, reference: String(o.order.display_id), status: "out_for_delivery" },
+            opts({ "x-test-secret": FAKE_VALUES.webhook_secret }),
+          );
+          expect(hook.status).toBe(202);
+          await waitFor(() => subjects("out for delivery")[0]);
+          expect(fake.calls.filter((c) => c.startsWith("track "))).toHaveLength(1);
+
+          // The job asks the courier again: nothing new, no second email.
+          expect(await syncCourierStatuses(o.container)).toBe(0);
+          await settle();
+          expect(fake.calls.filter((c) => c.startsWith("track "))).toHaveLength(2);
+          expect(subjects("out for delivery")).toHaveLength(1);
+          expect(await rows("order-out-for-delivery")).toHaveLength(1);
+        } finally {
+          fake.remove();
+        }
       });
 
       it("a switched-off email queues nothing; the others still send", async () => {

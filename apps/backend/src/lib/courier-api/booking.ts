@@ -13,10 +13,13 @@ import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-statu
 import { COD_PROVIDER } from "../seed-store";
 import { pathaoProvider } from "./pathao";
 import {
+  COURIER_ACTIONS,
   CourierError,
   FINAL_STATUSES,
+  type CourierAction,
   type CourierProvider,
   type CourierStatus,
+  type CourierWebhook,
   type Parcel,
   type ProviderFactory,
 } from "./provider";
@@ -27,6 +30,9 @@ export const COURIER_PROVIDERS: Record<string, ProviderFactory> = {
   pathao: pathaoProvider,
   steadfast: steadfastProvider,
 };
+
+/** Status callbacks, for the couriers whose API document has one (POST /hooks/couriers/:code). */
+export const COURIER_WEBHOOKS: Record<string, CourierWebhook> = {};
 
 /**
  * What we know about a parcel booked by API, on `fulfillment.metadata.courier_booking`. Staff
@@ -60,11 +66,19 @@ export async function activeProvider(
 
 /** Codes of the couriers that can be booked by API right now. */
 export async function activeCouriers(container: MedusaContainer): Promise<string[]> {
-  const codes: string[] = [];
+  return Object.keys(await courierActions(container));
+}
+
+/** The couriers switched on right now, each with the optional calls its API has. */
+export async function courierActions(
+  container: MedusaContainer,
+): Promise<Record<string, CourierAction[]>> {
+  const actions: Record<string, CourierAction[]> = {};
   for (const code of Object.keys(COURIER_PROVIDERS)) {
-    if (await activeProvider(container, code)) codes.push(code);
+    const provider = await activeProvider(container, code);
+    if (provider) actions[code] = COURIER_ACTIONS.filter((a) => typeof provider[a] === "function");
   }
-  return codes;
+  return actions;
 }
 
 export type FulfilmentRow = {
@@ -337,48 +351,7 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
     const provider = booking && providers.get(booking.courier);
     if (!booking || !provider || FINAL_STATUSES.includes(booking.status)) continue;
     try {
-      const { status, raw_status } = await provider.track(booking.consignment_id);
-      const next = status ?? booking.status;
-      if (next === booking.status && raw_status === booking.raw_status) continue;
-      if (next === "delivered" && f.order?.id) {
-        await markOrderFulfillmentAsDeliveredWorkflow(container).run({
-          input: { orderId: f.order.id, fulfillmentId: f.id },
-        });
-        await recordAuditWithRetry(container, {
-          actor: { user_id: null, role: null },
-          action: "courier.delivered",
-          entity_type: "fulfillment",
-          entity_id: f.id,
-          after: { order_id: f.order.id, courier: booking.courier, raw_status },
-          source: "system",
-        });
-      }
-      const current = await container
-        .resolve(Modules.FULFILLMENT)
-        .retrieveFulfillment(f.id, { select: ["id", "metadata"] });
-      await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
-        metadata: {
-          ...(current.metadata ?? {}),
-          courier_booking: {
-            ...booking,
-            status: next,
-            raw_status,
-            status_at: new Date().toISOString(),
-          },
-        },
-      });
-      changed++;
-      // The customer's email for this status, once per parcel (issue 508); never fails the job.
-      // Delivered is queued by `delivery.created` (the workflow above), not a second time here.
-      // Both couriers' "on hold" is a failed attempt to the store, but nobody was at the door: the
-      // failed-attempt email waits for the wording that says so, which may come after a hold.
-      const news =
-        next === "failed_attempt" ? isFailedAttempt(raw_status) : next !== booking.status;
-      if (news && next !== "delivered") {
-        await queueParcelStatusEmail(container, f.id, next, "courier-status").catch((err) =>
-          logger.warn(`[courier] status email not queued: fulfillment=${f.id} ${err.name}`),
-        );
-      }
+      if (await refreshStatus(container, f.id, provider)) changed++;
     } catch (err) {
       logger.warn(
         `[courier] status check failed: courier=${booking.courier} fulfillment=${f.id} ` +
@@ -387,4 +360,210 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
     }
   }
   return changed;
+}
+
+/**
+ * Asks the courier about one parcel booked by API and saves a changed status; "delivered" marks
+ * the fulfilment delivered, as staff would by hand. True when something changed. The status job
+ * and the courier's callback both come here, one at a time per parcel, and the parcel is read
+ * again inside the lock, so the same news is never applied twice. The customer's email is queued
+ * once the lock is free, so a slow email provider does not hold up a cancel or a callback.
+ */
+export async function refreshStatus(
+  container: MedusaContainer,
+  fulfillmentId: string,
+  provider: CourierProvider,
+): Promise<boolean> {
+  let news: CourierStatus | null = null;
+  const locking = container.resolve(Modules.LOCKING);
+  const changed = await locking.execute(`courier-status:${fulfillmentId}`, async () => {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "fulfillment",
+      fields: ["id", "metadata", "delivered_at", "order.id"],
+      filters: { id: fulfillmentId },
+    });
+    const f = data[0] as unknown as
+      (FulfilmentRow & { delivered_at?: unknown; order?: { id: string } | null }) | undefined;
+    const booking = f && bookingOf(f);
+    if (!f || !booking || FINAL_STATUSES.includes(booking.status)) return false;
+
+    const { status, raw_status } = await provider.track(booking.consignment_id);
+    const next = status ?? booking.status;
+    if (next === booking.status && raw_status === booking.raw_status) return false;
+    if (next === "delivered" && f.order?.id && !f.delivered_at) {
+      await markOrderFulfillmentAsDeliveredWorkflow(container).run({
+        input: { orderId: f.order.id, fulfillmentId: f.id },
+      });
+      await recordAuditWithRetry(container, {
+        actor: { user_id: null, role: null },
+        action: "courier.delivered",
+        entity_type: "fulfillment",
+        entity_id: f.id,
+        after: { order_id: f.order.id, courier: booking.courier, raw_status },
+        source: "system",
+      });
+    }
+    await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
+      metadata: {
+        ...(f.metadata ?? {}),
+        courier_booking: {
+          ...booking,
+          status: next,
+          raw_status,
+          status_at: new Date().toISOString(),
+        },
+      },
+    });
+    // The customer's email for this status, once per parcel (issue 508). Delivered is queued by
+    // `delivery.created` (the workflow above), not a second time here. Both couriers' "on hold" is
+    // a failed attempt to the store, but nobody was at the door: the failed-attempt email waits
+    // for the wording that says so, which may come after a hold.
+    if (next === "failed_attempt" ? isFailedAttempt(raw_status) : next !== booking.status) {
+      if (next !== "delivered") news = next;
+    }
+    return true;
+  });
+  // Never fails the job or the callback.
+  if (news) {
+    await queueParcelStatusEmail(container, fulfillmentId, news, "courier-status").catch((err) =>
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`[courier] status email not queued: fulfillment=${fulfillmentId} ${err.name}`),
+    );
+  }
+  return changed;
+}
+
+/**
+ * The parcel a courier's callback names: the fulfilment of that order (our reference is the
+ * order number, "1042" or "1042-2") booked with this courier under that consignment. Both must
+ * match, so a callback can only ever point at a parcel the store itself booked there.
+ */
+export async function bookedParcel(
+  container: MedusaContainer,
+  courier: string,
+  parcel: { consignment_id: string; reference: string },
+): Promise<string | null> {
+  // The order number as text: that is how Medusa's generated Order type declares the filter
+  // (Postgres compares it with the integer column).
+  const displayId = /^(\d{1,9})(-\d{1,3})?$/.exec(parcel.reference)?.[1];
+  if (!displayId || !Number(displayId)) return null;
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: ["id", "fulfillments.id", "fulfillments.metadata"],
+    filters: { display_id: displayId },
+  });
+  const order = data[0] as unknown as { fulfillments?: FulfilmentRow[] } | undefined;
+  const found = (order?.fulfillments ?? []).find((f) => {
+    const b = bookingOf(f);
+    return (
+      b?.courier === courier &&
+      (b.consignment_id === parcel.consignment_id || b.tracking_number === parcel.consignment_id)
+    );
+  });
+  return found?.id ?? null;
+}
+
+/** How long a cancel waits for a status check of the same parcel (it may retry the courier). */
+const STATUS_LOCK_WAIT_S = 60;
+
+/**
+ * Cancels a parcel booked by API on the courier's side, for the couriers whose API can. The
+ * parcel's courier status becomes "cancelled" (final: the status job stops asking). The Medusa
+ * shipment itself stays: staff decide what happens to the order. Call it under the booking lock.
+ */
+export async function cancelBooking(
+  container: MedusaContainer,
+  input: { orderId: string; fulfillmentId: string; reason: string; actor: AuditActor },
+): Promise<CourierBooking> {
+  // The status lock too (always after the booking lock the route holds, so the two cannot
+  // deadlock): a status check that is under way finishes first, and none can start and write
+  // an older status over "cancelled". The parcel is read inside the lock.
+  return container.resolve(Modules.LOCKING).execute(
+    `courier-status:${input.fulfillmentId}`,
+    async () => {
+      const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "order",
+        fields: ["id", "fulfillments.id", "fulfillments.metadata"],
+        filters: { id: input.orderId },
+      });
+      const order = data[0] as unknown as
+        { id: string; fulfillments?: FulfilmentRow[] } | undefined;
+      const f = order?.fulfillments?.find((x) => x.id === input.fulfillmentId);
+      if (!order || !f) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
+      const booking = bookingOf(f);
+      if (!booking)
+        throw invalid("This parcel was not booked from here. Cancel it with the courier.");
+      if (FINAL_STATUSES.includes(booking.status)) {
+        throw invalid(`This parcel is already ${booking.status}.`);
+      }
+      const provider = await activeProvider(container, booking.courier);
+      if (!provider?.cancel) {
+        throw invalid("This courier cannot cancel a parcel from here. Cancel it on its website.");
+      }
+      await provider.cancel(booking.consignment_id, input.reason);
+      const cancelled: CourierBooking = {
+        ...booking,
+        status: "cancelled",
+        status_at: new Date().toISOString(),
+      };
+      await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
+        metadata: { ...(f.metadata ?? {}), courier_booking: cancelled },
+      });
+      // Ids only: the reason is staff's own text and stays out of the log.
+      await recordAudit(container, {
+        actor: input.actor,
+        action: "courier.cancel",
+        entity_type: "fulfillment",
+        entity_id: f.id,
+        before: { status: booking.status },
+        after: {
+          order_id: order.id,
+          courier: booking.courier,
+          consignment_id: booking.consignment_id,
+        },
+      });
+      return cancelled;
+    },
+    { timeout: STATUS_LOCK_WAIT_S },
+  );
+}
+
+export type BulkResult =
+  | { fulfillment_id: string; ok: true; booking: CourierBooking }
+  | { fulfillment_id: string; ok: false; message: string };
+
+/**
+ * Books several packed parcels with one courier, one after the other, each exactly as the single
+ * booking does (same lock, same lost-answer guard), so one failure never stops or doubles the
+ * others. The couriers' own bulk calls are not used: they do not say which parcel got which id.
+ */
+export async function bookMany(
+  container: MedusaContainer,
+  input: {
+    courier: string;
+    parcels: { order_id: string; fulfillment_id: string }[];
+    actor: AuditActor;
+  },
+): Promise<BulkResult[]> {
+  const results: BulkResult[] = [];
+  for (const p of input.parcels) {
+    try {
+      const booking = await container
+        .resolve(Modules.LOCKING)
+        .execute(`courier-booking:${p.fulfillment_id}`, () =>
+          bookFulfilment(container, {
+            orderId: p.order_id,
+            fulfillmentId: p.fulfillment_id,
+            courier: input.courier,
+            actor: input.actor,
+          }),
+        );
+      results.push({ fulfillment_id: p.fulfillment_id, ok: true, booking });
+    } catch (err) {
+      if (!(err instanceof CourierError) && !(err instanceof MedusaError)) throw err;
+      results.push({ fulfillment_id: p.fulfillment_id, ok: false, message: err.message });
+    }
+  }
+  return results;
 }

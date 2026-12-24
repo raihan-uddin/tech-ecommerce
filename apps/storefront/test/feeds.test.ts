@@ -1,3 +1,4 @@
+import { textChars } from "@technova/clients/content-rules";
 import { describe, expect, it } from "vitest";
 import type { CategoryRecord } from "../src/lib/catalog/categories.ts";
 import { toProductDetail, type ProductDetailRecord } from "../src/lib/catalog/product-detail.ts";
@@ -226,6 +227,77 @@ describe("feedItem", () => {
     );
     expect(item.imageLink).toBe("https://shop.test/media/a.webp");
     expect(item.title).toHaveLength(150);
+  });
+
+  // Google's product data specification: values must be within these limits.
+  it("keeps every value within Merchant Center's limits", () => {
+    const specs = Object.fromEntries(
+      Array.from({ length: 120 }, (_, i) => [`Spec ${i}`, i === 0 ? "v".repeat(1200) : "x"]),
+    );
+    const item = taken(
+      base({
+        brand: { name: "B".repeat(90), handle: "b" },
+        images: [
+          { url: "https://media.shop.test/a.webp" },
+          { url: `https://media.shop.test/${"p".repeat(2100)}.webp` },
+          { url: "https://media.shop.test/c.webp" },
+        ],
+        metadata: { model_number: "M".repeat(71), key_specs: { ...specs, ["N".repeat(141)]: "y" } },
+      }),
+    );
+    expect(item.brand).toHaveLength(70);
+    // A model number too long for an MPN is left out, not cut: a cut code is a wrong code.
+    expect(item.mpn).toBeUndefined();
+    expect(item.additionalImageLinks).toEqual(["https://media.shop.test/c.webp"]);
+    expect(item.specs).toHaveLength(100);
+    expect(item.specs[0]![1]).toHaveLength(1000);
+    expect(item.specs.every(([name]) => name.length <= 140)).toBe(true);
+    // The code exists, it is only too long to send: the item does not say there is none.
+    const xml = (i: FeedItem) => googleFeedXml([i], { title: "Shop", link: "https://shop.test" });
+    expect(xml(item)).not.toContain("identifier_exists");
+    expect(xml(taken(base({ metadata: { mpn: "M".repeat(71) } })))).not.toContain(
+      "identifier_exists",
+    );
+    // A product with no code at all still says so.
+    expect(xml(taken(base({ metadata: {} })))).toContain(
+      "<g:identifier_exists>no</g:identifier_exists>",
+    );
+    // A model number that fits still stands in for the MPN.
+    expect(taken(base({ metadata: { model_number: "M".repeat(70) } })).mpn).toHaveLength(70);
+  });
+
+  it("cuts long Bangla text between clusters, at any offset", () => {
+    const text = "ক্ষুদ্র নিরাপত্তা ক্যামেরা স্ট্যান্ড ".repeat(200);
+    const chars = textChars(text);
+    const ends = new Set<number>();
+    chars.reduce((at, char) => (ends.add(at + char.length), at + char.length), 0);
+    for (let pad = 0; pad < 40; pad++) {
+      const item = taken(
+        base({ title: "x".repeat(pad) + text, description: "x".repeat(pad) + text }),
+      );
+      for (const [value, max] of [
+        [item.title, 150],
+        [item.description, 5000],
+      ] as const) {
+        expect(value.length).toBeLessThanOrEqual(max);
+        expect(value.endsWith("…")).toBe(true);
+        const kept = value.slice(pad, -1);
+        expect(text.startsWith(kept)).toBe(true);
+        expect(ends.has(kept.length)).toBe(true);
+      }
+    }
+  });
+
+  it("never leaves half an emoji at the cut, and keeps text that fits", () => {
+    for (let pad = 140; pad <= 150; pad++) {
+      const { title } = taken(base({ title: `${"x".repeat(pad)}📷👨‍👩‍👧 camera` }));
+      expect(title.isWellFormed()).toBe(true);
+      expect(title.length).toBeLessThanOrEqual(150);
+      expect(title).toMatch(/^x+(📷(👨‍👩‍👧)?)?…$/u);
+    }
+    const fits = `${"x".repeat(148)}📷`;
+    expect(taken(base({ title: fits })).title).toBe(fits);
+    expect(taken(base({ title: "ক্যামেরা" })).title).toBe("ক্যামেরা");
   });
 });
 
