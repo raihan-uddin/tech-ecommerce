@@ -18,6 +18,7 @@ import type ReviewsModuleService from "../../src/modules/reviews/service";
 import { WISHLIST_MODULE } from "../../src/modules/wishlist";
 import type WishlistModuleService from "../../src/modules/wishlist/service";
 import { placeOrder } from "../helpers/checkout";
+import { confirmEmail } from "../helpers/email-confirmation";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -56,6 +57,7 @@ medusaIntegrationTestRunner({
           { headers: regHeaders },
         );
         const customerId = created.customer.id as string;
+        await confirmEmail(container, { id: customerId }); // issue 1588: exported and erased too
         const login = async () =>
           api.post("/auth/customer/phonepass", { identifier: PHONE, password: PASSWORD }, ok);
         const auth = `Bearer ${(await login()).data.token as string}`;
@@ -355,6 +357,15 @@ medusaIntegrationTestRunner({
           expect.objectContaining({ new_email: "rahim.new@example.test" }),
         ]);
         expect(JSON.stringify(data.email_changes)).not.toContain("a".repeat(64));
+        expect(data.email_confirmation).toEqual([
+          {
+            email: EMAIL,
+            confirmed_at: expect.any(String),
+            source: "link",
+            token_email: null,
+            token_expires_at: null,
+          },
+        ]);
         expect(JSON.stringify(data)).not.toContain("other@example.test");
 
         const [entry] = await audit("customer.data_export");
@@ -409,6 +420,7 @@ medusaIntegrationTestRunner({
           saved_packages: 1,
           quotations: 1,
           email_change_tokens: 1,
+          email_confirmations: 1,
           logins: 1,
         });
 
@@ -555,6 +567,89 @@ medusaIntegrationTestRunner({
         );
         expect(erased.status).toBe(200);
         expect(erased.data.erased).toMatchObject({ builder_leads: 1, contact_tickets: 1 });
+      });
+
+      it("a customer with an empty phone and email is not matched to rows already erased (issue 1614)", async () => {
+        const container = getContainer();
+        const customers = container.resolve(Modules.CUSTOMER);
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        // Another person, with a lead, a product request and a contact ticket; erased first.
+        const other = await customers.createCustomers({
+          email: "other@example.test",
+          phone: "01712345003",
+        });
+        await demand.createBuilderLeads({
+          lead_number: await demand.nextLeadNumber(),
+          kind: "engineer",
+          name: "Salma",
+          phone: "01712345003",
+          area: "Banani",
+        });
+        await demand.createProductRequests({
+          product_text: "8 MP dome camera",
+          name: "Salma",
+          phone: "01712345003",
+        });
+        await demand.createContactTickets({
+          ticket_number: await demand.nextTicketNumber(),
+          name: "Salma",
+          phone: "01712345003",
+          message: "Call me",
+        });
+        const owner = await staffUser(container, "owner");
+        const erase = (id: string) =>
+          api.post(
+            `/admin/customers/${id}/erase`,
+            { confirm: "ERASE" },
+            { headers: owner.headers, ...ok },
+          );
+        expect((await erase(other.id)).data.erased).toMatchObject({
+          builder_leads: 1,
+          product_requests: 1,
+          contact_tickets: 1,
+        });
+        // Rows that hold "" for other reasons must not match either.
+        await demand.createContactTickets({
+          ticket_number: await demand.nextTicketNumber(),
+          name: "Nobody",
+          phone: "",
+          email: "",
+          message: "No contact given",
+        });
+        await demand.createProductRequests({
+          product_text: "PoE switch",
+          name: "Nobody",
+          phone: "",
+          email: "",
+        });
+
+        // The phone a whitespace-only admin edit used to save, and an empty email.
+        const blank = await customers.createCustomers({
+          first_name: "Blank",
+          email: "",
+          phone: "",
+        });
+        const { data } = await api.get(`/admin/customers/${blank.id}/personal-data`, {
+          headers: owner.headers,
+        });
+        expect(data).toMatchObject({
+          builder_leads: [],
+          product_requests: [],
+          contact_tickets: [],
+          stock_alerts: [],
+          price_alerts: [],
+        });
+
+        const erased = await erase(blank.id);
+        expect(erased.status).toBe(200);
+        expect(erased.data.erased).toMatchObject({
+          builder_leads: 0,
+          product_requests: 0,
+          contact_tickets: 0,
+          stock_alerts: 0,
+          price_alerts: 0,
+          notifications: 0,
+        });
       });
     });
   },

@@ -23,7 +23,12 @@ import { UploadPaymentLogoBody } from "./admin/settings/payments/logo/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { ShareBody } from "../lib/builder/share";
-import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
+import {
+  builderOn,
+  EvaluateBody,
+  QuickQuoteBody,
+  QuickQuotesBody,
+} from "../lib/builder/validators";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -67,9 +72,10 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
-import { lookupInput } from "../lib/order-tracking";
+import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
+import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -104,6 +110,7 @@ import {
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
+import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import {
@@ -126,6 +133,7 @@ import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 import { stripSuccessorKeys } from "../lib/discontinued";
+import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -215,7 +223,8 @@ export function guardServerOrderMetadata(
 
 /**
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
- * accepts a shipment without labels, so it is refused here with a clear message.
+ * accepts a shipment without labels, so it is refused here with a clear message. At least
+ * TRACKING_NUMBER_MIN characters (issue 1619): the guest lookup matches on this number.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
@@ -227,11 +236,15 @@ export function requireTrackingNumber(
   const ok =
     Array.isArray(labels) &&
     labels.length > 0 &&
-    labels.every((l) => typeof l?.tracking_number === "string" && l.tracking_number.trim());
+    labels.every(
+      (l) =>
+        typeof l?.tracking_number === "string" &&
+        l.tracking_number.trim().length >= TRACKING_NUMBER_MIN,
+    );
   if (!ok) {
     res.status(400).json({
       type: "invalid_data",
-      message: "Enter the courier's tracking number before marking the order shipped.",
+      message: `Enter the courier's tracking number (at least ${TRACKING_NUMBER_MIN} characters) before marking the order shipped.`,
     });
     return;
   }
@@ -657,6 +670,7 @@ const leadLimit = rateLimit({
   identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
 });
 /** Per IP: no tighter than the hourly cap over a day. */
+// Honeypot posts count too: they use up the mobile's daily allowance (issue 1614).
 const leadDayLimit = rateLimit({
   name: "builder-lead-day",
   windowSec: 86400,
@@ -684,6 +698,16 @@ export default defineMiddlewares({
         builderBurst,
         builderLimit,
         validateAndTransformBody(QuickQuoteBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/cctv/quick-quotes",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(QuickQuotesBody),
       ],
     },
     {
@@ -754,7 +778,8 @@ export default defineMiddlewares({
     // Bind the staff actor for workflow hooks (issue 852), then audit every successful core write (#294).
     {
       matcher: "/admin/*",
-      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, auditCoreWrites],
+      // holdStockLock (issue 1622): core stock writes run alone per product, audit included.
+      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, holdStockLock, auditCoreWrites],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
@@ -796,6 +821,12 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [invoiceLimit("admin-invoice")],
     },
+    // Parcel labels (issue 495) hold the same details: the same bound, counted on its own.
+    {
+      matcher: "/admin/parcel-labels",
+      methods: ["GET"],
+      middlewares: [invoiceLimit("admin-parcel-labels")],
+    },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
     // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
     // same way the store does ("01XXXXXXXXX", #333).
@@ -830,6 +861,9 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [staffOwnsNoindex, guardSuccessorMetadata],
     },
+    // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
+    { matcher: "/admin/products/import", methods: ["POST"], middlewares: [auditImportStrips] },
+    { matcher: "/admin/products/imports", methods: ["POST"], middlewares: [auditImportStrips] },
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],
@@ -1641,6 +1675,27 @@ export default defineMiddlewares({
         }),
         ...wrongPasswordLimit,
         validateAndTransformBody(ChangeEmailBody),
+      ],
+    },
+    // The confirmed flag of the account's email (issue 1588): read it, or ask for the link.
+    {
+      matcher: "/store/customers/me/email-confirmation",
+      methods: ["GET"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/customers/me/email-confirmation",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-email-confirmation",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 3,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        validateAndTransformBody(RequestEmailConfirmationBody),
       ],
     },
     {

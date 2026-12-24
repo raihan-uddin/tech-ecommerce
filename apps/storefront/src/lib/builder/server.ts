@@ -12,8 +12,10 @@ import { unstable_cache } from "next/cache";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { MedusaUnavailableError } from "../data/store.ts";
 import { tags } from "../data/tags.ts";
+import { bandInstallation, type CartEntry } from "./cart-package.ts";
 import { READY_PACKAGES } from "./packages.ts";
 import type { SharedPackage } from "./shared.ts";
+import { decodeState } from "./state.ts";
 import { medusa } from "../medusa.ts";
 import { currentTheme, previewTokenHeaders } from "../theme-preview.ts";
 
@@ -43,6 +45,7 @@ async function post<T>(
   path: string,
   body: object,
   headers: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<T | null> {
   try {
     return await medusa().client.fetch<T>(path, {
@@ -50,6 +53,7 @@ async function post<T>(
       body,
       headers,
       cache: "no-store",
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;
@@ -60,8 +64,11 @@ async function post<T>(
   }
 }
 
-const evaluateWith = (req: EvaluateRequest, headers: Record<string, string>) =>
-  post<BuildResult>("/store/builder/cctv/evaluate", req, headers);
+const evaluateWith = (
+  req: EvaluateRequest,
+  headers: Record<string, string>,
+  signal?: AbortSignal,
+) => post<BuildResult>("/store/builder/cctv/evaluate", req, headers, signal);
 
 /** The choosable products of one step, for one shopper (their IP). null = the builder is off. */
 export async function options(
@@ -109,6 +116,38 @@ export async function sharedPackage(code: string): Promise<SharedPackage | null>
 /** A shopper's package, asked with the shopper's IP. */
 export const evaluate = async (req: EvaluateRequest) => evaluateWith(req, await shopperHeaders());
 
+/**
+ * The installation amount of each cart package priced by bands, by package id (issue 592): the
+ * package's own state priced again, the request the PDF quote sends. Asked only for `band`
+ * packages (one request each); a package the engine cannot answer for now has no entry, and the
+ * cart then shows no installation figure. Never part of what the customer pays. Not asked while
+ * the builder is off (the route answers 404), and given 2 s: the cart and checkout never wait
+ * longer for a line that is information only.
+ */
+export async function packageInstallations(
+  entries: readonly CartEntry[],
+): Promise<Record<string, number>> {
+  const groups = entries.flatMap((e) =>
+    e.kind === "package" && e.install === "band" && e.edit ? [e] : [],
+  );
+  const out: Record<string, number> = {};
+  if (!groups.length || !(await builderOn())) return out;
+  const headers = await shopperHeaders();
+  await Promise.all(
+    groups.map(async (g) => {
+      const { answers, picks } = decodeState(g.edit);
+      const result = await evaluateWith(
+        { answers, ...(Object.keys(picks).length ? { picks } : {}) },
+        headers,
+        AbortSignal.timeout(2000),
+      ).catch(() => null);
+      const amount = bandInstallation(g, result);
+      if (amount !== null) out[g.id] = amount;
+    }),
+  );
+  return out;
+}
+
 /** Quick quote (P-00): place, the exact indoor / outdoor split and the customer's wishes. */
 const quickPackageWith = (req: QuickQuoteRequest, headers: Record<string, string>) =>
   post<BuildResult>("/store/builder/cctv/quick-quote", req, headers);
@@ -129,20 +168,34 @@ export const sharedQuickPackage = unstable_cache(
   { revalidate: 60, tags: [tags.builder, tags.listing] },
 );
 
+const READY_REQUESTS: QuickQuoteRequest[] = READY_PACKAGES.map((p) => ({
+  place: p.answers.place,
+  ...p.answers.cameras,
+}));
+
+/** Several Quick quotes in one call, answered in the order asked. */
+const quickPackagesWith = (requests: QuickQuoteRequest[], headers: Record<string, string>) =>
+  post<{ results: BuildResult[] }>("/store/builder/cctv/quick-quotes", { requests }, headers);
+
+/**
+ * The hub's ready-made packages in one call (issue 1582: three calls at once kept the backend
+ * busy), shared like `sharedQuickPackage`.
+ */
+const sharedReadyPackages = unstable_cache(
+  () => quickPackagesWith(READY_REQUESTS, {}),
+  ["builder-ready-packages"],
+  { revalidate: 60, tags: [tags.builder, tags.listing] },
+);
+
 /**
  * The hub's ready-made packages, priced (null where the engine could not answer). Shared, cached;
  * in an admin's draft preview asked with the preview token and never cached (the builder may be
  * off for everyone else).
  */
-export async function readyPackagesPriced() {
+export async function readyPackagesPriced(): Promise<(BuildResult | null)[]> {
   const preview = await previewTokenHeaders();
-  const priced = Object.keys(preview).length
-    ? (place: Place, cameras: { indoor: number; outdoor: number }) =>
-        quickPackageWith({ place, ...cameras }, preview)
-    : sharedQuickPackage;
-  return Promise.all(
-    READY_PACKAGES.map((p) =>
-      priced(p.answers.place, p.answers.cameras).catch((): BuildResult | null => null),
-    ),
-  );
+  const answer = await (
+    Object.keys(preview).length ? quickPackagesWith(READY_REQUESTS, preview) : sharedReadyPackages()
+  ).catch(() => null);
+  return READY_PACKAGES.map((_, i) => answer?.results[i] ?? null);
 }

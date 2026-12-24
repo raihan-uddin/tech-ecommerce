@@ -11,7 +11,7 @@ import {
  * `expected_restock.cancel`.
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const { result } = await withExpectedRestockLock(req.scope, () =>
+  const { result } = await withExpectedRestockLock(req.scope, req.params.id!, () =>
     cancelExpectedRestockWorkflow(req.scope).run({
       input: { id: req.params.id!, actor: auditActor(req) },
     }),

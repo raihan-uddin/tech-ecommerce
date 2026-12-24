@@ -588,6 +588,9 @@ export const ROUTE_TABLE: Rule[] = [
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
+  // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
+  // staff to the parcels packed at their own location.
+  { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   {
@@ -837,6 +840,23 @@ export const ROUTE_TABLE: Rule[] = [
     methods: ["POST"],
     path: "/admin/expected-restocks/:id/receive",
     need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
+  // Stock transfer (issue 317). Lead's decision of 24 Dec 2026, recorded on the issue (the owner
+  // may overrule): staff limited to one location may transfer FROM their own location TO any
+  // other. Only the source (`from_location_id`) is checked here, on purpose: a transfer moves
+  // stock and never creates it, sending to another branch is the normal flow, and a destination
+  // check would leave single-location staff unable to transfer at all. A source that cannot be
+  // read (missing, not a string) is unknown, so they are refused. Every transfer is audited with
+  // both locations (`stock.transfer`), and a refusal as `stock.location_denied`.
+  {
+    methods: ["POST"],
+    path: "/admin/stock-transfers",
+    need: stockAt(key("stock.edit"), ({ body }) => {
+      const from = (body as { from_location_id?: unknown } | null)?.from_location_id;
+      return typeof from === "string" && from
+        ? { ids: [from], unknown: false }
+        : { ids: [], unknown: true };
+    }),
   },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
@@ -1099,6 +1119,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Access and erasure requests (security review M2): Owner only, audited in the routes.
   { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
+  // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
+  { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),

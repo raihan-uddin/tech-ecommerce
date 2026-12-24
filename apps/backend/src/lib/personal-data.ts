@@ -63,11 +63,13 @@ const LEAD_MATCH = `(cast(:phone as text) is not null and phone = :phone)`;
 /**
  * The values the matches above bind. Alerts, requests, tickets and leads store a mobile as
  * "01XXXXXXXXX", so a customer saved in another form (+880…, an old import) is matched in that form.
+ * An empty or whitespace-only email or phone binds null, which matches nothing: erased leads and
+ * product requests hold "" (issue 1614).
  */
 export const named = (who: Who) => ({
   id: who.id,
-  email: who.email ?? "",
-  phone: who.phone ? (normalizeBdMobile(who.phone) ?? who.phone) : who.phone,
+  email: who.email?.trim() ? who.email : null,
+  phone: who.phone?.trim() ? (normalizeBdMobile(who.phone) ?? who.phone) : null,
 });
 
 /** Everything this installation holds about the customer, as one JSON document. */
@@ -169,6 +171,11 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from email_change_token where customer_id = ? and deleted_at is null order by created_at`,
     [customerId],
   );
+  const emailConfirmation = await q(
+    `select email, confirmed_at, source, token_email, token_expires_at
+       from customer_email_confirmation where customer_id = ? and deleted_at is null`,
+    [customerId],
+  );
   const quotations = await q(
     `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
             accepted_at
@@ -196,6 +203,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     saved_packages: savedPackages,
     quotations,
     email_changes: emailChanges,
+    email_confirmation: emailConfirmation,
   };
 }
 
@@ -346,6 +354,10 @@ export async function erasePersonalData(
     out.email_change_tokens = await run(`delete from email_change_token where customer_id = :id`, {
       id: customerId,
     });
+    out.email_confirmations = await run(
+      `delete from customer_email_confirmation where customer_id = :id`,
+      { id: customerId },
+    );
     out.saved_packages = await run(`delete from saved_package where customer_id = :id`, {
       id: customerId,
     });

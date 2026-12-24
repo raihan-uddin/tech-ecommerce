@@ -7,6 +7,7 @@ import type { QuoteBody } from "../../../../../../lib/builder/quote";
 import { maskEmail, quoteEmail } from "../../../../../../lib/builder/quote-email";
 import { quotePdf } from "../../../../../../lib/builder/quote-pdf";
 import { sendBrevoEmail, type BrevoConfig } from "../../../../../../lib/email/brevo";
+import { emailConfirmed } from "../../../../../../lib/email-confirmation";
 import { storeInfo } from "../../../../../../lib/email/order-emails";
 import { digest, hit, unhit } from "../../../../../../lib/rate-limit";
 import { INTEGRATIONS_MODULE } from "../../../../../../modules/integrations";
@@ -24,8 +25,9 @@ const MAX_PDF_BYTES = 5 * 1024 * 1024;
  * route, priced again by the engine, and the PDF quotation emailed to the signed-in customer's
  * own account email (the route takes no address). 200 `{ sent_to }` with the address masked.
  * 409 `package_not_ready` when the package cannot be ordered; 409 `no_email` when the account has
- * no email; 429 `recipient_limit` after `MAX_PER_ADDRESS` emails to that address in a day; 503
- * when the PDF renderer is busy or the email connector is not set up; 502 when Brevo refuses.
+ * no email; 409 `email_not_confirmed` while that email is not confirmed (issue 1588); 429
+ * `recipient_limit` after `MAX_PER_ADDRESS` emails to that address in a day; 503 when the PDF
+ * renderer is busy or the email connector is not set up; 502 when Brevo refuses.
  * Nothing is stored and no address is logged.
  *
  * Security review (PR 1575): the same request from the same customer within 10 minutes answers
@@ -44,6 +46,16 @@ export async function POST(req: AuthenticatedMedusaRequest<QuoteBody>, res: Medu
       type: "not_allowed",
       code: "no_email",
       message: "Add an email address to your account first.",
+    });
+    return;
+  }
+  // An address typed at registration is not checked: nothing goes to it until it is confirmed
+  // (issue 1588). The storefront shows the confirm prompt.
+  if (!(await emailConfirmed(req.scope, customerId))) {
+    res.status(409).json({
+      type: "not_allowed",
+      code: "email_not_confirmed",
+      message: "Confirm your email address first.",
     });
     return;
   }

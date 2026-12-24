@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, Input, PhoneInput } from "@technova/ui";
+import { Alert, Button, Input, PhoneInput, Radio } from "@technova/ui";
 import { IconTruck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
@@ -10,6 +10,8 @@ import {
   parseLookup,
   timeline,
   trackingStatus,
+  TRACKING_NUMBER_MAX,
+  type LookupBy,
   type LookupErrors,
 } from "../../lib/orders.ts";
 import { CancelOrder } from "../account/CancelOrder.tsx";
@@ -17,7 +19,8 @@ import { OrderStatusBadge } from "../account/OrderStatusBadge.tsx";
 import { GuestStepper } from "./GuestStepper.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 
-// Guest order lookup (#710, Figma 252:51403). The page stays static: the answer lives only in
+// Guest order lookup (#710, Figma 252:51403), by order number or by a parcel's courier tracking
+// number (issue 1619; the switch is not in the Figma frame yet). The page stays static: the answer lives only in
 // this component's state. Needs the "track" messages and the "account" messages in
 // TRACKING_MESSAGE_KEYS (lib/orders.ts) and "cancelOrder" (issue 1554) in a NextIntlClientProvider.
 
@@ -30,6 +33,11 @@ export function TrackOrderForm() {
     status: "idle",
   });
   const [local, setLocal] = useState<LookupErrors | null>(null);
+  const [by, setBy] = useState<LookupBy>("order");
+  const choose = (next: LookupBy) => {
+    setBy(next);
+    setLocal(null);
+  };
   // The lookup answer the guest cancelled (issue 1554): it then reads as cancelled.
   const [cancelledIn, setCancelledIn] = useState<LookupState | null>(null);
   // onSubmit as well as the form action: React clears the fields after a plain form action.
@@ -79,22 +87,65 @@ export function TrackOrderForm() {
           noValidate
           className="mt-6 flex w-full flex-col gap-4"
         >
+          <fieldset>
+            <legend className="text-body font-medium text-fg-primary">{t("findBy")}</legend>
+            <div className="mt-1.5 flex flex-wrap gap-x-6">
+              <Radio
+                name="by"
+                value="order"
+                label={t("byOrder")}
+                checked={by === "order"}
+                onChange={() => choose("order")}
+              />
+              <Radio
+                name="by"
+                value="tracking"
+                label={t("byTracking")}
+                checked={by === "tracking"}
+                onChange={() => choose("tracking")}
+              />
+            </div>
+          </fieldset>
           <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
-            <Input
-              label={t("orderNumber")}
-              name="display_id"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={12}
-              placeholder={t("orderIdPlaceholder")}
-              helper={t("orderNumberHelp")}
-              required
-              error={
-                errors.display_id
-                  ? t(errors.display_id === "required" ? "required" : "orderNumberInvalid")
-                  : undefined
-              }
-            />
+            {by === "tracking" ? (
+              <Input
+                key="tracking_number"
+                label={t("trackingNumber")}
+                name="tracking_number"
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                maxLength={TRACKING_NUMBER_MAX}
+                helper={t("trackingNumberHelp")}
+                required
+                error={
+                  errors.tracking_number
+                    ? t(
+                        errors.tracking_number === "required"
+                          ? "required"
+                          : "trackingNumberInvalid",
+                      )
+                    : undefined
+                }
+              />
+            ) : (
+              <Input
+                key="display_id"
+                label={t("orderNumber")}
+                name="display_id"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={12}
+                placeholder={t("orderIdPlaceholder")}
+                helper={t("orderNumberHelp")}
+                required
+                error={
+                  errors.display_id
+                    ? t(errors.display_id === "required" ? "required" : "orderNumberInvalid")
+                    : undefined
+                }
+              />
+            )}
             <PhoneInput
               label={t("phone")}
               name="phone"
@@ -122,7 +173,7 @@ export function TrackOrderForm() {
           data-testid="track-banner"
           className="flex min-h-banner w-full items-center justify-center rounded-lg bg-status-danger px-4 text-center text-body font-semibold text-status-on-danger"
         >
-          {t("notFound")}
+          {t(state.by === "tracking" ? "notFoundTracking" : "notFound")}
         </p>
       ) : null}
       {failure ? (

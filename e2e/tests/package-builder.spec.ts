@@ -161,8 +161,15 @@ test.describe("on", () => {
       "CCTV package · Home / flat · 4 cameras",
     );
     await expect(group).toContainText("Built with Package Builder");
-    // The installation is never a cart line or in the total (#1328).
-    await expect(group).not.toContainText("Installation");
+    // The installation is never a cart line or in the total (#1328); priced by bands, it is said
+    // under the parts total as paid at installation (#592).
+    await expect(
+      group.getByTestId("cart-package-line").filter({ hasText: "Installation" }),
+    ).toHaveCount(0);
+    await expect(group.locator("footer")).not.toContainText("Installation");
+    await expect(group.getByTestId("cart-package-installation")).toContainText(
+      "Not part of this order",
+    );
     await expect(group).toContainText("Stock checked just now");
     // The parts have no quantity or remove controls of their own.
     await expect(group.getByRole("spinbutton")).toHaveCount(0);
@@ -236,7 +243,7 @@ test.describe("on", () => {
   }) => {
     const taka = (t: string) => Number(t.replace(/[^0-9]/g, ""));
     // Installation priced by phone (owner, 16 Dec, issue 1328): no amount, so the PDF total is the
-    // parts total, like the cart group's. (A band amount is in the PDF only; see the PR.)
+    // parts total, like the cart group's. (Bands: the test "totals (#592)" below.)
     await request.post(`${MOCK}/__mock/builder-install-mode`, { data: { mode: "phone" } });
     await page.goto("/package-builder/quick-quote");
     await page
@@ -985,6 +992,290 @@ test.describe("on", () => {
       const screen = taka(await side.getByTestId("package-total").innerText());
       expect(pdf).toContain(`total=${screen} locale=${prefix ? "bn" : "en"}`);
     }
+  });
+
+  test("totals (#592): priced by bands, review total = PDF total = the cart's package with installation; parts = cart group = what the order charges, EN and বাংলা", async ({
+    page,
+    request,
+  }) => {
+    const answers = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    const engine = (await (
+      await request.post(`${MOCK}/store/builder/cctv/evaluate`, { data: { answers, picks: {} } })
+    ).json()) as { totals: { items: number; installation: number | null; total: number } };
+    const { items: parts, installation, total } = engine.totals;
+    // Bands (the mock's default): the installation has an amount and is in the builder's total.
+    expect(installation).toBeGreaterThan(0);
+    expect(total).toBe(parts + installation!);
+    const pdfTotal = async (href: string | null) => {
+      const res = await request.get(href!);
+      expect(res.status()).toBe(200);
+      return Number(/total=(\d+)/.exec((await res.body()).toString())![1]);
+    };
+    const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+    try {
+      // The review screen, the sidebar and their PDF.
+      await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 7 })}`);
+      const side = page.locator("aside");
+      await expect(side.getByTestId("package-summary")).toHaveAttribute("data-status", "ok");
+      expect(taka(await page.getByTestId("review-total").innerText())).toBe(total);
+      expect(taka(await side.getByTestId("package-total").innerText())).toBe(total);
+      expect(taka(await side.getByTestId("package-items").innerText())).toBe(parts);
+      expect(
+        await pdfTotal(
+          await side.getByRole("link", { name: "Download PDF quote" }).getAttribute("href"),
+        ),
+      ).toBe(total);
+      await side.getByRole("button", { name: "Add package to cart" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+
+      const words = [
+        ["", "Installation", "Paid at installation. Not part of this order.", "Total"],
+        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পরিশোধ করবেন। এই অর্ডারের অংশ নয়।", "মোট"],
+      ] as const;
+      for (const [prefix, label, note, totalLabel] of words) {
+        await page.goto(`${prefix}/cart`);
+        const group = page.getByTestId("cart-package");
+        // The parts: the group's total, first, as before.
+        expect(taka((await group.locator("footer").innerText()).match(/৳[\d,]+/)![0])).toBe(parts);
+        // Under it the installation, for information, and the figure the builder and the PDF show.
+        const said = group.getByTestId("cart-package-installation");
+        await expect(said).toContainText(label);
+        await expect(said).toContainText(note);
+        expect(taka((await said.innerText()).match(/৳[\d,]+/)![0])).toBe(installation);
+        expect(taka(await group.getByTestId("cart-package-with-installation").innerText())).toBe(
+          total,
+        );
+        const row = page.getByTestId("summary-package");
+        expect(taka(await row.getByTestId("summary-package-amount").innerText())).toBe(parts);
+        await expect(row.getByTestId("summary-package-installation")).toContainText(note);
+        expect(taka(await row.getByTestId("summary-package-with-installation").innerText())).toBe(
+          total,
+        );
+        expect(
+          await pdfTotal(await page.getByTestId("summary-package-pdf").getAttribute("href")),
+        ).toBe(total);
+        // What is paid: the cart's total is the parts only.
+        const payable = page
+          .locator("dt", { hasText: new RegExp(`^${totalLabel}$`) })
+          .locator("xpath=following-sibling::dd");
+        expect(taka(await payable.innerText())).toBe(parts);
+
+        await page.goto(`${prefix}/checkout`);
+        const line = page.getByTestId("summary-package");
+        expect(taka(await line.getByTestId("summary-package-amount").innerText())).toBe(parts);
+        await expect(line.getByTestId("summary-package-installation")).toContainText(note);
+        expect(taka(await line.getByTestId("summary-package-with-installation").innerText())).toBe(
+          total,
+        );
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          1440,
+        );
+      }
+
+      // The cart itself and the order placed from it: the parts, no installation line or amount.
+      const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+      const { cart } = (await (await request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+        cart: { item_total: number; items: { metadata?: { package?: unknown } }[] };
+      };
+      expect(cart.item_total).toBe(parts);
+      expect(cart.items.every((i) => i.metadata?.package)).toBe(true);
+      await page.goto("/checkout");
+      await page.getByLabel("Full name").fill("Rahim Ahmed");
+      await page.getByLabel("Mobile number").fill(phone);
+      await page.getByRole("radio", { name: /Store pickup/i }).check();
+      await page.getByLabel(/I agree to the/).check();
+      await page.getByRole("button", { name: "Place Order" }).click();
+      await expect(page).toHaveURL(/order-confirmed/);
+      const { orders } = (await (
+        await request.get(`${MOCK}/__mock/orders?phone=${phone}`)
+      ).json()) as {
+        orders: { item_total: number; shipping_total: number; total: number; items: unknown[] }[];
+      };
+      expect(orders).toHaveLength(1);
+      expect(orders[0]!.item_total).toBe(parts);
+      expect(orders[0]!.total - orders[0]!.shipping_total).toBe(parts);
+      expect(orders[0]!.items).toHaveLength(cart.items.length);
+    } finally {
+      await page.goto("/cart");
+      const remove = page.getByTestId("cart-package").getByRole("button", {
+        name: /^Remove package/,
+      });
+      if (await remove.count()) await remove.click();
+    }
+  });
+
+  test("checkout (#592): a package part that sells out before Place Order stops the order, and the cart names the part and the fix", async ({
+    page,
+  }) => {
+    const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const cart = (await (await page.request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+      cart: {
+        items: {
+          variant_id: string;
+          product_id: string;
+          product_title: string;
+          metadata?: { package?: { role: string } };
+        }[];
+      };
+    };
+    const recorder = cart.cart.items.find((i) => i.metadata?.package?.role === "recorder")!;
+    const stock = (query = "") =>
+      page.request.post(`${MOCK}/__mock/stock?product=${recorder.product_id}${query}`);
+    try {
+      // The cart was fine when the shopper left it: checkout opens and the form is filled.
+      await page.goto("/checkout");
+      await page.getByLabel("Full name").fill("Rahim Ahmed");
+      await page.getByLabel("Mobile number").fill(phone);
+      await page.getByRole("radio", { name: /Store pickup/i }).check();
+      await page.getByLabel(/I agree to the/).check();
+      // The last recorder goes while they type: the order is refused and the shop says so.
+      await page.request.post(`${MOCK}/__mock/carts/${cartId}/sold-out`, {
+        data: { variants: [recorder.variant_id] },
+      });
+      await stock("&state=out");
+      await page.getByRole("button", { name: "Place Order" }).click();
+      // The same message as for an ordinary product (#198).
+      await expect(
+        page.getByText(
+          "Some items are no longer available in that quantity. Please review your cart.",
+        ),
+      ).toBeVisible();
+      await expect(page).not.toHaveURL(/order-confirmed/);
+      const res = await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`);
+      expect(((await res.json()) as { orders: unknown[] }).orders).toHaveLength(0);
+      // "Review your cart": the package is kept whole, the part is named, and the fix is the
+      // builder (it swaps the part) or removing the package.
+      await page.goto("/cart");
+      const group = page.getByTestId("cart-package");
+      await expect(group.getByTestId("cart-package-line")).toHaveCount(cart.cart.items.length);
+      const gone = group
+        .getByTestId("cart-package-line")
+        .filter({ has: page.getByTestId("line-stock") });
+      await expect(gone).toHaveCount(1);
+      await expect(gone).toContainText(recorder.product_title);
+      await expect(gone.getByTestId("line-stock")).toHaveText("Out of stock now.");
+      await expect(group.getByRole("alert")).toContainText("Edit the package in the builder");
+      await expect(group.getByRole("link", { name: "Edit in builder" })).toHaveAttribute(
+        "href",
+        /\/package-builder\/cctv\?p=/,
+      );
+      await expect(group.getByRole("button", { name: /^Remove package/ })).toBeVisible();
+      await expect(page.locator("a[aria-disabled=true]", { hasText: "Checkout" })).not.toHaveCount(
+        0,
+      );
+    } finally {
+      await stock();
+      await page.request.post(`${MOCK}/__mock/carts/${cartId}/sold-out`, { data: {} });
+      await page.goto("/cart");
+      const remove = page.getByTestId("cart-package").getByRole("button", {
+        name: /^Remove package/,
+      });
+      if (await remove.count()) await remove.click();
+    }
+  });
+
+  test("tablet 834 px (#572): all 7 steps walked with Next, EN and বাংলা: no sideways scroll, the package sheet opens, Next and Add clear the bar", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 834, height: 1194 });
+    const answers = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    const stepNow = () => {
+      const value = new URL(page.url()).searchParams.get("p");
+      if (!value) return 0;
+      return (JSON.parse(Buffer.from(value, "base64url").toString()) as { step: number }).step;
+    };
+    const words = [
+      ["", /^Next: /, "Show your package", "Your package", "Add all to cart"],
+      ["/bn", /^পরের ধাপ: /, "আপনার প্যাকেজ দেখুন", "আপনার প্যাকেজ", "সব কার্টে যোগ করুন"],
+    ] as const;
+    try {
+      for (const [prefix, next, open, sheetName, add] of words) {
+        // A new shopper each time: an empty cart for the package added on step 7.
+        await page.context().clearCookies();
+        await page.goto(`${prefix}/package-builder/cctv?p=${p({ answers, picks: {}, step: 1 })}`);
+        for (let step = 1; step <= 7; step++) {
+          const at = `${prefix || "/en"} step ${step}`;
+          await expect.poll(stepNow, { message: at }).toBe(step);
+          await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+          // The phone bar is gone, the sidebar is not shown: the tablet bar carries the package.
+          await expect(page.getByTestId("phone-package-bar")).toBeHidden();
+          await expect(page.locator("aside")).toBeHidden();
+          const bar = page.getByRole("button", { name: open });
+          await expect(bar).toBeVisible();
+          await expect(bar).toContainText("৳");
+          expect([at, await page.evaluate(() => document.documentElement.scrollWidth)]).toEqual([
+            at,
+            834,
+          ]);
+          // The package sheet: opens from the bar with the total, fits, and Esc closes it.
+          await bar.click();
+          const sheet = page.getByRole("dialog", { name: sheetName });
+          await expect(sheet).toBeVisible();
+          await expect(sheet.getByTestId("package-total")).toContainText("৳");
+          expect([at, await page.evaluate(() => document.documentElement.scrollWidth)]).toEqual([
+            at,
+            834,
+          ]);
+          await page.keyboard.press("Escape");
+          await expect(sheet).toHaveCount(0);
+          // The step's main action, scrolled to the end of the page, is clear of the bar.
+          const action =
+            step < 7
+              ? page.getByRole("button", { name: next })
+              : page.getByTestId("review").getByRole("button", { name: add });
+          await expect(action, at).toBeVisible();
+          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+          const [box, barBox] = [await action.boundingBox(), await bar.boundingBox()];
+          expect(box!.y + box!.height, at).toBeLessThanOrEqual(barBox!.y + 0.5);
+          await action.click();
+        }
+        // Step 7's action added the package.
+        await expect(page.getByRole("dialog")).toContainText("NVR4131");
+      }
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  });
+
+  test("quick quote (#572): from the hub, one tap gives a priced package and the second adds it; with the customer's own place and budget it is four", async ({
+    page,
+  }) => {
+    let taps = 0;
+    const tap = async (l: import("@playwright/test").Locator) => {
+      taps++;
+      await l.click();
+    };
+    const summary = page.getByTestId("package-summary");
+    // The default answers: hub → Quick quote (1) → Add (2).
+    await page.goto("/package-builder");
+    await tap(page.getByRole("link", { name: "Get a quick price" }).first());
+    await expect(page).toHaveURL(/\/package-builder\/quick-quote$/);
+    await expect(summary).toHaveAttribute("data-status", "ok");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    expect(taps).toBe(1);
+    await tap(summary.getByRole("button", { name: "Add package to cart" }));
+    await expect(page.getByRole("dialog")).toContainText("NVR4131");
+    expect(taps).toBe(2);
+
+    // The customer's own place and budget, counted from the hub: hub → Quick quote, place,
+    // budget, add = 4, one more than the three counted on the Quick quote page itself.
+    await page.context().clearCookies();
+    taps = 0;
+    await page.goto("/package-builder");
+    await tap(page.getByRole("link", { name: "Get a quick price" }).first());
+    await tap(page.getByRole("button", { name: /^Shop/ }));
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await tap(page.getByRole("button", { name: /30,000/ }));
+    await expect(page.getByTestId("budget-status")).toBeVisible();
+    await tap(summary.getByRole("button", { name: "Add package to cart" }));
+    await expect(page.getByRole("dialog")).toContainText("NVR4131");
+    expect(taps).toBe(4);
   });
 
   test("360 px package sheet: focus stays inside while open, Esc closes and returns focus", async ({
@@ -2152,14 +2443,22 @@ test.describe("on", () => {
   });
 
   test("no axe violations, EN and বাংলা", async ({ page }) => {
-    const steps = [2, 4, 5, 6, 7].map(
+    // Every step in both languages (#572): step 1 is the bare builder page in PAGES.
+    const steps = [2, 3, 4, 5, 6, 7].map(
       (step) =>
         `/package-builder/cctv?p=${p({ answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } }, picks: {}, step })}`,
     );
-    for (const path of [...PAGES, ...PAGES.map((x) => `/bn${x}`), ...steps]) {
+    for (const path of [
+      ...PAGES,
+      ...PAGES.map((x) => `/bn${x}`),
+      ...steps,
+      ...steps.map((x) => `/bn${x}`),
+    ]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByTestId("quote-note").first()).toBeVisible();
+      // The step's choices load after the page: checked once they are in.
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       expect([path, await axeViolations(page)]).toEqual([path, []]);
     }
   });

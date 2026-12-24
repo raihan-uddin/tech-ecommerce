@@ -12,6 +12,7 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { waitForAuditEntries } from "../helpers/audit";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -36,13 +37,8 @@ async function waitForEntry(
   filters: Record<string, unknown>,
   timeoutMs = 5000,
 ): Promise<Entry> {
-  const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-  for (const end = Date.now() + timeoutMs; Date.now() < end;) {
-    const [entry] = await audit.listAuditEntries(filters);
-    if (entry) return entry as unknown as Entry;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`no audit entry for ${JSON.stringify(filters)}`);
+  const [entry] = await waitForAuditEntries(container, filters, 1, timeoutMs);
+  return entry as unknown as Entry;
 }
 
 medusaIntegrationTestRunner({
