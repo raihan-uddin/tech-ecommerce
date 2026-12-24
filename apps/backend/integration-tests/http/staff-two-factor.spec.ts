@@ -8,7 +8,6 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import { Migration20261225060000 } from "../../src/modules/staff-rbac/migrations/Migration20261225060000";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
-import staffMfaReset from "../../src/scripts/staff-mfa-reset";
 import { totp } from "../helpers/totp";
 
 jest.setTimeout(300 * 1000);
@@ -274,6 +273,18 @@ medusaIntegrationTestRunner({
         const mine = await setUp(second.headers);
         const back = bearer(await codeLogin(second.email, totp(mine.secret)));
         expect((await call("get", "/admin/products", back)).status).toBe(200);
+
+        // The first Owner loses the phone and the codes: the second one helps, with the role still
+        // requiring it, and the first one sets it up again.
+        const helped = await call("post", `/admin/users/${boss.id}/mfa/reset`, back, {});
+        expect(helped.status).toBe(200);
+        // Every session of before ends, up to the end of the second it happens in.
+        await new Promise((r) => setTimeout(r, 1100));
+        const again = bearer(await login(boss.email));
+        expect((await call("get", "/admin/products", again)).data.code).toBe("two_factor_setup");
+        const anew = await setUp(again);
+        const inAgain = bearer(await codeLogin(boss.email, totp(anew.secret)));
+        expect((await call("get", "/admin/products", inAgain)).status).toBe(200);
       });
 
       it("cannot be switched on while the server has no key for it; switching off always works", async () => {
@@ -367,23 +378,6 @@ medusaIntegrationTestRunner({
         expect(await isRequired("writer")).toBe(true);
         expect((await call("delete", `/admin/roles/${key}`, boss.headers)).status).toBe(200);
         expect((await audits("role.delete"))[0]!.before).toMatchObject({ mfa_required: true });
-      });
-
-      it("the server script lets the only Owner back in, or stops requiring it for a role", async () => {
-        const container = getContainer();
-        const boss = await owner();
-        await requires(boss.headers, "owner", true);
-        await staffMfaReset({ container, args: [boss.email.toUpperCase()] });
-        expect((await call("get", "/admin/products", boss.headers)).status).toBe(401);
-        const back = bearer(await login(boss.email));
-        expect((await call("get", "/admin/products", back)).data.code).toBe("two_factor_setup");
-        await staffMfaReset({ container, args: ["role:owner"] });
-        expect((await call("get", "/admin/products", back)).status).toBe(200);
-        await expect(staffMfaReset({ container, args: [] })).rejects.toThrow(/Give an email/);
-        await expect(staffMfaReset({ container, args: ["no@shop.test"] })).rejects.toThrow(
-          /No staff account/,
-        );
-        expect(await audits("user.mfa_reset")).toMatchObject([{ actor_user_id: null }]);
       });
 
       it("the migration goes down and up again; every switch is then off", async () => {

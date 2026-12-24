@@ -189,7 +189,7 @@ export const setRolePermissionsWorkflow = createWorkflow(
 type MfaInput = {
   key: string;
   required: boolean;
-  signed_in?: SignIn; // of the Owner who asks; none for the server script, which only switches off
+  signed_in: SignIn; // of the Owner who asks
   actor: AuditActor;
 };
 
@@ -204,11 +204,7 @@ const setMfaStep = createStep(
         );
       }
       // An Owner whose own code works can always sign in and help the others.
-      if (
-        required &&
-        key === OWNER_ROLE &&
-        (!signed_in || (await twoFactorStep(container, signed_in)))
-      ) {
+      if (required && key === OWNER_ROLE && (await twoFactorStep(container, signed_in))) {
         throw refuse(
           "Set up two-factor authentication for yourself first and sign in with a code. Then you can require it for the Owner role.",
         );

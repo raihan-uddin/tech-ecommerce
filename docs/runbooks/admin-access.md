@@ -65,22 +65,12 @@ Our own support account has the Developer role and stays switched off. The Owner
 | No email arrives | Check spam; ask again after a few minutes (3 requests per email and 10 per IP in 15 minutes). If nobody's mail arrives: [order-emails.md](order-emails.md) |
 | "Too many attempts" after wrong passwords | The counters end by themselves: 15 minutes for failed logins, at most an hour for the sign-in limit. To clear one account's lock now: `~/tech-ecommerce/infra/scripts/clear-staff-lock.sh /srv/<project> <email>` on the host ([cloudflare-access.md](cloudflare-access.md) "When the owner … is locked out") |
 | Lost phone or authenticator | Use a recovery code. None left: **the Owner first speaks to the person, by phone or face to face**, because afterwards the password alone is enough to set up a new phone. Then Roles & staff → the three dots beside their name → *Remove two-factor setup*: it is removed and their sessions end; they sign in with their password and enrol again |
-| The **only Owner** lost the phone and the recovery codes, or `AUTH_MFA_ENCRYPTION_KEY` is lost | See [below](#nobody-can-get-past-two-factor-authentication) |
 | The **Owner** cannot receive email and has no working session | A second active Owner can do nothing to another person's password either: there is **no tested path yet**. Ask the lead; do not improvise on production. Until it exists, keep the email connector working and keep the Owner's recovery codes in the vault |
 | CMS password | *Forgot password* on the `/cms` sign-in page (10 per IP and 3 per email in 15 minutes) |
 
 Staff never see or set another person's password. A reset link issued before an account was switched off is not cancelled, but the account answers "switched off" while it is off.
 
 **Going to the release that holds PR 1705** (later than v0.35.0): every staff member signs in once more after the deploy, because older sign-ins have no session record. Scripts and API clients that use a staff token from before it are refused as well: they need a new one. Tell the staff before the deploy.
-
-### Nobody can get past two-factor authentication
-
-Only after our lead has spoken to the Owner in person or on a known number. On the host, in the project folder:
-
-- **One person** (the only Owner without phone and codes): `docker compose exec -T medusa-server medusa exec ./src/scripts/staff-mfa-reset.js <email>`. It removes their setup and ends their sessions; they sign in with the password and set it up again.
-- **A role** (`AUTH_MFA_ENCRYPTION_KEY` lost, so no code works any more): `… staff-mfa-reset.js role:owner` stops requiring it for that role. Everyone who had it set up still needs the first command, then sets it up again with the new key.
-
-Both are in the activity log with no name as the person who did it.
 
 **Rollback to a release from before #289:** that version does not enforce *Two-factor required*, and nothing on the screen says so; a role made there has it off. Check the switches after going forward again. Never run the migration's `down` as part of a rollback: it deletes all the switches.
 
