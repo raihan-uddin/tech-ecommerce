@@ -3,6 +3,7 @@ import { Modules } from "@medusajs/framework/utils";
 import { getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
 import { courierName } from "./couriers";
+import { overReturns } from "./order-return";
 import { getStoreStatus, STORE_STATUSES, type StoreStatus } from "./order-status";
 import { paymentFeeOf } from "./settings/schemas";
 import {
@@ -86,6 +87,7 @@ export const QUEUE_ORDER_FIELDS = [
   "fulfillments.metadata",
   "fulfillments.canceled_at",
   "fulfillments.labels.tracking_number",
+  "returns.id",
   "returns.status",
   "returns.canceled_at",
 ];
@@ -115,7 +117,7 @@ export type QueueOrder = {
     canceled_at?: unknown;
     labels?: { tracking_number?: string | null }[];
   }[];
-  returns?: { status?: string | null; canceled_at?: unknown }[] | null;
+  returns?: { id?: string; status?: string | null; canceled_at?: unknown }[] | null;
 };
 
 const PAID = new Set(["captured", "partially_refunded", "refunded"]);
@@ -275,7 +277,16 @@ export async function loadQueue(
     .resolve(Modules.FULFILLMENT)
     .listShippingOptions({}, { relations: ["type"], take: null });
   const codes = new Map(options.map((o) => [o.id, o.type?.code ?? ""]));
-  return { rows: orders.map((o) => toRow(o, codes)), capped: metadata.count > orders.length };
+  // Medusa can keep "partially received" after the last product arrived (issue 1900): a return
+  // that is over must not hold its order in the Returns tab.
+  const partly = orders.flatMap((o) =>
+    (o.returns ?? []).filter((r) => r.status === "partially_received").map((r) => r.id!),
+  );
+  const over = await overReturns(container, partly);
+  const rows = orders.map((o) =>
+    toRow({ ...o, returns: o.returns?.filter((r) => !over.has(r.id!)) }, codes),
+  );
+  return { rows, capped: metadata.count > orders.length };
 }
 
 /** Starts with a character a spreadsheet would run as a formula. */

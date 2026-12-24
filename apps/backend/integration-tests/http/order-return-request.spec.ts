@@ -981,6 +981,73 @@ medusaIntegrationTestRunner({
         expect(await rows("select count(*)::int as n from return_notice", [])).toEqual([{ n: 1 }]);
       });
 
+      it("a return that is over does not hold its order in the queue's Returns tab (issue 1900)", async () => {
+        const me = await shopper();
+        const post = async (p: string, body: object = {}) => {
+          const res = await api.post(p, body, opts(staff.headers));
+          expect([p, res.status, res.data.message]).toEqual([p, 200, undefined]);
+        };
+        const requested = async () => {
+          const { id, itemId } = await order(me);
+          resetRateLimits();
+          const res = await api.post(
+            path(id),
+            { items: [{ id: itemId, quantity: 2 }], reason_id: await reason() },
+            opts(headers(me)),
+          );
+          const returnId = res.data.return.id as string;
+          await post(`/admin/returns/${returnId}/request`);
+          return { id, itemId, returnId };
+        };
+        const receiveOne = async (r: { itemId: string; returnId: string }) => {
+          await post(`/admin/returns/${r.returnId}/receive`);
+          await post(`/admin/returns/${r.returnId}/receive-items`, {
+            items: [{ id: r.itemId, quantity: 1 }],
+          });
+          await post(`/admin/returns/${r.returnId}/receive/confirm`);
+        };
+        /** The order ids in the Returns tab; its count and the CSV must say the same. */
+        const inReturnsTab = async () => {
+          const get = async (p: string) => {
+            const res = await api.get(p, opts(staff.headers));
+            expect([p, res.status]).toEqual([p, 200]);
+            return res.data;
+          };
+          const tab = await get("/admin/order-queue?tab=returns");
+          const all = await get("/admin/order-queue?tab=all");
+          const csv = ((await get("/admin/order-queue/export")) as string).trim().split("\r\n");
+          const statuses = csv.slice(1).map((line) => line.split(",")[2]);
+          const n = tab.orders.length as number;
+          expect(tab.counts).toMatchObject({ returns: n, delivered: all.count - n });
+          expect(statuses.filter((s) => s === "returns")).toHaveLength(n);
+          expect(statuses.filter((s) => s === "delivered")).toHaveLength(all.count - n);
+          return (tab.orders as { id: string }[]).map((o) => o.id).sort();
+        };
+
+        const parts = await requested();
+        const kept = await requested();
+        const cancelled = await requested();
+        const both = [parts.id, kept.id].sort();
+        expect(await inReturnsTab()).toEqual([...both, cancelled.id].sort());
+        await post(`/admin/returns/${cancelled.returnId}/cancel`);
+        expect(await inReturnsTab()).toEqual(both);
+
+        // One of two arrived: the order still waits.
+        await receiveOne(parts);
+        await receiveOne(kept);
+        expect(await inReturnsTab()).toEqual(both);
+
+        // The other one arrives on another day.
+        await receiveOne(parts);
+        expect(await inReturnsTab()).toEqual([kept.id]);
+
+        // The customer keeps the other one: staff finish the return, and can take that back.
+        expect((await notice(kept.returnId, { finished: true })).status).toBe(200);
+        expect(await inReturnsTab()).toEqual([]);
+        expect((await notice(kept.returnId, { finished: false })).status).toBe(200);
+        expect(await inReturnsTab()).toEqual([kept.id]);
+      });
+
       it("an exchange and a claim are not shown as a return, confirmed or received", async () => {
         const me = await shopper();
         const post = async (p: string, body: object = {}) => {

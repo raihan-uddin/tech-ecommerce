@@ -335,6 +335,22 @@ async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
   );
 }
 
+/**
+ * Which of these partly received returns are over, for the order queue (issue 1900): every
+ * product arrived after all, or staff marked the return as finished.
+ */
+export async function overReturns(container: MedusaContainer, returnIds: string[]) {
+  if (!returnIds.length) return new Set<string>();
+  const [waiting, notices] = await Promise.all([
+    stillWaiting(container, returnIds),
+    container
+      .resolve<ReturnNoticeModuleService>(RETURN_NOTICE_MODULE)
+      .listReturnNotices({ return_id: returnIds }, { take: null as never }),
+  ]);
+  const finished = new Set(notices.filter((n) => n.finished_at).map((n) => n.return_id));
+  return new Set(returnIds.filter((id) => finished.has(id) || !waiting.has(id)));
+}
+
 /** `returnStates` of an order, for the tracking answers (signed in and guest). */
 export async function orderReturnStates(container: MedusaContainer, order: OrderOfReturns) {
   return returnStates(...(await returnsWithNotices(container, order)));
