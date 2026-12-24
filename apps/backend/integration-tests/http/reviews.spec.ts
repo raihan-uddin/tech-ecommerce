@@ -305,7 +305,11 @@ medusaIntegrationTestRunner({
           const { data } = await api.get(url, { headers: store });
           const rows = (data.reviews ?? data.questions) as { author: unknown }[];
           expect(rows.map((r) => r.author)).toEqual([null, null, null, null]);
-          expect(JSON.stringify(data)).not.toMatch(/@|0171|880|০১৭/);
+          // What was typed, and "+880" (what is saved of the third): never a few digits alone,
+          // which a time or an id can hold too.
+          for (const typed of [...names, "@", "+880"]) {
+            expect(JSON.stringify(data)).not.toContain(typed);
+          }
         }
         // The rows keep what was saved.
         expect(authors(await reviews.listProductReviews({}))).toEqual(saved);
