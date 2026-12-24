@@ -1244,6 +1244,7 @@
     "done": "Your order is cancelled.",
     "canceled": "This order is already cancelled.",
     "packed": "This order is already packed, so it can no longer be cancelled here. Call us if you need help.",
+    "changeOpen": "We are already processing a change on this order, so it cannot be cancelled here. Please call us.",
     "paidOnline": "This order was paid online, so we cannot cancel it here. We have told our team: we will call you to cancel it and refund your payment.",
     "notFound": "We could not cancel this order. Look it up again and try once more, or call us.",
     "rate": "Too many attempts. Please wait {minutes} minutes and try again, or call us.",
@@ -2186,5 +2187,30 @@
     "openInBuilder": "Open & change in builder",
     "askWhatsapp": "Ask on WhatsApp",
     "whatsappText": "About this shared CCTV package:"
+  },
+  "emailStop": {
+    "title": "Emails from us",
+    "intro": "You opened this page from an email we sent.",
+    "ready": "Press the button and we will stop sending this kind of email to your address.",
+    "orders": "Emails about your orders and your account still arrive.",
+    "stopButton": "Stop these emails",
+    "stopped": {
+      "reviews": "Done. We will not email you to ask for reviews.",
+      "alerts": "Done. We will not email you price or back-in-stock alerts. Alerts set without signing in are cancelled."
+    },
+    "undoNote": "Pressed by mistake? You can undo this for 15 minutes.",
+    "undoButton": "Undo",
+    "undone": {
+      "reviews": "Undone. If you had stopped these emails before, they are still off: you can turn them on in your account.",
+      "alerts": "Undone. If you had stopped these emails before, they are still off: you can turn them on in your account. Alerts that were cancelled do not come back: set them again on the product page."
+    },
+    "late": "The 15 minutes to undo are over. You can turn these emails on again in your account, once its email address is confirmed.",
+    "incomplete": "This link is not complete. Open it again from the email, or copy the whole link.",
+    "dead": "This link no longer works. Turn these emails off in your account, or contact us and we will do it.",
+    "toAccount": "Go to my account",
+    "toContact": "Contact us",
+    "toShop": "Go to the shop",
+    "rate": "Too many attempts. Please wait {minutes} minutes and try again.",
+    "error": "We couldn't save this. Please try again."
   }
 }

@@ -13,7 +13,8 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
-import { EmailStopped } from "../../lib/email-opt-out";
+import { EmailStopped, stoppedEmails } from "../../lib/email-opt-out";
+import { parcelEmailOutdated } from "../../lib/email/delivery-status-emails";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import { stopLink } from "../../lib/email/stop-link";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
@@ -123,6 +124,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     if (!alert && !review && !(TEMPLATES as readonly string[]).includes(n.template)) {
       throw new Error(`Unknown email template: ${n.template}`);
     }
+    // "Out for delivery" for a parcel that was delivered meanwhile (issue 508): done, not failed.
+    if (await parcelEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
+      return { id: "skipped" };
+    }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
@@ -135,11 +140,15 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
         ? renderReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
         : renderEmail(
             n.template as TemplateId,
-            await emailDataFor(appContainer, n.data as Partial<EmailRef>),
+            await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),
           );
     message = await applyTemplate(n, message);
     // Last, so that a stop made a moment ago still counts. An error here leaves the email failed
-    // for the retry job: it is never sent unchecked or without its link.
+    // for the retry job: it is never sent unchecked or without its link. Only alerts and review
+    // requests: every other template belongs to an order and always goes out.
+    if (review && (await stoppedEmails(appContainer, [n.to], "reviews")).size) {
+      throw new EmailStopped("reviews");
+    }
     const locale = (n.data as { locale?: string } | undefined)?.locale === "bn" ? "bn" : "en";
     const stop = alert
       ? await stopLink(appContainer, {
@@ -183,7 +192,7 @@ async function applyTemplate(
         ? varsForPriceDrop(await priceDropData(appContainer, n.data))
         : n.template === REVIEW_REQUEST
           ? varsForReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
-          : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>));
+          : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template));
   return resolveEmail(saved, event, locale, vars, message) ?? message;
 }
 

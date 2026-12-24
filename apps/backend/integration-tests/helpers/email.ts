@@ -1,4 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { emailHash } from "../../src/lib/email-opt-out";
+import type { EmailTopic } from "../../src/modules/email-change/models/email-opt-out";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
@@ -16,6 +19,18 @@ export async function configureEmail(container: MedusaContainer) {
   await updateConnectorWorkflow(container).run({
     input: { slug: "email", actor: { user_id: null, role: null }, settings, secrets },
   });
+}
+
+/** Someone stopped these emails (issues 1738, 1718): the row the link in an email writes. */
+export async function stopEmails(container: MedusaContainer, email: string, topics: EmailTopic[]) {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+  for (const topic of topics) {
+    await pg.raw(`insert into email_opt_out (id, email_hash, topic) values (?, ?, ?)`, [
+      `emout_test_${topic}`,
+      emailHash(email),
+      topic,
+    ]);
+  }
 }
 
 export type SentEmail = {

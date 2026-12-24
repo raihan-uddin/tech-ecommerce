@@ -20,6 +20,7 @@
     "@payloadcms/richtext-lexical": "3.96.0",
     "@payloadcms/storage-s3": "3.96.0",
     "@payloadcms/translations": "3.96.0",
+    "@payloadcms/ui": "3.96.0",
     "@technova/clients": "workspace:*",
     "@technova/permissions": "workspace:*",
     "@technova/tokens": "workspace:*",

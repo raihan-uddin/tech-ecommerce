@@ -151,6 +151,19 @@ describe("withoutTitle (pages that print their own h1: about, contact)", () => {
 });
 
 describe("loadContent (clients/<id>/content)", () => {
+  it("the return form repeats the unboxing-video condition exactly where the policy page has it", () => {
+    for (const id of listClients()) {
+      const page = loadContent(id).warranty;
+      if (!page) continue;
+      const asks = /unboxing video/i.test(page.en?.body ?? "");
+      expect([id, page.en?.returnFormNote ?? ""]).toEqual([
+        id,
+        asks ? expect.stringMatching(/unboxing video/i) : "",
+      ]);
+      expect([id, !!page.bn?.returnFormNote]).toEqual([id, asks && !!page.bn]);
+    }
+  });
+
   it("a client with content has every launch page in English and Bangla", () => {
     const withContent = listClients().filter((id) => Object.keys(loadContent(id)).length > 0);
     expect(withContent.length).toBeGreaterThan(0);
