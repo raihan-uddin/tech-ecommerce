@@ -109,8 +109,8 @@ No codes either? The Owner does the same for you.
 **Settings → Sign-in log:** who signed in to the admin, and who tried. Only the Owner can open it. Look here when an account was locked, or when you think someone else used it.
 
 - Choose a person at **Who**, or what happened. **Not a staff account** shows tries with an email address that no staff member has; the log does not say which address was typed.
-- Click a name to open that person in **Roles & staff**: there you can unlock or switch off the account.
-- The address and the device are a hint, not a proof: several people can share one internet connection.
+- Press a name to open that person in **Roles & staff**: there you can unlock or switch off the account.
+- The IP address and the device are a hint, not a proof: several people can share one internet connection.
 - An entry is deleted after 180 days. Passwords and codes are never in it.
 
 ## System status

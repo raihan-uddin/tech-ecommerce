@@ -40,7 +40,7 @@ function Filter(props: {
           <Select.Value />
         </Select.Trigger>
         <Select.Content>
-          <Select.Item value={ALL}>{t({ en: "Everything", bn: "সব" })}</Select.Item>
+          <Select.Item value={ALL}>{t({ en: "All", bn: "সব" })}</Select.Item>
           {props.options.map((o) => (
             <Select.Item key={o.value} value={o.value}>
               {o.label}
@@ -106,8 +106,8 @@ const SignInLogPage = () => {
       <PageHeader
         title={TITLE}
         help={{
-          en: "Who signed in to the admin, and who tried. An entry is deleted after 180 days. The address and the device are what the browser told us: a hint, not a proof.",
-          bn: "কে অ্যাডমিনে লগইন করেছেন আর কে চেষ্টা করেছেন। 180 দিন পর এন্ট্রি মুছে যায়। ঠিকানা ও ডিভাইসের তথ্য ব্রাউজার থেকে পাওয়া: এটি ধারণা দেয়, প্রমাণ নয়।",
+          en: "Who signed in to the admin, and who tried. An entry is deleted after 180 days. The IP address and the device are a hint, not a proof.",
+          bn: "কে অ্যাডমিনে লগইন করেছেন, আর কে করার চেষ্টা করেছেন। 180 দিন পর এন্ট্রি মুছে যায়। IP ঠিকানা ও ডিভাইসের তথ্য থেকে শুধু ধারণা পাওয়া যায়, এগুলো প্রমাণ নয়।",
         }}
       />
       <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3">

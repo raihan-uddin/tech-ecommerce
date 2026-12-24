@@ -58,20 +58,20 @@ function detailOf(row: SignInRow): Text | null {
     if (!label) return null;
     return {
       en: `${n} more ${label.en} in that hour were not written down`,
-      bn: `ওই ঘণ্টায় আরও ${n}টি এন্ট্রি (${label.bn}) লেখা হয়নি`,
+      bn: `ওই ঘণ্টায় আরও ${n}টি এন্ট্রি (${label.bn}) রেকর্ড করা হয়নি`,
     };
   }
   if (action === "auth.login" && !row.user_id) {
     return {
       en: "The password was right, but this login has no staff account",
-      bn: "পাসওয়ার্ড ঠিক ছিল, কিন্তু এই লগইনের কোনো স্টাফ অ্যাকাউন্ট নেই",
+      bn: "পাসওয়ার্ড ঠিক ছিল, কিন্তু এই লগইনের সাথে কোনো স্টাফ অ্যাকাউন্ট যুক্ত নেই",
     };
   }
   switch (`${action} ${detail}`) {
     case "auth.login two_factor_pending":
       return {
-        en: "Password right, waiting for the two-factor code",
-        bn: "পাসওয়ার্ড ঠিক, টু-ফ্যাক্টর কোডের অপেক্ষায়",
+        en: "Waiting for the two-factor code",
+        bn: "টু-ফ্যাক্টর কোডের অপেক্ষায়",
       };
     case "auth.login two_factor":
       return { en: "With a two-factor code", bn: "টু-ফ্যাক্টর কোড দিয়ে" };
@@ -92,7 +92,7 @@ function detailOf(row: SignInRow): Text | null {
         bn: "অনেকবার ভুল পাসওয়ার্ড: সব জায়গায় লক",
       };
     case "auth.session_expired idle":
-      return { en: "Not used for a while", bn: "কিছু সময় ব্যবহার করা হয়নি" };
+      return { en: "Not used for a while", bn: "কিছুক্ষণ কোনো কাজ করা হয়নি" };
     case "auth.session_expired absolute":
       return { en: "Signed in too long ago", bn: "অনেক আগে লগইন করা হয়েছিল" };
     default:
@@ -107,7 +107,7 @@ export function whatHappened(row: SignInRow): { title: Text; detail: Text | null
   if (row.action === "auth.login" && !row.user_id) {
     title = { en: "No access", bn: "ঢুকতে পারেননি" };
   } else if (row.action === "auth.login" && row.detail === "two_factor_pending") {
-    title = { en: "First step of sign-in", bn: "লগইনের প্রথম ধাপ" };
+    title = { en: "Password accepted", bn: "পাসওয়ার্ড ঠিক ছিল" };
   }
   return { title, detail: detailOf(row) };
 }

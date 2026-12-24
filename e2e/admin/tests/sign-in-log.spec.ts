@@ -21,7 +21,7 @@ test.describe("sign-in log, Owner", () => {
     await page.getByRole("option", { name: "Sign-in locked" }).click();
     await filtered;
     await what.click();
-    await page.getByRole("option", { name: "Everything" }).click();
+    await page.getByRole("option", { name: "All", exact: true }).click();
 
     const link = main.locator('a[href*="/settings/staff-roles#"]').first();
     const id = (await link.getAttribute("href"))!.split("#")[1]!;
