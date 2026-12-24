@@ -15,6 +15,10 @@ import type { Logger } from "@medusajs/framework/types";
  * A burst that would need more than MAX_URL_CALLS requests (a 500-row stock count) and a
  * settings change (header and footer on every page) purge the storefront host instead: one call.
  *
+ * At most 5 calls a minute, however long a burst takes (issue 1823): sends are PURGE_MAX_WAIT_MS
+ * apart, so there are at most three a minute, and only the first of them may take MAX_URL_CALLS
+ * calls; the later ones take one. A single change still goes after PURGE_QUIET_MS.
+ *
  * Env: CF_ZONE_ID and CF_PURGE_TOKEN (Zone → Cache Purge on this one zone). Unset = do nothing.
  * The queue lives in the process that revalidates: bulk changes (stock count, imports, price
  * lists) all arrive through event subscribers in the worker, so one burst is one queue.
@@ -22,23 +26,35 @@ import type { Logger } from "@medusajs/framework/types";
 
 /** Cloudflare's limit on URLs per purge request (every plan below Enterprise, checked Dec 2026). */
 export const URLS_PER_CALL = 100;
-/** More URL requests than this in one flush purge the host instead (#23: ≤ 5 calls per burst). */
-export const MAX_URL_CALLS = 5;
+/** More URL requests than this in one flush purge the host instead. */
+export const MAX_URL_CALLS = 3;
+/** A flush this soon after another one belongs to the same burst: one call only. */
+const BURST_MS = 60_000;
 /** Send once no new URL arrived for this long … */
 export const PURGE_QUIET_MS = 3000;
-/** The quiet time in use. Only tests change it. */
-export const purgeTiming = { quietMs: PURGE_QUIET_MS };
-/** … or at the latest this long after the first one (inside the 60 s in which a change should show). */
+/**
+ * … or at the latest this long after the first one (inside the 60 s in which a change should
+ * show). Also the shortest time between two sends.
+ */
 export const PURGE_MAX_WAIT_MS = 20_000;
+/** The times in use. Only tests change them. */
+export const purgeTiming = { quietMs: PURGE_QUIET_MS, maxWaitMs: PURGE_MAX_WAIT_MS };
 
 /** Wait before the one retry of a failed purge. */
 export const RETRY_MS = 2000;
+/**
+ * After a 429 the retry waits as long as Cloudflare's `Retry-After` says, up to the maximum.
+ * Without one: 12 s, in which a limit of 5 a minute frees a place.
+ */
+export const RETRY_429_MS = 12_000;
+export const RETRY_MAX_MS = 60_000;
 
 const API = "https://api.cloudflare.com/client/v4";
 
 const urls = new Set<string>();
 let host = false;
 let firstAt = 0;
+let lastSent = -Infinity;
 let timer: NodeJS.Timeout | null = null;
 let log: Logger | null = null;
 
@@ -59,8 +75,9 @@ export function queuePurge(
   const now = Date.now();
   if (!timer) firstAt = now;
   else clearTimeout(timer);
-  const delay = Math.min(purgeTiming.quietMs, firstAt + PURGE_MAX_WAIT_MS - now);
-  timer = setTimeout(() => void flushPurge(), Math.max(0, delay));
+  const { quietMs, maxWaitMs } = purgeTiming;
+  const at = Math.max(Math.min(now + quietMs, firstAt + maxWaitMs), lastSent + maxWaitMs);
+  timer = setTimeout(() => void flushPurge(), Math.max(0, at - now));
 }
 
 /** Sends what is queued now (also used by tests). Returns the number of purges (a retry is not counted). */
@@ -71,10 +88,12 @@ export async function flushPurge(
   if (timer) clearTimeout(timer);
   timer = null;
   const list = [...urls];
-  const wholeHost = host || list.length > URLS_PER_CALL * MAX_URL_CALLS;
+  const maxCalls = Date.now() - lastSent < BURST_MS ? 1 : MAX_URL_CALLS;
+  const wholeHost = host || list.length > URLS_PER_CALL * maxCalls;
   urls.clear();
   host = false;
   if ((!list.length && !wholeHost) || !log || !configured(env)) return 0;
+  lastSent = Date.now();
 
   if (wholeHost) {
     const hostname = storefrontHost(env, list);
@@ -109,17 +128,23 @@ async function send(
 ) {
   const problem = await attempt(body, env, fetchFn);
   if (!problem) return;
-  await new Promise((r) => setTimeout(r, RETRY_MS));
+  await new Promise((r) => setTimeout(r, problem.retryMs));
   const again = await attempt(body, env, fetchFn);
-  if (again) logger.warn(`[purge] ${again} (tried twice)`);
+  if (again) logger.warn(`[purge] ${again.text} (tried twice)`);
 }
 
-/** One request. Returns what went wrong, or null. */
+/** How long to wait after a 429; `Retry-After` holds seconds. */
+function retryAfterMs(res: Response) {
+  const seconds = Number(res.headers.get("retry-after"));
+  return seconds > 0 ? Math.min(seconds * 1000, RETRY_MAX_MS) : RETRY_429_MS;
+}
+
+/** One request. Returns what went wrong and when to try again, or null. */
 async function attempt(
   body: { files: string[] } | { hosts: string[] },
   env: NodeJS.ProcessEnv,
   fetchFn: typeof fetch,
-): Promise<string | null> {
+): Promise<{ text: string; retryMs: number } | null> {
   try {
     const res = await fetchFn(`${API}/zones/${encodeURIComponent(env.CF_ZONE_ID!)}/purge_cache`, {
       method: "POST",
@@ -130,8 +155,12 @@ async function attempt(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
-    return res.ok ? null : `Cloudflare answered ${res.status}`;
+    if (res.ok) return null;
+    return {
+      text: `Cloudflare answered ${res.status}`,
+      retryMs: res.status === 429 ? retryAfterMs(res) : RETRY_MS,
+    };
   } catch (err) {
-    return `failed: ${(err as Error).name}`;
+    return { text: `failed: ${(err as Error).name}`, retryMs: RETRY_MS };
   }
 }
