@@ -1,4 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { CreatePromotionDTO } from "@medusajs/framework/types";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MIN_SPEND_ATTRIBUTE } from "../../src/lib/coupon";
@@ -424,9 +425,21 @@ medusaIntegrationTestRunner({
           },
         });
         await createCoupon("ONCE10", { limit: 1 });
-        await createCoupon("SHIPFREE", {
-          application_method: { type: "percentage", target_type: "shipping_methods", value: 100 },
-        });
+        // As saved before the admin refused it (issue 2051).
+        await getContainer()
+          .resolve(Modules.PROMOTION)
+          .createPromotions({
+            code: "SHIPFREE",
+            type: "standard",
+            status: "active",
+            application_method: {
+              type: "percentage",
+              target_type: "shipping_methods",
+              allocation: "across",
+              value: 100,
+              currency_code: "bdt",
+            },
+          });
         const cartId = await cartWith([{ variant_id: camera.variantId, quantity: 1 }]);
         for (const code of ["OTHER10", "SHIPFREE"]) {
           const res = await apply(cartId, code);
@@ -599,6 +612,175 @@ medusaIntegrationTestRunner({
           "coupon_not_applicable",
           undefined,
         ]);
+      });
+
+      it("the admin refuses settings that never work, and an older promotion stays editable (issue 2051)", async () => {
+        const post = (path: string, body: object) =>
+          api.post(`/admin/promotions${path}`, body, { headers: owner.headers, ...ok });
+        const promotion = (method: object, over: object = {}) => ({
+          code: `P${Math.random()}`,
+          type: "standard",
+          status: "draft",
+          application_method: {
+            type: "fixed",
+            target_type: "order",
+            allocation: "across",
+            value: 100,
+            currency_code: "bdt",
+            ...method,
+          },
+          ...over,
+        });
+        const delivery = { type: "percentage", target_type: "shipping_methods" };
+        const answer = async (path: string, body: object) => {
+          const res = await post(path, body);
+          return res.status === 200 ? "saved" : `${res.status} ${res.data.message}`;
+        };
+        const withCode = /^400 A free delivery promotion with a code does not work/;
+        const automatic = await post("", promotion(delivery, { is_automatic: true }));
+        expect([automatic.status, automatic.data.message]).toEqual([200, undefined]);
+        expect(await answer("", promotion(delivery))).toMatch(withCode);
+        expect(await answer(`/${automatic.data.promotion.id}`, { is_automatic: false })).toMatch(
+          withCode,
+        );
+        expect(await answer("", promotion({ currency_code: "usd" }))).toMatch(
+          /^400 This amount is not in your shop's currency\. Choose Bangladeshi Taka /,
+        );
+        // Medusa keeps the letters as sent and compares them exactly with the cart's "bdt".
+        expect(await answer("", promotion({ currency_code: "BDT" }))).toMatch(
+          /^400 This amount is not in your shop's currency\. /,
+        );
+        expect(await answer("", promotion({}))).toBe("saved");
+
+        // Saved before: it can be saved, stopped and put right, but not started again.
+        const before = (body: object) =>
+          getContainer()
+            .resolve(Modules.PROMOTION)
+            .createPromotions({ ...body, status: "active" } as CreatePromotionDTO);
+        const free = await before(promotion(delivery));
+        const dollars = await before(promotion({ currency_code: "usd" }));
+        for (const [id, problem] of [
+          [free.id, withCode],
+          [dollars.id, /^400 The amount is not in your shop's currency, /],
+        ] as const) {
+          for (const status of ["active", "inactive"]) {
+            expect(await answer(`/${id}`, { status })).toBe("saved");
+          }
+          expect(await answer(`/${id}`, { status: "active" })).toMatch(problem);
+        }
+        expect(await answer(`/${free.id}`, { is_automatic: true, status: "active" })).toBe("saved");
+      });
+
+      it("Buy X Get Y: says that products are missing until all are in the cart (issue 2051)", async () => {
+        const camera = await productAt(5000);
+        const cable = await productAt(700);
+        const is = (id: string) => [
+          { attribute: "items.product.id", operator: "in", values: [id] },
+        ];
+        const buyGet = (target: string, over: object = {}) => ({
+          type: "buyget",
+          application_method: {
+            target_type: "items",
+            allocation: "each",
+            value: 100,
+            max_quantity: 1,
+            buy_rules_min_quantity: 2,
+            apply_to_quantity: 1,
+            buy_rules: is(camera.id),
+            target_rules: is(target),
+          },
+          ...over,
+        });
+        await createCoupon("CABLE", buyGet(cable.id));
+        await createCoupon("THIRD", buyGet(camera.id));
+        await createCoupon(
+          "GROUP",
+          buyGet(cable.id, {
+            rules: [{ attribute: "customer.groups.id", operator: "in", values: ["cusgroup_x"] }],
+          }),
+        );
+        const tryWith = async (code: string, cameras: number, cables: number) => {
+          const cartId = await cartWith(
+            [
+              { variant_id: camera.variantId, quantity: cameras },
+              { variant_id: cable.variantId, quantity: cables },
+            ].filter((l) => l.quantity),
+          );
+          const res = await apply(cartId, code);
+          return res.status === 200 ? "applied" : res.data.code;
+        };
+        expect(await tryWith("CABLE", 2, 0)).toBe("coupon_buy_get");
+        expect(await tryWith("CABLE", 1, 1)).toBe("coupon_buy_get");
+        expect(await tryWith("CABLE", 2, 1)).toBe("applied");
+        // The free one is a third camera: two are not enough.
+        expect(await tryWith("THIRD", 2, 0)).toBe("coupon_buy_get");
+        expect(await tryWith("THIRD", 3, 0)).toBe("applied");
+        // Only for a customer group: another product would not help.
+        expect(await tryWith("GROUP", 2, 0)).toBe("coupon_not_applicable");
+      });
+
+      it("one use per email address, in whatever letters it is typed or kept (issue 2050)", async () => {
+        await createCoupon("ONCEMAIL", {
+          campaign: {
+            name: "Once per email",
+            campaign_identifier: "once-per-email",
+            budget: { type: "use_by_attribute", attribute: "customer_email", limit: 1 },
+          },
+        });
+        const items = [{ variant_id: (await productAt(5000)).variantId, quantity: 1 }];
+        const emailOf = async (cartId: string) =>
+          (await getContainer().resolve(Modules.CART).retrieveCart(cartId)).email;
+        const tryCode = async (cartId: string, headers: object = store) => {
+          const res = await apply(cartId, "ONCEMAIL", headers);
+          return res.status === 200 ? "applied" : res.data.code;
+        };
+
+        // Typed when the cart is made, and typed later at checkout.
+        const first = await cartWith(items, { email: "Guest.One@Example.TEST" });
+        expect(await emailOf(first)).toBe("guest.one@example.test");
+        expect(await tryCode(first)).toBe("applied");
+        await chooseDelivery(first);
+        expect((await placeCod(first)).discount_total).toBe(500);
+        const second = await cartWith(items, { email: undefined });
+        await api.post(
+          `/store/carts/${second}`,
+          { email: "GUEST.ONE@example.test" },
+          { headers: store },
+        );
+        expect(await emailOf(second)).toBe("guest.one@example.test");
+        expect(await tryCode(second)).toBe("coupon_not_applicable");
+
+        // The coupon is on the cart already when the used address is typed: it goes.
+        const swapped = await cartWith(items, { email: "other@example.test" });
+        expect(await tryCode(swapped)).toBe("applied");
+        await api.post(
+          `/store/carts/${swapped}`,
+          { email: "Guest.One@example.test" },
+          { headers: store },
+        );
+        expect(await read(swapped)).toMatchObject({ discount: 0 });
+
+        // An account whose record has capitals: its own cart, and a guest's cart at sign-in.
+        const customer = await newCustomer(api, store, "guest.one@example.test");
+        const customers = getContainer().resolve(Modules.CUSTOMER);
+        const [record] = await customers.listCustomers({
+          email: "guest.one@example.test",
+          has_account: true,
+        });
+        await customers.updateCustomers(record!.id, { email: "Guest.One@Example.test" });
+        const own = (
+          await api.post(
+            "/store/carts",
+            { region_id: regionId, items },
+            { headers: customer.headers },
+          )
+        ).data.cart.id as string;
+        expect(await emailOf(own)).toBe("guest.one@example.test");
+        expect(await tryCode(own, customer.headers)).toBe("coupon_not_applicable");
+        const taken = await cartWith(items, { email: undefined });
+        await api.post(`/store/carts/${taken}/customer`, {}, { headers: customer.headers });
+        expect(await emailOf(taken)).toBe("guest.one@example.test");
+        expect(await tryCode(taken, customer.headers)).toBe("coupon_not_applicable");
       });
 
       it("a code reaches a cart only through the coupon route", async () => {

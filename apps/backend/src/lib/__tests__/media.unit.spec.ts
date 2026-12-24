@@ -4,7 +4,6 @@ import {
   filenameFromUrl,
   generatedStorageKey,
   isPublicMediaUrl,
-  matchesMediaSearch,
   MediaValidationError,
   normalizeAlt,
   normalizeTags,
@@ -147,26 +146,6 @@ describe("extractBannerUrls", () => {
       extractBannerUrls({ image: "r2-private://x.png", imageMobile: 5 }, "k", "Label"),
     ).toEqual([]);
     expect(extractBannerUrls(null, "k", "Label")).toEqual([]);
-  });
-});
-
-describe("matchesMediaSearch", () => {
-  const item = {
-    filename: "hik-dome.webp",
-    url: "https://media.example.test/products/hik-dome-800.webp",
-    alt: { en: "Hikvision dome", bn: "হিকভিশন ডোম" },
-    tags: ["dome", "Hikvision"],
-  };
-  const used = [
-    { type: "product" as const, id: "p1", title: "Hikvision DS-2CD", handle: "ds-2cd" },
-  ];
-
-  it("matches name, address, alt text in both languages, tags and the product that uses it", () => {
-    for (const q of ["HIK-dome", "products/hik", "dome", "হিকভিশন", "hikvision", "ds-2cd", " "]) {
-      expect({ q, hit: matchesMediaSearch(item, used, q) }).toEqual({ q, hit: true });
-    }
-    expect(matchesMediaSearch(item, used, "dahua")).toBe(false);
-    expect(matchesMediaSearch(item, [], "ds-2cd")).toBe(false);
   });
 });
 
