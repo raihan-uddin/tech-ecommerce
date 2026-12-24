@@ -268,8 +268,8 @@ const OrderReturnsWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       <PageHeader
         title={{ en: "Returns: what the customer reads", bn: "রিটার্ন: গ্রাহক যা পড়বেন" }}
         help={{
-          en: "The customer reads this on the order page. Anyone who has the order or tracking number and the mobile number can also read it on Track order, without signing in. The notes on the return itself are seen only by staff.",
-          bn: "গ্রাহক এটি অর্ডারের পেজে পড়বেন। যাঁর কাছে অর্ডার বা ট্র্যাকিং নম্বর আর মোবাইল নম্বর আছে, তিনিও লগইন না করে “অর্ডার ট্র্যাক” পেজে এটি পড়তে পারবেন। রিটার্নের ভেতরের নোট শুধু স্টাফ দেখেন।",
+          en: "The customer reads this on the order page. Anyone who has the order or tracking number and the mobile number can also read it on Track order, without signing in. The notes on the return itself are seen only by staff. The customer gets no email about this. Ask them to look at their order on the website.",
+          bn: "গ্রাহক এটি অর্ডারের পেজে পড়বেন। যাঁর কাছে অর্ডার বা ট্র্যাকিং নম্বর আর মোবাইল নম্বর আছে, তিনিও লগইন না করে “অর্ডার ট্র্যাক” পেজে এটি পড়তে পারবেন। রিটার্নের ভেতরের নোট শুধু স্টাফ দেখেন। এ বিষয়ে গ্রাহক কোনো ইমেইল পান না। তাঁকে ওয়েবসাইটে নিজের অর্ডারটি দেখতে বলুন।",
         }}
         level="h2"
         langSwitch={false}
