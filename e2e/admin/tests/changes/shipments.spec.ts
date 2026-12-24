@@ -8,6 +8,8 @@ import { openScreen, staffState } from "../../staff.ts";
 // apps/backend/integration-tests/http/{shipments,courier-connector}.spec.ts.
 
 test.use({ storageState: staffState("owner") });
+// Each test places and packs its own orders first.
+test.setTimeout(60_000);
 
 type Parcel = { orderId: string; displayId: number; id: string };
 
@@ -275,14 +277,14 @@ test("a reload half way: what is booked, being booked and not started shows, and
       await owner.post(`/admin/orders/${parcel.orderId}/fulfillments/${parcel.id}/shipments`, {
         data: {
           items: await lines(owner, parcel.orderId),
-          labels: [{ tracking_number: "TC-9", tracking_url: "", label_url: "" }],
+          labels: [{ tracking_number: "E2E-TC-9", tracking_url: "", label_url: "" }],
           additional_data: { courier: "Pathao" },
         },
       }),
     );
     await route.fulfill({
       json: {
-        results: [{ fulfillment_id: parcel.id, ok: true, booking: { tracking_number: "TC-9" } }],
+        results: [{ fulfillment_id: parcel.id, ok: true, booking: { tracking_number: "E2E-TC-9" } }],
       },
     });
   });
@@ -294,7 +296,7 @@ test("a reload half way: what is booked, being booked and not started shows, and
   await drawer.getByRole("button", { name: "Book with Pathao" }).click();
   const item = (p: Parcel) => drawer.getByRole("listitem").filter({ hasText: `#${p.displayId}` });
   // Booked in the order of the list: last packed first.
-  await expect(item(third)).toContainText("Booked: TC-9");
+  await expect(item(third)).toContainText("Booked: E2E-TC-9");
   await expect(item(second)).toContainText("Booking now…");
   await expect(item(first)).toContainText("Not started yet");
   await expect(drawer.getByRole("button", { name: "Close" }).last()).toBeDisabled();
@@ -309,7 +311,7 @@ test("a reload half way: what is booked, being booked and not started shows, and
   });
   await page.reload({ waitUntil: "domcontentloaded" });
   expect(asked).toEqual(["beforeunload"]);
-  await expect(row(page, third)).toContainText("TC-9");
+  await expect(row(page, third)).toContainText("E2E-TC-9");
   await expect(row(page, second)).toContainText("Waiting for a courier");
   await expect(row(page, first)).toContainText("Waiting for a courier");
   for (const p of [first, second, third]) await tick(page, p);
