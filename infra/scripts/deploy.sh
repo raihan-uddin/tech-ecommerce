@@ -270,7 +270,7 @@ stop_for_keys() { # <version> <missing keys> <publishable key>
 
 PREVIOUS=$(cat "$ENV_DIR/current-release" 2>/dev/null || true)
 log "deploy $VERSION to $COMPOSE_PROJECT_NAME (previous: ${PREVIOUS:-none}, first install: $FIRST_INSTALL)"
-log "  closing this window does not stop it. To stop it on purpose: pkill -TERM -s $(ps -o sid= -p $$ | tr -d ' ')"
+[ "$CLOSED" = yes ] || log "  closing this window does not stop it. To stop it on purpose: pkill -TERM -s $(ps -o sid= -p $$ | tr -d ' ')"
 
 # Cloudflare Access check at the origin (#676): refuse placeholder or malformed values here, with
 # a clear message, instead of a stack whose admin answers 403 to everyone (it fails closed).

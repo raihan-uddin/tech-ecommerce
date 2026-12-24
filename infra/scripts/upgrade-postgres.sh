@@ -104,14 +104,16 @@ if [ "$VERSION" = --back ]; then
   read -r BACK_TO MOVED_TO SINCE < "$RECORD" 2> /dev/null || die "no upgrade is recorded in $RECORD"
   old_image=$(compose_postgres_image "$(release_dir "$BACK_TO")/infra/compose.prod.yaml")
   [ "$(postgres_major "$old_image")" -lt "$FROM_MAJOR" ] || die "the shop's data is in Postgres $FROM_MAJOR already"
+  # A broken database may be the reason to go back: without an answer from it this goes on. Its
+  # volume stays, so nothing in it is lost for good.
   PG=$(container)
-  [ -n "$PG" ] || die "Postgres is not running: start the shop first, so that a backup can be made"
   LOST="$ENV_DIR/orders-since-postgres-upgrade-$(date -u +%Y%m%dT%H%M%SZ).txt"
   orders="from public.\"order\" where created_at >= '$SINCE'::timestamptz"
+  count=$([ -z "$PG" ] || sql "$PG" medusa "select count(*) $orders" 2> /dev/null) || true
   cat << EOF
 This starts $BACK_TO again with the data from before the upgrade ($SINCE).
-LOST for the shop: everything since then. $(sql "$PG" medusa "select count(*) $orders") orders, and every payment, customer account,
-stock and price change, setting, review and CMS text made since. A backup of it is made first, and
+LOST for the shop: everything since then. ${count:-An unknown number of} orders, and every payment, customer account,
+stock and price change, setting, review and CMS text made since. A backup of it is made first if the database answers, and
 the volume ${P}_$FROM_VOLUME stays, but nothing of it comes back into the shop by itself.
 The numbers of those orders go to $LOST
 EOF
@@ -134,9 +136,12 @@ EOF
   trap on_exit_back EXIT
   trap 'exit 130' INT TERM HUP
   close_shop "$CURRENT"
-  (umask 077; sql "$PG" medusa "select 'order ' || coalesce(display_id::text, '-') || ' ' || id || ' ' || to_char(created_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC' $orders order by created_at" > "$LOST")
-  BACKUP_VERIFY=yes "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-back-to-$BACK_TO" | tee -a "$LOG"
-  stop_postgres "$PG"
+  if [ -n "$count" ]; then (umask 077; sql "$PG" medusa "select 'order ' || coalesce(display_id::text, '-') || ' ' || id || ' ' || to_char(created_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC' $orders order by created_at" > "$LOST")
+  else log "  ⚠ the database does not answer: look for the orders since $SINCE in the staff order emails"; LOST="(none written)"; fi
+  if [ -z "$PG" ] || ! BACKUP_VERIFY=yes "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-back-to-$BACK_TO" | tee -a "$LOG"; then
+    log "  ⚠ no backup of the newer data: it is only in the volume ${P}_$FROM_VOLUME. Do not delete that one"
+  fi
+  if [ -n "$PG" ]; then (stop_postgres "$PG") || log "  ⚠ Postgres $FROM_MAJOR did not shut down cleanly"; fi
   STAGE=after
   set_state "$FROM_VOLUME" left
   echo "$BACK_TO" > "$ENV_DIR/current-release"
@@ -262,15 +267,24 @@ for _ in $(seq 15); do [ "$(sql "$OLD" postgres "$others")" = 0 ] && break; slee
 
 log "copying the data"
 in_new "pg_dumpall -h postgres -U postgres --globals-only | grep -v '^CREATE ROLE postgres;\$' | psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qX > /dev/null"
+# The databases themselves, empty, with their settings.
 for db in $DBS; do
-  in_new "pg_dump -h postgres -U postgres -Fc --create $db | pg_restore -U postgres -d postgres --create --exit-on-error"
+  in_new "pg_dump -h postgres -U postgres -Fc --create --schema-only $db | pg_restore -U postgres -d postgres --create -L /dev/null --exit-on-error"
 done
-# Rights on Postgres's own two databases, which a dump leaves out (payload-shop.sql closes them).
-sql "$OLD" postgres "select format('REVOKE ALL ON DATABASE %I FROM PUBLIC;', datname) from pg_database where datname in ('postgres', 'template1')
+# Who may do what with each database, Postgres's own two as well (payload-shop.sql closes them).
+sql "$OLD" postgres "select format('REVOKE ALL ON DATABASE %I FROM PUBLIC;', datname) from pg_database where datname <> 'template0'
   union all select format('GRANT %s ON DATABASE %I TO %s;', a.privilege_type, d.datname, coalesce(quote_ident(r.rolname), 'PUBLIC'))
   from pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a left join pg_roles r on r.oid = a.grantee
-  where d.datname in ('postgres', 'template1') and a.grantee <> d.datdba" \
+  where d.datname <> 'template0' and a.grantee <> d.datdba" \
   | docker exec -i "$NEW" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qX
+for db in $DBS; do
+  # A dump leaves out who owns an extension. Medusa made its own, and restore.sh, which works as
+  # that role, may only replace what the role owns.
+  sql "$OLD" "$db" "select format('SET ROLE %I; CREATE EXTENSION %I WITH SCHEMA %I; RESET ROLE;', pg_get_userbyid(extowner), extname, nspname)
+    from pg_extension e join pg_namespace n on n.oid = extnamespace where extname <> 'plpgsql' order by e.oid" \
+    | docker exec -i "$NEW" psql -U postgres -d "$db" -v ON_ERROR_STOP=1 -qX
+  in_new "pg_dump -h postgres -U postgres -Fc $db | pg_restore -U postgres -d $db --exit-on-error"
+done
 in_new 'vacuumdb -U postgres --all --analyze-only --quiet'
 
 log "comparing old and new"

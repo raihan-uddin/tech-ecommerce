@@ -1,13 +1,5 @@
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -205,6 +197,19 @@ describe("upgrade-postgres.sh", () => {
     expect(upgrade.indexOf("is not the same on both sides")).toBeLessThan(
       upgrade.indexOf('stop_postgres "$OLD"'),
     );
-    expect(existsSync(join(infra, "postgres/fingerprint.sql"))).toBe(true);
+  });
+
+  it("does not leave deploy.sh running on its own, and shares its lock", () => {
+    expect(text).toContain('DEPLOY_SESSION=1 DEPLOY_CLOSED=yes "$SCRIPTS/deploy.sh"');
+    expect(text).toContain('exec 9> "$ENV_DIR/deploy.lock"');
+    // That session is the login of whoever runs the upgrade: never name it as the one to stop.
+    const deploy = readFileSync(join(infra, "scripts/deploy.sh"), "utf8");
+    expect(deploy).toContain('[ "$CLOSED" = yes ] || log "  closing this window');
+  });
+
+  it("keeps and compares who owns an extension, or restore.sh could not replace it", () => {
+    const fingerprint = readFileSync(join(infra, "postgres/fingerprint.sql"), "utf8");
+    expect(text).toContain("SET ROLE %I; CREATE EXTENSION %I WITH SCHEMA %I; RESET ROLE;");
+    expect(fingerprint).toContain("pg_get_userbyid(e.extowner)");
   });
 });

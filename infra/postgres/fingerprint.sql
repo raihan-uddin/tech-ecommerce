@@ -28,7 +28,7 @@ SELECT 'setting', d.datname, r.rolname, s.setconfig
 FROM pg_db_role_setting s LEFT JOIN pg_database d ON d.oid = s.setdatabase LEFT JOIN pg_roles r ON r.oid = s.setrole
 WHERE s.setdatabase = 0 OR d.datname = current_database() ORDER BY 2, 3;
 
-SELECT 'extension', e.extname, n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace ORDER BY e.extname COLLATE "C";
+SELECT 'extension', e.extname, n.nspname, pg_get_userbyid(e.extowner) FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace ORDER BY e.extname COLLATE "C";
 SELECT 'schema', nspname, pg_get_userbyid(nspowner),
   (SELECT string_agg(concat_ws(':', coalesce(g.rolname, 'PUBLIC'), a.privilege_type, a.is_grantable), ',' ORDER BY g.rolname, a.privilege_type)
    FROM aclexplode(coalesce(nspacl, acldefault('n', nspowner))) a LEFT JOIN pg_roles g ON g.oid = a.grantee)
