@@ -76,7 +76,7 @@ export function openPaymentUrl(cart: {
   const url = cart.payment_collection?.payment_sessions?.find(
     (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
   )?.data?.redirect_url;
-  return typeof url === "string" && url.startsWith("https://") ? url : undefined;
+  return isGatewayPage(url) ? url : undefined;
 }
 
 /**

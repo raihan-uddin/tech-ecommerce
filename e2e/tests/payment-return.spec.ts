@@ -416,6 +416,8 @@ test("a payment is open: the cart is locked, and the shopper cancels it, changes
   await expect(
     page.getByRole("status").filter({ hasText: /The payment is cancelled\./ }),
   ).toBeFocused();
+  // Said once: the address does not keep it for a reload or a bookmark.
+  await expect(page).toHaveURL(/\/cart$/);
   await line.getByRole("button", { name: "Increase quantity" }).click();
   await expect(line.getByRole("spinbutton")).toHaveValue("2");
 

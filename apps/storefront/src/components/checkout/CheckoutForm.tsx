@@ -264,13 +264,6 @@ export function CheckoutForm(p: CheckoutFormProps) {
     track("add_payment_info", { ...gaCart(), payment_type: code });
   };
 
-  // An online gateway (#512): the order is placed after paying on the provider's own page.
-  const gatewayUrl = state.status === "redirect" ? state.url : null;
-  useEffect(() => {
-    if (gatewayUrl) window.location.assign(gatewayUrl);
-  }, [gatewayUrl]);
-  const busy = pending || !!gatewayUrl;
-
   const errors = clientErrors ?? (state.status === "invalid" ? state.errors : {});
   // "Terms, Refund & Privacy policies" (Figma 198:7906). A page the client does not have is left
   // out with its wording; with none left the plain sentence stays. New tab: reading a policy must
@@ -438,7 +431,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy) return;
+    if (pending) return;
     const fd = new FormData(e.currentTarget);
     const parsed = parseCheckout(fd);
     if (!parsed.ok) {
@@ -484,8 +477,8 @@ export function CheckoutForm(p: CheckoutFormProps) {
       form={FORM_ID}
       variant="accent"
       size="lg"
-      loading={busy}
-      disabled={busy}
+      loading={pending}
+      disabled={pending}
       className={className}
     >
       {t("placeOrder")}
@@ -510,7 +503,13 @@ export function CheckoutForm(p: CheckoutFormProps) {
             title={t("payFailedTitle")}
             actions={
               <>
-                <Button type="submit" variant="accent" size="lg" loading={busy} disabled={busy}>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  size="lg"
+                  loading={pending}
+                  disabled={pending}
+                >
                   {t("payRetry")}
                 </Button>
                 <ButtonLink href={`#${PAYMENT_STEP}`} variant="secondary" size="lg">

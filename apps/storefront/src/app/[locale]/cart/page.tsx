@@ -5,7 +5,6 @@ import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { FocusedAlert } from "../../../components/FocusedAlert.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { RecentlyViewed } from "../../../components/cart/RecentlyViewed.tsx";
 import { SavedPackageCard } from "../../../components/cart/SavedPackageCard.tsx";
@@ -16,6 +15,7 @@ import {
   ClearCartButton,
 } from "../../../components/cart/CartLineControls.tsx";
 import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
+import { PaymentCancelled } from "../../../components/cart/PaymentCancelled.tsx";
 import { MoveToWishlist, ViewWishlistLink } from "../../../components/cart/MoveToWishlist.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartPackageGroup } from "../../../components/cart/CartPackageGroup.tsx";
@@ -217,7 +217,7 @@ export default async function CartPage({ params, searchParams }: Props) {
           />
         </NextIntlClientProvider>
       ) : query.payment === "cancelled" ? (
-        <FocusedAlert variant="success">{tCheckout("openCancelled")}</FocusedAlert>
+        <PaymentCancelled text={tCheckout("openCancelled")} />
       ) : null}
       {/* A disabled fieldset disables every control in it. */}
       <fieldset

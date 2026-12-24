@@ -46,9 +46,7 @@ export type PlaceOrderState =
   /** The backend cannot take orders for a moment: nothing was ordered, the cart is unchanged. */
   | { status: "tryAgain" }
   /** The payment provider could not start the payment: nothing was charged. */
-  | { status: "gateway" }
-  /** Send the browser to the payment provider's page. */
-  | { status: "redirect"; url: string };
+  | { status: "gateway" };
 
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
 const STOCK = /inventory|stock/i;
@@ -183,7 +181,8 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     // Never an order for another total than the page showed.
     if (review) redirect(localePath(routes.checkout, v.locale));
   }
-  let done: { order: Placed; pickup: boolean };
+  /** The placed order, or the payment provider's page where the shopper pays first. */
+  let done: { order: Placed; pickup: boolean } | string;
   try {
     const cart = await getCart();
     if (!cart?.items?.length) return { status: "empty" };
@@ -263,22 +262,22 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
         option.pickup ? "pickup" : "delivery",
         cookieOptions(86400),
       );
-      return { status: "redirect", url };
+      done = url;
+    } else {
+      await sdk.store.payment.initiatePaymentSession(
+        fresh,
+        { provider_id: method.provider_id },
+        {},
+        headers,
+      );
+      const result = await sdk.store.cart.complete(cart.id, {}, headers);
+      if (result.type !== "order") {
+        if (STOCK.test(result.error?.message ?? "")) return { status: "stock" };
+        console.error("cart complete refused", result.error);
+        return { status: "error" };
+      }
+      done = { order: placed(result), pickup: option.pickup };
     }
-
-    await sdk.store.payment.initiatePaymentSession(
-      fresh,
-      { provider_id: method.provider_id },
-      {},
-      headers,
-    );
-    const result = await sdk.store.cart.complete(cart.id, {}, headers);
-    if (result.type !== "order") {
-      if (STOCK.test(result.error?.message ?? "")) return { status: "stock" };
-      console.error("cart complete refused", result.error);
-      return { status: "error" };
-    }
-    done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     if (isStockError(err)) return { status: "stock" };
     if (isTryAgain(err)) return { status: "tryAgain" };
@@ -289,6 +288,9 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     return { status: "error" };
   }
 
+  // Not left to the form: saving the cookie renders checkout again, which now shows the open payment
+  // in the form's place.
+  if (typeof done === "string") redirect(done);
   return finish(done.order, done.pickup, v.locale);
 }
 
@@ -425,8 +427,11 @@ export async function cancelPayment(
     }
     redirect(`${cart}?payment=cancelled`);
   }
-  const completion = await completeGatewayCart(cartId);
+  const completion = await completeGatewayCart(cartId).catch((err: unknown) => {
+    console.error("cancel payment: paid, but the order is not placed yet", err);
+    return null;
+  });
   // Not placed yet: the return page asks again and says what is going on.
-  if (!("orderId" in completion)) redirect(localePath(routes.paymentReturn, locale));
+  if (!completion || !("orderId" in completion)) redirect(localePath(routes.paymentReturn, locale));
   return finish(completion, jar.get(PAY_COOKIE)?.value === "pickup", locale, status === "paid");
 }
