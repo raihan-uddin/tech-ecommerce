@@ -350,14 +350,15 @@ jobs:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
     # Store API in e2e/mock: no backend, no database. Pull requests only (free minutes).
     # One job per client folder, side by side (issue 818): the whole suite runs against each
-    # client's own build, about 13 minutes each. The tests read the client's pages, home sections
-    # and landing pages from clients/<CLIENT>/, and a spec for something the client does not have
-    # skips. A new client folder needs a line here.
+    # client's own build. The tests read the client's pages, home sections and landing pages from
+    # clients/<CLIENT>/, and a spec for something the client does not have skips. A new client
+    # folder needs a line here.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: e2e (${{ matrix.client }}, storefront + mock API)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A full run took 28m41s (issue 1717): 45 leaves room for a slow runner.
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: read
