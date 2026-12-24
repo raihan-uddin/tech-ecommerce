@@ -436,6 +436,14 @@ medusaIntegrationTestRunner({
       it("a callback with an unknown state is refused", async () => {
         const res = await api.post("/auth/customer/google/callback?code=x&state=unknown", {}, ok);
         expect(res.status).toBe(401);
+        // Google's `code` holds a "/", sent encoded in the query: it reaches the provider the same.
+        const code = encodeURIComponent("4/0Ab_x");
+        const google = await api.post(
+          `/auth/customer/google/callback?code=${code}&state=unknown`,
+          {},
+          ok,
+        );
+        expect([google.status, google.data]).toEqual([res.status, res.data]);
       });
 
       it("the start route is GET only (core would read a callback_url from a POST body)", async () => {

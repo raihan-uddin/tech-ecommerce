@@ -360,7 +360,7 @@ medusaIntegrationTestRunner({
       });
 
       describe("settings", () => {
-        it("only roles with integrations.keys.edit may switch a gateway on; the change is audited without the keys", async () => {
+        it("only the Owner may switch a gateway on; the change is audited without the keys", async () => {
           const manager = (await staffUser(container, "manager")).headers;
           expect((await save("sslcommerz", { enabled: "on" }, manager)).status).toBe(403);
 

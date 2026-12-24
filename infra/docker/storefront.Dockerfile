@@ -13,11 +13,14 @@ ARG PNPM_VERSION=10.33.0
 FROM ${NODE_IMAGE} AS build
 ARG PNPM_VERSION
 ARG CLIENT
+# "on" = the image optimiser also answers AVIF (issue 22). Fixed at build: the standalone server
+# carries the Next config it was built with. Empty (the default) = WebP only.
+ARG IMAGE_AVIF=
 RUN test -n "$CLIENT" || (echo "build-arg CLIENT is required" && exit 1)
 RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
 COPY . .
-ENV CLIENT=${CLIENT} NEXT_TELEMETRY_DISABLED=1
+ENV CLIENT=${CLIENT} IMAGE_AVIF=${IMAGE_AVIF} NEXT_TELEMETRY_DISABLED=1
 RUN pnpm install --frozen-lockfile --filter "@technova/storefront..." \
  && pnpm exec turbo run build --filter "@technova/storefront"
 

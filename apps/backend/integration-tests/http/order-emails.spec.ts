@@ -1,4 +1,4 @@
-import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { asValue } from "@medusajs/framework/awilix";
 import { Modules } from "@medusajs/framework/utils";
@@ -15,7 +15,7 @@ import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { loadAllClients } from "../helpers/clients";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder as placeOrderOnly } from "../helpers/checkout";
 
 jest.setTimeout(180 * 1000);
 
@@ -56,6 +56,24 @@ async function waitForNotifications(container: MedusaContainer, n: number, timeo
   }
   return (await service.listNotifications({})) as unknown as Row[];
 }
+
+/**
+ * Resolves when the `order.placed` subscribers have finished. They send the customer's email, then
+ * the shop's: a test that goes on after the first one leaves the second to the next test.
+ */
+const orderEmailsSent = (container: MedusaContainer) =>
+  TestEventUtils.waitSubscribersExecution(
+    "order.placed",
+    container.resolve(Modules.EVENT_BUS) as never,
+  );
+
+/** Places an order and waits for all of its emails. */
+const placeOrder: typeof placeOrderOnly = async (api, container, input) => {
+  const emails = orderEmailsSent(container);
+  const placed = await placeOrderOnly(api, container, input);
+  await emails;
+  return placed;
+};
 
 medusaIntegrationTestRunner({
   env: {},
@@ -139,10 +157,11 @@ medusaIntegrationTestRunner({
         expect(sent.find((s) => s.to === "staff@example.test")!.text).toContain("01700000000");
 
         // The same event again sends nothing new (idempotent).
+        const again = orderEmailsSent(container);
         await container
           .resolve(Modules.EVENT_BUS)
           .emit({ name: "order.placed", data: { id: order.id } });
-        await new Promise((r) => setTimeout(r, 1000));
+        await again;
         expect(sent).toHaveLength(2);
       });
 
