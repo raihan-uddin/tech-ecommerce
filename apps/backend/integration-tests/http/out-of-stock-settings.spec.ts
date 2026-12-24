@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import type { EventEmitter } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
@@ -7,6 +8,7 @@ import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
@@ -49,6 +51,34 @@ async function waitForCall(match: (tags: string[]) => boolean, timeoutMs = 8000)
   throw new Error(`no matching revalidation: ${JSON.stringify(received)}`);
 }
 
+/** Subscriber runs that have not finished: the in-memory event bus does not wait for them. */
+const running = new Set<Promise<unknown>>();
+function trackSubscribers(bus: EventEmitter) {
+  for (const name of bus.eventNames()) {
+    for (const listener of bus.listeners(name)) {
+      bus.off(name, listener as () => void);
+      bus.on(name, (...args) => {
+        const run = Promise.resolve(listener(...args)).finally(() => running.delete(run));
+        running.add(run);
+      });
+    }
+  }
+}
+
+let fetches: jest.SpyInstance;
+/**
+ * Lets the revalidations of earlier product and stock writes arrive, then forgets them. Such a write
+ * queues its call for REVALIDATE_DELAY_MS, so without this it lands in the middle of a later step.
+ * Not covered: the refresh a stock settings save starts by itself (`void refreshStockStates`).
+ */
+async function forgetRevalidations() {
+  await new Promise((r) => setImmediate(r)); // the bus emits a released event on the next tick
+  while (running.size) await Promise.all(running);
+  await flushRevalidation(); // still queued
+  await Promise.allSettled(fetches.mock.results.map((r) => r.value)); // sent, not answered yet
+  received.length = 0;
+}
+
 medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
@@ -65,8 +95,14 @@ medusaIntegrationTestRunner({
         await new Promise<void>((r) => storefront.listen(0, "127.0.0.1", r));
         process.env.STOREFRONT_URL = `http://127.0.0.1:${(storefront.address() as AddressInfo).port}`;
         process.env.REVALIDATE_SECRET = SECRET;
+        fetches = jest.spyOn(globalThis, "fetch");
+        const bus = getContainer().resolve(Modules.EVENT_BUS) as unknown as {
+          eventEmitter_: EventEmitter;
+        };
+        trackSubscribers(bus.eventEmitter_);
       });
       afterAll(async () => {
+        fetches.mockRestore();
         await new Promise((r) => storefront.close(r));
         if (saved.url === undefined) delete process.env.STOREFRONT_URL;
         else process.env.STOREFRONT_URL = saved.url;
@@ -75,7 +111,7 @@ medusaIntegrationTestRunner({
       });
 
       beforeEach(async () => {
-        received.length = 0;
+        await forgetRevalidations(); // of the test before
         resetRateLimits();
         const container = getContainer();
         const seeded = await seedStore(container, client!);
@@ -148,7 +184,7 @@ medusaIntegrationTestRunner({
         expect((await post({ in_stock_min: 4 }, owner.headers)).status).toBe(200);
         expect((await storefrontSettings()).listing).toEqual({ out_of_stock: "last" });
 
-        received.length = 0;
+        await forgetRevalidations();
         const res = await post({ in_stock_min: 4, out_of_stock_listing: "hide" }, owner.headers);
         expect(res.status).toBe(200);
         expect((await storefrontSettings()).listing).toEqual({ out_of_stock: "hide" });
@@ -204,7 +240,7 @@ medusaIntegrationTestRunner({
         expect(await waiting()).toBeNull(); // 2 people, below 3
 
         // A sign-up revalidates the product page only: listings and search stay cached.
-        received.length = 0;
+        await forgetRevalidations();
         expect((await signUp("three@example.com")).status).toBe(201);
         const call = await waitForCall((tags) => tags.includes(`product:${handle}`));
         expect(call).toEqual([`product:${handle}`]);
