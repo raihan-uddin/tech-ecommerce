@@ -1,0 +1,14 @@
+/* Scheduled events on the edit screen (schedule-status.tsx), in Payload's own theme variables. */
+.tn-cms-schedule {
+  list-style: none;
+  padding: 0;
+}
+.tn-cms-schedule li {
+  padding-inline-start: calc(var(--base) / 2);
+  border-inline-start: 3px solid var(--theme-elevation-300);
+}
+.tn-cms-schedule li[data-state="failed"],
+.tn-cms-schedule li[data-state="overdue"] {
+  border-color: var(--theme-error-500);
+  font-weight: 600;
+}

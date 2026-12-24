@@ -374,6 +374,17 @@ export const productDetails: Need = {
       : any("catalogue.edit_content", "catalogue.edit"),
 };
 
+/**
+ * Product notes (issue 303) are product content, except the warranty terms in words: like the
+ * warranty months, they are a promise to the customer and need `catalogue.edit`.
+ */
+export const productContent: Need = {
+  check: ({ body }) =>
+    body && typeof body === "object" && ("warranty_text" in body || "warranty_text_bn" in body)
+      ? key("catalogue.edit")
+      : any("catalogue.edit_content", "catalogue.edit"),
+};
+
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /**
@@ -725,7 +736,7 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["POST"],
     path: "/admin/products/:id/content",
-    need: any("catalogue.edit_content", "catalogue.edit"),
+    need: productContent,
   },
   {
     methods: ["POST"],

@@ -27,8 +27,8 @@ function csv(tag: string, existingId: string, targetId: string, pad: string) {
   const keys = { successor_id: targetId, redirect_to_successor: true };
   return [
     HEADER,
-    `,imported-${tag},Imported ${tag},draft,${jsonCell({ manufacturer_discontinued: true, ...keys, note: "new" }, pad)},One,Size,One`,
-    `${existingId},existing-${tag},Existing ${tag},published,${jsonCell({ ...keys, note: "changed" }, pad)},One,Size,One`,
+    `,imported-${tag},Imported ${tag},draft,${jsonCell({ manufacturer_discontinued: true, ...keys, note: "new", title_bn: " নাম  এক " }, pad)},One,Size,One`,
+    `${existingId},existing-${tag},Existing ${tag},published,${jsonCell({ ...keys, note: "changed", content_status: "unique" }, pad)},One,Size,One`,
   ].join("\n");
 }
 
@@ -141,12 +141,17 @@ medusaIntegrationTestRunner({
             existing.id,
             `Existing ${tag}`,
           );
-          expect(created.metadata).toEqual({ manufacturer_discontinued: true, note: "new" });
+          expect(created.metadata).toEqual({
+            manufacturer_discontinued: true,
+            note: "new",
+            title_bn: "নাম এক",
+          });
           expect(updated.metadata).toEqual({
             manufacturer_discontinued: true,
             successor_id: old.id,
             redirect_to_successor: false,
             note: "changed",
+            content_status: "unique",
           });
 
           // One entry for the whole file, by the person who uploaded it (issue 1627).
@@ -160,6 +165,27 @@ medusaIntegrationTestRunner({
           });
         },
       );
+
+      // Issue 303: the content route's rules for the product text keys hold for a file too.
+      it.each(Object.keys(routes))("%s refuses a file with HTML in a text key", async (path) => {
+        const manager = await staffUser(getContainer(), "manager");
+        const existing = await make("existing-html", { note: "before" });
+        const cell = { successor_id: "prod_x", description_bn: "<script>alert(1)</script>" };
+        const upload = await routes[path]!(
+          api as Api,
+          manager.headers,
+          [
+            HEADER,
+            `${existing.id},existing-html,Renamed,published,${jsonCell(cell, path.endsWith("s") ? "" : "\u00a0")},One,Size,One`,
+          ].join("\n"),
+          getContainer(),
+        );
+        expect(upload.status).toBe(400);
+        expect((upload.data as unknown as { message: string }).message).toContain("plain text");
+        const [kept] = await products().listProducts({ id: existing.id });
+        expect(kept).toMatchObject({ title: "existing-html", metadata: { note: "before" } });
+        expect(await stripAudits()).toHaveLength(0);
+      });
 
       // Issue 1627: a cell that leaves no key to merge would replace the stored metadata.
       it.each(

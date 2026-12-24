@@ -9,6 +9,7 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -51,6 +52,9 @@ export function HeroSlider({
   className,
   tabsBelow,
   controls,
+  held,
+  onShow,
+  onSlideLink,
 }: {
   /** Accessible name of the tab list. */
   label: string;
@@ -61,6 +65,12 @@ export function HeroSlider({
   tabsBelow?: boolean;
   /** Carousel control labels: with `tabsBelow`, the slider becomes the rotating carousel. */
   controls?: SliderControls | undefined;
+  /** No rotation yet: the slides may still change (HeroRules, issue 139). */
+  held?: boolean | undefined;
+  /** The slide now showing (at the start and after every change). */
+  onShow?: ((index: number) => void) | undefined;
+  /** A link of that slide was followed. */
+  onSlideLink?: ((index: number) => void) | undefined;
 }) {
   const id = useId();
   const [active, setActive] = useState(0);
@@ -91,7 +101,15 @@ export function HeroSlider({
       document.removeEventListener("visibilitychange", vis);
     };
   }, [carousel]);
-  const playing = carousel && !stopped && !hover && !keyboard && !hidden && !still;
+  const playing = carousel && !held && !stopped && !hover && !keyboard && !hidden && !still;
+  useEffect(() => onShow?.(active), [active, onShow]);
+  // On the slide's box, after the carousel has swallowed the click that ends a swipe.
+  const linkClick = (i: number) =>
+    onSlideLink && {
+      onClick: (e: MouseEvent) => {
+        if ((e.target as Element).closest("a[href]")) onSlideLink(i);
+      },
+    };
   // Time left on the current slide: a pause (hover, focus, Pause, hidden tab) keeps it, so the
   // progress bar and the timer resume together instead of starting the 6 s again. A new slide
   // (rotation or a pick) starts the full time. This effect must stay before the timer below.
@@ -276,6 +294,7 @@ export function HeroSlider({
                 aria-labelledby={`${id}-tab-${i}`}
                 inert={i !== active}
                 className="w-full shrink-0"
+                {...linkClick(i)}
               >
                 {slide}
               </div>
@@ -297,6 +316,7 @@ export function HeroSlider({
               i !== active && "lg:hidden",
               i > 0 && "max-lg:hidden",
             )}
+            {...linkClick(i)}
           >
             {slide}
           </div>

@@ -57,6 +57,8 @@ export type CreateAlertInput = {
 export const isUniqueViolation = (e: unknown) =>
   /unique|duplicate|already exists/i.test(String((e as Error)?.message ?? ""));
 
+type Undo = { created: string } | { id: string; email: string } | null;
+
 const createAlertStep = createStep(
   "create-stock-alert",
   async (input: CreateAlertInput, { container }) => {
@@ -77,21 +79,33 @@ const createAlertStep = createStep(
         )
       )[0];
     // Signing up twice for the same product is not an error, and the answer is the same
-    // either way (no way to learn whether an email is already signed up).
+    // either way (no way to learn whether an email is already signed up). A customer's own alert
+    // takes the address they just gave (issue 1588): the storefront tells them whether that one
+    // gets the email. A guest sign-up never changes a waiting alert.
+    const reuse = async (row: NonNullable<Awaited<ReturnType<typeof findActive>>>) => {
+      const answer = { id: row.id, created: false };
+      if (!input.customer_id || row.email === input.email) {
+        return new StepResponse(answer, null as Undo);
+      }
+      await demand.updateStockAlerts({ id: row.id, email: input.email });
+      return new StepResponse(answer, { id: row.id, email: row.email } as Undo);
+    };
     const existing = await findActive();
-    if (existing)
-      return new StepResponse({ id: existing.id, created: false }, null as string | null);
+    if (existing) return reuse(existing);
     try {
       const alert = await demand.createStockAlerts({ ...input, product_id });
-      return new StepResponse({ id: alert.id, created: true }, alert.id as string | null);
+      return new StepResponse({ id: alert.id, created: true }, { created: alert.id } as Undo);
     } catch (e) {
       const raced = isUniqueViolation(e) ? await findActive() : undefined;
       if (!raced) throw e;
-      return new StepResponse({ id: raced.id, created: false }, null as string | null);
+      return reuse(raced);
     }
   },
-  async (id, { container }) => {
-    if (id) await container.resolve<DemandModuleService>(DEMAND_MODULE).deleteStockAlerts(id);
+  async (undo, { container }) => {
+    if (!undo) return;
+    const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+    if ("created" in undo) await demand.deleteStockAlerts(undo.created);
+    else await demand.updateStockAlerts(undo);
   },
 );
 

@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  EVERYONE,
+  HERO_SEGMENTS,
+  selectHeroSlides,
+  usesHeroRules,
+  type HeroBucket,
+} from "./hero-rules.ts";
 
 /**
  * Home banners edited in admin (issues 1081, 848): the hero slides, the two side banners and the
@@ -10,6 +17,7 @@ import { z } from "zod";
  */
 
 const handle = z.string().regex(/^[a-z0-9-]+$/, "a category handle");
+const productHandle = z.string().regex(/^[a-z0-9-]+$/, "a product handle");
 /**
  * A banner text: at most 120 characters as the shop shows it. A placeholder such as
  * `{{delivery.insideDhaka}}` (issue 1544: filled with the current fee) counts as the amount it
@@ -111,6 +119,35 @@ const window = <T extends z.ZodType<{ startsAt?: string; endsAt?: string }>>(s: 
     message: "the end must be after the start",
   });
 
+/**
+ * Who a hero slide is for (issue 139): new visitors, returning visitors, or returning visitors
+ * who viewed a category. Read in the visitor's browser only (hero-rules.ts).
+ */
+const heroAudience = z
+  .strictObject({ segment: z.enum(HERO_SEGMENTS), category: handle.optional() })
+  .refine((a) => !a.category || a.segment === "returning", {
+    message: "a viewed category needs the returning audience",
+    path: ["category"],
+  });
+/**
+ * The first slide's B version (issue 139): what differs from the slide itself. Half of the
+ * visitors who accepted cookies see it; everyone else sees the slide as saved.
+ */
+const heroAlternative = z
+  .strictObject({
+    title: text.optional(),
+    subtitle: text.optional(),
+    cta: text.optional(),
+    link: path.optional(),
+    image: bannerImage.optional(),
+    imageMobile: bannerImage.optional(),
+    imageBn: bannerImage.optional(),
+    imageMobileBn: bannerImage.optional(),
+  })
+  .refine((a) => Object.values(a).some((v) => v !== undefined), {
+    message: "the alternative needs at least one field",
+  });
+
 export const heroSlideSchema = window(
   z
     .strictObject({
@@ -131,12 +168,30 @@ export const heroSlideSchema = window(
        * A linked product, by handle (issue 330): the slide shows only while that product is
        * published and in stock. Without it the slide does not depend on stock.
        */
-      product: handle.optional(),
+      product: productHandle.optional(),
+      /** Who sees the slide (issue 139); without it, everyone. */
+      audience: heroAudience.optional(),
+      /** The B version of an A/B test; only the first slide may have one. */
+      alternative: heroAlternative.optional(),
       ...schedule,
     })
     .refine(...ARTWORK_NEEDS_IMAGE)
     .refine(...SLIDE_ARTWORK_NEEDS_PHONE)
-    .refine(...BN_SLIDE_NEEDS_PHONE_BN),
+    .refine(...BN_SLIDE_NEEDS_PHONE_BN)
+    // The alternative takes the first version's place after the page has loaded, so it must fill
+    // the same box: a photo only where the slide has one, and each phone photo with it.
+    .refine((s) => !s.alternative?.image || !!s.image, {
+      message: "an alternative photo needs the slide to have a photo",
+      path: ["alternative", "image"],
+    })
+    .refine((s) => !(s.alternative?.image && s.imageMobile) || !!s.alternative.imageMobile, {
+      message: "an alternative photo needs its phone photo too",
+      path: ["alternative", "imageMobile"],
+    })
+    .refine((s) => !s.alternative || BN_SLIDE_NEEDS_PHONE_BN[0]({ ...s, ...s.alternative }), {
+      message: BN_SLIDE_NEEDS_PHONE_BN[1].message,
+      path: ["alternative", "imageMobileBn"],
+    }),
 );
 export const heroBannerSchema = window(
   z
@@ -177,6 +232,9 @@ export const homeBannersSchema = z.strictObject({
     .array(heroSlideSchema)
     .max(STORED_MAX)
     .refine(...allOrNoneArtwork("The hero slides"))
+    .refine((list) => list.every((s, i) => i === 0 || !s.alternative), {
+      message: "only the first slide can have an alternative",
+    })
     .optional(),
   heroBanners: z
     .array(heroBannerSchema)
@@ -189,6 +247,22 @@ export type HomeBanners = z.output<typeof homeBannersSchema>;
 export type HeroSlideSetting = z.output<typeof heroSlideSchema>;
 export type HeroBannerSetting = z.output<typeof heroBannerSchema>;
 export type PromoBannerSetting = z.output<typeof promoBannerSchema>;
+
+/**
+ * A hero slide as the rules see it: the saved slide, or one version of the first slide's A/B
+ * pair (`bucket`; the B version has the alternative's fields in place of the slide's).
+ */
+export type HeroSlideCandidate = Omit<HeroSlideSetting, "alternative"> & { bucket?: HeroBucket };
+
+function slideVersions(slide: HeroSlideSetting): HeroSlideCandidate[] {
+  const { alternative, ...a } = slide;
+  return alternative
+    ? [
+        { ...a, bucket: "a" },
+        { ...a, ...alternative, bucket: "b" },
+      ]
+    : [slide];
+}
 
 type Scheduled = { enabled?: boolean; startsAt?: string; endsAt?: string };
 
@@ -213,6 +287,14 @@ export function linkedSlideProducts(setting: unknown): string[] {
   return [...new Set(slides.flatMap((s) => (s.product ? [s.product] : [])))];
 }
 
+/** Whether a hero slide of the setting has an audience or an alternative (issue 139). */
+export function heroRulesInUse(setting: unknown): boolean {
+  const parsed = setting == null ? null : homeBannersSchema.safeParse(setting);
+  return parsed?.success
+    ? usesHeroRules((parsed.data.heroSlides ?? []).flatMap(slideVersions))
+    : false;
+}
+
 /**
  * The banners the home page shows at `now`: per list, the setting's active entries (in their
  * order, at most SHOWN) when the setting holds that list, else client.json's. An invalid setting
@@ -230,25 +312,29 @@ export function effectiveHomeBanners<H extends ClientHome>(
   now: number,
   productShown?: (handle: string) => boolean,
 ): {
-  heroSlides: (H["heroSlides"][number] | HeroSlideSetting)[];
+  heroSlides: (H["heroSlides"][number] | HeroSlideCandidate)[];
+  /**
+   * Issue 139: every slide a visitor may see (shown now, in stock; both versions of an A/B
+   * pair), when a slide has an audience or an alternative; else empty. `heroSlides` is what a
+   * visitor nothing is known about sees (`selectHeroSlides` with `EVERYONE`).
+   */
+  heroCandidates: HeroSlideCandidate[];
   heroBanners: (H["heroBanners"][number] | HeroBannerSetting)[];
   promoBanners: (H["promoBanners"][number] | PromoBannerSetting)[];
   valid: boolean;
 } {
   const parsed = setting == null ? null : homeBannersSchema.safeParse(setting);
   const value = parsed?.success ? parsed.data : {};
-  const pick = <K extends keyof typeof SHOWN>(key: K) => {
-    const list = value[key] as (Scheduled & { product?: string })[] | undefined;
-    return list
-      ? list
-          .filter(
-            (b) => isActive(b, now) && (!b.product || !productShown || productShown(b.product)),
-          )
-          .slice(0, SHOWN[key])
-      : home[key];
-  };
+  const pick = <K extends "heroBanners" | "promoBanners">(key: K) =>
+    value[key]?.filter((b) => isActive(b, now)).slice(0, SHOWN[key]) ?? home[key];
+  const slides = value.heroSlides
+    ?.filter((b) => isActive(b, now) && (!b.product || !productShown || productShown(b.product)))
+    .flatMap(slideVersions);
   return {
-    heroSlides: pick("heroSlides") as never,
+    heroSlides: (slides
+      ? selectHeroSlides(slides, EVERYONE, SHOWN.heroSlides)
+      : home.heroSlides) as never,
+    heroCandidates: slides && usesHeroRules(slides) ? slides : [],
     heroBanners: pick("heroBanners") as never,
     promoBanners: pick("promoBanners") as never,
     valid: parsed === null || parsed.success,

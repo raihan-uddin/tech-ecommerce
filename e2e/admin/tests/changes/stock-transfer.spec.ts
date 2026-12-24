@@ -23,6 +23,9 @@ test("transfers stock of a product from one location to another", async ({ page 
   await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
   await openScreen(page, "/stock-by-location");
   await page.getByPlaceholder("Search product name or SKU").fill(sku);
+  await expect(page.getByRole("columnheader", { name: there.name })).toContainText(
+    "Not sold in the shop",
+  );
   const row = page.getByRole("row").filter({ hasText: sku });
   await expect(row).toHaveCount(1);
   await row.getByRole("button", { name: `Transfer stock: ${sku}` }).click();
@@ -30,7 +33,10 @@ test("transfers stock of a product from one location to another", async ({ page 
   const dialog = page.getByRole("dialog", { name: "Stock transfer" });
   await expect(dialog.getByRole("combobox", { name: "From" })).toContainText(`${here.name} (5)`);
   await dialog.getByRole("combobox", { name: "To" }).click();
-  await page.getByRole("option", { name: there.name }).click();
+  // Not linked to the shop's sales channel: its stock would not be for sale (issue 1761).
+  const target = page.getByRole("option", { name: there.name });
+  await expect(target).toContainText("Not sold in the shop");
+  await target.click();
   const send = dialog.getByRole("button", { name: "Transfer stock" });
   await dialog.getByLabel("Quantity").fill("6"); // only 5 here
   await expect(send).toBeDisabled();

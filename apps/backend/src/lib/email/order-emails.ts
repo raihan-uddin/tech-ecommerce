@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
 import {
   varsForBackInStock,
@@ -7,8 +7,9 @@ import {
   varsForPriceDrop,
   varsForReviewRequest,
 } from "../notifications/vars";
+import { parcelOf, type OrderRow as BookingOrder } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { withoutPaymentFee } from "../settings/schemas";
+import { paymentFeeOf, withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { readShipment } from "../shipments";
 import type {
@@ -278,7 +279,8 @@ export async function orderAlertRecipients(container: MedusaContainer): Promise<
 export type EmailRef = {
   order_id: string;
   locale: Locale;
-  fulfillment_id?: string; // shipped email (#624): courier + tracking read at send time
+  /** Shipped (#624) and parcel status emails (issue 508): the parcel, read at send time. */
+  fulfillment_id?: string;
 };
 
 /** A back-in-stock email (#496) stores the stock alert's id instead of an order's. */
@@ -321,6 +323,14 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
             : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
       });
     } catch (err) {
+      // Two runs queued the same email at once: the other one has it, and its SMS and push too.
+      const { type, message } = err as MedusaError;
+      if (type === MedusaError.Types.INVALID_DATA && /already exists/.test(message)) {
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .info(`[email] ${email.idempotency_key}: another run already has it`);
+        return;
+      }
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
         .warn(
@@ -353,7 +363,7 @@ async function sideChannels(
     return;
   }
   if ("order_id" in email.ref) {
-    const data = await emailDataFor(container, email.ref);
+    const data = await emailDataFor(container, email.ref, email.template);
     await dispatchSides(
       container,
       event,
@@ -405,6 +415,7 @@ async function stockAlertPhone(container: MedusaContainer, id: string): Promise<
 export async function emailDataFor(
   container: MedusaContainer,
   ref: Partial<EmailRef> | null | undefined,
+  template: string,
 ): Promise<OrderEmailData> {
   if (!ref?.order_id) throw new Error("Email has no order_id");
   const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
@@ -412,7 +423,63 @@ export async function emailDataFor(
   if (!data) throw new Error(`Order ${ref.order_id} has no email address`);
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
-  if (!found?.shipment.tracking_number) throw new Error("Shipment has no tracking number");
+  if (!found) throw new Error("Shipment not found");
   const { courier, tracking_number, tracking_url } = found.shipment;
-  return { ...data, shipment: { courier, tracking_number, tracking_url } };
+  // The shipped email is about the tracking number; a parcel status email can do without one.
+  if (!tracking_number && template === "order-shipped") {
+    throw new Error("Shipment has no tracking number");
+  }
+  return {
+    ...data,
+    ...(tracking_number && { shipment: { courier, tracking_number, tracking_url } }),
+    parcel: await parcelData(container, ref.order_id, ref.fulfillment_id),
+  };
+}
+
+type OrderLine = {
+  quantity: number;
+  metadata?: Record<string, unknown> | null;
+  detail?: { fulfilled_quantity?: number | null; written_off_quantity?: number | null } | null;
+};
+
+/**
+ * Whether any unit is not in a parcel yet. Units removed from the order are no longer in
+ * `quantity`; the online-payment fee line is never packed.
+ */
+export const hasUnpacked = (items: OrderLine[]) =>
+  items.some(
+    (i) =>
+      !paymentFeeOf(i) &&
+      Number(i.quantity) -
+        Number(i.detail?.fulfilled_quantity ?? 0) -
+        Number(i.detail?.written_off_quantity ?? 0) >
+        0,
+  );
+
+/** Which of the order's parcels this is and the cash it collects, as its label says (`parcelOf`). */
+async function parcelData(container: MedusaContainer, orderId: string, fulfillmentId: string) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: [
+      "display_id",
+      "items.quantity",
+      "items.metadata",
+      "items.detail.fulfilled_quantity",
+      "items.detail.written_off_quantity",
+      "fulfillments.id",
+      "fulfillments.created_at",
+      "fulfillments.canceled_at",
+      "fulfillments.metadata",
+      "payment_collections.payments.amount",
+      "payment_collections.payments.provider_id",
+      "payment_collections.payments.captured_at",
+      "payment_collections.payments.canceled_at",
+    ],
+    filters: { id: orderId },
+  });
+  const { n, count, cod_amount } = parcelOf(data[0] as unknown as BookingOrder, {
+    id: fulfillmentId,
+  });
+  const { items } = data[0] as unknown as { items?: OrderLine[] };
+  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(items ?? []) };
 }
