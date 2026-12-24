@@ -3,7 +3,7 @@ import { PRIVATE_PREFIX } from "../modules/file-r2/service";
 
 // Private files that no record uses (issue 1954). Only reads: the list is for a person to check.
 
-/** Attachments of contact tickets and PDFs of quotations (lib/private-files.ts). */
+/** Attachments of contact tickets and PDFs of quotations (CUSTOMER_FILE there). */
 const KINDS = ["contact-ticket-", "builder-quotation-"];
 /** A file is stored shortly before its record is saved: what is younger than this is left out. */
 const NEW_MS = 24 * 60 * 60 * 1000;
