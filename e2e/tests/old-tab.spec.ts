@@ -228,7 +228,6 @@ test.describe("the build is swapped under the open tab", () => {
     // With the same key the first tap adds. Next may then load the page again by itself, since its
     // data comes from another build: still one item, and nothing to tap again.
     await expect(count(page)).toHaveAttribute("data-count", "1");
-    await page.waitForLoadState("networkidle");
     await page.goto("/cart");
     await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
     await expect(page.getByTestId("toast").filter({ hasText: "just updated" })).toHaveCount(0);
