@@ -96,10 +96,10 @@ export function MarginCheckCard({
               </Text>
             ) : null}
             {already ? (
-              <Text size="small">
+              <Text size="small" weight="plus">
                 {t({
-                  en: `Already below without this promotion: ${already}`,
-                  bn: `এই প্রমোশন ছাড়াই আগে থেকে নিচে: ${already}টি পণ্য`,
+                  en: `Already below without this promotion, and even cheaper with it: ${already}`,
+                  bn: `এই প্রমোশন ছাড়াই আগে থেকে নিচে, প্রমোশনে দাম আরও কমে: ${already}টি পণ্য`,
                 })}
               </Text>
             ) : null}

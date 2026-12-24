@@ -42,9 +42,9 @@ A coupon also works on a bulk price. Do you have a flash deal or bulk prices? Te
 
 The card **Margin** on the page of the promotion compares the prices after the discount with your cost prices plus the minimum margin from **Settings → Business & legal → Pricing**. It also says how many products it could not check because they have no cost price.
 
-- If the discount takes a product below that limit, you cannot save the promotion as **Active**. Set **Status** to **Draft**, save, and look at the products in the card. Then make the discount smaller, or set a higher minimum order for **Amount off order**.
+- If the discount takes a product below that limit, you cannot save the promotion as **Active**. Set **Status** to **Draft**, save, and look at the products in the card. Then make the discount smaller, or set a higher minimum order for **Amount off order** (that does not help here if even one product on the shop has **Discountable** switched off).
 - Do you want the discount all the same, for example to clear old stock? Type the reason in the card and press **Switch on anyway**. The reason goes to the activity log, so do not write cost prices there.
-- **Already below without this promotion** counts products whose price today is too low even without this discount. It can also be a flash deal or a bulk price. They do not stop the promotion. Check their prices.
+- **Already below without this promotion, and even cheaper with it** counts products whose price today is too low even without this discount. It can also be a flash deal or a bulk price. They do not stop the promotion, unless it would give one away for ৳0. The table shows what they would sell for. Check their prices.
 - The card uses today's prices and looks at this promotion only. Look again when you start a flash deal, lower a price or enter a higher cost price.
 
 ## Show the code on the shop

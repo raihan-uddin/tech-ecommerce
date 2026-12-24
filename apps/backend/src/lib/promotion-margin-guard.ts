@@ -29,9 +29,9 @@ function changesDiscount(saved: SavedPromotion, body: Body): boolean {
 
 /**
  * Refuses (409) to switch on a promotion that takes a product below cost plus the minimum margin,
- * or to change a `running` one so that a product gets an even lower price (issue 352). The Owner goes on with a reason through
- * POST /admin/promotions/:id/activate. Promotions are Owner only (rbac/route-table.ts), so the
- * message reaches nobody who may not see costs.
+ * or to change a `running` one so that a product gets an even lower price (issue 352). The Owner
+ * goes on with a reason through POST /admin/promotions/:id/activate. Promotions are Owner only
+ * (rbac/route-table.ts), so the message reaches nobody who may not see costs.
  */
 async function refuseBelowMargin(
   req: MedusaRequest,

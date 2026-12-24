@@ -326,13 +326,43 @@ medusaIntegrationTestRunner({
             products_checked: 3,
             products_below: 0,
             products_already_below: 1,
-            worst: [],
+            worst: [{ title: "Cable", price: 495, lowest_price: 534 }],
           });
           const loss = await promotion(5); // Cable: 475. Recorder from 5 units: 1,425
           const found = await check(loss.data.promotion.id);
           expect(found).toMatchObject({ products_below: 2, products_already_below: 0 });
           expect(found.worst.map((l: { price: number }) => l.price).sort()).toEqual([1425, 475]);
           expect((await promotion(5, "active")).status).toBe(409);
+        });
+
+        it("one that sells below cost already: shown with its price, refused only at nothing", async () => {
+          await container
+            .resolve(PRICING_EXTRAS_MODULE)
+            .createVariantCosts([
+              { variant_id: variant.Cable!, cost_amount: 510, source: "manual" as const },
+            ]);
+          const cable = (value: number) =>
+            promotion(value, "active", {
+              target_type: "items",
+              target_rules: [
+                { attribute: "items.product.id", operator: "in", values: [product.Cable] },
+              ],
+            });
+          const most = await cable(90);
+          expect(most.status).toBe(200);
+          expect(await check(most.data.promotion.id)).toMatchObject({
+            products_below: 0,
+            products_already_below: 1,
+            worst: [{ title: "Cable", price: 50, lowest_price: 567 }],
+          });
+          const free = await cable(100);
+          expect(free.status).toBe(409);
+          expect(free.data.message).toContain("1 product below cost");
+          const { id } = most.data.promotion;
+          const all = { application_method: { value: 100 } };
+          expect((await post(`promotions/${id}`, all)).status).toBe(409);
+          expect((await post(`promotions/${id}`, { ...all, status: "draft" })).status).toBe(200);
+          expect((await post(`promotions/${id}/activate`, { reason: "A gift" })).status).toBe(200);
         });
 
         it("a milder change of a running one below the limit is free, a worse one is not", async () => {
