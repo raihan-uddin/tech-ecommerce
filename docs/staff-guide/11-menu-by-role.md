@@ -82,7 +82,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Roles & staff | `/settings/staff-roles` | Invite staff, give each one a role, switch an account off. | Owner, Manager |
 | Users | `/settings/users` | Medusa's own list of staff accounts and pending invites. | Owner, Manager |
 | Activity log | `/settings/activity-log` | Who changed what, and when. | Owner, Manager, Accounts, Developer / our support |
-| System status | `/settings/system-status` | How many emails wait to be sent, and how many could not be sent. | Owner, Manager, Accounts, Developer / our support |
+| System status | `/settings/system-status` | Whether the parts of the shop are working, how many emails wait to be sent, and how many could not be sent. | Owner, Manager, Accounts, Developer / our support |
 | Tax Regions | `/settings/tax-regions` | Medusa's tax page. VAT is set in Business & legal. | Owner, Manager, Accounts, Developer / our support |
 | Return Reasons | `/settings/return-reasons` | The reasons staff pick when a product comes back. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
 | Refund Reasons | `/settings/refund-reasons` | The reasons staff pick when money is given back. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |

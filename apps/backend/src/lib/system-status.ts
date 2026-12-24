@@ -1,0 +1,116 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { INTEGRATIONS_MODULE } from "../modules/integrations";
+import type IntegrationsModuleService from "../modules/integrations/service";
+import { lastPurge, purgeConfigured } from "./cloudflare-purge";
+import { brevoAccepts, type BrevoConfig } from "./email/brevo";
+import { emailOutbox } from "./email/outbox";
+import { checkPostgres, checkRedis, withTimeout, type Check } from "./redis-check";
+import { meili, meiliConfig } from "./search/meili";
+
+/** `unknown`: cannot be said now (no purge yet, or Redis, which remembers the last one, is down). */
+export type PartState = Check | "unknown";
+
+/** Each check gives up after this long. */
+export const CHECK_MS = 3000;
+/** An answer is used again for this long, so reloading the page asks no service again. */
+export const KEEP_MS = 30_000;
+
+export type SystemStatus = {
+  checked_at: string;
+  parts: Record<"database" | "redis" | "search" | "email" | "storage" | "purge", PartState>;
+  /** When Cloudflare was last asked to drop pages, and when that last failed. */
+  purge: { last_at: string | null; last_failed_at: string | null };
+  /** null: the numbers could not be read. */
+  emails: Awaited<ReturnType<typeof emailOutbox>> | null;
+};
+
+/** Whatever goes wrong is "down": the reason can hold an address and is not for this page. */
+const answers = async (work: (signal: AbortSignal) => Promise<boolean>): Promise<Check> => {
+  try {
+    return (await withTimeout(work(AbortSignal.timeout(CHECK_MS)), CHECK_MS)) ? "ok" : "down";
+  } catch {
+    return "down";
+  }
+};
+
+/** The index the shop searches answers, with the key the backend uses. */
+function checkSearch(): Promise<Check> | Check {
+  const cfg = meiliConfig();
+  if (!cfg) return "not_configured";
+  const path = `/indexes/${encodeURIComponent(cfg.index)}/documents?limit=1&fields=id`;
+  return answers(async (signal) => !!(await meili(cfg, "GET", path, undefined, signal)));
+}
+
+/** The email service accepts the saved key. Nothing is sent. */
+async function checkEmail(scope: MedusaContainer): Promise<Check> {
+  let configured = true;
+  const state = await answers(async (signal) => {
+    const cfg = await scope
+      .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+      .getConfig("email");
+    configured = !!cfg;
+    return !!cfg && brevoAccepts(cfg.values as unknown as BrevoConfig, signal);
+  });
+  return configured ? state : "not_configured";
+}
+
+/** Both buckets answer "no such file" for a file that never exists: reachable, and the keys fit. */
+function checkStorage(scope: MedusaContainer): Promise<Check> | Check {
+  if (!process.env.S3_BUCKET) return "not_configured";
+  return answers(async (signal) => {
+    const files = scope.resolve(Modules.FILE);
+    const asked = ["system-status-check", "private/system-status-check"].map(async (key) => {
+      const res = await fetch((await files.retrieveFile(key)).url, { signal });
+      return res.status === 404 && (await res.text()).includes("NoSuchKey");
+    });
+    return (await Promise.all(asked)).every(Boolean);
+  });
+}
+
+async function look(scope: MedusaContainer): Promise<SystemStatus> {
+  const none = { at: null, failed_at: null };
+  const [database, redis, search, email, storage, purge, emails] = await Promise.all([
+    checkPostgres(scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)),
+    checkRedis(),
+    checkSearch(),
+    checkEmail(scope),
+    checkStorage(scope),
+    purgeConfigured() ? withTimeout(lastPurge(), CHECK_MS).catch(() => none) : null,
+    withTimeout(emailOutbox(scope), CHECK_MS).catch(() => null),
+  ]);
+  return {
+    checked_at: new Date().toISOString(),
+    parts: {
+      database,
+      redis,
+      search,
+      email,
+      storage,
+      purge: !purge
+        ? "not_configured"
+        : !purge.at
+          ? "unknown"
+          : purge.at === purge.failed_at
+            ? "down"
+            : "ok",
+    },
+    purge: { last_at: purge?.at ?? null, last_failed_at: purge?.failed_at ?? null },
+    emails,
+  };
+}
+
+let kept: { at: number; status: Promise<SystemStatus> } | undefined;
+
+/** The state of the shop's parts, all asked at the same time; the answer is kept for `KEEP_MS`. */
+export function systemStatus(scope: MedusaContainer, now = Date.now()): Promise<SystemStatus> {
+  if (!kept || now - kept.at >= KEEP_MS) {
+    const status = look(scope);
+    kept = { at: now, status };
+    status.catch(() => (kept = undefined));
+  }
+  return kept.status;
+}
+
+/** Tests only. */
+export const forgetSystemStatus = () => void (kept = undefined);

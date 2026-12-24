@@ -1,4 +1,5 @@
 import type { Logger } from "@medusajs/framework/types";
+import { redisClient } from "./redis-check";
 
 /**
  * Cloudflare edge purge after a storefront revalidation (#23, ADR 0006 §2–3). The storefront's
@@ -59,6 +60,34 @@ let timer: NodeJS.Timeout | null = null;
 let log: Logger | null = null;
 
 const configured = (env: NodeJS.ProcessEnv) => Boolean(env.CF_ZONE_ID && env.CF_PURGE_TOKEN);
+
+/** Whether pages are purged at Cloudflare at all. */
+export const purgeConfigured = () => configured(process.env);
+
+/** ISO times of the last purge that ended, and of the last one that failed twice. */
+export type LastPurge = { at: string | null; failed_at: string | null };
+/** Kept in Redis: the worker purges, the server shows it (Settings → System status). */
+const LAST_KEY = "cloudflare-purge:last";
+let lastHere: LastPurge = { at: null, failed_at: null };
+
+/** Throws while Redis is not reachable. */
+export async function lastPurge(): Promise<LastPurge> {
+  const url = process.env.REDIS_URL;
+  if (!url) return lastHere;
+  const [at, failedAt] = await redisClient(url).hmget(LAST_KEY, "at", "failed_at");
+  return { at: at ?? null, failed_at: failedAt ?? null };
+}
+
+/** A note for staff only: a purge never waits for it or fails with it. */
+function noteLast(failed: boolean) {
+  const at = new Date().toISOString();
+  lastHere = { at, failed_at: failed ? at : lastHere.failed_at };
+  const url = process.env.REDIS_URL;
+  if (!url) return;
+  void redisClient(url)
+    .hset(LAST_KEY, failed ? { at, failed_at: at } : { at })
+    .catch(() => undefined);
+}
 
 /** Queues page URLs, or the whole storefront host (`everything`), for one batched purge. */
 export function queuePurge(
@@ -127,9 +156,10 @@ async function send(
   logger: Logger,
 ) {
   const problem = await attempt(body, env, fetchFn);
-  if (!problem) return;
+  if (!problem) return noteLast(false);
   await new Promise((r) => setTimeout(r, problem.retryMs));
   const again = await attempt(body, env, fetchFn);
+  noteLast(!!again);
   if (again) logger.warn(`[purge] ${again.text} (tried twice)`);
 }
 
