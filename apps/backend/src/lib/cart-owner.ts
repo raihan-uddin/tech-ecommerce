@@ -24,6 +24,7 @@ import { packageOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { sessionRef } from "./payments/gateway-provider";
 import { paymentFeeOf } from "./settings/schemas";
+import { stopIfRedisLost } from "./redis-outage";
 
 /**
  * Whose cart is it? Core Medusa lets anyone who has a cart's id read, change, take over and
@@ -376,6 +377,7 @@ async function copyLines(
   try {
     cartId = await create(lines.map(item));
   } catch (err) {
+    stopIfRedisLost();
     // One product that cannot be sold now must not cost the shopper the others. A package is
     // all or nothing: without one of its parts it is not a working system.
     if (!(err instanceof MedusaError) && !(err as { type?: unknown } | null)?.type) throw err;
@@ -391,6 +393,7 @@ async function copyLines(
           input: { cart_id: cartId, items: group.map(item) },
         });
       } catch {
+        stopIfRedisLost();
         skipped += group.length;
       }
     }

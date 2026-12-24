@@ -1,6 +1,7 @@
 import type { IEventBusModuleService, Logger } from "@medusajs/framework/types";
 import RedisEventBusModule from "@medusajs/medusa/event-bus-redis";
 import { failedEventLine } from "../../lib/job-alerts";
+import { afterRedisIfLost } from "../../lib/redis-outage";
 
 /** The part of a BullMQ job this file reads. */
 type FailedJob = {
@@ -52,5 +53,19 @@ export default class RedisEventBusService extends (RedisEventBusModule.service a
         }),
       );
     });
+  }
+
+  // Redis lost while a shopper's order is being made (issue 1797): the shopper does not wait for
+  // the events; they are sent, in order, once Redis is back. Everything else waits as before.
+  override emit(...args: Parameters<IEventBusModuleService["emit"]>) {
+    return afterRedisIfLost(() => super.emit(...args));
+  }
+  override releaseGroupedEvents(
+    ...args: Parameters<IEventBusModuleService["releaseGroupedEvents"]>
+  ) {
+    return afterRedisIfLost(() => super.releaseGroupedEvents(...args));
+  }
+  override clearGroupedEvents(...args: Parameters<IEventBusModuleService["clearGroupedEvents"]>) {
+    return afterRedisIfLost(() => super.clearGroupedEvents(...args));
   }
 }

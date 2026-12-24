@@ -163,6 +163,7 @@ import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
+import { cartNeedsRedis } from "../lib/redis-outage";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -797,6 +798,9 @@ export default defineMiddlewares({
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
     },
+    // A quick "try again" while Redis is away, never half an order (issue 1797).
+    { matcher: "/store/carts*", middlewares: [cartNeedsRedis] },
+    { matcher: "/store/payment-collections*", middlewares: [cartNeedsRedis] },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",

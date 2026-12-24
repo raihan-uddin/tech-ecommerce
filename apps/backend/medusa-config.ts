@@ -113,7 +113,8 @@ const redisModules = redisUrl
         options: {
           providers: [
             {
-              resolve: "@medusajs/medusa/locking-redis",
+              // Medusa's Redis locks with an answer for shoppers when Redis is lost (issue 1797).
+              resolve: "./src/modules/locking-redis",
               id: "locking-redis",
               is_default: true,
               options: { redisUrl },
