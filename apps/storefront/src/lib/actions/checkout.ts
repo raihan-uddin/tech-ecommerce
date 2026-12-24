@@ -7,7 +7,7 @@ import { localePath } from "../../i18n/alternates.ts";
 import { currentCustomer } from "../account.ts";
 import { endSession } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
-import { CART_COOKIE, cartRefusal, getCart, hasPayment } from "../cart.ts";
+import { CART_COOKIE, cartId as cartInBrowser, cartRefusal, getCart, hasPayment } from "../cart.ts";
 import { renewCart } from "../cart-session.ts";
 import { getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
 import {
@@ -176,7 +176,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     // The session ended with this page open: the order goes on in a cart of the shopper's own.
     let review: boolean;
     try {
-      const cartId = (await cookies()).get(CART_COOKIE)!.value;
+      const cartId = (await cartInBrowser())!;
       const renewed = await renewCart(cartId, await backendClientHeaders());
       review = renewed.total_changed || renewed.skipped > 0;
     } catch (err) {
@@ -315,7 +315,7 @@ export type ConfirmPaymentState =
  */
 export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   const jar = await cookies();
-  const cartId = jar.get(CART_COOKIE)?.value;
+  const cartId = await cartInBrowser();
   if (!cartId) {
     if (jar.get(ORDER_COOKIE)) redirect(localePath(routes.orderConfirmed, locale));
     return { status: "none" };

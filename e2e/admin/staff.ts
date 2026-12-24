@@ -55,16 +55,18 @@ function track(page: Page): Set<object> {
 
 /**
  * Waits until what is on the screen has loaded, for example after a click on a tab: no skeleton is
- * left and no /admin/ request is open. Call `openScreen` first: it starts to follow the requests.
+ * left and no /admin/ request is open, also not after the last answer has been drawn. Call `openScreen` first: it starts to follow the requests.
  */
 export async function loaded(page: Page, where: string) {
   const open = track(page);
-  // Two frames: what the click has drawn has asked for its data by then.
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  );
-  await expect(page.locator("main [aria-busy=true], main .animate-pulse"), where).toHaveCount(0);
-  await expect.poll(() => open.size, { message: `${where}: requests still open` }).toBe(0);
+  for (let check = 0; check < 2; check++) {
+    // Two frames: what the click, or the last answer, has drawn has asked for its data by then.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    await expect(page.locator("main [aria-busy=true], main .animate-pulse"), where).toHaveCount(0);
+    await expect.poll(() => open.size, { message: `${where}: requests still open` }).toBe(0);
+  }
 }
 
 /**

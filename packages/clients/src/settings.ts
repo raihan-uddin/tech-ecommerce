@@ -369,6 +369,11 @@ export const FEATURE_FLAGS = {
     areas: ["storefront", "backend"],
     seed: (c: Client) => c.features.packageBuilder,
   },
+  security_builder: {
+    description: "Security Package Builder (door access): its Store API (off until it is ready)",
+    areas: ["backend"],
+    seed: () => false,
+  },
   shopper_dark_mode: {
     description: "Light / dark switch for shoppers in the header",
     areas: ["storefront"],
@@ -516,6 +521,8 @@ export const themeSettingsSchema = z.strictObject({
     shopper_dark_mode: z.boolean(),
     /** Optional: a theme saved before the builder existed has none (client.json decides). */
     package_builder: z.boolean().optional(),
+    /** Optional and off when absent (issue 606). */
+    security_builder: z.boolean().optional(),
     /** Optional: a theme saved before this switch has none and keeps pickup on (issue 1434). */
     store_pickup: z.boolean().optional(),
     /** Optional: a theme saved before these switches keeps them on (DEFAULT_ON_FLAGS; 1426, 1427). */
@@ -545,6 +552,7 @@ export function defaultTheme(client: Client): ThemeSettings {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),
       package_builder: FEATURE_FLAGS.package_builder.seed(client),
+      security_builder: FEATURE_FLAGS.security_builder.seed(),
       store_pickup: FEATURE_FLAGS.store_pickup.seed(),
       wishlist: FEATURE_FLAGS.wishlist.seed(),
       compare: FEATURE_FLAGS.compare.seed(),
