@@ -93,12 +93,10 @@ missing. `missing` is what the page showed: on a repeat, or when it changed, 409
 recorded. An error closes the new payment; one left open by a server stop is closed by the next try.
 The log has `payment.late_cash_received`. The order can be overpaid afterwards; the Owner decides.
 
-While another parcel with cash is still on its way, staff cannot choose yet. One that never arrives does
-not lock the order: the Owner (`refunds.create`) can choose in spite of it (`parcel_lost`), after a
-warning and with `parcel_not_delivered` in the log. Medusa cannot cancel a parcel that was marked as
-shipped by hand. When that
-parcel came back or is lost, staff say so on the order page first (issue 1965): it is closed, holds no
-cash any more, and the money can be recorded.
+While another parcel with cash is still on its way, staff cannot choose yet. When it came back or is lost,
+staff say so on the order page first (issue 1965, `lib/parcel-not-arrived.ts`): the parcel is closed and
+holds no cash any more, and the money can be recorded. The Owner (`refunds.create`) can also choose in
+spite of it (`parcel_lost`), after a warning and with `parcel_not_delivered` in the log.
 
 **An accepted exchange or claim** (#2072): Medusa puts the new product on its balance at once and takes
 the old one off only when it arrives. The goods still on their way count as given back everywhere here
