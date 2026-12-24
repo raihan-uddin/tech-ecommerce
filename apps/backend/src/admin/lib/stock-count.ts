@@ -17,6 +17,8 @@ export type CountPreview = {
   counted: number;
   changes: CountChange[];
   unchanged: number;
+  /** The rows behind `unchanged`: the stock already is the counted number. */
+  correct: { sku: string; location: string }[];
   issues: CountIssue[];
   token: string;
 };
@@ -138,24 +140,36 @@ const rowKey = (r: { sku: string; location: string }) => JSON.stringify([r.sku, 
 
 /**
  * The rows whose stock moved between their first preview and a new one: the counted number is too
- * old. A row the new preview no longer lists moved too (its stock now equals the counted number).
+ * old. Stock that now equals the counted number may be this count, saved by an apply that timed
+ * out: `maybe_applied`.
  */
-export function movedSince(first: CountChange[], now: CountChange[]): CountChange[] {
-  const from = new Map(now.map((c) => [rowKey(c), c.from]));
-  return first.filter((c) => from.get(rowKey(c)) !== c.from);
+export function movedSince(
+  first: CountChange[],
+  now: Pick<CountPreview, "changes" | "correct">,
+): NotApplied[] {
+  const from = new Map(now.changes.map((c) => [rowKey(c), c.from]));
+  const correct = new Set(now.correct.map(rowKey));
+  return first
+    .filter((c) => from.get(rowKey(c)) !== c.from)
+    .map(({ line, sku, location }) => ({
+      line,
+      sku,
+      location,
+      problem: correct.has(rowKey({ sku, location })) ? "maybe_applied" : "stock_changed",
+    }));
 }
 
 /**
- * The "count again" list after an apply: products it wrote leave the list, and rows it could not
- * use join it once each.
+ * The "count again" list after a new count: products it settled (written, or found already correct)
+ * leave the list, and rows it could not use join it once each.
  */
 export function recountAfter(
   list: NotApplied[],
-  changes: CountChange[],
+  settled: { sku: string; location: string }[],
   notApplied: NotApplied[],
 ): NotApplied[] {
   const again = notApplied.filter(countAgain);
   const left = new Set(notApplied.map(rowKey));
-  const gone = new Set([...changes.map(rowKey).filter((k) => !left.has(k)), ...again.map(rowKey)]);
+  const gone = new Set([...settled.map(rowKey).filter((k) => !left.has(k)), ...again.map(rowKey)]);
   return [...list.filter((r) => !gone.has(rowKey(r))), ...again];
 }

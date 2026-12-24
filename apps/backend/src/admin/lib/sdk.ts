@@ -35,6 +35,10 @@ export function isApiMissing(err: unknown): boolean {
   return err instanceof FetchError && err.status === 404;
 }
 
+export function isConflict(err: unknown): boolean {
+  return err instanceof FetchError && err.status === 409;
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
@@ -79,6 +83,11 @@ const KNOWN_BN: Record<string, string> = {
     "আপনার প্রোফাইলের নাম ইমেইল ঠিকানা বা ইউজার আইডি হতে পারবে না: পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
   "The author name cannot be an email address or a user id: customers see it.":
     "লেখকের নাম ইমেইল ঠিকানা বা ইউজার আইডি হতে পারবে না: গ্রাহকরা এটি দেখেন।",
+  // src/lib/connector-lock.ts
+  "Someone else is changing this integration right now. Nothing was saved. Try again in a moment.":
+    "এই মুহূর্তে অন্য কেউ এই ইন্টিগ্রেশন পরিবর্তন করছেন। কিছু সেভ হয়নি। একটু পরে আবার চেষ্টা করুন।",
+  "This integration was changed while the test ran. Test it again.":
+    "টেস্ট চলার সময় এই ইন্টিগ্রেশনটি পরিবর্তন করা হয়েছে। আবার টেস্ট করুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
