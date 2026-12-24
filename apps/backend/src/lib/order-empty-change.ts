@@ -11,7 +11,7 @@ import type { AuditActor } from "./audit/record";
 import { recordAudit } from "./audit/record";
 
 /**
- * Ends the order's open change when it holds no action at all (issue 2087), so that a change
+ * Ends the order's open change when it holds no action and no note (issue 2087), so that a change
  * nobody filled in cannot block the order. A change with any action stays as it is.
  * Medusa's admin pages could begin one that no page shows; with it open, Medusa refuses to pack,
  * refund or cancel. Ended with Medusa's own "cancel" for its kind, which changes no total, item
@@ -31,7 +31,9 @@ export async function endEmptyChange(
       { order_id: orderId, status: ["pending", "requested"] },
       { relations: ["actions"], take: 1 },
     );
-  if (!open || open.actions?.length) return false;
+  // A note is work of a colleague too. Core's type leaves the column out.
+  const note = (open as { internal_note?: string | null } | undefined)?.internal_note;
+  if (!open || open.actions?.length || note) return false;
 
   switch (open.change_type as string) {
     case "edit":
@@ -60,6 +62,7 @@ export async function endEmptyChange(
     entity_type: "order",
     entity_id: orderId,
     before: { change_id: open.id, change_type: open.change_type, begun_at: open.created_at },
+    source: actor.user_id ? "medusa" : "system",
   });
   return true;
 }

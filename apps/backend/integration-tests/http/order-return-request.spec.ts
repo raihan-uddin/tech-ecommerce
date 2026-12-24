@@ -744,6 +744,12 @@ medusaIntegrationTestRunner({
         }
         expect(await refunds(id)).toMatchObject({ rows: refunded, ledger: refunded });
         expect((await ended()).sort()).toEqual(kinds.flatMap(([k]) => [k, k]).sort());
+
+        // A colleague's note counts as well.
+        const noted = { order_id: id, internal_note: "Customer calls back at 5" };
+        expect((await post("/admin/order-edits", noted)).status).toBe(200);
+        expect((await refund()).status).toBe(409);
+        expect(await openChanges(id)).toBe(1);
       });
 
       it("an empty edit does not stop packing, handing over, delivery or the cancel; a real one stops packing", async () => {

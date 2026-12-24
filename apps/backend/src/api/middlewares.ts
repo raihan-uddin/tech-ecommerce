@@ -1380,7 +1380,7 @@ export default defineMiddlewares({
         [
           "/admin/order-edits/:id",
           ["items", "items/item/:item_id", "shipping-method", "request"],
-          "",
+          [""],
           orderInPath,
         ],
         [
@@ -1394,26 +1394,36 @@ export default defineMiddlewares({
             "request",
             "confirm",
           ],
-          "",
+          // Taking a coupon or the delivery off a draft adds a line to the change as well.
+          ["", "promotions", "shipping-methods/method/:method_id"],
           orderInPath,
         ],
         [
           "/admin/returns/:id",
           ["", "request-items", "receive-items", "dismiss-items", "shipping-method"],
-          "request",
+          ["request", "receive"],
           orderOfReturn,
           "return_id",
         ],
-        ["/admin/returns/:id", [], "receive", orderOfReturn, "return_id"],
-        ["/admin/claims/:id", ["claim-items", ...IN_AND_OUT], "request", orderOfClaim, "claim_id"],
-        ["/admin/exchanges/:id", IN_AND_OUT, "request", orderOfExchange, "exchange_id"],
+        [
+          "/admin/claims/:id",
+          ["claim-items", ...IN_AND_OUT],
+          ["request"],
+          orderOfClaim,
+          "claim_id",
+        ],
+        ["/admin/exchanges/:id", IN_AND_OUT, ["request"], orderOfExchange, "exchange_id"],
       ] as const
-    ).flatMap(([base, steps, cancel, orderOf, idField]) => {
+    ).flatMap(([base, posts, deletes, orderOf, idField]) => {
       const at = (step: string) => (step ? `${base}/${step}` : base);
       const middlewares = stepOfOpenChange(orderOf, idField);
       return [
-        ...steps.map((step) => ({ matcher: at(step), methods: ["POST" as const], middlewares })),
-        { matcher: at(cancel), methods: ["DELETE" as const], middlewares },
+        ...posts.map((step) => ({ matcher: at(step), methods: ["POST" as const], middlewares })),
+        ...deletes.map((step) => ({
+          matcher: at(step),
+          methods: ["DELETE" as const],
+          middlewares,
+        })),
       ];
     }),
     // These change what the order owes. Medusa leaves a cash order without its open payment, or with
