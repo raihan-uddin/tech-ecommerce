@@ -1,5 +1,9 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
-import { ContainerRegistrationKeys, OrderEditWorkflowEvents } from "@medusajs/framework/utils";
+import {
+  ContainerRegistrationKeys,
+  Modules,
+  OrderEditWorkflowEvents,
+} from "@medusajs/framework/utils";
 import { orderEdit } from "../lib/email/order-edit";
 import { buildOrderEmailData, queueEmail } from "../lib/email/order-emails";
 import { withOrderMetadataLock } from "../lib/order-metadata";
@@ -14,12 +18,19 @@ export default async function orderEditedEmail({
   container,
 }: SubscriberArgs<{
   order_id: string;
-  actions?: { version?: number | null }[] | null;
+  actions?: { id: string }[] | null;
   no_notification?: boolean | null;
 }>) {
-  // Every confirmed change makes a new version of the order; its actions carry the number.
-  const version = data.actions?.[0]?.version;
-  if (data.no_notification || !version) return;
+  const first = data.actions?.[0]?.id;
+  if (data.no_notification || !first) return;
+  // Every confirmed change makes a new version of the order; its actions carry the number, which
+  // the event leaves out.
+  const [action] = await container
+    .resolve(Modules.ORDER)
+    .listOrderChangeActions({ id: first }, { select: ["id", "version"] });
+  // A real column that is missing from the type.
+  const version = (action as { version?: number | null } | undefined)?.version;
+  if (!version) return;
   // The confirm route holds this lock until the cash payment follows the new total.
   await withOrderMetadataLock(container, data.order_id, async () => {}).catch(() =>
     // The amount to pay is then not certain and the email leaves it out.

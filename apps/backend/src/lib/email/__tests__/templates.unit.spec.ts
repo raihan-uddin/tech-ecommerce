@@ -165,7 +165,7 @@ describe("order email templates (#487)", () => {
     expect(out.subject).toBe("Order #1042 is out for delivery");
     // Cash on delivery: the payment reminder; then the parcel and the shop's hotline (settings).
     expect(out.text).toContain("Please keep your phone on so the delivery person can reach you.");
-    expect(out.text).toContain("Please keep ৳125,060 in cash ready for this parcel.");
+    expect(out.text).toContain("Please keep ৳1,25,060 in cash ready for this parcel.");
     const paid = renderEmail("order-out-for-delivery", {
       ...base,
       order: { ...base.order, payment: "other" },
@@ -202,7 +202,7 @@ describe("order email templates (#487)", () => {
     const out = renderEmail("order-out-for-delivery", first);
     expect(out.subject).toBe("Parcel 1 of 2 of order #1042 is out for delivery");
     expect(out.text).toContain("Parcel 1 of 2 of your order is out for delivery");
-    expect(out.text).toContain("Please keep ৳125,060 in cash ready for this parcel.");
+    expect(out.text).toContain("Please keep ৳1,25,060 in cash ready for this parcel.");
     // 0 = nothing to collect, null = not certain: no amount, and never "৳0".
     const unsure = { ...base, parcel: { n: 1, count: 2, cod_amount: null } };
     for (const parcel of [second, unsure]) {
@@ -216,7 +216,7 @@ describe("order email templates (#487)", () => {
       expect(renderEmail(id, unsure).text).toContain(ask);
       expect(renderEmail(id, second).text).not.toContain(ask);
     }
-    const line = "Please keep ৳125,060 in cash ready for this parcel.";
+    const line = "Please keep ৳1,25,060 in cash ready for this parcel.";
     expect(renderEmail("order-shipped", first).text).toContain(line);
     expect(
       renderEmail("order-shipped", { ...first, shipment: undefined, own_delivery: true }).text,
@@ -234,7 +234,7 @@ describe("order email templates (#487)", () => {
       "অর্ডার #1042-এর পার্সেল 1 / 2 ডেলিভারি দিতে বের হয়েছে",
     );
     expect(renderEmail("order-out-for-delivery", bn(first)).text).toContain(
-      "এই পার্সেলের জন্য ৳125,060 ক্যাশ প্রস্তুত রাখুন।",
+      "এই পার্সেলের জন্য ৳1,25,060 ক্যাশ প্রস্তুত রাখুন।",
     );
     expect(renderEmail("order-delivered", bn(second)).text).toContain(
       "আপনার অর্ডারের পার্সেল 2 / 2 ডেলিভারি হয়েছে",
@@ -280,7 +280,7 @@ describe("order email templates (#487)", () => {
       expect(renderEmail(id, whole)).toEqual(renderEmail(id, base));
     }
     expect(renderEmail("order-out-for-delivery", partial).text).toContain(
-      "Please keep ৳125,060 in cash ready for this parcel.",
+      "Please keep ৳1,25,060 in cash ready for this parcel.",
     );
   });
 
@@ -297,15 +297,15 @@ describe("order email templates (#487)", () => {
     expect(text).toContain("Camera: quantity now 3 (was 1), price now ৳90 (was ৳100)");
     expect(text).toContain("Cable: added, quantity 2");
     expect(text).toContain("Adapter: removed");
-    expect(text).toContain("New total: ৳125,060");
-    expect(text).toContain("Still to pay: ৳125,060");
+    expect(text).toContain("New total: ৳1,25,060");
+    expect(text).toContain("Still to pay: ৳1,25,060");
     expect(text).not.toContain("more than one parcel");
 
     expect(edited({ to_pay: 0 })).toContain("Nothing more to pay.");
     // Not certain, or paid more than the total: the new total only, no amount and no promise.
     for (const to_pay of [null, -500]) {
       const ask = edited({ to_pay, parcels: 2 });
-      expect(ask).toContain("New total: ৳125,060");
+      expect(ask).toContain("New total: ৳1,25,060");
       expect(ask).toContain("Please contact us about your payment.");
       expect(ask).not.toMatch(/500|refund|to pay|more than one parcel/i);
     }
@@ -316,7 +316,7 @@ describe("order email templates (#487)", () => {
 
     const bangla = edited({ changes }, bn(base));
     expect(bangla).toContain("Camera: পরিমাণ এখন 3 (আগে ছিল 1), দাম এখন ৳90 (আগে ছিল ৳100)");
-    expect(bangla).toContain("দেওয়া বাকি: ৳125,060");
+    expect(bangla).toContain("দেওয়া বাকি: ৳1,25,060");
   });
 
   it("hasUnpacked: removed or written-off units and the payment fee line do not count", () => {

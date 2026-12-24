@@ -450,6 +450,12 @@ export const SAMPLE_VARS: Record<NotificationEvent, Sample> = {
     total: { en: "৳12,500", bn: "৳12,500" },
     store_name: { en: "The Shop", bn: "দোকান" },
   },
+  order_edited: {
+    customer_name: { en: "Karim Ahmed", bn: "করিম আহমেদ" },
+    order_no: { en: "1042", bn: "1042" },
+    total: { en: "৳12,500", bn: "৳12,500" },
+    store_name: { en: "The Shop", bn: "দোকান" },
+  },
   order_shipped: SHIPPED_SAMPLE,
   order_out_for_delivery: SHIPPED_SAMPLE,
   order_delivered: {
