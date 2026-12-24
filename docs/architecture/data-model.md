@@ -199,6 +199,8 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 `stock_state` is **computed** on read, never stored: sum of `inventory_level.available_quantity` over locations in the `web` sales channel, then
 `discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `shop_settings` (`stock.*`); a product can override `in_stock_min` with its own `metadata.in_stock_min` (issue 817, set only through `POST /admin/products/:id/stock-threshold`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
 
+**Several cart lines of one product (issue 1775).** Medusa checks and reserves stock one line at a time, so a product in a builder package and on its own could be oversold. `lib/cart-stock.ts` adds the lines up per inventory item (a set counts its parts × `required_quantity`) when a cart is created, takes more, or is completed (before the order, and once more right after its reservations, for two checkouts at the same moment), and refuses with Medusa's own stock error. Lowering or removing a line is always allowed; untracked and backorder products are never limited; a cart already paid at an online gateway is not refused.
+
 **Which low-stock threshold a screen uses (issue 1676).** Three exist. The first two make the stock state above (low = units that can be sold are *below* the level), and only they decide "low"; the third is staff-only purchasing data (reached *at or below* the point) and only adds a "Reorder" badge.
 
 | Screen | Threshold |

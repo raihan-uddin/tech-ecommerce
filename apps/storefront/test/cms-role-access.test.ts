@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
-import type { Payload } from "payload";
+import { getUpcomingScheduledPublishHandler } from "@payloadcms/ui/utilities/schedulePublishHandler";
+import { type Payload, restoreVersionOperation } from "payload";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ROLES, type RoleKey } from "@technova/permissions";
 import { INFO_PAGES } from "../src/lib/cms/info-pages";
 import { CMS_ROLES } from "../src/payload/access";
+import { schedulePublish } from "../src/payload/schedule-publish";
 import type { User } from "../src/payload-types";
 
 // CMS access per staff role (issues 296 and 853), against a real, throwaway Postgres. Every CMS
@@ -214,6 +216,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect(to.pathname).toBe("/api/cms-preview");
     const claims = readPreview(to.searchParams.get("token"), "link", process.env.PAYLOAD_SECRET);
     expect(claims).toMatchObject({ collection: "posts", id: String(liveId), locale: "bn" });
+    expect(claims!.by).toBe(String(users.writer!.id));
     // One minute, and no good as a session cookie.
     expect(claims!.exp - Date.now() / 1000).toBeLessThanOrEqual(60);
     expect(
@@ -236,6 +239,361 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect(await draftPage(payload, "999999")).toBeNull();
     expect((await draftArticle(payload, "999999", "en")).kind).toBe("missing");
   });
+
+  // The admin's "Schedule publish" drawer, as a staff member uses it.
+  const reqAs = async (role: string) =>
+    (await import("payload")).createLocalReq(
+      { user: { ...users[role]!, collection: "users" } as never },
+      payload,
+    );
+  const doc = (id: number) => ({ relationTo: "posts" as const, value: String(id) });
+  const schedule = async (role: string, id: number, type = "publish") =>
+    (await schedulePublish({
+      type,
+      doc: doc(id),
+      date: new Date(Date.now() + 60 * 60_000),
+      req: await reqAs(role),
+    } as never)) as { message?: string; error?: string };
+  const upcoming = async (id: number) =>
+    (await getUpcomingScheduledPublishHandler({
+      id,
+      collectionSlug: "posts",
+      req: await reqAs("content_seo"),
+    } as never)) as { id: number }[];
+  const pool = () =>
+    (payload.db as unknown as { pool: { query(q: string): Promise<unknown> } }).pool;
+  const makeDue = () =>
+    pool().query(
+      "UPDATE payload_jobs SET wait_until = now() - interval '1 second' WHERE completed_at IS NULL",
+    );
+  /** A writer's complete draft in English and Bangla. */
+  const draftPost = async (slug: string) => {
+    const as = { user: users.writer, overrideAccess: false } as const;
+    const post = await payload.create({
+      collection: "posts",
+      locale: "en",
+      draft: true,
+      data: {
+        title: `Title ${slug}`,
+        slug,
+        type: "how-to",
+        author: authorId,
+        contentUpdatedAt: "2026-12-24T00:00:00.000Z",
+        body: body as never,
+      },
+      ...as,
+    });
+    const data = { title: "নির্ধারিত লেখা", body: body as never };
+    await payload.update({
+      collection: "posts",
+      id: post.id,
+      locale: "bn",
+      draft: true,
+      data,
+      ...as,
+    });
+    return post;
+  };
+
+  it("scheduled publish (issue 580): hidden until its time, then live once with one ping of each kind, even with two runners; unscheduling; a scheduled unpublish", async () => {
+    const { getPayload } = await import("payload");
+    const { default: config } = await import("../src/payload.config.ts");
+    const { mapCatalogue } = await import("../src/lib/cms/map.ts");
+    const { guideSitemapEntries } = await import("../src/lib/cms/sitemap-entries.ts");
+    const { draftArticle } = await import("../src/lib/cms/preview-draft.ts");
+    // As the shop reads guides (lib/data/cms.ts), and the sitemap made from them.
+    const shop = async () => {
+      const read = { overrideAccess: false, locale: "all", pagination: false } as const;
+      const [posts, authors] = await Promise.all([
+        payload.find({ collection: "posts", depth: 2, draft: false, ...read }),
+        payload.find({ collection: "authors", depth: 1, ...read }),
+      ]);
+      const catalogue = mapCatalogue(posts.docs, authors.docs);
+      const sitemap = guideSitemapEntries(catalogue, "https://shop.example.test", ["en", "bn"]);
+      return JSON.stringify([catalogue, sitemap]);
+    };
+
+    const domain = (JSON.parse(process.env.TN_SITE ?? "{}") as { domains: string[] }).domains[0]!;
+    const pings: { to: "indexnow" | "shop"; body: { urlList?: string[]; paths?: string[] } }[] = [];
+    vi.stubGlobal("fetch", (url: string | URL, init: { body: string }) => {
+      const to = String(url).startsWith("https://api.indexnow.org") ? "indexnow" : "shop";
+      pings.push({ to, body: JSON.parse(init.body) });
+      return Promise.resolve(new Response("{}"));
+    });
+    vi.stubEnv("INDEXNOW_KEY", "indexnow-test-key");
+    vi.stubEnv("SITE_URL", `https://${domain}`);
+    vi.stubEnv("STOREFRONT_INTERNAL_URL", "http://shop.invalid");
+    vi.stubEnv("REVALIDATE_SECRET", randomBytes(32).toString("hex"));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
+    try {
+      const slug = `timed-${run}`;
+      const { id } = await draftPost(slug);
+      const { id: dropped } = await draftPost(`dropped-${run}`);
+      await expect(schedule("writer", id)).rejects.toThrow(/not allowed/i);
+      for (const each of [id, dropped])
+        expect((await schedule("content_seo", each)).message).toBeTruthy();
+
+      // Before its time: no visitor query shows it, not even one asking for drafts.
+      const visitor = { overrideAccess: false } as const;
+      const hidden = async () => {
+        const where = { slug: { equals: slug } };
+        for (const draft of [false, true]) {
+          const found = await payload.find({ collection: "posts", where, draft, ...visitor });
+          expect(found.docs).toEqual([]);
+          await expect(
+            payload.findByID({ collection: "posts", id, draft, ...visitor }),
+          ).rejects.toThrow();
+        }
+        expect(await shop()).not.toContain(slug);
+      };
+      await payload.jobs.run({ silent: true });
+      await hidden();
+      await expect(payload.findVersions({ collection: "posts", ...visitor })).rejects.toThrow(
+        /not allowed/i,
+      );
+      // The queue itself (document ids and times) is nobody's to read or write, staff included.
+      for (const user of [undefined, users.writer, users.owner]) {
+        const as = { collection: "payload-jobs", user, ...visitor } as const;
+        await expect(payload.find(as)).rejects.toThrow(/not allowed/i);
+        const data = { taskSlug: "schedulePublish", input: { doc: doc(id) } } as const;
+        await expect(payload.create({ ...as, data })).rejects.toThrow(/not allowed/i);
+      }
+      // Staff can still preview it, and saving and scheduling told nobody.
+      const preview = await draftArticle(payload, String(id), "en");
+      expect(preview.kind === "article" && preview.card.title).toBe(`Title ${slug}`);
+      await settle();
+      expect(pings).toEqual([]);
+
+      // Unscheduled: gone from the drawer, and it never goes live.
+      const [event] = await upcoming(dropped);
+      await schedulePublish({ deleteID: event!.id, req: await reqAs("content_seo") } as never);
+      expect(await upcoming(dropped)).toEqual([]);
+      expect(await upcoming(id)).toHaveLength(1);
+
+      // Its time comes while two CMS processes check the queue at the same moment.
+      const second = await getPayload({ config, key: `second-${run}` });
+      expect(second).not.toBe(payload);
+      await makeDue();
+      const before = Date.now();
+      try {
+        await Promise.all(
+          [payload, second, payload, second].map((p) => p.jobs.run({ silent: true })),
+        );
+      } finally {
+        await second.destroy();
+      }
+      const live = await payload.findByID({ collection: "posts", id, ...visitor });
+      expect(live._status).toBe("published");
+      // The job saves in English only: the "Bangla: translated" flag still follows the stored text.
+      expect(live.bangla).toBe("translated");
+      expect(Date.parse(live.publishedAt!)).toBeGreaterThanOrEqual(before);
+      expect(await shop()).toContain(`https://shop.example.test/bn/guides/${slug}`);
+      expect(await shop()).not.toContain(`dropped-${run}`);
+      await payload.jobs.run({ silent: true });
+      await settle();
+      const path = `/guides/${slug}`;
+      expect(pings.filter((p) => p.to === "indexnow").map((p) => p.body.urlList)).toEqual([
+        [`https://${domain}${path}`, `https://${domain}/bn${path}`],
+      ]);
+      expect(pings.filter((p) => p.to === "shop").map((p) => p.body.paths)).toEqual([
+        ["/guides", path],
+      ]);
+      const published = await payload.findVersions({
+        collection: "posts",
+        where: { parent: { equals: id }, "version._status": { equals: "published" } },
+      });
+      expect(published.totalDocs).toBe(1);
+
+      // The next edit waits as a draft: visitors keep the live text, and nobody is told.
+      pings.length = 0;
+      const data = { title: `Next title ${run}` };
+      await payload.update({ collection: "posts", id, locale: "en", draft: true, data });
+      const seen = await payload.findByID({ collection: "posts", id, ...visitor });
+      expect(seen.title).toBe(`Title ${slug}`);
+      const asked = await payload.find({ collection: "posts", draft: true, ...visitor });
+      expect(JSON.stringify([asked.docs, await shop()])).not.toContain(data.title);
+      await settle();
+      expect(pings).toEqual([]);
+
+      // A scheduled unpublish drops it from the shop's cache too, although a newer draft exists.
+      expect((await schedule("content_seo", id, "unpublish")).message).toBeTruthy();
+      await makeDue();
+      await payload.jobs.run({ silent: true });
+      await hidden();
+      await settle();
+      expect(pings.map((p) => [p.to, p.body.paths])).toEqual([["shop", ["/guides", path]]]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
+
+  it("while a publish is waiting, a writer cannot change what goes live: save, bulk edit or restore (issue 580)", async () => {
+    const as = { user: users.writer, overrideAccess: false } as const;
+    const { id } = await draftPost(`approved-${run}`);
+    const older = (
+      await payload.findVersions({ collection: "posts", where: { parent: { equals: id } } })
+    ).docs[0]!;
+    const title = { title: `Not approved ${run}` };
+    const save = (user = users.writer, language?: string) =>
+      payload.update({
+        collection: "posts",
+        id,
+        draft: true,
+        data: title,
+        ...as,
+        user,
+        ...(language ? { req: { i18n: { language } } as never } : {}),
+      });
+    expect((await schedule("content_seo", id)).message).toBeTruthy();
+
+    const refused = "Scheduled for publishing; ask an editor to unschedule it.";
+    await expect(save()).rejects.toThrow(refused);
+    await expect(save(users.writer, "bn-BD")).rejects.toThrow(/সময়সূচি বাতিল/);
+    const bulk = await payload.update({
+      collection: "posts",
+      where: { id: { equals: id } },
+      draft: true,
+      data: title,
+      ...as,
+    });
+    expect(bulk.docs).toEqual([]);
+    expect(bulk.errors).toMatchObject([{ id, message: refused }]);
+    // As the REST route restores to a draft (the Local API ignores `draft`).
+    await expect(
+      restoreVersionOperation({
+        collection: payload.collections.posts,
+        id: older.id,
+        draft: true,
+        overrideAccess: false,
+        req: await reqAs("writer"),
+      }),
+    ).rejects.toThrow(refused);
+
+    // An editor may still correct it, and that is what goes live.
+    await payload.update({
+      collection: "posts",
+      id,
+      draft: true,
+      data: { title: `Corrected ${run}` },
+      ...as,
+      user: users.content_seo,
+    });
+    await makeDue();
+    await payload.jobs.run({ silent: true });
+    const live = await payload.findByID({ collection: "posts", id, overrideAccess: false });
+    expect(live.title).toBe(`Corrected ${run}`);
+    // Nothing is waiting any more: the writer drafts the next version. A waiting unpublish, which
+    // publishes no text, does not stop them either.
+    await save();
+    await schedule("content_seo", id, "unpublish");
+    await save();
+    const [event] = await upcoming(id);
+    await schedulePublish({ deleteID: event!.id, req: await reqAs("content_seo") } as never);
+
+    // Pages follow the same rule.
+    const doc = { relationTo: "pages", value: String(pageId) };
+    const queued = await schedulePublish({
+      type: "publish",
+      doc,
+      date: new Date(Date.now() + 60 * 60_000),
+      req: await reqAs("content_seo"),
+    } as never);
+    expect(queued).toMatchObject({ message: expect.any(String) });
+    await expect(
+      payload.update({ collection: "pages", id: pageId, draft: true, data: title, ...as }),
+    ).rejects.toThrow(refused);
+    await payload.delete({ collection: "payload-jobs", where: { completedAt: { exists: false } } });
+  }, 60_000);
+
+  it("a draft that is missing a required field cannot be scheduled, and the check changes nothing (issue 580)", async () => {
+    const { id } = await payload.create({
+      collection: "posts",
+      locale: "en",
+      draft: true,
+      data: { title: `No author ${run}`, slug: `no-author-${run}`, type: "how-to" },
+    });
+    const versions = () =>
+      payload.countVersions({ collection: "posts", where: { parent: { equals: id } } });
+    const before = (await versions()).totalDocs;
+    const answer = await schedule("content_seo", id);
+    expect(answer.message).toBeUndefined();
+    expect(answer.error).toMatch(/Author/i);
+    expect(await upcoming(id)).toEqual([]);
+
+    // Complete: scheduled, and the check itself neither publishes nor saves a version.
+    const data = { author: authorId, contentUpdatedAt: "2026-12-24T00:00:00.000Z" };
+    await payload.update({ collection: "posts", id, draft: true, data });
+    expect((await schedule("content_seo", id)).message).toBeTruthy();
+    expect((await versions()).totalDocs).toBe(before + 1);
+    expect((await payload.findByID({ collection: "posts", id }))._status).toBe("draft");
+    expect(await upcoming(id)).toHaveLength(1);
+    await payload.delete({ collection: "payload-jobs", where: { completedAt: { exists: false } } });
+  }, 60_000);
+
+  it("a job cut off by a restart is released once, or removed when its work was done; failed and overdue ones are shown (issue 580)", async () => {
+    const { releaseStuckJobs, scheduleNotes } = await import("../src/payload/scheduled-jobs.ts");
+    const cutOff = (id: number, minutes: number) =>
+      pool().query(
+        `UPDATE payload_jobs SET processing = true, wait_until = now() - interval '${minutes} minutes',
+           updated_at = now() - interval '${minutes} minutes' WHERE input->'doc'->>'value' = '${id}'`,
+      );
+    const notes = async (id: number, language = "en") =>
+      (await scheduleNotes(payload, "posts", id, language)).map((n) => [n.state, n.text]);
+    const status = async (id: number) =>
+      (await payload.findByID({ collection: "posts", id }))._status;
+    // What the CMS container's own timer does before each check of the queue.
+    const tick = () => payload.config.jobs.shouldAutoRun!(payload);
+
+    const { id } = await draftPost(`cut-off-${run}`);
+    await schedule("content_seo", id);
+    expect(await notes(id)).toEqual([["waiting", expect.stringMatching(/^Publishes on /)]]);
+    // Still inside the 10 minutes: another process may be running it.
+    await cutOff(id, 9);
+    await tick();
+    await payload.jobs.run({ silent: true });
+    expect(await status(id)).toBe("draft");
+    expect(await notes(id)).toEqual([["overdue", expect.stringMatching(/publish is overdue/)]]);
+    expect((await notes(id, "bn-BD"))[0]![1]).toMatch(/এখনও হয়নি/);
+    // Longer: released by two processes at once, and still run once.
+    await cutOff(id, 11);
+    const warn = vi.spyOn(payload.logger, "warn");
+    await Promise.all([releaseStuckJobs(payload), releaseStuckJobs(payload), tick()]);
+    warn.mockRestore();
+    await Promise.all([payload.jobs.run({ silent: true }), payload.jobs.run({ silent: true })]);
+    expect(await status(id)).toBe("published");
+    const published = await payload.countVersions({
+      collection: "posts",
+      where: { parent: { equals: id }, "version._status": { equals: "published" } },
+    });
+    expect(published.totalDocs).toBe(1);
+    expect(await notes(id)).toEqual([]);
+
+    // Cut off after it had published: running it again would publish the editor's next draft.
+    await schedule("content_seo", id);
+    await cutOff(id, 11);
+    await payload.update({ collection: "posts", id, data: { _status: "published" } });
+    await payload.update({ collection: "posts", id, draft: true, data: { title: "Not ready" } });
+    await tick();
+    await payload.jobs.run({ silent: true });
+    const live = await payload.findByID({ collection: "posts", id, overrideAccess: false });
+    expect(live.title).toBe(`Title cut-off-${run}`);
+    expect(await notes(id)).toEqual([]);
+
+    // Fails when it runs (a required field was emptied after scheduling): shown until it is
+    // published after all.
+    const failing = (await draftPost(`failing-${run}`)).id;
+    await schedule("content_seo", failing);
+    const author = { author: null as never };
+    await payload.update({ collection: "posts", id: failing, draft: true, data: author });
+    await makeDue();
+    await payload.jobs.run({ silent: true });
+    expect(await status(failing)).toBe("draft");
+    expect(await notes(failing)).toEqual([["failed", expect.stringMatching(/publish failed/)]]);
+    const fixed = { author: authorId, _status: "published" as const };
+    await payload.update({ collection: "posts", id: failing, data: fixed });
+    expect(await notes(failing)).toEqual([]);
+  }, 60_000);
 
   for (const role of CMS_ROLES) {
     const rights = rightsOf(role);
