@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import type { Logger, MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { activeOwnerIds } from "../../src/lib/rbac/owners";
@@ -125,10 +126,12 @@ medusaIntegrationTestRunner({
 
         // The new Owner can do the next step of the runbook: switch the first one off and on.
         for (const step of ["disable", "enable"]) {
-          const res = await api.post(`/admin/users/${owner.user.id}/${step}`, null, {
-            headers: helper.headers,
-          });
-          expect(res.status).toBe(200);
+          const res = await api.post(
+            `/admin/users/${owner.user.id}/${step}`,
+            {},
+            { headers: helper.headers, validateStatus: () => true },
+          );
+          expect([step, res.status, res.data.message]).toEqual([step, 200, undefined]);
         }
       });
 
@@ -149,6 +152,49 @@ medusaIntegrationTestRunner({
           expect(await activeOwnerIds(container)).toContain(helper.user.id);
         },
       );
+
+      it("the activity log cannot be written: the role is taken back and nobody is told", async () => {
+        emailConnector(BREVO);
+        const owner = await staffUser(container, "owner");
+        const helper = await staffUser(container);
+        const spy = jest
+          .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+          .mockRejectedValue(new Error("audit store down") as never);
+
+        // The workflow engine rejects with a copy of the error, not an Error itself.
+        await expect(run(helper.user.email, "apply")).rejects.toMatchObject({
+          message: expect.stringContaining("audit store down"),
+        });
+        expect(spy).toHaveBeenCalled();
+        spy.mockRestore();
+        expect(await activeOwnerIds(container)).toEqual([owner.user.id]);
+        expect(await roleChanges()).toHaveLength(0);
+        expect(sent).toEqual([]);
+      });
+
+      it("the dry run says whether the account can sign in, and with a second step", async () => {
+        const auth = container.resolve(Modules.AUTH);
+        const helper = await staffUser(container);
+        const { email, id } = helper.user;
+        expect(await run(email)).toContain("Can sign in: NO");
+
+        // A login somebody left behind with this address: it signs in nobody here.
+        const { authIdentity } = await auth.register("emailpass", {
+          body: { email, password: ["grant", randomUUID()].join("-") },
+        } as never);
+        expect(await run(email)).toContain("Can sign in: NO");
+
+        await auth.updateAuthIdentities({ id: authIdentity!.id, app_metadata: { user_id: id } });
+        expect(await run(email)).toContain("Can sign in: yes, two-factor sign-in off");
+        const factors = jest
+          .spyOn(auth, "listAuthMfa")
+          .mockResolvedValue([{ id: "authmfa_1" }] as never);
+        expect(await run(email)).toContain("two-factor sign-in on");
+        expect(factors).toHaveBeenCalledWith({
+          auth_identity_id: authIdentity!.id,
+          status: "enabled",
+        });
+      });
 
       it("refuses, says why and writes nothing", async () => {
         const owner = await staffUser(container, "owner");

@@ -1,11 +1,24 @@
-import type { ExecArgs } from "@medusajs/framework/types";
+import type { ExecArgs, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { activeOwnerIds } from "../lib/rbac/owners";
 import { OWNER_ROLE } from "../lib/rbac/matrix";
 import { sendOwnerAddedEmails } from "../lib/staff/owner-added-email";
+import { loginUserOf } from "../lib/staff/login-lockout";
 import { STAFF_RBAC_MODULE } from "../modules/staff-rbac";
 import type StaffRbacModuleService from "../modules/staff-rbac/service";
 import { assignStaffRoleWorkflow } from "../workflows/staff/staff-access";
+
+/** Whether the login with exactly this address asks for a second step. */
+async function hasTwoFactor(container: MedusaContainer, email: string) {
+  const auth = container.resolve(Modules.AUTH);
+  const [login] = await auth.listProviderIdentities({ provider: "emailpass", entity_id: email });
+  if (!login?.auth_identity_id) return false;
+  const factors = await auth.listAuthMfa({
+    auth_identity_id: login.auth_identity_id,
+    status: "enabled",
+  });
+  return factors.length > 0;
+}
 
 /**
  * `medusa exec ./src/scripts/grant-owner.ts <email> [apply]`
@@ -39,7 +52,13 @@ export default async function grantOwner({ container, args }: ExecArgs) {
     ? await users.listUsers({ id: ownerIds }, { select: ["email"], take: null })
     : [];
   logger.info(`Active Owners now: ${owners.map((o) => o.email).join(", ") || "none"}`);
+  const login = (await loginUserOf(container, email))?.id === user.id;
   logger.info(`Account: ${email}, role: ${role ?? "none"}`);
+  logger.info(
+    login
+      ? `Can sign in: yes, two-factor sign-in ${(await hasTwoFactor(container, email)) ? "on" : "off"}`
+      : "Can sign in: NO, this address has no login that belongs to the account.",
+  );
   if (mode !== "apply") {
     logger.info(`[dry run] ${email} would become an Owner. Nothing written: run again with apply.`);
     return;

@@ -74,7 +74,7 @@ Staff never see or set another person's password. A reset link issued before an 
 
 ## The Owner cannot sign in any more
 
-Issue 1979. For the only Owner who lost the phone **and** the recovery codes, or who has no working email and no open session. It needs somebody with access to the server, and the release that holds `grant-owner` (issue 1979; later than v0.35.0).
+Issue 1979. For the only Owner who lost the phone **and** the recovery codes, or who has no working email and no open session. It needs somebody with access to the server, and the release that holds `grant-owner` (issue 1979; later than v0.35.2).
 
 How it works: the last active Owner cannot be switched off, so the shop gets a second Owner first. The Owner signs in with that helper account, puts their own account in order, and switches the helper account off again.
 
@@ -89,22 +89,44 @@ Do nothing on the server before all of this is done.
 
 ### 2. Add the helper account (on the server)
 
-Set `P`, `V` and `dc` as in [README.md](README.md). `H` is an address of the Owner that **works** and has no staff account yet. Type it in lower case, as sign-in expects it.
+**Do steps 2 to 4 in one sitting, with the Owner on the call.** Until step 4 the helper account is an Owner with a password you know, and nobody else can switch it off. When the call has to stop before step 4, the Owner first sets up two-factor sign-in on the helper account, and a time to finish goes in the register.
+
+Set `P`, `V` and `dc` as in [README.md](README.md). `H` is an address of the Owner that **works** and has no account in the admin, now or before. Type it in lower case, as sign-in expects it. Never use an account that somebody already works with: it would be Owner at once, in every open session.
+
+**a. Create the account.** The password is visible in the server's process list while this runs, so nobody else may be logged in on the server (`who`).
 
 ```sh
 H=owner-second-address@example.com
 PW=$(openssl rand -hex 16)          # a one-time password
 dc run --rm --no-deps medusa-server medusa user -e "$H" -p "$PW"
-dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H"          # writes nothing
+```
+
+Go on only after `User created successfully.` After any other answer do not use this address: start again at a. with another one.
+
+**b. Look, without writing.**
+
+```sh
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H"
+```
+
+It lists the active Owners and the account. Compare both with the register. The account must show `role: none` and `Can sign in: yes, two-factor sign-in off`. `Refused: …` says why: no account with exactly this address, the account is switched off, or it is an Owner already.
+
+**c. Give the role.** Only when b. was right.
+
+```sh
 dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H" apply
+```
+
+- It ends with `… is an Owner now.` After an error, run b. again and look which role the account has before you try again.
+- Every Owner there was before gets an email. For each `NOT told by email` line, tell that person yourself.
+
+**d. Hand over the password** on the same call, or through the vault. Never by chat or email, and do not keep it.
+
+```sh
 echo "$PW"; unset PW
 ```
 
-- The run without `apply` lists the active Owners and the account. Compare both with the register before you go on.
-- `Refused: …` says why: no account with exactly this address, the account is switched off, or it is an Owner already.
-- Every Owner there was before gets an email. For each `NOT told by email` line, tell that person yourself.
-- Give the one-time password to the Owner on the same call, or through the vault. Never by chat or email, and do not keep it.
-- With `ADMIN_ACCESS=on` the new address must get through Cloudflare Access too: the staff sync adds it, without the sync add it by hand ([cloudflare-access.md](cloudflare-access.md)).
+With `ADMIN_ACCESS=on` the new address must get through Cloudflare Access too: the staff sync adds it, without the sync add it by hand ([cloudflare-access.md](cloudflare-access.md)).
 
 ### 3. The Owner puts their account in order (on the call with you)
 
@@ -112,7 +134,7 @@ The Owner does this, not we. First, in every case: sign in at `https://admin.<do
 
 **Phone and codes lost, password known:**
 
-1. Settings → Roles & staff: switch the own account **off**, then **on** again. This removes the second step, ends every open session of the account and cancels the invites it sent that are still waiting (send those again later).
+1. Settings → Roles & staff: switch the own account **off**, then **on** again. This removes the second step, ends every open session of the account, cancels reset links that were not used and cancels the invites it sent that are still waiting (send those again later).
 2. Sign out. Sign in with the own address and password: no code is asked.
 3. In the profile, set up two-factor sign-in with the new phone, and put the new recovery codes in the vault.
 4. Sign out and in once more: now the code of the new app is asked. "Too many requests" means more than 5 two-factor steps in a minute: wait a minute.
@@ -128,9 +150,11 @@ The Owner does this, not we. First, in every case: sign in at `https://admin.<do
 3. Settings → Activity log: the Owner reads the new lines. `role.change` has the source *system* and no person (that was the server); then `user.disable`, `user.mfa_reset` (only when a second step was removed) and `user.enable`, by the helper account; at the end `user.disable` for the account that was switched off.
 4. Close the entry in the register: done, when, and that the Owner has checked the log.
 
+**The second time:** the helper account of the first time still exists and is switched off, so its address cannot be used: `medusa user` fails and the script refuses it. Take another address.
+
 So that it is not needed again: a second Owner at the client, and the recovery codes in the vault.
 
-The steps in the admin were run on a local shop with made-up accounts on 24 Dec 2026 (phone and codes lost). **Unverified**: the whole path with `grant-owner`, and all of it on a server.
+Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, and all of it on a server.
 
 ## Staff sign-in log
 
