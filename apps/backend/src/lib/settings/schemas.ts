@@ -110,5 +110,29 @@ export const paymentFeeOf = feePkg.paymentFeeOf;
 /** Lines without the fee line, the fee and its percent. */
 export const withoutPaymentFee = feePkg.withoutPaymentFee;
 
+type ReturnedItemsPackage = {
+  returnedItems<
+    T extends {
+      quantity: unknown;
+      unit_price?: unknown;
+      subtotal?: unknown;
+      adjustments?: ({ amount?: unknown } | null)[] | null;
+      detail?: { return_received_quantity?: unknown; return_dismissed_quantity?: unknown } | null;
+    },
+  >(
+    lines: readonly T[],
+  ): {
+    items: { line: T; returned: number; remaining: number; ordered: number }[];
+    subtotal: number;
+    discount: number;
+    total: number;
+  };
+};
+const returnedSpecifier: string = "@technova/clients/returned-items";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const returnedPkg = require(returnedSpecifier) as ReturnedItemsPackage;
+/** An order's lines as ordered, and what came back (issue 2047). */
+export const returnedItems = returnedPkg.returnedItems;
+
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);

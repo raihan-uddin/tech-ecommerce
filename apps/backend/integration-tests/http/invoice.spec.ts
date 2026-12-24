@@ -166,7 +166,14 @@ medusaIntegrationTestRunner({
           authorization: owner,
         });
         const path = `/store/orders/${order.id}/invoice.pdf?locale=bn`;
-        expect(isPdf(await pdf(path, { ...pk, authorization: owner }))).toBe(true);
+        const bangla = await pdf(path, { ...pk, authorization: owner });
+        expect(isPdf(bangla)).toBe(true);
+        // In the language that was asked for (issue 2077): the document says which one it is.
+        const language = (res: { data: Buffer }) =>
+          /\/Lang \((\w+)\)/.exec(Buffer.from(res.data).toString("latin1"))?.[1];
+        expect(language(bangla)).toBe("bn");
+        const english = await pdf(path.replace("=bn", "=en"), { ...pk, authorization: owner });
+        expect(language(english)).toBe("en");
         expect((await pdf(path, { ...pk, authorization: stranger })).status).toBe(404);
         expect((await pdf(path, pk)).status).toBe(401);
         // A guest order has no customer account: nobody downloads it from the store API.
