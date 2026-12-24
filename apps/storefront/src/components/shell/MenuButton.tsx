@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useEarlyTap } from "../useEarlyTap.ts";
 
 /**
  * Opens the mobile menu <dialog> (rendered once by the layout) as a modal: the browser then traps
@@ -19,6 +20,9 @@ export function MenuButton({
   /** Accessible name when the button shows only an icon. */
   label?: string;
 }) {
+  const opener = useEarlyTap(() =>
+    (document.getElementById(dialogId) as HTMLDialogElement | null)?.showModal(),
+  );
   return (
     <button
       type="button"
@@ -26,7 +30,7 @@ export function MenuButton({
       aria-controls={dialogId}
       aria-label={label}
       className={className}
-      onClick={() => (document.getElementById(dialogId) as HTMLDialogElement | null)?.showModal()}
+      {...opener}
     >
       {children}
     </button>
