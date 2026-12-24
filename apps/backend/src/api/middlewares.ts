@@ -1731,13 +1731,13 @@ export default defineMiddlewares({
         validateAndTransformBody(EmailPreferenceBody),
       ],
     },
-    // The stop link of those emails. The limit is high: a mail provider presses the unsubscribe
-    // button for many people from a few addresses. The token cannot be guessed.
+    // The stop link of those emails. Only refused tokens count: a mail provider presses the
+    // unsubscribe button for many people from a few addresses, and those stops must get through.
     {
       matcher: "/store/email-opt-out",
       methods: ["POST"],
       middlewares: [
-        rateLimit({ name: "email-opt-out", windowSec: 60, perIp: 300 }),
+        rateLimit({ name: "email-opt-out", windowSec: 60, perIp: 60, countStatuses: [400] }),
         validateAndTransformBody(EmailOptOutBody),
       ],
     },
