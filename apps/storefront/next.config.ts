@@ -81,6 +81,7 @@ const nextConfig: NextConfig = {
   // referrer. (The page also loads no third-party tags and strips ?token= once read.)
   async headers() {
     const noReferrer = [{ key: "Referrer-Policy", value: "no-referrer" }];
+    const originOnly = [{ key: "Referrer-Policy", value: "strict-origin" }];
     return [
       {
         source: "/:path*",
@@ -105,6 +106,10 @@ const nextConfig: NextConfig = {
       { source: "/email-preferences", headers: noReferrer },
       { source: "/:locale/email-preferences", headers: noReferrer },
       { source: "/api/email-opt-out", headers: noReferrer },
+      // A shared package's address: the next page gets the shop's origin only. Not "no-referrer":
+      // the page's forms still need their Origin header without JavaScript.
+      { source: "/b/:code", headers: originOnly },
+      { source: "/:locale/b/:code", headers: originOnly },
     ];
   },
   // ADR 0003 / 0006: Cache Components stays off while Payload 3.x does not support it.
