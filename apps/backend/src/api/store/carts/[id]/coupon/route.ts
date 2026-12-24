@@ -43,6 +43,7 @@ async function openCart(req: MedusaRequest) {
       "items.product.type_id",
       "items.product.categories.id",
       "items.product.tags.id",
+      "items.is_discountable",
     ],
     filters: { id: req.params.id! },
   });
@@ -71,8 +72,9 @@ const oneAtATime = <T>(req: MedusaRequest, fn: () => Promise<T>) =>
  * 200 `{ coupon: { code } }` (the code as staff wrote it); read the cart again for the totals.
  * 400 `{ type, code, message, minimum? }` with `code` one of `coupon_invalid` (unknown or not
  * live), `coupon_expired`, `coupon_min_spend` (+ `minimum` in taka), `coupon_not_applicable`,
- * `coupon_buy_get` (a "Buy X Get Y" code, and not all its products are in the cart),
- * `coupon_login` (limited per customer, and the cart is a guest's), `coupon_already_applied`.
+ * `coupon_quotation` (only products of an accepted quotation, issue 2054), `coupon_buy_get` (a
+ * "Buy X Get Y" code, and not all its products are in the cart), `coupon_login` (limited per
+ * customer, and the cart is a guest's), `coupon_already_applied`.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof ApplyCouponBody>>,

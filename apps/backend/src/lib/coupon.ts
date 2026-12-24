@@ -28,6 +28,7 @@ export type CouponProblem =
   | "coupon_min_spend"
   | "coupon_not_applicable"
   | "coupon_buy_get"
+  | "coupon_quotation"
   | "coupon_login"
   | "coupon_already_applied";
 
@@ -37,6 +38,7 @@ const MESSAGES: Record<CouponProblem, string> = {
   coupon_min_spend: "The cart is below this coupon's minimum order.",
   coupon_not_applicable: "This coupon cannot be used on this cart.",
   coupon_buy_get: "Not all products of this offer are in the cart.",
+  coupon_quotation: "A coupon cannot be used on products from a quotation.",
   coupon_login: "This coupon is limited per customer. Log in to use it.",
   coupon_already_applied: "The cart already has a coupon. Remove it first.",
 };
@@ -161,6 +163,7 @@ type CartLine = {
   original_total?: BigNumberInput | null;
   quantity?: BigNumberInput | null;
   product?: Record<string, unknown> | null;
+  is_discountable?: boolean | null;
 };
 
 /** Every value at `path` of a cart line, e.g. `product.categories.id`. */
@@ -209,8 +212,9 @@ function buyGetIncomplete(promotion: Promotion, items: CartLine[]): boolean {
 
 /**
  * Why Medusa left `promotion` off the cart (it computes the rules; it does not say which one
- * failed): the minimum order when the cart's items are under it, products a "Buy X Get Y" offer
- * still needs, else "not for this cart"
+ * failed): the products of an accepted quotation when the cart has nothing else that a promotion
+ * can lower (issue 2054), the minimum order when the cart's items are under it, products a
+ * "Buy X Get Y" offer still needs, else "not for this cart"
  * (other rules, products it does not cover, or its usage limit is reached).
  */
 export function couponRefusal(
@@ -220,6 +224,12 @@ export function couponRefusal(
   const minimum = minimumSpend(promotion);
   // The items as the rule sees them; the online-payment fee line is gone by now, and never counts.
   const products = items.filter((i) => !paymentFeeOf(i));
+  if (
+    products.some((i) => i.metadata?.quotation_accept) &&
+    products.every((i) => i.is_discountable === false)
+  ) {
+    return { problem: "coupon_quotation" };
+  }
   const itemsTotal = products.reduce((n, i) => n + new BigNumber(i.original_total ?? 0).numeric, 0);
   if (minimum !== null && itemsTotal < minimum) return { problem: "coupon_min_spend", minimum };
   return {
