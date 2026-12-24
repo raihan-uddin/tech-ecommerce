@@ -1149,6 +1149,7 @@ medusaIntegrationTestRunner({
             open: 2000,
             received: when === "before" ? 5080 : 0,
             can: true,
+            packed: false, // the first parcel is delivered: its label does not matter any more
           });
           expect((await advance(id, 2000)).status).toBe(200);
           expect(await money(id)).toMatchObject({ open: [], recorded: 7080 });

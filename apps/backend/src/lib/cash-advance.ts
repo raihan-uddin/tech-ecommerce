@@ -99,7 +99,8 @@ type Booked = { amount: unknown; created_at?: string | Date };
 /**
  * For the card on the order page, of a cash on delivery order; null for any other:
  * - `received`: what was recorded before the delivery, less what was refunded before it.
- * - `open`: what is still to pay. `packed`: a label may show an older amount.
+ * - `open`: what is still to pay. `packed`: the label of a parcel not delivered yet may show
+ *   an older amount.
  * - `can`: an advance can be recorded now: not delivered, and nothing in `noAdvance`.
  */
 export async function advanceState(container: MedusaContainer, orderId: string) {
@@ -119,7 +120,7 @@ export async function advanceState(container: MedusaContainer, orderId: string) 
   return {
     open: Math.round(cash.owed),
     received: Math.round(delivered === null ? recordedAhead(order, recorded) : recorded),
-    packed: (order.fulfillments ?? []).some((f) => !f.canceled_at),
+    packed: (order.fulfillments ?? []).some((f) => !f.canceled_at && !f.delivered_at),
     delivered: delivered !== null,
     can: delivered === null && !noAdvance(cash),
   };
