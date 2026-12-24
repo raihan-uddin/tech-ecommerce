@@ -53,9 +53,10 @@ const STAFF_ID_FIELDS = new Set([
 ]);
 
 /** Every `metadata` object, at any depth, reduced to the public keys; staff ids left out. */
-export function publicOrderMetadata(given: unknown): unknown {
-  const value = asSent(given);
+export function publicOrderMetadata(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(publicOrderMetadata);
+  const sent = asSent(value);
+  if (sent !== value) return publicOrderMetadata(sent);
   if (!value || typeof value !== "object" || value instanceof Date) return value;
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
