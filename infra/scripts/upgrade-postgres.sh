@@ -157,6 +157,9 @@ NEW="$P-postgres-upgrade" # the container that fills the new volume; the shop ne
 grep -qE "^ +- $TO_VOLUME:/var/lib/postgresql\$" "$(release_dir "$VERSION")/infra/compose.prod.yaml" \
   || die "$VERSION does not keep its data in $TO_VOLUME"
 
+# deploy.sh stops at this too, but then the shop is already closed.
+problem=$(docker_version_problem "$(docker compose version --short 2> /dev/null)" \
+  "$(docker version --format '{{.Server.Version}}' 2> /dev/null)") || die "$problem. Nothing was changed"
 log "Postgres $FROM_MAJOR to $TO_MAJOR on $P: $CURRENT to $VERSION. Checks first, the shop stays open"
 OLD=$(container)
 [ -n "$OLD" ] && [ "$(docker inspect -f '{{.State.Health.Status}}' "$OLD")" = healthy ] || die "Postgres is not running and healthy"

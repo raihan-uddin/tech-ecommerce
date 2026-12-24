@@ -33,7 +33,7 @@ infra/scripts/upgrade-postgres.sh /srv/<client>-prod <version>
 
 What it does:
 
-1. **Shop open:** checks the versions, the free disk space, that everything runs, and that nothing is in the database which it would not carry over. Then it asks for the project name.
+1. **Shop open:** checks the versions (Docker's too), the free disk space, that everything runs, and that nothing is in the database which it would not carry over. Then it asks for the project name.
 2. **Shop open:** makes a backup as before every deploy, opens it again and reads it to the end. Starts the new Postgres beside the old one, on a **new volume** (`<project>_postgres-data-18`).
 3. **Shop closed:** stops everything that writes, copies the data, and compares both sides: the rows of every table (number and content), sequences, extensions, roles and their rights (the CMS role and the audit owner too), settings and collation.
 4. **Shop closed:** starts the release on the new Postgres and runs the smoke test, with the tunnel off.

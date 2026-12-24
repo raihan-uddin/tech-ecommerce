@@ -50,6 +50,7 @@ type Shop = {
   freeKb?: number;
   services?: string;
   tables?: string;
+  compose?: string;
 };
 
 function run(argument: string, answer: string, shop: Shop = {}) {
@@ -59,6 +60,7 @@ function run(argument: string, answer: string, shop: Shop = {}) {
     freeKb = 50_000_000,
     services = "postgres running healthy",
     tables = "0",
+    compose = "5.0.2",
   } = shop;
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
@@ -81,6 +83,8 @@ case "$all" in
       ${files.join("\n      ")}
       *) ;;
     esac ;;
+  "compose version"*) echo ${compose} ;;
+  "version --format"*) echo 29.0.0 ;;
   "ps -qf"*) echo pg ;;
   inspect*Health*) echo healthy ;;
   inspect*Mounts*) echo "shop_${mounted} " ;;
@@ -136,6 +140,7 @@ describe("upgrade-postgres.sh", () => {
       { services: "medusa-worker exited " },
       "not everything runs: medusa-worker exited",
     ],
+    ["Docker is too old for the release", "v2", { compose: "2.40.3" }, "needed is 5.0.2 or newer"],
     ["there are tables it does not carry over", "v2", { tables: "3" }, "holds tables"],
     [
       "the running Postgres uses another volume",
