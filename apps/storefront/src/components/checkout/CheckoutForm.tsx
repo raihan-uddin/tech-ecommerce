@@ -464,7 +464,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
       ? t("stock")
       : state.status === "pickupOff"
         ? t("pickupOff")
-        : state.status === "zoneOff" && state.district === district && !zoneOff
+        : state.status === "zoneOff" && isDelivery && state.district === district && !zoneOff
           ? t("zoneOff")
           : state.status === "error"
             ? t("error")
