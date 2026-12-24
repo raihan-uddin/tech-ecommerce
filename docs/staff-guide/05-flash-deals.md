@@ -1,27 +1,52 @@
 # 5. Flash deals (ফ্ল্যাশ ডিল)
 
-A flash deal is a short sale with a limited quantity. It shows on the home page and on the **Deals** page of the shop.
+[এই পেজটি বাংলায় পড়ুন](bn/05-flash-deals.md)
+
+A flash deal is a short sale with a start and an end. It shows on the home page with a countdown, and on the **Deals** page. Owner and Manager can make one (and Developer / our support).
 
 ## Create one
 
-1. Go to **Pricing** (price lists) and press **Create**.
-2. Type: **Sale**. Give it a name. Set the **start** and **end** dates and times.
-3. Leave customer groups empty. Only a list for every shopper can be a flash deal.
-4. Add products and the **deal price** for each (lower than the normal price). `[screenshot]`
-5. Set the list **Active**.
-6. In the card **Flash deal**, switch on **Show as flash deal**. Optionally type a **quantity** per product. Save. `[screenshot]`
+1. Open **Price Lists** in the menu and press **Create**.
+2. Leave the type on **Sale**. Fill in **Title** and **Description**. **Status** must be **Active**.
+3. Fill in the **start date** and the **expiry date**, both with a time. A flash deal needs both. The month comes first: 12/31/2026 is 31 December.
+4. Leave **Customer availability** empty. A flash deal is for every customer.
+5. Press **Continue**. Tick the products and press **Continue** again.
+6. Type the deal price in the column **Price BDT**, lower than the normal price. Leave **Price Bangladesh** empty. `[screenshot]`
+7. Press **Save**. The page of the price list opens.
+8. In the card **Flash deal**, switch on **Show as flash deal**.
+9. If you want a limit, type a **deal quantity** for each product. Empty = no limit.
+10. Press **Save**. The card now says **Live** or **Scheduled**. `[screenshot]`
 
-## What happens
-
-- The quantity is a **limit**. When that many units are ordered, the deal price for that product is removed and the normal price returns.
-- Cash on delivery orders count when they are placed. If staff **cancel** the order, the units are freed and the deal price can come back.
-- A cart priced just before the last unit can still check out at the deal price. This is a known limit.
-- When the end date passes, the deal leaves the Deals page.
-
-## Stop a deal early
-
-Set the list to inactive, or change its end date. Do not delete a price list that other products depend on, such as the one named **Bulk pricing**.
+From the start time, customers pay the deal price, also when you leave **Show as flash deal** off. The switch only decides whether it shows as a flash deal.
 
 ## Check it
 
-Open the product on the shop and on a phone. The deal price and the old price both show. Add it to the cart and check the total.
+Open the product on the shop, on a phone too. You see the deal price and the old price. Put the product in the cart and check the price.
+
+**Is it not the deal price?** Look at the product under **Edit prices** ([chapter 3](03-products.md)). If there is a number under **Price Bangladesh** that is lower than the deal price, customers pay that number. Empty that box and save.
+
+## What the card says
+
+| Text on the card | What it means |
+|---|---|
+| Scheduled | It starts by itself at the start time |
+| Live | Customers see it now |
+| Waiting | Another flash deal ends sooner and is shown first. This one takes over after that |
+| Ended | The end time is over |
+| Not shown | A date is missing, or the price list is a draft. The card says which |
+
+Only one flash deal is shown at a time.
+
+## When the quantity is reached
+
+- The deal price of that product stops by itself. The normal price is back.
+- Only real orders since the start date count. Cancelled orders do not count. Units that are returned later still count.
+- Do you want to sell more at the deal price? Type a higher quantity in the card and save. Do not add the product to the list again.
+- "Can't cap" beside a product means that the deal price does not stop at the quantity. Watch that product yourself.
+- The limit is not exact to the unit: somebody who already has the product in the cart can sometimes still order it at the deal price.
+
+## Stop a deal early
+
+Open the price list. Press **Edit** in the menu of the first box, set **Status** to **Draft** and press **Save**. The normal prices are back.
+
+**Do not touch the price list "Bulk pricing".** It holds the bulk prices of the shop.

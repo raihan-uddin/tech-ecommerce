@@ -1,45 +1,73 @@
 # 3. Adding and editing products (পণ্য)
 
-Where: **Products**. Open a product to see its page with several cards (boxes). Each card has its own **Save**.
+[এই পেজটি বাংলায় পড়ুন](bn/03-products.md)
+
+Where: **Products**. Open a product to see its page with several cards (boxes). Each of our cards has its own save button. Save one card before you go on to the next.
+
+Who can do what:
+
+| Job | Who |
+|---|---|
+| Texts, photos, specs, new products | Owner, Manager, Content & SEO, Writer |
+| Prices | Owner, Manager |
+| Cost price | Only the Owner can change it. Manager and Accounts can see it |
+| Stock | Owner, Manager, Warehouse / Stock |
+
+Developer / our support can change prices and products too.
 
 ## Change a price
 
-1. Open the product, then its **variant** (the line with the SKU and price).
-2. Change the price (whole taka). Save. `[screenshot]`
-3. The shop shows it within a minute. Anyone who set a **price alert** at or above the new price gets one email.
+1. Open the product. In the box **Variants**, open the menu (three dots) and press **Edit prices**.
+2. Type the new price in the column **Price BDT**, in whole taka.
+3. Leave the column **Price Bangladesh** empty.
+4. Press **Save**. `[screenshot]`
+5. Look at the product on the shop.
 
-Cost price and margin show only to roles allowed to see them.
+**Is there already a number under Price Bangladesh?** Then customers pay that number, not the one under **Price BDT**, and our card **Price info** can show a different price. Empty that box, check **Price BDT**, press **Save**, and look at the product on the shop.
 
-## Change the title, description and photos
+This is different from delivery charges, where you fill in both columns ([chapter 9](09-settings-roles.md)).
 
-1. Open the product. Edit the title and description. Save. The old web address keeps working: it redirects to the new one.
-2. Upload photos (JPEG, PNG, WebP, AVIF or GIF; no SVG or PDF). Put the best photo first. `[screenshot]`
-3. If the product had the flag **No real photo yet**, switch it off once the real photo is there. If the product was set to **Hide from Google**, switch that off too when it is ready to be found.
+Customers who set a **price alert** at or above the new price get an email.
 
-## Reuse a photo: the Media library (মিডিয়া লাইব্রেরি)
+### Card price, call for price and cost price
 
-Where: **Media library** in the left menu. Every public photo of the shop is here, the ones the catalogue came with and the ones you upload, so a picture is uploaded once and used again.
+Open the product, then its variant (the line with the SKU). The card **Price info** has:
 
-- **Upload:** drop photos or PDF documents on the box or press **Choose files**. Photos: JPEG, PNG, WebP or AVIF, up to 5 MB each (no SVG or GIF). Documents: PDF, up to 10 MB; a PDF with scripts or a cut-off file is refused. A file that is not really what its name says is refused.
-- **Find:** search by file name, tag, alt text (English or বাংলা) or the product that uses it; filter by type or by where it came from.
-- **Open a file** to copy its address, write its **alt text** in English and বাংলা (it describes the picture for people who cannot see it, and for Google), add tags, and see **where it is used**.
-- **Delete:** a file that a product, brand logo or banner still shows cannot be deleted; remove it there first.
-- **On a product:** open the product, find the card **Photos from the library**, press **Pick from library**, tick the photos and press **Add to this product**. They are added after the product's own photos; photos it already has are skipped. To reorder, remove or choose the thumbnail, use the product's own **Media** screen.
+- **Card price**: only if paying by card costs more. Empty = no separate card price.
+- **Call for price**: hides the price and the cart button, and customers call you. **Switching it on deletes the cash price.** To sell normally again, switch it off, save, and type the price again under **Edit prices**.
+- **Cost price** and the margin: only roles that may see the cost price see this part.
 
-- **Documents (datasheets, manuals, warranty cards):** upload the PDF here first. Then open the product, find the card **Documents (PDF)**, press **Add a document**, choose it, give it a title in English and বাংলা, put them in order and press **Save documents**. The product page lists them under **Downloads** (ডাউনলোড). A PDF that a product still lists cannot be deleted.
+Is there a warning that the price is too low? Then it is below the cost price plus the minimum margin of your shop. Check the number. **Save anyway** saves it all the same.
 
-Everyone with access can look; uploading, editing and deleting are for Owner, Manager, Content & SEO and Writer. Every change is in the Activity log.
+## Change the name, description and photos
+
+1. Open the product. Press **Edit** in the menu of the first box. Change the title or description and press **Save**.
+2. For photos, open the menu of the box **Media** and press **Edit images**. Upload JPEG, PNG, WebP, AVIF or GIF. Put the best photo first. `[screenshot]`
+3. Is there a real photo now? In the card **Model, warranty and key specs**, switch off **No real photo yet**. In the card **Search engines (SEO)**, switch off **Hide from Google** when the product is ready to be found.
+
+A new title does not change the web address. The address is the field **Handle**. If you change it, the old address leads to the new one by itself.
+
+## Our notes on this product
+
+This card holds the shop's own texts. What you leave empty is not shown.
+
+- **Shop note**, **Reviewed by**, **What is good**, **What to know before buying**, **Best for** and **In the box**. Write one point per line. **Reviewed by** is public: a team name is fine.
+- **Product name in Bangla** and **Description in Bangla** for the Bangla pages. If they are empty, the Bangla page shows the English text.
+- **Whose text is the description?** Choose **Our own text** when you have rewritten it yourself. When the description changes later, this mark is cleared: choose it again.
+- **Warranty terms**: who gives the warranty and where to claim it. The length is in the card **Model, warranty and key specs**, and the two must agree.
+- **Compare with** and **Frequently bought together**: up to three products each. Type the **Handle** of each product, one per line.
+- **Product video**: a YouTube or Vimeo link. It loads only after the customer taps play.
+- **360° view** and **Spec sheet**: links to files that you uploaded in the Media library.
 
 ## Model, warranty and key specs
 
-Open the card **Model, warranty and key specs**:
+- **Model number**, and the **Maker's part number (MPN)** if you know it.
+- **Warranty (months)**: a whole number, such as `12`. Empty = the page promises no warranty. Write only what the maker or the shop really gives.
+- **Key features**: one per line, up to 10.
+- **Extra spec rows**: one per line, written as `Name: value`, for example `Resolution: 4MP`.
+- **Show first in Featured on the home page**: the product comes before the newest ones in the Featured row.
 
-- **Model number** and **MPN**.
-- **Warranty** in months.
-- **Features** (short bullet points) and **Key specs** (label and value, for example "Resolution: 5MP").
-- **Show first in Featured on the home page**: a switch. On = the product comes first in the home page's Featured row (the row is then filled up with the newest products). Off = it is not pushed. Only some roles may use this switch. `[screenshot]`
-
-Save. The product page and the home page follow within a minute.
+Press **Save**. The website follows within a few minutes.
 
 ### Safety words on locks, brackets and doors
 
@@ -60,42 +88,110 @@ A cable's fire class, an exit sign light and a break-glass button are fine. The 
 
 The Security builder uses only products whose door fields are filled in. Open the product, card **Specifications**, press **Show door fields** (only the Owner and our support, who may change the Builder rules, can fill them in). Fill them in from the maker's datasheet for **that exact model**. If the datasheet does not say it, leave the field empty: do not guess. Then choose the product in **Builder rules**, tab **Security**.
 
-## Bulk prices (price falls with quantity)
-
-Only on shops where this is switched on (Arvex). Open the product, open the **variant**, find the card **Bulk prices**:
-
-1. Press **Add a bulk price**.
-2. Type **From quantity** (2 or more) and **Price each** (whole taka, lower than the normal price).
-3. Up to four rows. Each row must be cheaper than the one before.
-4. Save. Delete all the rows and save to remove bulk prices.
-
-The shop shows a **Bulk Pricing** tab and the cart charges the lower price. A flash deal and a bulk price never add up: the customer pays the lower of the two. A coupon applies to the bulk price.
-
-Do not delete the price list called **Bulk pricing** (in Pricing). Deleting it removes every bulk price.
-
-## Cables sold by the metre
-
-Open the variant, the card **Sold by**: choose **Metre** or **Piece**, with a minimum and a step. Keep the imported variant as the per-metre one and add a coil or box as a new variant sold by **Piece** with the coil price.
-
-## Product extras
-
-- **Video:** paste a YouTube link in the product notes. It plays only after the shopper taps it.
-- **Frequently bought together:** list up to three other products. Start with 10 to 20 best sellers.
-- **Discontinued by the maker:** a switch on the product.
-
 ## Add a new product
 
-1. **Products → Create**. Fill the title, a short description, category, brand, and one variant with SKU, price and stock.
-2. Upload photos. Fill the Model, warranty and key specs card.
-3. Set the product **Published** and save.
-4. Check it on the shop: category page, search (allow a few minutes) and the product page on a phone.
+1. **Products → Create**. Type the title and the description. Press **Continue**.
+2. Choose the category. Leave **Sales channels** as it is. Press **Continue**.
+3. In the table, type the **SKU** and the price under **Price BDT**. Leave **Price Bangladesh** empty.
+4. Tick **Managed inventory**. **Without this tick the shop does not count the stock, and customers can order any number.** Leave **Allow backorder** without a tick.
+5. Press **Save as draft**. The product page opens.
+6. Choose the **Brand**, upload the photos and fill in the cards above.
+7. Enter the stock (see below).
+8. Is everything right? Press **Edit** in the menu of the first box, set **Status** to **Published** and press **Save**.
+9. Look at it on the shop, on a phone too: category page, search and product page. Search can take a few minutes.
 
-SKUs are unique. Do not reuse a SKU.
+A SKU belongs to one product only. Do not use an old SKU again.
+
+A product without a price cannot be ordered.
+
+### The first stock of a new product
+
+A new product is not linked to a location yet. In **Inventory → Stock by location** it shows only "–", and there is nothing to press. Do this once (Owner, Manager, Warehouse / Stock):
+
+1. Open **Inventory** and open the product by its SKU.
+2. In the box **Locations**, press **Manage locations**. Tick the showroom or warehouse where the goods are. Press **Save**.
+3. Open **Inventory → Stock by location**, find the product, press the `0` and type how many you have. Press **Save**.
+
+Many new products at once? Use the stock count sheet ([chapter 2](02-stock.md)). It links them by itself.
 
 ## Take a product off the shop
 
-Change its status to **Draft** (or unpublish). It leaves the shop, and its old address shows "page not found". Stock and history stay.
+Press **Edit** in the menu of the first box, set **Status** to **Draft** and press **Save**. The product leaves the shop. Texts, stock and history stay. Do not delete it.
 
-## Import
+Are you not sure whether something is right? In the card **Flag for check**, write what needs checking. Only staff see it. There you can also tick **Also take it off the website (draft)**. When it is solved, press **Mark as checked**.
 
-The first catalogue is loaded by us, once. After that, staff edit in the admin. Do not ask for a re-import once staff have edited prices or specs, because it would overwrite them. Ask us first.
+The card **Possible duplicates** shows products with the same model or name. Keep one, and set the other to **Draft**.
+
+## Find products that need work
+
+Where: **Products overview**. Press a filter: **No description**, **Distributor's copy**, **Needs photo**, **Hidden from Google**, **Needs check**, **Possible duplicates** or **Low stock**. Press a product to open it. A few a day is enough.
+
+## The Media library
+
+Where: **Media library** in the menu. Every public photo of the shop is here. Upload a picture once and use it again.
+
+- **Upload:** drop the files on the box or press **Choose files**. Photos: JPEG, PNG, WebP or AVIF, up to 5 MB each. Documents: PDF, up to 10 MB.
+- **Find:** search by file name, tag, alt text or product.
+- **Alt text:** open a file and describe the picture in English and Bangla. This is for people who cannot see it, and for Google.
+- **Delete:** a file that is still used somewhere cannot be deleted. Remove it there first. The file shows **Where it is used**.
+- **Put a photo on a product:** open the product. In the card **Photos from the library**, press **Pick from library**, tick the photos and press **Add to this product**. To change the order or remove a photo, use **Edit images**.
+- **Datasheets, manuals and warranty cards:** upload the PDF here first. Then open the product. In the card **Documents (PDF)**, press **Add a document**, choose it, type a title in English and Bangla and press **Save documents**. Customers find it under **Downloads**.
+
+All roles can look. Owner, Manager, Content & SEO and Writer can upload, change and delete.
+
+## Bulk prices (lower price for a larger quantity)
+
+Only in shops where this is switched on. Open the product, then its variant. In the card **Bulk prices**:
+
+1. Press **Add a bulk price**.
+2. Type **From quantity** (2 or more) and **Price each** in whole taka, lower than the normal price.
+3. You can add up to four rows. Each row must be cheaper than the one before.
+4. Press **Save**. To stop bulk prices, remove all rows and save.
+
+The cart takes the lower price by itself. A flash deal and a bulk price are never added up: the customer pays the lower one.
+
+**Do not delete the price list called "Bulk pricing" under Price Lists.** That removes every bulk price.
+
+## Cables sold by the metre
+
+Open the variant. In the card **Sold by**, choose **Metre** or **Piece**.
+
+- **Metre:** the price of the variant is the price of one metre. Type the minimum and the step, for example 5 and 5: then customers can order 5, 10 or 15 metres.
+- **Piece:** a whole box or coil is one piece.
+
+Do you sell the same cable both ways? Add a second variant for the box or coil, with its own SKU and price.
+
+## Discontinued by the maker
+
+See [chapter 2](02-stock.md).
+
+## Change many products with a CSV file
+
+We advise this only for the Owner and the Manager, because the file changes prices too. Do you need to change only a few products? Do it on the product page.
+
+**While an import is running, nobody edits products.** Tell your colleagues before you start.
+
+1. **Products → Export**. Wait for the message under the bell and download the file. Keep a copy that you do not change.
+2. Open the file in Excel. Delete the rows of products that you do not want to change.
+3. **Does a product have several rows? Delete all of its rows or none.** If you delete only one of them, the import deletes that variant from the shop.
+4. Change only what you need. Do not change the columns with **Id** in the name.
+5. Type prices only under **Variant Price BDT**. Is there a column **Variant Price Bangladesh [BDT]**? Leave it empty.
+6. Save as **CSV**, not `.xlsx`.
+7. **Products → Import**. Choose the file and press **Import**. Read how many products will be created and how many updated. For products that you already have, "created" must be 0. Are the numbers right? Then confirm.
+8. Wait for the message under the bell. Then check a few products on the shop.
+
+Do you have many new products? Ask us for a file to start from. Do not use the template on the import page: it has price columns for euro and dollar, not for taka.
+
+**If it goes wrong:**
+
+- **A message with a row number appears straight after you choose the file:** nothing was saved. Correct that row and choose the file again.
+- **"Failed to import products from file":** if the file has fewer than 1,000 rows, none of the products were saved. Correct the file and import it again. Often a SKU or a **Handle** is in the file twice, or it already belongs to another product. With a larger file, first check in **Products** which ones are already there, take those out of the file, and import the rest. If you can't see the mistake, ask support: the reason is in the server log.
+- **The import worked, but a product is not on the shop:** open the product. Does the box **Sales Channels** say "Not available in any sales channels"? The channel in the file was wrong, and the import does not warn you. Press **Edit** there, tick the channel of the website (**Web**) and press **Save**. Also check that the product is **Published** and has a price.
+
+### Only specifications
+
+For specifications there is a simpler file. Open **Products overview** and find **Import specs from a CSV file**. Press **Check the file** first: it shows every wrong line and saves nothing. Then press **Import the good lines**. An empty box keeps the old value, and `-` clears it.
+
+## The first catalogue
+
+We load the first catalogue once. After that, your staff change products in the admin. Do not ask us to load it again when prices or specs have been changed: that would overwrite them. Ask us first.
