@@ -66,6 +66,7 @@ Our own support account has the Developer role and works only while the Owner gi
   ```
   It undoes only the module's newest migration: the output must name `Migration20261224233500`. Take a backup first; the command has not been tried on a server yet.
 - **Rolled back without that:** *Enable* on the support account ends in a database error while a support access is stored. That is on purpose: leave the account off, or run the command above.
+- **On the older release the Developer still lacks two rights** (`settings.edit`, `integrations.keys.edit`): the step that took them away stays done. The Owner makes such changes until the newer release is back.
 - **The Owner pressed *Disable* on the older release, without the command:** once the new release is back, end the support access by hand. Otherwise it runs again until its end time.
 
 ## Password reset
