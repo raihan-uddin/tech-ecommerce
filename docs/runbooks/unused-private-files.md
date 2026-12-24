@@ -8,6 +8,8 @@ Set `P`, `V` and `dc()` as in [README.md](README.md).
 
 ## 1. List
 
+Run it only where the database and the bucket belong to the same shop, so on that shop's own server. With a copied database or another shop's bucket, files that are in use show up in the list.
+
 ```sh
 dc run --rm --no-deps medusa-server medusa exec ./src/scripts/unused-private-files.js
 ```
