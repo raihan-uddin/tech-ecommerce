@@ -194,13 +194,13 @@ Customers with an account can ask for a return on their order page. This works o
 
 **The policy above decides, not the request.** All staff who can see orders can read the request. Only the Owner can accept, refuse or receive it.
 
-1. Open the order. At the top it says **Return initiated**.
+1. You find the order in **Order queue**, tab **Returns**. Some roles see only the last 31 days: for an older order, choose earlier dates. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
 3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
 5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross, the Esc key or Cancel Return, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
 6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
-7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**.
+7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**. The order is no longer in the tab **Returns** now. Finish step 8 first.
 8. Replace the product, or refund it as the policy says.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.

@@ -242,7 +242,8 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(second.status).toBe(1);
     expect(second.stderr).toMatch(/another deploy of .* is still running .*Nothing was changed/);
     await vi.waitFor(() => expect(log(s)).toContain("v1 is live on shop"), 30_000);
-    expect(output(s)).toContain("v1 is live on shop");
+    // Written by another process than deploy.log, so perhaps a moment later.
+    await vi.waitFor(() => expect(output(s)).toContain("v1 is live on shop"), 30_000);
     await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 0\n$/), 30_000);
     // The lock is free again.
     await vi.waitFor(() => expect(s.run().code).toBe(0), 30_000);

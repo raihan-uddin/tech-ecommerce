@@ -10,6 +10,7 @@ import {
   type ConfirmPaymentState,
 } from "../../lib/actions/checkout.ts";
 import { routes } from "../../lib/routes.ts";
+import { settle } from "../../lib/safe-action.ts";
 
 /** A gateway may need a moment after sending the shopper back: ask this often, this far apart. */
 const TRIES = 3;
@@ -119,7 +120,7 @@ export function PaymentReturn({
               variant="secondary"
               onClick={() =>
                 startTransition(async () => {
-                  await leavePaidCart();
+                  await settle(leavePaidCart, () => undefined);
                   window.location.assign(cart);
                 })
               }
