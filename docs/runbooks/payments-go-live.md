@@ -145,7 +145,7 @@ Nagad online payment (merchant checkout), API version `v-0.2.0`, from the "Nagad
 | Admin field | What it is | Where it comes from |
 |---|---|---|
 | Merchant ID | The merchant's id for the API | Nagad's onboarding email / merchant portal |
-| Merchant private key | **Our** RSA key (2048 bit). We make the key pair on the server, give Nagad the **public** half and paste the private half here. It never leaves the server and is never sent by email or chat | Made by us: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out merchant-private.pem`, then `openssl pkey -in merchant-private.pem -pubout -out merchant-public.pem` (send only `merchant-public.pem` to Nagad; delete `merchant-private.pem` after pasting) |
+| Merchant private key | **Our** RSA key (2048 bit; a shorter one is refused). We make the key pair on the server, give Nagad the **public** half and paste the private half here. It never leaves the server and is never sent by email or chat | Made by us: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out merchant-private.pem`, then `openssl pkey -in merchant-private.pem -pubout -out merchant-public.pem` (send only `merchant-public.pem` to Nagad; delete `merchant-private.pem` after pasting) |
 | Nagad public key | Nagad's RSA public key for the merchant | Merchant portal → key management, or the onboarding email |
 | Server public IP address | The server's public IPv4, sent with every call as `X-KM-IP-V4`. **Guide differs, ask Nagad:** the guide (5.2.2) calls that header the client's IP address. The merchant server address registered in Nagad's portal is a separate setting; enter it there too | The VPS's address (`curl -4 ifconfig.me` on the server) |
 | Request signature | Leave empty (= sha256). Set `sha1` only if Nagad's sandbox answers "Failed to verify signature" | See "Needs the real keys" |
@@ -173,7 +173,9 @@ The keys can be pasted with or without their `-----BEGIN…` / `-----END…` lin
 
 **Refunds are always by hand for Nagad:** the guide has no refund API. Staff send the money from the merchant panel and record the refund in admin; the order page says so.
 
-**Never use sandbox mode on a live shop:** Nagad's sandbox is plain HTTP and takes no real money.
+**Before switching to Live:** the job that asks Nagad about payments nobody came back for (#521) must be live. Without it, a shopper who pays and closes the browser leaves nothing in the shop.
+
+**Never use sandbox mode on a live shop:** Nagad's sandbox is plain HTTP and takes no real money. The card shows a warning while a gateway is on in sandbox mode.
 
 **Needs the real keys** (nothing here has run against Nagad): every line above, and these points where the guide is unclear or silent, each with what to change if the sandbox disagrees:
 
@@ -183,6 +185,11 @@ The keys can be pasted with or without their `-----BEGIN…` / `-----END…` lin
 | Live API address | `https://api.mynagad.com/api/dfs` | Send us the address from the go-live email (a code change) |
 | Sandbox API address | `http://sandbox.mynagad.com:10080/remote-payment-gateway-1.0/api/dfs` | Same |
 | Sandbox port and path | Port 10080 with `/remote-payment-gateway-1.0/api/dfs` (the guide) | Ask whether port 30001 with `/api/dfs` is the current one (a code change) |
+| Second sandbox address | Not used | Some integrations use `https://sandbox-ssl.mynagad.com:10061`. If it works, tell us: we use it and drop plain HTTP (a code change) |
+| Challenge | We send back the one in Nagad's answer | See whether it is the one we sent; if so, we also compare it (a code change) |
+| `statusCode` of a paid payment | Not read; `Success` in `status` decides | Tell us the value Nagad sends (some integrations also expect `000`) |
+| Amount format | Read as a number and compared to the paisa | Tell us how Nagad writes it |
+| A failed payment | The session ends as failed | Try whether it can still be paid on the same page, and how long that page stays open |
 | `X-KM-IP-V4` header (guide differs, ask Nagad) | The server's public address from the "Server public IP address" field | Ask whether it must be the shopper's address (guide 5.2.2, a code change), and check the server address registered in the portal |
 | `X-KM-Client-Type` header | Always `PC_WEB` | Ask whether phones must be sent as `MOBILE_WEB` (a code change) |
 | Initialize address | `check-out/initialize` | Ask whether it is `checkout/initialize` (a code change) |
