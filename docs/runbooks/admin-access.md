@@ -49,7 +49,7 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 
 ## First login: every other staff member
 
-1. The Owner opens **Settings → Roles & staff**, invites the person with **their own** email address and picks one role (staff guide chapter 9). No shared mailboxes and no shared logins: the audit log and the Access log record the person.
+1. The Owner opens **Settings → Roles & staff**, invites the person with **their own** email address and picks one role (staff guide chapter 9). A **Manager** can do this too, but only for the Sales / Showroom and Warehouse / Stock roles. Nobody can be invited as Owner: invite with another role, then the Owner changes it. No shared mailboxes and no shared logins: the audit log and the Access log record the person.
 2. The person gets an invite email with a link that works once. No email: the Owner uses *Resend*, or Settings → Users → Invite → … → *Copy invite link* and sends it another way.
 3. The person opens the link, sets their password, and signs in at `https://admin.<domain>/app`. With Access on, they first type their email and the code Cloudflare sends.
 4. They enrol two-factor sign-in in their profile.

@@ -31,7 +31,7 @@ Issue 126. One matrix per client installation. **This file is the role-level tem
 | Server SSH | Root login, password login | – | – | – | – | – | To confirm (`bootstrap-server.sh` turns both off) |
 | **Production deploy** | Run `deploy.sh` on a host | approves each one | runs it after approval | – | – | – | By SSH access only; no GitHub environment exists |
 | **Cloudflare** | Account: DNS, tunnel, WAF, Zero Trust | delegated, named | delegated, named, lowest role that works | – | account owner | – | To confirm: member list and roles |
-| Cloudflare Access | Decide who may reach `admin.` | – | by request | – | yes | – | To confirm: policy members; staff sync on or off |
+| Cloudflare Access | Decide who may reach `admin.` | – | by request | – | yes | Manager, for Sales and Warehouse invites (when the staff sync is on) | To confirm: policy members; staff sync on or off |
 | Cloudflare | API tokens (tunnel, staff sync, R2, purge) | – | creates, scoped, one per use | – | owns | – | To confirm: token list, scopes, IP filters |
 | **R2** | Write backups (server token: Object Write, backup bucket only) | – | the host only | – | – | – | To confirm: the token cannot read or list |
 | R2 | Read backups | yes | yes | – | yes | – | To confirm: who holds a read token |
@@ -41,13 +41,16 @@ Issue 126. One matrix per client installation. **This file is the role-level tem
 | **Database** | Direct SQL (through the host only; no public port) | – | yes, through SSH | – | – | – | To confirm: Postgres, Redis and Meilisearch publish no port |
 | **Medusa admin** | Owner role (roles, staff, settings, integrations) | – | – | – | yes | – | To confirm: list of active Owners per installation |
 | Medusa admin | One working role | – | – | – | – | yes, named | To confirm: active accounts, each with two-factor |
-| Medusa admin | Developer role | – | switched on by the client owner for a session | – | – | – | To confirm: switched off now |
+| Medusa admin | Invite staff | – | – | – | Owner: any role except Owner (nobody is invited as Owner; the Owner can change the role afterwards) | Manager: Sales / Showroom and Warehouse / Stock only | Rule checked in the code. To confirm: who holds Owner and Manager |
+| Medusa admin | Developer role. Also edits shop settings (`settings.edit`: business, stock, checkout, delivery and so on; not VAT or the password-reset messages, which are Owner only) and the keys of every connector under Integrations (`integrations.keys.edit`). Cannot invite staff or change roles | – | switched on by the client owner for a session | – | – | – | To confirm: switched off now |
 | Content admin (Payload) | Owner / writer accounts | – | – | – | yes | writers | To confirm: account list |
 | **Secrets vault** | The installation's vault (env file copy, tokens, recovery codes) | yes | yes | – | yes | – | To confirm: which vault, who is in it |
 | **Email provider** | Account and API keys (order and password emails) | – | delegated, by request | – | account owner | – | To confirm |
 | Alert mailbox | Receives backup and audit alerts (`ALERT_EMAIL_TO`) | yes | yes | – | optional | – | To confirm: the addresses in each env file |
 | **Analytics** (GA4, Search Console, Merchant Center) | View and edit | Editor, delegated | Editor, delegated | – | account owner | by the client owner's choice | To confirm |
 | Error tracking, uptime | Dashboards and alerts | yes | yes | – | optional | – | To confirm; the uptime check is a GitHub workflow in this repository |
+
+Every permission of every admin role: the default role table in [data-model.md §2.9](../architecture/data-model.md).
 
 Rules behind the rows: `docs/templates/account-register.md` (the client owns every account, we get delegated access, named access only, two-factor everywhere, secrets in the vault).
 
