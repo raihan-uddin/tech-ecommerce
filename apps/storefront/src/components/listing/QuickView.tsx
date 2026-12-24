@@ -20,6 +20,7 @@ import { useActionState, useEffect, useState, useTransition, type ReactNode } fr
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
 import { productPhotos, type QuickViewFacts } from "../../lib/actions/product.ts";
 import { safeAdd } from "../../lib/safe-action.ts";
+import { useEarlyTap } from "../useEarlyTap.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 export interface QuickViewLabels {
@@ -127,6 +128,7 @@ export function QuickView({
         }
       });
   };
+  const opener = useEarlyTap(show);
   // The product page's photo list once loaded (its first photo can differ from the card's);
   // the card's own photo until then, or when the list is empty.
   const photo = photos?.[current];
@@ -142,8 +144,8 @@ export function QuickView({
         icon={<IconEye size={16} />}
         aria-label={labels.openFor}
         aria-haspopup="dialog"
-        className="bg-surface-card! shadow-card"
-        onClick={show}
+        className="bg-surface-card! shadow-card noscript:hidden"
+        {...opener}
       >
         {labels.open}
       </Button>
