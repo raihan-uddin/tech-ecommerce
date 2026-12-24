@@ -26,6 +26,7 @@
     "./shop-by-need": "./src/shop-by-need.ts",
     "./notifications": "./src/notifications.ts",
     "./seo-templates": "./src/seo-templates.ts",
+    "./pricing-guard": "./src/pricing-guard.ts",
     "./builder": "./src/builder.ts",
     "./builder-settings": "./src/builder-settings.ts",
     "./builder-security": "./src/builder-security.ts",

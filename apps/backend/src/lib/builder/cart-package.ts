@@ -8,7 +8,7 @@ import type { BuildResult } from "@technova/clients/builder" with { "resolution-
 import type { SecurityResult } from "@technova/clients/builder-security" with {
   "resolution-mode": "import",
 };
-import { engine, engineInput } from "./index";
+import { engine, engineInput, quotedContext } from "./index";
 import { packageLabel, securityLabel } from "./label";
 import { reopenPicks } from "./quote";
 import {
@@ -104,19 +104,20 @@ export function editState(
 
 /**
  * Prices the package and adds it to the cart; returns its id. Not ready (status ≠ ok): throws.
- * With `replace`, that package's lines (in this cart) are removed once the new one is in: on a
+ * `quoted`: it comes from an accepted quotation. With `replace`, that package's lines (in this cart) are removed once the new one is in: on a
  * failure in between the cart has both, never neither.
  */
 export async function addPackage(
   container: MedusaContainer,
   cartId: string,
   body: AddPackageBody,
-  customerId: string | null = null,
+  { customerId = null, quoted = false }: { customerId?: string | null; quoted?: boolean } = {},
 ): Promise<{ package_id: string; requested: SecurityResult["requested"] }> {
   if (body.source.kind === "security") {
     return addSecurityPackage(container, cartId, body.source, body.replace, customerId);
   }
-  const { catalogue, ctx } = await engineInput(container);
+  const { catalogue, ctx: shop } = await engineInput(container);
+  const ctx = quoted ? quotedContext(shop) : shop;
   const result =
     body.source.kind === "quick"
       ? engine.quickQuote(body.source.request, catalogue, ctx)

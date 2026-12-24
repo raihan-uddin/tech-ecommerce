@@ -7,7 +7,7 @@ import { Help, PageHeader } from "../components/notices";
 import { parseTaka } from "../lib/catalogue";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
-import { belowMinMargin, lowestAllowedPrice } from "../../lib/pricing-guard";
+import { belowMinMargin, lowestAllowedPrice } from "@technova/clients/pricing-guard";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 

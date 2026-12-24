@@ -20,7 +20,7 @@ import {
 import { addPackage, PackageNotReady, packageOf, removePackage } from "./cart-package";
 import { addToCartWorkflow, deleteLineItemsWorkflow } from "@medusajs/medusa/core-flows";
 import { liveLines } from "../quotation-staff";
-import { builderEnabled, engine, engineInput } from "./index";
+import { builderEnabled, engine, engineInput, quotedContext } from "./index";
 import { reopenPicks } from "./quote";
 import { quotePdf } from "./quote-pdf";
 import { EvaluateBody } from "./validators";
@@ -122,10 +122,14 @@ export async function ownQuotation(scope: MedusaContainer, customerId: string, i
   return row as unknown as QuotationRow;
 }
 
-/** Prices a request with today's catalogue (never the browser's prices). */
-export async function price(scope: MedusaContainer, request: Request): Promise<BuildResult> {
+/** Prices a request with today's catalogue (never the browser's prices). `quoted`: to accept one. */
+export async function price(
+  scope: MedusaContainer,
+  request: Request,
+  quoted = false,
+): Promise<BuildResult> {
   const { catalogue, ctx } = await engineInput(scope);
-  return engine.evaluate(request, catalogue, ctx);
+  return engine.evaluate(request, catalogue, quoted ? quotedContext(ctx) : ctx);
 }
 
 /**
@@ -449,7 +453,7 @@ async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Reprice
   }
   if (!(await builderEnabled(scope))) throw notFound("Quotation");
   const request = q.request as Request;
-  const result = await price(scope, request);
+  const result = await price(scope, request, true);
   if (result.status !== "ok") return { kind: "not_ready", result };
   return {
     kind: "ok",
@@ -457,7 +461,12 @@ async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Reprice
     total: result.totals.total,
     add: async (cartId) => {
       try {
-        const added = await addPackage(scope, cartId, { source: { kind: "evaluate", request } });
+        const added = await addPackage(
+          scope,
+          cartId,
+          { source: { kind: "evaluate", request } },
+          { quoted: true },
+        );
         // What the cart took (reviews L1, R2): its lines of this package at the cart's prices,
         // plus the installation as quoted today (never a cart line).
         const priced = storedLines(result.lines);
