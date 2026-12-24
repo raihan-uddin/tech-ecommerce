@@ -1,7 +1,9 @@
+import { MATRIX } from "../../../lib/rbac/matrix";
 import { decryptSecret } from "../../../lib/secrets/encryption";
 import { CONNECTORS, connectorDef } from "../catalog";
 import {
   encryptField,
+  isConfigured,
   maskSecret,
   prepareValues,
   publicView,
@@ -115,6 +117,58 @@ describe("integration connectors (#432)", () => {
     for (const bad of ["UA-12345-1", "GTM-ABC123", "G-abc</script>", "G-"]) {
       expect(prepareValues("ga4", ga4, { measurement_id: bad }).errors).toHaveLength(1);
     }
+  });
+
+  it("the email, admin access, payment and courier connectors need a second permission, and it is a real key", () => {
+    const extra = Object.entries(CONNECTORS).flatMap(([slug, def]) =>
+      def.edit_requires ? [[slug, def.edit_requires]] : [],
+    );
+    expect(extra).toEqual([
+      ["email", "staff.manage"],
+      ["cloudflare_access", "staff.manage"],
+      ["sslcommerz", "staff.manage"],
+      ["bkash", "staff.manage"],
+      ["pathao", "staff.manage"],
+      ["steadfast", "staff.manage"],
+    ]);
+    // One added later must not forget it. "messaging" is email and SMS.
+    const ownerOnly = ["payments", "couriers", "messaging"];
+    for (const [slug, def] of Object.entries(CONNECTORS)) {
+      if (ownerOnly.includes(def.category)) {
+        expect([slug, def.edit_requires]).toEqual([slug, "staff.manage"]);
+      }
+    }
+    expect(MATRIX.keys).toContain("staff.manage");
+    expect(publicView("cloudflare_access", CONNECTORS.cloudflare_access!, null)).toMatchObject({
+      edit_requires: "staff.manage",
+    });
+    expect(publicView("ga4", CONNECTORS.ga4!, null)).toMatchObject({ edit_requires: null });
+  });
+
+  it("meta: a public pixel id, an encrypted token and a test code (issue 558)", () => {
+    const meta = CONNECTORS.meta!;
+    expect(meta.fields.map((f) => [f.key, !!f.secret, !!f.required])).toEqual([
+      ["pixel_id", false, true],
+      ["access_token", true, false],
+      ["test_event_code", false, false],
+    ]);
+    const token = `EAAB${"x".repeat(120)}`;
+    const saved = prepareValues("meta", meta, {
+      pixel_id: " 123456789012345 ",
+      access_token: token,
+      test_event_code: "TEST12345",
+    });
+    expect(saved.errors).toEqual([]);
+    expect(saved.settings).toEqual({ pixel_id: "123456789012345", test_event_code: "TEST12345" });
+    expect(saved.secrets.access_token).toMatch(/^enc:v1:/);
+    expect(JSON.stringify(saved)).not.toContain(token);
+    // The pixel id alone is a complete setup (browser events only).
+    expect(isConfigured(meta, { pixel_id: "123456789012345" })).toBe(true);
+    for (const bad of ["G-ABC123XYZ9", "12345", "123456789012345</script>", "1234 5678 9012 345"]) {
+      expect(prepareValues("meta", meta, { pixel_id: bad }).errors).toHaveLength(1);
+    }
+    expect(prepareValues("meta", meta, { access_token: "short" }).errors).toHaveLength(1);
+    expect(prepareValues("meta", meta, { test_event_code: "<b>" }).errors).toHaveLength(1);
   });
 
   it("knows only catalogued connectors", () => {

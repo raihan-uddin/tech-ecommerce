@@ -6,7 +6,8 @@
 // Test hooks (what an order delivery and staff do):
 //   POST /__mock/reviews/reset {product_id}             (that product starts with nothing)
 //   POST /__mock/reviews/delivered {product_id}        (bearer: that customer received it)
-//   POST /__mock/reviews/seed {product_id, reviews?, questions?}  (approved / answered rows)
+//   POST /__mock/reviews/seed {product_id, reviews?, questions?}  (approved / answered rows; a
+//        question may carry `faq: true` and `answered_by`, issue 327)
 //   POST /__mock/reviews/approve {product_id, reply?}   (staff approve the waiting reviews)
 //   POST /__mock/questions/answer {product_id, answer}  (staff answer the waiting questions)
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -36,6 +37,10 @@ type Question = {
   status: "pending" | "published" | "rejected";
   answer: string | null;
   answered_at: string | null;
+  /** A staff display name; null = the shop (issue 327). */
+  answered_by: string | null;
+  /** Staff marked it "Show in product FAQ". */
+  faq: boolean;
   created_at: string;
 };
 
@@ -94,6 +99,7 @@ const questionView = (q: Question) => ({
   created_at: q.created_at,
   answer: q.answer,
   answered_at: q.answered_at,
+  answered_by: q.answered_by,
 });
 
 function summary(productId: string) {
@@ -164,6 +170,8 @@ async function hooks(req: IncomingMessage, res: ServerResponse, path: string): P
         status: "published",
         answer: String(q.answer),
         answered_at: now,
+        answered_by: (q.answered_by as string | undefined) ?? null,
+        faq: q.faq === true,
       });
     }
     return (json(res, 200, { ok: true }), true);
@@ -226,7 +234,11 @@ export async function handleReviews(
         summary: summary(productId),
       });
     } else {
-      const rows = questions.filter((q) => q.product_id === productId && q.status === "published");
+      // `faq=1`: only the ones staff marked for the product FAQ.
+      const faqOnly = url.searchParams.get("faq") === "1";
+      const rows = questions.filter(
+        (q) => q.product_id === productId && q.status === "published" && (!faqOnly || q.faq),
+      );
       json(res, 200, {
         questions: rows.slice(p.offset, p.offset + p.limit).map(questionView),
         count: rows.length,
@@ -257,6 +269,8 @@ export async function handleReviews(
       status: "pending",
       answer: null,
       answered_at: null,
+      answered_by: null,
+      faq: false,
       created_at: now,
     });
     return (json(res, 201, { ok: true }), true);
