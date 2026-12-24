@@ -3,6 +3,8 @@ import { WorkflowManager } from "@medusajs/framework/orchestration";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ApiKeyType, ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { cancelOrderWorkflow, cancelOrderWorkflowId } from "@medusajs/medusa/core-flows";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -59,6 +61,22 @@ medusaIntegrationTestRunner({
       const switchOn = async (extra: Record<string, string> = {}) => {
         await seedStore(container, client!);
         await save({ enabled: "on", mode: "sandbox", ...BKASH_KEYS, ...extra });
+      };
+      /** bKash no longer knows the cart's payment; `data` changes what the shop kept with it. */
+      const expire = async (
+        cart: Awaited<ReturnType<typeof gatewayCart>>,
+        data: Record<string, unknown> = {},
+      ) => {
+        bk.only().payment.expired = true;
+        const session = await cart.session();
+        const created_at = new Date(Date.now() - 25 * 3600_000).toISOString();
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          raw(sql: string, bindings: unknown[]): Promise<unknown>;
+        };
+        await pg.raw("update payment_session set data = ?::jsonb where id = ?", [
+          JSON.stringify({ ...session.data, created_at, ...data }),
+          session.id,
+        ]);
       };
       /** A cart whose shopper approved the payment on bKash's page and came back. */
       const paidOrder = async () => {
@@ -162,7 +180,7 @@ medusaIntegrationTestRunner({
         await switchOn();
         const cart = await gatewayCart(api, container);
         await cart.startPayment(PROVIDER);
-        bk.only().payment.expired = true;
+        await expire(cart);
         expect((await cart.complete()).type).toBe("refused");
         expect((await cart.session()).status).not.toBe("captured");
         // The shopper starts again and pays.
@@ -175,11 +193,30 @@ medusaIntegrationTestRunner({
         await switchOn();
         const cart = await gatewayCart(api, container);
         await cart.startPayment(PROVIDER);
-        bk.only().payment.expired = true;
+        await expire(cart);
         expect(await cart.cancel()).toBe("cancelled");
         expect((await cart.startPayment(PROVIDER)).status).toBe(200);
         [...bk.state.payments.values()][1]!.approved = true;
         expect((await cart.complete()).type).toBe("order");
+      });
+
+      it.each([
+        ["still young", { created_at: new Date().toISOString() }],
+        ["made with another key", { account: "another" }],
+        ["perhaps confirmed before", { executed: true }],
+      ])("bKash does not know a payment that is %s: it stays open, for staff", async (_n, data) => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        await expire(cart, data);
+        expect(await cart.cancel()).toBe("unknown");
+        expect((await cart.complete()).type).toBe("refused");
+        const session = await cart.session();
+        expect(session.status).toBe("pending");
+        const noted = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: session.id, action: "payment.cancel_unanswered" });
+        expect(noted).toHaveLength(1);
       });
 
       it("a payment for another amount is not accepted, and staff are told", async () => {

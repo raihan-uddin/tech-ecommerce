@@ -1,6 +1,13 @@
 import { container } from "@medusajs/framework";
 import { PAYMENT_MARKS } from "../../settings/schemas";
-import { createPayment, resetBkashTokens, settlePayment, type BkashConfig } from "../bkash";
+import {
+  createPayment,
+  expiredUnpaid,
+  madeWith,
+  resetBkashTokens,
+  settlePayment,
+  type BkashConfig,
+} from "../bkash";
 import { offeredGateways } from "../gateway-config";
 import {
   GATEWAYS,
@@ -284,14 +291,37 @@ describe("bKash", () => {
     expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("failed");
   });
 
-  it("an id bKash no longer knows has expired unpaid, unless execute did not answer", async () => {
+  it("an id bKash no longer knows is unpaid only when it can have expired", async () => {
     const unknown = { externalCode: "2002", errorMessageEn: "Invalid Payment ID" };
     bkash(unknown, unknown);
-    expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("failed");
-    expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("failed");
+    expect((await settlePayment(BKASH, ID, "5060.00", true, true)).state).toBe("failed");
+    expect((await settlePayment(BKASH, ID, "5060.00", false, true)).state).toBe("failed");
+    // Not known to have expired: it stays open.
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toMatchObject({ keep: undefined });
+    await expect(settlePayment(BKASH, ID, "5060.00", false)).rejects.toThrow(GatewayError);
+    // Execute may have taken the money: that is kept with the payment.
+    for (const execute of ["down" as const, { externalCode: "2062" }]) {
+      jest.restoreAllMocks();
+      bkash(execute, unknown);
+      await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toMatchObject({
+        keep: { executed: true },
+      });
+    }
     jest.restoreAllMocks();
     bkash("down", unknown);
-    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+    await expect(settlePayment(BKASH, ID, "5060.00", true, true)).rejects.toThrow(GatewayError);
+  });
+
+  it("only an old payment of the same account, never executed, can have expired unpaid", () => {
+    const made = madeWith(BKASH);
+    const later = (hours: number) => Date.now() + hours * 3600_000;
+    expect(expiredUnpaid(BKASH, made, later(25))).toBe(true);
+    expect(expiredUnpaid(BKASH, made, later(23))).toBe(false);
+    expect(expiredUnpaid({ ...BKASH, app_key: "another" }, made, later(25))).toBe(false);
+    expect(expiredUnpaid({ ...BKASH, mode: "live" }, made, later(25))).toBe(false);
+    expect(expiredUnpaid(BKASH, { ...made, executed: true }, later(25))).toBe(false);
+    expect(expiredUnpaid(BKASH, {}, later(25))).toBe(false);
+    expect(JSON.stringify(made)).not.toContain(BKASH.app_key);
   });
 
   it("execute saying Completed is not enough, and never 'failed', when the query disagrees", async () => {

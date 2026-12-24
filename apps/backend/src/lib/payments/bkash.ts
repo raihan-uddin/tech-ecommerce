@@ -183,6 +183,33 @@ export async function createPayment(cfg: BkashConfig, p: BkashPayment) {
   return { payment_id: res.paymentId, redirect_url: url };
 }
 
+/** The bKash account and mode a payment belongs to, without showing the key. */
+const account = (cfg: BkashConfig) =>
+  createHash("sha256").update(`${cfg.mode}:${cfg.app_key}`).digest("hex").slice(0, 16);
+
+/** Kept with a payment as it is created, for `expiredUnpaid`. */
+export const madeWith = (cfg: BkashConfig) => ({
+  created_at: new Date().toISOString(),
+  account: account(cfg),
+});
+
+/** How long bKash keeps a payment id nobody confirmed (its page "Create Payment"). */
+const PAYMENT_ID_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether "Invalid Payment ID" means that this payment expired without money. bKash documents
+ * that an id lives 24 hours and that an executed one can still be queried afterwards. The same
+ * answer also comes for other keys or the other mode, so it counts only for an old payment of this
+ * same account that we never executed. Anything else stays open, for staff to look at.
+ */
+export function expiredUnpaid(cfg: BkashConfig, data: Record<string, unknown>, now = Date.now()) {
+  return (
+    data.account === account(cfg) &&
+    !data.executed &&
+    now - Date.parse(String(data.created_at)) > PAYMENT_ID_MS
+  );
+}
+
 const NOT_PAID = new Set(["initiated", "expired", "declined", "cancelled", "canceled", "failed"]);
 
 export type BkashVerdict =
@@ -200,17 +227,27 @@ export async function settlePayment(
   amount: string,
   /** false = only ask (a session being thrown away must never take the shopper's money). */
   execute = true,
+  /** `expiredUnpaid`: an id bKash does not know (any more) was never paid. */
+  expired = false,
 ): Promise<BkashVerdict> {
   /** What execute itself said: undefined when it did not answer (it may still go through). */
   let executed: Record<string, unknown> | undefined;
+  /** Kept with the payment when this check does not end: the money may have been taken. */
+  let keep: { executed: true } | undefined;
   if (execute) {
     try {
       executed = await call(cfg, "/payment/execute", { paymentId });
+      // "Completed", or 2062 "already completed".
+      if (!executed.externalCode || executed.externalCode === "2062") keep = { executed: true };
     } catch (err) {
       if (!(err instanceof GatewayError)) throw err;
+      if (err instanceof GatewayNoAnswer) keep = { executed: true };
     }
   }
-  const q = await call(cfg, "/query/payment", { paymentId });
+  const q = await call(cfg, "/query/payment", { paymentId }).catch((err: unknown) => {
+    if (err instanceof GatewayError) err.keep = keep;
+    throw err;
+  });
   if (q.paymentId === paymentId && q.transactionStatus === "Completed") {
     if (q.currency !== "BDT" || !sameAmount(q.amount, amount)) return { state: "mismatch" };
     return { state: "paid", data: { trx_id: q.trxId, paid_amount: q.amount } };
@@ -221,17 +258,18 @@ export async function settlePayment(
   // bKash's documents name only "Initiated" here; the other words are final states its other
   // products use, accepted in case this API reports them. An unknown status stays open.
   // When only looking, nothing was executed here, so a not-completed payment took no money.
-  // "Invalid Payment ID" for an id bKash gave us: it expired unpaid. bKash documents that an id
-  // lives 24 hours, and that one that was executed can still be queried afterwards.
   if (
     ((q.paymentId === paymentId && NOT_PAID.has(String(q.transactionStatus).toLowerCase())) ||
-      q.externalCode === "2002") &&
+      (q.externalCode === "2002" && expired)) &&
     (!execute || (executed && executed.transactionStatus !== "Completed"))
   ) {
     return { state: "failed" };
   }
-  throw new GatewayError(
-    `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
+  throw Object.assign(
+    new GatewayError(
+      `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
+    ),
+    { keep },
   );
 }
 
