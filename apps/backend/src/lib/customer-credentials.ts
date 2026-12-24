@@ -477,22 +477,29 @@ export async function confirmCustomerEmailChange(
   let done: { customerId: string; oldEmail: string | null; locale: "en" | "bn"; ids: string[] };
   try {
     done = await pgOf(scope).transaction(async (trx) => {
+      // The customer first, then the link: the order an erase takes them in too
+      // (personal-data.ts). The link is read again under its own lock, so it works once.
+      const live = `token_hash = ? and consumed_at is null and expires_at > now()
+            and deleted_at is null`;
+      const { rows: seen } = await trx.raw(
+        `select customer_id from email_change_token where ${live}`,
+        [hashToken(token)],
+      );
+      if (!seen.length) throw invalid();
+      const { rows: found } = await trx.raw(
+        `select email from customer where id = ? and deleted_at is null for update`,
+        [seen[0]!.customer_id],
+      );
       const { rows } = await trx.raw(
         `update email_change_token set consumed_at = now(), updated_at = now()
-          where token_hash = ? and consumed_at is null and expires_at > now()
-            and deleted_at is null
+          where ${live}
           returning customer_id, old_email, new_email, locale`,
         [hashToken(token)],
       );
       const row = rows[0] as
         | { customer_id: string; old_email: string | null; new_email: string; locale: string }
         | undefined;
-      if (!row) throw invalid();
-      const { rows: found } = await trx.raw(
-        `select email from customer where id = ? and deleted_at is null for update`,
-        [row.customer_id],
-      );
-      if (!found.length) throw invalid();
+      if (!row || !found.length) throw invalid();
       const current = typeof found[0]!.email === "string" ? found[0]!.email.toLowerCase() : null;
       if (current !== row.old_email) throw invalid();
       if (await emailTaken(trx, row.new_email, row.customer_id)) {

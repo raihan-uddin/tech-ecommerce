@@ -25,6 +25,7 @@ const status = (over: Partial<SystemStatus["parts"]> = {}, purge = {}): SystemSt
   email_key_unreadable: false,
   emails: null,
   deleted_locations_linked: [],
+  private_files: null,
 });
 const en = (lines: { en: string }[]) => lines.map((l) => l.en);
 

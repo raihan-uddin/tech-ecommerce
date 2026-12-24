@@ -13,6 +13,7 @@ export type SystemStatus = {
   email_key_unreadable: boolean;
   emails: { waiting: number; failed: number; failed_days: number } | null;
   deleted_locations_linked: string[] | null;
+  private_files: number | null;
 };
 
 type Badge = { label: Text; color: "green" | "orange" | "red" | "grey" };
