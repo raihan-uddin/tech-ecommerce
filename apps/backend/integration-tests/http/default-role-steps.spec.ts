@@ -54,7 +54,11 @@ medusaIntegrationTestRunner({
         .listAuditEntries({ action: "role.defaults_update" }, { take: null });
     const today = (role: string) => [...MATRIX.roles[role]!.permissions].sort();
     /** `medusa db:migrate` runs the steps like this. */
-    const runSteps = (paths = [SCRIPTS]) => new MigrationScriptsMigrator({ container }).run(paths);
+    const runSteps = async (paths = [SCRIPTS]) => {
+      const migrator = new MigrationScriptsMigrator({ container });
+      await migrator.ensureMigrationsTable();
+      await migrator.run(paths);
+    };
 
     beforeEach(() => {
       container = getContainer();
@@ -234,8 +238,7 @@ medusaIntegrationTestRunner({
         join(dir, "20990101-default-roles-fails.js"),
         `exports.default = async () => { throw new Error("stop here"); };`,
       );
-      const migrator = new MigrationScriptsMigrator({ container });
-      await expect(migrator.run([dir])).rejects.toThrow("stop here");
+      await expect(runSteps([dir])).rejects.toThrow("stop here");
       const { rows } = await pg().raw(
         `select finished_at from script_migrations where script_name = ?`,
         ["20990101-default-roles-fails.js"],
