@@ -566,7 +566,7 @@ medusaIntegrationTestRunner({
             entity_id: customer.id,
           })) as { after: unknown }[];
           expect(entries).toHaveLength(4);
-          expect(JSON.stringify(entries[0]!.after)).not.toContain("0181");
+          expect(JSON.stringify(entries[0]!.after)).not.toMatch(/1812-?345678/);
 
           // A customer without a phonepass login keeps the old behaviour.
           const other = await api.post(

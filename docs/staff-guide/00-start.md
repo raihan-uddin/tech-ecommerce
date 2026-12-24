@@ -21,7 +21,7 @@ The ten roles are Owner, Developer (our support, switched off unless needed), Or
 
 | Menu | What is there |
 |---|---|
-| **Orders** | All orders. **Order queue** is the daily working list |
+| **Orders** | All orders. **Order queue** is the daily working list, **Shipments** shows where each parcel is |
 | **Products** | Products, categories, brands, products overview |
 | **Inventory** | Stock levels. **Stock count** is the CSV upload |
 | **Customers** | Customer accounts |

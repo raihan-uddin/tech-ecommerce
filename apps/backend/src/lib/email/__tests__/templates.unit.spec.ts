@@ -128,6 +128,18 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", pickup).text).not.toContain("Delivery charge");
   });
 
+  it("own delivery (issue 483): our own team, no courier and no tracking number", () => {
+    const own = { ...base, shipment: undefined, own_delivery: true };
+    for (const template of ["order-shipped", "order-delivery-failed"] as const) {
+      const en = renderEmail(template, own).text;
+      expect(en).toContain("Delivery by: Our own team");
+      expect(en).not.toMatch(/courier|Tracking number:/i);
+      const bn = renderEmail(template, { ...own, locale: "bn" }).text;
+      expect(bn).toContain("আমাদের নিজস্ব টিম");
+      expect(bn).not.toMatch(/কুরিয়ার|ট্র্যাকিং নম্বর:/);
+    }
+  });
+
   it("shipped email has courier, tracking number and link; unsafe links are dropped", () => {
     const m = renderEmail("order-shipped", base);
     expect(m.text).toContain("Courier: Pathao");

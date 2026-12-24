@@ -637,6 +637,9 @@ export const ROUTE_TABLE: Rule[] = [
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.
   { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
+  // Shipments (#492). The route leaves the phone out without customers.view and keeps
+  // location-limited staff to the parcels packed at their own location.
+  { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   {
@@ -661,6 +664,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
   // A courier's own price and area lookups, for staff who book parcels: nothing of the shop's is
   // read. Not under /admin/integrations, whose courier connectors only the Owner may use.
+  // Names to choose from when the shop's own people bring a parcel (issue 483): names only.
+  { methods: ["GET"], path: "/admin/delivery-people", need: key("orders.fulfil") },
   { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.fulfil") },
   { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.fulfil") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.

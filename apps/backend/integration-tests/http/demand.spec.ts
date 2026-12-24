@@ -300,7 +300,9 @@ medusaIntegrationTestRunner({
           for (const f of ["name", "phone", "email", "note"]) expect(r).not.toHaveProperty(f);
           expect(r).toHaveProperty("staff_note"); // staff notes stay visible
         }
-        expect(JSON.stringify(requests.data)).not.toMatch(/0181|0191|0155|Karim|Rahim|k@x\.co/);
+        expect(JSON.stringify(requests.data)).not.toMatch(
+          /1812345678|1912345678|1555000111|Karim|Rahim|k@x\.co/,
+        );
 
         // A contact search confirms nothing; a product search still works.
         for (const q of ["01812345678", "Karim", "k@x.co", "two@example.com", "01712345678"]) {
