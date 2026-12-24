@@ -35,6 +35,10 @@ export function isApiMissing(err: unknown): boolean {
   return err instanceof FetchError && err.status === 404;
 }
 
+export function isConflict(err: unknown): boolean {
+  return err instanceof FetchError && err.status === 409;
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
@@ -49,14 +53,16 @@ const KNOWN_BN: Record<string, string> = {
     "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা তার স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি হাতে বুক করুন।",
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.":
     "এই অর্ডারের আগের একটি পার্সেল এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। আবার বুক করার আগে কুরিয়ার পোর্টালে দেখে নিন।",
+  "This parcel has a test booking that was not finished. Click the courier's Book button to finish it, or cancel this parcel here and pack it again.":
+    "এই পার্সেলের একটি টেস্ট বুকিং শেষ হয়নি। শেষ করতে কুরিয়ারের বুক করার বাটনে ক্লিক করুন, অথবা এখানে এই পার্সেলটি বাতিল করে আবার প্যাক করুন।",
   "The courier was switched between test and live mode since this page was opened. Nothing was booked: check the button and click it again.":
     "এই পেজ খোলার পর কুরিয়ারটি টেস্ট ও লাইভ মোডের মধ্যে বদলানো হয়েছে। কিছুই বুক হয়নি: বাটনটি দেখে নিয়ে আবার ক্লিক করুন।",
   "This parcel was booked while the courier was in the other mode (test or live). Switch the mode back to go on with it, or handle it by hand on the courier's website.":
     "কুরিয়ার অন্য মোডে (টেস্ট বা লাইভ) থাকার সময় এই পার্সেলটি বুক হয়েছিল। কাজ চালিয়ে যেতে আগের মোডে ফিরে যান, অথবা কুরিয়ারের ওয়েবসাইটে হাতে করুন।",
   "The courier gave no clear answer. The parcel may or may not be cancelled: check it on the courier's website.":
     "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
-  "This parcel is being booked with a courier right now. Wait a minute, open the order again, and mark it shipped by hand only if it was not booked.":
-    "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। এক মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই হাতে করে কুরিয়ারে দেওয়া হয়েছে বলে চিহ্নিত করুন।",
+  "This parcel is being booked with a courier right now. Wait two minutes, open the order again, and mark it shipped by hand only if it was not booked.":
+    "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। দুই মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই হাতে করে কুরিয়ারে দেওয়া হয়েছে বলে চিহ্নিত করুন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
@@ -85,6 +91,11 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // src/lib/connector-lock.ts
+  "Someone else is changing this integration right now. Nothing was saved. Try again in a moment.":
+    "এই মুহূর্তে অন্য কেউ এই ইন্টিগ্রেশন পরিবর্তন করছেন। কিছু সেভ হয়নি। একটু পরে আবার চেষ্টা করুন।",
+  "This integration was changed while the test ran. Test it again.":
+    "টেস্ট চলার সময় এই ইন্টিগ্রেশনটি পরিবর্তন করা হয়েছে। আবার টেস্ট করুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -105,6 +116,12 @@ const KNOWN_BN: Record<string, string> = {
 
 /** Known server messages with a number in them (written as the server sends it). */
 const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
+  // `alreadyBooked` in lib/courier-api/booking.ts.
+  [
+    /^This parcel is already booked with a courier \((.+)\)\. Mark it shipped with exactly that tracking number\. To send it another way, cancel it on the courier's website, cancel this parcel here and pack it again\.$/,
+    (n) =>
+      `এই পার্সেলটি আগেই কুরিয়ারে বুক করা হয়েছে (${n})। ঠিক এই ট্র্যাকিং নম্বর দিয়েই কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন। অন্যভাবে পাঠাতে চাইলে কুরিয়ারের ওয়েবসাইটে বাতিল করুন, এখানে এই পার্সেলটি বাতিল করুন, তারপর আবার প্যাক করুন।`,
+  ],
   [
     /^Only (\d+) can be moved from this location \(stocked minus reserved\)\.$/,
     (n) => `এই লোকেশন থেকে সর্বোচ্চ ${n}টি স্থানান্তর করা যাবে (মোট স্টক থেকে সংরক্ষিত বাদে)।`,

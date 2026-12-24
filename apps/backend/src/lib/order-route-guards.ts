@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { Modules } from "@medusajs/framework/utils";
-import { BOOKING_UNDER_WAY, bookingUnderWay } from "./courier-api/booking";
+import { refuseHandShipping } from "./courier-api/booking";
 import { orderMetadataLockKey } from "./order-metadata";
 
 // Order route guards from the issue 1554 security review.
@@ -69,8 +69,9 @@ export async function holdOrderLockForFulfilment(
 }
 
 /**
- * Marking a parcel shipped by hand, after `holdOrderLockForFulfilment`: refused while a courier is
- * being asked to book it, or two parcels with the same cash could be on their way (#495).
+ * Marking a parcel shipped by hand, after `holdOrderLockForFulfilment`: refused while a courier
+ * books it, and once it is booked accepted with the booking's own number only, or two parcels with
+ * the same cash could be on their way (#495).
  */
 export async function refuseWhileBooking(
   req: MedusaRequest,
@@ -79,20 +80,34 @@ export async function refuseWhileBooking(
 ) {
   const [f] = await req.scope
     .resolve(Modules.FULFILLMENT)
-    .listFulfillments({ id: req.params.fulfillment_id! }, { select: ["id", "metadata"] });
-  if (f && bookingUnderWay(f)) {
-    res.status(400).json({ type: "invalid_data", message: BOOKING_UNDER_WAY });
+    .listFulfillments(
+      { id: req.params.fulfillment_id! },
+      { select: ["id", "metadata", "shipped_at"] },
+    );
+  // `requireTrackingNumber` ran before: every label has a number. A shipped one: core says so.
+  const labels = (req.body as { labels?: { tracking_number: string }[] }).labels ?? [];
+  const refused =
+    f && !f.shipped_at
+      ? refuseHandShipping(
+          f,
+          labels.map((l) => l.tracking_number.trim()),
+        )
+      : null;
+  if (refused) {
+    res.status(400).json({ type: "invalid_data", message: refused });
     return;
   }
   next();
 }
 
 /**
- * Core store routes our storefront never uses that act on an order by id alone (security review
- * H1): order transfer (`POST /store/orders/:id/transfer/*` needs only some signed-in customer and
- * answers with the whole order) and returns (`POST /store/returns`, no sign-in at all). An order
- * id is no secret (the guest lookup hands it out while the order can be cancelled), so both
- * answer 404 as if they did not exist.
+ * Core routes nothing of ours uses. `POST /admin/fulfillments/:id/shipment` marks a parcel shipped
+ * past the order's lock and `refuseWhileBooking` (#495); the admin ships through the order's route.
+ * The other two are store routes that act on an order by id alone (security review H1): order
+ * transfer (`POST /store/orders/:id/transfer/*` needs only some signed-in customer and answers with
+ * the whole order) and returns (`POST /store/returns`, no sign-in at all). An order id is no secret
+ * (the guest lookup hands it out while the order can be cancelled), so all three answer 404 as if
+ * they did not exist.
  */
 export function refuseUnusedOrderRoute(_req: MedusaRequest, res: MedusaResponse) {
   res.status(404).json({ type: "not_found", message: "Not found" });

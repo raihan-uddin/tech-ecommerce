@@ -10,6 +10,7 @@ import {
   OTHER_MODE,
   PARCEL_MAYBE_THERE,
   syncCourierStatuses,
+  TEST_BOOKED,
 } from "../../src/lib/courier-api/booking";
 import {
   FAKE_COURIER,
@@ -726,6 +727,39 @@ medusaIntegrationTestRunner({
         expect(courier.parcels).toHaveLength(1);
       });
 
+      it("a test booking that never finished is not shipped by hand with any number", async () => {
+        const o = await twoParcels();
+        await configure(o.container, { ...FAKE_VALUES, mode: "sandbox" });
+        const at = new Date(Date.now() - 131_000).toISOString();
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(o.a, {
+          metadata: {
+            courier_booking: {
+              courier: FAKE_COURIER,
+              consignment_id: "TC-TEST-1",
+              tracking_number: "TC-TEST-1",
+              status: "packed",
+              raw_status: null,
+              booked_at: at,
+              status_at: at,
+              sandbox: true,
+            },
+          },
+        });
+        // Its number is no real parcel: the customer must never get it.
+        for (const tracking_number of ["TC-TEST-1", "PA10001"]) {
+          const byHand = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${o.a}/shipments`,
+            { items: [], labels: [{ tracking_number, tracking_url: "", label_url: "" }] },
+            opts(o.manager.headers),
+          );
+          expect(byHand.status).toBe(400);
+          expect(byHand.data.message).toBe(TEST_BOOKED);
+        }
+        // The Book button finishes it without asking the courier again.
+        expect((await o.book(o.a, { sandbox: true })).status).toBe(200);
+        expect(courier.calls).toEqual([]);
+      });
+
       it("the mode the button showed is the mode it books in; the page shows what a test sends", async () => {
         const o = await twoParcels();
         await configure(o.container, FAKE_VALUES); // switched to live after the page was opened
@@ -894,6 +928,40 @@ medusaIntegrationTestRunner({
         await configure(o.container, { api_key: "test-courier-value-0003" });
         const view = await api.get(`/admin/integrations/${FAKE_COURIER}`, opts(owner.headers));
         expect(view.data.integration.last_test_ok).toBeNull();
+        // The result is written in the connector's turn, like a save: 409 while it stays busy.
+        const locking = o.container.resolve(Modules.LOCKING);
+        const lockKey = `integration:${FAKE_COURIER}`;
+        await locking.acquire(lockKey, { ownerId: "test" });
+        const busy = await test(owner.headers);
+        await locking.release(lockKey, { ownerId: "test" });
+        expect(busy.status).toBe(409);
+        const after = await api.get(`/admin/integrations/${FAKE_COURIER}`, opts(owner.headers));
+        expect(after.data.integration.last_test_ok).toBeNull();
+      });
+
+      it("keys saved while a test runs are not marked with its result", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        await configure(container, FAKE_VALUES);
+        let release!: () => void;
+        courier.state.hold = new Promise<void>((r) => (release = r));
+        const path = `/admin/integrations/${FAKE_COURIER}`;
+        const running = api.post(`${path}/test`, {}, opts(owner.headers));
+        while (!courier.calls.includes("check")) await new Promise((r) => setTimeout(r, 20));
+        // The courier has not answered yet, and a save does not wait for it.
+        const values = { api_key: "test-courier-value-0004" };
+        const saved = await api.post(path, { values }, opts(owner.headers));
+        expect(saved.status).toBe(200);
+        release();
+        const res = await running;
+        expect(res.status).toBe(409);
+        expect(res.data.message).toMatch(/changed while the test ran/);
+        const view = await api.get(path, opts(owner.headers));
+        expect(view.data.integration).toMatchObject({ last_test_ok: null, last_test_at: null });
+
+        courier.state.hold = null;
+        const again = await api.post(`${path}/test`, {}, opts(owner.headers));
+        expect(again.data.integration.last_test_ok).toBe(true);
       });
     });
   },

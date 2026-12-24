@@ -312,8 +312,20 @@ function CourierForm({
   const courier = couriers.find((c) => c.code === code);
   const destination = bookingDestination(courier, place);
   const label = courier && courierLabel(courier);
-  // As this courier would be booked: a test booking counts the order's other test parcels.
-  const cashText = parcelCashText(cash, f.id, !!courier?.sandbox);
+  const cashText = parcelCashText(cash, f);
+  // What a test booking would send: it counts the order's other test parcels.
+  const testCash = courier?.sandbox ? parcelCashText(cash, f, true) : null;
+  const cashLine = cashText && (
+    <div>
+      <Text size="small" weight="plus" data-parcel-cash>
+        {t(cashText)}
+      </Text>
+      <Help
+        en="This is saved when the parcel is shipped. If the order or its parcels changed after you printed the label, print it again."
+        bn="পার্সেল কুরিয়ারে দেওয়ার সময় এটি সেভ হয়। লেবেল প্রিন্টের পর অর্ডার বা পার্সেল বদলালে লেবেলটি আবার প্রিন্ট করুন।"
+      />
+    </div>
+  );
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
   const numberError = trackingNumberError(tracking);
@@ -355,16 +367,12 @@ function CourierForm({
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
-      {cashText && (
-        <div>
-          <Text size="small" weight="plus" data-parcel-cash>
-            {t(cashText)}
-          </Text>
-          <Help
-            en="This is saved when the parcel is shipped. If the order or its parcels changed after you printed the label, print it again."
-            bn="পার্সেল কুরিয়ারে দেওয়ার সময় এটি সেভ হয়। লেবেল প্রিন্টের পর অর্ডার বা পার্সেল বদলালে লেবেলটি আবার প্রিন্ট করুন।"
-          />
-        </div>
+      {testCash ? (
+        <Text size="small" weight="plus" data-test-cash>
+          {t(testCash)}
+        </Text>
+      ) : (
+        cashLine
       )}
       {courier?.api && label && (
         <div className="flex flex-col gap-y-1">
@@ -479,6 +487,7 @@ function CourierForm({
           </Text>
         )}
       </div>
+      {testCash && cashLine}
       <div className="flex justify-end">
         <Button
           size="small"
@@ -545,7 +554,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
   }).data;
   const uncollected = uncollectedText(cash);
   const cashText = (f: Fulfillment) => {
-    const text = parcelCashText(cash, f.id);
+    const text = parcelCashText(cash, f);
     return text ? ` · ${t(text)}` : "";
   };
   // The courier's own status of a parcel booked by API, e.g. " · In transit (In_Transit)".

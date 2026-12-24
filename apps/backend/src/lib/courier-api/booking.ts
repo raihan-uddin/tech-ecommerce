@@ -242,14 +242,40 @@ function maybeThere(order: OrderRow, f: { id: string }) {
 
 /** Shown in Bangla too: admin/lib/sdk.ts has the same sentence as a key. */
 export const BOOKING_UNDER_WAY =
-  "This parcel is being booked with a courier right now. Wait a minute, open the order again, and mark it shipped by hand only if it was not booked.";
+  "This parcel is being booked with a courier right now. Wait two minutes, open the order again, and mark it shipped by hand only if it was not booked.";
 const ALREADY_GONE = "This parcel is already shipped or cancelled.";
-const BOOKING_MS = 60_000;
+/** Longer than the slowest booking: Pathao with every token request timed out and tried again. */
+const BOOKING_MS = 130_000;
 
-/** A booking that started less than a minute ago has no answer yet. */
-export function bookingUnderWay(f: FulfilmentRow | { metadata?: FulfilmentRow["metadata"] }) {
+/** Shown in Bangla too, whatever the number: admin/lib/sdk.ts has the same sentence. */
+export const alreadyBooked = (tracking: string) =>
+  `This parcel is already booked with a courier (${tracking}). Mark it shipped with exactly that tracking number. To send it another way, cancel it on the courier's website, cancel this parcel here and pack it again.`;
+
+export const TEST_BOOKED =
+  "This parcel has a test booking that was not finished. Click the courier's Book button to finish it, or cancel this parcel here and pack it again.";
+
+/**
+ * Why a parcel cannot be marked shipped by hand with these tracking numbers, or null. A booking
+ * under way (no answer yet, or answered and about to be marked shipped) comes first. A booking
+ * that was never marked shipped (the server stopped in between) is a parcel at the courier with
+ * the cash on it, so only its own number may go on: another one would be a second parcel. A test
+ * booking's number is no real parcel and must never reach the customer.
+ */
+export function refuseHandShipping(
+  f: Pick<FulfilmentRow, "metadata">,
+  trackingNumbers: string[],
+  now = Date.now(),
+): string | null {
+  const recent = (at: string) => now - +new Date(at) < BOOKING_MS;
   const pending = pendingOf(f);
-  return !!pending && Date.now() - +new Date(pending.at) < BOOKING_MS;
+  if (pending && recent(pending.at)) return BOOKING_UNDER_WAY;
+  const booking = bookingOf(f);
+  if (!booking || booking.status === "cancelled") return null;
+  if (recent(booking.booked_at)) return BOOKING_UNDER_WAY;
+  if (booking.sandbox) return TEST_BOOKED;
+  return trackingNumbers.length > 0 && trackingNumbers.every((n) => n === booking.tracking_number)
+    ? null
+    : alreadyBooked(booking.tracking_number);
 }
 
 const oldestFirst = (x: FulfilmentRow, y: FulfilmentRow) =>
@@ -488,9 +514,7 @@ export async function bookFulfilment(
 
   let booking = bookingOf(f);
   if (booking && booking.courier !== input.courier) {
-    throw invalid(
-      `This parcel is already booked (${booking.consignment_id}). Mark it shipped by hand with that tracking number, or cancel it on the courier's website first.`,
-    );
+    throw invalid(alreadyBooked(booking.tracking_number));
   }
   if (booking && !!booking.sandbox !== provider.sandbox) throw invalid(OTHER_MODE);
   if (!booking) {
@@ -532,7 +556,7 @@ export async function bookFulfilment(
       at: new Date().toISOString(),
     };
     // Under the lock that shipping by hand takes: a parcel that left meanwhile is not booked too,
-    // and shipping by hand is refused while this booking runs (`bookingUnderWay`).
+    // and shipping by hand is refused while this booking runs (`refuseHandShipping`).
     await withOrderMetadataLock(container, order.id, async () => {
       const now = await fulfillments.retrieveFulfillment(f.id, {
         select: ["id", "shipped_at", "canceled_at"],

@@ -31,7 +31,10 @@ export type CreatePriceAlertInput = {
   customer_id?: string | null;
 };
 
-type Undo = { created: string } | { id: string; target_amount: number; locale: "en" | "bn" } | null;
+type Undo =
+  | { created: string }
+  | { id: string; email: string; target_amount: number; locale: "en" | "bn" }
+  | null;
 
 const createPriceAlertStep = createStep(
   "create-price-alert",
@@ -67,16 +70,19 @@ const createPriceAlertStep = createStep(
           { take: 1 },
         )
       )[0];
-    // Asking again is not an error: the customer's waiting alert takes the new target.
+    // Asking again is not an error: the customer's waiting alert takes the new target
+    // and the address they just gave (issue 1588).
     const retarget = async (row: NonNullable<Awaited<ReturnType<typeof findActive>>>) => {
       if (!input.customer_id) return new StepResponse({ id: row.id }, null as Undo);
       await demand.updatePriceAlerts({
         id: row.id,
+        email: input.email,
         target_amount: input.target_amount,
         locale: input.locale,
       });
       return new StepResponse({ id: row.id }, {
         id: row.id,
+        email: row.email,
         target_amount: row.target_amount,
         locale: row.locale,
       } as Undo);

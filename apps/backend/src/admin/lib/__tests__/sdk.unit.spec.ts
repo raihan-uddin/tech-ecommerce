@@ -10,6 +10,14 @@ describe("errorText (server errors in the chosen language)", () => {
     });
   });
 
+  it("translates a booking found when a parcel is shipped by hand, keeping its number", () => {
+    const en =
+      "This parcel is already booked with a courier (DD241226ABC123). Mark it shipped with exactly that tracking number. To send it another way, cancel it on the courier's website, cancel this parcel here and pack it again.";
+    const { bn } = errorText(new FetchError(en, "Bad Request", 400));
+    expect(bn).toContain("(DD241226ABC123)");
+    expect(bn).toMatch(/^এই পার্সেলটি/);
+  });
+
   it("gives বাংলা by status when the message is new, keeping the server's English", () => {
     const err = new FetchError("Your role (writer) does not allow this.", "Forbidden", 403);
     expect(errorText(err)).toEqual({

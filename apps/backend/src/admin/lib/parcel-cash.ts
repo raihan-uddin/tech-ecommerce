@@ -16,12 +16,20 @@ export type ParcelCash = {
 /** What one parcel's courier collects, for the order page; null when the server names no such parcel. */
 export function parcelCashText(
   cash: ParcelCash | undefined,
-  id: string,
+  f: { id: string; delivered_at?: string | null },
   test = false,
 ): Text | null {
-  const found = cash?.parcels.find((x) => x.id === id);
+  const found = cash?.parcels.find((x) => x.id === f.id);
   if (!found) return null;
-  const p = test ? { ...found, cod_amount: found.test_cod_amount ?? null } : found;
+  if (test) {
+    const text = amountText({ cod_amount: found.test_cod_amount ?? null, sent: found.sent });
+    return { en: `Test booking: ${text.en}`, bn: `টেস্ট বুকিং: ${text.bn}` };
+  }
+  // Delivered and nothing to collect: no news for staff.
+  return f.delivered_at && found.cod_amount === 0 ? null : amountText(found);
+}
+
+function amountText(p: Pick<ParcelCash["parcels"][number], "cod_amount" | "sent">): Text {
   if (p.cod_amount === 0 && p.sent) {
     const amount = formatTaka(p.sent);
     return {

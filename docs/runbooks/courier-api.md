@@ -43,6 +43,9 @@ longer asked about until the courier is switched on again.
   anyway. The order page then shows the reference to look for on the courier portal and refuses
   to book again. If the parcel is there, enter its tracking number in the manual form. If it is
   not, click "I checked the courier portal: book again" (recorded in the activity log).
+- "This parcel is already booked with a courier" when marking it shipped by hand: the booking went
+  through but the server stopped before it marked the parcel shipped. Enter the number in the
+  message as the tracking number, or click **Book** again (it does not book twice).
 - Every 15 minutes the store asks the courier for the status of parcels booked by API. The status
   shows beside the tracking number. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.

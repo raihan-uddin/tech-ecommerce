@@ -4,7 +4,7 @@ import { MAX_LABEL_ORDERS } from "../../src/api/admin/parcel-labels/route";
 import { formatPrice } from "../../src/lib/email/format";
 import { sellerOf, type BusinessSetting } from "../../src/lib/invoice/data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
-import { BOOKING_UNDER_WAY } from "../../src/lib/courier-api/booking";
+import { alreadyBooked, BOOKING_UNDER_WAY } from "../../src/lib/courier-api/booking";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
@@ -198,12 +198,12 @@ medusaIntegrationTestRunner({
           const all = res.data.order.fulfillments as { id: string; created_at: string }[];
           return all.sort((x, y) => +new Date(y.created_at) - +new Date(x.created_at))[0]!.id;
         };
-        const ship = (id: string) =>
+        const ship = (id: string, tracking_number = "PA10001") =>
           api.post(
             `${base}/${id}/shipments`,
             {
               items,
-              labels: [{ tracking_number: "PA10001", tracking_url: "", label_url: "" }],
+              labels: [{ tracking_number, tracking_url: "", label_url: "" }],
               additional_data: { courier: "Pathao" },
             },
             { headers, validateStatus: () => true },
@@ -311,12 +311,64 @@ medusaIntegrationTestRunner({
         expect(refused.data.message).toBe(BOOKING_UNDER_WAY);
         expect(await o.amount(a)).toMatchObject({ sent: null });
 
-        // A minute later the answer is lost: staff looked at the courier and ship it by hand.
-        await marker(new Date(Date.now() - 61_000));
+        // Pathao may need more than a minute: still under way.
+        await marker(new Date(Date.now() - 90_000));
+        expect((await o.ship(a)).data.message).toBe(BOOKING_UNDER_WAY);
+
+        // Later the answer is lost: staff looked at the courier and ship it by hand.
+        await marker(new Date(Date.now() - 131_000));
         expect(await o.amount(b)).toMatchObject({ cod_amount: null });
         expect((await o.ship(a)).status).toBe(200);
         expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
         expect((await o.saved(a))!.courier_booking_pending ?? null).toBeNull();
+        expect(await o.amount(b)).toMatchObject({ cod_amount: 0 });
+      });
+
+      it("cash: booked but not marked shipped yet: by hand only with the booking's own number", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        const b = await o.pack();
+        // What a booking leaves behind when the server stops before it marks the parcel shipped.
+        const booked = (at: Date) =>
+          o.container.resolve(Modules.FULFILLMENT).updateFulfillment(a, {
+            metadata: {
+              courier_booking_pending: null,
+              courier_booking: {
+                courier: "pathao",
+                consignment_id: "DD241226ABC123",
+                tracking_number: "DD241226ABC123",
+                status: "packed",
+                raw_status: null,
+                booked_at: at.toISOString(),
+                status_at: at.toISOString(),
+              },
+              cod_amount: o.total,
+            },
+          });
+        // Just answered: the booking marks it shipped itself in a moment, even with its own number.
+        await booked(new Date());
+        for (const number of ["PA10001", "DD241226ABC123"]) {
+          const refused = await o.ship(a, number);
+          expect(refused.status).toBe(400);
+          expect(refused.data.message).toBe(BOOKING_UNDER_WAY);
+        }
+        // It never did: another number would be a second parcel with the same cash.
+        await booked(new Date(Date.now() - 131_000));
+        const other = await o.ship(a);
+        expect(other.status).toBe(400);
+        expect(other.data.message).toBe(alreadyBooked("DD241226ABC123"));
+        // Medusa's own shipment route is closed: it has neither the lock nor this check.
+        const core = await api.post(
+          `/admin/fulfillments/${a}/shipment`,
+          { labels: [{ tracking_number: "PA10001", tracking_url: "", label_url: "" }] },
+          { headers: o.headers, validateStatus: () => true },
+        );
+        expect(core.status).toBe(404);
+        const [still] = await o.container.resolve(Modules.FULFILLMENT).listFulfillments({ id: a });
+        expect(still!.shipped_at).toBeNull();
+
+        expect((await o.ship(a, " DD241226ABC123 ")).status).toBe(200);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
         expect(await o.amount(b)).toMatchObject({ cod_amount: 0 });
       });
 
