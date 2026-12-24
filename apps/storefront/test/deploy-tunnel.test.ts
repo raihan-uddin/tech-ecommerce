@@ -65,7 +65,7 @@ describe("tunnel_net_problem", () => {
   });
 });
 
-// The line as cloudflared 2026.11.2 prints it (orchestrator.go).
+// The line as cloudflared 2026.12.2 prints it (orchestrator.go).
 const line = (services: string[], version = 1) => {
   const config = JSON.stringify({
     ingress: [

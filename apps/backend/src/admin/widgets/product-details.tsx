@@ -149,6 +149,7 @@ const ProductDetailsWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
             />
           </div>
           <Switch
+            className="shrink-0"
             id="product_details_needs_photo"
             checked={form.needs_photo}
             disabled={!canEdit}
@@ -169,6 +170,7 @@ const ProductDetailsWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
             />
           </div>
           <Switch
+            className="shrink-0"
             id="product_details_featured"
             checked={form.featured}
             disabled={!can("catalogue.edit")}

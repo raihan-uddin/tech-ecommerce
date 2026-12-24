@@ -55,14 +55,8 @@ import {
 import { bannerValues, fillBannerText } from "../../lib/banner-copy.ts";
 import { toCampaigns } from "../../lib/catalog/campaigns.ts";
 import { asContentDoc, showsPage } from "../../lib/cms/page-source.ts";
-import {
-  contentPaths,
-  contentValues,
-  hasContentPage,
-  renderFaq,
-  type ContentSlug,
-} from "../../lib/content.ts";
-import { quotedContentPage } from "../../lib/data/cms-pages.ts";
+import { contentPaths, contentValues, renderFaq, type ContentSlug } from "../../lib/content.ts";
+import { linkablePages, quotedContentPage, unpublishedPages } from "../../lib/data/cms-pages.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
@@ -314,9 +308,9 @@ async function load(home: HomeBanners) {
   }
 }
 
-// Any failed read (backend down or not configured, a bad response, a mapping bug): the page still
-// renders, per request, so the degraded state is never cached (at build time this makes the route
-// dynamic; during a revalidation the old page stays).
+// A read that failed without a last good answer (lib/data/last-good.ts): never a cached page. At
+// build time this makes the route dynamic, and it then renders per request with "unavailable" texts.
+// A cached route ends here in the error page, which says that the shop is unavailable (issue 1940).
 async function uncached(err: unknown) {
   await connection();
   console.error(err);
@@ -375,6 +369,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const values = bannerValues(storefront?.delivery);
   const copy = (v?: { en: string; bn?: string | undefined }) =>
     v ? fillBannerText(l10n(v), values) : undefined;
+  const [linkable, hidden] = await Promise.all([linkablePages(locale), unpublishedPages()]);
   /** A banner's button target: its own `link` (admin, issue 1081) when that page exists, else its category. */
   const categoryPaths = new Set(nodes.map((c) => c.path));
   const categoryHandles = new Set(nodes.map((c) => c.handle));
@@ -389,7 +384,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         categoryPaths,
         categoryHandles,
         contentPaths,
-        (slug) => hasContentPage(slug as ContentSlug, locale),
+        (slug) => linkable(slug as ContentSlug),
         campaignSlugs,
       );
     return href(ok ? link : categoryPath, locale);
@@ -421,9 +416,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         secondary:
           s.secondary &&
           secondaryLabel &&
-          slideLinkExists(s.secondary.path, contentPaths, (slug) =>
-            hasContentPage(slug as ContentSlug, locale),
-          )
+          slideLinkExists(s.secondary.path, contentPaths, (slug) => linkable(slug as ContentSlug))
             ? { label: secondaryLabel, href: href(s.secondary.path, locale) }
             : undefined,
       },
@@ -618,7 +611,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const faqResolved = await quotedContentPage("faq", locale);
   const faqDoc = asContentDoc(faqResolved);
   const faqItems = faqDoc
-    ? renderFaq(faqDoc, placeholders)
+    ? renderFaq(faqDoc, placeholders, hidden)
         .groups.flatMap((g) => g.items)
         .slice(0, HOME_FAQ_LIMIT)
     : [];
@@ -778,7 +771,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       <ShowroomSection
         settings={settings}
         locale={locale}
-        contactHref={hasContentPage("contact", locale) ? href(routes.contact, locale) : undefined}
+        contactHref={linkable("contact") ? href(routes.contact, locale) : undefined}
         labels={{
           title: t("showroomTitle"),
           subtitle: t("showroomSubtitle"),
