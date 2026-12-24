@@ -30,7 +30,7 @@ Facts from current docs (see Sources):
 - Tags: `product:{handle}`, `category:{handle}`, `brand:{handle}`, `listing` (every product list and grid), `settings` (business, stock and demand settings), `theme`, `menu`, `cms:{collection}:{slug}`, `home`.
 - `POST /api/revalidate` in the storefront checks an HMAC signature (`REVALIDATE_SECRET`), calls `revalidateTag(tag, { expire: 0 })` for each tag, and returns the list of URLs to purge at the edge. Callers:
   - Medusa subscribers in the **worker** (product, variant, price, inventory, category, brand, attribute, settings, theme events), batched (§3)
-  - Payload `afterChange` / `afterDelete` hooks (#586), which run in-process and call `revalidateTag` directly
+  - Payload `afterChange` / `afterDelete` hooks (#586), which run in-process and call `revalidateTag` directly. **As built (24 Dec 2026):** in production the CMS is a container of its own that shares no network with the shop, so it also sends the signed call, through Caddy's internal port 8081 and with its own secret (`CMS_REVALIDATE_SECRET`), which the shop accepts for `cms:posts`, `cms:pages` and `cms:menus` only, 4 times a minute and 60 an hour. It is sent once the saved state can be read outside the save's transaction (Payload runs the hooks before it commits), at most every 20 s, and again after a failure for 10 minutes (`apps/storefront/src/payload/shop-signal.ts`)
 - **One storefront instance** per installation, with `.next/cache` on a named volume. We add no Redis cache handler until we run two instances (left out below).
 
 ### 2. Edge layer: Cloudflare (bounded staleness)

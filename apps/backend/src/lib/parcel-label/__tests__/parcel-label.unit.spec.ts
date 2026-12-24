@@ -95,6 +95,11 @@ describe("parcel label data (issue 495)", () => {
         courier_booking: { courier: "pathao", consignment_id: "C1", tracking_number: "T1", status },
       },
     });
+    const test = (f: object, cod_amount: number) => {
+      const b = booked(f, cod_amount);
+      b.metadata.courier_booking = { ...b.metadata.courier_booking, sandbox: true } as never;
+      return b;
+    };
     const pending = (f: object) => ({
       ...f,
       metadata: { courier_booking_pending: { courier: "pathao", reference: "42", at: "" } },
@@ -192,6 +197,9 @@ describe("parcel label data (issue 495)", () => {
         0,
       ],
       ["the first is coming back", order([booked(one, DUE, "returning"), sent(two, 0)]), DUE],
+      ["a test booking is no real parcel", order([test(one, DUE)]), DUE],
+      ["a test booking, the other left with 0", order([test(one, DUE), sent(two, 0)]), DUE],
+      ["a test booking, the cash is on a real one", order([test(one, 0), sent(two, DUE)]), 0],
       ["the first is on its way", order([sent(one, DUE), sent(two, 0)]), 0],
       ["nothing is packed yet", order([]), 0],
       ["the cash was recorded meanwhile", order([cancelled(one), sent(two, 0)], [paid]), 0],
