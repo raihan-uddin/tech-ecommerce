@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
+import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac/key";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
 /**
