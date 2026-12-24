@@ -156,6 +156,27 @@ medusaIntegrationTestRunner({
         expect(logged()).toContain("PAID WITH A DIFFERENT AMOUNT OR CURRENCY");
       });
 
+      it("checking a payment only asks Nagad for its state: it never takes money", async () => {
+        await switchOn();
+        const cart = await atNagad();
+        const { ref, order } = nagad.only();
+        const asked = nagad.requests.length;
+        for (const status of ["Ready", "InProgress"]) {
+          shopper(status);
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("pending");
+        }
+        shopper("Success");
+        expect((await cart.complete()).type).toBe("order");
+        // One kind of request, before and after the shopper paid: the state of this payment.
+        const checks = nagad.requests.slice(asked).map((r) => `${r.method} ${r.path}`);
+        expect(checks.length).toBeGreaterThanOrEqual(3);
+        for (const check of checks) {
+          expect(check).toMatch(new RegExp(`^GET .*/verify/payment/${ref}$`));
+        }
+        expect(order.status).toBe("Success"); // set by the shopper above, by nothing else
+      });
+
       it("Nagad's answer is lost, then Nagad is down: the payment stays open and is confirmed later", async () => {
         await switchOn();
         const cart = await atNagad();
