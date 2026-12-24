@@ -7,6 +7,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { apiGet, errorText } from "../lib/sdk";
 import { PageHeader } from "./notices";
+import { ScrollTable } from "./scroll-table";
 
 const UNCHECKED: Record<NonNullable<MarginCheck["unchecked"]>, Pair> = {
   delivery: {
@@ -99,8 +100,8 @@ export function MarginCheckCard({
         )}
       </div>
       {check?.worst.length ? (
-        <div lang={lang} className="max-h-96 overflow-auto">
-          <Table>
+        <div lang={lang} className="max-h-96 overflow-y-auto">
+          <ScrollTable label={{ en: "Margin", bn: "মার্জিন" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -127,7 +128,7 @@ export function MarginCheckCard({
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         </div>
       ) : null}
       {check?.products_below ? children : null}
