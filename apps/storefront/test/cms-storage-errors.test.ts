@@ -480,6 +480,29 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     expect(there(namesOf(other))).toEqual(namesOf(other));
   }, 60_000);
 
+  it("staff can edit one image in a request, not several", async () => {
+    const doc = await upload();
+    const user = await payload.create({
+      collection: "users",
+      data: {
+        email: "publisher@example.test",
+        password: randomBytes(12).toString("hex"),
+        role: "content_seo",
+        name: "Publisher",
+      } as never,
+    });
+    const asStaff = {
+      collection: "media",
+      locale: "en",
+      data: { alt: "Door" },
+      overrideAccess: false,
+      user: { ...user, collection: "users" },
+    } as const;
+    expect((await payload.update({ ...asStaff, id: doc.id })).alt).toBe("Door");
+    const several = payload.update({ ...asStaff, where: { id: { equals: doc.id } } });
+    await expect(several).rejects.toMatchObject({ status: 403 });
+  }, 60_000);
+
   it("several replaced at once, during somebody's crop: every file has an entry or a job", async () => {
     const doc = await upload();
     const before = new Set(files.keys());
