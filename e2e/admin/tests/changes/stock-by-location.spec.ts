@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import {
+  createLocation,
   createProduct,
+  deleteLocations,
   firstLocation,
   ok,
   setStock,
@@ -16,6 +18,8 @@ import { openScreen, staffState } from "../../staff.ts";
 // for a pause in the typing, and a save the server refuses shows its reason and changes nothing.
 
 test.use({ storageState: staffState("warehouse_stock") });
+
+test.afterEach(deleteLocations);
 
 test("finds a product, filters to low stock and changes a quantity in place", async ({ page }) => {
   const owner = await staffApi("owner");
@@ -50,9 +54,7 @@ test("sees another location read-only; a refused save shows the server's reason 
   const sku = `E2E-SBL-RO-${stamp}`;
   await createProduct(owner, { sku, manageInventory: true });
   const own = await firstLocation(owner);
-  const { stock_location: other } = await ok<{ stock_location: { id: string; name: string } }>(
-    await owner.post("/admin/stock-locations", { data: { name: `E2E second branch ${stamp}` } }),
-  );
+  const other = await createLocation(owner, `E2E second branch ${stamp}`);
   // The shop sells from it too, so its 7 count (issue 1761).
   await ok(
     await owner.post(`/admin/stock-locations/${other.id}/sales-channels`, {
@@ -77,7 +79,9 @@ test("sees another location read-only; a refused save shows the server's reason 
   await asked;
   const row = page.getByRole("row").filter({ hasText: sku });
   await expect(row).toHaveCount(1);
-  expect([...new Set(searches)]).toEqual([sku]);
+  // Longer than the pause it waits for: a second request would have gone out by now.
+  await page.waitForTimeout(1000);
+  expect(searches).toEqual([sku]);
 
   // The other branch's 7 is there to read (2 + 7 is not low), with nothing to click.
   await expect(row.getByRole("cell", { name: "7", exact: true })).toBeVisible();

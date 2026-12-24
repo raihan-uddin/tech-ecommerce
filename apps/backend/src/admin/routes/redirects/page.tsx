@@ -14,6 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { shortDay } from "../../lib/dates";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
@@ -307,7 +308,7 @@ const RedirectsPage = () => {
           <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Redirects", bn: "রিডাইরেক্ট" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Old path", bn: "পুরোনো পাথ" })}</Table.HeaderCell>
@@ -361,7 +362,7 @@ const RedirectsPage = () => {
               </Table.Row>
             )}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       <Table.Pagination
         count={count}
@@ -437,7 +438,9 @@ function MissingPages({ canEdit }: { canEdit: boolean }) {
           <Text className="text-ui-fg-error">{t(errorText(log.error))}</Text>
         </div>
       ) : (
-        <Table>
+        <ScrollTable
+          label={{ en: "Pages visitors could not find", bn: "যে পেজ ভিজিটররা খুঁজে পাননি" }}
+        >
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Address", bn: "ঠিকানা" })}</Table.HeaderCell>
@@ -527,7 +530,7 @@ function MissingPages({ canEdit }: { canEdit: boolean }) {
               </Table.Row>
             )}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
     </div>
   );

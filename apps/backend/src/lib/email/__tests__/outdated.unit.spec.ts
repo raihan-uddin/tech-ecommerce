@@ -55,6 +55,20 @@ describe("orderEmailOutdated", () => {
     },
   );
 
+  it.each(["order-shipped", "order-out-for-delivery", "order-delivery-failed", "order-delivered"])(
+    "%s: never for a parcel booked in a courier's test mode",
+    async (template) => {
+      const parcel = (booking: object) =>
+        ask(
+          { ...open, fulfillments: [{ id: "ful_1", metadata: { courier_booking: booking } }] },
+          template,
+          { fulfillment_id: "ful_1" },
+        );
+      expect(await parcel({ status: "packed", sandbox: true })).toBe(true);
+      expect(await parcel({ status: "packed" })).toBe(false);
+    },
+  );
+
   it("a parcel email is old news once a later one is true; never the other way round", async () => {
     const at = (status: string, template: string, raw_status = "Delivery_Failed", off = "") => {
       const metadata = { courier_booking: { status, raw_status } };

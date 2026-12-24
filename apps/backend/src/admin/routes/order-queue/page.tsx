@@ -46,6 +46,7 @@ import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { FilterTabs } from "../../components/filter-tabs";
 import { PrintLabels } from "../../components/print-labels";
+import { ScrollTable } from "../../components/scroll-table";
 
 const PAGE = 50;
 const ALL = "all";
@@ -393,7 +394,7 @@ const OrderQueuePage = () => {
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
         ) : (
-          <Table>
+          <ScrollTable label={{ en: "Order queue", bn: "অর্ডারের তালিকা" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell className="w-10">
@@ -471,7 +472,7 @@ const OrderQueuePage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {q.data && rows.length === 0 && (
           <div className="px-6 py-4">

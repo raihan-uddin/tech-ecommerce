@@ -28,6 +28,13 @@ const cancelled = (o: OrderNow) => o.status === "canceled";
 const active = (o: OrderNow) => (o.fulfillments ?? []).filter((f) => f && !f.canceled_at);
 const parcelOf = (o: OrderNow, ref: Partial<EmailRef>) =>
   active(o).find((x) => x!.id === ref.fulfillment_id);
+/** Booked on a courier's test server, perhaps after the email was queued: no parcel exists. */
+const testParcel = (o: OrderNow, ref: Partial<EmailRef>) =>
+  (o.fulfillments ?? []).some(
+    (f) =>
+      f?.id === ref.fulfillment_id &&
+      !!(f?.metadata?.courier_booking as { sandbox?: unknown } | null | undefined)?.sandbox,
+  );
 /**
  * A courier's wording for an attempt that really failed at the customer's door. An allow-list:
  * Pathao's "Delivery Failed"; Steadfast has no such status. A hold (`on_hold`, `hold`) is not one.
@@ -39,9 +46,9 @@ export const isFailedAttempt = (raw: string | null | undefined) =>
 type Outdated = boolean | TemplateId;
 
 /**
- * The parcel was delivered, cancelled or is on its way back, so the email would be wrong; or
- * one of the `newer` emails is about what happened after it. A parcel on hold sends no email, so
- * a hold replaces nothing.
+ * The parcel was delivered, cancelled, is on its way back or only a test booking, so the email
+ * would be wrong; or one of the `newer` emails is about what happened after it. A parcel on hold
+ * sends no email, so a hold replaces nothing.
  */
 const parcelPast =
   (...newer: TemplateId[]) =>
@@ -49,7 +56,8 @@ const parcelPast =
     const f = parcelOf(o, ref);
     const booking = f?.metadata?.courier_booking as
       { status?: string; raw_status?: string | null } | null | undefined;
-    if (cancelled(o) || !f || f.delivered_at || OVER.includes(booking?.status ?? "")) return true;
+    const over = !f || !!f.delivered_at || OVER.includes(booking?.status ?? "");
+    if (cancelled(o) || over || testParcel(o, ref)) return true;
     const now: TemplateId | null =
       booking?.status === "out_for_delivery"
         ? "order-out-for-delivery"
@@ -82,7 +90,7 @@ const OUTDATED: Record<
     pastShipped(o, ref) || (tickedOut(o, ref) && "order-out-for-delivery"),
   "order-out-for-delivery": parcelPast("order-delivery-failed"),
   "order-delivery-failed": parcelPast("order-out-for-delivery"),
-  "order-delivered": ALWAYS_TRUE,
+  "order-delivered": testParcel,
   // Collected, or staff took the "ready" mark off again (`queueEmail` sends it if they set it anew).
   "order-ready-for-pickup": (o) =>
     cancelled(o) || !o.metadata?.pickup_ready || active(o).some((f) => !!f!.delivered_at),
