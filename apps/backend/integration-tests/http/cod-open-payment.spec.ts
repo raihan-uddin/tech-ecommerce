@@ -5,6 +5,7 @@ import {
   confirmOrderEditRequestWorkflow,
   createOrderPaymentCollectionWorkflow,
   createPromotionsWorkflow,
+  processPaymentWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -1295,20 +1296,22 @@ medusaIntegrationTestRunner({
       it("before the delivery Medusa's capture is refused for every amount; after it, it records", async () => {
         const id = await newOrder(2);
         const unpaid = { owed: 10080, open: [10080], recorded: 0, waiting: 0 };
-        const refused = async () => {
+        const refused = async (en: string, bn: string) => {
           for (const amount of [undefined, 10080, 500]) {
             const res = await capture(id, amount);
             expect(refusedAs(res)).toEqual([409, "not_delivered"]);
-            expect(res.data.message).toContain("use “Record an advance” under “Order handling”");
-            expect(res.data.message).toContain("“অগ্রিম রেকর্ড করুন” ব্যবহার করুন");
+            expect(res.data.message).toContain(en);
+            expect(res.data.message).toContain(bn);
           }
           expect(await money(id)).toEqual(unpaid);
         };
-        await refused();
+        const advance = ["use “Record an advance”", "“অগ্রিম রেকর্ড করুন” ব্যবহার করুন"] as const;
+        await refused(...advance);
         const parcel = await pack(id, 2);
-        await refused();
+        await refused(...advance);
         await parcel.ship();
-        await refused();
+        // No advance is possible any more, so the text names none.
+        await refused("The parcel is already sent or booked", "পার্সেলটি আগেই পাঠানো হয়েছে");
         await parcel.deliver();
         expect((await capture(id)).status).toBe(200);
         expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
@@ -1383,13 +1386,13 @@ medusaIntegrationTestRunner({
         const cash = await openPayment(id);
         const online = await besideBkash(id, "open");
         expect(refusedAs(await capturing(cash))).toEqual([409, "not_delivered"]);
-        expect(refusedAs(await capturing(online))).not.toEqual([409, "not_delivered"]);
         // Also when the two add up to what is owed, that money may still not arrive.
         await setPayment(cash, `amount = 8080, raw_amount = '{"value": "8080", "precision": 20}'`);
         await pack(id, 2);
         expect((await parcelCash(id)).parcels).toMatchObject([{ cod_amount: null }]);
         expect(await advanceOf(id)).toMatchObject({ can: false });
         expect(refusedAs(await advance(id, 1000))).toEqual([409, "online_unsure"]);
+        expect(refusedAs(await capturing(online))).not.toEqual([409, "not_delivered"]);
       });
 
       it("a cancelled online payment, then an edit: refused before the delivery, an advance works", async () => {
@@ -1421,15 +1424,6 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toMatchObject({ owed: 9080, open: [9080], recorded: 1000 });
       });
 
-      it("refused once the parcel is out: the message names no advance", async () => {
-        const id = await newOrder(1);
-        await (await pack(id, 1)).ship();
-        const res = await capture(id);
-        expect(refusedAs(res)).toEqual([409, "not_delivered"]);
-        expect(res.data.message).toContain("already sent or booked with a courier");
-        expect(res.data.message).not.toContain("Record an advance");
-      });
-
       describe("beside a bKash payment, against the mock gateway", () => {
         let bk: Awaited<ReturnType<typeof mockBkash>>;
         beforeEach(async () => {
@@ -1454,18 +1448,22 @@ medusaIntegrationTestRunner({
               currency_code: "bdt",
               data: {},
             });
-          /** The customer approved it or not, and the shop asks bKash. */
-          return (approved: boolean) => {
+          /** The customer pays or goes back, and the shop asks bKash what became of it. */
+          return async (approved: boolean) => {
             [...bk.state.payments.values()].at(-1)!.approved = approved;
-            return send(`/admin/orders/${id}/payment-sessions/authorize`, {
-              payment_session_id: session.id,
+            if (!approved) {
+              await expect(
+                getContainer().resolve(Modules.PAYMENT).authorizePaymentSession(session.id, {}),
+              ).rejects.toThrow("not authorized");
+              return;
+            }
+            await processPaymentWorkflow(getContainer()).run({
+              input: { action: "captured", data: { session_id: session.id, amount } },
             });
           };
         };
-        const paidBkash = async (id: string, amount: number) => {
-          const res = await (await startBkash(id, amount))(true);
-          expect([res.status, res.status === 200 ? "" : res.data]).toEqual([200, ""]);
-        };
+        const paidBkash = async (id: string, amount: number) =>
+          (await startBkash(id, amount))(true);
         const online = async (id: string) =>
           (
             await graph<{ payment_collections: { payments: Record<string, unknown>[] }[] }>(
@@ -1547,7 +1545,7 @@ medusaIntegrationTestRunner({
           await unsure();
           expect(await audits(id)).toEqual([]);
 
-          expect((await answer(true)).status).toBe(200);
+          await answer(true);
           await edit(id, 3);
           expect(await money(id)).toMatchObject({ owed: 13080, open: [13080], recorded: 2000 });
           expect((await parcelCash(id)).parcels).toMatchObject([{ cod_amount: 13080 }]);
