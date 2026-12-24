@@ -66,11 +66,9 @@ const IN_PROGRESS = new Set(["pending", "requires_more", "pending_authorization"
 /** Methods without a gateway: their session is "pending" from the start and holds no money. */
 const OFFLINE = new Set(["pp_system_default", "pp_showroom_default"]);
 
-type Session = {
+type PaymentState = { provider_id: string; status: string; created_at: string | Date };
+type Session = PaymentState & {
   id: string;
-  provider_id: string;
-  status: string;
-  created_at: string | Date;
   data?: Record<string, unknown> | null;
 };
 type Line = {
@@ -111,11 +109,22 @@ async function readCart(scope: MedusaContainer, id: string, more: string[] = [])
   return data[0] as unknown as CartRow | undefined;
 }
 
+const atGateway = (s: PaymentState) => IN_PROGRESS.has(s.status) && !OFFLINE.has(s.provider_id);
+
 /** Payments at a gateway that are open or taken. */
 const gatewayPayments = (cart: CartRow) =>
   (cart.payment_collection?.payment_sessions ?? []).filter(
-    (s): s is Session => !!s && IN_PROGRESS.has(s.status) && !OFFLINE.has(s.provider_id),
+    (s): s is Session => !!s && atGateway(s),
   );
+
+/** `taken`: the money is there. `recent`: started within RETURN_MS, somebody may be paying. */
+export function paymentsHeld(sessions: PaymentState[], now = Date.now()) {
+  const payments = sessions.filter(atGateway);
+  return {
+    taken: payments.some((s) => TAKEN.has(s.status)),
+    recent: payments.some((s) => now - new Date(s.created_at).getTime() < RETURN_MS),
+  };
+}
 
 /** `own`: also a guest's cart. `paid`, `gone`: an order was placed from it (`paid` at a gateway). */
 export type CartAccess = "own" | "other" | "paying" | "paid" | "gone";
@@ -133,9 +142,8 @@ export function cartAccess(
     return { access: "own", mayComplete: true, showOrder: true };
   }
   const payments = gatewayPayments(cart);
-  const recent = payments.some((s) => now - new Date(s.created_at).getTime() < RETURN_MS);
+  const { recent, taken } = paymentsHeld(payments, now);
   const showOrder = !actor && recent;
-  const taken = payments.some((s) => TAKEN.has(s.status));
   if (cart.completed_at) {
     const access = showOrder ? "paying" : taken ? "paid" : "gone";
     return { access, mayComplete: showOrder, showOrder };

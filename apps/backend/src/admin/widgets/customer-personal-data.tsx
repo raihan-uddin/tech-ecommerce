@@ -1,6 +1,6 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminCustomer, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, toast, usePrompt } from "@medusajs/ui";
+import { Button, Container, Text, toast, usePrompt } from "@medusajs/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PageHeader } from "../components/notices";
@@ -77,13 +77,21 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
         level="h2"
         langSwitch={false}
       />
+      {erased ? (
+        <Text size="small" lang={lang} className="px-6 py-4 text-ui-fg-subtle">
+          {t({
+            en: "This customer's data was erased before. Erase the remaining data if the shop has since learned to erase more, or if the developer asks you to.",
+            bn: "এই গ্রাহকের তথ্য আগেই মোছা হয়েছে। শপ এখন আগের চেয়ে বেশি জায়গা থেকে তথ্য মুছতে পারে, অথবা ডেভেলপার বললে, বাকি তথ্য মুছুন।",
+          })}
+        </Text>
+      ) : null}
       <div lang={lang} className="flex flex-wrap gap-2 px-6 py-4">
         <Button size="small" variant="secondary" disabled={busy} onClick={download}>
           {t({ en: "Export customer data (JSON)", bn: "গ্রাহকের তথ্য এক্সপোর্ট (JSON)" })}
         </Button>
-        <Button size="small" variant="danger" disabled={busy || erased} onClick={erase}>
+        <Button size="small" variant="danger" disabled={busy} onClick={erase}>
           {erased
-            ? t({ en: "Erased", bn: "মুছে ফেলা হয়েছে" })
+            ? t({ en: "Erase remaining data", bn: "বাকি তথ্য মুছুন" })
             : t({ en: "Erase customer", bn: "গ্রাহকের তথ্য মুছুন" })}
         </Button>
       </div>

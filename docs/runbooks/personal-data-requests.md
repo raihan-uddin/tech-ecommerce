@@ -19,7 +19,13 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 
 ## 3. Erase (deletion request)
 
-**Erase customer**, type `ERASE`, confirm. It is refused while one of the customer's orders is neither delivered (or collected) nor cancelled: erasing the address would stop the delivery. Finish or cancel those orders first. It is also refused for up to a minute while an email to the customer is being sent ("An email is being sent, try again in a minute"): wait, then press it again.
+**Erase customer**, type `ERASE`, confirm. It is refused while one of the customer's orders is neither delivered (or collected) nor cancelled: erasing the address would stop the delivery. Finish or cancel those orders first. It is also refused for up to a minute while an email to the customer is being sent ("An email is being sent, try again in a minute"): wait, then press it again. The same goes while the customer is placing an order.
+
+**Online payments.** The erase is refused for an hour after the customer started an online payment, and as long as the shop holds money for a cart that did not become an order. Look that payment up in Settings → Activity log ("What changed": "Payments and refunds") and in the merchant panel (`docs/runbooks/online-payments.md`); the developer closes it, then you can erase. A payment that could not be saved in the shop has no record here, so the erase cannot see it: it is only in the merchant panel and the log.
+
+**Time limit.** If one step takes longer than 20 seconds, the erase is stopped and nothing is erased. Try again later; if it happens again, tell the developer.
+
+**Erase remaining data.** On a customer who was erased before, the button has this name. Use it after a restored backup, when an order still came in for the customer, or when the shop has since learned to erase more. **After the update with this button, erase every customer who was erased with an older version once more.**
 
 All of the following happens in one database transaction (all or nothing). Running it again is safe and changes nothing more.
 
@@ -43,10 +49,9 @@ All of the following happens in one database transaction (all or nothing). Runni
 
 ## 4. Not changed by the erase action (and why)
 
-- **Activity log (audit).** Append-only by design (a database trigger refuses changes); it is the record of who did what. Customer and order changes are logged with field names only, never values. A staff note and the note of a confirmation call are logged as "written, when and by whom", without the text; **entries from before 25 Dec 2026 can still hold the text of such a note.**
+- **Activity log (audit).** Append-only by design (a database trigger refuses changes); it is the record of who did what. Customer and order changes are logged with field names only, never values. A staff note and the note of a confirmation call are logged as "written, when and by whom", without the text.
 - **Payment records** at the gateway and the payment rows in the shop (bKash / SSLCOMMERZ references, which may include the payer's number or email). They are needed to reconcile and refund. The gateways keep their own copies under their own rules.
 - **Notes on a refund**, typed by staff: part of the payment record. Write no name or number in them.
-- **The working copy of a checkout.** Medusa keeps a finished checkout for 3 days. The erase deletes the copy in the database; the one in Redis expires by itself after those 3 days.
 - **Backups.** Encrypted database backups in R2 keep the old data until they expire (see `infra/README.md` §4). The erase is not re-run on restore: if a backup older than the erase is ever restored, erase the customer again.
 - **Emails already delivered** (in the customer's and the shop's mailboxes) and the email provider's sending log (Brevo: delete the contact there by hand if they are listed).
 - **A contact ticket or builder lead sent under another mobile or email, or by a guest with no customer record.** The erase finds these only by the customer's own email and phone (a mobile is matched in any form: 01…, +880…), so such an entry is cleared by hand. In **Demand → Tickets** and **Leads**, search for the mobile or email the person gives and confirm with them that the entry is theirs. The screen changes only the status and the staff note, so ask the developer to clear the entry's personal fields (the same fields as in section 3). Closed tickets and leads are also erased automatically 24 months after closing.
