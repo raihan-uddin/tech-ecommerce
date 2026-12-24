@@ -13,6 +13,7 @@ export function CartDrawer({ state }: { state: AddToCartState }) {
   // because the drawer on top hid others, each with its own old copy of the cart).
   const lastAt = useRef(0);
   useEffect(() => {
+    if (state.status === "error") announceAdd(null);
     if (state.status !== "added" || state.at === lastAt.current) return;
     lastAt.current = state.at;
     announceAdd(state);

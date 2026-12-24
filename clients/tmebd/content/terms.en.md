@@ -39,7 +39,7 @@ You pay by cash on delivery, or at the showroom when you collect your order. See
 
 ## Cancellation
 
-To cancel an order, call us on {{contact.hotline}} as soon as possible. We can cancel an order that has not yet been handed to the courier or collected.
+To cancel an order, call us on {{contact.hotline}} as soon as possible. We can cancel an order that has not yet been sent or collected.
 
 ## Returns and warranty
 
@@ -62,4 +62,4 @@ These terms are governed by the laws of Bangladesh.
 {{business.legalName}}, {{address.full}} · {{contact.hotline}} · {{contact.email}}
 Trade licence: {{legal.tradeLicence}}
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026

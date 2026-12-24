@@ -22,8 +22,10 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { packageOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
+import { askGateway, inTime } from "./payments/ask-gateway";
 import { sessionRef } from "./payments/gateway-provider";
 import { paymentFeeOf } from "./settings/schemas";
+import { stopIfRedisLost } from "./redis-outage";
 
 /**
  * Whose cart is it? Core Medusa lets anyone who has a cart's id read, change, take over and
@@ -38,6 +40,8 @@ import { paymentFeeOf } from "./settings/schemas";
  *   not hold the cart for good: the gateway is asked once more (`settlePayment`), and unless it was
  *   paid the shopper gets a new cart. This one stays as it is, so a late payment still becomes its
  *   customer's order.
+ *   Paid, but the order cannot be placed (e.g. sold out): `cart_paying` too, so that the storefront
+ *   says so on the payment's return page, and staff get the reference.
  * - Paid, and the order may not be shown: 409 `cart_paid`, so the storefront can say that the
  *   payment arrived and nobody pays for the same products again. It says nothing about the order.
  * - Completing a cart with any such payment is allowed, because the session may have ended while
@@ -242,13 +246,24 @@ const RECENT_MS = 60_000;
 const RECENT_MAX = 1_000;
 const recent = new Map<string, { at: number; renewed: RenewedCart }>();
 
+/** What the workflow engine tells about a cart's completion. */
+type Completed = {
+  transaction: { hasFinished(): boolean };
+  errors?: { action?: string; handlerType?: string; error?: Failure }[];
+};
+type Failure = { message?: string; name?: string; type?: string; code?: string };
+
+/** What went wrong, for the log. Never the message: a database error can hold customer data. */
+const kindOf = (e?: Failure) => e?.type ?? e?.code ?? e?.name ?? "unknown";
+
 /** Medusa's answer when the gateway was asked and has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
 
 /**
  * Asks the gateway about a payment nobody finished, by completing the cart, as the shopper's
- * return and the gateway's own notification do: paid, the cart becomes its customer's order. Not
- * known in time (no answer, or the order could not be placed): the reference is logged for staff.
+ * return and the gateway's own notification do: paid, the cart becomes its customer's order.
+ * `unplaced`: paid, but the order cannot be placed. Then, and when it is not known in time, the
+ * reference is logged for staff.
  * The work goes on after the time limit, so a slow "paid" still becomes the order; until then the
  * cart must not be read again, because Medusa marks it completed before it asks the gateway.
  * `busy`: another request is completing this cart right now.
@@ -256,38 +271,78 @@ const NOT_AUTHORIZED = /not authorized with the provider/i;
 async function settlePayment(
   scope: MedusaContainer,
   cart: CartRow,
-): Promise<"done" | "late" | "busy"> {
+): Promise<"done" | "late" | "busy" | "unplaced"> {
   const refs = gatewayPayments(cart).map((s) => s.id);
-  let timer: NodeJS.Timeout | undefined;
-  const run = await Promise.race([
+  let failed: string[] = [];
+  const run = await inTime<{ result: Completed | null }>(
     scope
       .resolve(Modules.WORKFLOW_ENGINE)
       .run(completeCartWorkflowId, { input: { id: cart.id }, throwOnError: false })
-      .catch(() => null),
-    new Promise<"late">((resolve) => {
-      timer = setTimeout(() => resolve("late"), SETTLE_MS);
-    }),
-  ]);
-  clearTimeout(timer);
+      .then(
+        (result: Completed) => ({ result }),
+        (err: Failure) => {
+          failed = [`not started (${kindOf(err)})`];
+          return { result: null };
+        },
+      ),
+    SETTLE_MS,
+  );
   let sessions: (Session | null)[] = [];
   let asked = false;
-  if (run && run !== "late") {
-    if (!run.transaction.hasFinished()) return "busy";
-    if (!run.errors?.length) return "done";
-    asked = NOT_AUTHORIZED.test(String(run.errors[0]?.error?.message));
+  const result = run?.result;
+  if (result) {
+    if (!result.transaction.hasFinished()) return "busy";
+    if (!result.errors?.length) return "done";
+    asked = NOT_AUTHORIZED.test(String(result.errors[0]?.error?.message));
+    const undo = result.errors.filter((e) => e.handlerType === "compensate");
+    // "Not paid" with everything undone is the normal case and needs no line.
+    if (!asked || undo.length) {
+      failed = result.errors.map(
+        (e) => `${undo.includes(e) ? "undo of " : ""}${e.action} (${kindOf(e.error)})`,
+      );
+    }
     const after = await readCart(scope, cart.id, ["payment_collection.payment_sessions.data"]);
     sessions = after?.payment_collection?.payment_sessions ?? [];
   }
+  // Lost while the order was made: nothing is wrong with it, and the shopper's next try places it.
+  const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  stopIfRedisLost(() =>
+    logger.warn(
+      `[payments] not settled, Redis was lost, checked again on the next try, reference ` +
+        refs.map(sessionRef).join(", "),
+    ),
+  );
+  if (failed.length) {
+    logger.warn(
+      `[payments] old cart not placed as an order, reference ${refs.map(sessionRef).join(", ")}, ` +
+        `failed: ${failed.join(", ")}`,
+    );
+  }
+  let unplaced = false;
   for (const id of refs) {
-    if (asked && !sessions.find((s) => s?.id === id)?.data?.no_answer) continue;
-    scope
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(
+    const session = sessions.find((s) => s?.id === id);
+    // Refused for another reason, usually before the gateway was asked: it is asked here.
+    const said = !session
+      ? "unknown"
+      : asked
+        ? session.data?.no_answer
+          ? "unknown"
+          : "not_paid"
+        : await askGateway(scope, session, SETTLE_MS);
+    if (said === "paid") {
+      unplaced = true;
+      logger.error(
+        `[payments] PAID, BUT THE ORDER COULD NOT BE PLACED, reference ${sessionRef(id)}: ` +
+          `call the customer, then place the order or send the money back`,
+      );
+    } else if (said === "unknown") {
+      logger.error(
         `[payments] cart renewed while a payment could not be checked, reference ` +
           `${sessionRef(id)}: check the merchant panel`,
       );
+    }
   }
-  return run === "late" ? "late" : "done";
+  return unplaced ? "unplaced" : run ? "done" : "late";
 }
 
 /**
@@ -330,7 +385,7 @@ export async function renewCart(
 
       if (gatewayPayments(old).length) {
         const settled = await settlePayment(scope, old);
-        if (settled === "busy") return "paying";
+        if (settled === "busy" || settled === "unplaced") return "paying";
         const now = settled === "done" ? await read() : old;
         const after = now ? cartAccess(now, actor).access : "gone";
         if (after !== "other") return after === "own" ? "gone" : after;
@@ -376,6 +431,7 @@ async function copyLines(
   try {
     cartId = await create(lines.map(item));
   } catch (err) {
+    stopIfRedisLost();
     // One product that cannot be sold now must not cost the shopper the others. A package is
     // all or nothing: without one of its parts it is not a working system.
     if (!(err instanceof MedusaError) && !(err as { type?: unknown } | null)?.type) throw err;
@@ -391,6 +447,7 @@ async function copyLines(
           input: { cart_id: cartId, items: group.map(item) },
         });
       } catch {
+        stopIfRedisLost();
         skipped += group.length;
       }
     }

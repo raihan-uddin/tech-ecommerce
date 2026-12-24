@@ -213,8 +213,10 @@ export const SELF_AUDITED = [
   "/admin/users/:id/role",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
+  "/admin/integrations/:slug/secrets/:field", // integration.key_removed in its workflow
   "/admin/settings/:key",
   "/admin/theme/draft", // settings.theme_draft.save / discard in its workflow (issue 354)
   "/admin/theme/publish", // settings.theme.publish in publish-theme
@@ -235,6 +237,7 @@ export const SELF_AUDITED = [
   "/admin/review-blocks/:id", // review_block.delete in its workflow
   "/admin/orders/:id/cod-call",
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
+  "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel

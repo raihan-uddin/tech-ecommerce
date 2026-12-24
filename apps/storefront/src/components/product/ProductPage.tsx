@@ -1177,6 +1177,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 text: tProduct("wishlistAdd"),
                 full: tProduct("wishlistFull"),
                 error: tProduct("wishlistError"),
+                signIn: tProduct("wishlistSignIn"),
               }}
             />
           ) : null}
@@ -1586,7 +1587,6 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                       ariaLabel={tProduct("addToCartFor", { title: s.title })}
                       errorLabel={tProduct("addError")}
                       stockLabel={tCart("stock")}
-                      addedLabel={tCart("added")}
                       // 44 px high here, not the 40 drawn: see CardAdd.
                       tall
                     />

@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { normalizeBdMobile } from "../../../../lib/bd-mobile";
 import { orderCancelToken } from "../../../../lib/order-access";
+import { orderReturnStates } from "../../../../lib/order-return";
 import {
   lookupInput,
   TRACKING_FIELDS,
@@ -21,7 +22,11 @@ export const OrderLookupBody = z.object({
 /** Only recent orders can be looked up: an old order number + phone pair stops working. */
 export const LOOKUP_MAX_AGE_DAYS = 60;
 
-type Row = TrackingOrderRow & { created_at: string | Date; updated_at: string | Date };
+type Row = TrackingOrderRow & {
+  customer_id: string | null;
+  created_at: string | Date;
+  updated_at: string | Date;
+};
 
 /** An id no order has: the filter for a tracking number that matched no parcel. */
 const NO_ORDER = "-";
@@ -39,8 +44,9 @@ const NO_ORDER = "-";
  *   also runs when the number matched nothing, and the order is only read in full once the
  *   phone matches. So the response time does not show that a number belongs to this shop.
  * - A tracking number in other letter case is found too; the phone has to match all the same.
- * - No personal data: status, courier, tracking number and link, dates. No name, address, email
- *   or items. The order id only while the guest may still cancel it (`cancel`, issue 1554).
+ * - No personal data: status, courier, tracking number and link, dates, how a return stands. No
+ *   name, address, email or items. The order id only while the guest may still cancel it
+ *   (`cancel`, issue 1554).
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -91,7 +97,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     if (match) {
       const { data } = await query.graph({
         entity: "order",
-        fields: [...TRACKING_FIELDS, "created_at", "updated_at"],
+        fields: [...TRACKING_FIELDS, "customer_id", "created_at", "updated_at"],
         filters: { id: match.id },
       });
       order = (data as unknown as Row[])[0];
@@ -102,10 +108,14 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     return;
   }
   const ready = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
-  const view = await trackingView(req.scope, order);
+  const [view, returns] = await Promise.all([
+    trackingView(req.scope, order),
+    orderReturnStates(req.scope, order),
+  ]);
   res.json({
     order: {
       ...view,
+      returns,
       placed_at: new Date(order.created_at).toISOString(),
       pickup_ready_at: typeof ready === "string" ? ready : null,
       // Guest self-cancel (issue 1554): while it can be cancelled, the order id and a 30-minute

@@ -1,6 +1,15 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { bookingUnderWay, CANCEL_WHILE_BOOKING, refuseHandShipping } from "./courier-api/booking";
+import { auditActor } from "./audit/actor";
+import { recordAudit } from "./audit/record";
+import {
+  bookingUnderWay,
+  CANCEL_WHILE_BOOKING,
+  courierMayHold,
+  OWN_UNCHECKED,
+  refuseHandShipping,
+} from "./courier-api/booking";
+import { isOwnDelivery, OWN_DELIVERY } from "./couriers";
 import { withOrderMetadataLock } from "./order-metadata";
 import { openOrderChange } from "./order-return";
 
@@ -41,8 +50,17 @@ export const orderOfPaymentCollection: OrderIdOf = async (req) =>
       { order?: { id: string } | null } | undefined
   )?.order?.id;
 
-/** Fulfilment metadata only the server writes (the parcel's cash and its courier booking). */
-const SERVER_PARCEL_KEYS = ["cod_amount", "courier_booking", "courier_booking_pending"];
+/**
+ * Fulfilment metadata only the server writes: the parcel's cash, its courier booking, and who
+ * brings it (saved when it is marked shipped, with that route's checks).
+ */
+const SERVER_PARCEL_KEYS = [
+  "cod_amount",
+  "courier_booking",
+  "courier_booking_pending",
+  "courier",
+  "carried_by",
+];
 
 /** The core routes that create a fulfilment take any `metadata`: those keys are dropped from it. */
 export function dropServerParcelKeys(
@@ -128,9 +146,33 @@ export async function refuseOpenChange(
 }
 
 /**
+ * POST /admin/orders/:id/payment-sessions/authorize {payment_session_id}: 404 unless the session
+ * belongs to the order in the path. Core never compares them, so the order's lock, and a location
+ * manager's scope, would be checked on one order while another one's payment is written.
+ */
+export async function requireSessionOfOrder(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const id = (req.body as { payment_session_id?: unknown } | undefined)?.payment_session_id;
+  if (typeof id !== "string" || !id) return next(); // core's body check answers
+  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "payment_session",
+    fields: ["payment_collection.order.id"],
+    filters: { id },
+  });
+  const session = data[0] as unknown as
+    { payment_collection?: { order?: { id: string } | null } | null } | undefined;
+  if (session?.payment_collection?.order?.id === req.params.id) return next();
+  res.status(404).json({ type: "not_found", message: "This order has no such payment session" });
+}
+
+/**
  * Marking a parcel shipped by hand, after `holdOrderLock`: refused while a courier
  * books it, and once it is booked accepted with the booking's own number only, or two parcels with
- * the same cash could be on their way (#495).
+ * the same cash could be on their way (#495). Own delivery has no number that shows staff looked
+ * at the courier, so while a courier may still hold a parcel they confirm it (`checked`, audited).
  */
 export async function refuseWhileBooking(
   req: MedusaRequest,
@@ -144,14 +186,32 @@ export async function refuseWhileBooking(
       { select: ["id", "metadata", "shipped_at"] },
     );
   // `requireTrackingNumber` ran before: every label has a number. A shipped one: core says so.
-  const labels = (req.body as { labels?: { tracking_number: string }[] }).labels ?? [];
-  const refused =
+  const body = req.body as {
+    labels?: { tracking_number: string }[];
+    additional_data?: { courier?: unknown; checked?: unknown };
+  };
+  const labels = body.labels ?? [];
+  let refused =
     f && !f.shipped_at
       ? refuseHandShipping(
           f,
           labels.map((l) => l.tracking_number.trim()),
         )
       : null;
+  if (f && !f.shipped_at && !refused && isOwnDelivery(body.additional_data?.courier)) {
+    const held = await courierMayHold(req.scope, req.params.id!, f);
+    if (held && body.additional_data?.checked !== true) refused = OWN_UNCHECKED;
+    else if (held) {
+      await recordAudit(req.scope, {
+        actor: auditActor(req),
+        action: "courier.own_delivery_checked",
+        entity_type: "fulfillment",
+        entity_id: f.id,
+        before: held,
+        after: { order_id: req.params.id!, courier: OWN_DELIVERY },
+      });
+    }
+  }
   if (refused) {
     res.status(400).json({ type: "invalid_data", message: refused });
     return;

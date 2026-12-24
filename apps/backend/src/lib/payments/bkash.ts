@@ -29,6 +29,8 @@ export type BkashConfig = {
 
 type Token = { id_token: string; expires_at: number };
 const TOKEN_AAD = "bkash.token";
+/** A Redis that takes the connection but does not answer must not hold up a payment (issue 1797). */
+const REDIS_TIMEOUT_MS = 2000;
 /** Stop using a token this long before bKash expires it. */
 const EXPIRY_MARGIN_SEC = 300;
 
@@ -39,7 +41,10 @@ let redis: Redis | null | undefined;
 function redisClient(): Redis | null {
   if (redis === undefined) {
     redis = process.env.REDIS_URL
-      ? new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 2 })
+      ? new Redis(process.env.REDIS_URL, {
+          maxRetriesPerRequest: 2,
+          commandTimeout: REDIS_TIMEOUT_MS,
+        })
       : null;
   }
   return redis;
@@ -53,16 +58,19 @@ const tokenKey = (cfg: BkashConfig) =>
     .slice(0, 32);
 
 async function cachedToken(key: string): Promise<Token | null> {
-  let token = memory.get(key) ?? null;
-  if (!token) {
-    try {
-      const stored = await redisClient()?.get(key);
-      if (stored) token = decryptJson<Token>(stored, { aad: TOKEN_AAD });
-    } catch {
-      // Redis down or an old envelope: ask bKash for a new token.
-    }
+  const valid = (token?: Token) => (token && token.expires_at > Date.now() ? token : null);
+  const own = valid(memory.get(key));
+  if (own) return own;
+  try {
+    const stored = await redisClient()?.get(key);
+    const shared = valid(stored ? decryptJson<Token>(stored, { aad: TOKEN_AAD }) : undefined);
+    // Kept here too: the next payment needs no Redis, and no new token while Redis is away.
+    if (shared) memory.set(key, shared);
+    return shared;
+  } catch {
+    // Redis down or an old envelope: ask bKash for a new token.
+    return null;
   }
-  return token && token.expires_at > Date.now() ? token : null;
 }
 
 async function grantToken(cfg: BkashConfig, key: string): Promise<string> {

@@ -7,6 +7,8 @@ import { AccountShell } from "../../../../../components/account/AccountShell.tsx
 import { CancelOrder } from "../../../../../components/account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../../../../../components/account/OrderStatusBadge.tsx";
 import { TrackingTimeline } from "../../../../../components/account/TrackingTimeline.tsx";
+import { FocusedAlert } from "../../../../../components/FocusedAlert.tsx";
+import { ReturnStates } from "../../../../../components/track/ReturnStates.tsx";
 import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
 import { getOrderDetail, requireCustomer } from "../../../../../lib/account.ts";
 import { cancelOrder } from "../../../../../lib/actions/account.ts";
@@ -23,6 +25,7 @@ import {
   etaDate,
   lineWarrantyMonths,
   orderDiscount,
+  orderReturns,
   timeline,
   trackingStatus,
 } from "../../../../../lib/orders.ts";
@@ -125,6 +128,25 @@ export default async function OrderPage({ params, searchParams }: Props) {
   // Only a delivered order can be returned; the backend says whether, and until when.
   const returns =
     tracking.status === "delivered" ? await getReturnInfo(id, await backendClientHeaders()) : null;
+  // After two refusals the text says so for both, so the single refusal is left out.
+  const limit = returns?.block === "request_limit";
+  const states = orderReturns(tracking).filter((r) => !(limit && r.state === "declined"));
+  const refused =
+    !states.length || states[0]!.state === "declined" || states[0]!.state === "closed";
+  // What the customer can still do, or why not where the states above do not say it already.
+  const returnNote =
+    returns?.eligible && returns.deadline
+      ? tReturn("until", { date: formatDate(returns.deadline, locale) })
+      : returns?.block === "request_limit"
+        ? tReturn("request_limit")
+        : // A backend from before the states were sent (during a deploy) still says this much.
+          !states.length && returns?.block === "request_pending"
+          ? tReturn("request_pending")
+          : refused && returns?.block === "change_open"
+            ? tReturn("change_open")
+            : refused && returns?.block === "window_closed"
+              ? tReturn("closed")
+              : null;
   const policyHref = hasContentPage("warranty", locale) ? href(routes.warranty, locale) : null;
 
   return (
@@ -175,38 +197,29 @@ export default async function OrderPage({ params, searchParams }: Props) {
         </NextIntlClientProvider>
       ) : null}
 
-      {/* Return request (issue 230): the button only while a return can be requested. */}
-      {returns?.requested && query.return === "requested" ? (
-        <Alert variant="success">{tReturn("sent")}</Alert>
+      {/* Returns (issue 230): how each one stands, and the button while one can be requested. */}
+      {states[0]?.state === "asked" && query.return === "requested" ? (
+        <FocusedAlert variant="success">{tReturn("sent")}</FocusedAlert>
       ) : null}
-      {returns &&
-      (returns.eligible ||
-        returns.requested ||
-        returns.block === "window_closed" ||
-        returns.block === "change_open" ||
-        returns.block === "request_limit") ? (
+      {states.length || returnNote ? (
         <div
           data-testid="return-request"
           className={cx(card, "flex flex-wrap items-center justify-between gap-3 p-5")}
         >
-          <p className="text-body text-fg-secondary">
-            {returns.eligible && returns.deadline
-              ? tReturn("until", { date: formatDate(returns.deadline, locale) })
-              : returns.block === "change_open" || returns.block === "request_limit"
-                ? tReturn(returns.block)
-                : returns.requested
-                  ? tReturn("pending")
-                  : tReturn("closed")}
-            {policyHref ? (
-              <>
-                {" "}
-                <a href={policyHref} className={link}>
-                  {tReturn("policy")}
-                </a>
-              </>
+          <div className="flex min-w-0 flex-col gap-3">
+            <ReturnStates returns={states} locale={locale} />
+            {returnNote || policyHref ? (
+              <p className="text-body text-fg-secondary">
+                {returnNote}{" "}
+                {policyHref ? (
+                  <a href={policyHref} className={link}>
+                    {tReturn("policy")}
+                  </a>
+                ) : null}
+              </p>
             ) : null}
-          </p>
-          {returns.eligible ? (
+          </div>
+          {returns?.eligible ? (
             <ButtonLink
               href={href(`${routes.accountOrders}/${id}/return`, locale)}
               variant="secondary"

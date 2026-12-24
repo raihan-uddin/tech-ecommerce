@@ -23,6 +23,8 @@ import {
   isShowroomOrder,
   pickupReady,
   safeTrackingHref,
+  ownCarrier,
+  ownDeliveryBody,
   shipmentBody,
   staffNotes,
   trackingNumberError,
@@ -157,6 +159,26 @@ describe("manual courier", () => {
       labels: [{ tracking_number: "SF123", tracking_url: "https://x.test/SF123", label_url: "" }],
       additional_data: { courier: "Steadfast" },
     });
+  });
+  it("own delivery: no label, and who carries it only when typed", () => {
+    const f = { id: "ful_1", items: [{ line_item_id: "li_1", quantity: 2 }] };
+    expect(ownDeliveryBody(f, "  ")).toEqual({
+      items: [{ id: "li_1", quantity: 2 }],
+      labels: [],
+      additional_data: { courier: "own_delivery" },
+    });
+    expect(ownDeliveryBody(f, " Test Carrier ").additional_data).toEqual({
+      courier: "own_delivery",
+      carried_by: "Test Carrier",
+    });
+    expect(ownDeliveryBody(f, "", true).additional_data).toEqual({
+      courier: "own_delivery",
+      checked: true,
+    });
+    const saved = (metadata: Record<string, unknown>) => ownCarrier({ ...f, metadata });
+    expect(saved({ courier: "own_delivery", carried_by: "Test Carrier" })).toBe("Test Carrier");
+    expect(saved({ courier: "own_delivery" })).toBe("");
+    expect(saved({ courier: "Pathao" })).toBeNull();
   });
   it("saves the listed courier name, or the typed name for Other", () => {
     const listed = { code: "redx", name: "RedX", tracking_url_template: null };

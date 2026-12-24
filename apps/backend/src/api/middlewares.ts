@@ -63,6 +63,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
@@ -76,8 +77,10 @@ import {
 } from "../lib/builder/account";
 import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
+import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
@@ -94,6 +97,7 @@ import {
   refuseOpenChange,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
+  requireSessionOfOrder,
 } from "../lib/order-route-guards";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
@@ -106,6 +110,7 @@ import {
   collectionOwnerGuard,
   markCartComplete,
   markCartRenew,
+  refuseCart,
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
@@ -143,7 +148,11 @@ import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/cu
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
 import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
+import { staffLoginLockout } from "../lib/staff/login-lockout";
+import { staffPasswordRules, staffResetRequested } from "../lib/staff/password-policy";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
+import { staffSessions } from "../lib/staff/sessions";
+import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -152,17 +161,20 @@ import {
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
+import { gatewayConfig } from "../lib/payments/gateway-config";
+import { GATEWAY_UNAVAILABLE, GATEWAYS, isGatewayProvider } from "../lib/payments/gateways";
 import {
   approveRefund,
   oneRefundAtATime,
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
-import { isGatewayProvider } from "../lib/payments/gateways";
+import { paidWithoutOrder } from "../lib/payments/paid-without-order";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
-import { networkKey, rateLimit } from "../lib/rate-limit";
+import { rateLimit } from "../lib/rate-limit";
+import { cartNeedsRedis } from "../lib/redis-outage";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -172,6 +184,7 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
+import { MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
@@ -266,16 +279,25 @@ export function guardServerOrderMetadata(
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
  * accepts a shipment without labels, so it is refused here with a clear message. At least
  * TRACKING_NUMBER_MIN characters (issue 1619) and nothing the guest lookup refuses (issue 1710):
- * it matches on this number. Spaces at the ends are taken off before it is saved.
+ * it matches on this number. Spaces at the ends are taken off before it is saved. A parcel the
+ * shop's own people bring has no number at all (issue 483): a made-up one would be a dead link.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  if (!(req.body as { labels?: unknown[] } | undefined)?.labels?.length) {
-    return refuseTrackingNumber(res);
+  const body = req.body as
+    { labels?: unknown[]; additional_data?: { courier?: unknown } } | undefined;
+  if (isOwnDelivery(body?.additional_data?.courier)) {
+    if (!body?.labels?.length) return next();
+    res.status(400).json({
+      type: "invalid_data",
+      message: "A parcel your own team brings has no tracking number. Leave it out.",
+    });
+    return;
   }
+  if (!body?.labels?.length) return refuseTrackingNumber(res);
   checkLabels(req, res, next);
 }
 
@@ -446,34 +468,13 @@ const staffSignInLimits = (route: string) => [
 export const staffEmailpassLimits = staffSignInLimits("emailpass");
 export const staffSessionLimits = staffSignInLimits("session");
 
-/** The email in the body together with the client's network (IPv4 /24, IPv6 /64). */
-const emailFromNetwork = (req: MedusaRequest) => {
-  const email = identifierKey((req.body as Record<string, unknown> | undefined)?.email);
-  return [email ? `${email}|${networkKey(req.ip)}` : null];
-};
-
 /**
- * Failed staff logins (security review L2; review of #1474, M2): 10 per IP and 5 per email from
- * one network in 15 minutes, so someone guessing from elsewhere cannot lock the owner out by
- * failing on purpose. Across all networks one account takes at most 50 failures in 15 minutes.
+ * Failed staff logins (security review L2): 10 per IP in 15 minutes, then 429. The lock per
+ * account and network, and per account over all networks, is `staffLoginLockout` (issue 288),
+ * which answers like a wrong password instead.
  */
 export const staffFailedLoginLimits = [
-  rateLimit({
-    name: "staff-login",
-    windowSec: 900,
-    perIp: 10,
-    perIdentifier: 5,
-    countStatuses: [401],
-    identifiers: emailFromNetwork,
-  }),
-  rateLimit({
-    name: "staff-login-account",
-    windowSec: 900,
-    perIp: Infinity,
-    perIdentifier: 50,
-    countStatuses: [401],
-    identifiers: bodyKey("email"),
-  }),
+  rateLimit({ name: "staff-login", windowSec: 900, perIp: 10, countStatuses: [401] }),
 ];
 
 /**
@@ -500,7 +501,11 @@ export const staffResetLimit = rateLimit({
   identifiers: bodyKey("identifier"),
 });
 /** Setting the new password from the emailed link, as for customers: room for a few mistakes. */
-const staffResetUpdateLimit = rateLimit({ name: "staff-reset-update", windowSec: 900, perIp: 10 });
+export const staffResetUpdateLimit = rateLimit({
+  name: "staff-reset-update",
+  windowSec: 900,
+  perIp: 10,
+});
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
@@ -526,7 +531,18 @@ const gatewaySessionLimit = rateLimit({
 });
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-  return isGatewayProvider(provider) ? gatewaySessionLimit(req, res, next) : next();
+  const gateway = GATEWAYS.find((g) => g.provider_id === provider);
+  if (!gateway) return next();
+  return gatewaySessionLimit(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    // Switched off: refused before core opens a session, which would count as an unfinished
+    // payment (lib/payments/open-sessions.ts). gatewayConfig never throws.
+    void gatewayConfig(gateway.slug).then((cfg) =>
+      cfg?.enabled
+        ? next()
+        : next(new MedusaError(MedusaError.Types.NOT_ALLOWED, GATEWAY_UNAVAILABLE)),
+    );
+  });
 }
 
 /** A draft order becomes an order only when there is stock for all its lines (issue 1796). */
@@ -543,18 +559,26 @@ async function draftOrderStockGuard(
   }
 }
 
-/** An online payment never starts for a cart there is too little stock for (issue 1795). */
+/**
+ * An online payment never starts for a cart there is too little stock for (issue 1795). Has the
+ * shopper paid for this cart before, they are not told "sold out" but that the payment is safe.
+ */
 async function gatewayStockGuard(
   req: MedusaRequest,
-  _res: MedusaResponse,
+  res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
+  const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+  if (!isGatewayProvider(provider)) return next();
+  const id = req.params.id!;
   try {
-    const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-    if (isGatewayProvider(provider)) await assertStockBeforePayment(req.scope, req.params.id!);
+    await assertStockBeforePayment(req.scope, id);
     next();
   } catch (err) {
-    next(err);
+    const short = (err as { code?: unknown }).code === MedusaError.Codes.INSUFFICIENT_INVENTORY;
+    const paid = short && (await paidWithoutOrder(req.scope, id).catch(() => false));
+    if (paid) refuseCart(res, id, "paying");
+    else next(err);
   }
 }
 
@@ -811,6 +835,9 @@ export default defineMiddlewares({
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
     },
+    // A quick "try again" while Redis is away, never half an order (issue 1797).
+    { matcher: "/store/carts*", middlewares: [cartNeedsRedis] },
+    { matcher: "/store/payment-collections*", middlewares: [cartNeedsRedis] },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -929,8 +956,9 @@ export default defineMiddlewares({
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
+    // … and one whose session is over; every staff token gets its session id (issue 288).
     // plainPathOnly stays first: auth and webhook paths must be plain.
-    { matcher: "/auth/*", middlewares: [plainPathOnly, staffSessionRevocation] },
+    { matcher: "/auth/*", middlewares: [plainPathOnly, staffSessionRevocation, staffSessions] },
     { matcher: "/hooks/*", middlewares: [plainPathOnly] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
@@ -1031,6 +1059,17 @@ export default defineMiddlewares({
       matcher: "/admin/users/:id/role",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
+    },
+    // Runs after core's own body check, so `validatedBody` is there.
+    {
+      matcher: "/admin/product-categories",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
     },
     {
       matcher: "/admin/brands",
@@ -1314,6 +1353,18 @@ export default defineMiddlewares({
       // its own: Medusa takes the products' stock locks itself behind this, once per request.
       middlewares: [holdOrderLock(() => "draft-order-conversion"), draftOrderStockGuard],
     },
+    {
+      // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
+      matcher: "/admin/cod-cash",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ReceiveCodCashBody)],
+    },
+    {
+      // Can record a capture too, so the same lock; and only for a session of this order.
+      matcher: "/admin/orders/:id/payment-sessions/authorize",
+      methods: ["POST"],
+      middlewares: [requireSessionOfOrder, holdOrderLock(orderInPath)],
+    },
     // Whatever begins an order change runs alone per order (security review of PR 1680).
     ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(
       (matcher) => ({
@@ -1530,7 +1581,8 @@ export default defineMiddlewares({
         rateLimit({
           name: "payment-ipn",
           windowSec: 900,
-          perIp: 60,
+          // A gateway may send every shop's notifications from a few addresses.
+          perIp: 300,
           perIdentifier: 5,
           identifiers: (req) => {
             const ref = (req.body as { tran_id?: unknown } | undefined)?.tran_id;
@@ -2021,7 +2073,7 @@ export default defineMiddlewares({
     {
       matcher: "/auth/user/emailpass",
       methods: ["POST"],
-      middlewares: [...staffEmailpassLimits, ...staffFailedLoginLimits],
+      middlewares: [...staffEmailpassLimits, ...staffFailedLoginLimits, staffLoginLockout],
     },
     {
       // As for customers: core would also log in on GET with a JSON body, past the limit.
@@ -2036,20 +2088,27 @@ export default defineMiddlewares({
     {
       matcher: "/auth/user/emailpass/reset-password",
       methods: ["POST"],
-      middlewares: [staffResetLimit],
-    },
-    {
-      matcher: "/auth/user/emailpass/update",
-      methods: ["POST"],
-      middlewares: [staffResetUpdateLimit],
+      middlewares: [staffResetLimit, staffResetRequested],
     },
     {
       matcher: "/auth/user/emailpass/register",
       methods: ["POST"],
-      middlewares: [staffRegisterLimit],
+      middlewares: [staffRegisterLimit, staffPasswordRules("register")],
+    },
+    // Setting a new password with the reset link: the staff password rules (issue 288) run
+    // before core uses the link up.
+    {
+      matcher: "/auth/user/emailpass/update",
+      methods: ["POST"],
+      middlewares: [staffResetUpdateLimit, staffPasswordRules("update")],
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
     { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    {
+      matcher: "/auth/mfa/challenges/:id/verify",
+      methods: ["POST"],
+      middlewares: [staffTwoFactorLog],
+    },
     { matcher: "/auth/verification/*", methods: ["POST"], middlewares: [staffVerificationLimit] },
     {
       matcher: "/auth/customer/phonepass/reset-password",
@@ -2153,7 +2212,13 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      additionalDataValidator: { courier: z.string().trim().max(60).optional() },
+      additionalDataValidator: {
+        courier: z.string().trim().max(60).optional(),
+        // Own delivery only: who carries it. Staff see it, customers never do.
+        carried_by: z.string().trim().max(60).optional(),
+        // Own delivery while a courier may still hold a parcel: staff looked on its portal.
+        checked: z.boolean().optional(),
+      },
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.

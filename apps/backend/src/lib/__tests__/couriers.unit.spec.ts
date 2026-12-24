@@ -1,7 +1,9 @@
-import { courierName, trackingLink } from "../couriers";
+import { courierName, isOwnDelivery, trackingLink } from "../couriers";
 import { shipmentView } from "../shipments";
 
 const templates = { pathao: "https://track.example.test/pathao?id={tracking_number}" };
+
+const OWN = "own_delivery";
 
 describe("manual courier (#624)", () => {
   it("shows the courier's name from a code or name; other text as typed", () => {
@@ -40,6 +42,7 @@ describe("manual courier (#624)", () => {
       courier: "Pathao",
       tracking_number: "PA123",
       tracking_url: "https://track.example.test/pathao?id=PA123",
+      own_delivery: false,
       shipped_at: "2026-12-10T06:00:00.000Z",
       delivered_at: null,
       // Booked by hand: the courier reports nothing (issue 505).
@@ -50,5 +53,37 @@ describe("manual courier (#624)", () => {
     expect(
       shipmentView({ id: "ful_2", labels: [{ tracking_number: "X" }] }, templates),
     ).toMatchObject({ courier: null, tracking_number: "X", tracking_url: null });
+  });
+
+  it("own delivery (issue 483): by code or name; no number, no link, never who carries it", () => {
+    expect([OWN, "Own delivery", "pathao", "", null].map(isOwnDelivery)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    const view = shipmentView(
+      {
+        id: "ful_3",
+        metadata: {
+          courier: OWN,
+          carried_by: "Test Carrier",
+          // Cancelled at the courier before our own people took the parcel.
+          courier_booking: { status: "cancelled", status_at: "2026-12-10T05:00:00Z" },
+        },
+        shipped_at: "2026-12-10T06:00:00Z",
+        labels: [],
+      },
+      templates,
+    );
+    expect(view).toMatchObject({
+      courier: "Own delivery",
+      own_delivery: true,
+      tracking_number: null,
+      tracking_url: null,
+      courier_status: null,
+    });
+    expect(JSON.stringify(view)).not.toContain("Test Carrier");
   });
 });

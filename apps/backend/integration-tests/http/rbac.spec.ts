@@ -350,7 +350,7 @@ medusaIntegrationTestRunner({
         // Switching off ended the earlier sessions (#290): the Developer signs in again, after
         // the second of the switch-off.
         await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000) + 20));
-        const signedIn = staffHeaders(container, dev.user.id);
+        const signedIn = await staffHeaders(container, dev.user.id);
         expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
         expect(
           (await call("post", `/admin/users/${dev.user.id}/disable`, owner.headers)).status,

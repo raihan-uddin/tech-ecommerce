@@ -332,6 +332,8 @@ services:
       # "off" = admin. is NOT behind the Cloudflare Access check (docs/runbooks/cloudflare-access.md
       # "Turning Access off"). Anything else keeps the check.
       ADMIN_ACCESS: ${ADMIN_ACCESS:-on}
+      # The visitor's address is taken from CF-Connecting-IP on requests from here only.
+      CLOUDFLARED_IP: ${TUNNEL_NET:-10.213.84}.2
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/maintenance.html:/etc/caddy/maintenance.html:ro
@@ -341,7 +343,11 @@ services:
     depends_on:
       medusa-server: { condition: service_healthy }
       access-verify: { condition: service_healthy }
-    networks: [default, cms]
+    networks:
+      default:
+      cms:
+      tunnel:
+        ipv4_address: ${TUNNEL_NET:-10.213.84}.3
     mem_limit: ${CADDY_MEM_LIMIT:-64m}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
@@ -366,14 +372,27 @@ services:
       TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?}
     depends_on:
       caddy: { condition: service_healthy }
+    # Only this network: `caddy` is then always reached from the address above.
+    networks:
+      tunnel:
+        ipv4_address: ${TUNNEL_NET:-10.213.84}.2
     mem_limit: 128m
 
 # The CMS container (storefront-cms) lives on its own network with Caddy and Postgres only, so it
 # cannot reach the shop's services and they cannot reach it (security review of #1308). It is a
 # normal bridge network: uploads still reach R2.
+#
+# cloudflared and Caddy share a small network with fixed addresses, so Caddy knows which requests
+# came through the tunnel (issue 1846). TUNNEL_NET (the first three numbers) must be free on the
+# host: two installations on one host need different values.
 networks:
   default:
   cms:
+  tunnel:
+    ipam:
+      config:
+        - subnet: ${TUNNEL_NET:-10.213.84}.0/29
+          gateway: ${TUNNEL_NET:-10.213.84}.1
 
 volumes:
   postgres-data:

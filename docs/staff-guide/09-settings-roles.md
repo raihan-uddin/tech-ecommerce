@@ -19,7 +19,7 @@ Mostly for the owner and the manager. Where: **Settings**.
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 
-**Keys and passwords** go only into the Integrations cards. They are stored scrambled and never shown again. Never send them by chat or email.
+**Keys and passwords** go only into the Integrations cards. They are stored scrambled and never shown again. An empty key box keeps the saved key; **Remove key** deletes it (cancel it at the provider too). Never send them by chat or email.
 
 ## Theme & layout
 

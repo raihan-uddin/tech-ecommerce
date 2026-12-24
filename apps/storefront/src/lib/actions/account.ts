@@ -21,7 +21,13 @@ import { emailConfirmation } from "../email-confirmation.ts";
 import { startGoogle } from "../google-sign-in.ts";
 import { medusa } from "../medusa.ts";
 import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
-import { postReturnRequest, returnBody, type ReturnResult } from "../order-return.ts";
+import {
+  postReturnRequest,
+  returnBody,
+  returnErrors,
+  type ReturnErrors,
+  type ReturnResult,
+} from "../order-return.ts";
 import { alertCancelReturn } from "../own-demand.ts";
 import { routes } from "../routes.ts";
 import { isId } from "../id.ts";
@@ -196,7 +202,10 @@ export async function cancelOrder(id: string, reason: unknown): Promise<CancelRe
 }
 
 export type ReturnRequestState =
-  { status: "idle" } | Exclude<ReturnResult, { status: "requested" }>;
+  | { status: "idle" }
+  /** Fields left out, by field name. */
+  | { status: "missing"; errors: ReturnErrors }
+  | Exclude<ReturnResult, { status: "requested" }>;
 
 /**
  * The signed-in customer asks to return items of their own delivered order (issue 230). The
@@ -209,7 +218,7 @@ export async function requestReturn(
   form: FormData,
 ): Promise<ReturnRequestState> {
   const body = returnBody(form);
-  if (!body) return { status: "invalid" };
+  if (!body) return { status: "missing", errors: returnErrors(form) };
   const result = await postReturnRequest(String(id), await backendClientHeaders(), body);
   if (result.status !== "requested") return result;
   redirect(`${localePath(`${routes.accountOrders}/${id}`, localeOf(form))}?return=requested`);
@@ -454,18 +463,20 @@ export type EmailSwitchState = {
 };
 
 /**
- * Turns price and stock alert emails on or off for the signed-in customer's own confirmed address
- * (issue 1718). The form carries no address. An ended session: to sign-in, then back.
+ * Turns review requests, or price and stock alert emails, on or off for the signed-in customer's
+ * own confirmed address (issues 1738, 1718). The form carries no address. An ended session: to
+ * sign-in, then back.
  */
 export async function setEmailPreference(
   prev: EmailSwitchState,
   form: FormData,
 ): Promise<EmailSwitchState> {
   const receive = form.get("receive") === "1";
+  const topic = form.get("topic") === "reviews" ? "reviews" : "alerts";
   try {
     await post(
       "/store/customers/me/email-preferences",
-      { topic: "alerts", receive },
+      { topic, receive },
       await backendClientHeaders(),
     );
     return { status: "saved", receive };

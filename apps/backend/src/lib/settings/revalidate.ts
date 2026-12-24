@@ -1,9 +1,14 @@
 import { createHmac } from "node:crypto";
 import type { Logger } from "@medusajs/framework/types";
-import { queuePurge } from "../cloudflare-purge";
+import { PURGE_MAX_WAIT_MS, queuePurge } from "../cloudflare-purge";
+import { inFlight } from "../in-flight";
 
-/** How long after a theme revalidation the shop host is purged a second time (issue 1454). */
-export const THEME_REPURGE_MS = 10_000;
+/**
+ * How long after a theme revalidation the shop host is purged a second time (issue 1454). The first
+ * purge can wait PURGE_MAX_WAIT_MS for its turn; asked for before that, the second would become
+ * one with it.
+ */
+export const THEME_REPURGE_MS = PURGE_MAX_WAIT_MS + 10_000;
 
 /**
  * A theme publish is served stale while the storefront refreshes (issue 1454): the first request
@@ -34,11 +39,25 @@ function repurgeAfterTheme(logger: Logger, env: NodeJS.ProcessEnv) {
  * The storefront answers with the full URLs to purge, in every locale, and they are queued for
  * the Cloudflare purge (#23); a `settings` or `theme` change purges the whole storefront host.
  */
-export async function revalidateStorefront(
-  target: string[] | { tags: string[]; paths?: string[] },
+export function revalidateStorefront(
+  target: Target,
   logger: Logger,
   env: NodeJS.ProcessEnv = process.env,
   fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  return calls.track(tell(target, logger, env, fetchFn));
+}
+
+type Target = string[] | { tags: string[]; paths?: string[] };
+const calls = inFlight();
+/** Resolves when the calls to the storefront already under way have ended. */
+export const revalidationsSettled = calls.settled;
+
+async function tell(
+  target: Target,
+  logger: Logger,
+  env: NodeJS.ProcessEnv,
+  fetchFn: typeof fetch,
 ): Promise<boolean> {
   const base = env.STOREFRONT_INTERNAL_URL || env.STOREFRONT_URL;
   const secret = env.REVALIDATE_SECRET;

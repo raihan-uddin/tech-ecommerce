@@ -1,4 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { QUEUE_RANGE_DAYS } from "../../src/lib/order-queue";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -63,16 +64,25 @@ medusaIntegrationTestRunner({
         expect((await invoices(other.headers)).status).toBe(400);
       });
 
-      it("L2: staff login is blocked after 5 failed attempts for an email; GET is refused", async () => {
+      it("L2: staff login is locked after 5 failed attempts for an email; GET is refused", async () => {
         const email = "owner@example.test";
         const password = `wrong-${Date.now()}`;
         const login = (body: object) => api.post("/auth/user/emailpass", body, ok);
 
         for (let i = 0; i < 5; i++) expect((await login({ email, password })).status).toBe(401);
+        // Locked for this network (issue 288): answered like a wrong password, never as "locked"
+        // (staff-login.spec.ts has the lockout's own tests).
         const blocked = await login({ email, password });
-        expect(blocked.status).toBe(429);
-        // Counted on the normalised email, not on how it was typed.
-        expect((await login({ email: " Owner@Example.test ", password })).status).toBe(429);
+        expect(blocked.status).toBe(401);
+        expect(blocked.data.message).toBe("Invalid email or password");
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const rows = await pg("staff_login_lock").select("network", "failures", "locked_until");
+        // Counted on the normalised email, not on how it was typed; not counted while locked.
+        expect((await login({ email: " Owner@Example.test ", password })).status).toBe(401);
+        expect(await pg("staff_login_lock").select("network", "failures", "locked_until")).toEqual(
+          rows,
+        );
+        expect(rows.map((r) => r.failures)).toEqual([5, 5]);
         // Another account is still answered (the per-IP limit of 10 is not reached yet).
         expect((await login({ email: "other@example.test", password })).status).toBe(401);
 

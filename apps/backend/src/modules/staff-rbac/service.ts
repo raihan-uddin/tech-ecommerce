@@ -5,7 +5,17 @@ import {
   MedusaError,
   MedusaService,
 } from "@medusajs/framework/utils";
-import { Role, RolePermission, StaffSecurity, UserRole } from "./models/rbac";
+import { signInLogBeforeStop } from "../../lib/staff/sign-in-log";
+import {
+  Role,
+  RolePermission,
+  StaffLoginLock,
+  StaffPasswordHistory,
+  StaffSecurity,
+  StaffSession,
+  StaffSignInLog,
+  UserRole,
+} from "./models/rbac";
 
 export type StaffAccess = {
   role: string | null; // role key; null = no role yet (denied everything)
@@ -42,7 +52,16 @@ class StaffRbacModuleService extends MedusaService({
   RolePermission,
   UserRole,
   StaffSecurity,
+  StaffLoginLock,
+  StaffPasswordHistory,
+  StaffSession,
+  StaffSignInLog,
 }) {
+  __hooks = {
+    /** A normal stop (deploy, restart): the sign-in log is written first (issue 288). */
+    onApplicationPrepareShutdown: () => signInLogBeforeStop(),
+  };
+
   /** The user's role, its permission keys and whether the account is disabled. */
   async getAccess(userId: string): Promise<StaffAccess> {
     const [[userRole], [security]] = await Promise.all([
@@ -146,8 +165,8 @@ class StaffRbacModuleService extends MedusaService({
   }
 
   /**
-   * Disables or enables a staff account. Returns the previous value. Disabling also ends every
-   * session and token the account has (#290): they stay refused after it is enabled again.
+   * Disables or enables a staff account. Returns the previous value. Disabling ends every
+   * session and token the account has (#290), and so does enabling it again (issue 1636).
    */
   @InjectTransactionManager()
   async setUserDisabled(
@@ -156,16 +175,51 @@ class StaffRbacModuleService extends MedusaService({
     @MedusaContext() sharedContext: Context = {},
   ): Promise<boolean> {
     const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
+    // Also when an account that was off is switched on (issue 1636): a login made while it was
+    // off dies. Enabling an account that is already on changes nothing.
     const change = {
       disabled,
-      ...(disabled ? { sessions_revoked_at: sessionsRevokedStamp() } : {}),
+      ...(disabled || current?.disabled ? { sessions_revoked_at: sessionsRevokedStamp() } : {}),
     };
     if (current) {
       await this.updateStaffSecurities({ id: current.id, ...change }, sharedContext);
     } else {
       await this.createStaffSecurities({ user_id: userId, ...change }, sharedContext);
     }
+    if (change.sessions_revoked_at) await this.endStaffSessions(userId, sharedContext);
     return current?.disabled ?? false;
+  }
+
+  /** Ends every session and token the account has: its password was reset (issue 288). */
+  @InjectTransactionManager()
+  async revokeSessions(userId: string, @MedusaContext() sharedContext: Context = {}) {
+    const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
+    const change = { sessions_revoked_at: sessionsRevokedStamp() };
+    if (current) {
+      await this.updateStaffSecurities({ id: current.id, ...change }, sharedContext);
+    } else {
+      await this.createStaffSecurities({ user_id: userId, ...change }, sharedContext);
+    }
+    await this.endStaffSessions(userId, sharedContext);
+  }
+
+  /**
+   * Ends the user's open `staff_session` rows (issue 288) when their sessions are revoked: the
+   * revoke stamp already refuses them; this closes the records too (reason `revoked`).
+   */
+  @InjectTransactionManager()
+  async endStaffSessions(userId: string, @MedusaContext() sharedContext: Context = {}) {
+    const open = await this.listStaffSessions(
+      { user_id: userId, ended_at: null },
+      { select: ["id"] },
+      sharedContext,
+    );
+    if (!open.length) return;
+    const ended_at = new Date();
+    await this.updateStaffSessions(
+      open.map((s) => ({ id: s.id, ended_at, end_reason: "revoked" })),
+      sharedContext,
+    );
   }
 }
 

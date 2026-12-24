@@ -178,7 +178,7 @@ describe("sendEmailConfirmation: send the link again", () => {
   });
 });
 
-describe("the alert emails switch on the profile page (issue 1718)", () => {
+describe("the email switches on the profile page (issue 1718)", () => {
   const press = (receive: string, before: boolean) =>
     setEmailPreference({ status: "idle", receive: before }, form({ receive, locale: "bn" }));
 
@@ -192,6 +192,11 @@ describe("the alert emails switch on the profile page (issue 1718)", () => {
     expect(JSON.parse(calls[0]!.body)).toEqual({ topic: "alerts", receive: false });
     expect(calls[0]!.headers.get("authorization")).toBe("Bearer jwt");
     expect(await press("1", false)).toEqual({ status: "saved", receive: true });
+    await setEmailPreference(
+      { status: "idle", receive: true },
+      form({ topic: "reviews", receive: "", locale: "en" }),
+    );
+    expect(JSON.parse(calls.at(-1)!.body)).toEqual({ topic: "reviews", receive: false });
   });
 
   it("not confirmed or not saved: the switch stays as it was; an ended session signs in again", async () => {

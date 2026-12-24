@@ -12,7 +12,7 @@ seo_description: "Ordering from {{business.tradingName}} step by step: add to ca
 ## In short
 
 - Put what you need in the cart, check out, and wait for our confirmation call.
-- Pick how to pay at checkout. Cash is accepted: to the courier on delivery, or at the showroom when you collect.
+- Pick how to pay at checkout. Cash is accepted: on delivery, or at the showroom when you collect.
 - The price on the product page is the price of the product. Only the delivery charge is added.
 
 ## Ordering on the website
@@ -33,7 +33,7 @@ The payment methods you can use are shown at checkout. Cash is accepted in these
 
 ### Cash on delivery
 
-Hand the cash to the courier when the parcel arrives. Having the exact amount ready makes it quicker.
+Hand the cash to the delivery person when the parcel arrives. Having the exact amount ready makes it quicker.
 
 ### Pay at showroom
 
@@ -51,4 +51,4 @@ We take orders only for products we have in stock. If the one you want is unavai
 
 An invoice comes with every order. If you entered an email address, we also email you an order confirmation. Keep the invoice safe: a warranty claim needs it.
 
-Last updated: 12 December 2026
+Last updated: 24 December 2026
