@@ -1,4 +1,5 @@
 import {
+  editPricesRedirect,
   hasAll,
   hasAny,
   menuCss,
@@ -33,6 +34,14 @@ describe("permission helpers", () => {
       "/settings/business",
     );
     expect(settingsLanding(["/settings/store", ...ours])).toBe("/settings/profile");
+  });
+  it("a direct load of Edit prices goes to its product or variant, other pages stay put", () => {
+    expect(editPricesRedirect("/products/prod_1/prices")).toBe("/products/prod_1");
+    expect(editPricesRedirect("/products/prod_1/variants/variant_1/prices/")).toBe(
+      "/products/prod_1/variants/variant_1",
+    );
+    expect(editPricesRedirect("/products/prod_1/edit")).toBeNull();
+    expect(editPricesRedirect("/price-lists/plist_1/prices")).toBeNull();
   });
   it("a direct load of Settings or its Store page follows the landing, other pages stay put (#854)", () => {
     const noStore = ["/settings/store", "/settings/staff-roles"];

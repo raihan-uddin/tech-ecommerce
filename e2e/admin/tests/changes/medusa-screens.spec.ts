@@ -114,4 +114,24 @@ test.describe("what a role may not view", () => {
     await expect(row).toBeVisible();
     await expect(row).not.toContainText(/\d+ available/);
   });
+
+  test("Writer: Edit prices is not offered, and its address opens the product", async ({
+    browser,
+  }) => {
+    const page = await (await browser.newContext({ storageState: staffState("writer") })).newPage();
+    const variant = `/products/${product.id}/variants/${product.variants[0]!.id}`;
+    for (const path of [`/products/${product.id}`, variant]) {
+      await page.goto(`/app${path}/prices`, { waitUntil: "domcontentloaded" });
+      await expect(page).toHaveURL(new RegExp(`/app${path}$`));
+      await expect(page.locator("main h1").first()).toBeVisible();
+      await expect(page.locator('a[href$="/prices"]:visible')).toHaveCount(0);
+    }
+  });
+
+  test("Owner: Edit prices opens", async ({ browser }) => {
+    const page = await (await browser.newContext({ storageState: staffState("owner") })).newPage();
+    await page.goto(`/app/products/${product.id}/prices`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page).toHaveURL(/\/prices$/);
+  });
 });
