@@ -115,6 +115,8 @@ export async function checkReturn(drop: () => Promise<void>): Promise<void> {
       state.since = state.back = undefined;
       return;
     }
+    // Taken before asking: a read that fails meanwhile is watched on, its page is not stored yet.
+    const asked = new Map(state.failed);
     const answered = await Promise.all(
       [...state.failed].slice(0, PROBES).map(async ([key, retry]) => {
         put(state.failed, key, retry); // to the end: others get their turn
@@ -126,7 +128,7 @@ export async function checkReturn(drop: () => Promise<void>): Promise<void> {
         }
       }),
     );
-    if (answered.includes(true)) state.back = new Map(state.failed);
+    if (answered.includes(true)) state.back = asked;
   } finally {
     state.checking = false;
   }
