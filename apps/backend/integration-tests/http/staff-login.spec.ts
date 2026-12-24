@@ -195,6 +195,43 @@ medusaIntegrationTestRunner({
         expect((await login("lock2@shop.test", RIGHT, NET_A, spoof(9))).status).toBe(401);
       });
 
+      it("only the plain sign-in path signs in; every form of it that works shares one lock", async () => {
+        await staffLogin("plain@shop.test");
+        const post = (path: string, password: string) =>
+          api.post(
+            path,
+            { email: "plain@shop.test", password },
+            { headers: { "x-forwarded-for": from(NET_A) }, ...ok },
+          ) as Promise<Answer>;
+        const plain = "/auth/user/emailpass";
+        // One path per segment that is not plain (lib/plain-path.ts).
+        const notPlain = [1, 2, 3].map((n) =>
+          plain
+            .split("/")
+            .map((s, i) => (i === n ? `%${s.charCodeAt(0).toString(16)}${s.slice(1)}` : s))
+            .join("/"),
+        );
+        // Not found, also with the right password, and nothing is counted.
+        for (const path of notPlain) {
+          const res = await post(path, RIGHT);
+          expect([path, res.status]).toEqual([path, 404]);
+          expect(res.data.token).toBeUndefined();
+        }
+        expect(await lockRows("plain@shop.test")).toEqual([]);
+
+        for (const path of [plain, `${plain}/`, "/AUTH/user/emailpass", plain, `${plain}/`]) {
+          expect([path, (await post(path, WRONG)).status]).toEqual([path, 401]);
+        }
+        expect((await lockRows("plain@shop.test")).map((r) => r.failures)).toEqual([5, 5]);
+        // Locked: the right password is refused in every form of the path.
+        for (const path of [plain, `${plain}/`, "/AUTH/user/emailpass"]) {
+          expect([path, (await post(path, RIGHT)).status]).toEqual([path, 401]);
+        }
+        for (const path of notPlain) {
+          expect([path, (await post(path, RIGHT)).status]).toEqual([path, 404]);
+        }
+      });
+
       it("an address with no account is counted and costs the same password work (no timing)", async () => {
         await staffLogin("known@shop.test");
         const burn = jest.spyOn(equaliser, "burnPasswordCheck");

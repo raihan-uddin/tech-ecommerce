@@ -58,10 +58,8 @@ medusaIntegrationTestRunner({
         }
       });
 
-      it.each([
-        ["/auth/user/emailpass", { email: "owner@example.test" }],
-        ["/auth/customer/phonepass", { identifier: "01712345678" }],
-      ])(
+      // Staff sign-in is locked, not limited, per email: staff-login.spec.ts (issue 288).
+      it.each([["/auth/customer/phonepass", { identifier: "01712345678" }]])(
         "%s: plain, trailing-slash and upper-case paths share one failed-login limit",
         async (path, who) => {
           const upper = path.replace("/auth/", "/AUTH/");
