@@ -353,12 +353,15 @@ medusaIntegrationTestRunner({
             await pagesRefreshed();
             expect((await search("ভিশন")).hits.map((h) => h.id)).toEqual([productId]);
             expect((await search("মেগাপিক্সেল")).hits).toEqual([]);
-            // 3. The page-content import.
+            // 3. The page-content import, which finds products by their ERP id.
+            await container
+              .resolve(Modules.PRODUCT)
+              .updateProducts(productId, { external_id: "erp-1714" });
             const file = path.join(dir, "content.json");
             writeFileSync(
               file,
               JSON.stringify({
-                products: [{ handle: "uniview-ipc3612lb-af28k-dl", content: { title_bn: NAME } }],
+                products: [{ external_id: "erp-1714", content: { title_bn: NAME } }],
               }),
             );
             await importPageContent({ container, args: [`file=${file}`] });
