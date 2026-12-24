@@ -493,7 +493,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
   }).data;
   const uncollected = uncollectedText(cash);
   const cashText = (f: Fulfillment) => {
-    const text = parcelCashText(cash, f.id);
+    const text = parcelCashText(cash, f);
     return text ? ` · ${t(text)}` : "";
   };
   // The courier's own status of a parcel booked by API, e.g. " · In transit (In_Transit)".
@@ -571,7 +571,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
             data={data}
             f={f}
             couriers={couriersQ.data.couriers}
-            cash={parcelCashText(cash, f.id)}
+            cash={parcelCashText(cash, f)}
           />
         ))}
       {canFulfil && waiting.length === 0 && shipped.length === 0 && (

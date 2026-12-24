@@ -45,8 +45,8 @@ export function errorMessage(err: unknown): string {
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
   // COD_UNSURE and BOOKING_UNDER_WAY in lib/courier-api/booking.ts.
-  "This parcel is being booked with a courier right now. Wait a minute, open the order again, and mark it shipped by hand only if it was not booked.":
-    "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। এক মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই হাতে করে কুরিয়ারে দেওয়া হয়েছে বলে চিহ্নিত করুন।",
+  "This parcel is being booked with a courier right now. Wait two minutes, open the order again, and mark it shipped by hand only if it was not booked.":
+    "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। দুই মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই হাতে করে কুরিয়ারে দেওয়া হয়েছে বলে চিহ্নিত করুন।",
   "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
     "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে বা তার স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি হাতে বুক করুন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
@@ -97,6 +97,12 @@ const KNOWN_BN: Record<string, string> = {
 
 /** Known server messages with a number in them (written as the server sends it). */
 const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
+  // `alreadyBooked` in lib/courier-api/booking.ts.
+  [
+    /^This parcel is already booked with a courier \((.+)\)\. Mark it shipped with exactly that tracking number\. To send it another way, cancel it on the courier's website, cancel this parcel here and pack it again\.$/,
+    (n) =>
+      `এই পার্সেলটি আগেই কুরিয়ারে বুক করা হয়েছে (${n})। ঠিক এই ট্র্যাকিং নম্বর দিয়েই কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন। অন্যভাবে পাঠাতে চাইলে কুরিয়ারের ওয়েবসাইটে বাতিল করুন, এখানে এই পার্সেলটি বাতিল করুন, তারপর আবার প্যাক করুন।`,
+  ],
   [
     /^Only (\d+) can be moved from this location \(stocked minus reserved\)\.$/,
     (n) => `এই লোকেশন থেকে সর্বোচ্চ ${n}টি স্থানান্তর করা যাবে (মোট স্টক থেকে সংরক্ষিত বাদে)।`,

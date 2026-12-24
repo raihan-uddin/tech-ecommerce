@@ -8,9 +8,13 @@ export type ParcelCash = {
 };
 
 /** What one parcel's courier collects, for the order page; null when the server names no such parcel. */
-export function parcelCashText(cash: ParcelCash | undefined, id: string): Text | null {
-  const p = cash?.parcels.find((x) => x.id === id);
-  if (!p) return null;
+export function parcelCashText(
+  cash: ParcelCash | undefined,
+  f: { id: string; delivered_at?: string | null },
+): Text | null {
+  const p = cash?.parcels.find((x) => x.id === f.id);
+  // Delivered and nothing to collect: no news for staff.
+  if (!p || (f.delivered_at && p.cod_amount === 0)) return null;
   if (p.cod_amount === 0 && p.sent) {
     const amount = formatTaka(p.sent);
     return {

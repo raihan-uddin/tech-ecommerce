@@ -1106,6 +1106,11 @@ export default defineMiddlewares({
     },
     { matcher: "/admin/fulfillments", methods: ["POST"], middlewares: [dropServerParcelKeys] },
     {
+      matcher: "/admin/fulfillments/:id/shipment",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLockForFulfilment],

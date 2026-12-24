@@ -1,7 +1,13 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { statusJob, syncCourierStatuses } from "../../src/lib/courier-api/booking";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import {
+  alreadyBooked,
+  BOOKING_UNDER_WAY,
+  statusJob,
+  syncCourierStatuses,
+  type CourierBooking,
+} from "../../src/lib/courier-api/booking";
 import {
   fakeCouriers,
   PATHAO_CONSIGNMENT,
@@ -307,6 +313,56 @@ medusaIntegrationTestRunner({
         expect(manual.status).toBe(200);
         f = await o.fulfilment();
         expect(f.labels.map((l) => l.tracking_number)).toEqual(["SF-HAND-1"]);
+      });
+
+      it("stopped between the courier's answer and the shipment: only the booked number may go on", async () => {
+        const o = await packedOrder();
+        await configure(o.container, "steadfast", STEADFAST_VALUES);
+        const ship = (tracking_number: string) =>
+          api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${o.id}/shipments`,
+            {
+              items: o.lines,
+              labels: [{ tracking_number, tracking_url: "", label_url: "" }],
+              additional_data: { courier: "Steadfast" },
+            },
+            opts(o.manager.headers),
+          );
+        // The audit entry is written in that gap: staff ship by hand there, then the booking dies.
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const write = audit.createAuditEntries.bind(audit) as (...a: unknown[]) => Promise<never>;
+        let inTheGap: { status: number; data: { message: string } } | undefined;
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockImplementation(async (...args: unknown[]) => {
+            if (!JSON.stringify(args).includes('"courier.book"')) return write(...args);
+            inTheGap = await ship("SF-HAND-1");
+            throw new Error("stopped here");
+          });
+        expect((await o.book("steadfast")).status).toBe(500);
+        spy.mockRestore();
+        expect(inTheGap?.status).toBe(400);
+        expect(inTheGap?.data.message).toBe(BOOKING_UNDER_WAY);
+
+        const f = await o.fulfilment();
+        expect(f.shipped_at).toBeNull();
+        const booking = f.metadata!.courier_booking as CourierBooking;
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(o.id, {
+          metadata: {
+            courier_booking: {
+              ...booking,
+              booked_at: new Date(Date.now() - 131_000).toISOString(),
+            },
+          },
+        });
+        const other = await ship("SF-HAND-1");
+        expect(other.status).toBe(400);
+        expect(other.data.message).toBe(alreadyBooked(booking.tracking_number));
+        expect((await ship(booking.tracking_number)).status).toBe(200);
+        expect((await o.fulfilment()).labels.map((l) => l.tracking_number)).toEqual([
+          booking.tracking_number,
+        ]);
+        expect(courier.calls.filter((c) => c.url.endsWith("/create_order"))).toHaveLength(1);
       });
 
       it("Steadfast: books with the tracking code and follows the status", async () => {

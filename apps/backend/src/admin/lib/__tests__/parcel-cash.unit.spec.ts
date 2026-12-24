@@ -16,11 +16,17 @@ describe("the cash of each parcel on the order page (#495)", () => {
     [cash(null), "Cash to collect: check with the office"],
     [cash(null, 25060), "Cash to collect: check with the office (it was sent out with ৳25,060)"],
   ])("%j", (value, en) => {
-    expect(parcelCashText(value, "ful_1")?.en).toBe(en);
-    expect(parcelCashText(value, "ful_1")?.bn).toMatch(/[\u0980-\u09ff]/);
+    expect(parcelCashText(value, { id: "ful_1" })?.en).toBe(en);
+    expect(parcelCashText(value, { id: "ful_1" })?.bn).toMatch(/[\u0980-\u09ff]/);
+  });
+  it("a delivered parcel: nothing once it is paid, a warning while the money is not recorded", () => {
+    const f = { id: "ful_1", delivered_at: "2026-12-24T10:00:00Z" };
+    expect(parcelCashText(cash(0, 5060), f)).toBeNull();
+    expect(parcelCashText(cash(0, 0), f)).toBeNull();
+    expect(parcelCashText(cash(null, 5060), f)?.en).toContain("check with the office");
   });
   it("says nothing before it is known, and names the amount no parcel collects", () => {
-    expect(parcelCashText(undefined, "ful_1")).toBeNull();
+    expect(parcelCashText(undefined, { id: "ful_1" })).toBeNull();
     expect(uncollectedText(undefined)).toBeNull();
     expect(uncollectedText(cash(0))).toBeNull();
     const text = uncollectedText(cash(0, 0, 25060))!;
