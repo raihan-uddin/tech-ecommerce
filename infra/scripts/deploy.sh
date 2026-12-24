@@ -6,10 +6,10 @@
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
 # that tag) and deploy.log. Images come from GHCR (built by .github/workflows/release.yml).
-# Steps: tunnel check -> pre-deploy backup -> pull -> migrate -> audit log owner role -> with the
-# CMS on: its container and the shop's role in its database (cms-shop.sh) -> up --wait -> smoke
-# test -> the API from outside; on failure the previous release is started again (database
-# rollback = restore the pre-deploy dump, README).
+# Steps: tunnel check, database version check -> pre-deploy backup -> pull -> migrate -> audit log
+# owner role -> with the CMS on: its container and the shop's role in its database (cms-shop.sh)
+# -> up --wait -> smoke test -> the API from outside; on failure the previous release is started
+# again (database rollback = restore the pre-deploy dump, README).
 # Production needs the owner's approval before this runs.
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -239,10 +239,32 @@ check_tunnel() { # <version>
   esac
 }
 
+# The release's Postgres and Meilisearch can open the files that are there. Checked before anything
+# changes: the containers are replaced before the backup, so a wrong version would stop the shop
+# without one. Files are read with the release's own Postgres image, read only.
+check_data_versions() { # <version>
+  local v=$1 file pg meili pg_files meili_files problem
+  file="$(release_dir "$v")/infra/compose.prod.yaml"
+  pg=$(sed -nE 's/^ +image: (postgres:[^ ]+).*/\1/p' "$file")
+  meili=$(sed -nE 's/^ +image: getmeili\/meilisearch:v([0-9.]+).*/\1/p' "$file")
+  # A volume that does not exist yet must not be made by looking at it.
+  read_volume() { # <volume> <file>
+    [ -n "$(docker volume ls -q -f "name=^${COMPOSE_PROJECT_NAME}_$1\$")" ] || return 0
+    docker run --rm --network none -v "${COMPOSE_PROJECT_NAME}_$1:/files:ro" --entrypoint sh "$pg" \
+      -c 'if [ -e "/files/$1" ]; then cat "/files/$1"; fi' sh "$2"
+  }
+  pg_files=$(read_volume postgres-data PG_VERSION) \
+    && meili_files=$(read_volume meili-data data.ms/VERSION) \
+    || die "could not read which versions the database files are from. Nothing was changed"
+  pg=${pg#postgres:}
+  problem=$(data_version_problem "$pg_files" "${pg%%[!0-9]*}" "$meili_files" "$meili") || die "$problem"
+}
+
 fetch_release "$VERSION"
 check_access_env
 compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
+check_data_versions "$VERSION"
 compose "$VERSION" pull --quiet
 
 # Data services first (no-op when already running).
