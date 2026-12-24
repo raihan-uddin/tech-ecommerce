@@ -33,7 +33,7 @@ Record the money only like this:
 - Paid at the showroom: **Payment received**, after the customer has paid at the counter.
 - Edited order: **Mark as paid**, only as described in "No box after the delivery?" below.
 
-**Pressed it by mistake?** Stop the parcel and tell the Owner at once. The Owner then does this:
+**Pressed it by mistake?** Stop the parcel and tell the Owner at once. Has the parcel already left? The order page may say to tell the courier to collect nothing. Do not do that: the courier must still collect the full amount. The Owner then does this:
 
 1. Write a note on the order: "Not paid yet. Collect ৳… in cash", with the full amount.
 2. Tell the packers and the person who brings the parcel to collect the full amount. The order page and the label do not show it.
@@ -42,6 +42,13 @@ Record the money only like this:
 
 Do not use a refund to undo it. The order does not go back to "unpaid" after a refund.
 
+**Orders you create yourself**, for example for a customer on the phone, now work like the ones from the website: see "Phone and showroom orders you make yourself" below. Only for the older ones, made before staff chose **How does the customer pay?**, our screens do not know how they are paid. The box **Cash on Delivery money** and the page **Orders → Cash on delivery** do not show those:
+
+1. Write a note on the order: how the customer pays and how much must be collected.
+2. Keep your own list of these orders until the money is in the shop.
+3. Is **Mark as paid** on the order? Owner, Manager or Accounts press it only when the money is in the shop.
+4. Is it not there? Write in a note how much money came in and tell the Owner.
+
 ## The morning routine
 
 1. Open **Order queue**. `[screenshot]`
@@ -49,7 +56,9 @@ Do not use a refund to undo it. The order does not go back to "unpaid" after a r
 3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**. `[screenshot]`
 4. If the customer does not want the order, cancel it (see "Cancel" below).
 5. Pack the confirmed orders. Tick them in the queue and press **Mark packed**, or open an order and create the fulfilment. Do this only when the products are really packed.
-6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed.
+   **The order shows the box "Pack this order here"?** Its products are kept at another location, or at more than one. Do not use Medusa's own form. Each location packs its own products with the button **Pack from …** in that box.
+6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed. At most 50 orders at once.
+   Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. At most 50 orders at once. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
 7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. `[screenshot]`
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
@@ -117,6 +126,15 @@ From here on it is the same as an order from the website: pack it, send it, and 
 
 Sales / Showroom can do steps 2 and 3, but not press the buttons in steps 4 and 5. Call a colleague with the right role while the customer is still there. If the box does not appear for an unpaid order, see "No box after the delivery?" above.
 
+## Tell the customer when it comes
+
+The box **Delivery timeline** on the order page is what the customer sees on **Track order**.
+
+1. Your own people leave with the parcel: switch on **Out for delivery**. The customer gets an email. Pack the order first: without a parcel no email is sent.
+2. You know the day: choose the **Estimated delivery date** and press **Save**.
+
+Once the order is delivered or cancelled, the box cannot be changed any more.
+
 ## Cancel
 
 You can cancel an order while nothing is packed or paid.
@@ -126,6 +144,14 @@ You can cancel an order while nothing is packed or paid.
 3. Read the question and press **Continue**. This cannot be undone.
 
 The stock goes back on sale and the customer gets an email. For orders already shipped, talk to the Owner: returns follow the policy in "Refunds and returns" below.
+
+**The customer cancels on the website.** Customers can do this themselves until the order is packed. The shop gets an email, and the order page says **Cancelled by the customer**, with the reason if they wrote one. Do not pack it.
+
+**The customer paid online and asks to cancel.** The order is not cancelled by itself. The order page says **Customer asks to cancel**.
+
+1. Do not pack the order.
+2. Call the customer.
+3. Tell the Owner. The Owner refunds the payment first and then cancels the order.
 
 ## Refunds and returns
 
@@ -150,13 +176,30 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 
 Record the claim, the check result and the replacement or refund in the order's notes. If the shop turns on online payments later, `docs/runbooks/online-payments.md` explains refunds (done by hand at the payment company).
 
+### A return request from the website
+
+Customers with an account can ask for a return on their order page. This works only when a number is set in **Settings → Business & legal → Replacement period (days)**, and only for that many days after the delivery. The shop gets an email.
+
+**The policy above decides, not the request.** Everybody can read the request. Only the Owner can accept, refuse or receive it.
+
+1. Open the order. At the top it says **Return initiated**.
+2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
+3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is. If you accept the return first, the full amount can no longer be recorded.
+4. **Refuse:** press **Cancel Return**. Call the customer and say why.
+5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross or the Esc key, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
+6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
+7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: lower the normal number, press the button with the broken heart, and type the faulty number there. Then press **Save**.
+8. Replace the product, or refund it as the policy says.
+
+After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.
+
 ## Online payment orders
 
 Only if the owner has switched on a payment company. Those orders arrive already paid. A customer who failed to pay returns to checkout and **no order is created**. If a customer says they paid but have no order, ask the lead developer: do not create a second order.
 
 ## Order emails
 
-The customer gets an email when the order is placed, shipped, ready for pickup and cancelled. The shop gets a "new order" email at the address set in Settings → Business & legal → Order alerts. If emails stop, tell the lead developer (`docs/runbooks/order-emails.md`). The orders themselves are safe.
+The customer gets an email when the order is placed, shipped, out for delivery, ready for pickup, delivered and cancelled. An order that the customer picks up gets no "delivered" email. The shop gets an email about a new order, a cancellation by the customer and a return request, at the address set in Settings → Business & legal → Order alerts. If emails stop, tell the lead developer (`docs/runbooks/order-emails.md`). The orders themselves are safe.
 
 ## Export
 

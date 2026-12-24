@@ -25,6 +25,7 @@ import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import { stopLink } from "../../lib/email/stop-link";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
+import { NothingToTell, STAFF_REQUEST_EMAILS } from "../../lib/email/staff-request-emails";
 import {
   BACK_IN_STOCK,
   PRICE_DROP,
@@ -140,7 +141,14 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       return result;
     } catch (err) {
       // Nothing left to review (issue 559): cancelled, returned or reviewed since it was queued.
-      if (err instanceof ChannelOff || err instanceof NothingToReview) return { id: "skipped" };
+      // Or staff already closed the entry, or it was erased (issue 1831).
+      if (
+        err instanceof ChannelOff ||
+        err instanceof NothingToReview ||
+        err instanceof NothingToTell
+      ) {
+        return { id: "skipped" };
+      }
       // The account's email changed, or the address stopped them, since it was queued (issue
       // 1718): never sent and never retried. Not `active` again: its idempotency key is used up.
       if (err instanceof AddressMoved) {
@@ -163,7 +171,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
   ): Promise<ProviderSendNotificationResultsDTO> {
     const alert = ALERT_EMAILS[n.template];
     const review = n.template === REVIEW_REQUEST;
-    if (!alert && !review && !(TEMPLATES as readonly string[]).includes(n.template)) {
+    const staff = Object.hasOwn(STAFF_REQUEST_EMAILS, n.template)
+      ? STAFF_REQUEST_EMAILS[n.template]
+      : undefined;
+    if (!alert && !review && !staff && !(TEMPLATES as readonly string[]).includes(n.template)) {
       throw new Error(`Unknown email template: ${n.template}`);
     }
     // On every try, before anything that can fail for another reason, so that an email nobody
@@ -187,10 +198,12 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       ? await alert.message((n.data ?? {}) as AlertData)
       : review
         ? renderReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
-        : renderEmail(
-            n.template as TemplateId,
-            await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),
-          );
+        : staff
+          ? await staff(appContainer, n.data ?? {})
+          : renderEmail(
+              n.template as TemplateId,
+              await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),
+            );
     message = await applyTemplate(n, message);
     // Last, so that a stop made a moment ago still counts. An error here leaves the email failed
     // for the retry job: it is never sent unchecked or without its link. Only alerts and review

@@ -51,6 +51,7 @@ medusaIntegrationTestRunner({
       let options: Record<string, { id: string; name: string }>;
       let sales: Awaited<ReturnType<typeof staffUser>>;
       let owner: Awaited<ReturnType<typeof staffUser>>;
+      let listening = false;
       /** Which providers the order's payments had when each `order.placed` arrived. */
       let placed: { id: string; providers: string[] }[];
 
@@ -122,18 +123,19 @@ medusaIntegrationTestRunner({
         });
         variantId = result[0]!.variants[0]!.id;
         placed = [];
-        container.resolve(Modules.EVENT_BUS).subscribe(
-          "order.placed",
-          async ({ data }: { data: unknown }) => {
+        // The event bus lives as long as the file: one listener for all tests.
+        if (listening) return;
+        listening = true;
+        container
+          .resolve(Modules.EVENT_BUS)
+          .subscribe("order.placed", async ({ data }: { data: unknown }) => {
             const { id } = data as { id: string };
             const order = await read(id);
             const providers = order.payment_collections.flatMap((c) =>
               (c.payments ?? []).map((p) => p.provider_id),
             );
             placed.push({ id, providers });
-          },
-          { subscriberId: `placed-${Date.now()}` },
-        );
+          });
       });
       afterEach(() => jest.restoreAllMocks());
 
@@ -196,7 +198,7 @@ medusaIntegrationTestRunner({
           }
           expect(placed).toEqual([{ id, providers: [provider] }]);
           const email = await buildOrderEmailData(getContainer(), id);
-          expect(JSON.stringify(email)).toContain(provider);
+          expect(email?.order.payment).toBe(choice);
 
           const [chosen] = await waitForAuditEntries(getContainer(), {
             action: "draft-orders.payment-method",
