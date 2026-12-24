@@ -66,7 +66,19 @@ describe("reviews: public name and plain text (issue 903)", () => {
       created_at: at,
     };
     expect(Object.keys(questionView(question)).sort()).toEqual(
-      ["answer", "answered_at", "author", "created_at", "id", "question"].sort(),
+      ["answer", "answered_at", "answered_by", "author", "created_at", "id", "question"].sort(),
     );
+    expect(questionView(question).answered_by).toBeNull(); // the shop answered
+    // Issue 327: the name shown with the answer is all that leaves; no staff identifier does.
+    const signed = {
+      ...question,
+      answered_by: "Tania Rahman",
+      answered_by_id: "user_01STAFF",
+      actor_user_id: "user_01STAFF",
+      staff_email: "staff@example.test",
+      user: { id: "user_01STAFF", email: "staff@example.test" },
+    };
+    expect(questionView(signed).answered_by).toBe("Tania Rahman");
+    expect(JSON.stringify(questionView(signed))).not.toMatch(/user_|@/);
   });
 });
