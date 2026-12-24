@@ -94,6 +94,8 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 
 Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it at all: not one packed without delivery (`requires_shipping` false: a service, or a product without a shipping profile), unless it left with an amount.
 
+Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label.
+
 ## 2. Custom modules
 
 Thirteen small modules. Each one has a single owner (see `modules-and-apis.md`). Names match the issues.

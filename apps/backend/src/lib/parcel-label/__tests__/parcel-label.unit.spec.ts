@@ -69,12 +69,44 @@ describe("parcel label data (issue 495)", () => {
       parcel: { n: 1, count: 1 },
       cod_amount: 25060,
       courier: null,
+      own_delivery: false,
       tracking_number: null,
       code: "42",
     });
     expect(labelsOf(order([parcel("ful_1", "2026-12-04")]), business, "bn")[0]!.sender.name).toBe(
       "উদাহরণ শপ",
     );
+  });
+
+  it("own delivery (issue 483): says so, and never who carries it", () => {
+    const own = {
+      ...parcel("ful_1", "2026-12-04"),
+      shipped_at: "2026-12-06",
+      metadata: {
+        courier: "own_delivery",
+        carried_by: "Test Carrier",
+        // Cancelled at the courier before: its name and number are not printed.
+        courier_booking: {
+          courier: "pathao",
+          consignment_id: "C1",
+          tracking_number: "T1",
+          status: "cancelled",
+        },
+      },
+    };
+    const [label] = labelsOf(order([own]), business, "bn");
+    expect(label).toMatchObject({
+      courier: null,
+      own_delivery: true,
+      tracking_number: null,
+      code: "42",
+    });
+    expect(JSON.stringify(label)).not.toContain("Test Carrier");
+    // Our own people have the cash: it is not uncollected, and the next parcel collects nothing.
+    const sent = { ...own, metadata: { ...own.metadata, cod_amount: cod.amount } };
+    const both = order([sent, parcel("ful_2", "2026-12-05")]);
+    expect(uncollectedCod(order([sent]))).toBe(0);
+    expect(labelsOf(both, business, "en").map((l) => l.cod_amount)).toEqual([cod.amount, 0]);
   });
 
   describe("the cash to collect: one parcel has it all, a number only when it is certain", () => {

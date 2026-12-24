@@ -87,7 +87,9 @@ test("a guest finds an order by number + phone: status, timeline, courier tracki
   await expect(result.getByTestId("order-status")).toHaveText("Processing");
   await expect(result.getByTestId("timeline-step")).toHaveCount(3);
   await expect(result.getByTestId("eta")).toHaveCount(0); // no milestones (issue 789)
-  await expect(result.getByText(/tracking number appear here when your order ships/)).toBeVisible();
+  await expect(
+    result.getByText(/Delivery details appear here when your order is sent/),
+  ).toBeVisible();
   // What the shopper typed is still there, and nothing personal is shown.
   await expect(number).toHaveValue(`#${order.display_id}`);
   await expect(result).not.toContainText("Rahima");
