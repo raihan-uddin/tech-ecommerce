@@ -346,8 +346,10 @@ export const isUnpacked = (i: PackLine) =>
     Number(i.detail?.written_off_quantity ?? 0) >
     0;
 
+/** The parcel is brought to the customer, not a part packed without delivery (a service). */
+export const delivers = (f: FulfilmentRow) => f.requires_shipping !== false;
 /** Products to deliver that are not packed yet: their parcel is still to come. */
-const deliveryToCome = (order: CodOrder) =>
+export const deliveryToCome = (order: CodOrder) =>
   (order.items ?? []).some((i) => i.requires_shipping === true && isUnpacked(i));
 
 /**
@@ -409,7 +411,7 @@ function openCod(order: CodOrder): { due: number | null; advance: boolean } {
  * Whether this parcel can hold the order's cash. One packed without delivery (a service, a
  * licence) never does, unless it left with an amount before this rule: a saved amount stays.
  */
-export const canHoldCash = (f: FulfilmentRow) => f.requires_shipping !== false || !!sentCod(f);
+export const canHoldCash = (f: FulfilmentRow) => delivers(f) || !!sentCod(f);
 
 /**
  * The one rule for "the cash this parcel's courier must collect" (read `PARCEL_COD_FIELDS`): the
