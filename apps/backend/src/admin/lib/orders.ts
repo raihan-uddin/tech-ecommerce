@@ -307,6 +307,8 @@ export type OpenCash = {
   owed: number;
   record: { kind: "first" | "rest" | "all"; amount: number };
   waiting: boolean;
+  /** The delivery charge that the Owner may give up (issue 1942), or null. */
+  give_up: number | null;
 };
 
 /**

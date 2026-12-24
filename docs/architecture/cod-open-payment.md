@@ -90,6 +90,15 @@ not lock the order: the Owner (`refunds.create`) can choose in spite of it (`par
 warning and with `parcel_not_delivered` in the log. Medusa cannot cancel a parcel that was marked as
 shipped by hand.
 
+**The delivery charge is given up** (#1942). All goods came back, the customer paid nothing, and only
+the delivery charge is still owed: `POST /admin/orders/:id/give-up-delivery {amount, note}`, for the
+Owner only, under the order's lock. The server works the amount out again (`deliveryToGiveUp`) and saves
+nothing when it is another one. It writes `payment.delivery_given_up` (what was to be collected, the
+amount, the note), adds a credit line of the amount (`reference` `delivery_given_up`, which the Store API
+never returns), and closes the open payment as "paid nothing" does, with the amount and the note in
+`metadata.paid_less`. If the server stops after the credit line, the order owes nothing, and "Paid
+nothing: no refund" does the rest. Not a general way to lower an order.
+
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
 nothing to collect, is coming back, or was a test booking, nor a part without delivery (a service) in an

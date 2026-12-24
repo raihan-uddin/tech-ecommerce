@@ -21,6 +21,8 @@ export type CodCashRow = {
 export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   paid: number;
+  /** The Owner gave up the delivery charge (issue 1942). */
+  given_up: { amount: number; note: string } | null;
   recorded_at: string;
   recorded_by: string | null;
 };

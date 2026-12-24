@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
-import type { PaidLess } from "./cash-payment";
+import type { GivenUp, PaidLess } from "./cash-payment";
 import {
   deliveredCod,
   PARCEL_COD_FIELDS,
@@ -43,6 +43,8 @@ export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   /** What the customer paid, as staff said; 0 = nothing. */
   paid: number;
+  /** The delivery charge that the Owner gave up, and why (issue 1942). */
+  given_up: GivenUp | null;
   recorded_at: string;
   /** Email of the staff member; null when that account is gone. */
   recorded_by: string | null;
@@ -121,8 +123,15 @@ function paidLessOf(order: OrderRow): { row: PaidLessRow; by: string | null }[] 
   return paymentsOf(order)
     .filter((p) => p.canceled_at)
     .flatMap((p) => p.payment_session?.metadata?.paid_less ?? [])
-    .map(({ at, by, to_collect, paid }) => ({
-      row: { ...rowOf(order, parcel), to_collect, paid, recorded_at: at, recorded_by: null },
+    .map(({ at, by, to_collect, paid, given_up = null }) => ({
+      row: {
+        ...rowOf(order, parcel),
+        to_collect,
+        paid,
+        given_up,
+        recorded_at: at,
+        recorded_by: null,
+      },
       by,
     }));
 }
