@@ -4,9 +4,14 @@ import { allowedMediaUrl } from "./cms/media-url.ts";
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** "/&#47;other.site" and "/\\other.site": a path here, but the browser reads "//other.site". */
+const hiddenHost = (href: string) => /^\/(?:&(?:#|[a-z]+;)|\\)/i.test(href);
+
 /** A web address or a path on this site, an email or phone link, or a section of the same page. */
 const allowedHref = (href: string) =>
-  /^(?:mailto|tel):/i.test(href) || /^#[\w-]*$/.test(href) || safePublicHref(href) !== null;
+  /^(?:mailto|tel):/i.test(href) ||
+  /^#[\w-]*$/.test(href) ||
+  (safePublicHref(href) !== null && !hiddenHost(href));
 
 /**
  * The one Markdown renderer for page and FAQ text, from the client's files and from the CMS (issue
@@ -38,7 +43,7 @@ export const pageMarked = new Marked({
       return allowedHref(href) ? false : this.parser.parseInline(tokens);
     },
     image({ href, text }) {
-      return allowedMediaUrl(href) ? false : escapeHtml(text);
+      return allowedMediaUrl(href) && !hiddenHost(href) ? false : escapeHtml(text);
     },
   },
 });

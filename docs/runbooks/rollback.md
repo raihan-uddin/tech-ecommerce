@@ -46,7 +46,7 @@ Rolling back one module's migration by hand (`npx medusa db:rollback <module>`, 
 
 The stored values stay in the database and count again as soon as the newer release runs. When `deploy.sh` rolls back by itself and an account is switched off, it prints a reminder after the older release has started: do steps 1 to 3 right away.
 
-**The shop's CMS pages (issue 586).** Only with the CMS on and `CMS_SHOP_DB_PASSWORD` set: a release from before the shop could read the CMS shows the texts and menus of its own release, **also pages that staff unpublished**. `deploy.sh` lists them in its last lines. If one of them must not be public (withdrawn terms, an old refund rule), do not stay on that release.
+**The shop's CMS pages (issue 586).** Only with the CMS on and `CMS_SHOP_DB_PASSWORD` set: a release from before the shop could read the CMS shows the texts and menus of its own release, **also pages that staff unpublished**. `deploy.sh` lists them in its last lines ("VISIBLE AGAIN"). A release from issue 1893 on keeps them 404. If one of them must not be public (withdrawn terms, an old refund rule), do not stay on that release.
 
 ## Afterwards
 - `previous-release` now names the bad version. Do not "roll back" again without reading both files.

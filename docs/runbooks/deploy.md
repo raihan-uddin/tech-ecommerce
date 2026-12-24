@@ -60,7 +60,7 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 
 1. It starts `storefront-cms` and waits up to 120 s for its newest migration.
 2. It sets up `payload_shop`, the shop's own database role (`infra/postgres/payload-shop.sql`): it can read the published content and nothing else, with at most 8 connections. A table added later stays closed until it is in that file's list.
-3. It logs in as that role, up to 5 times. If that keeps failing, the shop starts with CMS reading off: it shows the info pages and menus of the release, **also pages unpublished in the CMS**. The last lines of the deploy then name those pages and the command to run after the cause is fixed. The env file is not changed, so the next deploy tries again.
+3. It logs in as that role, up to 5 times. If that keeps failing, the shop starts with CMS reading off: it shows the info pages and menus of the release. Pages that staff unpublished in the CMS **stay 404** and leave the menus and the sitemap. The last lines of the deploy then name the pages that differ and the command to run after the cause is fixed. The env file is not changed, so the next deploy tries again.
 4. It starts the rest, sends the shop one signal to drop CMS pages from before, and opens every info page once.
 
 | Message                                                     | What to do                                                                                                                                                             |
@@ -74,7 +74,7 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 - The role setup also closes the databases `postgres` and `template1` to every role but the superuser. A new login for monitoring needs its own `GRANT CONNECT`. Install extensions such as `pg_stat_statements` in another database than `payload`.
 - **CMS database down:** the shop keeps the last guides, pages and menus it has read. It does not go back to the release's text, so an unpublished page stays away. One rare case: a page unpublished just before the database went down can stay visible until it is back, if the shop had not read the CMS again.
 - **The shop restarts while the CMS database is down:** it has nothing in memory, so the info pages and `/sitemaps/pages.xml` answer 500 until the database is back. Then they work again by themselves. The home page, header and footer work, with the release's menus.
-- **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again, **also the ones unpublished in the CMS**.
+- **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again. Pages unpublished in the CMS stay 404: `deploy.sh` reads their list from the CMS's database at each deploy, also with the `cms` profile off. A page that staff unpublish or publish later counts from the next deploy. If `deploy.sh` warns that the list could not be read, their old text is visible: fix that and deploy again.
 
 ## AVIF photos (issue 22)
 

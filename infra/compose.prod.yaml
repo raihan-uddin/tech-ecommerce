@@ -204,6 +204,9 @@ services:
       # info pages and menus of the release. It does not depend on storefront-cms: it starts and
       # sells without it.
       CMS_SHOP_DATABASE_URL: ${CMS_SHOP_DB_PASSWORD:+postgres://payload_shop:${CMS_SHOP_DB_PASSWORD}@postgres:5432/payload?sslmode=disable}
+      # Set by deploy.sh, not in the env file: the pages that stay 404 while the line above is empty
+      # (issue 1893).
+      CMS_UNPUBLISHED_PAGES: ${CMS_UNPUBLISHED_PAGES:-}
       # The public address of the CMS's images, no key.
       PAYLOAD_S3_FILE_URL: ${PAYLOAD_S3_FILE_URL:-}
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}

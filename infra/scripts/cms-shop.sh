@@ -82,6 +82,36 @@ cms_shop_reads() { # <version>
 # A release from before issue 586 has no way to read the CMS.
 cms_shop_known() { grep -q CMS_SHOP_DATABASE_URL "$(release_dir "$1")/infra/compose.prod.yaml"; } # <version>
 
+# While the shop does not read the CMS, the pages that staff unpublished there must stay away (issue
+# 1893): their slugs go to the shop as CMS_UNPUBLISHED_PAGES. Also with the CMS switched off, when
+# its database has content from before. An installation that never had a CMS has no such table.
+cms_unpublished_pages() { # <version>
+  local list
+  CMS_UNPUBLISHED_KNOWN=true
+  if list=$(cms_list "$1" "select to_regclass('public._pages_v') is not null") \
+    && { [ "$list" != t ] || list=$(cms_list "$1" "select coalesce(string_agg(p.slug, ',' order by p.slug), '') from public.pages p where p._status is distinct from 'published' and p.slug ~ '^[a-z0-9-]+$' and exists (select 1 from public._pages_v v where v.parent_id = p.id and v.version__status = 'published')"); }; then
+    if [ "$list" = f ]; then list=; fi
+    export CMS_UNPUBLISHED_PAGES=$list
+    if [ -n "$list" ]; then log "  $(cms_unpublished_state "$1")"; fi
+  else
+    CMS_UNPUBLISHED_KNOWN=false
+    export CMS_UNPUBLISHED_PAGES=
+    log "  ⚠⚠⚠ the pages unpublished in the CMS could NOT be listed: the shop may show their old text"
+  fi
+}
+# A release from before issue 1893 does not know the list.
+cms_unpublished_state() { # <version>
+  if grep -q CMS_UNPUBLISHED_PAGES "$(release_dir "$1")/infra/compose.prod.yaml"; then
+    echo "unpublished in the CMS, still 404: ${CMS_UNPUBLISHED_PAGES//,/, }"
+  else
+    echo "⚠⚠⚠ unpublished in the CMS, now VISIBLE AGAIN: ${CMS_UNPUBLISHED_PAGES//,/, }"
+  fi
+}
+cms_list() { # <version> <query>
+  compose "$1" exec -T -e PGOPTIONS="-c search_path=pg_catalog -c statement_timeout=5000" postgres \
+    psql -U postgres -d payload -Atqc "$2" < /dev/null 2>/dev/null
+}
+
 # The whole step. Sets CMS_SHOP to true when the shop will read the CMS, to "old" when the release
 # (an older one, a roll back) does not know how, or to "failed" when it
 # should but cannot. Reading is then off for this start only (the env file stays as it is): the
@@ -89,7 +119,11 @@ cms_shop_known() { grep -q CMS_SHOP_DATABASE_URL "$(release_dir "$1")/infra/comp
 # counts as on. cms_shop_note says so at the end of the deploy.
 cms_for_shop() { # <version>
   CMS_SHOP=false
-  # Without the CMS nothing of this runs.
+  export CMS_UNPUBLISHED_PAGES=
+  cms_reading "$1"
+  if [ "$CMS_SHOP" != true ]; then cms_unpublished_pages "$1"; fi
+}
+cms_reading() { # <version>
   if ! cms_on; then export CMS_SHOP_DB_PASSWORD=; return 0; fi
   if ! cms_shop_known "$1"; then
     if [ -n "${CMS_SHOP_DB_PASSWORD:-}" ]; then CMS_SHOP=old; fi
@@ -113,22 +147,27 @@ cms_for_shop() { # <version>
 cms_shop_note() { # <version>
   case "${CMS_SHOP:-}" in failed | old) ;; *) return 0 ;; esac
   local pages
-  # Every page that was ever published in the CMS; the others show the release's text anyway.
-  pages=$(compose "$1" exec -T -e PGOPTIONS="-c search_path=pg_catalog -c statement_timeout=5000" postgres \
-    psql -U postgres -d payload -Atqc "select coalesce(string_agg('/' || p.slug || case when p._status = 'published' then '' else ' (UNPUBLISHED in the CMS, now visible again)' end, ', ' order by p.slug), 'none') from public.pages p where p._status = 'published' or exists (select 1 from public._pages_v v where v.parent_id = p.id and v.version__status = 'published')" \
-    < /dev/null 2>/dev/null) || pages="could not be listed"
+  pages=$(cms_list "$1" "select coalesce(string_agg('/' || p.slug, ', ' order by p.slug), 'none') from public.pages p where p._status = 'published'") \
+    || pages="could not be listed"
   log "⚠⚠⚠ THE SHOP DOES NOT SHOW THE CMS. It shows the texts and menus of the release, and no guides."
-  log "⚠⚠⚠ Info pages with another state in the CMS: ${pages:-could not be listed}"
+  log "⚠⚠⚠ Info pages whose text in the CMS is not shown: ${pages:-could not be listed}"
+  if [ "${CMS_UNPUBLISHED_KNOWN:-}" = false ]; then
+    log "⚠⚠⚠ Pages unpublished in the CMS could not be listed: look whether one is VISIBLE AGAIN"
+  elif [ -n "${CMS_UNPUBLISHED_PAGES:-}" ]; then log "$(cms_unpublished_state "$1")"; fi
   if [ "$CMS_SHOP" = old ]; then
-    log "⚠⚠⚠ $1 is older than the shop's CMS reading. Unpublished pages above: docs/runbooks/rollback.md. The next newer release reads the CMS again."
+    log "⚠⚠⚠ $1 is older than the shop's CMS reading (docs/runbooks/rollback.md). The next newer release reads the CMS again."
     return 0
   fi
   log "⚠⚠⚠ Fix the cause (docs/runbooks/deploy.md, \"The shop reads the CMS\"), then: $SCRIPTS/deploy.sh $ENV_DIR $1"
 }
 
-# After deploy.sh started the previous release again, which may not know how to read the CMS.
+# After deploy.sh started the previous release again: that one may not know how to read the CMS, or
+# it does while the failed one did not.
 cms_rolled_back() { # <previous version>
-  if ! cms_shop_known "$1"; then CMS_SHOP=old; fi
+  if ! cms_shop_known "$1"; then
+    CMS_SHOP=old
+    cms_unpublished_pages "$1"  # not asked yet when the failed release read the CMS
+  elif [ "$CMS_SHOP" = old ]; then CMS_SHOP=true; fi
   if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$1"; fi
 }
 

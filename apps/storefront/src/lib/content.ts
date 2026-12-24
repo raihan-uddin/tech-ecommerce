@@ -18,6 +18,7 @@ import {
   type Weekday,
 } from "./data/settings.ts";
 import { pageMarked } from "./markdown.ts";
+import { shopReadsCms } from "../payload/enabled.ts";
 import { routes } from "./routes.ts";
 import { site, siteUrl } from "./site.ts";
 
@@ -51,7 +52,19 @@ export const contentPaths = {
 
 export type ContentSlug = keyof typeof contentPaths;
 
+/**
+ * While the shop does not read the CMS, deploy.sh names the pages that staff unpublished there
+ * (issue 1893): the release's text of those stays away, so page, menus and sitemap leave them out.
+ * /track-order keeps its text, as with the CMS on.
+ */
+function unpublishedInCms(slug: ContentSlug): boolean {
+  if (slug === "track-order" || shopReadsCms()) return false;
+  return (process.env.CMS_UNPUBLISHED_PAGES ?? "").split(",").includes(slug);
+}
+
+/** The release's own text of the page. */
 export function getContentDoc(slug: ContentSlug, locale: Locale): ContentDoc | undefined {
+  if (unpublishedInCms(slug)) return undefined;
   return content[slug]?.[locale];
 }
 
