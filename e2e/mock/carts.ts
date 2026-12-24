@@ -79,6 +79,11 @@ type Cart = {
    * or ("order") refuses the order, and drops it at the next price check.
    */
   coupon_ends?: "check" | "address" | "order";
+  /**
+   * An automatic promotion on delivery, in percent. Like Medusa: the options' prices do not know
+   * it, only the charge once an option is on the cart.
+   */
+  delivery_off?: number;
 };
 
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
@@ -490,7 +495,8 @@ function serialize(c: Cart) {
   const option = shippingOptions.find((o) => o.id === c.shipping_option_id);
   // Free delivery is decided on the products after the coupon (issue 912), before the payment
   // fee (issue 494).
-  const shipping_total = option ? feeFor(option, full - item_discount_total) : 0;
+  const shipping_amount = option ? feeFor(option, full - item_discount_total) : 0;
+  const shipping_total = shipping_amount - (shipping_amount * (c.delivery_off ?? 0)) / 100;
   const feeLine = c.fee
     ? [
         {
@@ -524,7 +530,7 @@ function serialize(c: Cart) {
             id: `sm_${c.id}`,
             shipping_option_id: option.id,
             name: option.name,
-            amount: shipping_total,
+            amount: shipping_amount,
           },
         ]
       : [],
@@ -658,6 +664,7 @@ export function handleCarts(
       if (body.later) c.today_later = body.later as Record<string, number>;
       if (Array.isArray(body.not_sold)) c.not_sold = body.not_sold.map(String);
       c.prices_down = body.down === true;
+      if (typeof body.delivery_off === "number") c.delivery_off = body.delivery_off;
       if (body.coupon_ends) c.coupon_ends = body.coupon_ends as typeof c.coupon_ends;
       json(res, 200, { ok: true });
     });

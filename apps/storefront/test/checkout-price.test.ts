@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CartView } from "../src/lib/cart-view.ts";
-import { parseSeen, priceChanges, type SeenPrices } from "../src/lib/checkout-price.ts";
+import { parseSeen, priceChanges, shownNow, type SeenPrices } from "../src/lib/checkout-price.ts";
 
 const cart = (unitPrice: number, shipping: number, discount = 0) =>
   ({
@@ -76,6 +76,23 @@ describe("priceChanges", () => {
       lower: false,
     });
     expect(priceChanges(null, null, now)).toBeNull();
+  });
+});
+
+describe("shownNow", () => {
+  // The option list says 60; the promotion on the cart makes it something else.
+  it.each([
+    ["delivery free by a promotion", cart(2500, 0), 0],
+    ["delivery at half price", cart(2500, 30), 0],
+    ["and a coupon in paisa", cart(2500, 30.5, 250.25), 0],
+    ["and a payment fee", cart(2500, 30, 250), 2.5],
+  ])("%s: one notice, and none for what it showed", (_, now_cart, feePercent) => {
+    const after = { ...now, cart: now_cart, feePercent };
+    expect(priceChanges(seen, null, after)).not.toBeNull();
+    const shown = parseSeen(JSON.stringify(shownNow(after)));
+    expect(priceChanges(shown, null, after)).toBeNull();
+    // The promotion ends: a new difference, asked again.
+    expect(priceChanges(shown, null, { ...after, cart: cart(2500, 60) })?.lower).toBe(false);
   });
 });
 
