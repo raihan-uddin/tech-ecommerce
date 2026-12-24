@@ -171,6 +171,10 @@ describe("manual courier", () => {
       courier: "own_delivery",
       carried_by: "Test Carrier",
     });
+    expect(ownDeliveryBody(f, "", true).additional_data).toEqual({
+      courier: "own_delivery",
+      checked: true,
+    });
     const saved = (metadata: Record<string, unknown>) => ownCarrier({ ...f, metadata });
     expect(saved({ courier: "own_delivery", carried_by: "Test Carrier" })).toBe("Test Carrier");
     expect(saved({ courier: "own_delivery" })).toBe("");

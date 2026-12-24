@@ -45,6 +45,9 @@ describe("orderEmailOutdated", () => {
       expect(await shipped({}, "canceled")).toBe(true);
       for (const status of ["delivered", "cancelled", "returning", "returned"])
         expect(await shipped({ metadata: { courier_booking: { status } } })).toBe(true);
+      // Cancelled at the courier, then brought by our own people (issue 483).
+      const own = { courier: "own_delivery", courier_booking: { status: "cancelled" } };
+      expect(await shipped({ metadata: own })).toBe(false);
       expect(await ask(open, template, { fulfillment_id: "ful_1" })).toBe(true);
     },
   );

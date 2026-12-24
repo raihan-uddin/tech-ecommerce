@@ -82,10 +82,25 @@ describe("parcel label data (issue 495)", () => {
     const own = {
       ...parcel("ful_1", "2026-12-04"),
       shipped_at: "2026-12-06",
-      metadata: { courier: "own_delivery", carried_by: "Test Carrier", cod_amount: cod.amount },
+      metadata: {
+        courier: "own_delivery",
+        carried_by: "Test Carrier",
+        // Cancelled at the courier before: its name and number are not printed.
+        courier_booking: {
+          courier: "pathao",
+          consignment_id: "C1",
+          tracking_number: "T1",
+          status: "cancelled",
+        },
+      },
     };
     const [label] = labelsOf(order([own]), business, "bn");
-    expect(label).toMatchObject({ courier: null, own_delivery: true, cod_amount: cod.amount });
+    expect(label).toMatchObject({
+      courier: null,
+      own_delivery: true,
+      tracking_number: null,
+      code: "42",
+    });
     expect(JSON.stringify(label)).not.toContain("Test Carrier");
   });
 

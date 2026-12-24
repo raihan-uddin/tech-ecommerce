@@ -2129,6 +2129,8 @@ export default defineMiddlewares({
         courier: z.string().trim().max(60).optional(),
         // Own delivery only: who carries it. Staff see it, customers never do.
         carried_by: z.string().trim().max(60).optional(),
+        // Own delivery while a courier may still hold a parcel: staff looked on its portal.
+        checked: z.boolean().optional(),
       },
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart

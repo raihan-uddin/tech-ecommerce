@@ -48,6 +48,8 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.":
+    "এই অর্ডারের একটি পার্সেলের বুকিং কুরিয়ারের কাছে এখনো থাকতে পারে। আগে কুরিয়ার পোর্টালে দেখুন, দরকার হলে সেখানে বাতিল করুন। তারপর এখানে নিশ্চিত করে নিজেদের টিম দিয়ে পাঠান।",
   "A parcel your own team brings has no tracking number. Leave it out.":
     "নিজেদের টিম যে পার্সেল নিয়ে যায় তার কোনো ট্র্যাকিং নম্বর নেই। ঘরটি ফাঁকা রাখুন।",
   // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).

@@ -328,8 +328,11 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "order_manager");
         const post = (path: string, body: object) =>
           api.post(`/admin/orders/${order.id}/${path}`, body, opts(manager.headers));
-        expect((await post("fulfillments", { items })).status).toBe(200);
+        // Only marking it shipped says who brings it: not whoever creates the parcel.
+        const metadata = { courier: "own_delivery", carried_by: "x".repeat(5000) };
+        expect((await post("fulfillments", { items, metadata })).status).toBe(200);
         const parcel = (await read()).fulfillments[0]!.id;
+        expect(Object.keys((await read()).fulfillments[0]!.metadata ?? {})).toEqual([]);
         const ship = (labels: object[], additional_data: object) =>
           post(`fulfillments/${parcel}/shipments`, { items, labels, additional_data });
 

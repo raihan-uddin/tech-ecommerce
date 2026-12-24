@@ -1,6 +1,7 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminOrder, DetailWidgetProps } from "@medusajs/framework/types";
 import {
+  Checkbox,
   Badge,
   Button,
   Container,
@@ -318,6 +319,7 @@ function CourierForm({
   const [url, setUrl] = useState("");
   const [carriedBy, setCarriedBy] = useState("");
   const own = code === OWN_DELIVERY;
+  const [checked, setChecked] = useState(false);
   // Names to choose from; the field also takes any other name, so a failure here blocks nothing.
   const people = useQuery({
     queryKey: ["delivery-people"],
@@ -349,6 +351,27 @@ function CourierForm({
   const pending = pendingBooking(f);
   const earlier = earlierParcel(data.order.fulfillments);
   const mustCheck = !!pending || earlier !== null;
+  const portalWarning = pending ? (
+    <Text size="small" className="text-ui-fg-error">
+      {t({
+        en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first.`,
+        bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন।`,
+      })}
+      {/* Own delivery has no number field below. */}
+      {!own &&
+        ` ${t({
+          en: "If the parcel is there, enter its tracking number below instead of booking again.",
+          bn: "পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।",
+        })}`}
+    </Text>
+  ) : earlier !== null ? (
+    <Text size="small" className="text-ui-fg-error">
+      {t({
+        en: `An earlier parcel of this order (${earlier}) was cancelled here but may still be at the courier. Look for it on the courier portal first, so the goods are not sent twice.`,
+        bn: `এই অর্ডারের আগের একটি পার্সেল (${earlier}) এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। পণ্য যেন দুবার না যায়, আগে কুরিয়ার পোর্টালে খুঁজে দেখুন।`,
+      })}
+    </Text>
+  ) : null;
   const done = () => {
     toast.success(
       t(
@@ -365,7 +388,9 @@ function CourierForm({
     mutationFn: () =>
       apiPost(
         `/admin/orders/${data.order.id}/fulfillments/${f.id}/shipments`,
-        own ? ownDeliveryBody(f, carriedBy) : shipmentBody(f, name, tracking, url),
+        own
+          ? ownDeliveryBody(f, carriedBy, mustCheck && checked)
+          : shipmentBody(f, name, tracking, url),
       ),
     onSuccess: done,
     onError: (e) => toast.error(t(errorText(e))),
@@ -433,22 +458,7 @@ function CourierForm({
                 })
               : t({ en: `Book with ${label.en}`, bn: `${label.bn}-এ বুক করুন` })}
           </Button>
-          {pending && (
-            <Text size="small" className="text-ui-fg-error">
-              {t({
-                en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first. If the parcel is there, enter its tracking number below instead of booking again.`,
-                bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
-              })}
-            </Text>
-          )}
-          {!pending && earlier !== null && (
-            <Text size="small" className="text-ui-fg-error">
-              {t({
-                en: `An earlier parcel of this order (${earlier}) was cancelled here but may still be at the courier. Look for it on the courier portal first, so the goods are not sent twice.`,
-                bn: `এই অর্ডারের আগের একটি পার্সেল (${earlier}) এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। পণ্য যেন দুবার না যায়, আগে কুরিয়ার পোর্টালে খুঁজে দেখুন।`,
-              })}
-            </Text>
-          )}
+          {portalWarning}
           {courier.sandbox && (
             <Help
               en="Test mode: no real parcel is booked, and the customer gets no email or tracking number."
@@ -488,6 +498,24 @@ function CourierForm({
           />
         )}
       </div>
+      {own && mustCheck && (
+        <div className="flex flex-col gap-y-1">
+          {portalWarning}
+          <div className="flex items-center gap-x-2">
+            <Checkbox
+              id={`checked-${f.id}`}
+              checked={checked}
+              onCheckedChange={(v) => setChecked(v === true)}
+            />
+            <Label htmlFor={`checked-${f.id}`}>
+              {t({
+                en: "I checked the courier portal: there is no active booking for this parcel.",
+                bn: "কুরিয়ার পোর্টালে দেখেছি: এই পার্সেলের কোনো চালু বুকিং নেই।",
+              })}
+            </Label>
+          </div>
+        </div>
+      )}
       {own ? (
         <div className="flex flex-col gap-y-1">
           <Label htmlFor={`carrier-${f.id}`}>
@@ -557,7 +585,9 @@ function CourierForm({
           size="small"
           data-courier-ship
           disabled={
-            book.isPending || (!own && (!name || !tracking.trim() || !!numberError || !!urlError))
+            book.isPending ||
+            (own && mustCheck && !checked) ||
+            (!own && (!name || !tracking.trim() || !!numberError || !!urlError))
           }
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}

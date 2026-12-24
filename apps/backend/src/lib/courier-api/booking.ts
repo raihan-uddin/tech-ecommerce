@@ -228,7 +228,7 @@ export const OTHER_MODE =
  * A parcel booked for a fulfilment that was cancelled since, which the courier may still hold: its
  * booking got no answer, or was never cancelled there. Booking the goods again could send two.
  */
-function maybeThere(order: OrderRow, f: { id: string }) {
+function maybeThere(order: Pick<OrderRow, "fulfillments">, f: { id: string }) {
   for (const x of order.fulfillments ?? []) {
     if (x.id === f.id || !x.canceled_at) continue;
     const pending = pendingOf(x);
@@ -239,6 +239,28 @@ function maybeThere(order: OrderRow, f: { id: string }) {
     }
   }
   return null;
+}
+
+/** Shown in Bangla too: admin/lib/sdk.ts has the same sentence as a key. */
+export const OWN_UNCHECKED =
+  "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.";
+
+/**
+ * What a courier may still hold when this parcel is to be sent another way: its own booking
+ * without an answer, or an earlier parcel of the order (`maybeThere`). null = nothing.
+ */
+export async function courierMayHold(
+  container: MedusaContainer,
+  orderId: string,
+  f: Pick<FulfilmentRow, "id" | "metadata">,
+) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: ["fulfillments.id", "fulfillments.canceled_at", "fulfillments.metadata"],
+    filters: { id: orderId },
+  });
+  const order = data[0] as unknown as Pick<OrderRow, "fulfillments"> | undefined;
+  return pendingOf(f) ?? (order ? maybeThere(order, f) : null);
 }
 
 /** Shown in Bangla too: admin/lib/sdk.ts has the same sentence as a key. */
