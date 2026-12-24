@@ -75,6 +75,8 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/connector-lock.ts
   "Someone else is changing this integration right now. Nothing was saved. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই ইন্টিগ্রেশন পরিবর্তন করছেন। কিছু সেভ হয়নি। একটু পরে আবার চেষ্টা করুন।",
+  "This integration was changed while the test ran. Test it again.":
+    "টেস্ট চলার সময় এই ইন্টিগ্রেশনটি পরিবর্তন করা হয়েছে। আবার টেস্ট করুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
