@@ -11,6 +11,16 @@ import { apiDelete, apiGet, apiPost, errorText } from "../lib/sdk";
 import { OWNER_ROLE } from "../lib/staff";
 
 /** `GET /admin/customers/:id/open-points` (lib/customer-open-points.ts). */
+/** What the erase leaves because another customer has the same email or mobile. */
+const KEPT = {
+  tickets: { en: "contact messages", bn: "যোগাযোগের মেসেজ" },
+  leads: { en: "builder requests", bn: "বিল্ডারের অনুরোধ" },
+  requests: { en: "product requests", bn: "পণ্যের অনুরোধ" },
+  alerts: { en: "alerts", bn: "অ্যালার্ট" },
+  emails: { en: "records of sent emails", bn: "পাঠানো ইমেইলের রেকর্ড" },
+  addresses: { en: "old checkout addresses", bn: "চেকআউটের পুরোনো ঠিকানা" },
+} satisfies Record<string, Pair>;
+
 export type OpenPoints = {
   deleted: boolean;
   last_order_id: string | null;
@@ -22,6 +32,7 @@ export type OpenPoints = {
   unpaid: { order: number; amount: number }[];
   owed: { order: number; amount: number }[];
   other_records: { id: string; has_account: boolean; deleted: boolean; order_id: string | null }[];
+  kept: Record<keyof typeof KEPT, number>;
   /** Names exactly the points to confirm; null when there are none. */
   fingerprint: string | null;
   can_email: boolean;
@@ -82,6 +93,10 @@ export function PersonalDataCard({
         ],
       ]
     : [];
+  const kept = (Object.keys(KEPT) as (keyof typeof KEPT)[])
+    .filter((kind) => points?.kept[kind])
+    .map((kind) => `${t(KEPT[kind])} (${points!.kept[kind]})`)
+    .join(", ");
   const warnings = all.filter(([, text]) => text);
   const seen = !!points?.fingerprint && ticked === points.fingerprint;
   const blocked = !points || points.open_orders.length > 0 || (warnings.length > 0 && !seen);
@@ -324,6 +339,14 @@ export function PersonalDataCard({
                 </span>
               ))}
             </div>
+          ) : null}
+          {kept ? (
+            <Text size="small">
+              {t({
+                en: `The erase leaves these, because another customer has the same email or mobile: ${kept}. Is the other record the same person's? Erase it too, then these are gone as well. If not, tell our support before you erase.`,
+                bn: `অন্য একজন গ্রাহকের একই ইমেইল বা মোবাইল আছে বলে এগুলো মুছবে না: ${kept}। অন্য রেকর্ডটি কি একই গ্রাহকের? তাহলে সেটিও মুছুন, তখন এগুলোও মুছে যাবে। তা না হলে মোছার আগে আমাদের সাপোর্টকে জানান।`,
+              })}
+            </Text>
           ) : null}
           {request && points && !points.can_email ? (
             <Text size="small" weight="plus">
