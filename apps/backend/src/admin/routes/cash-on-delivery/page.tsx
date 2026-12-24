@@ -356,8 +356,8 @@ const CashOnDeliveryPage = () => {
           <div className="flex flex-col gap-y-1 px-6 py-4">
             <Text weight="plus">{t(PAID_LESS)}</Text>
             <Help
-              en="Compare these orders with the courier's statement. Staff recorded that the customer paid nothing or only a part; the latest are first. If the statement shows more money for one of them than this list, tell the Owner. Did more money come in later? Press “Record later money”."
-              bn="এই অর্ডারগুলো কুরিয়ারের স্টেটমেন্টের সাথে মিলিয়ে দেখুন। স্টাফ রেকর্ড করেছেন যে এগুলোতে গ্রাহক কোনো টাকা দেননি বা কম দিয়েছেন; সবশেষে রেকর্ড করা অর্ডার আগে। কোনো অর্ডারে স্টেটমেন্টের টাকা এই তালিকার চেয়ে বেশি হলে মালিককে বলুন। পরে আরও টাকা এসেছে? “পরে আসা টাকা রেকর্ড করুন” চাপুন।"
+              en="Compare these orders with the courier's statement. Staff recorded that the customer paid nothing or only a part; the latest are first. If the statement shows more money for one of them than this list, tell the Owner. Did the shop get more of the money only after this was recorded? Then press “Record later money”."
+              bn="এই অর্ডারগুলো কুরিয়ারের স্টেটমেন্টের সাথে মিলিয়ে দেখুন। স্টাফ রেকর্ড করেছেন যে এগুলোতে গ্রাহক কোনো টাকা দেননি বা কম দিয়েছেন; সবশেষে রেকর্ড করা অর্ডার আগে। কোনো অর্ডারে স্টেটমেন্টের টাকা এই তালিকার চেয়ে বেশি হলে মালিককে বলুন। এটি রেকর্ড করার পরে দোকানে আরও টাকা এসেছে? তাহলে “পরে আসা টাকা রেকর্ড করুন” চাপুন।"
             />
           </div>
           <ScrollTable label={PAID_LESS}>

@@ -142,7 +142,7 @@ After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order s
 3. Press **Record later money** and write the amount. The page shows how much is missing.
 4. Press **Record later money** again. This cannot be undone here.
 
-The list then shows both amounts. Did more come in than is missing? Record nothing and ask the Owner. Nothing is refunded by itself: if the customer has now paid too much, the Owner decides.
+The list then shows both amounts. Did more come in than is missing? Record nothing and ask the Owner. Nothing is refunded by itself: if the customer has now paid too much, tell the Owner, who decides.
 
 **No box after the delivery?** It is probably an older order that was edited. Owner, Manager or Accounts:
 

@@ -59,13 +59,13 @@ export function LateCash({ row }: { row: PaidLessRow }) {
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
           <Text size="small">
             {t({
-              en: `${formatTaka(row.to_collect)} was to be collected. ${formatTaka(missing)} of it is missing.`,
+              en: `${formatTaka(row.to_collect)} was to be collected. ${formatTaka(missing)} of it has not come in.`,
               bn: `${formatTaka(row.to_collect)} নেওয়ার কথা ছিল। এর মধ্যে ${formatTaka(missing)} এখনো আসেনি।`,
             })}
           </Text>
           <Help
-            en="Record it only when the shop has the money. This cannot be undone here. Nothing is refunded by itself: if the customer has now paid too much, the Owner decides."
-            bn="টাকা দোকানে পৌঁছালে তবেই রেকর্ড করুন। এখান থেকে আর বদলানো যাবে না। কোনো টাকা নিজে থেকে রিফান্ড হয় না: গ্রাহকের দেওয়া টাকা এখন বেশি হয়ে গেলে মালিক সিদ্ধান্ত নেবেন।"
+            en="Record it only when the shop has the money. This cannot be undone here. Nothing is refunded by itself: if the customer has now paid too much, tell the Owner, who decides."
+            bn="টাকা দোকানে পৌঁছালে তবেই রেকর্ড করুন। এখান থেকে আর বদলানো যাবে না। কোনো টাকা নিজে থেকে রিফান্ড হয় না: গ্রাহকের দেওয়া টাকা এখন বেশি হয়ে গেলে মালিককে জানান, তিনি সিদ্ধান্ত নেবেন।"
           />
           <div className="flex flex-col gap-y-1">
             <Label size="xsmall" htmlFor={field}>
