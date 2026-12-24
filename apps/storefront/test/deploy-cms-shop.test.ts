@@ -301,19 +301,28 @@ describe("the CMS is switched off: its container stops (issue 2001)", () => {
 echo "$*" >> "$D/calls"
 case $1 in
   ps) [ -z "$NO_PS" ] || exit 1; printf '%s' "$RUNNING" ;;
+  update) [ -z "$NO_UPDATE" ] ;;
   stop) [ -z "$NO_STOP" ] ;;
 esac
 SH
        chmod +x "$D/docker"; cms_stop_off; [ ! -e "$D/calls" ] || cat "$D/calls"`,
-      { COMPOSE_PROFILES: "storefront", RUNNING: "", NO_PS: "", NO_STOP: "", ...env },
+      {
+        COMPOSE_PROFILES: "storefront",
+        RUNNING: "",
+        NO_PS: "",
+        NO_UPDATE: "",
+        NO_STOP: "",
+        ...env,
+      },
     ).out;
   const PS =
     "ps -q --filter label=com.docker.compose.project=t --filter label=com.docker.compose.service=storefront-cms";
 
-  it("stops this installation's CMS and never removes it", () => {
+  it("stops this installation's CMS, also for after a reboot, and never removes it", () => {
     expect(stop({ RUNNING: "abc123\n" })).toEqual([
-      "LOG   ✔ the CMS is switched off: its container is stopped, its database and pictures stay",
+      "LOG   ✔ the CMS is switched off: its container is stopped, its database stays (pictures without R2: docs/runbooks/deploy.md)",
       PS,
+      "update --restart unless-stopped abc123",
       "stop abc123",
     ]);
   });
@@ -335,6 +344,8 @@ SH
 
   it("a failure warns, and the deploy goes on", () => {
     expect(stop({ NO_PS: "1" })[0]).toMatch(/⚠⚠⚠ .* may still run/);
-    expect(stop({ RUNNING: "abc123\n", NO_STOP: "1" })[0]).toMatch(/⚠⚠⚠ .* may still run/);
+    for (const fails of [{ NO_UPDATE: "1" }, { NO_STOP: "1" }]) {
+      expect(stop({ RUNNING: "abc123\n", ...fails })[0]).toMatch(/⚠⚠⚠ .* may still run/);
+    }
   });
 });

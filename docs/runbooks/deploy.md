@@ -93,7 +93,7 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 - **CMS database down:** the shop keeps the last guides, pages and menus it has read. It does not go back to the release's text, so an unpublished page stays away. One rare case: a page unpublished just before the database went down can stay visible until it is back, if the shop had not read the CMS again.
 - **The shop restarts while the CMS database is down:** it has nothing in memory, so until the database is back the info pages answer 500, and `/sitemaps/pages.xml` and `/sitemaps/bn.xml` answer 503 (search engines come back later). Then they work again by themselves. The home page, header and footer work, with the release's menus.
 - **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again. Pages unpublished in the CMS stay 404: `deploy.sh` reads their list from the CMS's database at each deploy, also with the `cms` profile off. A page that staff unpublish or publish later counts from the next deploy. If `deploy.sh` warns that the list could not be read, their old text is visible: fix that and deploy again.
-- **Switch the CMS itself off:** also take `cms` out of `COMPOSE_PROFILES`. The next deploy stops the `storefront-cms` container; its database and pictures stay. To have it back, add `cms` again and deploy.
+- **Switch the CMS itself off:** also take `cms` out of `COMPOSE_PROFILES`. The next deploy stops the `storefront-cms` container, also for after a reboot; its database stays, and so do pictures in an R2 bucket. To have it back, add `cms` again and deploy. **Without an R2 bucket** the pictures are in the container: they survive only if you switch the CMS on again with the same version.
 
 ## Database versions
 
