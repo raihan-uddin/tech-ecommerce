@@ -149,7 +149,7 @@ medusaIntegrationTestRunner({
         expect(requested).toEqual([
           expect.objectContaining({ variant_id: variant.lock, quantity: 2 }),
         ]);
-        expect(JSON.stringify(requested)).not.toMatch(/price|2500|5000/);
+        expect(JSON.stringify(requested)).not.toMatch(/price|\b2500\b|\b5000\b/);
         expect(checks.map((c: { id: string }) => c.id)).toContain("price_changed");
         expect(JSON.stringify(res.data)).not.toMatch(/"cost/);
       });

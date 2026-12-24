@@ -21,7 +21,7 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
     label: { en: "Security builder", bn: "সিকিউরিটি বিল্ডার" },
     help: {
       en: "The door access and attendance builder. Keep it off: its pages are not ready yet.",
-      bn: "দরজার অ্যাক্সেস ও হাজিরার বিল্ডার। বন্ধ রাখুন: এর পেজগুলো এখনো তৈরি হয়নি।",
+      bn: "অ্যাক্সেস কন্ট্রোল ও হাজিরার বিল্ডার। বন্ধ রাখুন: এর পেজগুলো এখনো তৈরি হয়নি।",
     },
   },
   installation: {

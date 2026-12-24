@@ -42,7 +42,7 @@ describe("package label", () => {
     });
     expect(securityLabel(doors(2, 1))).toEqual({
       en: "Door access package · Office · 3 doors",
-      bn: "দরজার অ্যাক্সেস প্যাকেজ · অফিস · 3টি দরজা",
+      bn: "অ্যাক্সেস কন্ট্রোল প্যাকেজ · অফিস · 3টি দরজা",
     });
     expect(securityLabel(doors(1)).en).toBe("Door access package · Office · 1 door");
     expect(securityLabel({ place: "shop", purpose: "attendance" })).toEqual({

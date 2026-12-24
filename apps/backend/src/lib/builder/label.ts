@@ -24,7 +24,7 @@ export function securityLabel(
   const n = answers.doors.reduce((sum, d) => sum + d.count, 0);
   return {
     en: `Door access package · ${place.en} · ${n} ${n === 1 ? "door" : "doors"}`,
-    bn: `দরজার অ্যাক্সেস প্যাকেজ · ${place.bn} · ${n}টি দরজা`,
+    bn: `অ্যাক্সেস কন্ট্রোল প্যাকেজ · ${place.bn} · ${n}টি দরজা`,
   };
 }
 
