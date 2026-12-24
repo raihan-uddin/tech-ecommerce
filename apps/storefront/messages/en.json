@@ -1091,6 +1091,9 @@
     "directions": "Get directions",
     "call": "Call {phone}",
     "continue": "Continue Shopping",
+    "placedTitle": "Your order was placed",
+    "placedText": "We have your order. Its details are taking longer than usual to load and will show here by themselves. Please do not order again.",
+    "placedShow": "Show order details",
     "missingTitle": "No recent order found",
     "missingText": "If you placed an order, check your email or call us with your mobile number."
   },
