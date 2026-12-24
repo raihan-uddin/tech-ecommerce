@@ -85,6 +85,7 @@ import {
   orderInPath,
   orderOfPayment,
   orderOfReturn,
+  refuseCancelWhileBooking,
   refuseOpenChange,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
@@ -1218,15 +1219,15 @@ export default defineMiddlewares({
       middlewares: [dropServerParcelKeys, holdOrderLock(orderInPath)],
     },
     { matcher: "/admin/fulfillments", methods: ["POST"], middlewares: [dropServerParcelKeys] },
-    {
-      matcher: "/admin/fulfillments/:id/shipment",
-      methods: ["POST"],
+    ...["/admin/fulfillments/:id/shipment", "/admin/fulfillments/:id/cancel"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
       middlewares: [refuseUnusedOrderRoute],
-    },
+    })),
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderInPath)],
+      middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
     },
     // Core's cancel, and handing the order to a guest, write first and then fail while a change
     // is open: refused before anything is written.
