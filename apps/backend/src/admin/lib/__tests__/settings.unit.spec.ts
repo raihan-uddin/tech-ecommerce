@@ -16,6 +16,7 @@ import {
   couriersValue,
   fullWeek,
   integrationBody,
+  integrationLocked,
   issueText,
   orderAlertErrors,
   parseEmails,
@@ -251,6 +252,18 @@ describe("settingsAccess", () => {
   it("Content & SEO sees business details and edits highlights only", () => {
     const seo = { role: "content_seo", permissions: ["content.publish", "content.view"] };
     expect(settingsAccess(seo)).toMatchObject({ view: true, edit: false, highlightsOnly: true });
+  });
+});
+
+describe("integrationLocked", () => {
+  it("locks only a card whose extra permission the role lacks", () => {
+    const dev = { role: "developer", permissions: ["integrations.keys.edit"] };
+    const owner = { role: "owner", permissions: ["integrations.keys.edit", "staff.manage"] };
+    expect(integrationLocked(dev, { edit_requires: "staff.manage" })).toBe(true);
+    expect(integrationLocked(undefined, { edit_requires: "staff.manage" })).toBe(true);
+    expect(integrationLocked(owner, { edit_requires: "staff.manage" })).toBe(false);
+    expect(integrationLocked(dev, { edit_requires: null })).toBe(false);
+    expect(integrationLocked(dev, {})).toBe(false);
   });
 });
 
