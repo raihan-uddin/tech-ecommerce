@@ -7,6 +7,8 @@ import { COMPARISON_MODULE } from "../../src/modules/comparison";
 import type ComparisonModuleService from "../../src/modules/comparison/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -257,10 +259,15 @@ medusaIntegrationTestRunner({
           expect(JSON.stringify(pages)).not.toContain("@");
         }
         await service.updateComparisons({ id, author_name: email });
+        await getContainer()
+          .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+          .createShopSettings({
+            key: "business",
+            value: { trading_name: { en: "Example Shop", bn: "উদাহরণ শপ" } },
+          });
         const { comparisons, shop_name } = (await admin.get("/admin/comparisons")).data;
         expect(comparisons[0].author_name).toBe(email); // staff see it, to correct it
-        expect(shop_name.en).toEqual(expect.stringMatching(/\S/));
-        expect(shop_name.bn).toEqual(expect.stringMatching(/\S/));
+        expect(shop_name).toEqual({ en: "Example Shop", bn: "উদাহরণ শপ" });
       });
 
       it("refuses the same product twice, a pair in either order, unknown handles and bad text", async () => {

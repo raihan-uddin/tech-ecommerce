@@ -1125,10 +1125,13 @@ medusaIntegrationTestRunner({
           );
 
         // The names staff see before they save: the shop's from Settings, and their own or none.
-        const business = (await api.get("/store/settings/business", { headers: store })).data
-          .business as { trading_name: { en: string; bn: string } };
-        expect((await names()).shop.en).toBe(business.trading_name.en);
-        expect((await names()).shop.bn).toBe(business.trading_name.bn || business.trading_name.en);
+        await container
+          .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+          .createShopSettings({
+            key: "business",
+            value: { trading_name: { en: "Example Shop", bn: "উদাহরণ শপ" } },
+          });
+        expect((await names()).shop).toEqual({ en: "Example Shop", bn: "উদাহরণ শপ" });
         const refused: [string | null, string | null, RegExp][] = [
           [null, null, /Add your name/],
           ["  ", "", /Add your name/],
