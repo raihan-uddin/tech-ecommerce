@@ -1,4 +1,10 @@
-import { capPerLocation, reorderHits, withReorderPoints, type Point } from "../reorder-points";
+import {
+  capPerLocation,
+  removeOrphanPoints,
+  reorderHits,
+  withReorderPoints,
+  type Point,
+} from "../reorder-points";
 import type { StockRow } from "../stock-by-location";
 
 const row = (
@@ -91,5 +97,35 @@ describe("reorder points on the stock rows (issue 316)", () => {
   it("a point of a location that is not shown is left out", () => {
     const [r] = withReorderPoints([row("v1", { [A]: [9, 0] }, "in")], [point("v1", B, 99)], [A]);
     expect(r).toMatchObject({ status: "in", reorder_at_by_location: {} });
+  });
+});
+
+describe("points of removed variants (issue 1736)", () => {
+  /** The catalogue answers each read with the next list of variant ids. */
+  const run = async (...answers: string[][]) => {
+    const softDeleteReorderPoints = jest.fn();
+    const warn = jest.fn();
+    const services: Record<string, unknown> = {
+      reorder_point: {
+        listReorderPoints: async () =>
+          ["a", "b", "c"].map((v) => ({ id: `rop_${v}`, variant_id: v })),
+        softDeleteReorderPoints,
+      },
+      product: { listProductVariants: async () => (answers.shift() ?? []).map((id) => ({ id })) },
+      logger: { warn },
+    };
+    const container = { resolve: (key: string) => services[key] };
+    const removed = await removeOrphanPoints(container as never);
+    return { removed, deleted: softDeleteReorderPoints.mock.calls, warned: warn.mock.calls.length };
+  };
+
+  it("deletes only the points of variants missing from two reads", async () => {
+    expect(await run(["a", "b"], [])).toEqual({ removed: 1, deleted: [[["rop_c"]]], warned: 0 });
+    expect(await run(["a", "b", "c"])).toEqual({ removed: 0, deleted: [], warned: 0 });
+  });
+
+  it("deletes nothing and warns when no variant comes back, or an answer was incomplete", async () => {
+    expect(await run([])).toEqual({ removed: 0, deleted: [], warned: 1 });
+    expect(await run(["a"], ["b"])).toEqual({ removed: 0, deleted: [], warned: 1 });
   });
 });

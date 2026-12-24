@@ -516,6 +516,20 @@ medusaIntegrationTestRunner({
           expect((await storeProduct()).metadata).toEqual(untouched);
         });
 
+        it("a reviewed-by email saved before the rule does not reach the Store API (issue 1736)", async () => {
+          const products = getContainer().resolve(Modules.PRODUCT);
+          const { metadata } = await products.retrieveProduct(productId);
+          const save = (reviewed_by: string) =>
+            products.updateProducts(productId, { metadata: { ...metadata, reviewed_by } });
+          await save("staff@example.test");
+          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect((await products.retrieveProduct(productId)).metadata).toMatchObject({
+            reviewed_by: "staff@example.test", // the stored value stays
+          });
+          await save("Sales team");
+          expect((await storeProduct()).metadata).toMatchObject({ reviewed_by: "Sales team" });
+        });
+
         it("refuses HTML, a made-up date and a date in the future in the note fields (issue 1501)", async () => {
           const tomorrow = new Date(Date.now() + 6 * 3_600_000 + 86_400_000)
             .toISOString()
@@ -524,6 +538,7 @@ medusaIntegrationTestRunner({
             ["plain text", { take_note: "<b>Great</b>" }],
             ["plain text", { take_note_bn: "<script>x</script>" }],
             ["plain text", { reviewed_by: "<i>Sales</i>" }],
+            ["not an email", { reviewed_by: "staff@example.test" }],
             ["take_note", { take_note: "x".repeat(1001) }],
             ["reviewed_by", { reviewed_by: "x".repeat(121) }],
             ["real date", { reviewed_at: "2026-02-31" }],

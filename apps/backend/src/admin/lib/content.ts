@@ -404,6 +404,10 @@ const MESSAGES: Record<string, Text> = {
     en: "Plain text only: remove the HTML tags",
     bn: "শুধু সাধারণ লেখা দিন: HTML ট্যাগ বাদ দিন",
   },
+  [CONTENT_MESSAGES.public_name]: {
+    en: "Enter a person's or team's name, not an email address: customers see it",
+    bn: "ব্যক্তি বা টিমের নাম লিখুন, ইমেইল ঠিকানা নয়: গ্রাহকরা এটি দেখেন",
+  },
   [CONTENT_MESSAGES.og_image]: {
     en: "Use a link that starts with https://, or a path on this site such as /media/photo.jpg",
     bn: "https:// দিয়ে শুরু লিংক দিন, অথবা এই সাইটের পাথ, যেমন /media/photo.jpg",

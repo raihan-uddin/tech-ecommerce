@@ -131,6 +131,7 @@ import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
+import { publicStaffName } from "../lib/staff-name";
 import { addStoreStock } from "../lib/store-stock";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
@@ -590,7 +591,10 @@ export function guardSuccessorMetadataBatch(
   next();
 }
 
-/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
+/**
+ * Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API, nor does a
+ * `reviewed_by` that cannot be public (an email or a user id saved before issue 1736).
+ */
 export function hideLoaderMetadata(
   _req: MedusaRequest,
   res: MedusaResponse,
@@ -604,6 +608,7 @@ export function hideLoaderMetadata(
         if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
           const rest = { ...(x as Record<string, unknown>) };
           delete rest.seo_noindex_auto;
+          if ("reviewed_by" in rest && !publicStaffName(rest.reviewed_by)) delete rest.reviewed_by;
           return [k, rest];
         }
         return [k, strip(x)];
