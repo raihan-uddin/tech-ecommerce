@@ -1,4 +1,7 @@
 import { MedusaError } from "@medusajs/framework/utils";
+import { ConnectorBusyError } from "../connector-lock";
+import { StockChangedError } from "../stock-edit-check";
+import { StockBusyError } from "../stock-lock";
 import { ALREADY_WORKING, handleError, hasValidPath } from "../plain-path";
 
 const valid = (originalUrl: string) => hasValidPath({ originalUrl, url: originalUrl } as never);
@@ -68,6 +71,13 @@ describe("a conflict that Medusa answers (issue 2031)", () => {
     expect([status, body]).toEqual([409, { ...core, message: ALREADY_WORKING }]);
     expect(body).toMatchObject({ type: "conflict", code: "invalid_state_error" });
     expect(logger.info.mock.calls[0][0]).toContain("Timed-out acquiring lock.");
+  });
+
+  it("our own sentences for a 409 stay", () => {
+    for (const err of [new StockBusyError(), new StockChangedError(7), new ConnectorBusyError()]) {
+      const [status, body] = answer("/admin/inventory-items/iitem_1", err);
+      expect([status, body.message]).toEqual([409, err.message]);
+    }
   });
 
   it("the shop's answers and every other error stay as they are", () => {
