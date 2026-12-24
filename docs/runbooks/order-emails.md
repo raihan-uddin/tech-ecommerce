@@ -5,20 +5,24 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 **First: orders are safe.** Sending never blocks checkout. An order without an email is still in the admin. Staff confirm cash-on-delivery orders by phone anyway, so keep doing that while you look.
 
 ## How it works
-- The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
+- The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email. They are not in the env file.
-- A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed. An email that was sent is never sent twice.
+- A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed. If Brevo accepted an email but its answer was lost, the customer can get it twice.
+- One run retries at most 100 emails and stops after 8 minutes: order emails first, then stock and price alerts, then review requests.
 - An order email that is no longer true when its turn comes is skipped and marked as done (Brevo gets nothing). A back-in-stock email waits while the product is sold out again, and ends as failed after a day.
+- The review request (one per delivered order, some days after delivery) is off until staff switch it on. It is queued by the hourly worker job `review-requests` (09:00 to 21:00 Asia/Dhaka, at most 20 a run and 50 in 24 hours, only orders delivered after it was switched on) and counts towards the same daily limit. Its switch and delay are in admin → Settings → Notifications → Review request.
 - Emails with a **link or code that expires** go straight to Brevo, are not stored and are **never** retried by this job: the person asks again, which makes a new link.
 
 | Email | Tried again | Skipped when |
 | --- | --- | --- |
-| `order-placed`, `staff-new-order` | up to 12 hours | the order is cancelled |
-| `order-shipped` | up to 12 hours | the parcel is delivered, cancelled, returning or returned |
+| `order-placed` | up to 12 hours; once a parcel is on its way or the pickup is ready it is only the receipt, without "we'll call you" and how to pay | the order is cancelled |
+| `staff-new-order` | up to 12 hours | the order is cancelled |
+| `order-shipped`, `order-out-for-delivery`, `order-delivery-failed` | up to 12 hours | the parcel is delivered, cancelled, returning or returned |
 | `order-ready-for-pickup` | up to 12 hours | collected, cancelled, or no longer marked ready |
-| `order-canceled` | up to 12 hours | never |
+| `order-delivered`, `order-canceled` | up to 12 hours | never |
 | `staff-customer-cancel` | up to 12 hours | a request to cancel, once the order is cancelled |
 | `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled |
+| `review-request` | up to 12 hours, only 09:00 to 21:00 | nothing is left to review, or reviews are off |
 | Customer password reset (link, 30 minutes) | never | |
 | Staff password reset (link, 15 minutes) | never | |
 | Confirm a changed email (link, 30 minutes) | never | |
@@ -45,6 +49,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 ## After it is fixed
 - Emails that failed in the last day and have tries left go out by themselves, each at its next step: at most 8 hours after the fix (the gap between 4 and 12 hours).
 - Emails past their last try (12 hours) or older than a day are **not** sent again and there is no resend button. List the orders placed during the outage in the admin and have staff call or message those customers.
+- **Daily limit:** an email that fails more than 12 hours before the limit resets is lost, because its last try comes too early.
 - If the cause was the daily limit, the owner decides whether the client needs a bigger plan (a cost for the client's business, HANDOFF §2).
 
 ## Unverified

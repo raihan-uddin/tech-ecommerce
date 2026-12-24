@@ -5,7 +5,8 @@ import { backInStockKey } from "../lib/email/back-in-stock";
 import { MAX_EMAIL_ATTEMPTS, retryDue } from "../lib/email/order-emails";
 import { emailChannelOff, eventForQueuedTemplate } from "../lib/notifications/gate";
 import { revalidateWaitingCount } from "../lib/waiting-count";
-import { BACK_IN_STOCK, PRICE_DROP } from "../lib/email/templates";
+import { reviewRequestHour } from "../lib/email/review-request";
+import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
 import { availableQuantities, backInStockWorkflow } from "../workflows/demand/back-in-stock";
@@ -18,6 +19,12 @@ const WINDOW_MS = 24 * 60 * 60 * 1000;
 const PAGE = 100;
 /** Emails that follow the shop's Notify me switch (back in stock, price drop). */
 const NOTIFY_ME_TEMPLATES: string[] = [BACK_IN_STOCK, PRICE_DROP];
+/** The emails this job may retry, by turn. Any other template (-1) is left alone. */
+const PRIORITY: string[][] = [[...TEMPLATES], NOTIFY_ME_TEMPLATES, [REVIEW_REQUEST]];
+const priorityOf = (n: { template?: string | null }) =>
+  PRIORITY.findIndex((templates) => templates.includes(n.template ?? ""));
+/** A run stops after this long (each email can wait 15 s for Brevo), before the next one starts. */
+const RUN_MS = 8 * 60 * 1000;
 
 /**
  * Retries failed emails (#487), for example while Brevo is down or before the email connector is
@@ -51,14 +58,23 @@ export async function retryFailedEmails(container: MedusaContainer, now = new Da
   const due = failed.filter(
     (n) =>
       n.idempotency_key &&
+      priorityOf(n) >= 0 &&
       retryDue(n.created_at, attemptsOf(n), now) &&
-      (notifyOn || !NOTIFY_ME_TEMPLATES.includes(n.template ?? "")),
+      (notifyOn || !NOTIFY_ME_TEMPLATES.includes(n.template ?? "")) &&
+      // A review request (issue 559) is not sent at night: it waits for the morning.
+      (n.template !== REVIEW_REQUEST || reviewRequestHour(now)),
   );
   const soldOut = await soldOutAlerts(container, due);
-  // Oldest first, at most PAGE a run.
-  const batch = due.filter((n) => !soldOut.has(n.id)).slice(0, PAGE);
+  // At most PAGE a run: order emails, then stock and price alerts, then review requests; the
+  // oldest first in each (the sort keeps their order).
+  const batch = due
+    .filter((n) => !soldOut.has(n.id))
+    .sort((a, b) => priorityOf(a) - priorityOf(b))
+    .slice(0, PAGE);
+  const started = Date.now();
   let retried = 0;
   for (const n of batch) {
+    if (Date.now() - started >= RUN_MS) break; // the rest is still due at the next run
     retried++;
     await notifications
       .createNotifications({

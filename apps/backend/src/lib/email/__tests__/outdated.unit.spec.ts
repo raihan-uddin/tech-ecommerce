@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MAX_EMAIL_ATTEMPTS, retryDue } from "../order-emails";
 import { orderEmailOutdated } from "../outdated";
-import { BACK_IN_STOCK, PRICE_DROP, TEMPLATES } from "../templates";
+import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../templates";
 
 const ask = (order: object | null, template: string, ref: object = {}) => {
   const container = {
@@ -19,24 +19,30 @@ describe("orderEmailOutdated", () => {
       expect(await ask(open, t)).toBe(false);
     }
     expect(await ask(cancelled, "order-canceled")).toBe(false);
+    expect(await ask(cancelled, "order-delivered")).toBe(false);
     expect(await ask(null, "order-placed")).toBe(false); // the send itself reports the error
     expect(await ask(cancelled, BACK_IN_STOCK)).toBe(false);
   });
 
-  it("shipped: not for a parcel that is delivered, cancelled, on its way back or gone", async () => {
-    const shipped = (f: object, status = "pending") =>
-      ask({ status, fulfillments: [{ id: "ful_1", ...f }, { id: "ful_2" }] }, "order-shipped", {
-        fulfillment_id: "ful_1",
-      });
-    expect(await shipped({})).toBe(false);
-    expect(await shipped({ metadata: { courier_booking: { status: "in_transit" } } })).toBe(false);
-    expect(await shipped({ delivered_at: "2026-12-24" })).toBe(true);
-    expect(await shipped({ canceled_at: "2026-12-24" })).toBe(true);
-    expect(await shipped({}, "canceled")).toBe(true);
-    for (const status of ["delivered", "cancelled", "returning", "returned"])
-      expect(await shipped({ metadata: { courier_booking: { status } } })).toBe(true);
-    expect(await ask(open, "order-shipped", { fulfillment_id: "ful_1" })).toBe(true);
-  });
+  it.each(["order-shipped", "order-out-for-delivery", "order-delivery-failed"])(
+    "%s: not for a parcel that is delivered, cancelled, on its way back or gone",
+    async (template) => {
+      const shipped = (f: object, status = "pending") =>
+        ask({ status, fulfillments: [{ id: "ful_1", ...f }, { id: "ful_2" }] }, template, {
+          fulfillment_id: "ful_1",
+        });
+      expect(await shipped({})).toBe(false);
+      expect(await shipped({ metadata: { courier_booking: { status: "in_transit" } } })).toBe(
+        false,
+      );
+      expect(await shipped({ delivered_at: "2026-12-24" })).toBe(true);
+      expect(await shipped({ canceled_at: "2026-12-24" })).toBe(true);
+      expect(await shipped({}, "canceled")).toBe(true);
+      for (const status of ["delivered", "cancelled", "returning", "returned"])
+        expect(await shipped({ metadata: { courier_booking: { status } } })).toBe(true);
+      expect(await ask(open, template, { fulfillment_id: "ful_1" })).toBe(true);
+    },
+  );
 
   it("ready for pickup: not once collected, cancelled or no longer ready", async () => {
     const ready = { ...open, metadata: { pickup_ready: true } };
@@ -72,7 +78,7 @@ describe("retryDue", () => {
   it("no email with a link that expires can be stored, so none is retried", () => {
     // They are sent straight to Brevo (docs/runbooks/order-emails.md). One that is added here
     // would be retried for 12 hours: give it a limit of its own first.
-    for (const id of [...TEMPLATES, BACK_IN_STOCK, PRICE_DROP])
+    for (const id of [...TEMPLATES, BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST])
       expect(id).not.toMatch(/reset|password|confirm|invite|sign-?in|login|otp|code|link/);
   });
 });

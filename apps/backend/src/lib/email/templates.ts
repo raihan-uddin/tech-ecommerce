@@ -30,6 +30,8 @@ export type OrderEmailData = {
     phone: string | null;
     fulfilment: "delivery" | "pickup";
     pickup_ready: boolean; // order.metadata.pickup_ready (#624)
+    /** A parcel is on its way or delivered, or the pickup is ready or collected. */
+    moved_on?: boolean;
     payment: "cod" | "showroom" | "other";
     items: { title: string; quantity: number; total: number }[];
     subtotal: number;
@@ -46,11 +48,20 @@ export type OrderEmailData = {
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
+  /**
+   * Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects. `partial`:
+   * it is the only parcel so far and other units of the order are not packed yet.
+   */
+  parcel?: PartOf & { cod_amount: number };
 };
+type PartOf = { n: number; count: number; partial?: boolean };
 
 export const TEMPLATES = [
   "order-placed",
   "order-shipped",
+  "order-out-for-delivery",
+  "order-delivered",
+  "order-delivery-failed",
   "order-ready-for-pickup",
   "order-canceled",
   "staff-new-order",
@@ -68,6 +79,20 @@ const T = {
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
     shippedHeading: "Your order has been handed to the courier",
+    // Parcel status emails: `p` only when the parcel is not the whole order.
+    partSubject: (n: number, p?: PartOf) =>
+      p ? `${p.partial ? "Part" : `Parcel ${p.n} of ${p.count}`} of order #${n}` : `Order #${n}`,
+    partHeading: (p?: PartOf) =>
+      p ? `${p.partial ? "Part" : `Parcel ${p.n} of ${p.count}`} of your order` : "Your order",
+    outForDelivery: "is out for delivery",
+    outBody: "Please keep your phone on so the delivery person can reach you.",
+    delivered: "has been delivered",
+    deliveredBody: "Thank you for your order. If anything is wrong with it, please contact us.",
+    failed: "could not be delivered",
+    failedHeading: (p?: PartOf) =>
+      `We could not deliver ${p ? `${p.partial ? "part" : `parcel ${p.n} of ${p.count}`} of your order` : "your order"}`,
+    failedBody: (p?: PartOf) =>
+      `The courier tried to deliver ${p ? "this parcel" : "your order"} but could not. Please contact us so we can arrange the delivery again.`,
     readySubject: (n: number) => `Order #${n} is ready for pickup`,
     readyHeading: "Your order is ready for pickup",
     readyBody: "Your order is ready to collect at our showroom. Please bring your order number.",
@@ -149,6 +174,13 @@ const T = {
     quotePackage: "Package",
     quoteOpen: "Open the package",
     quoteNote: "Prices and stock are confirmed when you place the order.",
+    reviewSubject: (n: number) => `How was your order #${n}?`,
+    reviewHeading: "How was your order?",
+    reviewBody:
+      "We hope you are happy with your order. A short review helps other customers choose.",
+    reviewLink: (title: string) => `Write a review: ${title}`,
+    reviewNote:
+      "To write a review, sign in to the account you ordered with. We will not ask again for a review of this order.",
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -159,6 +191,21 @@ const T = {
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
+    partSubject: (n: number, p?: PartOf) =>
+      p ? `অর্ডার #${n}-এর ${p.partial ? "একটি অংশ" : `পার্সেল ${p.n} / ${p.count}`}` : `অর্ডার #${n}`,
+    partHeading: (p?: PartOf) =>
+      p
+        ? `আপনার অর্ডারের ${p.partial ? "একটি অংশ" : `পার্সেল ${p.n} / ${p.count}`}`
+        : "আপনার অর্ডারটি",
+    outForDelivery: "ডেলিভারি দিতে বের হয়েছে",
+    outBody: "ডেলিভারি কর্মী যেন আপনার সাথে যোগাযোগ করতে পারেন, সে জন্য ফোন চালু রাখুন।",
+    delivered: "ডেলিভারি হয়েছে",
+    deliveredBody: "অর্ডার করার জন্য ধন্যবাদ। অর্ডারে কোনো সমস্যা থাকলে আমাদের সাথে যোগাযোগ করুন।",
+    failed: "ডেলিভারি দেওয়া যায়নি",
+    failedHeading: (p?: PartOf) =>
+      `${p ? `আপনার অর্ডারের ${p.partial ? "একটি অংশ" : `পার্সেল ${p.n} / ${p.count}`}` : "আপনার অর্ডারটি"} ডেলিভারি দেওয়া যায়নি`,
+    failedBody: (p?: PartOf) =>
+      `কুরিয়ার ${p ? "এই পার্সেলটি" : "আপনার অর্ডারটি"} ডেলিভারি দেওয়ার চেষ্টা করেছে, কিন্তু দিতে পারেনি। আবার ডেলিভারির ব্যবস্থা করতে আমাদের সাথে যোগাযোগ করুন।`,
     readySubject: (n: number) => `অর্ডার #${n} শোরুম থেকে নেওয়ার জন্য প্রস্তুত`,
     readyHeading: "আপনার অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত",
     readyBody: "আপনি এখন শোরুম থেকে অর্ডারটি নিতে পারবেন। আসার সময় অর্ডার নম্বরটি সাথে রাখবেন।",
@@ -240,6 +287,13 @@ const T = {
     quotePackage: "প্যাকেজ",
     quoteOpen: "প্যাকেজটি খুলুন",
     quoteNote: "অর্ডার দেওয়ার সময় দাম ও স্টক নিশ্চিত করা হয়।",
+    reviewSubject: (n: number) => `অর্ডার #${n} কেমন লাগল?`,
+    reviewHeading: "আপনার অর্ডারটি কেমন লাগল?",
+    reviewBody:
+      "আশা করি অর্ডারটি পেয়ে আপনি খুশি। আপনার ছোট একটি রিভিউ অন্য গ্রাহকদের পণ্য বেছে নিতে সাহায্য করবে।",
+    reviewLink: (title: string) => `রিভিউ লিখুন: ${title}`,
+    reviewNote:
+      "রিভিউ লিখতে যে অ্যাকাউন্ট দিয়ে অর্ডার করেছিলেন, সেটিতে লগইন করুন। এই অর্ডারের রিভিউ চেয়ে আর ইমেইল পাঠাব না।",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -345,6 +399,32 @@ function contact(t: Strings, store: OrderEmailData["store"], showroom: boolean):
   return rows.length ? [{ rows }] : [];
 }
 
+/** Order number, then courier, tracking number and link when the parcel has them. */
+function parcel(t: Strings, data: OrderEmailData): Block[] {
+  const s = data.shipment;
+  const href = safeUrl(s?.tracking_url);
+  return [
+    {
+      rows: [
+        [t.orderNumber, `#${data.order.display_id}`],
+        ...(s?.courier ? ([[t.courier, s.courier]] as [string, string][]) : []),
+        ...(s ? ([[t.trackingNumber, s.tracking_number]] as [string, string][]) : []),
+      ],
+    },
+    ...(href ? [{ link: { label: t.trackOrder, href } }] : []),
+  ];
+}
+
+/**
+ * The cash sentence of "out for delivery": left out when nothing is left to collect, and when the
+ * order has several parcels, as what each one collects is not known for parcels sent by hand.
+ */
+function parcelCash(t: Strings, data: OrderEmailData): string | null {
+  const p = data.parcel;
+  if (data.order.payment !== "cod" || (p && (p.count > 1 || p.cod_amount === 0))) return null;
+  return t.payCod;
+}
+
 /** Subject, HTML and text for one template. Staff alerts are always in English. */
 export function renderEmail(
   template: TemplateId,
@@ -353,6 +433,8 @@ export function renderEmail(
   const locale: Locale = template.startsWith("staff-") || data.locale !== "bn" ? "en" : "bn";
   const t = T[locale];
   const o = data.order;
+  const part =
+    data.parcel && (data.parcel.count > 1 || data.parcel.partial) ? data.parcel : undefined;
   switch (template) {
     case "order-placed":
       return render(
@@ -360,36 +442,68 @@ export function renderEmail(
         t.placedSubject(o.display_id),
         [
           { h: t.placedHeading },
-          {
-            p: [o.fulfilment === "pickup" ? t.tellWhenReady : t.callToConfirm, paySentence(t, o)]
-              .filter(Boolean)
-              .join(" "),
-          },
+          // Sent late (a retry): the receipt, without next steps that are already done.
+          ...(o.moved_on
+            ? []
+            : [
+                {
+                  p: [
+                    o.fulfilment === "pickup" ? t.tellWhenReady : t.callToConfirm,
+                    paySentence(t, o),
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
+                },
+              ]),
           ...summary(t, o),
           ...contact(t, data.store, o.fulfilment === "pickup"),
         ],
         data.store,
       );
-    case "order-shipped": {
-      const s = data.shipment;
-      const href = safeUrl(s?.tracking_url);
+    case "order-shipped":
       return render(
         locale,
         t.shippedSubject(o.display_id),
+        [{ h: t.shippedHeading }, ...parcel(t, data)],
+        data.store,
+      );
+    // Parcel status emails (issue 508): the same rows as the shipped email, then the hotline.
+    case "order-out-for-delivery":
+      return render(
+        locale,
+        `${t.partSubject(o.display_id, part)} ${t.outForDelivery}`,
         [
-          { h: t.shippedHeading },
-          {
-            rows: [
-              [t.orderNumber, `#${o.display_id}`],
-              ...(s?.courier ? ([[t.courier, s.courier]] as [string, string][]) : []),
-              ...(s ? ([[t.trackingNumber, s.tracking_number]] as [string, string][]) : []),
-            ],
-          },
-          ...(href ? [{ link: { label: t.trackOrder, href } }] : []),
+          { h: `${t.partHeading(part)} ${t.outForDelivery}` },
+          { p: [t.outBody, parcelCash(t, data)].filter(Boolean).join(" ") },
+          ...parcel(t, data),
+          ...contact(t, data.store, false),
         ],
         data.store,
       );
-    }
+    case "order-delivered":
+      return render(
+        locale,
+        `${t.partSubject(o.display_id, part)} ${t.delivered}`,
+        [
+          { h: `${t.partHeading(part)} ${t.delivered}` },
+          { p: t.deliveredBody },
+          ...parcel(t, data),
+          ...contact(t, data.store, false),
+        ],
+        data.store,
+      );
+    case "order-delivery-failed":
+      return render(
+        locale,
+        `${t.partSubject(o.display_id, part)} ${t.failed}`,
+        [
+          { h: t.failedHeading(part) },
+          { p: t.failedBody(part) },
+          ...parcel(t, data),
+          ...contact(t, data.store, false),
+        ],
+        data.store,
+      );
     case "order-ready-for-pickup":
       return render(
         locale,
@@ -644,6 +758,40 @@ export function renderPriceDrop(
       },
       { link: { label: t.viewProduct, href: url } },
       { p: t.dropWhy },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** The queued review request of a delivered order (issue 559). Not an order template. */
+export const REVIEW_REQUEST = "review-request";
+
+export type ReviewRequestData = {
+  locale: Locale;
+  store: OrderEmailData["store"];
+  order: { display_id: number; customer_name: string | null };
+  /** The order's products the customer has not reviewed; `url` opens the product's review form. */
+  products: { title: string; url: string }[];
+};
+
+export function renderReviewRequest(
+  data: ReviewRequestData,
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const locale: Locale = data.locale === "bn" ? "bn" : "en";
+  const t = T[locale];
+  return render(
+    locale,
+    t.reviewSubject(data.order.display_id),
+    [
+      { h: t.reviewHeading },
+      { p: t.reviewBody },
+      { rows: [[t.orderNumber, `#${data.order.display_id}`]] },
+      ...data.products.flatMap((p) => {
+        const href = safeUrl(p.url);
+        return href ? [{ link: { label: t.reviewLink(p.title), href } }] : [];
+      }),
+      { p: t.reviewNote },
       ...contact(t, data.store, false),
     ],
     data.store,

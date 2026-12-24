@@ -1,12 +1,25 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
-import { varsForBackInStock, varsForOrder, varsForPriceDrop } from "../notifications/vars";
+import {
+  varsForBackInStock,
+  varsForOrder,
+  varsForPriceDrop,
+  varsForReviewRequest,
+} from "../notifications/vars";
+import { parcelOf, type OrderRow as BookingOrder } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { withoutPaymentFee } from "../settings/schemas";
+import { paymentFeeOf, withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { readShipment } from "../shipments";
-import type { BACK_IN_STOCK, Locale, OrderEmailData, PRICE_DROP, TemplateId } from "./templates";
+import type {
+  BACK_IN_STOCK,
+  Locale,
+  OrderEmailData,
+  PRICE_DROP,
+  REVIEW_REQUEST,
+  TemplateId,
+} from "./templates";
 
 /**
  * Order emails (#487): builds the template data from an order and queues the email through
@@ -58,6 +71,9 @@ const ORDER_FIELDS = [
   "shipping_address.phone",
   "shipping_methods.shipping_option_id",
   "payment_collections.payment_sessions.provider_id",
+  "fulfillments.shipped_at",
+  "fulfillments.delivered_at",
+  "fulfillments.canceled_at",
 ];
 
 type OrderRow = {
@@ -82,6 +98,7 @@ type OrderRow = {
   shipping_address?: Record<string, string | null> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
   payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
+  fulfillments?: ({ shipped_at?: unknown; delivered_at?: unknown; canceled_at?: unknown } | null)[];
 };
 
 type OrderPromotion = { code?: string | null; is_automatic?: boolean | null };
@@ -225,6 +242,12 @@ export async function buildOrderEmailData(
       phone: a.phone ?? null,
       fulfilment,
       pickup_ready: !!order.metadata?.pickup_ready,
+      moved_on:
+        !!order.metadata?.pickup_ready ||
+        !!order.metadata?.out_for_delivery_at ||
+        (order.fulfillments ?? []).some(
+          (f) => f && !f.canceled_at && (f.shipped_at || f.delivered_at),
+        ),
       payment: providers.includes(COD_PROVIDER)
         ? "cod"
         : providers.includes(SHOWROOM_PROVIDER)
@@ -278,7 +301,8 @@ export async function orderAlertRecipients(container: MedusaContainer): Promise<
 export type EmailRef = {
   order_id: string;
   locale: Locale;
-  fulfillment_id?: string; // shipped email (#624): courier + tracking read at send time
+  /** Shipped (#624) and parcel status emails (issue 508): the parcel, read at send time. */
+  fulfillment_id?: string;
 };
 
 /** A back-in-stock email (#496) stores the stock alert's id instead of an order's. */
@@ -292,7 +316,7 @@ export type QueuedEmail = {
   idempotency_key: string;
   trigger: string;
 } & (
-  | { template: TemplateId; ref: EmailRef }
+  | { template: TemplateId | typeof REVIEW_REQUEST; ref: EmailRef }
   | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
   | { template: typeof PRICE_DROP; ref: PriceAlertRef }
 );
@@ -344,8 +368,16 @@ async function sideChannels(
   email: QueuedEmail,
   event: NonNullable<ReturnType<typeof eventForQueuedTemplate>>,
 ) {
+  if (email.template === "review-request") {
+    // Required inside the call: review-request.ts imports this file.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { reviewRequestData } = require("./review-request") as typeof import("./review-request");
+    const data = await reviewRequestData(container, email.ref);
+    await dispatchSides(container, event, data.locale, varsForReviewRequest(data), null);
+    return;
+  }
   if ("order_id" in email.ref) {
-    const data = await emailDataFor(container, email.ref);
+    const data = await emailDataFor(container, email.ref, email.template);
     await dispatchSides(
       container,
       event,
@@ -397,6 +429,7 @@ async function stockAlertPhone(container: MedusaContainer, id: string): Promise<
 export async function emailDataFor(
   container: MedusaContainer,
   ref: Partial<EmailRef> | null | undefined,
+  template: string,
 ): Promise<OrderEmailData> {
   if (!ref?.order_id) throw new Error("Email has no order_id");
   const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
@@ -404,7 +437,63 @@ export async function emailDataFor(
   if (!data) throw new Error(`Order ${ref.order_id} has no email address`);
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
-  if (!found?.shipment.tracking_number) throw new Error("Shipment has no tracking number");
+  if (!found) throw new Error("Shipment not found");
   const { courier, tracking_number, tracking_url } = found.shipment;
-  return { ...data, shipment: { courier, tracking_number, tracking_url } };
+  // The shipped email is about the tracking number; a parcel status email can do without one.
+  if (!tracking_number && template === "order-shipped") {
+    throw new Error("Shipment has no tracking number");
+  }
+  return {
+    ...data,
+    ...(tracking_number && { shipment: { courier, tracking_number, tracking_url } }),
+    parcel: await parcelData(container, ref.order_id, ref.fulfillment_id),
+  };
+}
+
+type OrderLine = {
+  quantity: number;
+  metadata?: Record<string, unknown> | null;
+  detail?: { fulfilled_quantity?: number | null; written_off_quantity?: number | null } | null;
+};
+
+/**
+ * Whether any unit is not in a parcel yet. Units removed from the order are no longer in
+ * `quantity`; the online-payment fee line is never packed.
+ */
+export const hasUnpacked = (items: OrderLine[]) =>
+  items.some(
+    (i) =>
+      !paymentFeeOf(i) &&
+      Number(i.quantity) -
+        Number(i.detail?.fulfilled_quantity ?? 0) -
+        Number(i.detail?.written_off_quantity ?? 0) >
+        0,
+  );
+
+/** Which of the order's parcels this is and the cash it collects, as its label says (`parcelOf`). */
+async function parcelData(container: MedusaContainer, orderId: string, fulfillmentId: string) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: [
+      "display_id",
+      "items.quantity",
+      "items.metadata",
+      "items.detail.fulfilled_quantity",
+      "items.detail.written_off_quantity",
+      "fulfillments.id",
+      "fulfillments.created_at",
+      "fulfillments.canceled_at",
+      "fulfillments.metadata",
+      "payment_collections.payments.amount",
+      "payment_collections.payments.provider_id",
+      "payment_collections.payments.captured_at",
+      "payment_collections.payments.canceled_at",
+    ],
+    filters: { id: orderId },
+  });
+  const { n, count, cod_amount } = parcelOf(data[0] as unknown as BookingOrder, {
+    id: fulfillmentId,
+  });
+  const { items } = data[0] as unknown as { items?: OrderLine[] };
+  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(items ?? []) };
 }

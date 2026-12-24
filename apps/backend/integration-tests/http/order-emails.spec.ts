@@ -1,4 +1,4 @@
-import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { asValue } from "@medusajs/framework/awilix";
 import { Modules } from "@medusajs/framework/utils";
@@ -16,7 +16,7 @@ import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { loadAllClients } from "../helpers/clients";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder as placeOrderOnly } from "../helpers/checkout";
 
 jest.setTimeout(180 * 1000);
 
@@ -60,6 +60,24 @@ async function waitForNotifications(container: MedusaContainer, n: number, timeo
 
 /** The retry job as it runs `min` minutes from now. */
 const inMinutes = (min: number) => new Date(Date.now() + min * 60_000);
+
+/**
+ * Resolves when the `order.placed` subscribers have finished. They send the customer's email, then
+ * the shop's: a test that goes on after the first one leaves the second to the next test.
+ */
+const orderEmailsSent = (container: MedusaContainer) =>
+  TestEventUtils.waitSubscribersExecution(
+    "order.placed",
+    container.resolve(Modules.EVENT_BUS) as never,
+  );
+
+/** Places an order and waits for all of its emails. */
+const placeOrder: typeof placeOrderOnly = async (api, container, input) => {
+  const emails = orderEmailsSent(container);
+  const placed = await placeOrderOnly(api, container, input);
+  await emails;
+  return placed;
+};
 
 medusaIntegrationTestRunner({
   env: {},
@@ -143,10 +161,11 @@ medusaIntegrationTestRunner({
         expect(sent.find((s) => s.to === "staff@example.test")!.text).toContain("01700000000");
 
         // The same event again sends nothing new (idempotent).
+        const again = orderEmailsSent(container);
         await container
           .resolve(Modules.EVENT_BUS)
           .emit({ name: "order.placed", data: { id: order.id } });
-        await new Promise((r) => setTimeout(r, 1000));
+        await again;
         expect(sent).toHaveLength(2);
       });
 
@@ -211,6 +230,25 @@ medusaIntegrationTestRunner({
 
         await retryFailedEmails(container, inMinutes(60)); // nothing left to retry
         expect(sent).toHaveLength(1);
+      });
+
+      it("order placed, sent after the pickup is ready: the receipt without old next steps", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevoDown = true;
+        const { order } = await placeOrder(api, container, {
+          option: STORE_PICKUP,
+          provider: SHOWROOM_PROVIDER,
+        });
+        await container
+          .resolve(Modules.ORDER)
+          .updateOrders([{ id: order.id, metadata: { pickup_ready: true } }]);
+
+        brevoDown = false;
+        await retryFailedEmails(container, inMinutes(10));
+        const receipt = sent.find((s) => s.subject === `Order #${order.display_id} received`)!;
+        expect(receipt.text).toContain("Thank you, your order is placed");
+        expect(receipt.text).not.toMatch(/We'll tell you when|Pay at the showroom/);
       });
 
       it("cancelled during an outage: only the cancellation goes out, the rest is skipped", async () => {

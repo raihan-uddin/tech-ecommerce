@@ -15,12 +15,15 @@ import {
 } from "../../lib/email/order-emails";
 import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
+import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
 import {
   BACK_IN_STOCK,
   PRICE_DROP,
   renderBackInStock,
   renderEmail,
   renderPriceDrop,
+  renderReviewRequest,
+  REVIEW_REQUEST,
   TEMPLATES,
   type TemplateId,
 } from "../../lib/email/templates";
@@ -31,7 +34,12 @@ import {
   loadNotifications,
   resolveEmail,
 } from "../../lib/notifications/gate";
-import { varsForBackInStock, varsForOrder, varsForPriceDrop } from "../../lib/notifications/vars";
+import {
+  varsForBackInStock,
+  varsForOrder,
+  varsForPriceDrop,
+  varsForReviewRequest,
+} from "../../lib/notifications/vars";
 import { INTEGRATIONS_MODULE } from "../integrations";
 import type IntegrationsModuleService from "../integrations/service";
 
@@ -85,7 +93,8 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       if (alert && alertId) await alert.settle(appContainer, alertId, "notified");
       return result;
     } catch (err) {
-      if (err instanceof ChannelOff) return { id: "skipped" };
+      // Nothing left to review (issue 559): cancelled, returned or reviewed since it was queued.
+      if (err instanceof ChannelOff || err instanceof NothingToReview) return { id: "skipped" };
       if (alert && alertId && Number(data._attempts ?? 1) >= MAX_EMAIL_ATTEMPTS) {
         await alert.settle(appContainer, alertId, "failed");
       }
@@ -97,7 +106,8 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     n: ProviderSendNotificationDTO,
   ): Promise<ProviderSendNotificationResultsDTO> {
     const alert = ALERT_EMAILS[n.template];
-    if (!alert && !(TEMPLATES as readonly string[]).includes(n.template)) {
+    const review = n.template === REVIEW_REQUEST;
+    if (!alert && !review && !(TEMPLATES as readonly string[]).includes(n.template)) {
       throw new Error(`Unknown email template: ${n.template}`);
     }
     const config = await appContainer
@@ -108,10 +118,12 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // The row stores ids only (no PII); the email is rebuilt from the order or alert now.
     let message = alert
       ? await alert.message((n.data ?? {}) as AlertData)
-      : renderEmail(
-          n.template as TemplateId,
-          await emailDataFor(appContainer, n.data as Partial<EmailRef>),
-        );
+      : review
+        ? renderReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
+        : renderEmail(
+            n.template as TemplateId,
+            await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),
+          );
     message = await applyTemplate(n, message);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
       to: [{ email: n.to }],
@@ -143,7 +155,9 @@ async function applyTemplate(
       ? varsForBackInStock(await backInStockData(appContainer, n.data))
       : n.template === "price-drop"
         ? varsForPriceDrop(await priceDropData(appContainer, n.data))
-        : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>));
+        : n.template === REVIEW_REQUEST
+          ? varsForReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
+          : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template));
   return resolveEmail(saved, event, locale, vars, message) ?? message;
 }
 
