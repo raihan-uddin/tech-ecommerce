@@ -32,7 +32,10 @@ createOrderShipmentWorkflow.hooks.shipmentCreated(
         ...(previous ?? {}),
         ...(courier && { courier }),
         // With its amount known, an earlier booking attempt without an answer is settled too.
-        ...(cod_amount !== null && { cod_amount, courier_booking_pending: null }),
+        ...(cod_amount !== null && { cod_amount }),
+        ...(cod_amount !== null && previous?.courier_booking_pending
+          ? { courier_booking_pending: null }
+          : {}),
       },
     });
     return new StepResponse(undefined, { id: shipment.id, previous });

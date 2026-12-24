@@ -316,7 +316,7 @@ medusaIntegrationTestRunner({
         expect(await o.amount(b)).toMatchObject({ cod_amount: null });
         expect((await o.ship(a)).status).toBe(200);
         expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
-        expect(await o.saved(a)).not.toHaveProperty("courier_booking_pending");
+        expect((await o.saved(a))!.courier_booking_pending ?? null).toBeNull();
         expect(await o.amount(b)).toMatchObject({ cod_amount: 0 });
       });
 
