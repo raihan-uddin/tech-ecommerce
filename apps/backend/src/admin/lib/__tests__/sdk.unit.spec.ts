@@ -5,6 +5,7 @@ import { errorText } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
 const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
+const erase = readFileSync(join(__dirname, "../../../lib/personal-data.ts"), "utf8");
 
 describe("errorText (server errors in the chosen language)", () => {
   it("translates a known server message", () => {
@@ -13,6 +14,24 @@ describe("errorText (server errors in the chosen language)", () => {
       en: "Only the Owner can do this.",
       bn: "শুধু মালিক এটি করতে পারেন।",
     });
+  });
+
+  it("translates the sentence for a conflict (issue 2031)", () => {
+    const source = readFileSync(join(__dirname, "../../../lib/plain-path.ts"), "utf8");
+    const en =
+      "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.";
+    expect(source).toContain(en);
+    expect(errorText(new FetchError(en, "Conflict", 409)).bn).toMatch(/^এই মুহূর্তে অন্য কেউ/);
+  });
+
+  it("translates every reason an erase is refused, as the server words it", () => {
+    const reasons = [...erase.matchAll(/^export const [A-Z_]+ =\s+"([^"]+\.)";$/gm)].map(
+      (m) => m[1]!,
+    );
+    expect(reasons).toHaveLength(5);
+    for (const en of reasons) {
+      expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(/[\u0980-\u09FF]/);
+    }
   });
 
   it("translates a booking found when a parcel is shipped by hand, keeping its number", () => {

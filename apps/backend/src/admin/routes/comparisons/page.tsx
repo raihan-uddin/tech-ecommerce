@@ -446,6 +446,7 @@ const ComparisonsPage = () => {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-x-2">
               <Switch
+                className="shrink-0"
                 id="cmp-published"
                 checked={form.published}
                 onCheckedChange={(v) => set("published")(v)}

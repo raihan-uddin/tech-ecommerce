@@ -6,7 +6,7 @@
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
 # that tag), deploy.log and deploy-output.log (everything the last run printed). Images come from GHCR (built by .github/workflows/release.yml).
-# Steps: tunnel check -> pull -> pre-deploy backup -> data services -> migrate -> audit log owner role -> with the
+# Steps: tunnel check, database version check -> pull -> pre-deploy backup -> data services -> migrate -> audit log owner role -> with the
 # CMS on: its container and the shop's role in its database (cms-shop.sh) -> up --wait -> smoke
 # test -> the API from outside; on failure the previous release is started again (database
 # rollback = restore the pre-deploy dump, README).
@@ -74,6 +74,7 @@ say_state() { # <exit code>
   local current="$SCRIPTS/deploy.sh $ENV_DIR ${PREVIOUS:-$VERSION}"
   local untouched="The shop's own containers were not touched: the shop is as it was before this command"
   case "$state" in
+    said) return 0 ;; # the error said it all, and "run the same command again" would be wrong
     nothing) say="Nothing was changed. $same" ;;
     data) say="$untouched. $same. Is the shop off? Then run: $current" ;;
     data-back) say="$untouched. $cause. Is the shop off? Then run: $current" ;;
@@ -260,6 +261,7 @@ install_cron() {
 # its keys, and those are only made in this run. Prints what to do and the next command.
 stop_for_keys() { # <version> <missing keys> <publishable key>
   log "first install, step 1 of 2 done: database, first admin, store set-up and cron jobs. The shop is NOT running yet"
+  warn_mfa_key "$ENV_FILE"
   echo
   echo "Now, in $ENV_FILE (and in the vault):"
   echo "  1. Set $2."
@@ -325,6 +327,28 @@ check_tunnel() { # <version>
   esac
 }
 
+# The release's Postgres and Meilisearch can open the files that are there. Checked before anything
+# changes: a wrong version would stop the shop. Files are read with the release's own Postgres image, read only.
+check_data_versions() { # <version>
+  local v=$1 file pg meili pg_files meili_files problem
+  file="$(release_dir "$v")/infra/compose.prod.yaml"
+  pg=$(sed -nE 's/^ +image: (postgres:[^ ]+).*/\1/p' "$file")
+  meili=$(sed -nE 's/^ +image: getmeili\/meilisearch:v([0-9.]+).*/\1/p' "$file")
+  # A volume that does not exist yet must not be made by looking at it.
+  read_volume() { # <volume> <file>
+    local found
+    found=$(docker volume ls -q -f "name=^${COMPOSE_PROJECT_NAME}_$1\$") || return 1
+    [ -n "$found" ] || return 0
+    docker run --rm --network none -v "${COMPOSE_PROJECT_NAME}_$1:/files:ro" --entrypoint sh "$pg" \
+      -c 'if [ -e "/files/$1" ]; then cat "/files/$1"; fi' sh "$2"
+  }
+  pg_files=$(read_volume postgres-data PG_VERSION) \
+    && meili_files=$(read_volume meili-data data.ms/VERSION) \
+    || die "could not read which versions the database files are from. Nothing was changed"
+  pg=${pg#postgres:}
+  problem=$(data_version_problem "$pg_files" "${pg%%[!0-9]*}" "$meili_files" "$meili") || { state=said; die "$problem"; }
+}
+
 # An old Docker stops a new release, but never the way back to an older one (or the same again).
 problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)" \
   "$(docker version --format '{{.Server.Version}}' 2>/dev/null)") || {
@@ -336,8 +360,10 @@ problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)"
 }
 fetch_release "$VERSION"
 check_access_env
+warn_mfa_key "$ENV_FILE"
 compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
+check_data_versions "$VERSION"
 compose "$VERSION" pull --quiet
 
 take_backup() {
@@ -360,6 +386,7 @@ rollback() {
   state=no-way-back
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
+    clear_half_made
     if compose "$PREVIOUS" up -d --wait --remove-orphans "$@"; then
       if [ $# = 0 ]; then state=back; else state=data-back; fi
     else
@@ -392,12 +419,7 @@ if [ "$backup_due" = true ] && [ -n "$running" ]; then
   backup_due=false
 fi
 
-# A deploy that was stopped in the middle of the switch leaves new containers that were never started,
-# still under Compose's own passing name (<12 characters>_<name>). With them the next `up` removes the
-# new one, does not start the old one, and fails (seen with Compose 5.8.1).
-docker ps -a --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter status=created \
-  --format '{{.ID}} {{.Names}}' | awk '$2 ~ /^[0-9a-f]+_/ { print $1 }' | xargs -r docker rm > /dev/null \
-  || log "  ⚠ could not remove half-made containers of an earlier deploy"
+clear_half_made
 
 # Data services first. A release makes Postgres new (its init script is mounted from the release's
 # folder, or the image changed): the old shop still serves and is without its database for some
@@ -470,6 +492,7 @@ cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 keep_logs 120
 outside_before=$(outside_status)
 state=switch
+cms_stop_off  # cms-shop.sh: only while the CMS is switched off
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
@@ -481,5 +504,6 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 state=live
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
+warn_mfa_key "$ENV_FILE"  # again: the first one is far up the screen by now
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
 cms_shop_note "$VERSION"

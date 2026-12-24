@@ -23,15 +23,16 @@ Your role decides which buttons work. If a button is missing or refused, ask a c
 
 ## Never press "Capture payment" or "Mark as paid" too early
 
-The order page has a box **Payments** with Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. Before the parcel is sent, the order page then says "Collect no cash", and the goods are handed over without payment. You cannot undo it here.
+The order page has a box **Payments**. On a pay-at-showroom order it has Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it.** It marks the order as paid at once, also when nobody has brought any money. The goods are then handed over without payment. You cannot undo it here. Cash on delivery orders do not show this button any more.
 
-**After an order was edited**, for example during the confirmation call, Medusa shows **Mark as paid** instead. The button is at the bottom of the box with the order's totals, where **Outstanding amount** is shown. It does the same. Do not press it before the parcel is delivered and the money is in the shop.
+**After an order was edited**, for example during the confirmation call, the same rule holds. Our own buttons then show the new total. On some older orders Medusa shows **Mark as paid** at the bottom of the box with the order's totals, where **Outstanding amount** is shown. It does the same as **Capture payment**. Do not press it before the parcel is delivered and the money is in the shop.
 
 Record the money only like this:
 
 - Cash on delivery: **Cash received**, after the delivery.
+- Cash on delivery, and the customer pays before the delivery: **Record an advance**, see "The customer pays an advance" below.
 - Paid at the showroom: **Payment received**, after the customer has paid at the counter.
-- Edited order: **Mark as paid**, only as described in "No box after the delivery?" below.
+- An older order without our box: **Mark as paid**, only as described in "No box after the delivery?" below.
 
 **Pressed it by mistake?** Stop the parcel and tell the Owner at once. Has the parcel already left? The order page may say to tell the courier to collect nothing. Do not do that: the courier must still collect the full amount. The Owner then does this:
 
@@ -49,17 +50,49 @@ Do not use a refund to undo it. The order does not go back to "unpaid" after a r
 3. Is **Mark as paid** on the order? Owner, Manager or Accounts press it only when the money is in the shop.
 4. Is it not there? Write in a note how much money came in and tell the Owner.
 
+An advance cannot be recorded on these orders: write it in the note.
+
+## The customer pays an advance
+
+Only for money that a customer pays **before** the delivery of a cash on delivery order. The parcel is not sent yet, and not booked with a courier from our admin.
+
+**Never use it for cash that was collected at the delivery**, also not when the field is still on the page. Then somebody forgot to mark the parcel as sent: mark it as sent and delivered first, then press **Cash received**.
+
+Owner, Manager or Accounts:
+
+1. Make sure that the shop has the money.
+2. Open the order and find **Advance payment** in the box **Order handling**.
+3. Type the amount in **Advance received (৳)** and press **Record an advance**.
+4. Compare the amount in the question, then press **Record an advance** again. This cannot be undone here.
+5. The box now says how much is left to collect at the delivery. Was the parcel packed already? Print its label again: the old one still shows the full amount. Did you already book it on the courier's own website? Correct the amount there too, otherwise the courier collects the full amount.
+
+**Typed the wrong amount?** Do not use a refund to undo it.
+
+- **Too little:** record the missing part as a second advance.
+- **Too much:** stop the parcel and tell the Owner at once. The order page and the label now show too little to collect. Write the right amount to collect in a note on the order, and tell it to the packers and the person who brings the parcel. If a courier brings it, book it on the courier's own website or app with the right amount, not from our admin. When the money is in the shop, press **Cash received** if the button is there, and write in a second note how much really came in.
+
+**Is the parcel already sent, or booked from our admin?** Then an advance cannot be recorded any more. Call the courier or the person who delivers it: only the rest is to be collected. After the delivery, when the shop has all the money, the advance and the rest, press **Cash received**.
+
 ## The morning routine
 
-1. Open **Order queue**. `[screenshot]`
+1. Open **Order queue**.
+
+   ![The Order queue with filters and a list of orders](img/01-order-queue-en.webp)
+
 2. Look at every **New** order. Use the filters (payment method, delivery or pickup, district, dates) to focus.
-3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**. `[screenshot]`
+3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**.
+
+   ![The box COD confirmation call on an order](img/01-cod-call-en.webp)
+
 4. If the customer does not want the order, cancel it (see "Cancel" below).
 5. Pack the confirmed orders. Tick them in the queue and press **Mark packed**, or open an order and create the fulfilment. Do this only when the products are really packed.
    **The order shows the box "Pack this order here"?** Its products are kept at another location, or at more than one. Do not use Medusa's own form. Each location packs its own products with the button **Pack from …** in that box.
 6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed. At most 50 orders at once.
    Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. At most 50 orders at once. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
-7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. `[screenshot]`
+7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details.
+
+   ![The box Courier booking (manual) with courier and tracking number](img/01-courier-en.webp)
+
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
 ## Where is a parcel?
@@ -70,7 +103,7 @@ Open **Orders → Shipments**. Every packed parcel is there, also the ones you b
 - **Booked**, **On the way**, **On hold**, **Failed attempt**, **Returned or cancelled**: what the courier reports. A parcel sent by hand, or brought by your own people (**Own delivery**), stays **On the way** until you mark the order delivered.
 - **Delivered**.
 
-Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left with a courier; what your own people still have to collect is on its own line. Some parcels show **Check with the office** instead of an amount: our records do not say how much must be collected, for example because the order changed after it was packed. Ask the office before the parcel leaves.
+Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left with a courier; what your own people still have to collect is on its own line. Some parcels show **Check with the office** instead of an amount: our records do not say how much must be collected, for example because the order changed after the parcel left. Ask the office before the parcel leaves.
 
 If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a **Problem**, it was not booked now: the reason is next to it, read it before you try again. **Not certain** means the courier has the parcel or may have it: look on the courier's website before you book it again. Leaving the page stops the parcels that were not started yet. **Courier price and areas** shows what the courier charges; it books nothing.
 
@@ -88,16 +121,32 @@ First mark the order as delivered, then record the cash. The box for the cash ap
 
 With several parcels the box can appear before the money is here. Press only when you have counted it.
 
-**No box after the delivery?** The order was probably edited. Owner, Manager or Accounts:
+**The total went up after the parcel left?** The button first shows the amount that was to be collected then. Record that amount. A second button then asks for the rest. Press it when the customer has paid the rest too.
+
+**The total went down after the parcel left?** This happens when products came back and you have received them. The box asks what the customer paid:
+
+1. Wait until the shop has the money. A courier often pays days later.
+2. Ask the courier or the person who delivered it how much the customer paid.
+3. The customer paid the full first amount: press **Paid ৳…: the Owner refunds ৳…**, then **Cash received**. The Owner must then refund the difference. This does not happen by itself.
+4. The customer paid only the new amount: press **Paid only ৳…: no refund**, then **Cash received**.
+5. The customer paid another amount, or nothing at all: press nothing and tell the Owner. The order stays on the page **Orders → Cash on delivery** until the Owner has decided.
+
+If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here.
+
+After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
+
+**No box after the delivery?** It is probably an older order that was edited. Owner, Manager or Accounts:
 
 1. Count the money.
 2. Compare it with **Outstanding amount** on the order. If the amounts differ, stop and ask the Owner.
 3. Press **Mark as paid**.
 4. Compare the amount in the question, then press **Confirm**. This cannot be undone here.
 
+No **Mark as paid** either? Press nothing. Write in a note on the order how much money came in and tell the Owner.
+
 If your role cannot record payments, the box says so. Tell the Manager or Accounts that the money is there.
 
-- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount on the button and press **Cash received**. If the amounts differ, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
+- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
@@ -149,6 +198,24 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 - The product is **unscratched**, with its **box intact**, all accessories and the invoice. Otherwise it is not replaced.
 - Our technicians check it at the showroom and confirm the fault. It is replaced with the same product.
 
+**What the replacement parcel collects.** Once an exchange or a claim is accepted, the old product counts as given back, also while it is still on its way. So the customer pays only the difference between the two products:
+
+- **Same price:** collect nothing.
+- **New product cheaper:** collect nothing. The Owner decides about the difference.
+- **New product dearer:** collect only the difference, plus the delivery charge if you added one for this parcel.
+
+**The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash. Do not send the parcel yet:
+
+1. Is the cash of the first parcel recorded? If not, and the money is in the shop, record it now with **Cash received** (see "When the parcel is delivered" above). The money is not in the shop yet? Wait until it is.
+2. Load the order page again. Does it now show an amount, or **Collect no cash**? Then print the label again and send the parcel as usual.
+3. Does it still say **check with the office**? With a dearer product that is normal. Work out the difference yourself, and write it in a note on the order.
+4. Book the parcel on the courier's own website or app with that amount, not from our admin. Your own people bring it? Tell them the amount.
+5. **Cash received** may already ask for the difference. Press it only when the replacement parcel has brought that money to the shop.
+
+Example: the customer paid ৳5,080 for the first parcel: ৳5,000 for the camera and ৳80 for delivery. The new camera costs ৳7,000. First record the ৳5,080. Then collect ৳2,000 with the replacement parcel (৳7,000 less ৳5,000). The ৳80 was for the first delivery and is not taken off.
+
+Not sure about the amount? Ask the Owner before the parcel leaves.
+
 **Collection.** A wrong item is collected at no cost. If the customer asks us to collect a faulty product, the delivery charge applies (inside or outside Dhaka, as at checkout).
 
 **Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
@@ -167,13 +234,13 @@ Customers with an account can ask for a return on their order page. This works o
 
 **The policy above decides, not the request.** All staff who can see orders can read the request. Only the Owner can accept, refuse or receive it.
 
-1. Open the order. At the top it says **Return initiated**.
+1. You find the order in **Order queue**, tab **Returns**. Some roles see only the last 31 days: for an older order, choose earlier dates. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
-3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is. If you accept the return first, the full amount can no longer be recorded.
+3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
 5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross, the Esc key or Cancel Return, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
 6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
-7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**.
+7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**. The order is no longer in the tab **Returns** now. Finish step 8 first.
 8. Replace the product, or refund it as the policy says.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.

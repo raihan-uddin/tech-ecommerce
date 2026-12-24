@@ -8,6 +8,7 @@ import { askWhoAgain, usePermissions } from "../../../lib/permissions";
 import { apiGet } from "../../../lib/sdk";
 import {
   checkedLine,
+  NO_ALERT_ADDRESS,
   noticeLines,
   partBadge,
   partLines,
@@ -94,8 +95,8 @@ export default function SystemStatusPage() {
       <PageHeader
         title={TITLE}
         help={{
-          en: "Whether the parts of the shop are working, and which emails could not be sent.",
-          bn: "শপের অংশগুলো ঠিকমতো চলছে কি না, আর কোন ইমেইল পাঠানো যায়নি।",
+          en: "Whether the parts of the shop are working, how many emails are waiting or could not be sent, and how many private files still have to be deleted.",
+          bn: "শপের অংশগুলো ঠিকমতো চলছে কি না, কতগুলো ইমেইল অপেক্ষায় আছে বা পাঠানো যায়নি, আর কতগুলো ব্যক্তিগত ফাইল এখনো মোছা বাকি।",
         }}
       />
       {notices.length > 0 && (
@@ -120,6 +121,11 @@ export default function SystemStatusPage() {
           </ul>
           <div className="px-6 py-4">
             <Heading level="h2">{t({ en: "Emails", bn: "ইমেইল" })}</Heading>
+            {data.order_alerts === false && (
+              <Text size="small" className="text-ui-fg-error">
+                {t(NO_ALERT_ADDRESS)}
+              </Text>
+            )}
             {!emails && (
               <Help
                 en="The email numbers could not be read just now."
@@ -137,7 +143,7 @@ export default function SystemStatusPage() {
             label={{ en: "Emails waiting", bn: "অপেক্ষায় থাকা ইমেইল" }}
             help={{
               en: "The shop sends these again by itself, for up to 12 hours. If the number keeps growing, check Settings → Business & legal → Integrations → Transactional email (Brevo).",
-              bn: "এই ইমেইলগুলো নিজে থেকেই আবার পাঠানো হবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo) দেখুন।",
+              bn: "এই ইমেইলগুলো নিজে থেকেই আবার পাঠানো হবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে Settings → Business & legal → ইন্টিগ্রেশন ট্যাবে Transactional email (Brevo) দেখুন।",
             }}
           />
           <Count
@@ -153,6 +159,31 @@ export default function SystemStatusPage() {
             }}
           />
         </>
+      )}
+      {data && (
+        <div className="px-6 py-4">
+          <Heading level="h2">{t({ en: "Private files", bn: "ব্যক্তিগত ফাইল" })}</Heading>
+          {data.private_files === null && (
+            <Help
+              en="The number of private files could not be read just now."
+              bn="ব্যক্তিগত ফাইলের সংখ্যা এখন পাওয়া যায়নি।"
+            />
+          )}
+        </div>
+      )}
+      {typeof data?.private_files === "number" && (
+        <Count
+          n={data.private_files}
+          bad="orange"
+          label={{
+            en: "Private files waiting to be deleted",
+            bn: "মুছে ফেলার অপেক্ষায় থাকা ব্যক্তিগত ফাইল",
+          }}
+          help={{
+            en: "Files from customers' messages and quotations that could not be deleted for more than a day. The shop tries again every hour. If the number does not go down, tell the developer.",
+            bn: "গ্রাহকদের মেসেজ ও কোটেশনের যে ফাইলগুলো এক দিনের বেশি সময়েও মোছা যায়নি। শপ প্রতি ঘণ্টায় আবার চেষ্টা করে। সংখ্যা না কমলে ডেভেলপারকে জানান।",
+          }}
+        />
       )}
     </Container>
   );
