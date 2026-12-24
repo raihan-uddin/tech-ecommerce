@@ -178,13 +178,16 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 
 **Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
 
-**A refund ended with an error, or you are not sure that it was saved.** Reload the order and press **Refund** again with the same amount. Admin never records the same refund twice in this way. It says one of these:
+**A refund ended with an error, or you are not sure that it was saved?** Do not press **Refund** again yet.
 
-- **No new refund was made. An earlier refund … has been added now.** Your first try was saved; it is on the order now. Give the customer the money only once.
-- **Another refund of this payment was just made.** The first try worked. Reload the order.
-- **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes. Then open **Settings → Activity log** and choose **Payments and refunds** under **What changed**. Try again only if the earlier refund is not there. The order page can list a refund that has not finished; the activity log does not.
+1. Open **Settings → Activity log** and choose **Payments and refunds** under **What changed**, or ask the Owner if you cannot open that page.
+2. Look for a line with exactly `payment.refund` at that time, and press **Details** to compare the amount. Is it there? Then the refund is recorded: do not press again. Lines such as `payment.refund_failed` do not count. (Lines from before version 0.36.0 show the amount of the payment, not of the refund.)
+3. Is it not there? Reload the order and press **Refund** with the same amount. If one of these messages comes, no new refund was made:
+   - **No new refund was made. An earlier refund … has been added now.** Your first try is on the order now. Make sure the customer gets the money only once.
+   - **Another refund of this payment was just made.** Reload the order and check it.
+   - **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes and begin again with step 1.
 
-Do you really want to refund the same amount a second time? Wait a minute and press **Refund** again.
+The order page can also list a refund that has not finished. So trust the activity log, not the order page.
 
 **Not covered.**
 

@@ -233,8 +233,8 @@ const REFUND_REPEATED =
   "Another refund of this payment was just made, so this one was not sent or recorded. Reload the order and check. If you really mean a second refund, wait a minute and try again. / " +
   "এই পেমেন্টের একটি রিফান্ড এইমাত্র করা হয়েছে, তাই এটি পাঠানো বা রেকর্ড করা হয়নি। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।";
 const REFUND_RUNNING =
-  "Nothing was refunded now. An earlier refund has not finished. Wait 10 minutes and check Settings → Activity log before you try again. / " +
-  "এখন কোনো রিফান্ড হয়নি। আগের একটি রিফান্ড এখনো শেষ হয়নি। 10 মিনিট অপেক্ষা করুন, তারপর আবার চেষ্টার আগে সেটিংস → অ্যাক্টিভিটি লগ (Activity log) দেখুন।";
+  "Nothing was refunded now. An earlier refund has not finished. Wait 10 minutes, then check Settings → Activity log before you try again. / " +
+  "এখন কোনো রিফান্ড হয়নি। আগের একটি রিফান্ড এখনো শেষ হয়নি। 10 মিনিট অপেক্ষা করুন। আবার চেষ্টা করার আগে Settings → Activity log দেখুন।";
 
 /** An earlier refund was missing on the order; this request put it there and did nothing else. */
 export const refundFinished = (amounts: string[]): Refusal => {
