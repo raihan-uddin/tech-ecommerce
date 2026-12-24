@@ -506,6 +506,11 @@ medusaIntegrationTestRunner({
       it("draft conversion and order cancel are allowed whatever the location (issue 1590, decision b)", async () => {
         await linkOther();
         const o = await orderReservedAt(other);
+        const delivery = (
+          await getContainer()
+            .resolve(Modules.FULFILLMENT)
+            .listShippingOptions({}, { relations: ["type"] })
+        ).find((o) => o.type.code === DELIVERY_DHAKA);
         const draft = (
           await api.post(
             "/admin/draft-orders",
@@ -514,6 +519,8 @@ medusaIntegrationTestRunner({
               region_id: region,
               sales_channel_id: salesChannel,
               items: [{ variant_id: variant, quantity: 1 }],
+              shipping_methods: [{ shipping_option_id: delivery!.id, name: "Delivery", amount: 0 }],
+              metadata: { payment_method: "cod" },
             },
             { headers: owner.headers },
           )

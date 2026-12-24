@@ -152,6 +152,12 @@ medusaIntegrationTestRunner({
         const addressed = await post(`/admin/draft-orders/${id}`, { shipping_address: address });
         expect(addressed.status).toBe(200);
 
+        // How the customer pays (issue 1934).
+        const chosen = await post(`/admin/draft-orders/${id}/payment-method`, {
+          payment_method: "cod",
+        });
+        expect(chosen.status).toBe(200);
+
         // A draft holds no stock, and is not in the order list yet.
         expect(await level()).toEqual({ stocked: 5, reserved: 0 });
         expect((await get(`/admin/orders?id=${id}`)).data.orders).toEqual([]);
@@ -195,20 +201,16 @@ medusaIntegrationTestRunner({
         });
         expect(Number(reservations[0]!.quantity)).toBe(2);
 
-        // Cash taken in the showroom. The order comes with one unpaid payment collection for
-        // its total; marking it paid needs payments.mark_paid (Manager, Owner, Accounts), which
-        // sales staff do not have.
+        // The order comes with one open payment for its total, as a shop order (issue 1934; more in
+        // draft-order-payment.spec.ts).
         const collections = (await get(`/admin/orders/${id}?fields=id,*payment_collections`)).data
           .order.payment_collections;
         expect(collections).toHaveLength(1);
-        expect(collections[0]).toMatchObject({ status: "not_paid", amount: 2 * PRICE + delivery });
-        const markPaid = `/admin/payment-collections/${collections[0].id}/mark-as-paid`;
-        expect((await post(markPaid, { order_id: id })).status).toBe(403);
-        const manager = await staffUser(container, "manager");
-        expect((await as(manager).post(markPaid, { order_id: id })).status).toBe(200);
-        expect(
-          (await get(`/admin/orders/${id}?fields=id,payment_status`)).data.order.payment_status,
-        ).toBe("captured");
+        expect(collections[0]).toMatchObject({
+          status: "authorized",
+          amount: 2 * PRICE + delivery,
+          captured_amount: 0,
+        });
 
         // Audit: one entry per write, by whom, field names only.
         for (const action of [
@@ -218,6 +220,7 @@ medusaIntegrationTestRunner({
           "draft-orders.shipping-methods",
           "draft-orders.confirm",
           "draft-orders.update",
+          "draft-orders.payment-method",
           "draft-orders.convert-to-order",
         ]) {
           expect(await auditEntry(action)).toMatchObject({
@@ -260,6 +263,9 @@ medusaIntegrationTestRunner({
             shipping_option_id: deliveryOptionId,
           }),
           "set the address": await post(`/admin/draft-orders/${id}`, { shipping_address: address }),
+          "choose the payment": await post(`/admin/draft-orders/${id}/payment-method`, {
+            payment_method: "cod",
+          }),
           convert: await post(`/admin/draft-orders/${id}/convert-to-order`),
         };
         for (const [name, res] of Object.entries(refused)) {

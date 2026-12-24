@@ -1137,7 +1137,18 @@ export const ROUTE_TABLE: Rule[] = [
     ),
   },
   ...resource("/admin/order-edits", key("orders.view"), orderWrite("orders.edit")),
-  // convert-to-order included: no location limit (issue 1590, decision b; see the order cancel).
+  // convert-to-order: no location limit (issue 1590, decision b; see the order cancel).
+  {
+    methods: ["POST"],
+    path: "/admin/draft-orders/:id/convert-to-order",
+    need: orderWrite("orders.create"),
+  },
+  // How the customer pays (issue 1934).
+  {
+    methods: ["POST"],
+    path: "/admin/draft-orders/:id/payment-method",
+    need: orderWrite("orders.create"),
+  },
   ...resource("/admin/draft-orders", key("orders.view"), orderWrite("orders.create")),
   {
     methods: ["POST"],

@@ -39,6 +39,19 @@ If the owner has connected a courier, tick the parcels that are ready and press 
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
+## Phone and showroom orders you make yourself
+
+Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom orders*.
+
+1. Create the draft: the customer, the products and the address. Add a **shipping option**: home delivery, or **Store pickup**. Only an order without products to deliver, such as an installation, can do without.
+2. In the box **How does the customer pay?** choose **Cash on delivery** (home delivery) or **Pay at showroom** (store pickup). It is saved at once, and you can change it until the next step. `[screenshot]`
+3. Press **Convert to order**. Without a choice, or with one that does not fit the shipping option, the shop refuses and says what to change. No money is recorded now.
+
+From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.
+
+- **The customer pays something in advance** (bKash by hand, bank): choose **Cash on delivery**, convert the draft, and then record the advance on the order. The courier collects only the rest.
+- A draft holds no stock, and no money can be recorded on it.
+
 ## Showroom pickup orders
 
 1. The customer gets an email when the order is ready for pickup.
