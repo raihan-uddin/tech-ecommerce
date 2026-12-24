@@ -70,8 +70,8 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
            where os.order_id = o.id and os.version = o.version and os.deleted_at is null
              and not exists (
                select 1 from shipping_option so
-                 join service_zone sz on sz.id = so.service_zone_id
-                 join fulfillment_set fs on fs.id = sz.fulfillment_set_id
+                 join service_zone sz on sz.id = so.service_zone_id and sz.deleted_at is null
+                 join fulfillment_set fs on fs.id = sz.fulfillment_set_id and fs.deleted_at is null
                 where so.id = osm.shipping_option_id and so.deleted_at is null
                   and fs.type = 'pickup'))
       order by o.created_at
