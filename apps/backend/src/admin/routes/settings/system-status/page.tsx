@@ -1,9 +1,10 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Container, Heading, StatusBadge, Text } from "@medusajs/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../../components/notices";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
-import { usePermissions } from "../../../lib/permissions";
+import { askWhoAgain, usePermissions } from "../../../lib/permissions";
 import { apiGet } from "../../../lib/sdk";
 import {
   checkedLine,
@@ -16,6 +17,7 @@ import {
 
 /** While Redis is away the server cannot read a sign-in and never answers: do not wait for it. */
 const ANSWER_MS = 10_000;
+const AGAIN_MS = 60_000;
 
 const TITLE: Pair = { en: "System status", bn: "সিস্টেম স্ট্যাটাস" };
 
@@ -67,11 +69,25 @@ export default function SystemStatusPage() {
       apiGet<SystemStatus>("/admin/system-status", undefined, AbortSignal.timeout(ANSWER_MS)),
     enabled: allowed,
     retry: false,
-    refetchInterval: 60_000,
+    refetchInterval: AGAIN_MS,
   });
+  // The states are asked for once the server has said who this is: that question too is asked
+  // again by itself. While it hangs, the page says so after a few seconds.
+  const queries = useQueryClient();
+  const [waitedLong, setWaitedLong] = useState(false);
+  useEffect(() => {
+    if (me) return;
+    const stopAsking = askWhoAgain(queries, AGAIN_MS);
+    const timer = setTimeout(() => setWaitedLong(true), ANSWER_MS);
+    return () => {
+      stopAsking();
+      clearTimeout(timer);
+    };
+  }, [me, queries]);
   if (me && !allowed) return <NoAccess />;
   const { data, error } = status;
-  const notices = noticeLines(error, { unknownStaff: !isLoading && !me, hasStates: !!data });
+  const unknownStaff = !me && (waitedLong || !isLoading);
+  const notices = noticeLines(error, { unknownStaff, hasStates: !!data });
   const emails = data?.emails;
   return (
     <Container className="divide-y p-0">

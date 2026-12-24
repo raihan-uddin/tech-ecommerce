@@ -9,7 +9,7 @@ import {
   randomBytes,
   type KeyObject,
 } from "node:crypto";
-import { GatewayError, gatewayJson, sameAmount } from "./gateways";
+import { cutText, GatewayError, gatewayJson, sameAmount } from "./gateways";
 
 /**
  * Nagad online payment (merchant checkout), from "Nagad Online Payment API Integration Guide"
@@ -57,19 +57,23 @@ export type NagadConfig = {
 const der = (key: string) =>
   Buffer.from(key.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, ""), "base64");
 
+/** What we encrypt for Nagad does not fit a shorter key. */
+const MIN_KEY_BITS = 2048;
+
 const rsa = (read: () => KeyObject): KeyObject | null => {
   try {
     const key = read();
-    return key.asymmetricKeyType === "rsa" ? key : null;
+    const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
+    return key.asymmetricKeyType === "rsa" && bits >= MIN_KEY_BITS ? key : null;
   } catch {
     return null;
   }
 };
-/** The merchant's private key as pasted in admin; null when it is not a readable RSA key. */
+/** The merchant's private key as pasted in admin; null when it is not an RSA key of 2048 bits or more. */
 export const readPrivateKey = (pasted: string) =>
   rsa(() => createPrivateKey({ key: der(pasted), format: "der", type: "pkcs8" })) ??
   rsa(() => createPrivateKey({ key: der(pasted), format: "der", type: "pkcs1" }));
-/** Nagad's public key as pasted in admin; null when it is not a readable RSA key. */
+/** Nagad's public key as pasted in admin; null when it is not an RSA key of 2048 bits or more. */
 export const readPublicKey = (pasted: string) =>
   rsa(() => createPublicKey({ key: der(pasted), format: "der", type: "spki" }));
 
@@ -88,14 +92,27 @@ function publicKey(cfg: NagadConfig): KeyObject {
 /** `sensitiveData` and `signature` for a request (guide 5.1.1). */
 function seal(cfg: NagadConfig, sensitive: Record<string, unknown>) {
   const plain = Buffer.from(JSON.stringify(sensitive), "utf8");
-  return {
-    sensitiveData: publicEncrypt(
-      { key: publicKey(cfg), padding: constants.RSA_PKCS1_PADDING },
-      plain,
-    ).toString("base64"),
-    signature: createSign(cfg.signature).update(plain).sign(privateKey(cfg)).toString("base64"),
-  };
+  const theirs = publicKey(cfg);
+  const ours = privateKey(cfg);
+  try {
+    return {
+      sensitiveData: publicEncrypt(
+        { key: theirs, padding: constants.RSA_PKCS1_PADDING },
+        plain,
+      ).toString("base64"),
+      signature: createSign(cfg.signature).update(plain).sign(ours).toString("base64"),
+    };
+  } catch {
+    // An overlong challenge from Nagad, which has to go back sealed.
+    throw new GatewayError("the request to Nagad cannot be sealed with its key");
+  }
 }
+
+/** Nagad's error code ("16_0006_058") for the log. Its free text may name the payer: never kept. */
+const code = (res: Record<string, unknown>) =>
+  typeof res.reason === "string" && /^\d{1,4}(_\d{1,6}){2}$/.test(res.reason)
+    ? res.reason
+    : "no code";
 
 /**
  * Opens a response's `sensitiveData` and checks that Nagad signed it (guide 5.1.1). Either
@@ -103,7 +120,7 @@ function seal(cfg: NagadConfig, sensitive: Record<string, unknown>) {
  */
 function open(cfg: NagadConfig, res: Record<string, unknown>): Record<string, unknown> {
   if (typeof res.sensitiveData !== "string" || typeof res.signature !== "string") {
-    throw new GatewayError(`Nagad refused the request (${String(res.reason).slice(0, 20)})`);
+    throw new GatewayError(`Nagad refused the request (${code(res)})`);
   }
   let plain: Buffer;
   try {
@@ -207,7 +224,7 @@ export async function createPayment(cfg: NagadConfig, p: NagadPayment) {
     merchantCallbackURL: p.callback_url,
   });
   if (!isNagadPage(cfg, res.callBackUrl)) {
-    throw new GatewayError(`Nagad refused the order (${String(res.reason).slice(0, 20)})`);
+    throw new GatewayError(`Nagad refused the order (${code(res)})`);
   }
   return { payment_ref_id: paymentRefId, redirect_url: res.callBackUrl };
 }
@@ -237,9 +254,7 @@ export async function checkPayment(
 ): Promise<NagadVerdict> {
   const res = await call(cfg, `/verify/payment/${encodeURIComponent(p.payment_ref_id)}`);
   if (typeof res.status !== "string") {
-    throw new GatewayError(
-      `Nagad could not report the payment (${String(res.reason).slice(0, 20)})`,
-    );
+    throw new GatewayError(`Nagad could not report the payment (${code(res)})`);
   }
   if (res.status === "Success") {
     const ours =
@@ -250,7 +265,12 @@ export async function checkPayment(
     if (!ours) return { state: "mismatch" };
     return {
       state: "paid",
-      data: { issuer_payment_ref: res.issuerPaymentRefNo, paid_amount: res.amount },
+      data: {
+        ...(typeof res.issuerPaymentRefNo === "string" && {
+          issuer_payment_ref: cutText(res.issuerPaymentRefNo, 200),
+        }),
+        paid_amount: res.amount,
+      },
     };
   }
   return { state: FAILED.has(res.status) ? "failed" : "pending" };
