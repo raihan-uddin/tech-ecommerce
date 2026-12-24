@@ -78,6 +78,10 @@ describe("resolveCategory", () => {
       resolveCategory(categories, { erpCategory: "TONER", text: "", researchTrusted: false }),
     ).toThrow(CategoryConfigError);
   });
+  it("rejects a category handle that is not one part of a page address", () => {
+    const tree = parseCsv("handle,parent,name_en,research_category\nnvr/dvr,,A,\n");
+    expect(() => loadCategoryConfig(tree, [], [])).toThrow(/use only letters, digits and dashes/);
+  });
   it("rejects config pointing at unknown handles", () => {
     expect(() =>
       loadCategoryConfig(
