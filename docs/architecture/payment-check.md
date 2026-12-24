@@ -27,7 +27,12 @@ So the reference is kept outside the session, in the table below, from the momen
 
 ## What each gateway can answer
 
-`lookAtPayment(slug, data)` (`lib/payments/look.ts`, shared with #1820) only asks. It returns the existing `Verdict` and throws `GatewayError` without a clear answer.
+One helper asks every gateway: `lib/payments/ask-gateway.ts` (#1841, also used by #1887 and #1820). It only asks, and needs `provider_id` and `data`, never the session, so it works for a deleted one too. `askGateway()` answers `paid`, `not_paid` or `unknown`. This job adds `askGatewayDetail()` to the same file, and `askGateway()` maps it:
+
+- paid, with the amount and currency;
+- mismatch: paid, but another amount or currency (`not_paid` in `askGateway()`, as today);
+- not paid: nobody has paid yet, or the payment failed;
+- unknown, with the reason: no answer, keys refused, or a status we do not know. SSLCOMMERZ's and Nagad's unknown statuses are `not_paid` today and become `unknown`, for every caller.
 
 | Gateway | Asked by | Paid | Not paid | Unclear |
 |---|---|---|---|---|
@@ -36,7 +41,6 @@ So the reference is kept outside the session, in the table below, from the momen
 | Nagad | its payment reference | `Success` | its failed end states | any other status |
 
 - bKash takes the money when `execute` is called, and the job never calls it for an unpaid payment. Completing the cart calls it again only after the query said `Completed`; bKash then answers that it is already completed.
-- `pending` covers both "nobody has paid yet" and "a status we do not know". This job separates the two, and refused keys from other errors.
 - **To confirm in each gateway's sandbox:** the answer about a payment that was abandoned a day ago. If that is an error code, it needs its own rule, or every abandoned payment would reach staff as unclear.
 
 ## Table `payment_check`
@@ -117,8 +121,8 @@ If completing the cart captured the payment and failed afterwards, #1689 has wri
 
 There is one staff list for payments that need a person, on the order queue: `staffNotes()` in the admin, fed by `payment.refund_needed`. This job adds to it and makes no list of its own.
 
-- **Paid without an order:** `tellRefundNeeded()` (`lib/payments/refund-needed.ts`) with the gateway, reference, amount and the row's `cart_id`. It writes once per reference, whoever calls it. It does not throw when the write fails, so the job sets `paid_without_order` only once the entry is there; otherwise the next run does both.
-- **Unclear:** the shop may hold money, but nobody knows, so "refund needed" would be wrong. One activity entry `payment.unclear` with the same fields, in the same transaction as the state (`recordAuditInTransaction`), shown in the same list with its own sentence: check this reference in the gateway's merchant panel.
+- **Paid without an order:** `tellRefundNeeded()` (`lib/payments/refund-needed.ts`) with the gateway, reference, amount and the row's `cart_id`. It writes once per reference, whoever calls it, and works without the cart (a customer who was erased meanwhile). It does not throw when the write fails, so the job sets `paid_without_order` only once the entry is there; otherwise the next run does both.
+- **Unclear:** the shop may hold money, but nobody knows, so "refund needed" would be wrong. One activity entry `payment.unclear` with the same fields, in the same transaction as the state (`recordAuditInTransaction`), shown in the same list with its own sentence: check this reference in the gateway's merchant panel. `staffNotes()` learns to read it with this job.
 - **Email:** each run emails the "order alerts" addresses about every `paid_without_order` and `unclear` row whose `emailed_at` is empty, then sets it. So a server that stops in between tells them at the next run. One email per run, up to 10 payments, sent with the retries of the other staff emails (#1864).
 - Once a day, one log line with the counts per gateway: orders placed, not paid, told to staff, still waiting, no answer.
 
@@ -135,8 +139,10 @@ There is one staff list for payments that need a person, on the order queue: `st
 - bKash is not executed while unpaid. A session in `error` that was paid after all.
 - Session deleted and paid later; cash order placed, then the old page is paid: staff told once, no second order.
 - Another amount; the cart's total changed; paid after 24 hours: staff, no order.
+- A status we do not know from each gateway: `unknown`, never `not_paid`.
 - Gateway down for the whole window; refused keys; mode switched while a row waits.
 - Nagad paid and the shopper never comes back: one order. The same with the session deleted, and after #1887's cancel: one entry on the staff list.
+- The cart's customer was erased meanwhile: the staff entry is written without cart details.
 - The staff entry cannot be written: the row stays open and the next run writes it, once.
 - Completing fails twice. A stop between the final state and the email: the email goes out at the next run.
 - The insert fails: no gateway page is returned.
