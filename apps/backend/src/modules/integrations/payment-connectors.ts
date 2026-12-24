@@ -1,4 +1,5 @@
 import { z } from "@medusajs/framework/zod";
+import { readPrivateKey, readPublicKey } from "../../lib/payments/nagad";
 import type { ConnectorDef, FieldDef } from "./catalog";
 
 // Online payment gateways (#494, #500, #506). Every one ships switched off: a method shows at
@@ -72,6 +73,61 @@ export const PAYMENT_CONNECTORS: Record<string, ConnectorDef> = {
         label_bn:
           "অনুমোদিত রিফান্ড বিকাশের মাধ্যমে পাঠান (চালু: স্টাফ অ্যাডমিনে যে রিফান্ড অনুমোদন করেন শপ সেটি পাঠায়; বন্ধ: স্টাফ মার্চেন্ট প্যানেল থেকে পাঠান)",
         schema: z.enum(["off", "on"]),
+      },
+    ],
+  },
+  // Nagad (#503). The two keys are long: the merchant's own RSA private key and Nagad's public
+  // key from its merchant portal, pasted as shown there (with or without the BEGIN/END lines).
+  nagad: {
+    name: "Nagad (online payment)",
+    category: "payments",
+    edit_requires: "staff.manage",
+    fields: [
+      ...gatewaySwitch,
+      {
+        key: "merchant_id",
+        label: "Merchant ID",
+        label_bn: "মার্চেন্ট আইডি",
+        required: true,
+        schema: z.string().regex(/^[0-9A-Za-z]{5,20}$/, "letters and digits only"),
+      },
+      {
+        key: "merchant_private_key",
+        label: "Merchant private key",
+        label_bn: "মার্চেন্ট প্রাইভেট কী",
+        secret: true,
+        required: true,
+        schema: z
+          .string()
+          .max(5000)
+          .refine((v) => !!readPrivateKey(v), "not a readable RSA private key"),
+      },
+      {
+        key: "nagad_public_key",
+        label: "Nagad public key",
+        label_bn: "Nagad পাবলিক কী",
+        required: true,
+        schema: z
+          .string()
+          .max(2000)
+          .refine((v) => !!readPublicKey(v), "not a readable RSA public key"),
+      },
+      // Sent with every call as X-KM-IP-V4. Guide differs, ask Nagad: the guide (5.2.2) calls that
+      // header the client's IP; the portal registers the merchant server's address separately.
+      {
+        key: "server_ip",
+        label: "Server public IP address",
+        label_bn: "সার্ভারের পাবলিক আইপি ঠিকানা",
+        required: true,
+        schema: z.ipv4(),
+      },
+      // Nagad's guide says SHA1withRSA; published integrations sign with SHA256withRSA, the
+      // default. Change it only if Nagad's sandbox answers "Failed to verify signature".
+      {
+        key: "signature",
+        label: "Request signature (sha256 or sha1)",
+        label_bn: "রিকোয়েস্ট সিগনেচার (sha256 বা sha1)",
+        schema: z.enum(["sha256", "sha1"]),
       },
     ],
   },
