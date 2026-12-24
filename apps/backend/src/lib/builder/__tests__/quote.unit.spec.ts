@@ -556,10 +556,10 @@ describe("the legal block in the PDF (spec §2.9, #545)", () => {
     async (id, locale) => {
       for (const legal of [NONE, { ...NONE, tin: "  ", bin: "" }, undefined]) {
         const { q, flat: pdf } = await drawn({ ...seeded(id), legal } as Business, locale);
-        expect(q.seller.legal.map((x) => x.id)).toEqual(["trade_licence"]);
-        for (const label of ["TIN", "BIN", "DBID"]) expect(pdf).not.toContain(`${label}:`);
-        // The trade licence is always listed; not filled in yet prints the invoice's dash.
-        expect(pdf).toContain(flat(`${LABELS[locale].licence}: —`));
+        expect(q.seller.legal).toEqual([]);
+        // An empty id is not printed at all, the trade licence included (issue 86).
+        for (const label of [LABELS[locale].licence, "TIN", "BIN", "DBID"])
+          expect(pdf).not.toContain(flat(`${label}:`));
         expect(pdf).not.toMatch(/undefined|null|NaN/);
         // No label left without a value, and no stray separator.
         expect(pdf).not.toMatch(/:·|··/);
@@ -568,15 +568,13 @@ describe("the legal block in the PDF (spec §2.9, #545)", () => {
     },
   );
 
-  it.each(["en", "bn"] as const)(
-    "%s: only the ids that are set are printed, in order",
-    async (locale) => {
-      const legal = { ...NONE, bin: LEGAL.bin };
-      const { text } = await drawn({ ...business, legal } as Business, locale);
-      expect(text.replace(/\s+/g, " ")).toContain(`: — · BIN: ${LEGAL.bin}`);
-      expect(text).not.toMatch(/\b(TIN|DBID):/);
-    },
-  );
+  it.each(["en", "bn"] as const)("%s: only the ids that are set are printed", async (locale) => {
+    const legal = { ...NONE, bin: LEGAL.bin };
+    const { text } = await drawn({ ...business, legal } as Business, locale);
+    expect(text).toContain(`BIN: ${LEGAL.bin}`);
+    expect(text).not.toMatch(/\b(TIN|DBID):/);
+    expect(text.replace(/\s/g, "")).not.toContain(flat(`${LABELS[locale].licence}:`));
+  });
 
   it("the registered name is printed under a different trading name, and once when they match", async () => {
     expect((await drawn(business, "en")).text).toContain("Example Shop Ltd");

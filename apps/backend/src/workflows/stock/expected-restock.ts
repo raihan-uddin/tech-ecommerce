@@ -9,6 +9,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { batchInventoryItemLevelsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { withStockLock } from "../../lib/stock-lock";
 import { EXPECTED_RESTOCK_MODULE } from "../../modules/expected-restock";
 import type ExpectedRestockModuleService from "../../modules/expected-restock/service";
 import { syncSearchStep } from "../search/sync-search-step";
@@ -43,13 +44,16 @@ const records = (c: MedusaContainer) =>
   c.resolve<ExpectedRestockModuleService>(EXPECTED_RESTOCK_MODULE);
 
 /**
- * Runs a by-id write (edit, cancel, receive) alone. One key for all records, not one per record:
- * two records of one variant received at once would both read the same stock level and one
- * delivery would be lost; a receive racing a cancel could add stock to a cancelled record. Inside
- * the lock every workflow reads the record's status and the stock level again before it writes.
+ * Runs a write on one record (edit, cancel, receive) alone, so a receive racing a cancel or a
+ * second receive cannot both find it open: inside the lock every workflow reads the record's
+ * status again before it writes. Two records of one product received at once are kept apart by
+ * the stock lock the receive takes inside this one (`receiveExpectedRestock`).
  */
-export const withExpectedRestockLock = <T>(container: MedusaContainer, job: () => Promise<T>) =>
-  container.resolve(Modules.LOCKING).execute("expected-restock", job);
+export const withExpectedRestockLock = <T>(
+  container: MedusaContainer,
+  id: string,
+  job: () => Promise<T>,
+) => container.resolve(Modules.LOCKING).execute(`expected-restock:${id}`, job);
 
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
 
@@ -312,3 +316,16 @@ export const receiveExpectedRestockWorkflow = createWorkflow(
     );
   },
 );
+
+/**
+ * Receives a record under its own lock, then the stock lock of its product (issue 1622: the one
+ * every stock write takes), so the level the workflow reads is still the level it adds to.
+ */
+export const receiveExpectedRestock = (container: MedusaContainer, input: ReceiveInput) =>
+  withExpectedRestockLock(container, input.id, async () => {
+    const record = await openRecord(container, input.id);
+    const variant = await trackedVariant(container, record.variant_id);
+    return withStockLock(container, [variant.inventory_items![0]!.inventory_item_id], () =>
+      receiveExpectedRestockWorkflow(container).run({ input }),
+    );
+  });
