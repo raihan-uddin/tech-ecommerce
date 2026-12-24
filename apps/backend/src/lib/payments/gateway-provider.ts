@@ -45,7 +45,6 @@ import {
   GatewayNoAnswer,
   money,
   panelReference,
-  sameAmount,
   type GatewaySlug,
 } from "./gateways";
 
@@ -109,9 +108,9 @@ const refundBlocked = (unknown: string) =>
 
 const refundUnrecorded = (sent: string) =>
   `The gateway already sent an earlier refund of ${sent} BDT on this payment, but the shop could ` +
-  `not record it. Nothing was sent now. First refund exactly ${sent} BDT: that only records it. / ` +
-  `গেটওয়ে এই পেমেন্টে আগের ${sent} টাকার একটি রিফান্ড পাঠিয়েছে, কিন্তু শপ তা রেকর্ড করতে পারেনি। এখন কিছু পাঠানো হয়নি। ` +
-  `আগে ঠিক ${sent} টাকা রিফান্ড করুন: এতে শুধু রেকর্ড হবে, টাকা যাবে না।`;
+  `not record it. Nothing was sent or recorded now. Record that refund first, on the order queue page. / ` +
+  `গেটওয়ে এই পেমেন্টে আগের ${sent} টাকার একটি রিফান্ড পাঠিয়েছে, কিন্তু শপ তা রেকর্ড করতে পারেনি। ` +
+  `এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। আগে অর্ডার কিউ পেজে সেই রিফান্ডটি রেকর্ড করুন।`;
 
 /** The gateway was asked and what became of it is not known. */
 const isOpen = (g: GatewayRefund | null): g is GatewayRefund =>
@@ -286,8 +285,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
    *   any amount and also by hand, is refused until staff answer on the order queue page whether
    *   it was sent (`answerUnclearRefund`). Only the same request, resumed, asks the gateway
    *   (`findRefund`); it never sends a second one;
-   * - sent, but Medusa could not write it down: the next refund of the same amount records it
-   *   and sends nothing, and any other amount is refused until then (`recordSent`).
+   * - sent, but Medusa could not write it down: every other refund is refused in the same way
+   *   until staff record that one on the order queue page.
    */
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
     const data = input.data ?? {};
@@ -309,7 +308,6 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       this.refundByHand(data, amount);
       return { data };
     }
-    if (await this.recordSent(ref, asked!.id, amount)) return { data };
     return withRefundLock(this.slug, ref, async () => {
       // Read here: the keys cannot be removed or swapped before this refund has its outcome.
       const cfg = await gatewayConfig(this.slug);
@@ -323,6 +321,13 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
         await this.audit("payment.refund_blocked", ref, { amount, unknown: unclear.amount });
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refundBlocked(unclear.amount));
       }
+      const unrecorded = others.find((r) => r.deleted && r.gateway?.state === "sent");
+      if (unrecorded) {
+        await this.audit("payment.refund_blocked", ref, { amount, unrecorded: unrecorded.amount });
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refundUnrecorded(unrecorded.amount));
+      }
+      // This very request, resumed after the gateway said yes.
+      if (mine?.gateway?.state === "sent") return { data };
       if (!byApi) {
         this.refundByHand(data, amount);
         return { data };
@@ -392,34 +397,6 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   private async lookUp(cfg: GatewayConfig, data: SessionData, attempt: RefundAttempt) {
     if (!this.findRefund) throw new GatewayNoAnswer("the gateway cannot be asked about it");
     return this.findRefund(cfg, data, attempt);
-  }
-
-  /**
-   * True when the gateway sent this very refund before and only our books miss it: its note says
-   * `sent`, and Medusa dropped the row. The row `id` of this request takes the note over.
-   */
-  private recordSent(ref: string, id: string, amount: string): Promise<boolean> {
-    return withRefundLock(this.slug, ref, async () => {
-      const rows = await refundRows(ref);
-      const missed = rows.filter((r) => r.id !== id && r.deleted && r.gateway?.state === "sent");
-      const same = missed.find((r) => sameAmount(r.amount, amount));
-      if (!same) {
-        if (!missed[0]) return false;
-        await this.audit("payment.refund_blocked", ref, { amount, unrecorded: missed[0].amount });
-        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refundUnrecorded(missed[0].amount));
-      }
-      await markRefund(id, same.gateway!);
-      // The dropped row, and an unanswered request it answers, are closed by this.
-      for (const r of rows) {
-        if (r.id === id || r.gateway?.request_id !== same.gateway!.request_id) continue;
-        await markRefund(r.id, { ...r.gateway, state: "settled", detail: `recorded as ${id}` });
-      }
-      this.logger.info(
-        `[payments] ${this.slug}: refund of ${amount} BDT was sent before and is recorded now, nothing sent`,
-      );
-      await this.audit("payment.refund_recorded", ref, { amount });
-      return true;
-    });
   }
 
   /** An audit entry that never stops a refund: a failure to write it is only logged. */

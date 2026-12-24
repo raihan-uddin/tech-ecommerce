@@ -502,7 +502,7 @@ medusaIntegrationTestRunner({
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(2);
         });
 
-        it("sent by SSLCOMMERZ, but Medusa could not save it: the same refund again only records it", async () => {
+        it("sent by SSLCOMMERZ, but Medusa could not save it: staff record it on the order queue page", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           const { paymentService_ } = container.resolve(Modules.PAYMENT) as unknown as {
@@ -516,7 +516,15 @@ medusaIntegrationTestRunner({
           const other = await refund(payment.id, 300);
           expect(other.status).toBe(400);
           expect(other.data.message).toContain("already sent an earlier refund of 500.00 BDT");
-          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect((await refund(payment.id, 500)).status).toBe(400);
+          const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
+          const [open] = data.unclear_refunds;
+          expect(open.refund_reference).toBe(ssl.state.refunds[0]!.refund_ref_id);
+          await api.post(
+            `/admin/unsettled-payments/${payment.id}/refunds/${open.id}/answer`,
+            { sent: true, refund_reference: open.refund_reference },
+            { headers: owner },
+          );
           expect(sent()).toBe(1);
           const [after] = await orderPayments(container, orderId);
           expect(refundRefs(after)).toEqual([ssl.state.refunds[0]!.refund_ref_id]);

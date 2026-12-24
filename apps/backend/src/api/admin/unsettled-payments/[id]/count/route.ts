@@ -16,6 +16,9 @@ const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
   does_not_fit:
     "The order has nothing left to pay, or more than this payment covers. Send the payment back from the merchant panel, then record it here. / " +
     "অর্ডারে কোনো টাকা বাকি নেই, অথবা বাকি টাকা এই পেমেন্টের চেয়ে বেশি। পেমেন্টটি মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",
+  already_sent:
+    "The gateway already sent an earlier refund of this payment. Record that one first, on this page under “Refund sent, but not recorded”. Nothing was recorded now. / " +
+    "গেটওয়ে এই পেমেন্টের আগের একটি রিফান্ড পাঠিয়েছে। আগে এই পেজে “রিফান্ড পাঠানো হয়েছে, কিন্তু রেকর্ড হয়নি” অংশে সেটি রেকর্ড করুন। এখন কিছু রেকর্ড করা হয়নি।",
   unclear:
     "It is not known whether an earlier refund of this payment was sent. Answer that first, on this page under “Was this refund sent?”. Nothing was recorded now. / " +
     "এই পেমেন্টের আগের একটি রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি। আগে এই পেজে “এই রিফান্ড কি পাঠানো হয়েছে?” অংশে উত্তর দিন। এখন কিছু রেকর্ড করা হয়নি।",

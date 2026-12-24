@@ -15,6 +15,7 @@ import {
 // A refund the gateway never confirmed (issue 518). Nothing else of its payment is refunded until
 // staff have looked in the merchant panel and say here what they found. Neither answer sends
 // anything: "it was sent" records it, "it was not sent" lets staff make a new refund.
+// One the gateway did confirm and the shop could not save is closed here too: it can only be recorded.
 
 export type UnclearRefund = {
   id: string;
@@ -24,9 +25,13 @@ export type UnclearRefund = {
   reference: string;
   amount: number;
   asked_at: string;
+  /** The gateway's own reference when it confirmed the refund; null while the outcome is unknown. */
+  refund_reference: string | null;
   order: { id: string; display_id: number } | null;
 };
 
+const sentReference = ({ gateway: g }: OpenRefund) =>
+  g.state === "sent" ? String(g.refund_trx_id ?? g.refund_ref_id ?? g.request_id) : null;
 const gatewayOf = (r: OpenRefund) => GATEWAYS.find((g) => g.provider_id === r.provider_id)!;
 
 export const unclearRefunds = async (): Promise<UnclearRefund[]> =>
@@ -37,6 +42,7 @@ export const unclearRefunds = async (): Promise<UnclearRefund[]> =>
     reference: panelReference(gatewayOf(r).slug, r.data ?? {}),
     amount: Number(r.amount),
     asked_at: new Date(r.asked_at).toISOString(),
+    refund_reference: sentReference(r),
     order: r.order_id ? { id: r.order_id, display_id: Number(r.display_id) } : null,
   }));
 
@@ -57,6 +63,8 @@ export async function answerUnclearRefund(
     async (row): Promise<RefundSentResult> => {
       const open = (await openRefundsOf(paymentId)).find((r) => r.id === refundId);
       if (!open) return "gone";
+      const known = sentReference(open);
+      if (known && !answer.sent) return "already_sent";
       // The server stopped while it was sent: Medusa still counts it as refunded. It stays unclear.
       if (open.live) await dropUnfinished(open);
       if (!answer.sent) {
@@ -72,14 +80,23 @@ export async function answerUnclearRefund(
         });
         return "recorded";
       }
-      if (await referenceUsed(paymentId, answer.reference)) return "repeated";
+      const reference = known ?? answer.reference;
+      if (await referenceUsed(paymentId, reference)) return "repeated";
       // Medusa cannot write the refund's credit line while a return or change is open.
       if (row.order_id && (await openOrderChange(appContainer, row.order_id))) {
         return "order_change_open";
       }
       const payment = open.live ? await paymentNow(paymentId) : row;
       if (Number(open.amount) > Number(payment.held)) return "too_much";
-      const recorded = await recordRefund(payment, Number(open.amount), answer.reference, actor);
+      const recorded = await recordRefund(
+        payment,
+        Number(open.amount),
+        reference,
+        actor,
+        known ? "payment.refund_recorded" : undefined,
+      );
+      // The gateway's note moves to the refund that counts.
+      if (known) await markRefund(recorded.id, open.gateway);
       await markRefund(open.id, {
         ...open.gateway,
         state: "settled",

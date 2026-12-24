@@ -90,13 +90,17 @@ medusaIntegrationTestRunner({
         );
 
       /** Staff say on the order queue page what became of the payment's unclear refund. */
-      const answerUnclear = async (paymentId: string, body: Record<string, unknown>) => {
+      const answerUnclear = async (
+        paymentId: string,
+        body: Record<string, unknown>,
+        headers: object = owner,
+      ) => {
         const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
         const open = data.unclear_refunds.find(
           (r: { payment_id: string }) => r.payment_id === paymentId,
         );
         return api.post(`/admin/unsettled-payments/${paymentId}/refunds/${open?.id}/answer`, body, {
-          headers: owner,
+          headers,
           validateStatus: () => true,
         });
       };
@@ -644,7 +648,7 @@ medusaIntegrationTestRunner({
         });
 
         it.each([["on"], ["off"]])(
-          "sent by bKash, but Medusa could not save it: the same refund again only records it (switch %s by then)",
+          "sent by bKash, but Medusa could not save it: only staff close it, on the order queue page, once (switch %s by then)",
           async (refund_api) => {
             await switchOn({ refund_api: "on" });
             const { orderId, payment } = await paidOrder();
@@ -660,11 +664,49 @@ medusaIntegrationTestRunner({
             expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
 
             if (refund_api === "off") await save({ refund_api });
-            const other = await refund(payment.id, 300);
-            expect(other.status).toBe(400);
-            expect(other.data.message).toContain("already sent an earlier refund of 500.00 BDT");
-            expect(other.data.message).toContain("আগে ঠিক 500.00 টাকা রিফান্ড করুন");
-            expect((await refund(payment.id, 500)).status).toBe(200);
+            const second = (await staffUser(container, "owner")).headers;
+            const seen = bk.only().refunds[0]!.refundTrxId;
+            const { data } = await api.get("/admin/unsettled-payments", { headers: second });
+            expect(data.unclear_refunds).toMatchObject([
+              { payment_id: payment.id, amount: 500, refund_reference: seen },
+            ]);
+            // Two staff members try the refund again, at once and more than a minute later.
+            for (const seconds of [0, 70]) {
+              await ageRefunds(payment.id, seconds);
+              for (const headers of [owner, second]) {
+                for (const amount of [300, 500]) {
+                  const res = await api.post(
+                    `/admin/payments/${payment.id}/refund`,
+                    { amount },
+                    { headers, validateStatus: () => true },
+                  );
+                  expect(res.status).toBe(400);
+                  expect(res.data.message).toContain(
+                    "already sent an earlier refund of 500.00 BDT",
+                  );
+                  expect(res.data.message).toContain("আগে অর্ডার কিউ পেজে সেই রিফান্ডটি রেকর্ড করুন");
+                  expect(res.data.message).not.toContain("First refund exactly");
+                }
+              }
+            }
+            // bKash said yes: "it was not sent" is no answer.
+            const no = await answerUnclear(payment.id, { sent: false, note: "Not there" });
+            expect([no.status, no.data.code]).toEqual([409, "already_sent"]);
+            // Both record it: once, with bKash's own reference.
+            const id = data.unclear_refunds[0].id;
+            const both = await Promise.all(
+              [owner, second].map((headers) =>
+                api.post(
+                  `/admin/unsettled-payments/${payment.id}/refunds/${id}/answer`,
+                  { sent: true, refund_reference: "typed" },
+                  { headers, validateStatus: () => true },
+                ),
+              ),
+            );
+            expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+            expect(
+              (await api.get("/admin/unsettled-payments", { headers: owner })).data.unclear_refunds,
+            ).toEqual([]);
             expect(logged()).not.toContain("REFUND NEEDED BY HAND");
             expect(sentToBkash()).toHaveLength(1);
             const [after] = await orderPayments(container, orderId);
@@ -674,14 +716,13 @@ medusaIntegrationTestRunner({
               refund_trx_id: bk.only().refunds[0]!.refundTrxId,
             });
             expect(await offOrder(orderId)).toEqual(["-500.00"]);
-            expect(await audited(payment)).toEqual([
-              "payment.refund_blocked",
-              "payment.refund_recorded",
-            ]);
+            expect(new Set(await audited(payment))).toEqual(
+              new Set(["payment.refund_blocked", "payment.refund_recorded"]),
+            );
           },
         );
 
-        it("sent by bKash, but it is not on the order: the same refund again only records it", async () => {
+        it("sent by bKash, but it is not on the order: refused until staff record it, then on the order once", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           const broken = jest
@@ -692,8 +733,13 @@ medusaIntegrationTestRunner({
           // At once it is taken for a double click, whatever the amount.
           expect((await refund(payment.id, 300)).data.code).toBe("refund_repeated");
           await ageRefunds(payment.id, 70);
-          expect((await refund(payment.id, 300)).data.message).toContain("could not record it");
-          expect((await refund(payment.id, 500)).status).toBe(200);
+          for (const amount of [300, 500]) {
+            expect((await refund(payment.id, amount)).data.message).toContain(
+              "could not record it",
+            );
+          }
+          const seen = { sent: true, refund_reference: "RF-1" };
+          expect((await answerUnclear(payment.id, seen)).status).toBe(200);
           expect(sentToBkash()).toHaveLength(1);
           expect(await offOrder(orderId)).toEqual(["-500.00"]);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);

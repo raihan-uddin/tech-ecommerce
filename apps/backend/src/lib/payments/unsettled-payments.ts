@@ -5,7 +5,7 @@ import { recordAudit, type AuditActor } from "../audit/record";
 import { bookingOf, pendingOf, type FulfilmentRow } from "../courier-api/booking";
 import { formatPriceExact } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
-import { openRefundsOf } from "./gateway-refunds";
+import { openRefundReason, openRefundsOf } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
 
 // Money a gateway took that no order counts (issue 518): the cart never became an order, or it
@@ -246,12 +246,12 @@ export const auditPayment = (
   });
 
 export type RefundSentResult =
-  "recorded" | "gone" | "too_much" | "repeated" | "unclear" | "order_change_open";
+  "recorded" | "gone" | "too_much" | "repeated" | "unclear" | "already_sent" | "order_change_open";
 
 /**
  * Staff sent `amount` of this payment back from the merchant panel, which gave `reference`.
  * Never more than what is left, one panel reference once per payment, and not while an earlier
- * refund of the payment is unclear: that one is answered first.
+ * refund of the payment is unclear, or sent and not recorded: that one is closed first.
  */
 export async function refundSentByHand(
   paymentId: string,
@@ -260,7 +260,8 @@ export async function refundSentByHand(
   actor: AuditActor,
 ): Promise<RefundSentResult> {
   const result = await withPayment(paymentId, async (row): Promise<RefundSentResult> => {
-    if ((await openRefundsOf(paymentId)).length) return "unclear";
+    const reason = openRefundReason(await openRefundsOf(paymentId));
+    if (reason) return reason;
     if (await referenceUsed(paymentId, reference)) return "repeated";
     if (Number(money(amount)) > Number(row.amount)) return "too_much";
     await recordRefund(row, amount, reference, actor);
@@ -305,6 +306,7 @@ export async function recordRefund(
   amount: number,
   reference: string,
   actor: AuditActor,
+  action = "payment.refund_sent_by_hand",
 ): Promise<{ id: string }> {
   const taka = Number(money(amount));
   const refund = await (appContainer.resolve(Modules.PAYMENT) as unknown as Payments).createRefunds(
@@ -332,14 +334,15 @@ export async function recordRefund(
       });
     }
   }
-  await auditPayment("payment.refund_sent_by_hand", row, actor, {
+  await auditPayment(action, row, actor, {
     amount: money(amount),
     refund_reference: reference,
   });
   return refund;
 }
 
-export type CountResult = "counted" | "gone" | "no_order" | "sent_out" | "does_not_fit" | "unclear";
+export type CountResult =
+  "counted" | "gone" | "no_order" | "sent_out" | "does_not_fit" | "unclear" | "already_sent";
 
 /**
  * Staff count this online payment for the order of the same cart, so its courier collects
@@ -354,7 +357,8 @@ export type CountResult = "counted" | "gone" | "no_order" | "sent_out" | "does_n
 export async function countForOrder(paymentId: string, actor: AuditActor): Promise<CountResult> {
   const result = await withPayment(paymentId, async (row): Promise<CountResult> => {
     if (!row.order_id) return "no_order";
-    if ((await openRefundsOf(paymentId)).length) return "unclear";
+    const reason = openRefundReason(await openRefundsOf(paymentId));
+    if (reason) return reason;
     const { data } = await appContainer.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "order",
       fields: [

@@ -186,7 +186,7 @@ export async function whileNoRefundIsOpen<T>(slug: string, change: () => Promise
     }
     // Nothing is being sent now, so one that still says so was cut off: it counts at any age.
     const open = (await openRefundsOf(undefined, { anyAge: true })).find(
-      (r) => r.provider_id === gateway.provider_id,
+      (r) => r.provider_id === gateway.provider_id && r.gateway.state !== "sent",
     );
     if (open) {
       throw new MedusaError(
@@ -276,8 +276,8 @@ async function liveRefunds(paymentId: string, arrived: Date): Promise<LiveRefund
 
 /**
  * Takes a refund that never reached its end off Medusa's books, as Medusa does with one that
- * failed, and keeps the gateway's note: `sent` stays (the next refund of this amount records it
- * and sends nothing), and `sending` becomes `unknown` (nothing is sent until that is clear).
+ * failed, and keeps the gateway's note: `sent` stays, and `sending` becomes `unknown`. Either
+ * way nothing else is refunded until staff close it on the order queue page.
  */
 export async function dropUnfinished(r: { id: string; gateway: GatewayRefund | null }) {
   if (r.gateway?.state === "sending") {
@@ -309,8 +309,8 @@ export type OpenRefund = {
 };
 
 /**
- * Refunds a gateway was asked to send and whose outcome nobody knows, oldest first: of one
- * payment, or of all. The full list leaves out one that may still be running; whoever asks about
+ * Refunds a gateway was asked to send that staff must close, oldest first: nobody knows the
+ * outcome, or the gateway sent it (`sent`) and the shop could not save it. Of one payment, or of all. The full list leaves out one that may still be running; whoever asks about
  * one payment holds its lock, so nothing of it is running. `anyAge`: list those too.
  */
 export async function openRefundsOf(
@@ -326,7 +326,13 @@ export async function openRefundsOf(
        left join order_payment_collection opc
               on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
        left join "order" o on o.id = opc.order_id
-      where r.metadata -> 'gateway' ->> 'state' in ('sending', 'unknown')
+      where (r.metadata -> 'gateway' ->> 'state' in ('sending', 'unknown')
+             or r.metadata -> 'gateway' ->> 'state' = 'sent'
+                and (r.deleted_at is not null
+                     or opc.order_id is not null and not exists (
+                          select 1 from order_transaction ot
+                           where ot.order_id = opc.order_id and ot.reference = 'refund'
+                             and ot.reference_id = r.id and ot.deleted_at is null)))
         and (r.payment_id = ?
              or ?::text is null and (?::boolean or r.deleted_at is not null
                or r.updated_at < now() - ?::int * interval '1 millisecond'))
@@ -335,6 +341,10 @@ export async function openRefundsOf(
   );
   return (rows as OpenRefund[]).filter((r) => isGatewayProvider(r.provider_id));
 }
+
+/** Why a payment with such refunds gets no other one, or null when it has none. */
+export const openRefundReason = (open: OpenRefund[]) =>
+  open.length ? (open.some((r) => r.gateway.state === "sent") ? "already_sent" : "unclear") : null;
 
 /** Why a refund request goes no further. */
 type Refusal = { code: string; message: string };

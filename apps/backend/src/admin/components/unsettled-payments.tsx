@@ -28,6 +28,8 @@ type UnclearRefund = {
   reference: string;
   amount: number;
   asked_at: string;
+  /** Set: the gateway confirmed it, and only our record is missing. */
+  refund_reference: string | null;
   order: OrderRef | null;
 };
 type StaffNote = {
@@ -217,7 +219,7 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
   const prompt = usePrompt();
   const settle = useSettle(r.order);
   const [text, setText] = useState("");
-  const typed = text.trim();
+  const typed = r.refund_reference ?? text.trim();
   const taka = formatTakaExact(r.amount);
   const answer = async (sent: boolean) => {
     const ok = await prompt({
@@ -231,15 +233,20 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
             en: `Record that the refund of ${taka} was NOT sent?`,
             bn: `${taka} রিফান্ড পাঠানো হয়নি বলে রেকর্ড করবেন?`,
           }),
-      description: sent
+      description: r.refund_reference
         ? t({
-            en: `Only if you have seen this refund in the ${r.gateway} merchant panel. No money is sent from here, and it cannot be undone.`,
-            bn: `${r.gateway} মার্চেন্ট প্যানেলে রিফান্ডটি দেখে থাকলে তবেই করুন। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।`,
+            en: `${r.gateway} confirmed that it sent this refund. No money is sent from here, and it cannot be undone.`,
+            bn: `${r.gateway} নিশ্চিত করেছে যে রিফান্ডটি পাঠানো হয়েছে। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।`,
           })
-        : t({
-            en: `Only if you looked in the ${r.gateway} merchant panel and it is not there, also not as pending. No money is sent from here. The payment can then be refunded again: if the first refund goes through after all, the customer gets the money twice. It cannot be undone.`,
-            bn: `${r.gateway} মার্চেন্ট প্যানেলে দেখে রিফান্ডটি না পেলে, এমনকি পেন্ডিং হিসেবেও না থাকলে, তবেই করুন। এখান থেকে কোনো টাকা পাঠানো হয় না। এরপর পেমেন্টটি আবার রিফান্ড করা যাবে: আগের রিফান্ডটি পরে চলে গেলে গ্রাহক দুবার টাকা পাবেন। এটি ফেরানো যাবে না।`,
-          }),
+        : sent
+          ? t({
+              en: `Only if you have seen this refund in the ${r.gateway} merchant panel. No money is sent from here, and it cannot be undone.`,
+              bn: `${r.gateway} মার্চেন্ট প্যানেলে রিফান্ডটি দেখে থাকলে তবেই করুন। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।`,
+            })
+          : t({
+              en: `Only if you looked in the ${r.gateway} merchant panel and it is not there, also not as pending. No money is sent from here. The payment can then be refunded again: if the first refund goes through after all, the customer gets the money twice. It cannot be undone.`,
+              bn: `${r.gateway} মার্চেন্ট প্যানেলে দেখে রিফান্ডটি না পেলে, এমনকি পেন্ডিং হিসেবেও না থাকলে, তবেই করুন। এখান থেকে কোনো টাকা পাঠানো হয় না। এরপর পেমেন্টটি আবার রিফান্ড করা যাবে: আগের রিফান্ডটি পরে চলে গেলে গ্রাহক দুবার টাকা পাবেন। এটি ফেরানো যাবে না।`,
+            }),
       confirmText: t(sent ? WAS_SENT : NOT_SENT),
       cancelText: t(GO_BACK),
     });
@@ -256,7 +263,7 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
           {r.gateway} · {taka} · {r.reference}
         </Text>
         <Text size="small" className="text-ui-fg-subtle">
-          {shortDate(r.asked_at, lang)}
+          {[shortDate(r.asked_at, lang), r.refund_reference].filter(Boolean).join(" · ")}
         </Text>
         {r.order && (
           <Text size="small">
@@ -266,22 +273,24 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
       </div>
       {can("refunds.create") && (
         <div className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-y-1">
-            <Label htmlFor={`unclear-${r.id}`} size="small">
-              {t({
-                en: "If it was sent: the refund reference from the panel. If not: a note.",
-                bn: "পাঠানো হয়ে থাকলে: প্যানেলের রিফান্ড রেফারেন্স। না হলে: একটি নোট।",
-              })}
-            </Label>
-            <Input
-              id={`unclear-${r.id}`}
-              size="small"
-              maxLength={100}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </div>
-          {[true, false].map((sent) => (
+          {!r.refund_reference && (
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor={`unclear-${r.id}`} size="small">
+                {t({
+                  en: "If it was sent: the refund reference from the panel. If not: a note.",
+                  bn: "পাঠানো হয়ে থাকলে: প্যানেলের রিফান্ড রেফারেন্স। না হলে: একটি নোট।",
+                })}
+              </Label>
+              <Input
+                id={`unclear-${r.id}`}
+                size="small"
+                maxLength={100}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
+          )}
+          {(r.refund_reference ? [true] : [true, false]).map((sent) => (
             <Button
               key={String(sent)}
               size="small"
@@ -396,6 +405,8 @@ export function UnsettledPayments() {
   }
   const { payments = [], unclear_refunds = [], notes = [] } = q.data ?? {};
   const row = (p: Payment) => <PaymentRow key={`${p.id}-${p.amount}`} p={p} />;
+  const refundRows = (which: (r: UnclearRefund) => boolean) =>
+    unclear_refunds.filter(which).map((r) => <UnclearRefundRow key={r.id} r={r} />);
   const lists = [
     {
       title: { en: "Was this refund sent?", bn: "এই রিফান্ড কি পাঠানো হয়েছে?" },
@@ -403,7 +414,18 @@ export function UnsettledPayments() {
         en: "The gateway did not confirm these refunds. Nothing else of the payment is refunded until you have looked in the merchant panel and answered here.",
         bn: "গেটওয়ে এই রিফান্ডগুলো নিশ্চিত করেনি। মার্চেন্ট প্যানেল দেখে এখানে উত্তর না দেওয়া পর্যন্ত এই পেমেন্টের আর কোনো রিফান্ড হবে না।",
       },
-      rows: unclear_refunds.map((r) => <UnclearRefundRow key={r.id} r={r} />),
+      rows: refundRows((r) => !r.refund_reference),
+    },
+    {
+      title: {
+        en: "Refund sent, but not recorded",
+        bn: "রিফান্ড পাঠানো হয়েছে, কিন্তু রেকর্ড হয়নি",
+      },
+      help: {
+        en: "The gateway sent these refunds, but the shop could not save them. Record them here. Until then nothing else of the payment is refunded.",
+        bn: "গেটওয়ে এই রিফান্ডগুলো পাঠিয়েছে, কিন্তু শপ সেভ করতে পারেনি। এখানে রেকর্ড করুন। তার আগে এই পেমেন্টের আর কোনো রিফান্ড হবে না।",
+      },
+      rows: refundRows((r) => !!r.refund_reference),
     },
     {
       title: {
