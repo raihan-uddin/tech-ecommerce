@@ -140,6 +140,7 @@ export default async function ComparisonPage({ params }: Props) {
     list,
     t,
     tProduct,
+    tCart,
     tCommon,
     tCategory,
     tPdp,
@@ -150,6 +151,7 @@ export default async function ComparisonPage({ params }: Props) {
     getComparisons(),
     getTranslations({ locale, namespace: "comparison" }),
     getTranslations({ locale, namespace: "product" }),
+    getTranslations({ locale, namespace: "cart" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "pdp" }),
@@ -357,6 +359,7 @@ export default async function ComparisonPage({ params }: Props) {
                 shortLabel={tProduct("add")}
                 ariaLabel={tProduct("addToCartFor", { title: p.detail.title })}
                 errorLabel={tProduct("addError")}
+                stockLabel={tCart("stock")}
               />
             </div>
           ) : (

@@ -29,6 +29,8 @@ const PUBLIC = [
   "/api/mega-menu/[locale]",
   // The compare tray's product names and categories (issue 152).
   "/api/compare",
+  // A mail app's one-click unsubscribe (issue 1738).
+  "/api/email-opt-out",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):

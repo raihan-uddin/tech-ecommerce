@@ -43,7 +43,9 @@ test("Buy now beyond the stock is refused and stays on the product page", async 
   await expect(drawer.getByRole("heading", { name: "Your cart (2)" })).toBeVisible();
   await page.keyboard.press("Escape");
   await buyNow(page, isMobile).click();
-  await expect(page.getByText("Could not add to cart. Please try again.")).toBeVisible();
+  await expect(
+    page.getByText("Not enough stock for that quantity. Lower it or call us."),
+  ).toBeVisible();
   await expect(page).toHaveURL(/\/uniview-ipc2101-3mp$/);
 });
 

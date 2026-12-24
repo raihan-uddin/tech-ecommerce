@@ -274,6 +274,9 @@ medusaIntegrationTestRunner({
         };
         return {
           cartId,
+          headers,
+          variantId: product!.variants[0]!.id,
+          locationId: seeded.locationIds[0]!,
           total: Number(cart.total).toFixed(2),
           methods,
           startPayment,
@@ -572,6 +575,31 @@ medusaIntegrationTestRunner({
           expect(logged()).toContainEqual(
             expect.stringContaining(`RISKY PAYMENT, check before shipping, reference ${ref}`),
           );
+        });
+
+        it("paid, then too little stock for the lines together: the order is still placed (issue 1775)", async () => {
+          const cart = await openCart();
+          const line = { variant_id: cart.variantId, quantity: 1, metadata: { gift: "x" } };
+          await api.post(`/store/carts/${cart.cartId}/line-items`, line, { headers: cart.headers });
+          await cart.startPayment(SSL_PROVIDER);
+          // While the shopper pays, the product becomes tracked with 1 left for two lines of 1.
+          const inventory = container.resolve(Modules.INVENTORY);
+          const [item] = await inventory.createInventoryItems([{ sku: "PAID" }]);
+          await inventory.createInventoryLevels([
+            { inventory_item_id: item!.id, location_id: cart.locationId, stocked_quantity: 1 },
+          ]);
+          await container.resolve(ContainerRegistrationKeys.LINK).create({
+            [Modules.PRODUCT]: { variant_id: cart.variantId },
+            [Modules.INVENTORY]: { inventory_item_id: item!.id },
+            data: { required_quantity: 1 },
+          });
+          await container
+            .resolve(Modules.PRODUCT)
+            .updateProductVariants(cart.variantId, { manage_inventory: true });
+          const { ref, amount } = (await cart.session()).data;
+          gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
+          // Refusing here would leave money taken with no order.
+          expect((await cart.complete()).type).toBe("order");
         });
 
         it("a session whose amount is not the cart total never completes the cart", async () => {
