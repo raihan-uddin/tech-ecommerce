@@ -194,8 +194,10 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
   const begin: CollectionBeforeOperationHook = async ({ args, operation, overrideAccess, req }) => {
     const { id } = args as { id?: number | string };
     if (operation === "delete") req.context.imagesInBulk = id === undefined;
-    // The plugin uploads the files that the saved document names: it must have all fields.
-    if (req.file) delete (args as { select?: unknown }).select;
+    // The plugin uploads the files that the saved document names: it must have all fields. Also
+    // without a file here: for a crop or a copy Payload reads the stored image after this step.
+    if (operation === "create" || operation === "update")
+      delete (args as { select?: unknown }).select;
     // Before Payload reads the entry. Its access check comes later: visitors lock nothing.
     if (
       operation === "update" &&

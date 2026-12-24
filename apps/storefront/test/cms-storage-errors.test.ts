@@ -101,12 +101,13 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
   const kept = (doc: Doc) => new Map(namesOf(doc).map((name) => [name, files.get(name)]));
   const read = (id: number) =>
     payload.findByID({ collection: "media", id, locale: "en", disableErrors: true });
-  const crop = (id: number) =>
+  const crop = (id: number, select?: { alt: true }) =>
     payload.update({
       collection: "media",
       id,
       locale: "en",
       data: {},
+      ...((select ? { select } : {}) as object),
       req: {
         query: {
           uploadEdits: {
@@ -454,6 +455,29 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     expect(now.filter((name) => old.includes(name))).toEqual([]);
     expect(there(now)).toHaveLength(3);
     expect((await jobs(id))[0]!.input.files).toEqual(old);
+  }, 60_000);
+
+  it("a crop stores its files also when the request asks for one field only", async () => {
+    const doc = await upload();
+    await crop(doc.id, { alt: true });
+    const now = namesOf((await read(doc.id))!);
+    expect(now.filter((name) => namesOf(doc).includes(name))).toEqual([]);
+    expect(there(now)).toHaveLength(3);
+    expect((await jobs(doc.id))[0]!.input.files).toEqual(namesOf(doc));
+  }, 60_000);
+
+  it("a copy stores its files also when the request asks for one field only", async () => {
+    const doc = await upload();
+    const before = kept(doc);
+    const select = { alt: true } as const;
+    const { id } = await payload.duplicate({ collection: "media", id: doc.id, select });
+    const copy = namesOf((await read(id))!);
+    expect(copy.filter((name) => namesOf(doc).includes(name))).toEqual([]);
+    expect(there(copy)).toHaveLength(3);
+    await later();
+    await run();
+    expect(kept(doc)).toEqual(before);
+    expect(there(namesOf(doc))).toHaveLength(3);
   }, 60_000);
 
   it("two people crop the same image at once: every file has an entry or a job", async () => {
