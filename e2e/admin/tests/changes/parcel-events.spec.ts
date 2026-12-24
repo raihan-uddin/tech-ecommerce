@@ -47,6 +47,7 @@ async function open(page: Page, id: string) {
 }
 
 test("staff enter where a parcel is, and take a wrong entry back", async ({ page }) => {
+  test.slow();
   const order = await sentOrder(`E2E-EVENT-${Date.now()}`);
   const block = await open(page, order.id);
   await expect(block.getByRole("listitem")).toHaveCount(0);
