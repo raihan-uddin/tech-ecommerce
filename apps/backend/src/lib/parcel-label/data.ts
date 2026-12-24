@@ -8,7 +8,7 @@ import {
   parcelOf,
   type OrderRow,
 } from "../courier-api/booking";
-import { courierName } from "../couriers";
+import { courierName, isOwnDelivery } from "../couriers";
 import type { Locale } from "../email/templates";
 import { unsettledOf } from "../payments/unsettled-payments";
 import { sellerOf, type BusinessSetting } from "../invoice/data";
@@ -34,6 +34,8 @@ export type ParcelLabel = {
   /** Online money staff must settle first (issue 518): the label warns instead of an amount. */
   unsettled?: number;
   courier: string | null;
+  /** The shop's own people bring it: the label says so instead of a courier, and not who. */
+  own_delivery: boolean;
   tracking_number: string | null;
   /** What the QR code holds: the tracking number, or the reference before there is one. */
   code: string;
@@ -116,6 +118,7 @@ export function labelsOf(
     .filter((f) => !f.canceled_at && mine(f.location_id ?? null))
     .map((f) => {
       const { n, count, reference } = parcelOf(order, f);
+      const own = isOwnDelivery(f.metadata?.courier);
       const booking = bookingOf(f);
       // A test booking has no real parcel: its number is never printed.
       const tracking =
@@ -140,8 +143,10 @@ export function labelsOf(
         reference,
         parcel: { n, count },
         cod_amount: parcelCod(order, f),
-        courier:
-          clip(courierName(booking?.courier ?? f.metadata?.courier), MAX_TEXT.courier) || null,
+        courier: own
+          ? null
+          : clip(courierName(booking?.courier ?? f.metadata?.courier), MAX_TEXT.courier) || null,
+        own_delivery: own,
         tracking_number: tracking ? clip(tracking, MAX_TEXT.code) : null,
         code: clip(tracking || reference, MAX_TEXT.code),
       };

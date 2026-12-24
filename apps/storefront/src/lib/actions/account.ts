@@ -454,18 +454,20 @@ export type EmailSwitchState = {
 };
 
 /**
- * Turns price and stock alert emails on or off for the signed-in customer's own confirmed address
- * (issue 1718). The form carries no address. An ended session: to sign-in, then back.
+ * Turns review requests, or price and stock alert emails, on or off for the signed-in customer's
+ * own confirmed address (issues 1738, 1718). The form carries no address. An ended session: to
+ * sign-in, then back.
  */
 export async function setEmailPreference(
   prev: EmailSwitchState,
   form: FormData,
 ): Promise<EmailSwitchState> {
   const receive = form.get("receive") === "1";
+  const topic = form.get("topic") === "reviews" ? "reviews" : "alerts";
   try {
     await post(
       "/store/customers/me/email-preferences",
-      { topic: "alerts", receive },
+      { topic, receive },
       await backendClientHeaders(),
     );
     return { status: "saved", receive };

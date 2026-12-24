@@ -20,6 +20,7 @@ const T = {
     order: "Order",
     parcel: (n: number, count: number) => `Parcel ${n} of ${count}`,
     courier: "Courier",
+    own: "Delivery: our own team",
     tracking: "Tracking number",
     cod: "Cash to collect (COD)",
     nothing: "Collect no cash",
@@ -33,6 +34,7 @@ const T = {
     order: "অর্ডার নম্বর",
     parcel: (n: number, count: number) => `পার্সেল ${n} / ${count}`,
     courier: "কুরিয়ার",
+    own: "ডেলিভারি: আমাদের নিজস্ব টিম",
     tracking: "ট্র্যাকিং নম্বর",
     cod: "ক্যাশ নিতে হবে (COD)",
     nothing: "কোনো ক্যাশ নিতে হবে না",
@@ -127,6 +129,7 @@ export function drawLabel(doc: Doc, label: ParcelLabel, box: Box, locale: Locale
     bold: true,
     width: width / 2,
   });
+  if (label.own_delivery) dy = write(doc, t.own, x, dy + 1, { width });
   if (label.courier) dy = write(doc, `${t.courier}: ${label.courier}`, x, dy + 1, { width });
   if (label.tracking_number) {
     dy = write(doc, t.tracking, x, dy + 3, { size: 7, muted: true, width });

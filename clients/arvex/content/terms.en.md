@@ -34,11 +34,11 @@ By using {{site.url}} or buying from {{business.legalName}} ("we"), you agree to
 
 ## Payment and delivery
 
-We accept cash: paid to the courier on delivery, or at the showroom when you collect. Details are on the [How to buy](/how-to-buy) and [Delivery and store pickup](/delivery) pages.
+We accept cash: paid on delivery, or at the showroom when you collect. Details are on the [How to buy](/how-to-buy) and [Delivery and store pickup](/delivery) pages.
 
 ## Cancelling an order
 
-Changed your mind? Call {{contact.hotline}} as early as you can. An order can be cancelled until it has been handed to the courier or collected from the showroom.
+Changed your mind? Call {{contact.hotline}} as early as you can. An order can be cancelled until it has left our shop for delivery or been collected from the showroom.
 
 ## Returns and warranty
 
@@ -68,4 +68,4 @@ Email: {{contact.email}}
 
 Trade licence: {{legal.tradeLicence}}
 
-Last updated: 12 December 2026
+Last updated: 24 December 2026
