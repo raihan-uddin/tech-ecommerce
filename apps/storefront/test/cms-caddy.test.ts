@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // Where the CMS is served (owner, 16 Dec 2026; issue 1303): Payload's admin at /cms and its REST
 // API at /cms/api on admin.<domain>, behind the same Cloudflare Access check as Medusa's admin,
