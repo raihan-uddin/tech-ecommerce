@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, Checkbox, cx, formatPrice } from "@technova/ui";
+import { Button, Checkbox, cx, formatPrice, StockBadge } from "@technova/ui";
 import Image from "next/image";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addBundleToCart, type BundleState } from "../../lib/actions/cart.ts";
 import { bundleTotal, type BundleItem } from "../../lib/catalog/bought-together.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
@@ -16,6 +16,7 @@ export interface BoughtTogetherLabels {
   /** "Add all {count} to cart", already filled per count (index = count). */
   addAll: readonly string[];
   perMetre: string;
+  outOfStock: string;
   added: string;
   /** "{count} items could not be added", per count. */
   skipped: readonly string[];
@@ -25,7 +26,9 @@ export interface BoughtTogetherLabels {
 /**
  * Frequently Bought Together (T-03 198:3820, issue 907): the staff's picks with a box each (all
  * ticked), the bundle total with this product included, and one button that adds this product
- * and every ticked row, one of each. Rows come from `bundleItems` (sellable now only).
+ * and every ticked row, one of each. Rows come from `bundleItems`. A pick that is out of stock
+ * (issue 175) is shown unticked and disabled with "Out of stock" beside it: it cannot be ticked,
+ * so it is never in the total, the count or the cart.
  */
 export function BoughtTogether({
   own,
@@ -39,7 +42,10 @@ export function BoughtTogether({
   labels: BoughtTogetherLabels;
   className?: string;
 }) {
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(items.map((i) => i.id)));
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(
+    () => new Set(items.filter((i) => !i.outOfStock).map((i) => i.id)),
+  );
+  const outId = useId();
   const [state, action, pending] = useActionState<BundleState, FormData>(addBundleToCart, {
     status: "idle",
   });
@@ -75,11 +81,14 @@ export function BoughtTogether({
       </h2>
       <ul className="flex flex-col gap-3">
         {items.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="flex items-center gap-2.5">
             <Checkbox
               checked={ticked.has(item.id)}
               onChange={() => toggle(item.id)}
-              className="flex w-full"
+              {...(item.outOfStock
+                ? { disabled: true, "aria-describedby": `${outId}-${item.id}` }
+                : {})}
+              className="flex min-w-0 flex-1"
               label={
                 <span className="flex min-w-0 items-center gap-2.5">
                   <span className="size-10 shrink-0 overflow-hidden rounded-md border border-line-default bg-surface-card">
@@ -114,6 +123,12 @@ export function BoughtTogether({
                 </span>
               }
             />
+            {item.outOfStock ? (
+              // Outside the dimmed label, so the words keep their contrast.
+              <StockBadge state="out_of_stock" className="shrink-0">
+                <span id={`${outId}-${item.id}`}>{labels.outOfStock}</span>
+              </StockBadge>
+            ) : null}
           </li>
         ))}
       </ul>

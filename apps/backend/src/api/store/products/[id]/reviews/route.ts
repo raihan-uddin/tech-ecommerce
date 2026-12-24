@@ -6,6 +6,7 @@ import type {
 import { MedusaError } from "@medusajs/framework/utils";
 import type { z } from "@medusajs/framework/zod";
 import {
+  assertNotBlocked,
   assertPublishedProduct,
   customerPublicName,
   hasBought,
@@ -54,6 +55,7 @@ export async function POST(
       "Only customers who received this product can review it.",
     );
   }
+  await assertNotBlocked(req.scope, customer_id); // issue 326: a plain 400
   const { rating, title, text } = req.validatedBody;
   const service = reviewsService(req.scope);
   const data = {

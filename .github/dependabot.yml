@@ -1,0 +1,57 @@
+# Weekly dependency update PRs (issue 17). Monday morning, Dhaka time; a few grouped PRs rather
+# than one per package. CI's dependency audit (ci.yml) stays the gate for known vulnerabilities.
+# Dependabot branches are `dependabot/...`: guardrails.yml lets that prefix through.
+version: 2
+updates:
+  # The whole pnpm workspace (one lockfile at the root).
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Dhaka }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: "chore(deps)" }
+    groups:
+      # Medusa's packages move together, and @medusajs/dashboard carries a patch (patches/) that
+      # must be re-made for a new version: one PR of its own, finished by hand.
+      medusa:
+        patterns: ["@medusajs/*"]
+        update-types: [minor, patch]
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    # Majors come one PR each (inside the limit above). Medusa and Next.js majors are planned
+    # work, not a bot PR.
+    ignore:
+      - dependency-name: "@medusajs/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "next"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Dhaka }
+    open-pull-requests-limit: 2
+    commit-message: { prefix: "ci(deps)" }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Base image of the two release images (the ARG NODE_IMAGE default, tag and digest). A Node
+  # bump must match .nvmrc and the node image in infra/compose.prod.yaml.
+  - package-ecosystem: docker
+    directory: /infra/docker
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Dhaka }
+    open-pull-requests-limit: 2
+    commit-message: { prefix: "chore(deps)" }
+
+  # Service images, pinned by digest: local (compose.yaml) and production (infra/compose*.yaml).
+  # Postgres, Redis and Meilisearch majors need a data migration: never merge those unplanned.
+  # Not covered: the rclone image pinned in infra/scripts/backup.sh.
+  - package-ecosystem: docker-compose
+    directories: ["/", "/infra"]
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Dhaka }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "chore(deps)" }
+    groups:
+      service-images:
+        patterns: ["*"]
+        update-types: [minor, patch]

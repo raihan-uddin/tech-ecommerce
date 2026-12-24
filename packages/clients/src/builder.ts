@@ -10,6 +10,7 @@
  * | Call | Route | Body / query | Answer |
  * |---|---|---|---|
  * | Quick quote (3 questions) | `POST /store/builder/cctv/quick-quote` | `QuickQuoteRequest` | `BuildResult` |
+ * | Several Quick quotes (the hub's ready-made packages) | `POST /store/builder/cctv/quick-quotes` | `{ requests: QuickQuoteRequest[] }` (1–4) | `{ results: BuildResult[] }`, in the order asked |
  * | Build a package (engine picks everything) | `POST /store/builder/cctv/evaluate` | `EvaluateRequest` without `picks` | `BuildResult` |
  * | Check a package (customer's picks) | `POST /store/builder/cctv/evaluate` | `EvaluateRequest` with `picks` | `BuildResult` |
  * | Options for one step | `GET /store/builder/cctv/options/:step` | `?answers=<JSON CctvAnswers>&picks=<JSON Picks>` | `OptionsResult` |

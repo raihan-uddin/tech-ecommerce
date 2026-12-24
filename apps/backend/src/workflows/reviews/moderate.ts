@@ -127,3 +127,119 @@ export const answerQuestionWorkflow = createWorkflow(
     return new WorkflowResponse(transform({ result }, ({ result }) => result.question));
   },
 );
+
+// Issue 326: Delete, and the block list. Hide is the `hidden` status of the workflows above.
+
+type DeleteInput = { id: string; actor: AuditActor };
+
+/**
+ * Staff delete a review or question for good (a soft delete: no screen brings it back, and the
+ * customer may write a new review). Audited `review.delete` / `question.delete`.
+ */
+function deleteWorkflow(kind: "review" | "question") {
+  const step = createStep(
+    `delete-product-${kind}`,
+    async ({ id }: DeleteInput, { container }) => {
+      const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+      const current =
+        kind === "review"
+          ? await service.retrieveProductReview(id) // 404 when unknown
+          : await service.retrieveProductQuestion(id);
+      if (kind === "review") await service.softDeleteProductReviews([id]);
+      else await service.softDeleteProductQuestions([id]);
+      return new StepResponse({ product_id: current.product_id, status: current.status }, id);
+    },
+    async (id, { container }) => {
+      if (!id) return;
+      const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+      if (kind === "review") await service.restoreProductReviews([id]);
+      else await service.restoreProductQuestions([id]);
+    },
+  );
+  return createWorkflow(`delete-product-${kind}`, (input: DeleteInput) => {
+    const deleted = step(input);
+    recordAuditStep(
+      transform({ input, deleted }, ({ input, deleted }) => ({
+        actor: input.actor,
+        action: `${kind}.delete`,
+        entity_type: `product_${kind}`,
+        entity_id: input.id,
+        before: { status: deleted.status },
+        after: { deleted: true },
+      })),
+    );
+    return new WorkflowResponse(deleted);
+  });
+}
+
+export const deleteReviewWorkflow = deleteWorkflow("review");
+export const deleteQuestionWorkflow = deleteWorkflow("question");
+
+type BlockInput = { customer_id: string; actor: AuditActor };
+
+const blockStep = createStep(
+  "block-review-author",
+  async ({ customer_id }: BlockInput, { container }) => {
+    const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+    const [existing] = await service.listReviewBlocks({ customer_id }, { take: 1 });
+    if (existing) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This customer is already blocked.");
+    }
+    const block = await service.createReviewBlocks({ customer_id });
+    return new StepResponse(block, block.id);
+  },
+  async (id, { container }) => {
+    if (id) await container.resolve<ReviewsModuleService>(REVIEWS_MODULE).deleteReviewBlocks([id]);
+  },
+);
+
+/** Stops a customer from writing reviews and questions. Audited `review_block.create`. */
+export const blockReviewAuthorWorkflow = createWorkflow(
+  "block-review-author",
+  (input: BlockInput) => {
+    const block = blockStep(input);
+    recordAuditStep(
+      transform({ input, block }, ({ input, block }) => ({
+        actor: input.actor,
+        action: "review_block.create",
+        entity_type: "review_block",
+        entity_id: block.id,
+        after: { customer_id: input.customer_id },
+      })),
+    );
+    return new WorkflowResponse(block);
+  },
+);
+
+const unblockStep = createStep(
+  "unblock-review-author",
+  async ({ id }: DeleteInput, { container }) => {
+    const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+    const block = await service.retrieveReviewBlock(id); // 404 when unknown
+    await service.deleteReviewBlocks([id]);
+    const undo = { id, customer_id: block.customer_id };
+    return new StepResponse(undo, undo);
+  },
+  async (undo, { container }) => {
+    if (undo)
+      await container.resolve<ReviewsModuleService>(REVIEWS_MODULE).createReviewBlocks(undo);
+  },
+);
+
+/** Lets the customer write again. The row is deleted; the audit log keeps who and when. */
+export const unblockReviewAuthorWorkflow = createWorkflow(
+  "unblock-review-author",
+  (input: DeleteInput) => {
+    const block = unblockStep(input);
+    recordAuditStep(
+      transform({ input, block }, ({ input, block }) => ({
+        actor: input.actor,
+        action: "review_block.delete",
+        entity_type: "review_block",
+        entity_id: input.id,
+        before: { customer_id: block.customer_id },
+      })),
+    );
+    return new WorkflowResponse(block);
+  },
+);

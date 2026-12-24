@@ -24,6 +24,19 @@ export function clientIp(h: Pick<Headers, "get">): string | null {
   return last && IP.test(last) ? last : null;
 }
 
+/**
+ * True for JSON posted by one of our own pages (issue 1637). The anonymous beacons (404 log,
+ * builder counter) are passed on only then, so another website cannot add to the counts through
+ * its visitors. Our pages send them as an `application/json` Blob or fetch, and every current
+ * browser adds `sec-fetch-site`; one that does not (Safari before 16.4) is not counted.
+ */
+export function sameOriginJson(h: Pick<Headers, "get">): boolean {
+  return (
+    h.get("sec-fetch-site") === "same-origin" &&
+    h.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/json"
+  );
+}
+
 /** `x-forwarded-for` with the shopper's IP and, when signed in, the customer's bearer token. */
 export async function backendClientHeaders(): Promise<Record<string, string>> {
   const [h, jar] = await Promise.all([headers(), cookies()]);

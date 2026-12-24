@@ -11,6 +11,7 @@ Short step lists for running one client installation. Design and background: `in
 | [deploy.md](deploy.md) | Releasing a version to staging, then production |
 | [rollback.md](rollback.md) | A release is bad |
 | [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
+| [backups.md](backups.md) | The "no successful backup" email arrived; setting up backup retention in R2; checking that backups run |
 | [restore.md](restore.md) | Data is lost or wrong, or for the restore drill |
 | [catalogue-first-import.md](catalogue-first-import.md) | Loading the catalogue into a new installation on a server (first import) |
 | [catalogue-reimport.md](catalogue-reimport.md) | Refreshing prices from the ERP **before** launch |

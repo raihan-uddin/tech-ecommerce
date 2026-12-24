@@ -22,6 +22,9 @@ const PUBLIC = [
   // An admin's theme preview link and the preview bar's Exit (issue 358).
   "/api/theme-preview",
   "/api/theme-preview/exit",
+  // A staff member's CMS draft preview link and its bar's Exit (issue 580).
+  "/api/cms-preview",
+  "/api/cms-preview/exit",
   // The desktop mega menu's columns, per locale (issue 1455).
   "/api/mega-menu/[locale]",
   // The compare tray's product names and categories (issue 152).

@@ -104,6 +104,24 @@ export async function hasBought(container: MedusaContainer, customerId: string, 
   );
 }
 
+/**
+ * Refuses a review or question from a customer staff blocked (issue 326). The answer is the same
+ * for both forms and does not say why: it reads as an ordinary failure, so it gives no hint that
+ * a new account would get through. 400, which the storefront shows as "We could not send this".
+ */
+export async function assertNotBlocked(container: MedusaContainer, customerId: string) {
+  const [block] = await reviewsService(container).listReviewBlocks(
+    { customer_id: customerId },
+    { select: ["id"], take: 1 },
+  );
+  if (block) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "We could not accept this.");
+  }
+}
+
+/** The status a customer is told for their own review: a hidden one reads as not published. */
+export const ownStatus = (status: string) => (status === "hidden" ? "rejected" : status);
+
 export async function assertPublishedProduct(container: MedusaContainer, productId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",

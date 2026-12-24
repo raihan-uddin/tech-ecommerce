@@ -8,7 +8,7 @@ import {
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
 } from "../../src/lib/seed-store";
-import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import { waitForAuditEntries } from "../helpers/audit";
 import { placeOrder } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
@@ -122,11 +122,11 @@ medusaIntegrationTestRunner({
           counts: { all: 2, new: 0, packed: 2 },
         });
         // Each packed order is in the audit log (core write audit).
-        const audit = await container
-          .resolve<{ listAuditEntries(f: object): Promise<{ entity_id: string | null }[]> }>(
-            AUDIT_LOG_MODULE,
-          )
-          .listAuditEntries({ entity_id: rows.map((r) => r.id) });
+        const audit = await waitForAuditEntries(
+          container,
+          { action: "order.fulfillments", entity_id: rows.map((r) => r.id) },
+          rows.length,
+        );
         expect(new Set(audit.map((a) => a.entity_id)).size).toBe(2);
 
         // Export: customers.export as well as orders.view.
