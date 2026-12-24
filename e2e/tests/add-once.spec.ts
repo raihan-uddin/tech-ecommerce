@@ -16,7 +16,9 @@ async function earlyAdd(page: Page, path: string, name: string | RegExp, twice: 
   const release = await holdScripts(page);
   const carts: (string | undefined)[] = [];
   await page.route(`**${path}`, async (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
+    // Not the action that the product page sends by itself when it starts.
+    const own = Boolean(route.request().headers()["next-action"]);
+    if (route.request().method() !== "POST" || own) return route.fallback();
     const answers = await Promise.all((twice ? [1, 2] : [1]).map(() => route.fetch()));
     for (const a of answers) {
       carts.push(/tn_cart=([^;]+)/.exec(a.headers()["set-cookie"] ?? "")?.[1]);
@@ -126,8 +128,10 @@ test("two presses on purpose after a stopped loading add two", async ({ page }) 
   // The first press is the tap again: the item is in, and now the page says so.
   await button.click();
   await expect(count(page)).toHaveAttribute("data-count", "1");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page
+    .getByRole("dialog", { name: /^Your cart/ })
+    .getByRole("button", { name: "Close" })
+    .click();
   await button.click();
   await expect(count(page)).toHaveAttribute("data-count", "2");
 });
