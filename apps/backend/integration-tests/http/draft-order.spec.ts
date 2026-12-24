@@ -236,6 +236,38 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(all)).not.toMatch(/Karim|01811111111|House 9|phone\.buyer/);
       });
 
+      it("a draft becomes an order with no open edit: an empty one is ended, a real one is refused (issue 2087)", async () => {
+        const { post, get } = as(await staffUser(container, "sales_showroom"));
+        const created = await post("/admin/draft-orders", {
+          region_id: seeded.regionId,
+          sales_channel_id: seeded.salesChannelId,
+          email: "phone.buyer@example.test",
+          shipping_address: address,
+        });
+        const id = created.data.draft_order.id as string;
+        const edit = `/admin/draft-orders/${id}/edit`;
+        const convert = () => post(`/admin/draft-orders/${id}/convert-to-order`);
+        const open = async () =>
+          (await get(`/admin/orders/${id}/preview`)).data.order.order_change ?? null;
+
+        expect((await post(edit)).status).toBe(200);
+        const line = { items: [{ variant_id: variantId, quantity: 1 }] };
+        expect((await post(`${edit}/items`, line)).status).toBe(200);
+        const refused = await convert();
+        expect([refused.status, refused.data.code]).toEqual([409, "order_change_open"]);
+        expect(refused.data.message).toMatch(/^Confirm or cancel the open order edit first\./);
+        expect((await open()).actions).toHaveLength(1);
+        expect((await post(`${edit}/confirm`)).status).toBe(200);
+
+        expect((await post(edit)).status).toBe(200); // the second, empty one
+        expect((await convert()).status).toBe(200);
+        expect(await open()).toBeNull();
+        expect(await auditEntry("order.empty_change_ended")).toMatchObject({
+          entity_id: id,
+          actor_role: "sales_showroom",
+        });
+      });
+
       it("a role without orders.create cannot create, fill or convert a draft; nothing changes", async () => {
         const sales = await staffUser(container, "sales_showroom");
         const id = (

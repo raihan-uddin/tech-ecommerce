@@ -90,7 +90,9 @@ import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import {
   dropServerParcelKeys,
+  endEmptyChangeFirst,
   holdOrderLock,
+  nextOrderStep,
   orderInBody,
   orderInPath,
   orderOfPayment,
@@ -790,6 +792,14 @@ const leadDayLimit = rateLimit({
   identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
 });
 
+/** What an exchange or a claim takes back and sends out. */
+const IN_AND_OUT = [
+  "inbound/items",
+  "inbound/shipping-method",
+  "outbound/items",
+  "outbound/shipping-method",
+] as const;
+
 export default defineMiddlewares({
   errorHandler: handleError,
   routes: [
@@ -947,7 +957,7 @@ export default defineMiddlewares({
       middlewares: [
         requireKeys("refunds.create"),
         oneRefundAtATime,
-        holdOrderLock(orderOfPayment),
+        ...nextOrderStep(orderOfPayment),
         refuseOpenChange,
         refuseRefundOfCancelledOrder,
         // Last: the handler, and nothing else, runs with this staff member's approval.
@@ -959,7 +969,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         requireKeys("refunds.create"),
-        holdOrderLock(orderInPath),
+        ...nextOrderStep(orderInPath),
         refuseOpenChange,
         keepCashOpenAfter,
       ],
@@ -1208,7 +1218,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      middlewares: [requireTrackingNumber, holdOrderLock(orderInPath), refuseWhileBooking],
+      middlewares: [requireTrackingNumber, ...nextOrderStep(orderInPath), refuseWhileBooking],
     },
     {
       // Own orders only (#624): the route also checks the order's customer.
@@ -1267,7 +1277,7 @@ export default defineMiddlewares({
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
       methods: ["POST"],
-      middlewares: [dropServerParcelKeys, holdOrderLock(orderInPath)],
+      middlewares: [dropServerParcelKeys, ...nextOrderStep(orderInPath), refuseOpenChange],
     },
     {
       matcher: "/admin/fulfillments",
@@ -1299,12 +1309,12 @@ export default defineMiddlewares({
       // The order's lock once per request, then the checks that need it.
       matcher: "/admin/orders/:id/cancel",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderInPath), refuseOpenChange, refuseCancelWithCapturedMoney],
+      middlewares: [...nextOrderStep(orderInPath), refuseOpenChange, refuseCancelWithCapturedMoney],
     },
     {
       matcher: "/admin/orders/:id/transfer/guest",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
+      middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
     },
     {
       matcher: "/admin/payment-collections/:id/mark-as-paid",
@@ -1340,14 +1350,58 @@ export default defineMiddlewares({
       (matcher) => ({
         matcher,
         methods: ["POST" as const],
-        middlewares: [holdOrderLock(orderInBody)],
+        middlewares: nextOrderStep(orderInBody),
       }),
     ),
     {
       matcher: "/admin/returns/:id/receive",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfReturn)],
+      middlewares: nextOrderStep(orderOfReturn),
     },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
+      methods: ["POST"],
+      middlewares: [endEmptyChangeFirst(orderInPath)],
+    },
+    {
+      matcher: "/admin/draft-orders/:id/convert-to-order",
+      methods: ["POST"],
+      middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
+    },
+    // The first line of a change: never lost to a step that ends an empty one (issue 2087).
+    ...(
+      [
+        [
+          "/admin/order-edits/:id",
+          ["items", "items/item/:item_id", "shipping-method"],
+          orderInPath,
+        ],
+        [
+          "/admin/draft-orders/:id/edit",
+          [
+            "items",
+            "items/item/:item_id",
+            "promotions",
+            "shipping-methods",
+            "shipping-methods/method/:method_id",
+          ],
+          orderInPath,
+        ],
+        [
+          "/admin/returns/:id",
+          ["request-items", "receive-items", "dismiss-items", "shipping-method"],
+          orderOfReturn,
+        ],
+        ["/admin/claims/:id", ["claim-items", ...IN_AND_OUT], orderOfClaim],
+        ["/admin/exchanges/:id", IN_AND_OUT, orderOfExchange],
+      ] as const
+    ).flatMap(([base, lines, orderOf]) =>
+      lines.map((line) => ({
+        matcher: `${base}/${line}`,
+        methods: ["POST" as const, "DELETE" as const],
+        middlewares: [holdOrderLock(orderOf)],
+      })),
+    ),
     // These change what the order owes. Medusa leaves a cash order without its open payment, or with
     // a wrong amount: put right before the answer, inside the lock (issue 1845).
     ...(
@@ -1369,7 +1423,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/transfer",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderInPath)],
+      middlewares: nextOrderStep(orderInPath),
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
