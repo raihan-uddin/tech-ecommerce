@@ -787,7 +787,11 @@ medusaIntegrationTestRunner({
                   await rows(
                     `select (select count(*) from cart_line_item_adjustment
                               where deleted_at is null and code like 'paying:%')
+                          + (select count(*) from cart_shipping_method_adjustment
+                              where deleted_at is null and code like 'paying:%')
                           + (select count(*) from order_line_item_adjustment
+                              where code like 'paying:%')
+                          + (select count(*) from order_shipping_method_adjustment
                               where code like 'paying:%') as n`,
                   )
                 )[0].n,
@@ -947,8 +951,9 @@ medusaIntegrationTestRunner({
               ]);
               expect(await keptEntries()).toHaveLength(1);
               // Medusa reads the count: the coupon is used up for this customer.
-              const third = await withCoupon(await openCart());
-              expect(Number((await read(third)).data.cart.discount_total)).toBe(0);
+              await expect(openCart().then(withCoupon)).rejects.toMatchObject({
+                response: { status: 400 },
+              });
             });
 
             it("cash instead, or another start: the coupon is checked again by today's rules", async () => {
