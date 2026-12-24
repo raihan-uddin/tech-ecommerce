@@ -81,7 +81,7 @@ Phone lost? Press **Use a recovery code** at sign-in and type one of the ten cod
 
 No codes either? The Owner does the same for you.
 
-**You are the only Owner?** Nobody in the shop can switch your account off and on. Tell the lead developer at once, while you still have codes. It is better to have a second Owner, see below.
+**You are the only Owner?** Nobody in the shop can switch your account off and on. Tell the lead developer at once, before you run out of codes. Tell them also if you have no codes left. It is better to have a second Owner, see below.
 
 ### Change a role, or switch an account off
 
