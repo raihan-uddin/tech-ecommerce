@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { AuthenticatedMedusaRequest } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import {
@@ -311,6 +312,37 @@ export class QuotationLimit extends Error {}
 
 /** The saved package was deleted while its quotation was being made. */
 export class PackageDeleted extends Error {}
+/** The saved package was edited while its quotation was being made. */
+export class PackageChanged extends Error {}
+
+type Trx = Parameters<Parameters<ReturnType<typeof pgOf>["transaction"]>[0]>[0];
+type LockedPackage = Pick<SavedPackageRow, "builder" | "request">;
+
+/** The saved package, its row held until the transaction ends; undefined when it was deleted. */
+const lockPackage = async (trx: Trx, id: string | null): Promise<LockedPackage | undefined> =>
+  trx("saved_package")
+    .where({ id })
+    .whereNull("deleted_at")
+    .forUpdate()
+    .first("builder", "request");
+
+/**
+ * Why a quotation with doors cannot be accepted: its package must still be there and say "no" to
+ * the fire and escape door question. A package that was deleted or has no doors any more cannot
+ * say so (lead, 25 Dec 2026). null for every other quotation.
+ */
+function doorsRefused(
+  q: QuotationRow,
+  pkg: LockedPackage | undefined,
+): "package_deleted" | "escape_door" | "package_changed" | null {
+  if (!q.request || !hasDoorQuestion(builderOf(q)!, q.request)) return null;
+  if (!pkg) return "package_deleted";
+  const { escape_door } = pkg.request.answers as { escape_door?: unknown };
+  if (escape_door === true) return "escape_door";
+  return escape_door === false && hasDoorQuestion(pkg.builder, pkg.request)
+    ? null
+    : "package_changed";
+}
 
 /**
  * Keeps the newest answer to the fire and escape door question on the saved package. "Yes": its
@@ -354,19 +386,27 @@ export async function recordDoorAnswer(
   });
 }
 
-type Offer = Pick<QuotationRow, "total" | "requested" | "lines">;
+type Offer = Pick<QuotationRow, "request" | "total" | "requested" | "lines">;
 
-/** The same package at the same prices: asking again gives this quotation (review M2). */
+/** The same answers and parts; the order of the keys differs once they were stored. */
+const sameRequest = (a: unknown, b: unknown) =>
+  isDeepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)));
+
+/**
+ * The same package at the same prices: asking again gives this quotation (review M2). The answers
+ * count too: "I install it myself" or another place can cost the same.
+ */
 const sameOffer = (a: Offer, b: Offer) =>
   a.total === b.total &&
+  sameRequest(a.request, b.request) &&
   sameRequested(a.requested as RequestedLine[] | null, b.requested as RequestedLine[] | null) &&
   lineChanges(a.lines as StoredLine[], b.lines as StoredLine[]).length === 0;
 
 /**
  * Stores the quotation and its audit entry in one transaction that holds the package's row, after a
- * last look at it: nothing is stored when the package was deleted or a "yes" to the door question
- * came while the PDF was being made, and two requests at once store one. Answers the id, or why
- * there is none.
+ * last look at it: nothing is stored when the package was deleted or edited, or a "yes" to the door
+ * question came, while the PDF was being made, and two requests at once store one. Answers the id,
+ * or why there is none.
  */
 async function storeQuotation(
   scope: MedusaContainer,
@@ -376,29 +416,29 @@ async function storeQuotation(
     saved_package_id: string;
     locale: string;
     expires_at: Date;
-    request: unknown;
     installation: unknown;
   } & Record<string, unknown>,
   actor: AuditActor,
-): Promise<{ id: string; reused: boolean } | "escape_door" | "package_deleted"> {
+): Promise<
+  { id: string; reused: boolean } | "escape_door" | "package_deleted" | "package_changed"
+> {
   return pgOf(scope).transaction(async (trx) => {
     const { saved_package_id, customer_id, locale } = data;
-    const pkg = (await trx("saved_package")
-      .where({ id: saved_package_id })
-      .whereNull("deleted_at")
-      .forUpdate()
-      .first("builder", "request")) as Pick<SavedPackageRow, "builder" | "request"> | undefined;
+    const pkg = await lockPackage(trx, saved_package_id);
     if (!pkg) return "package_deleted";
-    if (hasDoorQuestion(pkg.builder, pkg.request)) {
+    if (hasDoorQuestion(pkg.builder, data.request)) {
       const { escape_door } = pkg.request.answers as { escape_door?: unknown };
-      if (escape_door !== false) return "escape_door";
+      if (escape_door === true) return "escape_door";
     }
+    // Only what the package holds now: the request that was priced, with the same answers.
+    if (!sameRequest(pkg.request, data.request)) return "package_changed";
     const latest = (await trx("quotation")
       .where({ saved_package_id, customer_id, locale, status: "quoted" })
       .whereNull("deleted_at")
       .where("expires_at", ">", new Date())
       .orderBy("quoted_at", "desc")
-      .first("id", "total", "requested", "lines")) as (Offer & { id: string }) | undefined;
+      .first("id", "request", "total", "requested", "lines")) as
+      (Offer & { id: string }) | undefined;
     if (latest && sameOffer(latest, data)) return { id: latest.id, reused: true };
     const id = generateEntityId(undefined, "quo");
     const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
@@ -457,7 +497,7 @@ export async function createQuotation(
   escape_door?: boolean,
 ): Promise<{ row: QuotationRow; reused: boolean }> {
   const kind = knownBuilder(pkg.builder);
-  const request = requestToQuote(pkg, escape_door);
+  const request = requestToQuote(pkg, escape_door) as Record<string, unknown> & PackageRequest;
   const asked = hasDoorQuestion(kind, request);
   if (asked) await recordDoorAnswer(scope, pkg, !!escape_door, actor);
   const result = await price(scope, kind, request);
@@ -479,7 +519,7 @@ export async function createQuotation(
   )) as unknown as QuotationRow[];
   const { total } = result.totals;
   const lines = storedLines(result.lines);
-  if (latest && sameOffer(latest, { total, requested, lines })) {
+  if (latest && sameOffer(latest, { request, total, requested, lines })) {
     return { row: latest, reused: true };
   }
   const [, made] = await svc.listAndCountQuotations(
@@ -547,11 +587,26 @@ export async function createQuotation(
     }
   }
   if (stored === "package_deleted") throw new PackageDeleted();
+  if (stored === "package_changed") throw new PackageChanged();
   if (stored === "escape_door") {
     throw notReady(await price(scope, kind, requestToQuote(pkg, true)));
   }
   const row = (await svc.retrieveQuotation(stored.id)) as unknown as QuotationRow;
   return { row, reused: stored.reused };
+}
+
+/** A quotation of this package was accepted into a cart that is not ordered yet. */
+export async function acceptedInOpenCart(scope: MedusaContainer, pkg: SavedPackageRow) {
+  const accepted = await accountService(scope).listQuotations(
+    { saved_package_id: pkg.id, customer_id: pkg.customer_id, status: "accepted" },
+    { select: ["id", "cart_id"] },
+  );
+  const id = accepted.map((q) => q.cart_id).filter((c): c is string => !!c);
+  if (!id.length) return false;
+  const carts = await scope
+    .resolve(Modules.CART)
+    .listCarts({ id }, { select: ["id", "completed_at"], take: id.length });
+  return carts.some((c) => !c.completed_at);
 }
 
 type CartLine = {
@@ -602,7 +657,15 @@ export async function cartLines(
 
 export type AcceptOutcome =
   | { kind: "accepted"; quotation: QuotationRow; package_id: string | null; cart_id: string }
-  | { kind: "refused"; code: "quotation_expired" | "quotation_accepted" | "quotation_cancelled" }
+  | {
+      kind: "refused";
+      code:
+        | "quotation_expired"
+        | "quotation_accepted"
+        | "quotation_cancelled"
+        /** With doors, and its package was deleted or changed: nobody can check the answer. */
+        | "quotation_outdated";
+    }
   | { kind: "not_ready"; result: PackageResult }
   | { kind: "contact_needed"; error: ContactNeeded }
   | { kind: "unavailable"; variant_ids: string[] }
@@ -748,7 +811,8 @@ async function reprice(
  * prices (a builder package as one group); the order is placed through the normal checkout. When
  * the cart took a different total than the one confirmed (review L1), it is taken out again and
  * the customer is asked again; when adding fails, the claim is undone. Builder quotations need
- * their builder on (404). A lock that is asked for (out of stock) needs somebody to call: without
+ * their builder on (404); one with doors also needs its package, with "no" to the fire and escape
+ * door question, looked at under the lock that a "yes" waits for. A lock that is asked for (out of stock) needs somebody to call: without
  * `contact` nothing changes. Audited `quotation.accept`.
  */
 export async function acceptQuotation(
@@ -769,6 +833,10 @@ export async function acceptQuotation(
 
   const now = await reprice(scope, q, body.contact);
   if (now.kind !== "ok") return now;
+  // Said before a price or a contact is asked for; the claim below looks again.
+  const refused = { kind: "refused", code: "quotation_outdated" } as const;
+  const early = await pgOf(scope).transaction((trx) => lockPackage(trx, q.saved_package_id));
+  if (doorsRefused(q, early)) return refused;
   const changes = lineChanges(q.lines as StoredLine[], now.lines);
   const total = now.total;
   // Another lock asked for than the one quoted is a change too, though it costs nothing today.
@@ -785,46 +853,49 @@ export async function acceptQuotation(
   }
   if (now.contactNeeded) return { kind: "contact_needed", error: now.contactNeeded };
 
-  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION);
   const accepted_at = new Date();
-  const claimed = await pg("quotation")
-    .where({ id: q.id, customer_id: customerId, status: "quoted" })
-    .whereNull("deleted_at")
-    .where("expires_at", ">", accepted_at)
-    .update({ status: "accepted", accepted_at, cart_id: cart.id, updated_at: accepted_at });
+  const claimed = await pgOf(scope).transaction(async (trx) => {
+    if (doorsRefused(q, await lockPackage(trx, q.saved_package_id))) return null;
+    return trx("quotation")
+      .where({ id: q.id, customer_id: customerId, status: "quoted" })
+      .whereNull("deleted_at")
+      .where("expires_at", ">", accepted_at)
+      .update({ status: "accepted", accepted_at, cart_id: cart.id, updated_at: accepted_at });
+  });
   if (!claimed) {
     const again = quotationStatus(await ownQuotation(scope, customerId, id));
     return {
       kind: "refused",
-      code: again === "quoted" ? "quotation_expired" : `quotation_${again}`,
+      code:
+        again !== "quoted"
+          ? `quotation_${again}`
+          : claimed === null
+            ? "quotation_outdated"
+            : "quotation_expired",
     };
   }
 
   // Undo the claim (only this claim: same cart and time). A "yes" to the door question that came
   // meanwhile left this quotation alone, as it was accepted: then it is cancelled here, with the
-  // package's row held first, as in `recordDoorAnswer`. Logged, never thrown over the cause.
+  // package's row held first, as in `recordDoorAnswer`; so it is when the package with doors was
+  // deleted. Logged, never thrown over the cause.
   const unclaim = async () => {
     try {
       await pgOf(scope).transaction(async (trx) => {
-        const pkg = (await trx("saved_package")
-          .where({ id: q.saved_package_id })
-          .forUpdate()
-          .first("builder", "request")) as Pick<SavedPackageRow, "builder" | "request"> | undefined;
-        const answers = pkg?.request.answers as { escape_door?: unknown } | undefined;
-        const escape =
-          !!pkg && hasDoorQuestion(pkg.builder, pkg.request) && answers?.escape_door === true;
-        const status = escape ? "cancelled" : "quoted";
+        const reason = doorsRefused(q, await lockPackage(trx, q.saved_package_id));
+        const cancel = reason === "escape_door" || reason === "package_deleted";
+        const status = cancel ? "cancelled" : "quoted";
         const undone = await trx("quotation")
           .where({ id: q.id, status: "accepted", cart_id: cart.id, accepted_at })
           .update({ status, accepted_at: null, cart_id: null, updated_at: new Date() });
-        if (!undone || !escape) return;
+        if (!undone || !cancel) return;
         await recordAuditInTransaction(trx, {
           actor,
           action: "quotation.cancel",
           entity_type: "quotation",
           entity_id: q.id,
           before: { status: "quoted", number: q.number },
-          after: { status: "cancelled", reason: "escape_door" },
+          after: { status: "cancelled", reason },
         });
       });
     } catch (e) {
