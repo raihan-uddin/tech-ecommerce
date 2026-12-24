@@ -111,6 +111,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
+import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import {
@@ -1704,6 +1705,37 @@ export default defineMiddlewares({
           identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
         }),
         validateAndTransformBody(RequestEmailConfirmationBody),
+      ],
+    },
+    // Which review and alert emails the account's confirmed address gets (issue 1738).
+    {
+      matcher: "/store/customers/me/email-preferences",
+      methods: ["GET"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/customers/me/email-preferences",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-email-preferences",
+          windowSec: 900,
+          perIp: 60,
+          perIdentifier: 30,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        validateAndTransformBody(EmailPreferenceBody),
+      ],
+    },
+    // The stop link of those emails. The limit is high: a mail provider presses the unsubscribe
+    // button for many people from a few addresses. The token cannot be guessed.
+    {
+      matcher: "/store/email-opt-out",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "email-opt-out", windowSec: 60, perIp: 300 }),
+        validateAndTransformBody(EmailOptOutBody),
       ],
     },
     {

@@ -65,6 +65,13 @@ describe("Brevo transactional email contract (#487)", () => {
     expect(Buffer.from(sent.attachment[0].content, "base64").equals(pdf)).toBe(true);
   });
 
+  it("our own email headers go in the body's `headers` (issue 1738)", async () => {
+    const f = mockFetch(ok);
+    const headers = { "List-Unsubscribe": "<https://shop.example.test/stop>" };
+    await sendBrevoEmail(cfg, { ...msg, headers }, f as unknown as typeof fetch);
+    expect(JSON.parse(f.mock.calls[0]![1]!.body as string).headers).toEqual(headers);
+  });
+
   it("sandbox mode asks Brevo to drop the email (nothing is delivered)", async () => {
     const f = mockFetch(ok);
     await sendBrevoEmail({ ...cfg, mode: "sandbox" }, msg, f as unknown as typeof fetch);

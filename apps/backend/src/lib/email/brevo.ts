@@ -22,6 +22,8 @@ export type EmailMessage = {
   tags?: string[];
   /** Files sent with the email (issue 603): Brevo's `attachment`, base64 content. */
   attachments?: { name: string; content: Buffer }[];
+  /** Email headers of our own (issue 1738: List-Unsubscribe), Brevo's `headers`. */
+  headers?: Record<string, string>;
 };
 
 type Fetch = typeof fetch;
@@ -65,6 +67,7 @@ export async function sendBrevoEmail(
       htmlContent: msg.html,
       textContent: msg.text,
       ...(msg.tags?.length && { tags: msg.tags }),
+      ...(msg.headers && { headers: msg.headers }),
       ...(msg.attachments?.length && {
         attachment: msg.attachments.map((a) => ({
           name: a.name,
