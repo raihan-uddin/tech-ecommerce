@@ -39,6 +39,8 @@ export const Media: CollectionConfig = {
     staticDir: "media",
     mimeTypes: ["image/jpeg", "image/png", "image/webp", "image/avif"],
     constructorOptions: { limitInputPixels: MAX_PIXELS },
+    // Files only: the server never fetches an image from an address someone typed.
+    pasteURL: false,
     imageSizes: [
       { name: "thumbnail", width: 400 },
       { name: "card", width: 800 },

@@ -481,6 +481,62 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     await payload.delete({ collection: "media", id: doc.id });
   });
 
+  it("takes images as files only, never from a web address; crop and duplicate still work", async () => {
+    const editor = await user(`content_seo-${run}@example.test`);
+    const png = await sharp({
+      create: { width: 60, height: 40, channels: 3, background: { r: 128, g: 128, b: 128 } },
+    })
+      .png()
+      .toBuffer();
+    const doc = await payload.create({
+      collection: "media",
+      locale: "en",
+      data: { alt: "Crop me" },
+      file: { data: png, mimetype: "image/png", name: `crop-${run}.png`, size: png.length },
+      user: editor,
+      overrideAccess: false,
+    });
+    const cropped = await payload.update({
+      collection: "media",
+      id: doc.id,
+      locale: "en",
+      data: {},
+      // What the admin's crop dialog sends with the save.
+      req: {
+        query: {
+          uploadEdits: {
+            crop: { x: 0, y: 0, width: 50, height: 50, unit: "%" },
+            widthInPixels: 30,
+            heightInPixels: 20,
+          },
+        },
+      },
+      user: editor,
+      overrideAccess: false,
+    });
+    expect([cropped.width, cropped.height]).toEqual([30, 20]);
+    const copy = await payload.duplicate({
+      collection: "media",
+      id: doc.id,
+      locale: "en",
+      user: editor,
+      overrideAccess: false,
+    });
+    expect(copy.filename).not.toBe(cropped.filename);
+    expect([copy.width, copy.height]).toEqual([30, 20]);
+
+    await expect(
+      payload.create({
+        collection: "media",
+        locale: "en",
+        data: { alt: "Linked", filename: "a.png", url: "https://images.example.test/a.png" },
+        user: editor,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/URLs is disabled/);
+    await payload.delete({ collection: "media", where: { id: { in: [doc.id, copy.id] } } });
+  });
+
   it("seeds every info page as a draft, hides it, and shows it after publish", async () => {
     const { INFO_PAGES } = await import("../src/lib/cms/info-pages.ts");
     const { seedMissingPages } = await import("../src/payload/seed-pages.ts");
