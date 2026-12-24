@@ -2,6 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
+import { adminAccountEmailGuard } from "../../src/lib/phonepass";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -533,6 +534,30 @@ medusaIntegrationTestRunner({
           const entries = await audit.listAuditEntries({ action: "customer.email_edit_refused" });
           expect(entries).toHaveLength(16);
           expect(JSON.stringify(entries)).not.toMatch(/(new|rahim)@example\.test/i);
+        });
+
+        it("an account's email sent back unchanged is left out of the save", async () => {
+          const scope = getContainer();
+          const { id } = await signUp("01712345678", "rahim@example.test");
+          const guest = await scope
+            .resolve(Modules.CUSTOMER)
+            .createCustomers({ email: "guest@example.test" });
+          const saved = async (customer: string, email: string) => {
+            const req = {
+              scope,
+              params: { id: customer },
+              body: { email, first_name: "Karim" },
+              validatedBody: { email, first_name: "Karim" },
+            };
+            const next = jest.fn();
+            await adminAccountEmailGuard(req as never, {} as never, next);
+            expect(next).toHaveBeenCalledTimes(1);
+            return [req.body, req.validatedBody];
+          };
+          const name = { first_name: "Karim" };
+          expect(await saved(id, "rahim@example.test")).toEqual([name, name]);
+          const all = { ...name, email: "guest@example.test" };
+          expect(await saved(guest.id, "guest@example.test")).toEqual([all, all]);
         });
 
         it("a guest customer's email stays editable, also when an account has the same address", async () => {

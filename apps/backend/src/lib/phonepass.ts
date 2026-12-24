@@ -322,7 +322,13 @@ export async function adminAccountEmailGuard(
   const [customer] = await req.scope
     .resolve(Modules.CUSTOMER)
     .listCustomers({ id, has_account: true }, { select: ["id", "email"], take: 1 });
-  if (!customer || (body.email ?? null) === (customer.email ?? null)) return next();
+  if (!customer) return next();
+  if ((body.email ?? null) === (customer.email ?? null)) {
+    // Sent back as it is: left out of the save, so that it cannot undo a change the customer makes
+    // at the same moment. Core's handler reads the validated body.
+    for (const b of [body, req.validatedBody as { email?: unknown } | undefined]) delete b?.email;
+    return next();
+  }
 
   // Field names only: an email address is personal data and stays out of the log.
   await recordAuditWithRetry(req.scope, {
