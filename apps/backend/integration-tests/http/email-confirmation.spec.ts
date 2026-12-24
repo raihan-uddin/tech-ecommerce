@@ -260,6 +260,7 @@ medusaIntegrationTestRunner({
 
         // Already confirmed by the holder: says so and sends nothing.
         const sentBefore = brevo.sent.length;
+        resetRateLimits(); // the fourth request of this customer
         const none = await ask(me);
         expect(none.status).toBe(200);
         expect(none.data).toEqual({ status: "confirmed" });
@@ -404,6 +405,7 @@ medusaIntegrationTestRunner({
         expect(await flag(created.data.customer_id)).toEqual({
           email: "google@example.test",
           confirmed: true,
+          holder: true,
         });
         expect(await rowOf(created.data.customer_id)).toMatchObject({ source: "google" });
         // No confirm-your-email link for it.
