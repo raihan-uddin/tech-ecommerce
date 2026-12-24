@@ -1,3 +1,4 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -29,10 +30,11 @@ medusaIntegrationTestRunner({
         staff = (await staffUser(getContainer(), "owner")).headers;
       });
 
-      it("any other character gives 400, on every kind of route", async () => {
+      it("any other character gives 400, on every kind of route, and no error in the log", async () => {
+        const error = jest.spyOn(getContainer().resolve(ContainerRegistrationKeys.LOGGER), "error");
         for (const [method, start, headers] of [
-          ["GET", "/store/brands/", store],
-          ["GET", "/admin/brands/", staff],
+          ["GET", "/store/", store],
+          ["GET", "/admin/", staff],
           ["POST", "/auth/customer/", {}],
           ["POST", "/hooks/payment/", {}],
         ] as const) {
@@ -54,6 +56,8 @@ medusaIntegrationTestRunner({
           const full = await send(method, `http://shop.test${start}ab`, headers);
           expect([start, full.status]).toEqual([start, 400]);
         }
+        expect(error).not.toHaveBeenCalled();
+        error.mockRestore();
       });
 
       it("handles, file names and Bangla text work, percent-encoded", async () => {
