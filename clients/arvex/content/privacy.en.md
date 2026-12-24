@@ -43,6 +43,7 @@ Orders and accounts live in our own shop system, on a server that hosts this sho
 - **Courier companies** receive the name, phone number and address needed for the parcel, and nothing more.
 - **Brevo** sends our emails, so it handles your email address and the text of each email.
 - **Google Analytics** learns how the website is used: anonymously and without cookies unless you accepted analytics cookies. We never pass it your name, phone number, email or address.
+- **Meta** (Facebook and Instagram) is involved only if we advertise with Meta's tools, and only once you have chosen **Accept** in the cookie banner. It then learns which pages you open, which products you view or add to the cart and what you order, along with your IP address, your browser details and Meta's own cookies. With an order it also receives your email address and mobile number in a scrambled (hashed) form, never in plain text, so that the order can be matched to an advertisement. Choose **Reject** and Meta receives nothing.
 - **YouTube** (a Google service) is contacted only when you play a product video. The player runs in YouTube's privacy-enhanced mode and nothing loads from YouTube before you press play; once you do, YouTube sees your IP address and device information.
 - **An error-monitoring service** receives a technical report when something on the website breaks, so that we can repair it. Personal data is removed from these reports.
 - **Authorities**, where the law obliges us.
@@ -51,7 +52,7 @@ We do not sell personal information to anyone.
 
 ## Cookies
 
-Some cookies are necessary: they remember your cart and keep you signed in. Your answer to the cookie banner is stored in your own browser. Google Analytics runs on every visit, but its cookies are placed only after you choose **Accept**; until then it sends anonymous signals without cookies. To change your mind, use the **Cookie settings** link at the foot of any page.
+Some cookies are necessary: they remember your cart and keep you signed in. Your answer to the cookie banner is stored in your own browser. Google Analytics runs on every visit, but its cookies are placed only after you choose **Accept**; until then it sends anonymous signals without cookies. To change your mind, use the **Cookie settings** link at the foot of any page. Where we advertise with Meta's tools, that same **Accept** also switches on the Meta Pixel and its cookies; before it, nothing from Meta loads.
 
 ## How long we keep it
 

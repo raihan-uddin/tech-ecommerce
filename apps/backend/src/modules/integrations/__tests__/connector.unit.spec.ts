@@ -3,6 +3,7 @@ import { decryptSecret } from "../../../lib/secrets/encryption";
 import { CONNECTORS, connectorDef } from "../catalog";
 import {
   encryptField,
+  isConfigured,
   maskSecret,
   prepareValues,
   publicView,
@@ -118,6 +119,7 @@ describe("integration connectors (#432)", () => {
     }
   });
 
+<<<<<<< HEAD
   it("only the admin access connector needs a second permission, and it is a real key", () => {
     const extra = Object.entries(CONNECTORS).flatMap(([slug, def]) =>
       def.edit_requires ? [[slug, def.edit_requires]] : [],
@@ -128,6 +130,32 @@ describe("integration connectors (#432)", () => {
       edit_requires: "staff.manage",
     });
     expect(publicView("email", email, null)).toMatchObject({ edit_requires: null });
+=======
+  it("meta: a public pixel id, an encrypted token and a test code (issue 558)", () => {
+    const meta = CONNECTORS.meta!;
+    expect(meta.fields.map((f) => [f.key, !!f.secret, !!f.required])).toEqual([
+      ["pixel_id", false, true],
+      ["access_token", true, false],
+      ["test_event_code", false, false],
+    ]);
+    const token = `EAAB${"x".repeat(120)}`;
+    const saved = prepareValues("meta", meta, {
+      pixel_id: " 123456789012345 ",
+      access_token: token,
+      test_event_code: "TEST12345",
+    });
+    expect(saved.errors).toEqual([]);
+    expect(saved.settings).toEqual({ pixel_id: "123456789012345", test_event_code: "TEST12345" });
+    expect(saved.secrets.access_token).toMatch(/^enc:v1:/);
+    expect(JSON.stringify(saved)).not.toContain(token);
+    // The pixel id alone is a complete setup (browser events only).
+    expect(isConfigured(meta, { pixel_id: "123456789012345" })).toBe(true);
+    for (const bad of ["G-ABC123XYZ9", "12345", "123456789012345</script>", "1234 5678 9012 345"]) {
+      expect(prepareValues("meta", meta, { pixel_id: bad }).errors).toHaveLength(1);
+    }
+    expect(prepareValues("meta", meta, { access_token: "short" }).errors).toHaveLength(1);
+    expect(prepareValues("meta", meta, { test_event_code: "<b>" }).errors).toHaveLength(1);
+>>>>>>> origin/main
   });
 
   it("knows only catalogued connectors", () => {

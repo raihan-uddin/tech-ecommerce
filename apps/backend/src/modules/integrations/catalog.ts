@@ -1,5 +1,6 @@
 import { z } from "@medusajs/framework/zod";
 import { PROPERTY, parseServiceAccount } from "../../lib/google-service-account";
+import { META_PIXEL_ID } from "../../lib/meta-capi";
 import { PAYMENT_CONNECTORS } from "./payment-connectors";
 
 /**
@@ -167,6 +168,41 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         label_bn: "মেজারমেন্ট আইডি (G-XXXXXXXXXX)",
         required: true,
         schema: z.string().regex(GA4_ID, "a GA4 measurement id looks like G-XXXXXXXXXX"),
+      },
+    ],
+  },
+  // Meta Pixel and Conversions API (issue 558). The pixel id is public (it ships in the page's
+  // script) and GET /store/settings/storefront exposes it; the access token is encrypted and used
+  // only by lib/meta-capi.ts. Without a token the shop sends browser events only.
+  meta: {
+    name: "Meta Pixel and Conversions API",
+    category: "analytics",
+    fields: [
+      {
+        key: "pixel_id",
+        label: "Pixel (dataset) ID, a 15 or 16 digit number",
+        label_bn: "পিক্সেল (ডেটাসেট) আইডি, ১৫ বা ১৬ সংখ্যার",
+        required: true,
+        schema: z.string().regex(META_PIXEL_ID, "a pixel id is a number of 15 or 16 digits"),
+      },
+      {
+        key: "access_token",
+        label: "Conversions API access token (empty = browser events only)",
+        label_bn: "Conversions API অ্যাক্সেস টোকেন (ফাঁকা = শুধু ব্রাউজারের ইভেন্ট)",
+        secret: true,
+        schema: z
+          .string()
+          .min(50)
+          .max(500)
+          .regex(/^[A-Za-z0-9_-]+$/, "paste the token only, without spaces"),
+      },
+      // Events Manager → Test events. Only while testing: with it set, Meta shows the server
+      // events in the test tool instead of counting them.
+      {
+        key: "test_event_code",
+        label: "Test event code (only while testing, e.g. TEST12345)",
+        label_bn: "টেস্ট ইভেন্ট কোড (শুধু পরীক্ষার সময়, যেমন TEST12345)",
+        schema: z.string().regex(/^TEST\d{1,10}$/, "a test event code looks like TEST12345"),
       },
     ],
   },

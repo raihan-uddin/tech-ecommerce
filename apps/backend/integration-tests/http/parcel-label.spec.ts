@@ -140,14 +140,14 @@ medusaIntegrationTestRunner({
           `/admin/orders/${o.id}/fulfillments/${o.fulfillmentId}/shipments`,
           {
             items: o.lines,
-            labels: [{ tracking_number: "PA123", tracking_url: "", label_url: "" }],
+            labels: [{ tracking_number: "PA10001", tracking_url: "", label_url: "" }],
             additional_data: { courier: "pathao" },
           },
           { headers: o.manager.headers },
         );
         expect(shipped.status).toBe(200);
         const after = pdfText((await get(labels([o.id], "&locale=bn"), o.manager.headers)).data);
-        for (const shown of ["Pathao", "PA123", "Test Shopper", `#${o.display_id}`]) {
+        for (const shown of ["Pathao", "PA10001", "Test Shopper", `#${o.display_id}`]) {
           expect(after).toContain(shown);
         }
 
