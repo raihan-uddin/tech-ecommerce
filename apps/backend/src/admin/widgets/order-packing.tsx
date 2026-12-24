@@ -7,7 +7,9 @@ import { useLang } from "../lib/i18n";
 import {
   ASK_OWNER,
   DELETED_LOCATION,
+  mayMoveStock,
   packingGroups,
+  splitSetHelp,
   type PackingGroups,
   type PackingLocations,
 } from "../lib/packing";
@@ -49,6 +51,24 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const found = q.data && order.status !== "canceled" ? packingGroups(q.data) : null;
   if (!found) return null;
   const mayPack = can("orders.fulfil");
+  const mayMove = mayMoveStock(can("stock.edit"), q.data!);
+  /** The steps to move stock; who cannot do them reads whom to ask. */
+  const moveSteps = ({ intro, steps }: ReturnType<typeof splitSetHelp>) => (
+    <>
+      <Help {...intro} />
+      <ol className="flex list-outside list-decimal flex-col gap-y-1 pl-5">
+        {steps.map((step) => (
+          <li key={step.en} className="txt-small text-ui-fg-subtle">
+            <Help {...step} />
+          </li>
+        ))}
+      </ol>
+      <Text size="small" className="break-all">
+        Order ID: {order.id}
+      </Text>
+      {!mayMove && <Help {...ASK_OWNER} />}
+    </>
+  );
   const DELETED = { en: "a deleted location", bn: "মুছে ফেলা একটি লোকেশন" };
   const names = (list: (string | null)[], l: "en" | "bn") => list.map((n) => n ?? DELETED[l]);
   return (
@@ -77,7 +97,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
             ))}
           </ul>
           {g.location.name === null ? (
-            <Help {...DELETED_LOCATION} />
+            moveSteps(DELETED_LOCATION)
           ) : !mayPack ? (
             <Help en="Your role cannot pack orders." bn="আপনার রোল থেকে অর্ডার প্যাক করা যায় না।" />
           ) : !g.location.editable ? (
@@ -105,10 +125,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
           <Text weight="plus" className="break-words">
             {line.quantity} × {line.title}
           </Text>
-          <Help
-            en={`Cannot be packed yet: its stock is reserved at ${names(at, "en").join(" and ")}. In Inventory, first move the parts to one location: raise the stock there${at.includes(null) ? " and" : ","} change the location of this order's reservation${at.includes(null) ? "" : ", then lower the stock at the old location"}. ${ASK_OWNER.en}`}
-            bn={`এখনো প্যাক করা যাবে না: এর স্টক সংরক্ষিত আছে এখানে: ${names(at, "bn").join(" ও ")}। আগে ইনভেন্টরিতে অংশগুলো এক লোকেশনে আনুন: সেখানে স্টক বাড়ান, এই অর্ডারের রিজার্ভেশনের লোকেশন বদলান${at.includes(null) ? "" : ", তারপর পুরোনো লোকেশনে স্টক কমান"}। ${ASK_OWNER.bn}`}
-          />
+          {moveSteps(splitSetHelp({ en: names(at, "en"), bn: names(at, "bn") }, at.includes(null)))}
         </div>
       ))}
     </Container>

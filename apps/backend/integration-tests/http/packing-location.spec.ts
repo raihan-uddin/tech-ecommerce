@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow, createStockLocationsWorkflow } from "@medusajs/medusa/core-flows";
-import { ASK_OWNER, DELETED_LOCATION, packingGroups } from "../../src/admin/lib/packing";
+import { ASK_OWNER, mayMoveStock, packingGroups } from "../../src/admin/lib/packing";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -377,18 +377,28 @@ medusaIntegrationTestRunner({
             items: second.pick("camera"),
             ...(location_id && { location_id }),
           });
-          expect([res.status, res.data]).toEqual([
-            409,
-            {
-              type: "not_allowed",
-              code: "deleted_location",
-              message: `${DELETED_LOCATION.en} / ${DELETED_LOCATION.bn}`,
-            },
-          ]);
+          expect([res.status, res.data.code]).toEqual([409, "deleted_location"]);
+          const [en, bn] = res.data.message.split(" / ");
+          expect(en).toContain("This stock is reserved at a deleted location.");
+          expect(bn).toContain("এই স্টক মুছে ফেলা একটি লোকেশনে সংরক্ষিত।");
+          for (const [text, ask] of [
+            [en, ASK_OWNER.en],
+            [bn, ASK_OWNER.bn],
+          ]) {
+            expect(text.endsWith(`${ask} Order ID: ${second.id}`)).toBe(true);
+          }
         }
         expect(await parcels(second.id)).toEqual([]);
 
-        // What the text asks for, with the calls of Medusa's Inventory and Reservations pages.
+        // Medusa's Edit form reads the stock level at the deleted location: it stays.
+        const { inventory_item } = (
+          await api.get(`/admin/inventory-items/${items.camera}`, { headers: owner })
+        ).data;
+        expect(
+          inventory_item.location_levels.map((l: { location_id: string }) => l.location_id),
+        ).toEqual([branch]);
+
+        // What the text asks for, with the calls of the item's page in Inventory.
         const edit = async (path: string, body: object) =>
           expect((await api.post(path, body, { headers: owner, ...ok })).status).toBe(200);
         const [reservation] = await getContainer()
@@ -434,6 +444,18 @@ medusaIntegrationTestRunner({
           .setUserRole(showroom.user.id, "warehouse_stock", main);
         const seen = await get(path, showroom.headers);
         expect(seen.data.locations).toEqual([{ id: branch, name: "Branch", editable: false }]);
+        // Who reads "ask the Owner": everyone who cannot move the stock.
+        const manager = (await staffUser(getContainer(), "order_manager")).headers;
+        const mayMove = async (headers: object) => {
+          const me = (await get("/admin/me/permissions", headers)).data;
+          return mayMoveStock(
+            me.permissions.includes("stock.edit"),
+            (await get(path, headers)).data,
+          );
+        };
+        expect(await mayMove(owner)).toBe(true);
+        expect(await mayMove(manager)).toBe(false);
+        expect(await mayMove(showroom.headers)).toBe(false);
         const own = { location_id: main, items: o.pick("camera") };
         expect((await pack(o.id, own, showroom.headers)).status).toBe(409);
         const other = { ...own, location_id: branch };

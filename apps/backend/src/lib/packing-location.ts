@@ -127,6 +127,7 @@ export function packingLocation(
   plan: PackingPlan,
   itemIds: string[],
   asked: string | undefined,
+  orderId: string,
 ): { location_id: string } | { refusal: Refusal } | undefined {
   const lines = plan.lines.filter((l) => itemIds.includes(l.id) && l.location_ids.length);
   const places = [...new Set(lines.flatMap((l) => l.location_ids))];
@@ -147,7 +148,7 @@ export function packingLocation(
           "If you don't have permission for this, ask the Owner. / " +
           `"${set.title}"-এর স্টক সংরক্ষিত আছে এখানে: ${set.location_ids.map(bn).join(" ও ")}। ইনভেন্টরিতে ` +
           "অংশগুলো ও সেগুলোর রিজার্ভেশন এক লোকেশনে আনুন, তারপর প্যাক করুন। " +
-          "এই কাজের অনুমতি না থাকলে Owner-কে বলুন।",
+          "এই কাজের অনুমতি না থাকলে মালিককে বলুন।",
       },
     };
   }
@@ -164,19 +165,16 @@ export function packingLocation(
       },
     };
   }
-  // Medusa cannot pack at a deleted location. The order page says the same (admin/lib/packing.ts).
+  // Medusa cannot pack at a deleted location. The order page has the steps one by one (admin/lib/packing.ts).
   if (plan.locations.some((l) => l.id === places[0] && l.name === null)) {
     return {
       refusal: {
         code: "deleted_location",
         message:
-          "This stock is reserved at a deleted location. In Inventory, add the stock to a location " +
-          "you use. Then open Reservations, choose Edit in the menu of this order's reservation, " +
-          "and change the location. Then pack from there. " +
-          "If you don't have permission for this, ask the Owner. / " +
-          "এই স্টক মুছে ফেলা একটি লোকেশনে সংরক্ষিত। আপনারা এখন যে লোকেশন ব্যবহার করেন, ইনভেন্টরিতে সেখানে স্টক যোগ করুন। তারপর Reservations খুলুন, এই অর্ডারের রিজার্ভেশনের মেনু থেকে Edit বেছে " +
-          "নিয়ে লোকেশন বদলান। এরপর সেখান থেকে প্যাক করুন।" +
-          " এই কাজের অনুমতি না থাকলে Owner-কে বলুন।",
+          "This stock is reserved at a deleted location. In Inventory, open the item. If the location you use now is not in the “Locations” list, add it with “Manage locations”. Choose “Edit” in its menu and raise “In stock”. Then, in the “Reservations” list on the same page, choose “Edit” in the menu of this order's reservation and change “Location”. Then pack the order. " +
+          `If you don't have permission for this, ask the Owner. Order ID: ${orderId} / ` +
+          "এই স্টক মুছে ফেলা একটি লোকেশনে সংরক্ষিত। ইনভেন্টরিতে আইটেমটি খুলুন। এখন যে লোকেশন ব্যবহার করেন, তা “Locations” তালিকায় না থাকলে “Manage locations” দিয়ে যোগ করুন। সেটির মেনু থেকে “Edit” বেছে নিয়ে “In stock” বাড়ান। তারপর একই পেজের “Reservations” তালিকায় এই অর্ডারের রিজার্ভেশনের মেনু থেকে “Edit” বেছে নিয়ে “Location” বদলান। এরপর অর্ডারটি প্যাক করুন। " +
+          `এই কাজের অনুমতি না থাকলে মালিককে বলুন। Order ID: ${orderId}`,
       },
     };
   }
@@ -212,7 +210,7 @@ export async function packFromReservedLocation(
     const ids = items.map((i) => i?.id).filter((id): id is string => typeof id === "string");
     const plan = ids.length ? await packingPlan(req.scope, req.params.id!) : null;
     const asked = typeof body?.location_id === "string" ? body.location_id : undefined;
-    const found = plan ? packingLocation(plan, ids, asked) : undefined;
+    const found = plan ? packingLocation(plan, ids, asked, req.params.id!) : undefined;
     if (found && "refusal" in found) {
       res.status(409).json({ type: "not_allowed", ...found.refusal });
       return;
