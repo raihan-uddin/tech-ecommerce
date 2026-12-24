@@ -65,7 +65,8 @@ export const resetUnsignedIpnWarning = () => {
 class SslcommerzPaymentProvider extends GatewayPaymentProvider {
   static identifier = "sslcommerz";
   protected readonly slug = "sslcommerz";
-  // SSLCOMMERZ cannot be asked about a refund by our own id, so the request itself is repeated.
+  // No `findRefund`: SSLCOMMERZ cannot be asked about a refund by our own id. One whose outcome
+  // is unclear is never sent again; staff look in the merchant panel.
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
     const host = new URL(storefrontUrl(input.locale, "return")).hostname;
