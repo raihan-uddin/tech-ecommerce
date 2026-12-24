@@ -29,6 +29,7 @@ import {
   type Certain,
   type CodCashResult,
   type CodCashRow,
+  type PaidNothingRow,
 } from "../../lib/cod-cash";
 import { shortDate } from "../../lib/dates";
 import { useLang } from "../../lib/i18n";
@@ -39,6 +40,8 @@ import { apiGet, apiPost, errorText } from "../../lib/sdk";
 const ALL = "all";
 // 13 px links need 4.5:1 (#738), as on the order queue.
 const LINK = "text-ui-fg-interactive-hover hover:underline";
+
+const PAID_NOTHING = { en: "Customer paid nothing", bn: "গ্রাহক কোনো টাকা দেননি" };
 
 /**
  * Cash on Delivery money (#499): delivered orders whose cash is not recorded, by courier or
@@ -56,7 +59,8 @@ const CashOnDeliveryPage = () => {
   const allowed = can("payments.mark_paid");
   const q = useQuery({
     queryKey: ["cod-cash"],
-    queryFn: () => apiGet<{ orders: CodCashRow[] }>("/admin/cod-cash"),
+    queryFn: () =>
+      apiGet<{ orders: CodCashRow[]; paid_nothing: PaidNothingRow[] }>("/admin/cod-cash"),
     enabled: allowed,
   });
   const receive = useMutation({
@@ -91,6 +95,7 @@ const CashOnDeliveryPage = () => {
   if (!allowed) return <NoAccess />;
 
   const all = q.data?.orders ?? [];
+  const nothing = q.data?.paid_nothing ?? [];
   const options = carriers(all);
   // The chosen courier's last order may just have been recorded: then show everything again.
   const active = options.some((o) => o.key === carrier) ? carrier : ALL;
@@ -339,6 +344,50 @@ const CashOnDeliveryPage = () => {
               {r.result !== "recorded" && t(NOT_RECORDED[r.result])}
             </Text>
           ))}
+        </Container>
+      )}
+
+      {nothing.length > 0 && (
+        <Container className="divide-y p-0">
+          <div className="flex flex-col gap-y-1 px-6 py-4">
+            <Text weight="plus">{t(PAID_NOTHING)}</Text>
+            <Help
+              en="Staff recorded that the customer paid nothing for these orders, newest first. If the courier's statement shows money for one of them, tell the Owner."
+              bn="স্টাফ রেকর্ড করেছেন যে এসব অর্ডারে গ্রাহক কোনো টাকা দেননি, নতুনগুলো আগে। কুরিয়ারের স্টেটমেন্টে এর কোনোটির টাকা থাকলে মালিককে বলুন।"
+            />
+          </div>
+          <ScrollTable label={PAID_NOTHING}>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>{t({ en: "Order", bn: "অর্ডার" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Delivered", bn: "ডেলিভারি হয়েছে" })}</Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Courier or person", bn: "কুরিয়ার বা ব্যক্তি" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Was to be collected", bn: "নেওয়ার কথা ছিল" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Recorded by", bn: "রেকর্ড করেছেন" })}</Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {nothing.map((r) => (
+                <Table.Row key={r.order_id}>
+                  <Table.Cell>
+                    <Link to={`/orders/${r.order_id}`} className={LINK}>
+                      #{r.display_id}
+                    </Link>
+                  </Table.Cell>
+                  <Table.Cell>{shortDate(r.delivered_at, lang)}</Table.Cell>
+                  <Table.Cell>{t(carrierText(r))}</Table.Cell>
+                  <Table.Cell>{formatTaka(r.to_collect)}</Table.Cell>
+                  <Table.Cell>
+                    {`${r.recorded_by ?? "—"} · ${shortDate(r.recorded_at, lang)}`}
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </ScrollTable>
         </Container>
       )}
     </div>

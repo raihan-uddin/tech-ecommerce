@@ -71,11 +71,16 @@ amount is refused too.
 
 **Total down after the parcel left** (10,080 open, 5,080 owed): the courier was told 10,080, but whoever
 is at the door, above all our own people, may collect the new 5,080. Our records cannot know, so staff
-say which of the two came in: `POST /admin/orders/:id/cash-collected` (`payments.mark_paid`), under the
+say which of the two the customer paid: `POST /admin/orders/:id/cash-collected` (`payments.mark_paid`), under the
 order's lock, once. All 10,080: the order then shows −5,000 and the Owner refunds it. Only 5,080: the
 open payment is first replaced by one of 5,080, so no rest stays open, and nothing is refunded. When
-nothing is owed any more, that second amount is 0: no money came in, and nothing is recorded. Until
-then the lists say "Check".
+nothing is owed any more, that second amount is 0: the customer paid nothing. Until then the lists say
+"Check".
+
+Missing courier money could be hidden this way, so it stays visible. The activity log has who, the
+amount that was to be collected, what is owed and what the customer paid (`payment.cash_received`). An
+order with "paid nothing" also stays on the "Cash on delivery" page, in a list of its own, with who and
+when: `metadata.paid_nothing` on the session of the closed payment, which the Store API never returns.
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
@@ -97,8 +102,11 @@ Medusa's handler, and puts it right after it, before the answer is sent:
    orders are never touched.
 2. One open payment of the right amount already, or none when nothing is due: stop. So running it twice
    changes nothing.
-3. Else close what is open (money received on it stays on it) and open one payment for the right amount
-   in the collection that Medusa left waiting, or in a new one.
+3. Else open one payment for the right amount in the collection that Medusa left waiting, or in a new
+   one, and then close what was open before (money received on it stays on it). In this order a failure
+   never leaves the order without both. When staff's choice of the lower amount fails three times, the
+   new one is closed again, the log gets `[jobs] ALERT cash payment not replaced: ids=<order>`, and staff
+   can choose again.
 4. When the open amount changed: `payment.cash_due_changed` in the activity log, with owed and open
    before and after, and who.
 

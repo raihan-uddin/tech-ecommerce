@@ -802,13 +802,14 @@ const CASH_TEXT = {
 type CashDue = ReturnType<typeof cashToRecord>[number];
 
 /** The order's total changed after it left the shop (issue 1845): instead of `help` and `askHelp`. */
+// The two amounts to choose from are long texts: they wrap on a phone.
+const CASH_BUTTON = "h-auto max-w-full self-start whitespace-normal break-words text-left";
+
 type ChangeText = {
   help: Pair;
   askHelp?: Pair;
-  full?: Pair;
-  lower?: Pair;
-  askLower?: Pair;
-  savedNone?: Pair;
+  /** The total went down: staff choose between two amounts. */
+  choice?: { full: Pair; lower: Pair; ask: Pair; askHelp: Pair };
 };
 const changeText = (c: CashChange): ChangeText => {
   const [a, b] = [formatTaka(c.amount), formatTaka(c.other)];
@@ -835,29 +836,45 @@ const changeText = (c: CashChange): ChangeText => {
   const low = formatTaka(c.lower);
   const none = c.lower === 0;
   return {
-    help: {
-      en: `Record what the shop received. When the order left the shop, ${a} was to be collected; the total went down later. If the full ${a} came in, the Owner must then refund ${b} to the customer. This does not happen by itself.`,
-      bn: `দোকান যত টাকা পেয়েছে তা রেকর্ড করুন। অর্ডার দোকান থেকে যাওয়ার সময় ${a} নেওয়ার কথা ছিল; মোট টাকা পরে কমেছে। পুরো ${a} এলে এরপর মালিক গ্রাহককে ${b} রিফান্ড করবেন। এটি নিজে থেকে হয় না।`,
-    },
-    askHelp: {
-      en: `Confirm only when the shop has ${a}. The Owner must then refund ${b} to the customer. This cannot be undone here.`,
-      bn: `দোকান ${a} পেলে তবেই কনফার্ম করুন। এরপর মালিক গ্রাহককে ${b} রিফান্ড করবেন। এখান থেকে আর বদলানো যাবে না।`,
-    },
-    full: { en: `The full ${a} came in`, bn: `পুরো ${a} এসেছে` },
-    lower: none
-      ? { en: "No money came in", bn: "কোনো টাকা আসেনি" }
-      : { en: `Only ${low} came in`, bn: `শুধু ${low} এসেছে` },
-    askLower: none
+    help: none
       ? {
-          en: "Confirm only when no money was collected for this order. Nothing is left to pay and nothing is refunded. This cannot be undone here.",
-          bn: "এই অর্ডারের কোনো টাকা নেওয়া না হলে তবেই কনফার্ম করুন। আর কিছু বাকি থাকবে না, কোনো রিফান্ডও হবে না। এখান থেকে আর বদলানো যাবে না।",
+          en: `Did the customer pay anything? When the order left the shop, ${a} was to be collected. Now nothing is to be paid. Ask the courier or the person who delivered it, then choose.`,
+          bn: `গ্রাহক কি কোনো টাকা দিয়েছেন? অর্ডার দোকান থেকে যাওয়ার সময় ${a} নেওয়ার কথা ছিল, এখন কিছুই দেওয়ার কথা নয়। কুরিয়ার বা যিনি ডেলিভারি দিয়েছেন তাঁর কাছ থেকে জেনে নিন, তারপর বেছে নিন।`,
         }
       : {
-          en: `Confirm only when the shop has ${low} and no more was collected. Nothing is left to pay and nothing is refunded. This cannot be undone here.`,
-          bn: `দোকান ${low} পেলে এবং এর বেশি নেওয়া না হলে তবেই কনফার্ম করুন। আর কিছু বাকি থাকবে না, কোনো রিফান্ডও হবে না। এখান থেকে আর বদলানো যাবে না।`,
+          en: `What did the customer pay? When the order left the shop, ${a} was to be collected. Now only ${low} is to be paid. Wait until the shop has the money, then choose.`,
+          bn: `গ্রাহক কত টাকা দিয়েছেন? অর্ডার দোকান থেকে যাওয়ার সময় ${a} নেওয়ার কথা ছিল, এখন দেওয়ার কথা শুধু ${low}। দোকান টাকা পাওয়া পর্যন্ত অপেক্ষা করুন, তারপর বেছে নিন।`,
         },
-    savedNone: { en: "Saved: no money came in", bn: "সেভ হয়েছে: কোনো টাকা আসেনি" },
+    askHelp: {
+      en: `Confirm only when the shop has ${a}. The Owner must then refund ${b} to the customer: this does not happen by itself. This cannot be undone here.`,
+      bn: `দোকান ${a} পেলে তবেই কনফার্ম করুন। এরপর মালিক গ্রাহককে ${b} রিফান্ড করবেন, এটি নিজে থেকে হয় না। এখান থেকে আর বদলানো যাবে না।`,
+    },
+    choice: {
+      full: {
+        en: `Paid ${a}: the Owner refunds ${b}`,
+        bn: `${a} দিয়েছেন: মালিক ${b} রিফান্ড করবেন`,
+      },
+      lower: none
+        ? { en: "Paid nothing: no refund", bn: "কোনো টাকা দেননি: রিফান্ড নেই" }
+        : { en: `Paid only ${low}: no refund`, bn: `শুধু ${low} দিয়েছেন: রিফান্ড নেই` },
+      ask: none
+        ? { en: "Paid nothing?", bn: "কোনো টাকা দেননি?" }
+        : { en: `Paid only ${low}?`, bn: `শুধু ${low} দিয়েছেন?` },
+      askHelp: none
+        ? {
+            en: "Confirm only when you are sure that the customer paid nothing, not even to the courier. If money may still come, go back. This cannot be undone here.",
+            bn: "গ্রাহক কুরিয়ারকেও কোনো টাকা দেননি, এটা নিশ্চিত হলে তবেই কনফার্ম করুন। টাকা এখনো আসার কথা থাকলে ফিরে যান। এখান থেকে আর বদলানো যাবে না।",
+          }
+        : {
+            en: `Confirm only when the customer paid exactly ${low} and the shop has it. If the customer paid ${a}, go back: otherwise nobody refunds the ${b}. This cannot be undone here.`,
+            bn: `গ্রাহক ঠিক ${low} দিয়ে থাকলে এবং দোকান তা পেলে তবেই কনফার্ম করুন। গ্রাহক ${a} দিয়ে থাকলে ফিরে যান, নইলে ${b} রিফান্ড হবে না। এখান থেকে আর বদলানো যাবে না।`,
+          },
+    },
   };
+};
+const SAVED_NOTHING: Pair = {
+  en: "Saved: the customer paid nothing",
+  bn: "সেভ হয়েছে: গ্রাহক কোনো টাকা দেননি",
 };
 
 /** `button` is the button's own Bangla text: Cash on Delivery and showroom have different ones. */
@@ -903,7 +920,7 @@ function CashSection({
         ? apiPost(`/admin/orders/${order.id}/cash-collected`, { amount })
         : apiPost(`/admin/payments/${id}/capture`, { amount }),
     onSuccess: (_answer, { amount }) => {
-      toast.success(t(amount === 0 && changed?.savedNone ? changed.savedNone : text.saved));
+      toast.success(t(amount === 0 ? SAVED_NOTHING : text.saved));
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
@@ -915,7 +932,7 @@ function CashSection({
     const amount = formatTaka(p.amount);
     const ok = await prompt({
       variant: "confirmation",
-      title: only ? `${t(only.title)}?` : t(text.ask(amount)),
+      title: t(only?.title ?? text.ask(amount)),
       description: t(only?.help ?? changed?.askHelp ?? text.askHelp),
       confirmText: t(text.confirm),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -931,6 +948,12 @@ function CashSection({
         </Badge>
       </div>
       <Help {...(changed?.help ?? text.help)} />
+      {changed?.choice && (
+        <Help
+          en="If it was another amount, record nothing and tell the Owner."
+          bn="টাকার অঙ্ক অন্য হলে কিছু রেকর্ড করবেন না, মালিককে বলুন।"
+        />
+      )}
       {state.isError && <Help {...errorText(state.error)} />}
       {!canEdit && (
         <Help
@@ -943,28 +966,29 @@ function CashSection({
           <Button
             key={p.id}
             size="small"
-            className="self-start"
+            className={CASH_BUTTON}
             // Which case it is must be known first: a wrong amount cannot be undone.
             disabled={capture.isPending || (due.length === 1 && !state.isSuccess)}
             onClick={() => confirm(p)}
           >
-            {changed?.full ? t(changed.full) : `${t(text.confirm)} (${formatTaka(p.amount)})`}
+            {changed?.choice
+              ? t(changed.choice.full)
+              : `${t(text.confirm)} (${formatTaka(p.amount)})`}
           </Button>
         ))}
-      {canEdit && change?.kind === "down" && changed?.lower && changed.askLower && (
+      {canEdit && change?.kind === "down" && changed?.choice && (
         <Button
           size="small"
-          variant="secondary"
-          className="self-start"
+          className={CASH_BUTTON}
           disabled={capture.isPending}
           onClick={() =>
             confirm(
               { id: due[0]!.id, amount: change.lower },
-              { title: changed.lower!, help: changed.askLower! },
+              { title: changed.choice!.ask, help: changed.choice!.askHelp },
             )
           }
         >
-          {t(changed.lower)}
+          {t(changed.choice.lower)}
         </Button>
       )}
     </div>

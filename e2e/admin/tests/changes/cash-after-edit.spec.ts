@@ -3,7 +3,7 @@ import { createProduct, ok, placeOrder, staffApi, storeApi } from "../../api.ts"
 import { staffState } from "../../staff.ts";
 
 // "Cash received" on the order page when the order's total changed after the parcel left (issue
-// 1845). Up: first what was to be collected then, then the rest. Down: staff say what came in.
+// 1845). Up: first what was to be collected then, then the rest. Down: staff say what the customer paid.
 
 test.use({ storageState: staffState("owner") });
 // Each test places, packs and edits its own order first.
@@ -70,18 +70,49 @@ test("total up: records what was to be collected first, then the rest", async ({
   expect(await status()).toBe("captured");
 });
 
-test("total down: staff say that only the new amount came in", async ({ page }) => {
+test("total down: staff say that the customer paid only the new amount", async ({ page }) => {
   const { id, before, after, status } = await changedOnItsWay(2, 1);
   await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Record what the shop received.")).toBeVisible();
-  const full = page.getByRole("button", { name: new RegExp(`The full .*${taka(before)} came in`) });
+  await expect(page.getByText("What did the customer pay?")).toBeVisible();
+  await expect(page.getByText("If it was another amount, record nothing")).toBeVisible();
+  const full = page.getByRole("button", { name: new RegExp(`^Paid .*${taka(before)}: the Owner`) });
+  const lower = page.getByRole("button", {
+    name: new RegExp(`^Paid only .*${taka(after)}: no refund$`),
+  });
   await expect(full).toBeEnabled();
   await full.click();
-  await expect(page.getByText("The Owner must then refund")).toBeVisible();
+  await expect(page.getByText("this does not happen by itself")).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: new RegExp(`^Only .*${taka(after)} came in$`) }).click();
-  await expect(page.getByText("nothing is refunded")).toBeVisible();
+  await lower.click();
+  await expect(page.getByText("otherwise nobody refunds")).toBeVisible();
   await page.getByRole("button", { name: "Cash received", exact: true }).click();
   await expect(page.getByText("Cash on Delivery money")).toHaveCount(0);
   expect(await status()).toBe("captured");
+});
+
+test("total down, on a phone in Bangla: both choices fit and look the same", async ({ page }) => {
+  const owner = await staffApi("owner");
+  const { user } = await ok<{ user: { id: string } }>(await owner.get("/admin/users/me"));
+  await page.addInitScript(
+    ([key, value]) => localStorage.setItem(key!, value!),
+    [`technova.admin.lang.${user.id}`, "bn"],
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { id } = await changedOnItsWay(2, 1);
+  await page.goto(`/app/orders/${id}`, { waitUntil: "domcontentloaded" });
+  const looks: string[] = [];
+  for (const name of [/রিফান্ড করবেন$/, /রিফান্ড নেই$/]) {
+    const button = page.getByRole("button", { name });
+    await expect(button).toBeEnabled();
+    const box = (await button.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    const { fits, look } = await button.evaluate((el) => ({
+      fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      look: getComputedStyle(el).backgroundColor,
+    }));
+    expect(fits).toBe(true);
+    looks.push(look);
+  }
+  expect(looks[0]).toBe(looks[1]);
 });

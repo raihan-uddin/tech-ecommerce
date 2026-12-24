@@ -41,8 +41,15 @@ type ClosedPayment = {
   currency_code: string;
 };
 
-/** A closed payment's session would still count in its collection's authorised amount. */
-export async function closeSession(payments: IPaymentModuleService, p: ClosedPayment) {
+/**
+ * A closed payment's session would still count in its collection's authorised amount. Without
+ * `metadata` the session keeps its own.
+ */
+export async function closeSession(
+  payments: IPaymentModuleService,
+  p: ClosedPayment,
+  metadata?: Record<string, unknown>,
+) {
   assertByHand(p.provider_id);
   await payments.updatePaymentSession({
     id: p.payment_session_id,
@@ -50,6 +57,7 @@ export async function closeSession(payments: IPaymentModuleService, p: ClosedPay
     amount: p.amount,
     currency_code: p.currency_code,
     status: PaymentSessionStatus.CANCELED,
+    ...(metadata && { metadata }),
   });
 }
 
@@ -160,10 +168,45 @@ function cashOutBefore(cash: Cash): number | null {
 }
 
 /**
- * One open payment of exactly `target`, or none for 0. Reads the order again, so a second try goes on
- * where the first one stopped. Never captures and never refunds.
+ * Staff said that the customer paid nothing (issue 1845). Kept on the closed payment's session, which
+ * the customer's own order never shows, and read by the "Cash on delivery" list (lib/cod-cash.ts).
  */
-async function openExactly(container: MedusaContainer, orderId: string, out: number) {
+export type PaidNothing = { at: string; by: string | null; to_collect: number };
+
+/** Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. */
+async function closePayments(
+  payments: IPaymentModuleService,
+  open: Payment[],
+  paid_nothing?: PaidNothing,
+) {
+  for (const p of open) {
+    await closeSession(payments, p, { ...p.payment_session?.metadata, paid_nothing });
+    await payments.updatePaymentCollections(p.payment_collection_id, {
+      status: p.captures?.length
+        ? PaymentCollectionStatus.PARTIALLY_CAPTURED
+        : PaymentCollectionStatus.CANCELED,
+    });
+    await payments.cancelPayment(p.id);
+  }
+}
+
+/** Left to be paid by Medusa's edit or return, or by a try that failed: no payment in it. */
+const waitingOf = (order: Row) =>
+  (order.payment_collections ?? []).filter(
+    (c) => ["not_paid", "awaiting"].includes(c.status) && !c.payments?.length,
+  );
+
+/**
+ * One open payment of exactly what is owed, or of `out` when that is more; none for 0. Opens the new
+ * one before it closes the old one, so a failure never leaves the order without both. Reads the order
+ * again, so a second try goes on where the first one stopped. Never captures and never refunds.
+ */
+async function openExactly(
+  container: MedusaContainer,
+  orderId: string,
+  out: number,
+  paidNothing?: PaidNothing,
+) {
   const cash = await readCash(container, orderId);
   if (!cash) return null;
   const { order, provider, open, owed } = cash;
@@ -171,21 +214,11 @@ async function openExactly(container: MedusaContainer, orderId: string, out: num
   if (same(cash.openTotal, target) && open.length === (Math.round(target) > 0 ? 1 : 0)) return cash;
 
   const payments = container.resolve(Modules.PAYMENT);
-  for (const p of open) {
-    await payments.cancelPayment(p.id);
-    await closeSession(payments, p);
-    await payments.updatePaymentCollections(p.payment_collection_id, {
-      status: p.captures?.length
-        ? PaymentCollectionStatus.PARTIALLY_CAPTURED
-        : PaymentCollectionStatus.CANCELED,
-    });
-  }
-  // Medusa's edit or return left one to be paid, without a payment in it.
-  const waiting = (order.payment_collections ?? []).filter(
-    (c) => ["not_paid", "awaiting"].includes(c.status) && !c.payments?.length,
-  );
-  let collectionId = waiting[0]?.id;
-  if (Math.round(target) > 0) {
+  const saved = cashMayBeOut(order) ? out : null;
+  // Opened by an earlier try that could not close the old one.
+  const ready = open.find((p) => same(openAmount(p), target) && cashOut(p) === saved);
+  let collectionId = waitingOf(order)[0]?.id;
+  if (Math.round(target) > 0 && !ready) {
     if (!collectionId) {
       const { result } = await createOrderPaymentCollectionWorkflow(container).run({
         input: { order_id: orderId, amount: target },
@@ -197,14 +230,33 @@ async function openExactly(container: MedusaContainer, orderId: string, out: num
       provider_id: provider,
       amount: target,
       currency_code: order.currency_code,
-      metadata: cashMayBeOut(order) ? { cash_out: out } : {},
+      metadata: saved === null ? {} : { cash_out: saved },
     });
   } else if (collectionId) {
     await payments.updatePaymentCollections(collectionId, {
       status: PaymentCollectionStatus.CANCELED,
     });
   }
+  await closePayments(
+    payments,
+    open.filter((p) => p !== ready),
+    paidNothing,
+  );
   return readCash(container, orderId);
+}
+
+/** After a replacement that failed: only the payment of before is open, so staff can choose again. */
+async function keepOnly(container: MedusaContainer, orderId: string, paymentId: string) {
+  const cash = await readCash(container, orderId);
+  if (!cash?.open.some((p) => p.id === paymentId)) return;
+  const payments = container.resolve(Modules.PAYMENT);
+  await closePayments(
+    payments,
+    cash.open.filter((p) => p.id !== paymentId),
+  );
+  for (const c of waitingOf(cash.order)) {
+    await payments.updatePaymentCollections(c.id, { status: PaymentCollectionStatus.CANCELED });
+  }
 }
 
 const TRIES = 3;
@@ -308,9 +360,9 @@ export async function openCash(container: MedusaContainer, orderId: string) {
 }
 
 /**
- * The order's total went down after its parcel left, and staff say what came in: all that was to be
- * collected then, or only the new amount. For the new one the open payment is replaced first, so
- * nothing nobody owes stays open; 0 = no money came in. The caller holds the order's lock. Any
+ * The order's total went down after its parcel left, and staff say what the customer paid: all that
+ * was to be collected then, or only the new amount. For the new one the open payment is replaced
+ * first, so nothing nobody owes stays open; 0 = the customer paid nothing. The caller holds the order's lock. Any
  * other amount, or a second time, is false: nothing is recorded. Never refunds.
  */
 export async function recordCollected(
@@ -325,17 +377,25 @@ export async function recordCollected(
   const full = same(amount, before.openTotal);
   if (!full && !same(amount, before.owed)) return false;
 
-  let payment: Payment | undefined = before.open[0];
+  const old = before.open[0]!;
+  const to_collect = Math.round(before.openTotal);
+  const paidNothing =
+    Math.round(amount) === 0
+      ? { at: new Date().toISOString(), by: actor.user_id, to_collect }
+      : undefined;
+  let payment: Payment | undefined = old;
   if (!full) {
     for (let tried = 1; ; tried++) {
       try {
-        payment = (await openExactly(container, orderId, 0))?.open[0];
+        payment = (await openExactly(container, orderId, 0, paidNothing))?.open[0];
         break;
       } catch (err) {
         if (tried < TRIES) continue;
-        container
-          .resolve(ContainerRegistrationKeys.LOGGER)
-          .error(`${JOB_ALERT} cash payment not opened for the amount collected: ids=${orderId}`);
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        logger.error(`${JOB_ALERT} cash payment not replaced: ids=${orderId}`);
+        await keepOnly(container, orderId, old.id).catch((e: Error) =>
+          logger.error(`[cash payment] ${orderId}: ${e.message}`),
+        );
         throw err;
       }
     }
@@ -354,8 +414,8 @@ export async function recordCollected(
     action: "payment.cash_received",
     entity_type: "order",
     entity_id: orderId,
-    before: { owed: before.owed, open: before.openTotal },
-    after: { received: Math.round(amount) },
+    before: { to_collect, owed: Math.round(before.owed) },
+    after: { customer_paid: Math.round(amount) },
   });
   return true;
 }
