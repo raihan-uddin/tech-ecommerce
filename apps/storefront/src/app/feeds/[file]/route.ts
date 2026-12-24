@@ -7,8 +7,8 @@ import {
   type FeedName,
   type FeedSummary,
 } from "../../../lib/feeds.ts";
-import { MedusaUnavailableError } from "../../../lib/data/store.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
+import { isMedusaUnavailable } from "../../../lib/unavailable.ts";
 
 // Product feeds (epic 501): /feeds/google.xml for Google Merchant Center, /feeds/meta.csv for the
 // Meta catalogue. Public like the product pages they describe. Built from cached Store API data
@@ -45,7 +45,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/feeds/[f
           headers: { "content-type": "text/csv; charset=utf-8" },
         });
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     // Backend down: answer per request (never cache an empty feed, which would delist every
     // product); Merchant Center and Meta retry later.
     await connection();

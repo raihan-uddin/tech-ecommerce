@@ -1,0 +1,13 @@
+diff --git a/dist/loaders/api.js b/dist/loaders/api.js
+index 57a210950899acdda2f440b42ffef1f86c1957ec..bab3a2c17e5b9f81aa615fcfafd979e332fff94c 100644
+--- a/dist/loaders/api.js
++++ b/dist/loaders/api.js
+@@ -14,7 +14,7 @@ exports.default = async ({ app, container, plugins }) => {
+         parsedUrl.shift();
+         const queryParamsStr = parsedUrl.join("?");
+         Object.defineProperty(req, "query", {
+-            value: qs_1.default.parse(queryParamsStr, { arrayLimit: Infinity }),
++            value: qs_1.default.parse(queryParamsStr, { arrayLimit: 1000 }),
+             writable: true,
+             enumerable: true,
+             configurable: true,
