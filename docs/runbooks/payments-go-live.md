@@ -142,7 +142,19 @@ _Not written yet: this section comes with the Nagad pull request._
 
 ## Notifications from the gateway
 
-_Not written yet: this section comes with the payment notifications pull request._
+Only SSLCOMMERZ sends the server a notification (its IPN). bKash and Nagad do not in these integrations: their payments are confirmed when the shopper comes back.
+
+What the server does with a notification, in this order:
+
+1. **Rate limit** (60 per address and 5 per transaction in 15 minutes).
+2. **Signature.** No valid signature for our store, or a `&` inside a signed value: dropped, at most one warning a minute in the log (with a count), nothing kept, the gateway is not asked.
+3. **Kept once.** A signed notification is stored in the table `webhook_event` (source `payment:sslcommerz`): only the transaction ids, amount, currency, status, time and risk level, never a card, wallet, bank or name, and only fields SSLCOMMERZ signed. The same notification again does not make a second row: `deliveries` counts up and `updated_at` is the last time. Rows are deleted 90 days after the last time.
+4. **Already an order, or not ours: stop.** If the payment has its order (the shopper came back first, or this is a repeat), or was refunded or cancelled, nothing more happens: the gateway is not asked again and the order is not touched. If the payment was taken but the server stopped before the order was made, the order is placed now (log line `was taken but has no order: placing it now`). If a payment is settled without an order in any other way, the log says so: look it up in the merchant panel. If the shop has no payment with that reference any more, the log says `for a payment the shop no longer has`: look it up in the merchant panel, it may be money without an order.
+5. **Otherwise ask the gateway.** The notification's own status and amount are never used. The server asks the gateway about that transaction and accepts it only for the exact amount, as on the shopper's return. If the gateway cannot be reached, nothing changes; the same notification arriving again, or the shopper coming back, is tried again.
+
+**To see what a gateway sent** for a payment (by us, read-only, on the server): `select created_at, updated_at, deliveries, outcome, payload from webhook_event where source = 'payment:sslcommerz' and reference = '<reference>';` The reference is the payment's `ref` in admin (the gateway's transaction id on its side). `outcome`: `updated` = it led to a confirmed payment; `unchanged` = already paid, or the gateway said not paid; `ignored` = a failed, cancelled or expired attempt; `unmatched` = the shop has no such payment; `failed` = the gateway could not confirm it then; empty = the order could not be tried yet.
+
+**Checklist** (part of the SSLCOMMERZ sandbox test): after the "close the browser" payment there is one row for that reference; if SSLCOMMERZ's panel can send an IPN again, do it: the row's `deliveries` goes up while the order and its one payment stay as they are.
 
 ## After switching on
 
