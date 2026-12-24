@@ -79,6 +79,8 @@ medusaIntegrationTestRunner({
           { confirm: "ERASE", ...body },
           { headers: owner.headers, ...ok },
         );
+      /** Without the "Confirm your email address" one that every new account gets. */
+      const emails = () => brevo.sent.filter((m) => !m.subject.startsWith("Confirm your email"));
       const emailOf = async (id: string) =>
         (await rows(`select email from customer where id = ?`, [id]))[0]!.email;
 
@@ -112,7 +114,7 @@ medusaIntegrationTestRunner({
         expect([wrong.status, wrong.data.code]).toEqual([401, "wrong_password"]);
         expect((await ask(rahim, {})).status).toBe(400);
         expect(await requests()).toHaveLength(0);
-        expect(brevo.sent).toHaveLength(0);
+        expect(emails()).toHaveLength(0);
 
         const made = await ask(rahim, { current_password: CUSTOMER_PASSWORD, locale: "bn" });
         expect(made.status).toBe(201);
@@ -123,8 +125,8 @@ medusaIntegrationTestRunner({
           expect.objectContaining({ customer_id: rahim.id, locale: "bn", deleted_at: null }),
         ]);
 
-        const [toCustomer, toStaff] = brevo.sent;
-        expect(brevo.sent).toHaveLength(2);
+        const [toCustomer, toStaff] = emails();
+        expect(emails()).toHaveLength(2);
         expect(toCustomer).toMatchObject({ to: "rahim@example.test" });
         expect(toCustomer!.subject).toContain("মুছে ফেলার অনুরোধ");
         expect(toStaff!.to).toBe(STAFF_INBOX);
@@ -142,7 +144,7 @@ medusaIntegrationTestRunner({
 
         const again = await ask(rahim);
         expect([again.status, again.data]).toEqual([200, made.data]);
-        expect(brevo.sent).toHaveLength(2);
+        expect(emails()).toHaveLength(2);
         expect(await emailOf(rahim.id)).toBe("rahim@example.test");
 
         const entries = await audit("customer.deletion_request");
@@ -164,7 +166,7 @@ medusaIntegrationTestRunner({
         const both = await Promise.all([ask(rahim), ask(rahim)]);
         expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
         expect(await requests()).toHaveLength(1);
-        expect(brevo.sent).toHaveLength(2);
+        expect(emails()).toHaveLength(2);
         expect(await audit("customer.deletion_request")).toHaveLength(1);
       });
 
@@ -324,8 +326,8 @@ medusaIntegrationTestRunner({
         const done = await erase(rahim.id, { request_id: request.id });
         expect([done.status, done.data.done_email]).toEqual([200, "sent"]);
         expect(await emailOf(rahim.id)).toBeNull();
-        expect(brevo.sent).toHaveLength(1);
-        expect(brevo.sent[0]).toMatchObject({
+        expect(emails()).toHaveLength(1);
+        expect(emails()[0]).toMatchObject({
           to: "rahim@example.test",
           subject: "Your account was deleted",
         });
@@ -343,7 +345,7 @@ medusaIntegrationTestRunner({
         // Again: safe, and nobody is emailed.
         const twice = await erase(rahim.id);
         expect([twice.status, twice.data.done_email]).toEqual([200, null]);
-        expect(brevo.sent).toHaveLength(1);
+        expect(emails()).toHaveLength(1);
       });
 
       it("says when the last email was not sent, or there was no address", async () => {
