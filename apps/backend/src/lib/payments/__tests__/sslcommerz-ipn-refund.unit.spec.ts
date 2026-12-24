@@ -139,7 +139,6 @@ describe("SSLCOMMERZ refunds", () => {
     refund_trans_id: "R0123456789ABCDEF01234567",
     amount: "150.00",
     remarks: "Order refund",
-    retry: false,
     known: [] as string[],
   };
 
@@ -171,31 +170,22 @@ describe("SSLCOMMERZ refunds", () => {
     expect(await refundState(CFG, sent.refund_ref_id)).toMatchObject({ status: "refunded" });
   });
 
-  it("no answer is unknown; the retry sends the same id and SSLCOMMERZ's 'already initiated' settles it", async () => {
+  it("no answer is unknown", async () => {
     ssl.state.failNext.set("merchantTransIDvalidationAPI.php", "lost");
-    const lost = await initiateRefund(CFG, refund).catch((e) => e);
-    expect(lost).toBeInstanceOf(GatewayNoAnswer);
-    const again = await initiateRefund(CFG, { ...refund, retry: true });
+    await expect(initiateRefund(CFG, refund)).rejects.toBeInstanceOf(GatewayNoAnswer);
     expect(ssl.state.refunds).toHaveLength(1);
-    expect(again.refund_ref_id).toBe(ssl.state.refunds[0]!.refund_ref_id);
   });
 
-  it("'already initiated' for a first request, or for a refund we hold, is never recorded as this one", async () => {
+  it("'already initiated', or a reference we hold, is never recorded as this refund", async () => {
     const first = await initiateRefund(CFG, refund);
-    ssl.state.refundInProgress = true;
     const other = { ...refund, refund_trans_id: "R999999999999999999999999", amount: "20.00" };
+    ssl.state.refundInProgress = true;
     await expect(initiateRefund(CFG, other)).rejects.toBeInstanceOf(GatewayNoAnswer);
+    ssl.state.refundInProgress = false;
+    ssl.state.refundAnswer = { refund_ref_id: first.refund_ref_id };
     await expect(
-      initiateRefund(CFG, { ...other, retry: true, known: [first.refund_ref_id] }),
+      initiateRefund(CFG, { ...other, known: [first.refund_ref_id] }),
     ).rejects.toBeInstanceOf(GatewayNoAnswer);
-    expect(ssl.state.refunds).toHaveLength(1);
-  });
-
-  it("a refusal of a retry does not say what became of the first request: still unknown", async () => {
-    ssl.state.refundsRefused = true;
-    const err = await initiateRefund(CFG, { ...refund, retry: true }).catch((e) => e);
-    expect(err).toBeInstanceOf(GatewayNoAnswer);
-    expect(err.message).toContain("Refund is not enabled for this store");
   });
 
   it.each([

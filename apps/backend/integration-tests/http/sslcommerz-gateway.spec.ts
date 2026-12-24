@@ -321,38 +321,129 @@ medusaIntegrationTestRunner({
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
         });
 
-        it("no answer: outcome unknown, other refunds blocked; the same refund again sends the same id, once", async () => {
+        const REFUND = "merchantTransIDvalidationAPI.php";
+        /** Refund requests, not the queries about one. */
+        const sent = () => ssl.sent(REFUND).filter((r) => r.query.get("refund_trans_id")).length;
+        const sql = (query: string, bindings: unknown[]) =>
+          (
+            container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+              raw: (q: string, b: unknown[]) => Promise<unknown>;
+            }
+          ).raw(query, bindings);
+        const ageRefunds = (paymentId: string, seconds: number) =>
+          sql(
+            `update refund set updated_at = now() - make_interval(secs => ?::int) where payment_id = ?`,
+            [seconds, paymentId],
+          );
+
+        it("no answer: outcome unknown, nothing more is sent; staff record it from the merchant panel", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           // SSLCOMMERZ took the request, and its answer never arrived.
-          ssl.state.failNext.set("merchantTransIDvalidationAPI.php", "lost");
+          ssl.state.failNext.set(REFUND, "lost");
           const first = await refund(payment.id, 500);
           expect(first.status).toBeGreaterThanOrEqual(400);
           const told = JSON.stringify(first.data);
           expect(told).toContain("it is not known whether the refund of 500.00 BDT was sent");
           expect(told).toContain("আগে মার্চেন্ট প্যানেল দেখুন");
-          // SSLCOMMERZ cannot be asked first: staff read what the retry really does.
-          expect(told).toContain("the shop sends the same request again");
-          expect(told).toContain("শপ একই অনুরোধ আবার পাঠাবে");
+          // SSLCOMMERZ cannot be asked: the text does not promise that the shop looks for it.
+          expect(told).not.toContain("looks for it");
           expect(told).not.toContain("bKash");
           expect(logged()).toContain("REFUND OUTCOME UNKNOWN");
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
 
-          // Another amount cannot be the same request: refused, SSLCOMMERZ is not asked.
+          // However often it is tried again, and for whatever amount: SSLCOMMERZ is not called.
           const asked = ssl.requests.length;
-          const other = await refund(payment.id, 300);
-          expect(other.status).toBeGreaterThanOrEqual(400);
-          expect(JSON.stringify(other.data)).toContain("An earlier refund of 500.00 BDT");
+          for (const amount of [500, 500, 300]) {
+            expect((await refund(payment.id, amount)).status).toBeGreaterThanOrEqual(400);
+          }
           expect(ssl.requests).toHaveLength(asked);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
 
+          // Staff saw it in the panel: recorded with the switch off. Then a new refund goes out.
+          await save({ refund_api: "off" });
           expect((await refund(payment.id, 500)).status).toBe(200);
-          expect(ssl.state.refunds).toHaveLength(1);
-          const [after] = await orderPayments(container, orderId);
-          expect(after.refunds).toHaveLength(1);
-          expect(refundRefs(after)).toEqual([ssl.state.refunds[0]!.refund_ref_id]);
-          // Settled: the next refund has a new id.
+          await save({ refund_api: "on" });
           expect((await refund(payment.id, 300)).status).toBe(200);
           expect(new Set(ssl.state.refunds.map((r) => r.refund_trans_id)).size).toBe(2);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(2);
+        });
+
+        it("sent by SSLCOMMERZ, but Medusa could not save it: the same refund again only records it", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          const { paymentService_ } = container.resolve(Modules.PAYMENT) as unknown as {
+            paymentService_: { update: () => Promise<unknown> };
+          };
+          jest.spyOn(paymentService_, "update").mockRejectedValueOnce(new Error("database gone"));
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          expect(sent()).toBe(1);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+
+          const other = await refund(payment.id, 300);
+          expect(other.status).toBe(400);
+          expect(other.data.message).toContain("already sent an earlier refund of 500.00 BDT");
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect(sent()).toBe(1);
+          const [after] = await orderPayments(container, orderId);
+          expect(refundRefs(after)).toEqual([ssl.state.refunds[0]!.refund_ref_id]);
+        });
+
+        it("a refund still pending stops any other, whatever its age", async () => {
+          await switchOn({ refund_api: "on" });
+          const { payment } = await paidOrder();
+          await sql(
+            `insert into refund (id, payment_id, amount, raw_amount, status, metadata)
+             values ('ref_cut', ?, 500, '{"value":"500","precision":20}', 'pending', ?::jsonb)`,
+            [payment.id, JSON.stringify({ gateway: { state: "sending", request_id: "RCUT" } })],
+          );
+          await ageRefunds(payment.id, 300);
+          for (const amount of [500, 300]) {
+            expect((await refund(payment.id, amount)).data.code).toBe("refund_running");
+          }
+          // Long after, the server must have stopped: unclear, so still nothing is sent.
+          await ageRefunds(payment.id, 3600);
+          for (const amount of [300, 500, 500]) {
+            expect((await refund(payment.id, amount)).status).toBeGreaterThanOrEqual(400);
+          }
+          expect(sent()).toBe(0);
+        });
+
+        it("the browser hangs up while SSLCOMMERZ works: the same refund again is refused", async () => {
+          await switchOn({ refund_api: "on" });
+          const { payment } = await paidOrder();
+          const real = global.fetch;
+          let answer!: () => void;
+          let asked!: () => void;
+          const answering = new Promise<void>((resolve) => (answer = resolve));
+          const asking = new Promise<void>((resolve) => (asked = resolve));
+          // Not a spy: the mock gateway already is one.
+          global.fetch = async (url, init) => {
+            if (String(url).includes("refund_trans_id=")) {
+              asked();
+              await answering;
+            }
+            return real(url, init);
+          };
+          const browser = new AbortController();
+          const first = api
+            .post(
+              `/admin/payments/${payment.id}/refund`,
+              { amount: 500 },
+              { headers: owner, signal: browser.signal },
+            )
+            .catch(() => "gone");
+          await asking;
+          browser.abort();
+          expect(await first).toBe("gone");
+          await sleep(300);
+          await ageRefunds(payment.id, 70); // no longer the double click of a minute
+          const again = refund(payment.id, 500);
+          await sleep(1500);
+          answer();
+          expect((await again).status).toBe(409);
+          global.fetch = real;
+          expect(ssl.state.refunds).toHaveLength(1);
         });
 
         it("a double click, or two staff members at once: one refund, one request", async () => {
