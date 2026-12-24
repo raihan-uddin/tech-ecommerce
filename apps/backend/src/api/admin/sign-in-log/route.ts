@@ -1,0 +1,45 @@
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { z } from "@medusajs/framework/zod";
+import { STAFF_RBAC_MODULE } from "../../../modules/staff-rbac";
+import type StaffRbacModuleService from "../../../modules/staff-rbac/service";
+
+const Query = z.object({
+  action: z.string().max(60).optional(),
+  user_id: z.string().max(60).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+/**
+ * GET /admin/sign-in-log (`staff.manage`, issue 288): the staff sign-in log, newest first, by
+ * action and by staff user. Read-only; rows are deleted after 180 days.
+ */
+export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  const parsed = Query.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ type: "invalid_data", message: z.prettifyError(parsed.error) });
+    return;
+  }
+  const { action, user_id, limit, offset } = parsed.data;
+  const [rows, count] = await req.scope
+    .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+    .listAndCountStaffSignInLogs(
+      { ...(action ? { action } : {}), ...(user_id ? { user_id } : {}) },
+      {
+        select: [
+          "id",
+          "action",
+          "user_id",
+          "email_hash",
+          "detail",
+          "ip",
+          "user_agent",
+          "created_at",
+        ],
+        order: { created_at: "DESC" },
+        take: limit,
+        skip: offset,
+      },
+    );
+  res.json({ entries: rows, count, limit, offset });
+}

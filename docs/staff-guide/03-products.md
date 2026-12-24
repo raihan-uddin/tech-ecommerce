@@ -56,6 +56,10 @@ The note also appears under the sentence with the maker's sheet: that is fine, s
 
 A cable's fire class, an exit sign light and a break-glass button are fine. The note can also appear on general advice that promises nothing about a product: read the text once more, and leave it if that is so.
 
+## Door products (locks, exit buttons, terminals)
+
+The Security builder uses only products whose door fields are filled in. Open the product, card **Specifications**, press **Show door fields** (only the Owner and our support, who may change the Builder rules, can fill them in). Fill them in from the maker's datasheet for **that exact model**. If the datasheet does not say it, leave the field empty: do not guess. Then choose the product in **Builder rules**, tab **Security**.
+
 ## Bulk prices (price falls with quantity)
 
 Only on shops where this is switched on (Arvex). Open the product, open the **variant**, find the card **Bulk prices**:
