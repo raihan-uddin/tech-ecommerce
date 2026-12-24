@@ -43,6 +43,7 @@ export const docs: Doc[] = products
     const unit = saleUnitOf(p, v);
     // Mirrors the Store API fixture: a product without stock_state (i = 10) has none here either.
     const state = (p as { stock_state?: keyof typeof RANK }).stock_state;
+    const titleBn = (p.metadata as { title_bn?: string }).title_bn;
     const attrs: Record<string, unknown> = {};
     for (const a of p.attribute_values) {
       attrs[a.attribute.key] =
@@ -56,6 +57,7 @@ export const docs: Doc[] = products
       id: p.id,
       handle: p.handle,
       title: p.title,
+      ...(titleBn ? { title_bn: titleBn } : {}),
       model_number: p.metadata.model_number,
       brand: p.brand.name,
       brand_handle: p.brand.handle,
@@ -118,13 +120,19 @@ export interface SearchBody {
   sort?: string[];
   facets?: string[];
   attributesToRetrieve?: string[];
+  attributesToSearchOn?: string[];
 }
 
 export function search(body: SearchBody) {
   const text = (body.q ?? "").toLowerCase();
+  // The title, and the Bangla name unless the query names its fields without it (issue 1714).
+  const names = (d: Doc) => [
+    d.title,
+    body.attributesToSearchOn?.includes("title_bn") === false ? "" : (d.title_bn ?? ""),
+  ];
   let hits = docs.filter(
     (d) =>
-      (!text || String(d.title).toLowerCase().includes(text)) &&
+      (!text || names(d).some((n) => String(n).toLowerCase().includes(text))) &&
       (body.filter ?? []).every((f) => matches(d, f)),
   );
   const facetDistribution: Record<string, Record<string, number>> = {};

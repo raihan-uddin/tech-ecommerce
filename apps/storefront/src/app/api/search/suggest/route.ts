@@ -8,6 +8,7 @@ import {
 } from "../../../../lib/catalog/categories.ts";
 import { DEFAULT_STATE } from "../../../../lib/catalog/listing.ts";
 import { CATEGORY_FACET } from "../../../../lib/catalog/meili.ts";
+import { inLocale } from "../../../../lib/catalog/products.ts";
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../../lib/data/products.ts";
@@ -41,11 +42,13 @@ export interface SearchSuggestions {
   total: number;
   /**
    * `id`: for the compare page's "Add product…" (issue 193). `perMetre`: the price is per metre
-   * (a cable sold by length, `metadata.unit = "m"`).
+   * (a cable sold by length, `metadata.unit = "m"`). `lang`: the language of `title`, Bangla only
+   * on /bn for a product that has a Bangla name (issue 1714).
    */
   products: {
     id: string;
     title: string;
+    lang: "en" | "bn";
     href: string;
     image: string | null;
     price: number | null;
@@ -108,14 +111,18 @@ async function suggestions(locale: Locale, q: string): Promise<SearchSuggestions
   const search = href(routes.search, locale);
   return {
     total: result.total,
-    products: result.items.slice(0, PRODUCTS).map((p) => ({
-      id: p.id,
-      title: p.title,
-      href: href(p.path, locale),
-      image: p.image,
-      price: p.price,
-      perMetre: p.perMetre,
-    })),
+    products: result.items.slice(0, PRODUCTS).map((item) => {
+      const p = inLocale(item, locale);
+      return {
+        id: p.id,
+        title: p.title,
+        lang: p.titleEn ? "bn" : "en",
+        href: href(p.path, locale),
+        image: p.image,
+        price: p.price,
+        perMetre: p.perMetre,
+      };
+    }),
     categories: buildCategoryTree(all, locale)
       .filter((c) => (counts[c.handle] ?? 0) > 0)
       .sort((a, b) => counts[b.handle]! - counts[a.handle]!)

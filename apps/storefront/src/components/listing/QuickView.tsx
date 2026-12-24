@@ -46,6 +46,8 @@ export interface QuickViewLabels {
 
 export interface QuickViewProduct {
   title: string;
+  /** The language of `title`: Bangla only on /bn, for a product that has a Bangla name. */
+  titleLang: "en" | "bn";
   href: string;
   /** For the rest of the photos, read when the dialog opens. */
   handle: string;
@@ -210,7 +212,7 @@ export function QuickView({
             </div>
             <div className="flex min-w-0 flex-col gap-3.5">
               {/* F-11 252:44644: the brand chip and the stock badge, then the title. The product
-                text stays English on /bn at launch (HANDOFF §2). */}
+                text is English on /bn too (HANDOFF §2), unless the card has a Bangla name. */}
               {brand || p.stock ? (
                 <div className="flex min-h-6 flex-wrap items-center gap-2">
                   {brand ? (
@@ -225,7 +227,7 @@ export function QuickView({
                   ) : null}
                 </div>
               ) : null}
-              <h2 id={titleId} lang="en" className="text-h2 text-fg-primary">
+              <h2 id={titleId} lang={p.titleLang} className="text-h2 text-fg-primary">
                 {p.title}
               </h2>
               {rating || sku ? (

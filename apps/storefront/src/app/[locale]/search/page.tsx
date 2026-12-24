@@ -21,6 +21,7 @@ import {
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import { listingQuery, parseListing, type ListingState } from "../../../lib/catalog/listing.ts";
 import { CATEGORY_FACET } from "../../../lib/catalog/meili.ts";
+import { inLocale } from "../../../lib/catalog/products.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
@@ -253,7 +254,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
             {result.items.length ? (
               <ListingBusy>
                 <ProductGrid
-                  products={result.items}
+                  products={result.items.map((p) => inLocale(p, locale))}
                   locale={locale}
                   t={tProduct}
                   priorityCount={2}

@@ -21,6 +21,8 @@ export interface IndexDoc {
   id: string;
   handle: string;
   title: string;
+  /** The Bangla name (issue 1714). Missing: none written, or indexed before the field existed. */
+  title_bn?: string;
   thumbnail?: string | null;
   price?: number | null;
   call_for_price?: boolean;
@@ -52,6 +54,7 @@ const FIELDS = [
   "id",
   "handle",
   "title",
+  "title_bn",
   "thumbnail",
   "price",
   "compare_at",
@@ -69,6 +72,21 @@ const FIELDS = [
   "discontinued",
   "created_at",
 ] as const satisfies readonly (keyof IndexDoc)[];
+
+/**
+ * Where a query without Bangla letters is searched: every searchable attribute of the index
+ * (backend lib/search/settings.ts) except `title_bn`. The index's synonyms link English and Bangla
+ * words ("camera", "ক্যামেরা"), so without this a Bangla name could change what an English query
+ * finds and in which order (issue 1714).
+ */
+export const LATIN_QUERY_FIELDS = [
+  "category_names_en",
+  "category_names_bn",
+  "model_number",
+  "model_compact",
+  "brand",
+  "title",
+];
 
 /**
  * Caller sorts from §2.1; `recommended` is relevance (stock_rank is already a ranking rule).
@@ -168,6 +186,7 @@ export function searchBody({
     page: state.page,
     hitsPerPage: state.limit,
     attributesToRetrieve: [...FIELDS],
+    ...(q && !/\p{Script=Bengali}/u.test(q) ? { attributesToSearchOn: LATIN_QUERY_FIELDS } : {}),
     ...(filter.length ? { filter } : {}),
     ...(sort ? { sort } : {}),
     ...(facets.length ? { facets } : {}),
@@ -224,6 +243,7 @@ export function hitToCard(d: IndexDoc): CardProduct {
     ...(d.has_options === true ? { hasOptions: true } : {}),
     path: `/${d.handle}`,
     title: d.title,
+    ...(d.title_bn ? { titleBn: d.title_bn } : {}),
     image: d.needs_photo === true || !d.thumbnail ? null : d.thumbnail,
     price,
     ...(price !== null && typeof d.compare_at === "number" && d.compare_at > price

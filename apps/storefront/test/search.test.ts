@@ -7,6 +7,7 @@ describe("parseQuery", () => {
     expect(parseQuery("  dahua   2mp ")).toBe("dahua 2mp");
     expect(parseQuery(["a", "b"])).toBe("a");
     expect(parseQuery(undefined)).toBe("");
+    expect(parseQuery("\u0995\u09c7\u09be\u09a1")).toBe("\u0995\u09cb\u09a1"); // composed (issue 1714)
     expect(parseQuery("x".repeat(300))).toHaveLength(MAX_QUERY);
   });
 });

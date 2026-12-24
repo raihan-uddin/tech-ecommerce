@@ -58,6 +58,8 @@ describe("item builders (issue 552)", () => {
   });
 
   it("a call-for-price card has no price field", () => {
+    // A Bangla name on the card is reported under the English one (issue 1714).
+    expect(itemFromCard(card({ title: "ক্যামেরা", titleEn: "Camera" })).item_name).toBe("Camera");
     expect(itemFromCard(card({ price: null }))).toEqual({
       item_id: "prod_1",
       item_name: "Hikvision DS-2CD1023G2 2MP Bullet",

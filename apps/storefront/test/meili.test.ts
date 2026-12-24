@@ -10,6 +10,7 @@ import { DEFAULT_STATE, SORTS, type Sort } from "../src/lib/catalog/listing.ts";
 import {
   facetQueries,
   hitToCard,
+  LATIN_QUERY_FIELDS,
   lowestPrice,
   lowestPriceQueries,
   NO_FILTERS,
@@ -27,6 +28,22 @@ describe("searchBody (modules-and-apis §2.1)", () => {
     expect(body).not.toHaveProperty("filter");
     // Never asks for anything that is not in the index contract.
     expect(body.attributesToRetrieve).not.toContain("inventory_quantity");
+  });
+
+  it("searches the Bangla name only for a query with Bangla letters (issue 1714)", () => {
+    const on = (q?: string) =>
+      searchBody({
+        ...(q === undefined ? {} : { q }),
+        state: DEFAULT_STATE,
+        filters: NO_FILTERS,
+        facets: [],
+      });
+    expect(on("dahua 4mp").attributesToSearchOn).toEqual(LATIN_QUERY_FIELDS);
+    expect(LATIN_QUERY_FIELDS).not.toContain("title_bn");
+    // Every field, the Bangla name included; and a listing without a query is asked as before.
+    for (const q of ["ক্যামেরা", "dahua ক্যামেরা", "", undefined]) {
+      expect(on(q), String(q)).not.toHaveProperty("attributesToSearchOn");
+    }
   });
 
   it("sorts keep out of stock last", () => {
@@ -202,6 +219,17 @@ describe("hits and results", () => {
       hitToCard({ id: "p", handle: "h", title: "T", price: 900, call_for_price: true }).price,
     ).toBeNull();
     expect(hitToCard({ id: "p", handle: "h", title: "T" }).stock).toBeNull();
+  });
+
+  it("Bangla name: asked for and mapped; none, no field (issue 1714)", () => {
+    const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
+    expect(body.attributesToRetrieve).toContain("title_bn");
+    const hit = { id: "p", handle: "h", title: "Camera" };
+    expect(hitToCard({ ...hit, title_bn: "ক্যামেরা" })).toMatchObject({
+      title: "Camera",
+      titleBn: "ক্যামেরা",
+    });
+    expect(hitToCard(hit)).not.toHaveProperty("titleBn");
   });
 
   it("discontinued: asked for and mapped, so the card offers no Notify me (issue 1015)", () => {

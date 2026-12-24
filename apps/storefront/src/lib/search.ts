@@ -54,10 +54,10 @@ export interface SearchResult extends ListingResult {
   categoryIds?: string[];
 }
 
-/** The trimmed query from `?q=`, or "" (no search yet). */
+/** The trimmed query from `?q=` in composed Unicode, as the index holds text; "" = no search yet. */
 export function parseQuery(raw: string | string[] | undefined): string {
   const q = Array.isArray(raw) ? raw[0] : raw;
-  return (q ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
+  return (q ?? "").normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
 }
 
 let warnedNoIndex = false;

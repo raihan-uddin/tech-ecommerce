@@ -54,6 +54,10 @@ export interface CardProduct {
   /** Locale-free product URL: "/{handle}" (technical-seo-spec §2, one URL per product). */
   path: string;
   title: string;
+  /** The Bangla name, when staff wrote one (`metadata.title_bn`); shown through `inLocale`. */
+  titleBn?: string;
+  /** The English name, only when `title` is the Bangla one (`inLocale`): for analytics. */
+  titleEn?: string;
   /** null = no photo yet (`metadata.needs_photo`): the card shows the placeholder. */
   image: string | null;
   /** Lowest cash price; null = call for price (`price_info.call_for_price`): no Add to cart. */
@@ -186,6 +190,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     ...(variants.length > 1 ? { hasOptions: true } : {}),
     path: `/${p.handle}`,
     title: p.title,
+    ...(typeof meta.title_bn === "string" && meta.title_bn ? { titleBn: meta.title_bn } : {}),
     image: productPhoto(p),
     price: callForPrice || !cheapest ? null : cheapest.calculated_amount,
     ...(!callForPrice && cheapest && original && original > cheapest.calculated_amount
@@ -203,6 +208,11 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     ...(meta.manufacturer_discontinued === true ? { discontinued: true } : {}),
     createdAt: p.created_at ?? "",
   };
+}
+
+/** The card under the name for this language: on /bn the Bangla one, else the English (issue 1714). */
+export function inLocale(p: CardProduct, locale: string): CardProduct {
+  return locale === "bn" && p.titleBn ? { ...p, title: p.titleBn, titleEn: p.title } : p;
 }
 
 const STOCK_ORDER: Record<StockState, number> = { in_stock: 0, low_stock: 0, out_of_stock: 1 };

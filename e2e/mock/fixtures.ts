@@ -338,6 +338,8 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
     ],
     metadata: {
       model_number: model,
+      // Issue 1714 (uniview-ipc2126-4mp): a Bangla name, for search on /bn.
+      ...(i === 26 ? { title_bn: "ইউনিভিউ IPC2126-4MP আইপি ক্যামেরা" } : {}),
       ...(noContent
         ? {}
         : {

@@ -70,11 +70,14 @@ function clean<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 }
 
-/** A product card in a list. Call-for-price cards (price null) have no price. */
+/**
+ * A product card in a list. Call-for-price cards (price null) have no price. Always the English
+ * name, so one product is one item in the reports of both languages.
+ */
 export function itemFromCard(p: CardProduct, list?: GaList, index?: number): GaItem {
   return clean({
     item_id: p.id,
-    item_name: text(p.title, 150) ?? p.id,
+    item_name: text(p.titleEn ?? p.title, 150) ?? p.id,
     item_list_id: list?.id,
     item_list_name: list ? text(list.name) : undefined,
     index,
