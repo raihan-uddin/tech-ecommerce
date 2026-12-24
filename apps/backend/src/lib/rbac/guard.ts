@@ -14,6 +14,7 @@ import { hasValidPath } from "../plain-path";
 import { issuedBeforeRevoke, type StaffSession } from "../staff/session-revocation";
 import { OWNER_ROLE } from "./matrix";
 import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
+import { maySelectBy, visibleFields } from "./answer-fields";
 
 /**
  * Response fields that carry cost price or margin. They are removed from every admin response
@@ -273,6 +274,18 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     return "owner" in need
       ? deny(req, res, "Only the Owner can do this.")
       : deny(req, res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));
+  }
+
+  // A list answers only with data the role may view.
+  if (access.role !== OWNER_ROLE) {
+    const query = req.query as Record<string, unknown>;
+    const may = (k: string) => can(access, k);
+    if (!maySelectBy(path, query, may)) {
+      return deny(req, res, `Your role (${access.role}) does not allow this.`);
+    }
+    const fields = visibleFields(path, query.fields, may);
+    if (fields === undefined) delete query.fields;
+    else query.fields = fields;
   }
 
   if (
