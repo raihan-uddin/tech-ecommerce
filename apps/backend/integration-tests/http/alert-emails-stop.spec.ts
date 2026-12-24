@@ -397,6 +397,30 @@ medusaIntegrationTestRunner({
         expect(alertMails().map((m) => m.to)).toEqual([next, next]);
       });
 
+      it("moved, and the alert they signed up for meanwhile was already sent: no second email, in either language (issue 1852)", async () => {
+        const next = "moved@example.test";
+        const { me, customer_id } = await movedInOutage("01711171817", next);
+        await demand.updatePriceAlerts({ selector: {}, data: { locale: "bn" } });
+        expect((await stockAlert(0, me)).status).toBe(201);
+        await duePrice(1, { customer_id, email: next, locale: "bn" });
+        await sweep();
+        const sent = brevo.sent.map((m) => [m.to, m.subject]).sort();
+        expect(sent).toEqual([
+          [next, "Back in stock: Camera 1"],
+          [next, expect.stringMatching(/Camera 2/)],
+        ]);
+
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        await sweep();
+        expect(brevo.sent.map((m) => [m.to, m.subject]).sort()).toEqual(sent);
+        expect(await statuses()).toEqual([
+          "account cancelled",
+          "account cancelled",
+          "account notified",
+          "account notified",
+        ]);
+      });
+
       it("erased meanwhile: the alert ends and no new one names the person (issue 1852)", async () => {
         const { customer_id } = await movedInOutage("01711171815", "moved@example.test");
         const [stock] = await demand.listStockAlerts({});

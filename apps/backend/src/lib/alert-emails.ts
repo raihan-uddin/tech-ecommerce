@@ -190,7 +190,8 @@ const TABLES = {
  * because the old id is used up: it is in the email's idempotency key and in the stop link of
  * an email that may have arrived. It keeps `created_at`, its place in the queue. A sweep then
  * decides over it like over any other: price, stock, a confirmed address and the stop list.
- * No new row when the account has no address (erased, deleted) or signed up again meanwhile.
+ * No new row when the account has no address (erased, deleted) or signed up again meanwhile, also
+ * when that newer alert was already sent.
  */
 async function moveToAccount(scope: MedusaContainer, kind: Kind, id: string, customerId: string) {
   const { table, prefix, own } = TABLES[kind];
@@ -211,7 +212,11 @@ async function moveToAccount(scope: MedusaContainer, kind: Kind, id: string, cus
     await trx.raw(
       `insert into ${table} (id, variant_id, product_id, customer_id, locale, ${own}, created_at, email)
        select ?, variant_id, product_id, customer_id, locale, ${own}, created_at, ?
-         from ${table} where id = ?
+         from ${table} old where id = ? and not exists (
+           select 1 from ${table} n
+            where n.customer_id = old.customer_id and n.variant_id = old.variant_id
+              and n.created_at > old.created_at and n.deleted_at is null
+              and n.status in ('active', 'sending', 'notified'))
        on conflict do nothing`,
       [generateEntityId(undefined, prefix), email, id],
     );
