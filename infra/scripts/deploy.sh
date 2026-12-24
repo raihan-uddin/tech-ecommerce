@@ -5,7 +5,7 @@
 #   e.g. ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod v0.1.0
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
-# that tag) and deploy.log. Images come from GHCR (built by .github/workflows/release.yml).
+# that tag), deploy.log and deploy-output.log (everything the last run printed). Images come from GHCR (built by .github/workflows/release.yml).
 # Steps: tunnel check -> pre-deploy backup -> pull -> migrate -> audit log owner role -> with the
 # CMS on: its container and the shop's role in its database (cms-shop.sh) -> up --wait -> smoke
 # test -> the API from outside; on failure the previous release is started again (database
@@ -20,6 +20,23 @@ set -euo pipefail
 usage() { echo "usage: $0 <env-dir> <version> [--first-install]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 ENV_DIR=$(cd "$1" && pwd)
+
+if [ -z "${DEPLOY_SESSION:-}" ]; then
+  # One deploy at a time per installation. The lock goes when the last process with it ends.
+  exec 9> "$ENV_DIR/deploy.lock"
+  flock -n 9 || die "another deploy of $ENV_DIR is still running (tail -f $ENV_DIR/deploy.log). Nothing was changed"
+  # The rest runs in a session of its own: a lost SSH connection (or Ctrl+C) must not stop it in the
+  # middle of the switch or of a roll back, with the shop off (issue 1897). `tee -p` goes on with
+  # the file when the terminal is gone. A first install prints keys: those go to no file.
+  output="$ENV_DIR/deploy-output.log"
+  [ "${3:-}" != "--first-install" ] || output=/dev/null
+  trap 'echo; echo "The deploy goes on without this terminal. Follow it: tail -f $ENV_DIR/deploy.log"; exit 130' INT
+  # shellcheck disable=SC2016
+  DEPLOY_SESSION=1 setsid bash -o pipefail -c \
+    'bash "$@" 2>&1 < /dev/null | (umask 077; exec tee -p "$0")' "$output" "$0" "$@" &
+  wait $! && exit 0 || exit $?
+fi
+
 VERSION=$2
 CMS_SHOP=false  # set by cms_for_shop; a roll back may come before it
 FIRST_INSTALL=false
