@@ -484,6 +484,24 @@ medusaIntegrationTestRunner({
           const before = await answers();
           expect(before.every(([, titles]) => titles.length > 0)).toBe(true);
 
+          // Before the re-index of a deploy (synonyms without numbers) only the typed number is
+          // found, so the storefront asks for it when the first query finds nothing.
+          const channels = "4 চ্যানেল DVR";
+          const titles = async (q: string) => (await search(q)).hits.map((h) => h.title);
+          const synonymsPath = `/indexes/${cfg.index}/settings/synonyms`;
+          const synonyms = await meili<Record<string, string[]>>(cfg, "GET", synonymsPath);
+          expect(await titles(banglaQuery(channels))).toEqual([rows[3]![0]]);
+          await meili(
+            cfg,
+            "PUT",
+            synonymsPath,
+            Object.fromEntries(Object.entries(synonyms).filter(([k]) => !/^[০-৯]+$/.test(k))),
+          );
+          await waitFor(async () =>
+            (await titles(banglaQuery(channels))).length ? undefined : true,
+          );
+          expect(await titles(channels)).toEqual([rows[3]![0]]);
+
           for (const [i, p] of result.entries())
             await products.updateProducts(p.id, {
               metadata: { ...p.metadata, title_bn: rows[i]![3] },
@@ -499,6 +517,8 @@ medusaIntegrationTestRunner({
             ["হিকভিশন 2 মেগাপিক্সেল ডোম", 1],
             ["4 চ্যানেল DVR", 3], // the number is in the English title only
             ["2 টেরাবাইট হার্ডডিস্ক", 5],
+            ["2 TB হার্ডডিস্ক", 5],
+            ["হিকভিশন 4 MP ক্যামেরা", 0],
           ] as const) {
             expect([q, await first(q)]).toEqual([q, rows[i]![0]]);
           }

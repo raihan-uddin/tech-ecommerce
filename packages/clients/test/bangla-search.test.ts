@@ -20,6 +20,8 @@ describe("Bangla text in search (issue 1714)", () => {
       "8 port switch", // no Bangla letter
       "ক্যামেরা 4", // the last word matches by prefix: 4MP
       "5864 মডেল", // no synonym leads back to the Latin number
+      "2 TB হার্ডডিস্ক", // before a Latin unit: 2TB
+      "4 MP ক্যামেরা",
       "4MP ক্যামেরা",
       "2.8 mm ক্যামেরা",
       "DS-7104 ডিভিআর",

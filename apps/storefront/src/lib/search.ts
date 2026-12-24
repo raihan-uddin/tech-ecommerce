@@ -66,10 +66,25 @@ let warnedNoIndex = false;
 /**
  * One index query, or null when Meilisearch is not configured or fails (logged). `cached`: the
  * clean URL of a cached page (one entry per page, tag `listing`, issue 1274).
+ *
+ * Bangla words are asked as they are indexed (issue 1714); only here, because the fallback and
+ * the page need the typed text. If that finds nothing, the typed text is asked once: an index
+ * from before the number synonyms (between a deploy and its re-index) still answers it. Both
+ * requests share one time limit.
  */
 async function queryIndex(asked: IndexQuery, cached = false): Promise<IndexResult | null> {
-  // Bangla words as they are indexed. Only here: the fallback and the page need the typed text.
-  const query = asked.q ? { ...asked, q: banglaQuery(asked.q) } : asked;
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const q = asked.q && banglaQuery(asked.q);
+  if (q === asked.q) return askIndex(asked, cached, signal);
+  const result = await askIndex({ ...asked, q }, cached, signal);
+  return result?.total === 0 ? askIndex(asked, cached, signal) : result;
+}
+
+async function askIndex(
+  query: IndexQuery,
+  cached: boolean,
+  signal: AbortSignal,
+): Promise<IndexResult | null> {
   const {
     MEILISEARCH_HOST: host,
     MEILISEARCH_SEARCH_KEY: key,
@@ -104,7 +119,7 @@ async function queryIndex(asked: IndexQuery, cached = false): Promise<IndexResul
             next: { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
           }
         : { cache: "no-store" as const }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const { results } = (await res.json()) as { results: Parameters<typeof toIndexResult>[0][] };

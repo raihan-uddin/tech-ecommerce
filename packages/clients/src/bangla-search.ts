@@ -17,6 +17,7 @@ const NUMBERS = new Set([...Array.from({ length: 129 }, (_, n) => n), ...SIZES].
 
 /** A number on its own: not part of "4MP", "2.8", "DS-7104" or "16টি". */
 const NUMBER = /(?<![\p{L}\p{M}\p{N}.-])\d+(?![\p{L}\p{M}\p{N}.-])/gu;
+const BEFORE_BANGLA = new RegExp(`${NUMBER.source}(?=\\s+\\p{Script=Bengali})`, "gu");
 /** Zero-width (non-)joiners: some keyboards type them inside a word, others do not. */
 const JOINERS = /[\u200c\u200d]/g;
 
@@ -41,16 +42,14 @@ export function banglaWords(title: string): string | undefined {
 }
 
 /**
- * The query as the index is asked: unchanged without a Bangla letter; else without joiners and
- * with its numbers in Bangla digits. Only numbers that have a synonym, or an English title with
- * the number would no longer be found; and not a number that ends the query, which the index
- * matches as the start of a word ("ক্যামেরা 4" finds "4MP") while a synonym would not.
+ * The query as the index is asked: unchanged without a Bangla letter; else without joiners, and
+ * with a number before a Bangla word in Bangla digits. Any other number stays as typed, because
+ * it finds the start of an English word or its unit ("ক্যামেরা 4" and "4 MP ক্যামেরা" find "4MP")
+ * and a synonym would not. So does a number without a synonym: English titles would be lost.
  */
 export function banglaQuery(q: string): string {
   if (!/\p{Script=Bengali}/u.test(q)) return q;
   return q
     .replace(JOINERS, "")
-    .replace(NUMBER, (n, at: number, all: string) =>
-      NUMBERS.has(n) && all.slice(at + n.length).trim() ? banglaDigits(n) : n,
-    );
+    .replace(BEFORE_BANGLA, (n) => (NUMBERS.has(n) ? banglaDigits(n) : n));
 }
