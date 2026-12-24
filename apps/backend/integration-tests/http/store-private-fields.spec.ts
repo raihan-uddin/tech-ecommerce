@@ -6,6 +6,7 @@ import {
   ProductStatus,
 } from "@medusajs/framework/utils";
 import {
+  createCartCreditLinesWorkflow,
   createOrderCreditLinesWorkflow,
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
@@ -167,14 +168,17 @@ medusaIntegrationTestRunner({
       const open = (await api.post("/store/carts", { region_id: seeded.regionId }, { headers }))
         .data.cart.id as string;
       const openPaymentPath = await pay(open);
-      await container.resolve(Modules.CART).createCreditLines([
-        {
-          cart_id: open,
-          amount: 10,
-          reference: "written by staff",
-          reference_id: "note by staff",
-        },
-      ]);
+      await createCartCreditLinesWorkflow(container).run({
+        input: [
+          {
+            cart_id: open,
+            amount: 10,
+            reference: "written by staff",
+            reference_id: "note by staff",
+            metadata: null,
+          },
+        ],
+      });
 
       const internal = [
         "cod_call",
