@@ -7,6 +7,8 @@
       // to public/brand (git-ignored): both must be part of the cache, or a cache hit replays a
       // build without its logos and favicon (404) or with another version of the client's files.
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/**"],
+      // Read by next.config.ts (image formats, issue 22): part of the cache key, and passed on.
+      "env": ["IMAGE_AVIF"],
       "outputs": [".next/**", "!.next/cache/**", "public/brand/**"]
     },
     // The message override check reads clients/<id>/messages (test/message-overrides.test.ts).

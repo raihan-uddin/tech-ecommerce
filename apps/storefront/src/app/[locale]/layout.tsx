@@ -15,6 +15,7 @@ import { LocaleSwitch } from "../../components/shell/LocaleSwitch.tsx";
 import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
 import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx";
 import { routing } from "../../i18n/routing.ts";
+import { CART_DRAWER_KEYS } from "../../lib/cart-drawer-keys.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import {
@@ -41,32 +42,6 @@ import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
-
-/** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
-const CART_DRAWER_KEYS = [
-  "added",
-  "addedToast",
-  "checkoutShort",
-  "close",
-  "continue",
-  "decrease",
-  "drawerNote",
-  "drawerTitle",
-  "emptyTitle",
-  "error",
-  "freeDeliveryProgress",
-  "freeDeliveryRemaining",
-  "freeDeliveryUnlocked",
-  "increase",
-  "metreUnit",
-  "quantity",
-  "quantityOf",
-  "removeItem",
-  "stock",
-  "subtotal",
-  "undo",
-  "viewCart",
-] as const;
 
 function pickMessages<T extends Record<string, unknown>>(all: T, keys: readonly string[]) {
   return Object.fromEntries(keys.filter((k) => k in all).map((k) => [k, all[k]]));
