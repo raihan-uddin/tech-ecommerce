@@ -63,6 +63,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
@@ -78,6 +79,7 @@ import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
@@ -266,16 +268,25 @@ export function guardServerOrderMetadata(
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
  * accepts a shipment without labels, so it is refused here with a clear message. At least
  * TRACKING_NUMBER_MIN characters (issue 1619) and nothing the guest lookup refuses (issue 1710):
- * it matches on this number. Spaces at the ends are taken off before it is saved.
+ * it matches on this number. Spaces at the ends are taken off before it is saved. A parcel the
+ * shop's own people bring has no number at all (issue 483): a made-up one would be a dead link.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  if (!(req.body as { labels?: unknown[] } | undefined)?.labels?.length) {
-    return refuseTrackingNumber(res);
+  const body = req.body as
+    { labels?: unknown[]; additional_data?: { courier?: unknown } } | undefined;
+  if (isOwnDelivery(body?.additional_data?.courier)) {
+    if (!body?.labels?.length) return next();
+    res.status(400).json({
+      type: "invalid_data",
+      message: "A parcel your own team brings has no tracking number. Leave it out.",
+    });
+    return;
   }
+  if (!body?.labels?.length) return refuseTrackingNumber(res);
   checkLabels(req, res, next);
 }
 
@@ -1006,6 +1017,17 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
     },
+    // Runs after core's own body check, so `validatedBody` is there.
+    {
+      matcher: "/admin/product-categories",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
+    },
     {
       matcher: "/admin/brands",
       methods: ["POST"],
@@ -1496,7 +1518,8 @@ export default defineMiddlewares({
         rateLimit({
           name: "payment-ipn",
           windowSec: 900,
-          perIp: 60,
+          // A gateway may send every shop's notifications from a few addresses.
+          perIp: 300,
           perIdentifier: 5,
           identifiers: (req) => {
             const ref = (req.body as { tran_id?: unknown } | undefined)?.tran_id;
@@ -2119,7 +2142,13 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      additionalDataValidator: { courier: z.string().trim().max(60).optional() },
+      additionalDataValidator: {
+        courier: z.string().trim().max(60).optional(),
+        // Own delivery only: who carries it. Staff see it, customers never do.
+        carried_by: z.string().trim().max(60).optional(),
+        // Own delivery while a courier may still hold a parcel: staff looked on its portal.
+        checked: z.boolean().optional(),
+      },
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.

@@ -1031,6 +1031,55 @@ medusaIntegrationTestRunner({
             expect(logged().join("\n")).not.toContain("could not be checked");
           });
 
+          /** The cart's product becomes a tracked one with nothing left: no order can be placed. */
+          const soldOut = async (cart: { variantId: string; locationId: string }) => {
+            const inventory = container.resolve(Modules.INVENTORY);
+            const [item] = await inventory.createInventoryItems([{ sku: "GONE" }]);
+            await inventory.createInventoryLevels([
+              { inventory_item_id: item!.id, location_id: cart.locationId, stocked_quantity: 0 },
+            ]);
+            await container.resolve(ContainerRegistrationKeys.LINK).create({
+              [Modules.PRODUCT]: { variant_id: cart.variantId },
+              [Modules.INVENTORY]: { inventory_item_id: item!.id },
+              data: { required_quantity: 1 },
+            });
+            await container
+              .resolve(Modules.PRODUCT)
+              .updateProductVariants(cart.variantId, { manage_inventory: true });
+          };
+
+          it("paid, but the order cannot be placed: no new cart, and staff get the reference", async () => {
+            const cart = await old();
+            await paid(cart);
+            await soldOut(cart);
+            const res = await cart.guest("post", "/renew");
+            expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+            expect(await cart.ownOrders()).toHaveLength(0);
+            const line = logged().find((l) => l.includes("COULD NOT BE PLACED"));
+            expect(line).toContain(`reference ${cart.ref}: call the customer`);
+            expect(line).not.toMatch(/example\.test|Shopper|01700000000/);
+          });
+
+          it("not paid, and the order could not be placed anyway: a new cart, nothing for staff", async () => {
+            const cart = await old();
+            await soldOut(cart);
+            expect((await cart.guest("post", "/renew")).status).toBe(200);
+            expect(logged().join("\n")).not.toMatch(/COULD NOT BE PLACED|could not be checked/);
+          });
+
+          it("bKash, approved but never confirmed: only asked, so no money is taken for no order", async () => {
+            await switchOn("bkash", BKASH_KEYS);
+            const cart = await paying(BKASH_PROVIDER);
+            const [payment] = [...gw.bkash.values()];
+            payment!.approved = true;
+            await soldOut(cart);
+            await container
+              .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+              .raw("update payment_session set created_at = now() - interval '61 minutes'");
+            expect((await cart.guest("post", "/renew")).status).toBe(200);
+            expect(payment!.executed).toBe(0);
+          });
+
           it("the gateway cannot be reached: a new cart, and staff get the reference", async () => {
             const cart = await old();
             gw.down = true;

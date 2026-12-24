@@ -192,7 +192,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     }
   }
 
-  private async verify(data: SessionData = {}) {
+  /** `settle` false: only look, as in `check`. */
+  private async verify(data: SessionData = {}, settle = true) {
     // The keys are needed; the on/off switch is not: a payment already made is still honoured.
     const cfg = await gatewayConfig(this.slug);
     let verdict: Verdict = { state: "pending" };
@@ -202,7 +203,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       this.logger.error(`[payments] ${this.slug}: keys are missing, a payment cannot be checked`);
     } else {
       try {
-        verdict = await this.check(cfg, data, true);
+        verdict = await this.check(cfg, data, settle);
         no_answer = false;
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err;
@@ -238,8 +239,9 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return this.verify(input.data);
   }
 
+  /** Only a question (cart-owner.ts asks it for an order that cannot be placed). */
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
-    return this.verify(input.data);
+    return this.verify(input.data, false);
   }
 
   async capturePayment(input: CapturePaymentInput): Promise<CapturePaymentOutput> {
