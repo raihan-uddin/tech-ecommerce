@@ -75,6 +75,11 @@ export interface CheckoutFormProps {
   /** Seeded delivery options (fees live from Medusa); undefined if not offered. */
   delivery: { inside: ShippingChoice; outside: ShippingChoice } | undefined;
   pickups: ShippingChoice[];
+  /**
+   * The option on the cart and its charge after promotions, which the options' own prices do not
+   * know (issue 1814). Absent until an option is on the cart.
+   */
+  charged?: { option: string; amount: number } | undefined;
   /** Showroom address line for the pickup card (from business settings). */
   pickupAddress: string | undefined;
   /** Opening hours line for the pickup card (from business settings), if published. */
@@ -428,13 +433,18 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     const name = ADDRESS_FIELDS.includes(first) ? `address.${first}` : first;
     formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
   }, [clientErrors]);
-  const fee = isDelivery
+  /** What an option costs: the cart's own charge for it when that is known. */
+  const chargeOf = (o: ShippingChoice) =>
+    (state.status === "price_changed" ? state.charges[o.id] : undefined) ??
+    (p.charged?.option === o.id ? p.charged.amount : o.amount);
+  const option = isDelivery
     ? district
-      ? (district === DHAKA_DISTRICT ? p.delivery!.inside : p.delivery!.outside).amount
-      : null
-    : isPickup
-      ? (p.pickups.find((o) => o.id === method)?.amount ?? 0)
-      : null;
+      ? district === DHAKA_DISTRICT
+        ? p.delivery!.inside
+        : p.delivery!.outside
+      : undefined
+    : p.pickups.find((o) => o.id === method);
+  const fee = option ? chargeOf(option) : null;
   // A method limited to some districts (Admin → Payments, #494) shows once the shopper's district
   // is one of them; before a district is picked it is listed. Placing the order checks again.
   const paymentOptions = isDelivery
@@ -454,8 +464,8 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
             value: "delivery",
             title: t("homeDelivery"),
             description: `${t("homeDeliveryText")} · ${t("deliveryFees", {
-              inside: fees(p.delivery.inside.amount),
-              outside: fees(p.delivery.outside.amount),
+              inside: fees(chargeOf(p.delivery.inside)),
+              outside: fees(chargeOf(p.delivery.outside)),
             })}`,
             icon: <IconTruck size={22} />,
             panel: addressPanel,
@@ -480,10 +490,10 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
               o.name
             ),
           meta:
-            o.amount === 0 ? (
+            chargeOf(o) === 0 ? (
               <span className="font-semibold text-status-success-text">{t("free")}</span>
             ) : (
-              formatPrice(o.amount)
+              formatPrice(chargeOf(o))
             ),
           icon: <IconHome size={22} />,
         }))
@@ -531,19 +541,22 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   // delivery is already in `fee`, decided before the payment fee. Cash on delivery and pay at
   // showroom carry none.
   const feePercent = paymentOptions.find((o) => o.code === paymentCode)?.feePercent ?? 0;
-  const payFee = paymentFee(p.subtotal + (fee ?? 0), feePercent);
-  const total = p.subtotal + (fee ?? 0) + payFee;
+  // The last notice, while the shopper keeps the choices it was about: its figures are the page's.
+  const shown =
+    state.status === "price_changed" &&
+    state.shown.option === option?.id &&
+    state.shown.payment === paymentCode
+      ? state.shown
+      : null;
+  const subtotal = shown?.items_total ?? p.subtotal;
+  const payFee = paymentFee(subtotal + (fee ?? 0), feePercent);
+  const total = shown?.total ?? subtotal + (fee ?? 0) + payFee;
   const discount = p.discount ?? 0;
   /** What is on screen, sent with the order: the shopper is asked before paying anything else. */
-  const seen: SeenPrices = {
-    items_total: p.subtotal,
+  const seen: SeenPrices = shown ?? {
+    items_total: subtotal,
     lines: Object.fromEntries(p.items.map((i) => [i.id, i.unitPrice])),
-    option:
-      fee === null
-        ? null
-        : isDelivery
-          ? (district === DHAKA_DISTRICT ? p.delivery!.inside : p.delivery!.outside).id
-          : method,
+    option: option?.id ?? null,
     delivery: fee,
     payment: paymentCode ?? null,
     total,
@@ -812,7 +825,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
           lines={[
             {
               label: tCart("subtotal", { count: p.count, n: p.count }),
-              amount: p.subtotal + discount,
+              amount: subtotal + discount,
             },
             ...(discount > 0
               ? [
