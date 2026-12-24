@@ -631,6 +631,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/orders/:id/parcel-cash", need: key("orders.view") },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
+  // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
+  { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.
@@ -1186,6 +1188,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
   // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
   { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
+  // Someone asked for no more review or alert emails (issues 1738, 1718): as editing a customer.
+  {
+    methods: ["POST"],
+    path: "/admin/email-opt-outs",
+    need: all("customers.view", "orders.create"),
+  },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),

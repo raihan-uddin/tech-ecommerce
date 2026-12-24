@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { routing } from "../../../../../../i18n/routing.ts";
 import { backendClientHeaders } from "../../../../../../lib/backend-headers.ts";
+import { backendUrl } from "../../../../../../lib/backend-path.ts";
 import { serverEnv } from "../../../../../../lib/env.ts";
+import { isId } from "../../../../../../lib/id.ts";
 
 // GET /api/account/orders/:id/invoice?locale=en|bn (issue 789): the customer's own invoice PDF.
 // The session token is an httpOnly cookie the browser cannot send to the backend, so this route
@@ -12,7 +14,7 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[\w-]{1,64}$/.test(id)) return new NextResponse(null, { status: 404, headers: NO_STORE });
+  if (!isId(id)) return new NextResponse(null, { status: 404, headers: NO_STORE });
 
   const asked = new URL(request.url).searchParams.get("locale") ?? "";
   const locale = (routing.locales as readonly string[]).includes(asked)
@@ -24,7 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const env = serverEnv();
   const upstream = await fetch(
-    `${env.MEDUSA_BACKEND_URL}/store/orders/${encodeURIComponent(id)}/invoice.pdf?locale=${locale}`,
+    backendUrl(`/store/orders/${encodeURIComponent(id)}/invoice.pdf?locale=${locale}`),
     {
       headers: {
         ...headers,
