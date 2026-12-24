@@ -57,12 +57,25 @@ test.afterAll(async ({ request }) => {
   await setAnalytics(request, null);
 });
 
-/** Records every request to Meta and Google and answers it with an empty script. */
-async function stubTags(page: Page): Promise<string[]> {
+/**
+ * Stands in for fbevents.js: replays the queue and records each call with the address it would
+ * send, the live one, as the real script does.
+ */
+const FBEVENTS = `(() => {
+  const record = (...args) => (window.__calls ??= []).push({ args, href: location.href });
+  window.fbq.callMethod = record;
+  for (const args of window.fbq.queue.splice(0)) record(...args);
+})()`;
+
+/** Records every request to Meta and answers it, Google's with an empty script. */
+async function stubTags(
+  page: Page,
+  script: string | Promise<string> = FBEVENTS,
+): Promise<string[]> {
   const meta: string[] = [];
-  await page.route(/facebook\.net|facebook\.com/, (route) => {
+  await page.route(/facebook\.net|facebook\.com/, async (route) => {
     meta.push(route.request().url());
-    return route.fulfill({ contentType: "text/javascript", body: "" });
+    await route.fulfill({ contentType: "text/javascript", body: await script });
   });
   await page.route(/googletagmanager\.com|google-analytics\.com/, (route) =>
     route.fulfill({ contentType: "text/javascript", body: "" }),
@@ -71,11 +84,12 @@ async function stubTags(page: Page): Promise<string[]> {
 }
 
 type Call = [string, string, Record<string, unknown>?, { eventID?: string }?];
-/** What the shop asked the pixel to do: the stubbed fbevents.js never drains the queue. */
-const calls = (page: Page) =>
+const recorded = (page: Page) =>
   page.evaluate(
-    () => ((window as unknown as { fbq?: { queue: unknown[][] } }).fbq?.queue ?? []) as Call[],
+    () => (window as unknown as { __calls?: { args: Call; href: string }[] }).__calls ?? [],
   );
+/** What the shop asked the pixel to do. */
+const calls = async (page: Page) => (await recorded(page)).map((c) => c.args);
 const tracked = async (page: Page, name: string) =>
   (await calls(page)).filter((c) => c[0] === "track" && c[1] === name);
 const relayed = async (request: APIRequestContext) =>
@@ -122,10 +136,12 @@ test("accept: the pixel starts, this page's view is sent, and an add to cart goe
   await page.goto(`${prod}${PRODUCT}?utm_source=test`);
   await banner(page).getByRole("button", { name: "Accept" }).click();
   await expect.poll(() => meta.some((u) => u.includes("/en_US/fbevents.js"))).toBe(true);
-  const queue = await calls(page);
-  expect(queue.slice(0, 3)).toEqual([
+  await expect.poll(() => tracked(page, "ViewContent")).toHaveLength(1);
+  expect((await calls(page)).slice(0, 5)).toEqual([
+    ["consent", "revoke"],
     ["set", "autoConfig", false, PIXEL],
     ["init", PIXEL],
+    ["consent", "grant"],
     ["track", "PageView"],
   ]);
   const [view] = await tracked(page, "ViewContent");
@@ -199,9 +215,49 @@ test("client-side navigation: a page view per clean page, nothing from search or
   await go("/search?q=shopper@example.test");
   await go("/track-order");
   expect(await events()).toEqual(before);
+  // The last thing the pixel heard is the pause.
+  expect((await calls(page)).at(-1)).toEqual(["consent", "revoke"]);
   await go("/cart");
   await expect.poll(() => tracked(page, "PageView")).toHaveLength(2);
   expect(JSON.stringify(await calls(page))).not.toMatch(/01712345678|example\.test/);
+});
+
+test("Meta's script arriving late, on a page with a phone number: nothing is sent from there", async ({
+  page,
+  isMobile,
+}) => {
+  let arrive: (script: string) => void = () => {};
+  const meta = await stubTags(page, new Promise<string>((r) => (arrive = r)));
+  await page.addInitScript(() => {
+    window.localStorage.setItem("tn_consent", "granted");
+    window.localStorage.setItem("tn_consent_ads", "granted");
+  });
+  await page.goto(`${prod}${PRODUCT}`, { waitUntil: "load" });
+  await expect.poll(() => meta.length).toBe(1);
+  const buttons = page.getByRole("button", { name: "Add to Cart", exact: true });
+  await (isMobile ? buttons.last() : buttons.first()).click();
+  await page.getByRole("dialog").waitFor();
+  const push = (path: string) =>
+    page.evaluate(
+      (p) =>
+        (window as unknown as { next: { router: { push(p: string): void } } }).next.router.push(p),
+      path,
+    );
+  await push("/account/login?phone=01712345678");
+  await page.waitForURL(/phone=/);
+  arrive(FBEVENTS);
+  await expect.poll(async () => (await calls(page)).length).toBeGreaterThan(0);
+  expect((await calls(page)).filter((c) => c[0] === "track" || c[1] === "grant")).toEqual([]);
+  await push("/cart");
+  await expect.poll(() => tracked(page, "PageView")).toHaveLength(1);
+  // An address changed by the page itself, as the builder does, without the router.
+  await page.evaluate(() =>
+    window.history.replaceState(window.history.state, "", "/cart?q=shopper@example.test"),
+  );
+  expect((await calls(page)).at(-1)).toEqual(["consent", "revoke"]);
+  for (const c of await recorded(page)) {
+    if (c.args[0] === "track") expect(c.href).toBe(`${prod}/cart`);
+  }
 });
 
 test("a full load of a page with a phone number in its address, or after one, starts no pixel", async ({
@@ -379,6 +435,29 @@ test("staging / localhost: accepted, and still nothing of Meta loads or is relay
   expect(meta).toEqual([]);
   expect(await page.evaluate(() => "fbq" in window)).toBe(false);
   expect(await relayed(request)).toEqual([]);
+});
+
+test("accept, pixel id removed, reject, id saved again: nothing of Meta", async ({
+  page,
+  request,
+}) => {
+  const on = { meta_pixel_id: PIXEL, meta_server_events: true };
+  await setAnalytics(request, on);
+  const meta = await stubTags(page);
+  await page.goto(`${prod}/`);
+  await banner(page).getByRole("button", { name: "Accept" }).click();
+  await expect.poll(() => meta.length).toBeGreaterThan(0);
+  await setAnalytics(request, null);
+  await page.goto(`${prod}/`);
+  await page.getByRole("button", { name: "Cookie settings" }).click();
+  await expect(banner(page)).not.toContainText("Meta");
+  await banner(page).getByRole("button", { name: "Reject" }).click();
+  await setAnalytics(request, on);
+  meta.length = 0;
+  await page.goto(`${prod}/`);
+  await page.waitForLoadState("networkidle");
+  expect(meta).toEqual([]);
+  expect(await page.evaluate(() => "fbq" in window)).toBe(false);
 });
 
 test("no pixel id saved: the banner speaks of Google Analytics only and nothing of Meta runs", async ({

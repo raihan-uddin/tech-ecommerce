@@ -18,9 +18,11 @@ import {
   type ConsentChoice,
 } from "../../lib/consent.ts";
 import { aiReferralSource } from "../../lib/ai-referral.ts";
+import { clearPixelCookies } from "../analytics/meta.ts";
 import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
+import { forgetMarketing } from "../../lib/meta-pixel.ts";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
 
@@ -156,6 +158,10 @@ export function Consent({
     // GoogleAnalytics turns the choice into a consent update (Reject: cookieless again).
     if (next === "denied") {
       document.cookie = clearRecentCookie(window.location.protocol === "https:");
+      // Also an Accept of Meta from when the shop had a pixel; if it has one now, MetaPixel saves
+      // this Reject for it.
+      forgetMarketing(storage());
+      clearPixelCookies();
     }
     setReopened(false);
     window.dispatchEvent(new Event(CONSENT_EVENT));

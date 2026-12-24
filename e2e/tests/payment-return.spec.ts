@@ -24,6 +24,8 @@ test("checkout offers one payment method while no gateway is switched on", async
 test("opened by hand without a cart: nothing to confirm, no order", async ({ page, isMobile }) => {
   await page.goto("/checkout/payment/return?paymentID=TR0011abc&status=success&tran_id=x");
   await expect(page.getByRole("heading", { name: "Confirming your payment" })).toBeVisible();
+  // The gateway's parameters leave the address (issue 558).
+  await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
   // The header steps (desktop) name this page's step, Payment, not Checkout.
   const steps = page.getByRole("navigation", { name: "Checkout steps" });
   if (isMobile) await expect(steps).toHaveCount(0);

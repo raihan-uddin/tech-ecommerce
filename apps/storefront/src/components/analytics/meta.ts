@@ -2,32 +2,44 @@
 
 // Sends the shop's events to the Meta Pixel (issue 558). track.ts calls trackMeta for every GA4
 // event; lib/meta-pixel.ts turns the ones Meta has a standard event for into that event. Nothing
-// is sent, and nothing is stored, until MetaPixel.tsx has started the pixel, which it does only
+// is sent, and nothing is stored, until meta-loader.ts has started the pixel, which it does only
 // for a visitor who accepted a banner that named Meta, on a production domain, with a pixel id
 // saved in admin.
 //
 // Like track.ts, an event fired before the pixel is started (a page's first effects run before
-// the layout's, or the visitor has not answered yet) waits in memory for that same page only.
+// the layout's, or the visitor has not answered yet) waits in memory for that same page only. Its
+// copy for the pixel also waits here until Meta's script runs; the relay does not wait for that.
 
 import {
   isPixelAddress,
+  marketingGranted,
   metaEvent,
-  readMarketing,
   relayBody,
   type MetaEvent,
 } from "../../lib/meta-pixel.ts";
 
-type Fbq = (...args: unknown[]) => void;
+export type Fbq = ((...args: unknown[]) => void) & {
+  /** Set by Meta's script: from then on a call is sent, not queued. */
+  callMethod?: (...args: unknown[]) => void;
+  queue: unknown[];
+  push: unknown;
+  loaded: boolean;
+  version: string;
+  disablePushState: boolean;
+};
 
 interface Queued {
   event: MetaEvent;
   once?: string | undefined;
   path: string;
+  /** Relayed (or not wanted there) and past the once-check: only the pixel's copy still waits. */
+  passed?: boolean;
 }
 
 type MetaWindow = Window & {
   fbq?: Fbq;
-  __tnFb?: { ready: boolean; relay: boolean; queue: Queued[] };
+  /** `viewed`: the path whose page view was sent last. */
+  __tnFb?: { ready: boolean; relay: boolean; queue: Queued[]; viewed?: string | undefined };
 };
 
 const QUEUE_MAX = 20;
@@ -77,13 +89,13 @@ function relay(e: MetaEvent, path: string) {
 }
 
 /**
- * Asked again right before every send: a page's own effects run before MetaPixel's, so after a
- * client-side navigation (or a Reject in another tab) the pixel may not be stopped yet.
+ * Asked again right before every send, whatever stopMeta was told (a Reject in another tab may
+ * not have arrived yet).
  */
 function maySend(): boolean {
   try {
     return (
-      readMarketing(window.localStorage) === "granted" &&
+      marketingGranted(window.localStorage) &&
       isPixelAddress(window.location.href, document.referrer)
     );
   } catch {
@@ -91,17 +103,34 @@ function maySend(): boolean {
   }
 }
 
-/** The page view, sent by the shop (the pixel's own history listener is off, see MetaPixel). */
+/** Once per path, and only when Meta's script runs: it reads the address as it sends. */
 export function sendPageView() {
   const w = window as MetaWindow;
-  if (w.fbq && maySend()) w.fbq("track", "PageView");
+  const s = state(w);
+  const { pathname } = window.location;
+  if (!w.fbq?.callMethod || s.viewed === pathname || !maySend()) return;
+  s.viewed = pathname;
+  w.fbq("track", "PageView");
+}
+
+function wait(s: ReturnType<typeof state>, q: Queued) {
+  // Only this page's events wait: earlier pages' are dropped (never sent after a later accept).
+  s.queue = s.queue.filter((x) => x.path === q.path);
+  if (s.queue.length < QUEUE_MAX) s.queue.push(q);
 }
 
 function send(w: MetaWindow, q: Queued) {
   if (!maySend()) return;
-  if (q.once && seenOnce(q.once)) return;
-  w.fbq!("track", q.event.name, q.event.params, { eventID: q.event.eventId });
-  if (state(w).relay) relay(q.event, q.path);
+  const s = state(w);
+  if (!q.passed) {
+    if (q.once && seenOnce(q.once)) return;
+    q.passed = true;
+    // Not after Meta's script: a browser that blocks it is what the server copy is for.
+    if (s.relay) relay(q.event, q.path);
+  }
+  if (w.fbq?.callMethod) {
+    w.fbq("track", q.event.name, q.event.params, { eventID: q.event.eventId });
+  } else wait(s, q);
 }
 
 /**
@@ -115,19 +144,13 @@ export function trackMeta(gaName: string, gaParams: Record<string, unknown>, onc
   const w = window as MetaWindow;
   const s = state(w);
   const q: Queued = { event, once, path: window.location.pathname };
-  if (s.ready && w.fbq) {
-    send(w, q);
-    return;
-  }
-  // Only this page's events wait: earlier pages' are dropped (never sent after a later accept).
-  s.queue = s.queue.filter((x) => x.path === q.path);
-  if (s.queue.length < QUEUE_MAX) s.queue.push(q);
+  if (s.ready) send(w, q);
+  else wait(s, q);
 }
 
-/** Called by MetaPixel once the pixel is started: sends what this page queued. */
+/** Called by meta-loader.ts while the pixel may run: sends what this page queued. */
 export function startMeta(relayOn: boolean) {
   const w = window as MetaWindow;
-  if (!w.fbq) return;
   const s = state(w);
   s.ready = true;
   s.relay = relayOn;
@@ -136,9 +159,20 @@ export function startMeta(relayOn: boolean) {
   for (const q of queue) if (q.path === window.location.pathname) send(w, q);
 }
 
-/** Called by MetaPixel when the pixel must not run (any more): nothing waits, nothing is sent. */
+/** Called by meta-loader.ts when the pixel must not run (any more): nothing waits or is sent. */
 export function stopMeta() {
   const s = state(window as MetaWindow);
   s.ready = false;
+  s.viewed = undefined;
   s.queue = [];
+}
+
+/** Expires the pixel's own cookies on this host and its parent domains. */
+export function clearPixelCookies() {
+  const labels = window.location.hostname.split(".");
+  const domains = labels.map((_, i) => labels.slice(i).join(".")).filter((d) => d.includes("."));
+  for (const name of ["_fbp", "_fbc"]) {
+    document.cookie = `${name}=; Path=/; Max-Age=0`;
+    for (const d of domains) document.cookie = `${name}=; Path=/; Domain=.${d}; Max-Age=0`;
+  }
 }

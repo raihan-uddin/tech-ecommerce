@@ -1,5 +1,5 @@
 import { OWN_ROUTES } from "@technova/clients/canonical-target";
-import type { ConsentChoice } from "./consent.ts";
+import { readConsent, type ConsentChoice } from "./consent.ts";
 import { isProductionHost } from "./hosts.ts";
 
 // Meta Pixel (issue 558). Pure helpers shared by the pixel component, the event sender, the relay
@@ -63,6 +63,22 @@ export function writeMarketing(store: Store | undefined, choice: ConsentChoice):
   }
 }
 
+/**
+ * A Reject where the banner does not name Meta (the shop removed its pixel id) takes back an
+ * earlier Accept of Meta too: no answer is left, so a banner that names Meta again asks again.
+ */
+export function forgetMarketing(store: Pick<Storage, "removeItem"> | undefined): void {
+  try {
+    store?.removeItem(MARKETING_KEY);
+  } catch {
+    // Blocked storage: nothing was saved.
+  }
+}
+
+/** Meta may run: the visitor accepted a banner that named it and has not rejected cookies since. */
+export const marketingGranted = (store: Store | undefined): boolean =>
+  readConsent(store) === "granted" && readMarketing(store) === "granted";
+
 // Every event the pixel sends carries the page's full address and `document.referrer`, and no
 // setting of the pixel changes that. So it runs only where both are known to hold nothing about
 // the shopper: an allowlist, so a new page or query parameter is closed until it is listed here.
@@ -85,13 +101,34 @@ const PIXEL_ROUTES = new Set([
 ]);
 const OWN = new Set<string>(OWN_ROUTES);
 
-/** Ad click ids and campaign tags, and the listings' sort, page and filters (lib/catalog). */
-const PIXEL_PARAM =
-  /^(?:utm_[a-z_]+|fbclid|gclid|gbraid|wbraid|msclkid|ttclid|page|upto|sort|limit|in_stock|view|price_min|price_max|brand|attr_\w+)$/;
+/**
+ * The query parameters an address may have, and what each may look like: ad click ids, campaign
+ * tags, and the listings' sort, page and filters (lib/catalog).
+ */
+const PIXEL_PARAMS: readonly [key: RegExp, value: RegExp][] = [
+  [/^(?:fbclid|gclid|gbraid|wbraid|msclkid|ttclid)$/, /^[\w-]{1,500}$/],
+  [/^utm_[a-z_]{1,20}$/, /^[\w .,|+-]{0,60}$/],
+  [/^attr_[a-z0-9_]{1,40}$/, /^[\w .,|+-]{0,60}$/],
+  [/^(?:page|upto|limit|in_stock|price_min|price_max)$/, /^\d{1,9}$/],
+  [/^(?:sort|view)$/, /^[a-z_]{1,20}$/],
+  [/^brand$/, /^[a-z0-9-]{1,80}$/],
+];
 
-/** An email address, or a Bangladesh mobile number however it is spaced. Ad ids are longer. */
-const isPersonal = (value: string) =>
-  /@|(?:^|\D)(?:(?:00)?88)?01[3-9]\d{8}(?!\d)/.test(value.replace(/[\s()+.-]/g, ""));
+/**
+ * Looks like an email address, a Bangladesh mobile number (however it is spaced, in either
+ * script's digits, with or without its first 0) or a signed token, or is still encoded after one
+ * decoding. An ad id is a longer run of digits, so it passes.
+ */
+function isPersonal(raw: string): boolean {
+  const value = raw.normalize("NFKC").replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x9e6));
+  return (
+    /[@%]|eyJ/.test(value) ||
+    /(?:^|\D)(?:(?:00)?88)?0?1[3-9]\d{8}(?!\d)/.test(value.replace(/[^\p{L}\p{N}]/gu, ""))
+  );
+}
+
+/** A section of the page (#reviews), or the chosen variant (lib/catalog/variants.ts). */
+const PIXEL_HASH = /^(?:#[a-z-]{1,40}|#variant=variant_[0-9A-HJKMNP-TV-Z]{26})?$/;
 
 /** The path is a page the pixel may run on; `locale` prefix allowed. */
 export function isPixelPath(pathname: string): boolean {
@@ -101,28 +138,31 @@ export function isPixelPath(pathname: string): boolean {
     .filter(Boolean);
   const [first] = segments;
   return (
-    segments.every((s) => /^[a-z0-9-]+$/.test(s) && !isPersonal(s)) &&
+    segments.every((s) => /^[a-z0-9-]{1,150}$/.test(s) && !isPersonal(s)) &&
     (!first || !OWN.has(first) || PIXEL_ROUTES.has(first))
   );
 }
 
 const isPixelQuery = (search: URLSearchParams) =>
-  [...search].every(([key, value]) => PIXEL_PARAM.test(key) && !isPersonal(value));
+  [...search].every(
+    ([key, value]) =>
+      PIXEL_PARAMS.some(([k, v]) => k.test(key) && v.test(value)) &&
+      !isPersonal(key) &&
+      !isPersonal(value),
+  );
 
 /**
  * Whether nothing in the page's address or its referrer is about the shopper. The referrer may
- * also be the bare checkout (the order confirmation's), or another site's address without a query.
+ * also be the bare checkout (the order confirmation's), or another site without any path.
  */
 export function isPixelAddress(href: string, referrer: string): boolean {
   try {
     const url = new URL(href);
     if (!isPixelPath(url.pathname) || !isPixelQuery(url.searchParams)) return false;
-    // A section of the page (#reviews), nothing longer or with a value.
-    if (!/^(?:#[a-z-]{1,40})?$/.test(url.hash)) return false;
+    if (!PIXEL_HASH.test(url.hash)) return false;
     if (!referrer) return true;
     const from = new URL(referrer);
-    if (from.host !== url.host)
-      return !from.search && !isPersonal(decodeURIComponent(from.pathname));
+    if (from.host !== url.host) return /^\/?$/.test(from.pathname) && !from.search;
     return (
       isPixelQuery(from.searchParams) &&
       (isPixelPath(from.pathname) ||
@@ -143,12 +183,12 @@ export function shouldLoadPixel(
   href: string | null | undefined,
   referrer: string,
   domains: readonly string[],
-  marketing: ConsentChoice | null,
+  granted: boolean,
 ): id is string {
   return (
     !!id &&
     META_PIXEL_ID.test(id) &&
-    marketing === "granted" &&
+    granted &&
     !!href &&
     isPixelAddress(href, referrer) &&
     isProductionHost(new URL(href).host, domains)

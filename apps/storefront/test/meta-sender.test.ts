@@ -16,9 +16,13 @@ const go = (path: string) => {
 };
 
 beforeEach(() => {
-  fbq = vi.fn();
+  // Meta's script is running (`callMethod`); test/meta-loader.test.ts covers one that is late.
+  fbq = Object.assign(vi.fn(), { callMethod: () => {} });
   relayed = [];
-  store = new Map([[MARKETING_KEY, "granted"]]);
+  store = new Map([
+    [MARKETING_KEY, "granted"],
+    ["tn_consent", "granted"],
+  ]);
   vi.stubGlobal("window", {
     fbq,
     localStorage: {
@@ -49,6 +53,15 @@ describe("the Meta sender", () => {
     expect(ids[1]).toBe("purchase.1042");
     expect(relayed.map((r) => r.id)).toEqual(ids);
     expect(relayed.every((r) => r.consent === "granted")).toBe(true);
+  });
+
+  it("nothing when the cookie banner's own answer is Reject, whatever was said about Meta", () => {
+    store.set("tn_consent", "denied");
+    startMeta(true);
+    sendPageView();
+    trackMeta("add_to_cart", ADD);
+    expect(fbq).not.toHaveBeenCalled();
+    expect(relayed).toEqual([]);
   });
 
   it("nothing before the pixel is started", () => {

@@ -43,6 +43,10 @@ export function PaymentReturn({
       try {
         for (let i = 0; i < TRIES; i++) {
           if (i) await new Promise((r) => setTimeout(r, WAIT_MS));
+          // The gateway's parameters are not read: out of the address before the order page opens,
+          // which hands its referrer to analytics (issue 558). Next's own state is kept, so the
+          // router does not start a navigation; it may write the address back, hence every time.
+          window.history.replaceState(window.history.state, "", window.location.pathname);
           result = await confirmPayment(locale);
           if (result.status !== "pending") break;
         }

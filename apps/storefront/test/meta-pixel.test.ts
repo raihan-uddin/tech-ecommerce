@@ -3,6 +3,7 @@ import {
   consentTextKeys,
   isPixelAddress,
   MARKETING_KEY,
+  marketingGranted,
   metaEvent,
   metaPixelId,
   parseRelayBody,
@@ -40,6 +41,16 @@ describe("marketing consent", () => {
     expect(readMarketing(store)).toBeNull();
   });
 
+  it("counts only together with the banner's own answer", () => {
+    const store = memory();
+    writeMarketing(store, "granted");
+    expect(marketingGranted(store)).toBe(false);
+    store.setItem("tn_consent", "granted");
+    expect(marketingGranted(store)).toBe(true);
+    store.setItem("tn_consent", "denied");
+    expect(marketingGranted(store)).toBe(false);
+  });
+
   it("blocked storage: no consent, and saving does not throw", () => {
     const blocked = {
       getItem: () => {
@@ -60,7 +71,7 @@ describe("shouldLoadPixel", () => {
     id: string | null | undefined,
     href: string | null,
     m: "granted" | "denied" | null,
-  ) => shouldLoadPixel(id, href, "", domains, m);
+  ) => shouldLoadPixel(id, href, "", domains, m === "granted");
 
   it("loads only with an id, consent, a production host and a clean address", () => {
     expect(load(ID, "https://shop.test/", "granted")).toBe(true);
@@ -109,6 +120,8 @@ describe("isPixelAddress: where the pixel may run", () => {
       "/bn/cctv-camera/dahua",
       "/hikvision-ipc2102-4mp",
       "/hikvision-ipc2102-4mp#reviews",
+      "/hikvision-ipc2102-4mp#variant=variant_01J8Z5T7QK3M9N2P4R6S8V0WXY",
+      "/cctv-camera?attr_lens=2.8+mm",
       "/brand/hikvision",
       "/campaign/eid-sale",
       "/cart",
@@ -153,7 +166,36 @@ describe("isPixelAddress: where the pixel may run", () => {
         "/shopper@example.test",
         "/shopper%40example.test",
         "/cart#token=abc",
+        "/cart#variant=01712345678",
+        "/cart#variant=variant_01J8Z5T7QK3M9N2P4R6S8V0WXY&token=abc",
       ],
+    ],
+    [
+      "a disguised phone, email or token",
+      [
+        // Encoded twice, and a full-width @.
+        "/?utm_content=shopper%2540example.test",
+        "/?utm_content=shopper%EF%BC%A0example.test",
+        // Bangla digits, full-width digits.
+        `/?utm_term=${encodeURIComponent("০১৭১২৩৪৫৬৭৮")}`,
+        `/?utm_term=${encodeURIComponent("０１７１２３４５６７８")}`,
+        "/?utm_term=01712_345678",
+        "/?utm_term=01712%2F345678",
+        "/?utm_term=01712.345.678",
+        "/?utm_term=1712345678",
+        "/?fbclid=01712345678",
+        "/?attr_01712345678=1",
+        "/cctv-camera?attr_x=01712_345678",
+        "/?utm_content=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc",
+        "/?fbclid=eyJhbGciOiJIUzI1NiJ9",
+        `/?utm_content=${"a".repeat(61)}`,
+        "/?utm_content=%3Cscript%3E",
+        "/cam-01712-345678",
+      ],
+    ],
+    [
+      "the builder's saved answers and a cart notice",
+      ["/package-builder/cctv?p=abc", "/cart?skipped=1"],
     ],
   ])("not on %s", (_, paths) => {
     for (const path of paths) expect([path, at(path)]).toEqual([path, false]);
@@ -169,6 +211,8 @@ describe("isPixelAddress: where the pixel may run", () => {
       "https://shop.test/checkout?email=shopper%40example.test",
       "https://mail.example/read?to=shopper%40example.test",
       "https://mail.example/u/shopper%40example.test",
+      "https://mail.example/u/shopper%2540example.test",
+      "https://shop.test/checkout/payment/return?paymentID=TR0011abc",
       "not a url",
     ]) {
       expect([from, at("/", from)]).toEqual([from, false]);
