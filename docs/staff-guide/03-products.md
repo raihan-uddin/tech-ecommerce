@@ -41,7 +41,18 @@ Open the card **Model, warranty and key specs**:
 
 Save. The product page and the home page follow within a minute.
 
-**Safety words.** An orange note appears under a text about fire doors, emergency exits, "fail-safe" or what a lock does in a power cut. Never write that a lock or bracket is for fire doors or gives a safe way out. Write what a lock does in a power cut only if the maker's sheet for that model says so. The note does not stop you from saving. For the English name and description, it is at the top of the card **Our notes on this product**.
+### Safety words on locks, brackets and doors
+
+An orange note appears under a text with these words. It names them and never stops you from saving. For the English name and description, it is at the top of the card **Our notes on this product**. Category texts have it too.
+
+| Words that bring the note | Write instead |
+|---|---|
+| **Never write these.** fire door, fire-rated or fireproof door, ফায়ার ডোর, ফায়ার দরজা, অগ্নিরোধী দরজা | The door materials the maker names: "Works with wood, metal and glass doors" · "সঠিক ব্র্যাকেট দিয়ে এটি কাঠের, মেটালের ও কাচের দরজায় ব্যবহার করা যায়।" |
+| **Never write these.** emergency exit, safe exit, escape route, panic exit, "opens in a fire", জরুরি এক্সিট, ইমারজেন্সি এক্সিট, "আগুন লাগলে দরজা খুলে যায়" | How the door is opened: "It is released by the controller or an exit button" · "কন্ট্রোলার বা এক্সিট বাটন দিয়ে খোলা যায়।" |
+| **Never write these.** fail-safe, fail-secure, ফেইল-সেফ, ফেইল-সিকিউর | Nothing, or the plain sentence in the next row if the maker's sheet says it |
+| **Only if the maker's sheet for that exact model says it.** "opens when the power is cut", "stays locked in a power cut", "needs constant power to stay locked", "বিদ্যুৎ গেলে খুলে যায়" | With the sheet: the plain sentence, "The lock opens when the power is cut". Without it: "Ask our team what this lock does when the power is cut" |
+
+A cable's fire class, an exit sign light and a break-glass button are fine. The note can also appear on general advice that promises nothing about a product: read the text once more, and leave it if that is so.
 
 ## Bulk prices (price falls with quantity)
 
