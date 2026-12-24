@@ -63,7 +63,11 @@ beforeEach(() => {
   credentials = { api_key: encryptField("email", "api_key", KEY) };
   raw = jest.fn(async (sql: string) => ({
     rows: /sales_channel_stock_location/.test(sql)
-      ? [{ name: "Banani" }, { name: "Banani" }, { name: "Uttara" }]
+      ? [
+          { name: "Banani", left_module: "sales_channel" },
+          { name: "Banani", left_module: "sales_channel" },
+          { name: "Uttara pickup", left_module: "stock_location" },
+        ]
       : [{ waiting: "2", failed: "1" }],
   }));
   search = async () => Response.json({ results: [] });
@@ -84,8 +88,8 @@ afterEach(() => {
 
 describe("system status (#1821)", () => {
   it("every part works; nothing outside is changed or sent", async () => {
-    const { parts, emails, deleted_but_linked } = await systemStatus(scope);
-    expect(deleted_but_linked).toEqual(["Banani", "Uttara"]);
+    const { parts, emails, deleted_locations_linked } = await systemStatus(scope);
+    expect(deleted_locations_linked).toEqual(["Banani"]);
     expect(parts).toMatchObject({ database: "ok", search: "ok", email: "ok", storage: "ok" });
     expect(emails).toEqual({ waiting: 2, failed: 1, failed_days: 7 });
     expect(calls).toHaveLength(4);

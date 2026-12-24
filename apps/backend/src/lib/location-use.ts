@@ -79,40 +79,38 @@ export function locationInUse(use: LocationUse): string | null {
   const why: [boolean | number, string, string][] = [
     [
       use.only_selling,
-      "It is the only location the shop sells from: first connect another location to the sales channel.",
-      "শপ শুধু এই লোকেশন থেকেই বিক্রি করে: আগে অন্য একটি লোকেশন সেলস চ্যানেলে যুক্ত করুন।",
+      "The shop sells only from here: connect another location first.",
+      "শপ শুধু এখান থেকেই বিক্রি করে: আগে অন্য একটি লোকেশন যুক্ত করুন।",
     ],
     [
       use.reservations,
-      `Reservations here: ${use.reservations}. First pack or cancel those orders, or move the reservations to another location.`,
-      `এখানে রিজার্ভেশন: ${use.reservations}টি। আগে সেই অর্ডারগুলো প্যাক বা বাতিল করুন, অথবা রিজার্ভেশনগুলো অন্য লোকেশনে সরান।`,
+      `Reservations: ${use.reservations} (pack, cancel or move).`,
+      `রিজার্ভেশন: ${use.reservations}টি (প্যাক বা বাতিল করুন, অথবা সরান)।`,
     ],
     [
       use.parcels,
-      `Packed parcels not handed over yet: ${use.parcels}. First mark them as shipped or delivered, or cancel them.`,
-      `প্যাক করা, কিন্তু এখনো হস্তান্তর হয়নি এমন পার্সেল: ${use.parcels}টি। আগে সেগুলো শিপড বা ডেলিভারড হিসেবে চিহ্নিত করুন, অথবা বাতিল করুন।`,
+      `Packed parcels: ${use.parcels} (send or cancel).`,
+      `প্যাক করা পার্সেল: ${use.parcels}টি (পাঠান বা বাতিল করুন)।`,
     ],
     [
       use.returns,
-      `Returns not received yet: ${use.returns}. First receive or cancel them.`,
-      `এখনো গ্রহণ করা হয়নি এমন রিটার্ন: ${use.returns}টি। আগে সেগুলো গ্রহণ বা বাতিল করুন।`,
+      `Open returns: ${use.returns} (receive or cancel).`,
+      `চলমান রিটার্ন: ${use.returns}টি (গ্রহণ বা বাতিল করুন)।`,
     ],
     [
       use.stock,
-      `Products with stock here: ${use.stock}. First move the stock to another location, or set it to 0.`,
-      `এখানে স্টক আছে এমন পণ্য: ${use.stock}টি। আগে স্টক অন্য লোকেশনে সরান, অথবা 0 করুন।`,
+      `Products with stock: ${use.stock} (move it or set it to 0).`,
+      `স্টক আছে এমন পণ্য: ${use.stock}টি (স্টক সরান বা 0 করুন)।`,
     ],
     [
       use.options,
-      `Delivery, pickup or return options here: ${use.options}. First set up the ones you need at another location, then delete them here.`,
-      `এখানে ডেলিভারি, পিকআপ বা রিটার্ন অপশন: ${use.options}টি। যেগুলো লাগবে, আগে অন্য লোকেশনে সেট করুন, তারপর এখান থেকে মুছুন।`,
+      `Delivery, pickup and return options: ${use.options} (set up elsewhere, then delete here).`,
+      `ডেলিভারি, পিকআপ ও রিটার্ন অপশন: ${use.options}টি (অন্য লোকেশনে সেট করে এখান থেকে মুছুন)।`,
     ],
   ];
   const now = why.filter(([needed]) => needed);
   if (!now.length) return null;
-  return (
-    [`“${use.name}” is still in use and can't be deleted.`, ...now.map(([, en]) => en)].join(" ") +
-    " / " +
-    [`“${use.name}” এখনো ব্যবহার হচ্ছে, তাই মোছা যাবে না।`, ...now.map(([, , bn]) => bn)].join(" ")
-  );
+  const en = [`“${use.name}” was not deleted: it is still in use.`, ...now.map((w) => w[1])];
+  const bn = [`“${use.name}” মোছা হয়নি: এটি এখনো ব্যবহার হচ্ছে।`, ...now.map((w) => w[2])];
+  return `${en.join(" ")} / ${bn.join(" ")}`;
 }

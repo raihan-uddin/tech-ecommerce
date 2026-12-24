@@ -6,6 +6,7 @@ import {
   createProductsWorkflow,
   createSalesChannelsWorkflow,
   createStockLocationsWorkflow,
+  deleteStockLocationsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { forgetOverview, getOverviewRows } from "../../src/lib/products-overview";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -226,9 +227,8 @@ medusaIntegrationTestRunner({
         await stock(camera.item, branch, 2);
         await channels(branch, { add: [seeded.salesChannelId] });
         expect(await shownUnits(camera)).toBe(3);
-        const res = await api.delete(`/admin/stock-locations/${branch}`, { headers: admin, ...ok });
-        expect(res.status).toBe(200);
-        // Medusa leaves the stock level behind.
+        // The admin refuses this while stock is there (issue 2027); Medusa's own leaves the stock level.
+        await deleteStockLocationsWorkflow(getContainer()).run({ input: { ids: [branch] } });
         const left = await getContainer()
           .resolve(Modules.INVENTORY)
           .listInventoryLevels({ location_id: branch });
@@ -367,7 +367,7 @@ medusaIntegrationTestRunner({
         await refreshed("out", () => channels(branch, { remove: [seeded.salesChannelId] }));
         await refreshed("in", () => channels(branch, { add: [seeded.salesChannelId] }));
         await refreshed("out", () =>
-          api.delete(`/admin/stock-locations/${branch}`, { headers: admin }),
+          deleteStockLocationsWorkflow(getContainer()).run({ input: { ids: [branch] } }),
         );
       });
     });

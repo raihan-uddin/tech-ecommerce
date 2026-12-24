@@ -24,7 +24,7 @@ const status = (over: Partial<SystemStatus["parts"]> = {}, purge = {}): SystemSt
   email_test_mode: false,
   email_key_unreadable: false,
   emails: null,
-  deleted_but_linked: [],
+  deleted_locations_linked: [],
 });
 const en = (lines: { en: string }[]) => lines.map((l) => l.en);
 
@@ -38,7 +38,7 @@ describe("System status page (#1821)", () => {
 
   it("names deleted locations that are still linked", () => {
     expect(partLines("database", status())).toEqual([]);
-    const linked = { ...status(), deleted_but_linked: ["Banani", "Uttara"] };
+    const linked = { ...status(), deleted_locations_linked: ["Banani", "Uttara"] };
     for (const text of partLines("database", linked).flatMap((l) => [l.en, l.bn])) {
       expect(text).toContain("Banani, Uttara");
     }

@@ -30,8 +30,8 @@ export type SystemStatus = {
   email_key_unreadable: boolean;
   /** null: the numbers could not be read. */
   emails: Awaited<ReturnType<typeof emailOutbox>> | null;
-  /** Deleted locations (or delivery setups) that are still linked, by name; null: not known. */
-  deleted_but_linked: string[] | null;
+  /** Deleted stock locations a sales channel is still linked to, by name; null: not known. */
+  deleted_locations_linked: string[] | null;
 };
 
 /** Whatever goes wrong is "down": the reason can hold an address and is not for this page. */
@@ -126,7 +126,9 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
     email_test_mode: email.testMode,
     email_key_unreadable: email.keyUnreadable,
     emails,
-    deleted_but_linked: stranded && [...new Set(stranded.map((l) => l.name))],
+    deleted_locations_linked: stranded && [
+      ...new Set(stranded.filter((l) => l.left_module === "sales_channel").map((l) => l.name)),
+    ],
   };
 }
 
