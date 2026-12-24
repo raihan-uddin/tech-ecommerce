@@ -1,4 +1,14 @@
-import { auditBody, fieldNames, findSnapshot, genericAction, levels } from "../core-writes";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { matches } from "../../rbac/route-table";
+import {
+  auditBody,
+  fieldNames,
+  findSnapshot,
+  genericAction,
+  levels,
+  SELF_AUDITED,
+} from "../core-writes";
 import { isSecretKey, MASK, maskSecrets } from "../record";
 
 describe("audit secrets mask (#294, security review M3)", () => {
@@ -235,5 +245,22 @@ describe("audit action names and snapshots", () => {
       "address.phone",
       "address.city",
     ]);
+  });
+});
+
+describe("one activity-log row per write (issue 1726)", () => {
+  it("every route of ours that audits its own write is in SELF_AUDITED", () => {
+    const root = join(__dirname, "../../../api/admin");
+    const writes = /export (?:async function|const) (?:POST|PUT|PATCH|DELETE)\b/;
+    const audited = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith("route.ts"))
+      .filter((file) => {
+        const source = readFileSync(join(root, file), "utf8");
+        return writes.test(source) && source.includes("auditActor(req)");
+      })
+      .map((file) => `/admin/${file.replace(/\/route\.ts$/, "").replace(/\[(\w+)\]/g, "$1")}`);
+    expect(audited.length).toBeGreaterThan(50);
+    // Missing here = the middleware writes a second, generic row for each success.
+    expect(audited.filter((path) => !SELF_AUDITED.some((p) => matches(p, path)))).toEqual([]);
   });
 });

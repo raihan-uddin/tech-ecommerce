@@ -125,7 +125,21 @@ describe("auth server actions", () => {
     expect(calls[1]!.headers.authorization).toBe("Bearer reg-1");
     expect(calls[1]!.body).not.toHaveProperty("email");
     expect(calls[1]!.body).not.toHaveProperty("phone");
+    expect(calls[1]!.headers).not.toHaveProperty("x-medusa-locale");
     expectShopperIp();
+  });
+
+  it("register on /bn: the confirm-your-email link is asked for in Bangla (issue 1588)", async () => {
+    answers["/auth/customer/phonepass/register"] = [200, { token: "reg-1" }];
+    answers["/auth/customer/phonepass"] = [200, { token: "jwt-2" }];
+    const fields = { first_name: "Rahim", phone: "01712345678", password: pass, terms: "on" };
+    await redirected(
+      register({ status: "idle" }, form({ ...fields, email: "a@b.co", locale: "bn" })),
+    );
+    expect(calls[1]).toMatchObject({
+      url: "/store/customers",
+      headers: { "x-medusa-locale": "bn" },
+    });
   });
 
   it("register: 409 phone_taken offers sign in with the number", async () => {

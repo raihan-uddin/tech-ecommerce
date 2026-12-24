@@ -64,7 +64,7 @@ const saveConnectorStep = createStep(
       last_test_message: row.last_test_message,
     };
     const saved = row
-      ? await service.updateIntegrationConnectors({ id: row.id, ...data })
+      ? await service.replaceValues({ id: row.id, ...data })
       : await service.createIntegrationConnectors({ slug, ...data });
     return new StepResponse(
       // Names only for secrets: the audit log never sees a secret or its ciphertext.
@@ -75,7 +75,7 @@ const saveConnectorStep = createStep(
   async (undo, { container }) => {
     if (!undo) return;
     const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
-    if (undo.previous) await service.updateIntegrationConnectors({ id: undo.id, ...undo.previous });
+    if (undo.previous) await service.replaceValues({ id: undo.id, ...undo.previous });
     else await service.deleteIntegrationConnectors(undo.id);
   },
 );

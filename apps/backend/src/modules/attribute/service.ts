@@ -76,6 +76,7 @@ class AttributeModuleService extends MedusaService({
    * of its spec group), so a failure leaves every attribute as it was. Each entry's plain fields
    * are written first, then its `spec_group`: Medusa merges a JSON column on update, so a group
    * is cleared before it is written (a Bangla label left out must go).
+   * `label` cannot be null, so a Bangla label left out is written as "" (no label).
    */
   @InjectTransactionManager()
   async writeAttributeChanges(
@@ -83,6 +84,7 @@ class AttributeModuleService extends MedusaService({
     @MedusaContext() sharedContext: Context = {},
   ) {
     for (const { spec_group, ...fields } of changes) {
+      if (fields.label) fields.label = { bn: "", ...(fields.label as Record<string, unknown>) };
       if (Object.keys(fields).length > 1) await this.updateAttributes(fields, sharedContext);
       if (spec_group === undefined) continue;
       await this.updateAttributes({ id: fields.id, spec_group: null }, sharedContext);

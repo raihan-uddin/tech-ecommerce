@@ -1,0 +1,7 @@
+{
+  "research": "data/research.json",
+  "neverFetchHosts": ["blocked.example"],
+  "outDir": "data/north/.out",
+  "report": "data/north/REPORT.md",
+  "ownCopy": true
+}

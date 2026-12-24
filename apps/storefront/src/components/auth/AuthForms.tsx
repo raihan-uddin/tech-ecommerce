@@ -236,6 +236,7 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
 
 export function RegisterForm({ next }: { next: string }) {
   const t = useTranslations("auth");
+  const locale = useLocale();
   const err = useErrorText();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -253,6 +254,7 @@ export function RegisterForm({ next }: { next: string }) {
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
+      <input type="hidden" name="locale" value={locale} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-3">
         <Input
           size="lg"
