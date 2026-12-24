@@ -325,6 +325,28 @@ describe("Place Order", () => {
     },
   );
 
+  it("the last step refuses pickup: there is no order, and nothing to remember", async () => {
+    answers[`POST ${CART}/complete`] = () =>
+      json({ type: "not_allowed", message: "Store pickup is not available" }, 400);
+    const after = await placeOrder({ status: "noAnswer" }, filled());
+    expect(after.status).toBe("pickupOff");
+    answers = { [`POST ${CART}`]: locked };
+    expect(await press(after)).toBe("error");
+  });
+
+  it("the session ended meanwhile: a cart that may be an order is not copied", async () => {
+    let copies = 0;
+    answers[`GET ${CART}`] = () =>
+      json({ type: "conflict", message: "This cart belongs to another customer." }, 409);
+    answers[`POST ${CART}/renew`] = () => (copies++, json({}, 500));
+    for (const status of ["noAnswer", "unsure", "unfinished"] as const) {
+      expect(await press(status)).toBe("unsure");
+    }
+    expect(copies).toBe(0);
+    await press("idle");
+    expect(copies).toBe(1);
+  });
+
   it("the backend refuses the order: there is none", async () => {
     answers[`POST ${CART}/complete`] = refused;
     expect(await press("noAnswer")).toBe("error");

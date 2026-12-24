@@ -308,6 +308,8 @@ async function tryOrder(
   if (busy || (refused && refused !== "other"))
     redirect(localePath(routes.paymentReturn, v.locale));
   if (refused) {
+    // An earlier press may still make an order of this cart: a copy of it could be a second one.
+    if (lost) return { status: "unsure" };
     // The session ended with this page open: the order goes on in a cart of the shopper's own.
     let review: boolean;
     try {
@@ -472,8 +474,9 @@ async function tryOrder(
     // An earlier press became the order while this one was on its way: show that order.
     if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
     if (isStockError(err)) return { status: "stock" };
+    // Refused at the last step: then there certainly is no order.
     if (err instanceof FetchError && PICKUP_OFF.test(err.message))
-      return { status: "pickupOff", lost };
+      return { status: "pickupOff", lost: completing ? undefined : lost };
     console.error("place order failed", err);
     // An earlier press is being completed now, and holds the cart.
     if (says(BUSY)) return { status: "noAnswer" };
