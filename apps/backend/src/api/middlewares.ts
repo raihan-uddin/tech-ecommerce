@@ -1397,6 +1397,12 @@ export default defineMiddlewares({
         paymentFeeOnSession,
       ],
     },
+    // Core's update of one payment session: the storefront does not use it, closed.
+    {
+      matcher: "/store/payment-collections/:id/payment-sessions/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
     // Store pickup switch (issue 1434, Theme & layout `store_pickup`): while it is off the pickup
     // options are not listed and cannot be chosen, and "Pay at showroom" (above) is refused.
     { matcher: "/store/shipping-options", methods: ["GET"], middlewares: [hidePickupOptions] },
