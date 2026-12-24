@@ -3,8 +3,10 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { STOCK_BUSY_MESSAGE } from "../../src/lib/stock-lock";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { COUNT_CHUNK } from "../../src/workflows/stock/apply-stock-count";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -243,6 +245,187 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(409);
         expect((await stock())["CAM-1"]).toBe(4);
         expect(await audit()).toHaveLength(0);
+      });
+
+      describe("a big count is applied in parts (issue 1726)", () => {
+        const START = 5;
+        const N = 2 * COUNT_CHUNK + 5; // two full parts and a small one
+        const skus = Array.from({ length: N }, (_, i) => `BIG-${String(i).padStart(4, "0")}`);
+        const csv = `sku,quantity\n${skus.map((sku) => `${sku},9`).join("\n")}\n`;
+        /** The big products in the order the parts are made: by inventory item id. */
+        let ordered: string[];
+
+        const locking = () => getContainer().resolve(Modules.LOCKING);
+        const log = () => getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const big = async () => {
+          const now = await stock();
+          return ordered.map((sku) => now[sku]);
+        };
+        /** [sku, from, to] of every audited change of this batch, sorted by SKU. */
+        const trail = async () =>
+          (await log().listAuditEntries({ action: "stock.count" }, { take: null }))
+            .map((e) => {
+              const after = e.after as { sku: string; stocked_quantity: number };
+              const before = e.before as { stocked_quantity: number };
+              return [after.sku, before.stocked_quantity, after.stocked_quantity];
+            })
+            .sort((a, b) => (a[0]! < b[0]! ? -1 : 1));
+        const once = skus.map((sku) => [sku, START, 9]);
+        const preview = async () => (await call("preview", { csv })).data;
+        const apply = async (token: string) => call("apply", { csv, token });
+
+        beforeEach(async () => {
+          const container = getContainer();
+          await createProductsWorkflow(container).run({
+            input: {
+              products: skus.map((sku) => ({
+                title: `Product ${sku}`,
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    sku,
+                    options: { Default: "Default" },
+                    manage_inventory: true,
+                    prices: [{ currency_code: "bdt", amount: 1000 }],
+                  },
+                ],
+              })),
+            },
+          });
+          const inventory = container.resolve(Modules.INVENTORY);
+          const found = await inventory.listInventoryItems({ sku: skus }, { take: null });
+          for (const i of found) items[i.sku!] = i.id;
+          ordered = [...skus].sort((a, b) => (items[a]! < items[b]! ? -1 : 1));
+          await inventory.createInventoryLevels(
+            skus.map((sku) => ({
+              inventory_item_id: items[sku]!,
+              location_id: seeded.locationIds[0]!,
+              stocked_quantity: START,
+            })),
+          );
+        });
+        afterEach(() => {
+          jest.restoreAllMocks();
+          for (const sku of skus) delete items[sku];
+        });
+
+        it("each part has its own lock: products of a finished part are free at once", async () => {
+          const write = log().createAuditEntries.bind(log()) as (rows: unknown) => Promise<never>;
+          const sizes: number[] = [];
+          let free = false;
+          jest.spyOn(log(), "createAuditEntries").mockImplementation((async (rows: unknown[]) => {
+            sizes.push(rows.length);
+            // What a checkout of a first-part product does while the second part is written.
+            if (sizes.length === 2) {
+              await locking().execute(items[ordered[0]!]!, async () => void (free = true), {
+                timeout: 1,
+              });
+            }
+            return write(rows);
+          }) as never);
+          const res = await apply((await preview()).token);
+          expect(res.status).toBe(200);
+          expect(res.data).toMatchObject({ updated: N, unchanged: 0, issues: [], not_applied: [] });
+          expect(sizes).toEqual([COUNT_CHUNK, COUNT_CHUNK, 5]);
+          expect(free).toBe(true);
+          expect(await big()).toEqual(ordered.map(() => 9));
+          expect(await trail()).toEqual(once);
+        });
+
+        it("a failure half way: written parts stay, the rest is listed; the sheet can be applied again", async () => {
+          const write = log().createAuditEntries.bind(log()) as (rows: unknown) => Promise<never>;
+          let calls = 0;
+          const spy = jest.spyOn(log(), "createAuditEntries").mockImplementation((async (
+            rows: unknown[],
+          ) => {
+            if (++calls === 2) throw new Error("db down");
+            return write(rows);
+          }) as never);
+          const res = await apply((await preview()).token);
+          expect(res.status).toBe(200);
+          expect(res.data).toMatchObject({ updated: COUNT_CHUNK });
+          const left = res.data.not_applied as { sku: string; line: number; problem: string }[];
+          expect(left.map((r) => r.sku)).toEqual(ordered.slice(COUNT_CHUNK).sort());
+          expect(left[0]).toMatchObject({
+            line: skus.indexOf(left[0]!.sku) + 2,
+            location,
+            problem: "write_failed",
+          });
+          expect(calls).toBe(2); // it stopped: the third part was not tried
+          spy.mockRestore();
+          // The part that failed was undone; stock and activity log agree row by row.
+          const written = new Set(ordered.slice(0, COUNT_CHUNK));
+          expect(await big()).toEqual(ordered.map((sku) => (written.has(sku) ? 9 : START)));
+          expect(await trail()).toEqual(once.filter(([sku]) => written.has(sku as string)));
+
+          // The same sheet again writes only what is missing: every row is audited once in all.
+          const again = await preview();
+          expect(again.unchanged).toBe(COUNT_CHUNK);
+          expect(again.changes).toHaveLength(N - COUNT_CHUNK);
+          const second = await apply(again.token);
+          expect(second.data).toMatchObject({ updated: N - COUNT_CHUNK, not_applied: [] });
+          expect(await big()).toEqual(ordered.map(() => 9));
+          expect(await trail()).toEqual(once);
+        });
+
+        it("a busy part and a row that moved are left out and named; the others are applied", async () => {
+          const { token } = await preview();
+          const busy = ordered[0]!;
+          const moved = ordered[COUNT_CHUNK]!;
+          await locking().acquire(items[busy]!, { ownerId: "test", expire: 60 });
+          // While the count waits for the busy product, a delivery changes one of the second part.
+          const applying = apply(token);
+          await new Promise((r) => setTimeout(r, 1500));
+          await getContainer()
+            .resolve(Modules.INVENTORY)
+            .updateInventoryLevels([
+              {
+                inventory_item_id: items[moved]!,
+                location_id: seeded.locationIds[0]!,
+                stocked_quantity: 7,
+              },
+            ]);
+          const res = await applying;
+          await locking().release(items[busy]!, { ownerId: "test" });
+          expect(res.status).toBe(200);
+          expect(res.data.updated).toBe(N - COUNT_CHUNK - 1);
+          const reasons = new Map(
+            (res.data.not_applied as { sku: string; problem: string }[]).map((r) => [
+              r.sku,
+              r.problem,
+            ]),
+          );
+          expect(reasons.size).toBe(COUNT_CHUNK + 1);
+          expect(reasons.get(moved)).toBe("stock_changed");
+          for (const sku of ordered.slice(0, COUNT_CHUNK)) {
+            expect(reasons.get(sku)).toBe("stock_busy");
+          }
+          const now = await stock();
+          expect([now[busy], now[moved], now[ordered[COUNT_CHUNK + 1]!]]).toEqual([START, 7, 9]);
+          expect(await trail()).toHaveLength(N - COUNT_CHUNK - 1);
+        });
+
+        it("nothing written at all is an error, not an empty success", async () => {
+          const { token } = await preview();
+          const spy = jest
+            .spyOn(log(), "createAuditEntries")
+            .mockRejectedValue(new Error("db down"));
+          expect((await apply(token)).status).toBe(500);
+          spy.mockRestore();
+          expect(await big()).toEqual(ordered.map(() => START));
+          expect(await trail()).toEqual([]);
+
+          // A one-part sheet whose only product is busy: 409, try again.
+          const one = `sku,quantity\n${ordered[0]},8\n`;
+          const seen = await call("preview", { csv: one });
+          await locking().acquire(items[ordered[0]!]!, { ownerId: "test", expire: 60 });
+          const refused = await call("apply", { csv: one, token: seen.data.token });
+          expect([refused.status, refused.data.message]).toEqual([409, STOCK_BUSY_MESSAGE]);
+          await locking().release(items[ordered[0]!]!, { ownerId: "test" });
+        });
       });
     });
   },

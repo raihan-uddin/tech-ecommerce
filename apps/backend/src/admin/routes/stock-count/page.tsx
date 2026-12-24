@@ -10,6 +10,7 @@ import {
   difference,
   isCsvFile,
   problemText,
+  remainingCsv,
   SHOWN_ROWS,
   type CountPreview,
   type CountResult,
@@ -36,7 +37,7 @@ const StockCountPage = () => {
   const { can, isLoading } = usePermissions();
   const input = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState<Sheet>();
-  const [done, setDone] = useState<CountResult>();
+  const [done, setDone] = useState<CountResult & { rest?: { name: string; csv: string } }>();
 
   const template = useMutation({
     mutationFn: () => apiGet<{ csv: string }>("/admin/stock-count/template"),
@@ -66,11 +67,29 @@ const StockCountPage = () => {
       toast.error(t(errorText(e)));
     },
   });
+  // The rows an apply left out (issue 1726), as a sheet of their own.
+  const previewRest = useMutation({
+    mutationFn: async (rest: { name: string; csv: string }) => ({
+      ...rest,
+      preview: await apiPost<CountPreview>("/admin/stock-count/preview", { csv: rest.csv }),
+    }),
+    onSuccess: (s) => {
+      setDone(undefined);
+      setSheet(s);
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
   const apply = useMutation({
     mutationFn: (s: Sheet) =>
       apiPost<CountResult>("/admin/stock-count/apply", { csv: s.csv, token: s.preview.token }),
-    onSuccess: (r) => {
+    onSuccess: (r, s) => {
       setSheet(undefined);
+      if (r.not_applied.length) {
+        const csv = remainingCsv(s.preview.changes, r.not_applied);
+        setDone({ ...r, rest: { name: s.name, csv } });
+        toast.warning(t({ en: "Some rows were not updated", bn: "কিছু সারি আপডেট হয়নি" }));
+        return;
+      }
       setDone(r);
       toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
     },
@@ -162,6 +181,46 @@ const StockCountPage = () => {
               en={`Every change is in the Activity log under batch ${done.batch_id}.`}
               bn={`প্রতিটি পরিবর্তন অ্যাক্টিভিটি লগে ব্যাচ ${done.batch_id} নামে আছে।`}
             />
+          )}
+          {done.rest && (
+            <>
+              <Text weight="plus">
+                {t({
+                  en: `${done.not_applied.length} rows were not updated. Their stock is as it was:`,
+                  bn: `${done.not_applied.length}টি সারি আপডেট হয়নি। এগুলোর স্টক আগের মতোই আছে:`,
+                })}
+              </Text>
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
+                    <Table.HeaderCell>SKU</Table.HeaderCell>
+                    <Table.HeaderCell>{t({ en: "Location", bn: "লোকেশন" })}</Table.HeaderCell>
+                    <Table.HeaderCell>{t({ en: "Reason", bn: "কারণ" })}</Table.HeaderCell>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {done.not_applied.slice(0, SHOWN_ROWS).map((r) => (
+                    <Table.Row key={r.line}>
+                      <Table.Cell>{r.line}</Table.Cell>
+                      <Table.Cell>{r.sku}</Table.Cell>
+                      <Table.Cell>{r.location}</Table.Cell>
+                      <Table.Cell>{t(problemText(r.problem))}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+              <More shown={SHOWN_ROWS} total={done.not_applied.length} />
+              <div>
+                <Button
+                  size="small"
+                  isLoading={previewRest.isPending}
+                  onClick={() => done.rest && previewRest.mutate(done.rest)}
+                >
+                  {t({ en: "Preview these rows again", bn: "এই সারিগুলোর প্রিভিউ আবার দেখুন" })}
+                </Button>
+              </div>
+            </>
           )}
           {done.issues.length > 0 && (
             <Help

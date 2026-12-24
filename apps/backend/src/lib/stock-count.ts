@@ -28,6 +28,9 @@ const pkg = require(specifier) as CountPackage;
 export const TEMPLATE_COLUMNS = ["sku", "location", "quantity", "name"] as const;
 export const MAX_ROWS = 5000;
 
+/** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
+export const STOCK_MOVED_MESSAGE = "Stock has changed since the preview. Preview the file again.";
+
 export type CountChange = {
   line: number;
   sku: string;

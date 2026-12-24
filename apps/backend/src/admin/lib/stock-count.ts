@@ -25,6 +25,8 @@ export type CountResult = {
   updated: number;
   unchanged: number;
   issues: CountIssue[];
+  /** Previewed changes that were not written (issue 1726); their stock is as it was. */
+  not_applied: { line: number; sku: string; location: string; problem: string }[];
 };
 
 /** Rows shown per table; the totals above the tables always count every row. */
@@ -59,6 +61,19 @@ const PROBLEMS: Record<string, Text> = {
     en: "Stock is not tracked for this product",
     bn: "এই পণ্যের স্টক হিসাব রাখা হয় না",
   },
+  // Not written by an apply (issue 1726)
+  stock_changed: {
+    en: "The stock changed after the preview",
+    bn: "প্রিভিউ দেখার পর এই স্টক বদলে গেছে",
+  },
+  stock_busy: {
+    en: "Someone else was changing this stock",
+    bn: "তখন অন্য কেউ এই স্টক পরিবর্তন করছিলেন",
+  },
+  write_failed: {
+    en: "The update stopped before this row was saved",
+    bn: "এই সারি সেভ হওয়ার আগেই আপডেট থেমে গেছে",
+  },
 };
 
 /** Why a row was rejected, in staff words; an unknown code still shows in both languages. */
@@ -75,4 +90,21 @@ export function difference(c: Pick<CountChange, "from" | "to">): string {
 /** Only CSV is read. Staff who filled the Excel sheet save it as CSV first. */
 export function isCsvFile(name: string): boolean {
   return /\.csv$/i.test(name.trim());
+}
+
+const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/**
+ * A count sheet of only the changes that were not applied, to preview again (issue 1726). Rows
+ * already applied stay out of it, so stock that was sold since then is not set back.
+ */
+export function remainingCsv(
+  changes: Pick<CountChange, "line" | "sku" | "location" | "to">[],
+  notApplied: CountResult["not_applied"],
+): string {
+  const left = new Set(notApplied.map((r) => r.line));
+  const rows = changes
+    .filter((c) => left.has(c.line))
+    .map((c) => [c.sku, c.location, String(c.to)].map(csvCell).join(","));
+  return ["sku,location,quantity", ...rows].join("\n") + "\n";
 }
