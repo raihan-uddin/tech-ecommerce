@@ -388,6 +388,68 @@ medusaIntegrationTestRunner({
         expect(values.map((v) => v.value_text)).toEqual(["exit_button"]);
       });
 
+      it("a failed save is undone, but never over somebody else's save (issue 1997)", async () => {
+        const container = getContainer();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const manager = await staffUser(container, "manager");
+        const stored = async () =>
+          Object.fromEntries(
+            (
+              await service.listProductAttributeValues(
+                { product_id: productId },
+                { relations: ["attribute"] },
+              )
+            ).map((v) => [v.attribute.key, v.value_text ?? Number(v.value_number)]),
+          );
+        const entries = () =>
+          audit.listAuditEntries({ action: "product.attributes.update", entity_id: productId });
+        expect((await set([{ attribute_id: ids.lens, value: "2.8mm" }])).status).toBe(200);
+
+        const write = audit.createAuditEntries.bind(audit);
+        const spy = jest.spyOn(audit, "createAuditEntries");
+        const warn = jest.spyOn(logger, "warn");
+        const notUndone = () =>
+          warn.mock.calls.filter(([line]) => String(line).includes("was not undone"));
+        try {
+          // The audit entry fails after the values are written: the old values come back.
+          spy.mockRejectedValueOnce(new Error("db down"));
+          const alone = await set([{ attribute_id: ids.resolution_mp, value: 4 }]);
+          expect(alone.status).toBeGreaterThanOrEqual(500);
+          expect(await stored()).toEqual({ lens: "2.8mm" });
+          expect(notUndone()).toHaveLength(0);
+
+          // Two savers. The first one's values are written; before its audit entry fails, a
+          // second staff member saves the same product, and that save succeeds.
+          let second: { status: number } | undefined;
+          spy.mockImplementationOnce(async () => {
+            spy.mockImplementation(write as never);
+            second = await set(
+              [
+                { attribute_id: ids.lens, value: "3.6mm" },
+                { attribute_id: ids.resolution_mp, value: 8 },
+              ],
+              manager.headers,
+            );
+            throw new Error("db down");
+          });
+          const first = await set([{ attribute_id: ids.resolution_mp, value: 4 }]);
+          expect(first.status).toBeGreaterThanOrEqual(500);
+          expect(second?.status).toBe(200);
+          // The second save stays, and the log says that the first was not undone.
+          expect(await stored()).toEqual({ lens: "3.6mm", resolution_mp: 8 });
+          expect(notUndone()).toHaveLength(1);
+          expect(String(notUndone()[0]![0])).toContain(productId);
+          // The activity log has the two saves that went through, the second one last.
+          const log = await entries();
+          expect(log).toHaveLength(2);
+          expect(log.map((e) => e.after)).toContainEqual({ lens: "3.6mm", resolution_mp: 8 });
+        } finally {
+          spy.mockRestore();
+          warn.mockRestore();
+        }
+      });
+
       it("validation: wrong type, unknown option, unknown or repeated attribute → 400, no change", async () => {
         await set([{ attribute_id: ids.lens, value: "2.8mm" }]);
         const bad = [

@@ -7,6 +7,7 @@ import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { listWarranty, requireCustomer } from "../../../../lib/account.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
+import { linkablePages } from "../../../../lib/data/cms-pages.ts";
 import { routes } from "../../../../lib/routes.ts";
 import { dhakaDay, formatDay, sortRows, warrantyState } from "../../../../lib/warranty.ts";
 
@@ -47,7 +48,10 @@ export default async function WarrantyPage({ params, searchParams }: Props) {
     listWarranty(locale, here),
   ]);
   const now = new Date();
-  const claim = `${href(routes.contact, locale)}#contact-form-title`;
+  // A claim goes through the contact form: no button while the shop has no such page.
+  const claim = (await linkablePages(locale))("contact")
+    ? `${href(routes.contact, locale)}#contact-form-title`
+    : null;
 
   return (
     <AccountShell locale={locale} customer={customer} active="warranty">
@@ -56,10 +60,12 @@ export default async function WarrantyPage({ params, searchParams }: Props) {
           <h1 className="text-h1 text-fg-primary">{t("warranty")}</h1>
           <p className="text-body text-fg-secondary">{t("warrantyIntro")}</p>
         </div>
-        <ButtonLink href={claim}>
-          <IconPlus size={16} />
-          {t("warrantyNew")}
-        </ButtonLink>
+        {claim ? (
+          <ButtonLink href={claim}>
+            <IconPlus size={16} />
+            {t("warrantyNew")}
+          </ButtonLink>
+        ) : null}
       </header>
 
       {rows.length ? (
@@ -132,7 +138,7 @@ export default async function WarrantyPage({ params, searchParams }: Props) {
                           ? t("warrantyToday")
                           : t("warrantySoon", { count: state.days, n: String(state.days) })}
                   </p>
-                  {state.kind === "expired" ? null : (
+                  {state.kind === "expired" || !claim ? null : (
                     <ButtonLink
                       href={claim}
                       variant="ghost"

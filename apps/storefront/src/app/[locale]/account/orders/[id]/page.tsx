@@ -1,4 +1,5 @@
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
+import { returnedItems } from "@technova/clients/returned-items";
 import { Alert, ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
@@ -17,7 +18,7 @@ import { backendClientHeaders } from "../../../../../lib/backend-headers.ts";
 import { storedAddressText } from "../../../../../lib/addresses.ts";
 import { areaName } from "../../../../../lib/area-names.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
-import { hasContentPage } from "../../../../../lib/content.ts";
+import { linkablePages } from "../../../../../lib/data/cms-pages.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
 import { paidOnline } from "../../../../../lib/order.ts";
 import { getReturnInfo } from "../../../../../lib/order-return.ts";
@@ -118,13 +119,19 @@ export default async function OrderPage({ params, searchParams }: Props) {
   // The online-payment fee line (issue 494) is a totals line, not an item.
   const { items, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
   // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
-  const { discount, coupon } = orderDiscount(order);
+  const { discount: discountNow, coupon } = orderDiscount(order);
+  // The lines as ordered, and what came back as its own line (issue 2047).
+  const back = returnedItems(items.map((i) => ({ ...i, subtotal: i.original_total })));
+  const discount = discountNow + back.discount;
+  // What the shop took off beyond that, such as the delivery charge given back; below 0: added.
+  const credit = Number(order.credit_line_total ?? 0);
   const a = order.shipping_address;
   const shipping = order.shipping_total ?? 0;
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const ordersHref = href(routes.accountOrders, locale);
   const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`;
-  const helpHref = hasContentPage("help", locale) ? href(routes.help, locale) : null;
+  const linkable = await linkablePages(locale);
+  const helpHref = linkable("help") ? href(routes.help, locale) : null;
   // Only a delivered order can be returned; the backend says whether, and until when.
   const returns =
     tracking.status === "delivered" ? await getReturnInfo(id, await backendClientHeaders()) : null;
@@ -149,7 +156,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
             : refused && returns?.block === "window_closed"
               ? tReturn("closed")
               : null;
-  const policyHref = hasContentPage("warranty", locale) ? href(routes.warranty, locale) : null;
+  const policyHref = linkable("warranty") ? href(routes.warranty, locale) : null;
 
   return (
     <AccountShell
@@ -259,7 +266,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {t("items", { count: items.length })}
         </h2>
         <ul className="flex flex-col divide-y divide-line-default px-5">
-          {items.map((i) => {
+          {back.items.map(({ line: i, returned, remaining, ordered }) => {
             const months = lineWarrantyMonths(i);
             return (
               <li key={i.id} data-testid="order-item" className="flex min-h-21 items-center gap-4">
@@ -272,10 +279,15 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     {t("qty", { count: i.quantity })}
                     {months ? ` · ${tPdp("warrantyMonths", { months: String(months) })}` : null}
                   </span>
+                  {returned > 0 ? (
+                    <span className="text-caption text-fg-secondary">
+                      {t("returnedQty", { returned, remaining })}
+                    </span>
+                  ) : null}
                 </p>
                 <span className="text-body font-semibold tabular-nums text-fg-primary">
                   {/* Before the coupon, like the cart: the discount is its own summary line. */}
-                  {formatPrice(i.original_total ?? i.total ?? i.unit_price * i.quantity)}
+                  {formatPrice(ordered)}
                 </span>
               </li>
             );
@@ -305,7 +317,10 @@ export default async function OrderPage({ params, searchParams }: Props) {
               {
                 label: t("subtotal"),
                 value: formatPrice(
-                  (order.item_total ?? order.total - shipping - payFee) - payFee + discount,
+                  (order.item_total ?? order.total - shipping - payFee) -
+                    payFee +
+                    discountNow +
+                    back.subtotal,
                 ),
               },
               // Like the cart's Order Summary: "− ৳320" in the success colour.
@@ -318,9 +333,20 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     },
                   ]
                 : []),
+              ...(back.total > 0
+                ? [{ label: t("returnedItems"), value: `− ${formatPrice(back.total)}` }]
+                : []),
               { label: t("delivery"), value: shipping ? formatPrice(shipping) : t("free") },
               ...(payFee > 0
                 ? [{ label: t("paymentFee", { percent: feePercent }), value: formatPrice(payFee) }]
+                : []),
+              ...(credit
+                ? [
+                    {
+                      label: t("adjustment"),
+                      value: `${credit > 0 ? "− " : ""}${formatPrice(Math.abs(credit))}`,
+                    },
+                  ]
                 : []),
             ].map(({ label, value, saving }) => (
               <div key={label} className="flex justify-between gap-4">

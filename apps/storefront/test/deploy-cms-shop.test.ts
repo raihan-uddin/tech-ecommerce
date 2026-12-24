@@ -20,7 +20,7 @@ function bash(script: string, env: Record<string, string> = {}) {
     REPO_DIR=/repo LOG=/dev/null ENV_FILE=/env SCRIPTS="$1/scripts" COMPOSE_PROJECT_NAME=t
     log() { echo "LOG $*"; }
     release_dir() { echo "$1/.." ; }
-    grep() { [ -z "\${OLD:-}" ] || [ "$2" != CMS_SHOP_DATABASE_URL ] || return 1; command grep "$@"; }
+    grep() { [ -z "\${OLD:-}" ] || [[ $2 != CMS_SHOP_DATABASE_URL && $2 != CMS_UNPUBLISHED_PAGES ]] || return 1; command grep "$@"; }
     git() { printf '%s\\n' m/20261216_070545_initial.ts m/20261223_211125_user_disabled.ts \\
       m/20261223_211125_user_disabled.json m/index.ts; }
     compose() {
@@ -33,7 +33,9 @@ function bash(script: string, env: Record<string, string> = {}) {
         *payload_migrations*) echo "$*" | grep -q "'20261223_211125_user_disabled'" && echo "\${MIGRATED-1}" ;;
         *ON_ERROR_STOP*) sed -n 's/^/SQL /p' | head -n 2
           echo "WARNING: another database is open"; [ -z "\${NO_ROLE:-}" ] ;;
-        *string_agg*) echo "/privacy, /terms (UNPUBLISHED in the CMS, now visible again)" ;;
+        *to_regclass*) [ -z "\${NO_LIST:-}" ] || return 1; echo "\${HAS_CMS-t}" ;;
+        *"string_agg(p.slug"*) echo "\${GONE-refund,terms}" ;;
+        *string_agg*) echo "/privacy" ;;
       esac
     }
     timeout() { shift; echo "SIGNAL $*" | sed 's/.* exec/SIGNAL exec/'; cat > /dev/null; [ -z "\${NO_SIGNAL:-}" ]; }
@@ -60,8 +62,8 @@ const block = (() => {
 })();
 const deploy = (env?: Record<string, string>) =>
   bash(
-    `VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { :; }; rollback() { echo ROLLBACK; exit 1; }
-     trap 'echo "END read=$CMS_SHOP password=\${CMS_SHOP_DB_PASSWORD:+set}"' EXIT
+    `cms_stop_off() { \${ORDER:+echo STOP_OFF}; }; VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { \${ORDER:+echo LOGS}; }; rollback() { echo ROLLBACK; exit 1; }
+     trap 'echo "END read=$CMS_SHOP password=\${CMS_SHOP_DB_PASSWORD:+set} gone=$CMS_UNPUBLISHED_PAGES"' EXIT
      ${block}`,
     env,
   );
@@ -83,14 +85,39 @@ describe("deploy.sh: the shop reads the CMS", () => {
       "SIGNAL exec -T storefront-cms node --input-type=module -",
       "LOG   ✔ the shop dropped its copies of CMS pages",
       LIVE,
-      "END read=true password=set",
+      "END read=true password=set gone=",
     ]);
   });
 
-  it("the CMS is off: only the shop's start, as before", () => {
+  it("no CMS was ever there: only the shop's start, as before", () => {
     for (const COMPOSE_PROFILES of ["storefront", ""]) {
-      expect(deploy({ COMPOSE_PROFILES }).out).toEqual([SHOP, LIVE, "END read=false password="]);
+      const { out } = deploy({ COMPOSE_PROFILES, HAS_CMS: "f" });
+      expect(out).toEqual([SHOP, LIVE, "END read=false password= gone="]);
     }
+  });
+
+  it("the CMS is switched off: the shop still gets the pages that staff unpublished", () => {
+    const off: Record<string, string>[] = [
+      { COMPOSE_PROFILES: "storefront" },
+      { CMS_SHOP_DB_PASSWORD: "" },
+    ];
+    for (const env of off) {
+      expect(deploy(env).out.slice(-4)).toEqual([
+        "LOG   unpublished in the CMS, still 404: refund, terms",
+        SHOP,
+        LIVE,
+        "END read=false password= gone=refund,terms",
+      ]);
+    }
+    const all = deploy({ COMPOSE_PROFILES: "storefront", GONE: "" }).out;
+    expect(all).toEqual([SHOP, LIVE, "END read=false password= gone="]);
+  });
+
+  it("warns when the list cannot be read, and starts the shop", () => {
+    const { out } = deploy({ NO_LOGIN: "1", NO_LIST: "1" });
+    expect(out.join("\n")).toMatch(/⚠⚠⚠ the pages unpublished in the CMS could NOT be listed/);
+    expect(out).toContain(SHOP);
+    expect(out.at(-3)).toMatch(/look whether one is VISIBLE AGAIN/);
   });
 
   it("the login fails: the shop starts with the release's pages, and the last lines say so", () => {
@@ -105,14 +132,15 @@ describe("deploy.sh: the shop reads the CMS", () => {
       expect(text).toMatch(said);
       expect(text).not.toMatch(/SIGNAL|ROLLBACK/);
       expect(text + err).not.toContain("broken");
-      expect(out.slice(-6)).toEqual([
+      expect(out.slice(-7)).toEqual([
         SHOP,
         LIVE,
         expect.stringMatching(/⚠⚠⚠ THE SHOP DOES NOT SHOW THE CMS/),
-        expect.stringMatching(/⚠⚠⚠ Info pages .*: \/privacy, \/terms \(UNPUBLISHED/),
+        expect.stringMatching(/⚠⚠⚠ Info pages .*: \/privacy$/),
+        "LOG unpublished in the CMS, still 404: refund, terms",
         expect.stringMatching(/⚠⚠⚠ Fix the cause .*, then: \S+\/scripts\/deploy\.sh \/srv\/t v1$/),
         // An empty address: the shop shows the release's pages (cms-read.test.ts, "off").
-        "END read=failed password=",
+        "END read=failed password= gone=refund,terms",
       ]);
     }
   });
@@ -120,16 +148,22 @@ describe("deploy.sh: the shop reads the CMS", () => {
   it("a release from before the shop could read the CMS: no CMS step, and the same last lines", () => {
     const { out, err } = deploy({ OLD: "1" });
     expect(err).toBe("");
+    const visible = /⚠⚠⚠ unpublished in the CMS, now VISIBLE AGAIN: refund, terms/;
     expect(out).toEqual([
+      expect.stringMatching(visible),
       SHOP,
       LIVE,
       expect.stringMatching(/⚠⚠⚠ THE SHOP DOES NOT SHOW THE CMS/),
-      expect.stringMatching(/⚠⚠⚠ Info pages .*: \/privacy, \/terms \(UNPUBLISHED/),
+      expect.stringMatching(/⚠⚠⚠ Info pages .*: \/privacy$/),
+      expect.stringMatching(visible),
       expect.stringMatching(/⚠⚠⚠ v1 is older .*docs\/runbooks\/rollback\.md/),
-      "END read=old password=set",
+      "END read=old password=set gone=refund,terms",
     ]);
     // Reading was never switched on: nothing changes for the customer.
-    expect(deploy({ OLD: "1", CMS_SHOP_DB_PASSWORD: "" }).out.slice(0, 2)).toEqual([SHOP, LIVE]);
+    expect(deploy({ OLD: "1", CMS_SHOP_DB_PASSWORD: "", GONE: "" }).out.slice(0, 2)).toEqual([
+      SHOP,
+      LIVE,
+    ]);
   });
 
   it("one timeout does not switch reading off, five failed logins do", () => {
@@ -141,19 +175,19 @@ describe("deploy.sh: the shop reads the CMS", () => {
   it("an empty password: the role is closed, the shop does not read", () => {
     const { out } = deploy({ CMS_SHOP_DB_PASSWORD: "" });
     expect(out.join("\n")).toMatch(/shop does not read the CMS\n/);
-    expect(out.slice(-3)).toEqual([SHOP, LIVE, "END read=false password="]);
+    expect(out.slice(-3)).toEqual([SHOP, LIVE, "END read=false password= gone=refund,terms"]);
   });
 
   it("a role from before keeps the shop reading when its setup fails; tried twice", () => {
     const { out } = deploy({ NO_ROLE: "1" });
     expect(out.filter((line) => line.startsWith("WARNING"))).toHaveLength(2);
-    expect(out.at(-1)).toBe("END read=true password=set");
+    expect(out.at(-1)).toBe("END read=true password=set gone=");
   });
 
   it("a signal that fails only warns", () => {
     const { out } = deploy({ NO_SIGNAL: "1" });
     expect(out.join("\n")).toMatch(/⚠⚠⚠ the CMS's signal did not reach the shop/);
-    expect(out.at(-1)).toBe("END read=true password=set");
+    expect(out.at(-1)).toBe("END read=true password=set gone=");
   });
 
   // rollback() of deploy.sh, after the CMS step left CMS_SHOP as given ("" = it never ran).
@@ -180,9 +214,13 @@ describe("deploy.sh: the shop reads the CMS", () => {
   it("a roll back: the signal while the shop reads, the last lines when it no longer does", () => {
     expect(rolledBack("true")).toMatch(/^SIGNAL .*\nLOG +✔ the shop dropped its copies/);
     expect(rolledBack("failed")).toMatch(/DOES NOT SHOW THE CMS[\s\S]*Fix the cause/);
+    // An older release failed and the newer one is back: it reads the CMS again.
+    expect(rolledBack("old")).toMatch(/^SIGNAL .*\nLOG +✔ the shop dropped its copies[^\n]*$/);
     for (const state of ["true", "failed"]) {
       const said = rolledBack(state, { OLD: "1" });
-      expect(said).toMatch(/DOES NOT SHOW THE CMS[\s\S]*UNPUBLISHED[\s\S]*v1 is older/);
+      expect(said).toMatch(
+        /DOES NOT SHOW THE CMS[\s\S]*VISIBLE AGAIN: refund, terms[\s\S]*v1 is older/,
+      );
       expect(said).not.toMatch(/SIGNAL/);
     }
   });
@@ -250,5 +288,65 @@ describe("cms-signal.mjs", () => {
     expect(await signal(env)).toBe("the shop answered 429");
     await new Promise((resolve) => server.close(resolve));
     expect(await signal({})).toMatch(/is not set/);
+  });
+});
+
+describe("the CMS is switched off: its container stops (issue 2001)", () => {
+  // `docker` is a program here: xargs cannot run a shell function.
+  const stop = (env: Record<string, string> = {}) =>
+    bash(
+      `D=$(mktemp -d); trap 'rm -r "$D"' EXIT; export D PATH="$D:$PATH"
+       cat > "$D/docker" <<'SH'
+#!/bin/bash
+echo "$*" >> "$D/calls"
+case $1 in
+  ps) [ -z "$NO_PS" ] || exit 1; printf '%s' "$RUNNING" ;;
+  update) [ -z "$NO_UPDATE" ] ;;
+  stop) [ -z "$NO_STOP" ] ;;
+esac
+SH
+       chmod +x "$D/docker"; cms_stop_off; [ ! -e "$D/calls" ] || cat "$D/calls"`,
+      {
+        COMPOSE_PROFILES: "storefront",
+        RUNNING: "",
+        NO_PS: "",
+        NO_UPDATE: "",
+        NO_STOP: "",
+        ...env,
+      },
+    ).out;
+  const PS =
+    "ps -q --filter label=com.docker.compose.project=t --filter label=com.docker.compose.service=storefront-cms";
+
+  it("stops this installation's CMS, also for after a reboot, and never removes it", () => {
+    expect(stop({ RUNNING: "abc123\n" })).toEqual([
+      "LOG   ✔ the CMS is switched off: its container is stopped, its database stays (pictures without R2: docs/runbooks/deploy.md)",
+      PS,
+      "update --restart unless-stopped abc123",
+      "stop abc123",
+    ]);
+  });
+
+  it("deploy.sh does it after the logs are saved and before the new containers start", () => {
+    const { out } = deploy({ COMPOSE_PROFILES: "storefront", HAS_CMS: "f", ORDER: "1" });
+    expect(out.slice(0, 3)).toEqual(["LOGS", "STOP_OFF", SHOP]);
+  });
+
+  it("nothing to stop: says nothing", () => {
+    expect(stop()).toEqual([PS]);
+  });
+
+  it("the CMS is on, also without the shop's own reading: Docker is not asked", () => {
+    for (const COMPOSE_PROFILES of ["storefront,cms", "cms"]) {
+      expect(stop({ COMPOSE_PROFILES, RUNNING: "abc123\n" })).toEqual([""]);
+    }
+  });
+
+  it("a failure warns, and the deploy goes on", () => {
+    expect(stop({ NO_PS: "1" })[0]).toMatch(/⚠⚠⚠ .* may still run/);
+    const failures: Record<string, string>[] = [{ NO_UPDATE: "1" }, { NO_STOP: "1" }];
+    for (const fails of failures) {
+      expect(stop({ RUNNING: "abc123\n", ...fails })[0]).toMatch(/⚠⚠⚠ .* may still run/);
+    }
   });
 });

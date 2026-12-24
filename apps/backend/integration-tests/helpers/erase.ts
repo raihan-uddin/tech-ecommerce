@@ -30,5 +30,6 @@ export async function eraseCustomer(
 /** What is still open with the customer, and the tick the Owner sends after reading it (issue 223). */
 export async function readOpenPoints(api: Api, id: string, headers: Record<string, string>) {
   const res = await api.get(`/admin/customers/${id}/open-points`, { headers });
-  return { points: res.data.open_points, tick: { open_points_seen: true } };
+  const points = res.data.open_points;
+  return { points, tick: { open_points_seen: points.fingerprint as string } };
 }

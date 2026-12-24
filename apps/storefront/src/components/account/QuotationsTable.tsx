@@ -9,6 +9,7 @@ import {
   type Quotation,
   type QuotationStatus,
 } from "../../lib/builder/account-view.ts";
+import { ActionForm } from "../ActionForm.tsx";
 
 // F-33 (252:53897) quotations table (issue 925): number, items, pieces, amount, status, and
 // Accept & Order (quoted only, within its 7 days; a builder quotation only while the builder is
@@ -148,7 +149,7 @@ export async function QuotationsTable({
                   >
                     <span className="flex flex-col items-stretch gap-2">
                       {acceptable && !asking ? (
-                        <form action={acceptQuotation} className="flex">
+                        <ActionForm action={acceptQuotation} className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={q.id} />
                           <PendingSubmit
@@ -157,7 +158,7 @@ export async function QuotationsTable({
                           >
                             {t("quoteAccept")}
                           </PendingSubmit>
-                        </form>
+                        </ActionForm>
                       ) : null}
                       {q.has_pdf ? (
                         <ButtonLink
@@ -192,14 +193,14 @@ export async function QuotationsTable({
                           })}
                         </p>
                         <div className="flex flex-wrap gap-2">
-                          <form action={acceptQuotation}>
+                          <ActionForm action={acceptQuotation}>
                             <input type="hidden" name="locale" value={locale} />
                             <input type="hidden" name="id" value={q.id} />
                             <input type="hidden" name="accept_total" value={asking.total} />
                             <PendingSubmit>
                               {t("quoteConfirmYes", { total: formatPrice(asking.total) })}
                             </PendingSubmit>
-                          </form>
+                          </ActionForm>
                           <a
                             href="?"
                             className={cx(

@@ -4,6 +4,7 @@ import { cx } from "@technova/ui";
 import { IconTrash } from "@technova/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { cancelAlert } from "../../lib/actions/account.ts";
+import { ActionForm } from "../ActionForm.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -84,7 +85,7 @@ export function AlertCancelButton({
     >
       <span className="text-caption font-medium text-fg-primary">{confirmPrompt}</span>
       <div className="flex items-center gap-2">
-        <form action={cancelAlert}>
+        <ActionForm action={cancelAlert}>
           <input type="hidden" name="locale" value={locale} />
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="kind" value={kind} />
@@ -98,7 +99,7 @@ export function AlertCancelButton({
           >
             {yesLabel}
           </button>
-        </form>
+        </ActionForm>
         <button
           ref={noRef}
           type="button"
