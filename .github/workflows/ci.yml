@@ -350,14 +350,15 @@ jobs:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
     # Store API in e2e/mock: no backend, no database. Pull requests only (free minutes).
     # One job per client folder, side by side (issue 818): the whole suite runs against each
-    # client's own build, about 13 minutes each. The tests read the client's pages, home sections
-    # and landing pages from clients/<CLIENT>/, and a spec for something the client does not have
-    # skips. A new client folder needs a line here.
+    # client's own build. The tests read the client's pages, home sections and landing pages from
+    # clients/<CLIENT>/, and a spec for something the client does not have skips. A new client
+    # folder needs a line here.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: e2e (${{ matrix.client }}, storefront + mock API)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A full run took 28m41s (issue 1717): 45 leaves room for a slow runner.
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: read
@@ -459,7 +460,8 @@ jobs:
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
-          PORT=3001 MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
+          # Port 3001 also has the AVIF switch on (issue 22): port 3000 checks the default, WebP only.
+          PORT=3001 IMAGE_AVIF=on MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
             nohup pnpm --filter @technova/storefront start > storefront-meili.log 2>&1 &
           # Port 3002: a second mock (9101) with 45 extra Wi-Fi cameras, for the hybrid Load more spec.
           E2E_BULK=1 nohup node e2e/mock/store-api.ts 9101 > mock-bulk.log 2>&1 &
@@ -485,8 +487,9 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_MEILI: "1"
+          IMAGE_AVIF: "on"
         # home.spec, not home: the filter matches the whole path, and runners work under /home.
-        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list home.spec
+        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
 
       - name: e2e hybrid Load more (mock with extra products)
         env:
