@@ -25,7 +25,7 @@ Your role decides which buttons work. If a button is missing or refused, ask a c
 
 The order page has a box **Payments** with Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. Before the parcel is sent, the order page then says "Collect no cash", and the goods are handed over without payment. You cannot undo it here.
 
-**After an order was edited**, for example during the confirmation call, Medusa shows **Mark as paid** instead. It does the same. Do not press it before the parcel is delivered and the money is in the shop.
+**After an order was edited**, for example during the confirmation call, Medusa shows **Mark as paid** instead. The button is at the bottom of the box with the order's totals, where **Outstanding amount** is shown. It does the same. Do not press it before the parcel is delivered and the money is in the shop.
 
 Record the money only like this:
 
@@ -88,7 +88,7 @@ With several parcels the box can appear before the money is here. Press only whe
 
 If your role cannot record payments, the box says so. Tell the Manager or Accounts that the money is there.
 
-- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, then record the payment on the order's page, as in "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
+- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount on the button and press **Cash received**. If the amounts differ, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
