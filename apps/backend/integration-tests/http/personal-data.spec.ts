@@ -955,7 +955,7 @@ medusaIntegrationTestRunner({
         expect(await stillThere("01712345091")).toEqual([0, 0, 0]);
 
         // An address that its owner deleted does not count.
-        await customers.softDeleteCustomerAddresses([address.id]);
+        await pg.raw(`update customer_address set deleted_at = now() where id = ?`, [address.id]);
         const last = await customers.createCustomers({
           email: "last@example.test",
           phone: "01712345093",
