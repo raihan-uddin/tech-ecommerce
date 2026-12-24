@@ -94,12 +94,8 @@ export async function sessionProblem(
   if (over) {
     if (await endSession(pg, ctx.sid, over, now)) {
       await recordAuditWithRetry(req.scope, {
-        actor: {
-          user_id: ctx.actor_id,
-          role: null,
-          ip: req.ip ?? null,
-          user_agent: req.get("user-agent") ?? null,
-        },
+        // No client address or browser: a row of the activity log can never be deleted.
+        actor: { user_id: ctx.actor_id, role: null, ip: null, user_agent: null },
         action: "auth.session_expired",
         entity_type: "user",
         entity_id: ctx.actor_id,

@@ -149,13 +149,13 @@ export function peekStaffAccess(req: MedusaRequest): StaffAccess | undefined {
   return (req as unknown as WithAccess)[ACCESS];
 }
 
+const TYPES: Record<number, string> = { 401: "unauthorized", 403: "not_allowed" };
+
 /**
  * Refuses the request and logs one line for monitoring (`[rbac] denied …`; devops alerts on
  * bursts of it). Only ids, the role, the method, the path (no query string) and the keys: never
  * request bodies or personal data.
  */
-const TYPES: Record<number, string> = { 401: "unauthorized", 403: "not_allowed" };
-
 export function deny(
   req: MedusaRequest,
   res: MedusaResponse,

@@ -207,6 +207,8 @@ medusaIntegrationTestRunner({
         entity_type: "user",
         entity_id: user.id,
         actor_user_id: user.id,
+        ip: null,
+        user_agent: null,
         after: { reason: "idle" },
       });
       const text = JSON.stringify(logged[0]);
