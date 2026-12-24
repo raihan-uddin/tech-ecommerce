@@ -458,7 +458,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 
 Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforced here because we cannot add a unique index to a core table. The `phonepass` auth provider looks up the customer by this table.
 
-### 2.15 `email_change`: email-change links and the confirmed email (issues 789, 1588)
+### 2.15 `email_change`: email-change links, the confirmed email and stopped emails (issues 789, 1588, 1738)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `email_change_token` | customer_id | text | plain id, no link; indexed |
@@ -469,6 +469,7 @@ Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforce
 | `customer_email_confirmation` | customer_id | text, **unique** | one row per customer; plain id, no link |
 | | email, confirmed_at, source | text / timestamptz / enum `google` \| `email_change` \| `link` \| `order`, null | the confirmed address (lower case), when and how; all three set or none (check constraint) |
 | | token_hash, token_email, token_expires_at | text (**unique**) / text / timestamptz, null | the pending confirm-your-email link: SHA-256 only, the address it went to, 60 minutes; all three set or none (check constraint); cleared when used and nightly once expired |
+| `email_opt_out` | email_hash, topic | text / enum `reviews` \| `alerts`, **unique together** | an address that asked for no more emails of that topic (issues 1738, 1718): plain SHA-256 of the lower-case address, no customer id (guests too); no row = may be sent; kept when the customer is erased; no route returns the hash |
 
 A customer's email is confirmed only while `customer.email` (lower case) equals `customer_email_confirmation.email`, so the flag is read, never stored a second time, and any email change resets it. Quote emails and an account's price and stock alerts go only to a confirmed address.
 
