@@ -996,7 +996,14 @@ export function handleCarts(
   if (!m) return false;
   const c = carts.get(m[1]!);
   if (!c)
-    return (json(res, 404, { type: "not_found", message: `Cart id ${m[1]} not found` }), true);
+    return (
+      json(res, 404, {
+        type: "not_found",
+        ...(m[2] === "prices" && { code: "no_open_cart" }),
+        message: `Cart id ${m[1]} not found`,
+      }),
+      true
+    );
   const [, , sub, lineId] = m;
 
   // Like the backend (its src/lib/cart-owner.ts): a customer's cart is theirs alone. Anyone else

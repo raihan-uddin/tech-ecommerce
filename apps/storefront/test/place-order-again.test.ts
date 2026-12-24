@@ -183,9 +183,19 @@ describe("Place Order", () => {
     expect(await press("idle")).toBe("error");
     answers[`POST ${CART}/prices`] = conflict;
     expect(await press("idle")).toBe("noAnswer");
-    answers[`POST ${CART}/prices`] = () => json({ type: "not_found", message: "" }, 404);
+    answers[`POST ${CART}/prices`] = () =>
+      json({ type: "not_found", code: "no_open_cart", message: "" }, 404);
     answers[PLACED] = found;
     expect(await press("noAnswer")).toBe("/order-confirmed");
+  });
+
+  it.each([
+    ["without the code", () => json({ type: "not_found", message: "Cart not found" }, 404)],
+    ["with an HTML body", () => new Response("<html>Cannot POST</html>", { status: 404 })],
+  ])("another backend's 404 to the price check, %s: try again", async (_name, answer) => {
+    answers[`POST ${CART}/prices`] = answer;
+    answers[PLACED] = answer;
+    expect(await press("idle")).toBe("error");
   });
 
   it("another request is completing the cart: no answer yet", async () => {
