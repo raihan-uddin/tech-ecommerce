@@ -466,7 +466,6 @@ medusaIntegrationTestRunner({
           expect(await sent({ email: own[0], phone: own[1] })).toEqual(own);
           const fallback = [expect.stringMatching(/^customer@/), "00000000000"];
           for (const [email, phone] of [
-            ["a\0b@example.test", "0170\u00000000000"],
             [`a${"\ud83d"}b@example.test`, `0170${"\ud83d"}000000`],
             [`${"x".repeat(300)}@example.test`, "0".repeat(300)],
           ]) {

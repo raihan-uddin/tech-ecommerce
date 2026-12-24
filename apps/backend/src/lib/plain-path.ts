@@ -1,9 +1,12 @@
 import {
   errorHandler,
+  getHttpResponseFromError,
   type MedusaNextFunction,
   type MedusaRequest,
   type MedusaResponse,
 } from "@medusajs/framework/http";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { databaseErrorForLog } from "./database-error";
 
 /**
  * Auth and webhook paths must be plain: every segment is a fixed word, a provider name or a
@@ -46,19 +49,61 @@ export function validPathOnly(req: MedusaRequest, res: MedusaResponse, next: Med
   else refuse(res);
 }
 
+/** Shown to staff too (বাংলা: admin/lib/sdk.ts). */
+export const UNREADABLE_TEXT =
+  "The text has a character that cannot be saved. Type it again instead of pasting it.";
+
+/** Whether a text or a key in the parsed body has a NUL character. Not recursive: bodies nest. */
+export function hasNul(body: unknown): boolean {
+  const open = [body];
+  while (open.length) {
+    const value = open.pop();
+    if (typeof value === "string") {
+      if (value.includes("\0")) return true;
+    } else if (value && typeof value === "object") {
+      for (const [key, inner] of Object.entries(value)) {
+        if (key.includes("\0")) return true;
+        open.push(inner);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Every route: no NUL character in the query or the body, because the database takes none. Medusa
+ * has parsed the body before this runs. Callbacks (`/hooks`) are left as they came: each checks
+ * its own sender, some over the raw body.
+ */
+export function noNulCharacter(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const [path, ...query] = (req.originalUrl ?? req.url).split("?");
+  if (/^\/hooks\//i.test(path!)) return next();
+  if (!query.join("?").includes("%00") && !hasNul(req.body)) return next();
+  res.status(400).json({ type: "invalid_data", message: UNREADABLE_TEXT });
+}
+
 const coreErrorHandler = errorHandler();
 
 /**
- * Medusa's error handler, with one addition. Medusa looks the route up before our first
+ * Medusa's error handler, with two additions. Medusa looks the route up before our first
  * middleware runs, and fails on a path that does not decode: that is the caller's mistake, so it
- * gets the same 400 and is not logged as a server error.
+ * gets the same 400 and is not logged as a server error. And an unexpected error of the database
+ * is logged with its code and table only.
  */
 export function handleError(
   err: Parameters<typeof coreErrorHandler>[0],
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
-) {
-  if (hasValidPath(req)) coreErrorHandler(err, req, res, next);
-  else refuse(res);
+): void {
+  if (!hasValidPath(req)) return refuse(res);
+  const { statusCode } = getHttpResponseFromError(err);
+  const logged = statusCode >= 500 && databaseErrorForLog(err);
+  if (!logged) return void coreErrorHandler(err, req, res, next);
+  req.scope.resolve(ContainerRegistrationKeys.LOGGER).error(logged);
+  res.status(statusCode).json({
+    code: "unknown_error",
+    type: "unknown_error",
+    message: "An unknown error occurred.",
+  });
 }

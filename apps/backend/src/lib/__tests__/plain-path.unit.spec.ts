@@ -1,4 +1,4 @@
-import { hasValidPath } from "../plain-path";
+import { hasNul, hasValidPath } from "../plain-path";
 
 const valid = (originalUrl: string) => hasValidPath({ originalUrl, url: originalUrl } as never);
 
@@ -41,6 +41,27 @@ describe("request paths must be valid", () => {
   it("refuses a target that is not a path", () => {
     for (const target of ["*", "", "store/x", "http://shop.test/store/x", "?x=1"]) {
       expect([target, valid(target)]).toEqual([target, false]);
+    }
+  });
+});
+
+describe("texts in a body", () => {
+  it("finds a NUL character in every text and key", () => {
+    for (const body of [
+      "a\0b",
+      { name: "\0" },
+      { items: [1, null, { note: "a\0" }] },
+      { metadata: { "a\0b": true } },
+    ]) {
+      expect([body, hasNul(body)]).toEqual([body, true]);
+    }
+  });
+
+  it("accepts every other body, also a deeply nested one", () => {
+    let deep: unknown = "ক্যামেরা\n\t";
+    for (let i = 0; i < 100_000; i++) deep = [deep];
+    for (const body of [undefined, null, {}, "", { a: 1, b: [true, "\\u0000", "%00"] }, deep]) {
+      expect(hasNul(body)).toBe(false);
     }
   });
 });

@@ -1,0 +1,100 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { UNREADABLE_TEXT } from "../../src/lib/plain-path";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(120 * 1000);
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("texts the database cannot store (issue 2142)", () => {
+      let store: Record<string, string>;
+      let staff: Record<string, string>;
+      const logger = () => getContainer().resolve(ContainerRegistrationKeys.LOGGER);
+
+      beforeEach(async () => {
+        resetRateLimits();
+        await seedRoles(getContainer());
+        store = {
+          "x-publishable-api-key": (await seedStore(getContainer(), client!)).publishableKey,
+        };
+        staff = (await staffUser(getContainer(), "owner")).headers;
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      it("a NUL character in the body or the query gives 400, and no error in the log", async () => {
+        const error = jest.spyOn(logger(), "error");
+        const secret = { email: "nul@example.test", password: `pass\0${Date.now()}` };
+        for (const [path, headers, body] of [
+          ["/store/contact", store, { name: "Ra\0him", email: "r@example.test", message: "Hello" }],
+          ["/store/carts", store, { metadata: { "a\0b": "x" } }],
+          ["/admin/customers", staff, { email: "r@example.test", metadata: { deep: ["\0"] } }],
+          ["/auth/customer/emailpass/register", {}, secret],
+          ["/auth/user/emailpass/register", {}, { ...secret, email: "nul\0@example.test" }],
+          ["/auth/user/emailpass", {}, { ...secret, email: "nul\0@example.test" }],
+        ] as const) {
+          const res = await api.post(path, body, { headers, ...ok });
+          expect([path, res.status, res.data]).toEqual([
+            path,
+            400,
+            { type: "invalid_data", message: UNREADABLE_TEXT },
+          ]);
+        }
+        for (const [path, headers] of [
+          ["/store/products", store],
+          ["/admin/customers", staff],
+        ] as const) {
+          const res = await api.get(`${path}?q=a%00b`, { headers, ...ok });
+          expect([path, res.status, res.data.message]).toEqual([path, 400, UNREADABLE_TEXT]);
+          // The same characters as plain text are fine.
+          expect((await api.get(`${path}?q=a%2500b`, { headers, ...ok })).status).toBe(200);
+        }
+        expect(error).not.toHaveBeenCalled();
+      });
+
+      it("callbacks are not looked at", async () => {
+        const res = await api.post("/hooks/couriers/steadfast", { note: "a\0b" }, ok);
+        expect(res.data.message).not.toBe(UNREADABLE_TEXT);
+      });
+
+      it("an unexpected error of the database: code and table in the log, a general answer", async () => {
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(
+          `alter table customer add constraint no_rahim check (first_name <> 'Rahim') not valid`,
+        );
+        try {
+          const error = jest.spyOn(logger(), "error").mockReturnValue(undefined as never);
+          const res = await api.post(
+            "/admin/customers",
+            { email: "rahim@example.test", first_name: "Rahim", phone: "01712345678" },
+            { headers: staff, ...ok },
+          );
+          expect([res.status, res.data]).toEqual([
+            500,
+            {
+              code: "unknown_error",
+              type: "unknown_error",
+              message: "An unknown error occurred.",
+            },
+          ]);
+          const logged = error.mock.calls.flat().map((e) => {
+            const { message, stack } = e as unknown as Error;
+            return { message, all: `${stack} ${JSON.stringify(e)}` };
+          });
+          expect(logged.map((l) => l.message)).toEqual(["Database error 23514, table customer"]);
+          expect(logged[0]!.all).not.toMatch(/rahim|0171234/i);
+        } finally {
+          await pg.raw(`alter table customer drop constraint no_rahim`);
+        }
+      });
+    });
+  },
+});

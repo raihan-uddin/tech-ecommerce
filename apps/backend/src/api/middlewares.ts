@@ -177,7 +177,7 @@ import {
 } from "../lib/payments/gateway-refunds";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
-import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
+import { handleError, noNulCharacter, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { maskRequestLog } from "../lib/request-log";
 import { rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
@@ -795,8 +795,8 @@ const leadDayLimit = rateLimit({
 export default defineMiddlewares({
   errorHandler: handleError,
   routes: [
-    // Stays first: request paths must be valid, on every route.
-    { matcher: "/", middlewares: [validPathOnly] },
+    // Stays first: request paths must be valid, and texts without a NUL character, on every route.
+    { matcher: "/", middlewares: [validPathOnly, noNulCharacter] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     // customerFacingAnswers: store answers carry only customer-facing order fields and product
