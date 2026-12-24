@@ -354,15 +354,23 @@ medusaIntegrationTestRunner({
 
       it("a part handed over without delivery never has the cash of an order that is delivered", async () => {
         const order = await newOrder(2);
-        const [{ items }] = (await graph("order", ["items.id"], { id: order.id })) as [
-          { items: { id: string }[] },
-        ];
+        const [{ items }] = (await graph("order", ["items.id", "items.product_id"], {
+          id: order.id,
+        })) as [{ items: { id: string; product_id: string }[] }];
         // One line stands for a product without delivery and one with: what it says when a parcel
         // is packed decides that parcel's kind.
         const delivery = (requires_shipping: boolean) =>
           getContainer()
             .resolve(Modules.ORDER)
             .updateOrderLineItems(items[0]!.id, { requires_shipping });
+        // Medusa packs a line for delivery only when its product has a shipping profile.
+        const [profile] = await getContainer().resolve(Modules.FULFILLMENT).listShippingProfiles();
+        await getContainer()
+          .resolve(ContainerRegistrationKeys.LINK)
+          .create({
+            [Modules.PRODUCT]: { product_id: items[0]!.product_id },
+            [Modules.FULFILLMENT]: { shipping_profile_id: profile!.id },
+          });
         await delivery(false);
         const part = await pack(order.id);
         await delivery(true);

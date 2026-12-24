@@ -531,7 +531,7 @@ export function deliveredCod(
   const parcels = parcelsOf(order).filter((f) => !bookingOf(f)?.sandbox);
   const delivered = parcels.filter((f) => f.delivered_at && !f.canceled_at).sort(oldestFirst);
   if (!delivered.length) return null;
-  const collects = (f: FulfilmentRow) => sentCod(f) !== 0 && canHoldCash(f);
+  const collects = (f: FulfilmentRow) => sentCod(f) !== 0 && canHoldCash(order, f);
   const parcel = delivered.find(collects);
   if (!parcel) {
     // These parcels collected nothing: another one that is still to be delivered has it.
