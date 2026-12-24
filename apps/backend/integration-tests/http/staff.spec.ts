@@ -5,9 +5,12 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { STAFF_INVITE_MODULE } from "../../src/modules/staff-invite";
+import type StaffInviteModuleService from "../../src/modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { sessionsRevokedStamp } from "../../src/modules/staff-rbac/service";
+import staffInviteAccepted from "../../src/subscribers/staff-invite-accepted";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -219,6 +222,34 @@ medusaIntegrationTestRunner({
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const [entry] = await audit.listAuditEntries({ action: "role.change", entity_id: user.id });
         expect(entry).toMatchObject({ actor_user_id: owner.user.id, after: { role: "writer" } });
+      });
+
+      it("a repeated invite.accepted event (a retry) gives the role once (issue 25)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const res = await invite({ email: "again@shop.test", role: "writer" }, owner.headers);
+        const inviteId = res.data.invite.id as string;
+        const user = await accept(await tokenOf(inviteId), "again@shop.test");
+        // The first attempt gave the role and failed before it marked the invite as used; the
+        // Owner changed the role before the event bus tried again.
+        const invites = container.resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE);
+        const [record] = await invites.listStaffInviteRoles({ invite_id: inviteId });
+        await invites.updateStaffInviteRoles({ id: record!.id, accepted_user_id: null });
+        await rbac.setUserRole(user.id, "manager", null);
+
+        await staffInviteAccepted({
+          event: { name: "invite.accepted", data: { id: inviteId } },
+          container,
+          pluginOptions: {},
+        } as Parameters<typeof staffInviteAccepted>[0]);
+
+        expect(await rbac.getAccess(user.id)).toMatchObject({ role: "manager" });
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        expect(
+          await audit.listAuditEntries({ action: "role.change", entity_id: user.id }),
+        ).toHaveLength(1);
+        const [after] = await invites.listStaffInviteRoles({ invite_id: inviteId });
+        expect(after!.accepted_user_id).toBe(user.id);
       });
 
       it("an invite made through core /admin/invites (metadata) gives no role", async () => {
