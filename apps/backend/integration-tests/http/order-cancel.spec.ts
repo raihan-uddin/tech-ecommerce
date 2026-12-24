@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import {
   ContainerRegistrationKeys,
@@ -5,7 +7,11 @@ import {
   Modules,
   ProductStatus,
 } from "@medusajs/framework/utils";
-import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  cancelOrderWorkflow,
+  createInventoryLevelsWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { orderCancelToken } from "../../src/lib/order-access";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -339,6 +345,218 @@ medusaIntegrationTestRunner({
         }
         expect(statuses.slice(0, 10).every((s) => s === 400)).toBe(true);
         expect(statuses[10]).toBe(429);
+      });
+
+      const sql = async (text: string, bindings: unknown[] = []) =>
+        (
+          await (
+            getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+              raw(s: string, b: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+            }
+          ).raw(text, bindings)
+        ).rows;
+
+      /** Everything a refused cancel must leave alone. */
+      const trace = async (id: string) => ({
+        order: await sql(`select status, customer_id, email, metadata from "order" where id = ?`, [
+          id,
+        ]),
+        payments: await sql(
+          `select p.id, p.canceled_at, p.captured_at, pc.status,
+                  (select count(*)::int from refund r where r.payment_id = p.id) as refunds
+             from order_payment_collection opc
+             join payment_collection pc on pc.id = opc.payment_collection_id
+             join payment p on p.payment_collection_id = pc.id
+            where opc.order_id = ?`,
+          [id],
+        ),
+        ledger: await sql(`select id from order_transaction where order_id = ? order by id`, [id]),
+        changes: await sql(
+          `select id, status from order_change where order_id = ? and deleted_at is null order by id`,
+          [id],
+        ),
+      });
+      const paymentOf = async (id: string) => (await trace(id)).payments[0]!.id as string;
+
+      /** The two queries of the runbook, as staff paste them. */
+      const halfDone = async () => {
+        const doc = readFileSync(
+          join(__dirname, "../../../../docs/runbooks/half-cancelled-orders.md"),
+          "utf8",
+        );
+        const queries = [...doc.matchAll(/```sql\n([\s\S]*?)```/g)].map((q) => q[1]!);
+        expect(queries).toHaveLength(2);
+        const [refunds, payments] = [await sql(queries[0]!), await sql(queries[1]!)];
+        const ids = (rows: Record<string, unknown>[]) => rows.map((r) => Number(r.display_id));
+        return { refunds: ids(refunds), payments: ids(payments) };
+      };
+
+      it("staff cancel with a change open: 409 and nothing written; then staff refund the paid order and cancel it, and the ledger agrees", async () => {
+        const { order, reserved } = await setup();
+        const staff = (await staffUser(getContainer(), "owner")).headers;
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff));
+        const cancelIt = () => post(`/admin/orders/${order.id}/cancel`);
+        expect((await post("/admin/order-edits", { order_id: order.id })).status).toBe(200);
+
+        for (const paid of [false, true]) {
+          if (paid) {
+            const payment = await paymentOf(order.id);
+            expect((await post(`/admin/payments/${payment}/capture`)).status).toBe(200);
+          }
+          const before = await trace(order.id);
+          const res = await cancelIt();
+          expect(res.status).toBe(409);
+          expect(res.data).toMatchObject({ code: "order_change_open" });
+          expect(await trace(order.id)).toEqual(before);
+          expect(await reserved()).toBe(2);
+        }
+
+        expect((await api.delete(`/admin/order-edits/${order.id}`, opts(staff))).status).toBe(200);
+        // Staff decide on the refund, then cancel: the cancel itself refunds nothing.
+        const payment = await paymentOf(order.id);
+        const { rest } = (
+          await sql("select amount - 100 as rest from payment where id = ?", [payment])
+        )[0]!;
+        for (const amount of [100, Number(rest)]) {
+          expect((await post(`/admin/payments/${payment}/refund`, { amount })).status).toBe(200);
+          expect(await halfDone()).toEqual({ refunds: [], payments: [] });
+        }
+        const refunded = await trace(order.id);
+        expect(refunded.payments[0]).toMatchObject({ refunds: 2 });
+        expect(refunded.ledger).toHaveLength(3); // the capture and the two refunds
+        expect((await cancelIt()).status).toBe(200);
+        const after = await trace(order.id);
+        expect(after.order[0]).toMatchObject({ status: "canceled" });
+        expect(after.payments[0]).toMatchObject({ refunds: 2 });
+        expect(after.ledger).toEqual(refunded.ledger);
+        expect(await reserved()).toBe(0);
+        expect(await halfDone()).toEqual({ refunds: [], payments: [] });
+      });
+
+      it("a customer's cancel of a cash-on-delivery order with a change open: 'please call us', payment kept", async () => {
+        const { order, owner, cancel, reserved } = await setup();
+        const staff = (await staffUser(getContainer(), "owner")).headers;
+        expect(
+          (await api.post("/admin/order-edits", { order_id: order.id }, opts(staff))).status,
+        ).toBe(200);
+        const before = await trace(order.id);
+        expect(before.payments).toEqual([expect.objectContaining({ canceled_at: null })]);
+
+        const res = await cancel(owner.headers, { reason: "Changed my mind" });
+        expect(res.status).toBe(409);
+        expect(res.data).toMatchObject({
+          code: "order_not_cancellable",
+          reason: "change_open",
+          message: "We are already processing a change on this order. Please call us.",
+        });
+        expect(await trace(order.id)).toEqual(before);
+        expect(await reserved()).toBe(2);
+        expect(await audits("order.customer_cancel", order.id)).toHaveLength(0);
+
+        expect((await api.delete(`/admin/order-edits/${order.id}`, opts(staff))).status).toBe(200);
+        expect((await cancel(owner.headers)).status).toBe(200);
+        expect((await trace(order.id)).order[0]).toMatchObject({ status: "canceled" });
+      });
+
+      it("a transfer to a guest with a change open: 409 and nothing written; then it works", async () => {
+        const { order } = await setup();
+        const staff = (await staffUser(getContainer(), "owner")).headers;
+        const transfer = () =>
+          api.post(
+            `/admin/orders/${order.id}/transfer/guest`,
+            { email: "guest@example.test" },
+            opts(staff),
+          );
+        expect(
+          (await api.post("/admin/order-edits", { order_id: order.id }, opts(staff))).status,
+        ).toBe(200);
+        const before = await trace(order.id);
+        const res = await transfer();
+        expect(res.status).toBe(409);
+        expect(res.data).toMatchObject({ code: "order_change_open" });
+        expect(await trace(order.id)).toEqual(before);
+        expect((await api.delete(`/admin/order-edits/${order.id}`, opts(staff))).status).toBe(200);
+        expect((await transfer()).status).toBe(200);
+        expect((await trace(order.id)).order[0]).toMatchObject({ email: "guest@example.test" });
+      });
+
+      it("an edit that begins while a cancel runs: exactly one wins, never half of each", async () => {
+        const staff = (await staffUser(getContainer(), "owner")).headers;
+        for (const by of ["customer", "staff"]) {
+          for (const cancelFirst of [true, false]) {
+            resetRateLimits();
+            const { order, owner, cancel } = await setup();
+            const begin = () => api.post("/admin/order-edits", { order_id: order.id }, opts(staff));
+            const stop = () =>
+              by === "customer"
+                ? cancel(owner.headers)
+                : api.post(`/admin/orders/${order.id}/cancel`, {}, opts(staff));
+            const [cancelled, edit] = cancelFirst
+              ? await Promise.all([stop(), begin()])
+              : (await Promise.all([begin(), stop()])).reverse();
+            const now = await trace(order.id);
+            const open = now.changes.filter((c) => c.status === "pending").length;
+            expect([200, 409]).toContain(cancelled!.status);
+            if (cancelled!.status === 200) {
+              expect(edit!.status).toBe(400);
+              expect(now.order[0]).toMatchObject({ status: "canceled" });
+              expect(open).toBe(0);
+            } else {
+              expect(edit!.status).toBe(200);
+              expect(now.order[0]).toMatchObject({ status: "pending" });
+              expect(now.payments[0]).toMatchObject({ canceled_at: null });
+              expect(open).toBe(1);
+            }
+          }
+        }
+        expect(await halfDone()).toEqual({ refunds: [], payments: [] });
+      });
+
+      it("a capture that lands while the customer cancels never becomes a refund", async () => {
+        const staff = (await staffUser(getContainer(), "owner")).headers;
+        for (const cancelFirst of [true, false]) {
+          const { order, owner, cancel } = await setup();
+          const payment = await paymentOf(order.id);
+          const capture = () => api.post(`/admin/payments/${payment}/capture`, {}, opts(staff));
+          const stop = () => cancel(owner.headers);
+          const [cancelled, captured] = cancelFirst
+            ? await Promise.all([stop(), capture()])
+            : (await Promise.all([capture(), stop()])).reverse();
+          const now = await trace(order.id);
+          expect(now.payments[0]).toMatchObject({ refunds: 0 });
+          if (cancelled!.status === 200) {
+            expect(captured!.status).toBeGreaterThanOrEqual(400);
+            expect(now.order[0]).toMatchObject({ status: "canceled" });
+            expect(now.payments[0]).toMatchObject({ captured_at: null });
+          } else {
+            expect(cancelled!.data).toMatchObject({ reason: "paid_online" });
+            expect(captured!.status).toBe(200);
+            expect(now.order[0]).toMatchObject({ status: "pending" });
+          }
+        }
+      });
+
+      it("the runbook's queries list orders an earlier release left half done", async () => {
+        const container = getContainer();
+        const staff = (await staffUser(container, "owner")).headers;
+        const unpaid = await setup();
+        const paid = await setup();
+        const payment = await paymentOf(paid.order.id);
+        expect((await api.post(`/admin/payments/${payment}/capture`, {}, opts(staff))).status).toBe(
+          200,
+        );
+        expect(await halfDone()).toEqual({ refunds: [], payments: [] });
+        // Core's cancel without our guard, with an edit open: what used to happen.
+        for (const { order } of [unpaid, paid]) {
+          await api.post("/admin/order-edits", { order_id: order.id }, opts(staff));
+          await expect(
+            cancelOrderWorkflow(container).run({ input: { order_id: order.id } }),
+          ).rejects.toBeDefined();
+        }
+        expect(await halfDone()).toEqual({
+          refunds: [paid.order.display_id],
+          payments: [unpaid.order.display_id],
+        });
       });
 
       it("a captured online payment is not refunded automatically: staff are asked", async () => {

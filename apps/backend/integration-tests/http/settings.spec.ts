@@ -716,19 +716,26 @@ medusaIntegrationTestRunner({
         const typo = await postSetting("home_banners", linked("no-such-camera"), seo.headers);
         expect(typo.status).toBe(400);
         expect(JSON.stringify(typo.data)).toContain("heroSlides.0.product");
-        await createProductsWorkflow(container).run({
-          input: {
-            products: [
-              {
-                title: "Hero camera",
-                handle: "hero-camera",
-                status: ProductStatus.PUBLISHED,
-                options: [{ title: "Default", values: ["Default"] }],
-                variants: [{ title: "Default", options: { Default: "Default" }, prices: [] }],
-              },
-            ],
-          },
+        const [shop] = await container.resolve(Modules.STORE).listStores({});
+        const camera = (handle: string, inChannel: boolean) => ({
+          title: handle,
+          handle,
+          status: ProductStatus.PUBLISHED,
+          options: [{ title: "Default", values: ["Default"] }],
+          variants: [{ title: "Default", options: { Default: "Default" }, prices: [] }],
+          ...(inChannel ? { sales_channels: [{ id: shop!.default_sales_channel_id! }] } : {}),
         });
+        await createProductsWorkflow(container).run({
+          input: { products: [camera("hero-camera", true), camera("other-channel-camera", false)] },
+        });
+        // Published, but not in the shop's sales channel: the storefront never sees it.
+        const elsewhere = await postSetting(
+          "home_banners",
+          linked("other-channel-camera"),
+          seo.headers,
+        );
+        expect(elsewhere.status).toBe(400);
+        expect(JSON.stringify(elsewhere.data)).toContain("heroSlides.0.product");
         expect((await postSetting("home_banners", linked("hero-camera"), seo.headers)).status).toBe(
           200,
         );

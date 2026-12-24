@@ -26,6 +26,7 @@ export async function placeOrder(
     email = "shopper@example.test",
     variantId,
     quantity = 1,
+    seed = client!,
   }: {
     option: string;
     provider: string;
@@ -36,9 +37,11 @@ export async function placeOrder(
     /** Order this variant instead of the helper's own test product. */
     variantId?: string;
     quantity?: number;
+    /** The client the store is seeded with; the first one in clients/ when not given. */
+    seed?: NonNullable<typeof client>;
   },
 ) {
-  const seeded = await seedStore(container, client!);
+  const seeded = await seedStore(container, seed);
   const {
     result: [product],
   } = await createProductsWorkflow(container).run({

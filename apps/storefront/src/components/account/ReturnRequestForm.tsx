@@ -19,6 +19,7 @@ export function ReturnRequestForm({
   reasons,
   backHref,
   policyHref,
+  policyCondition,
   request,
 }: {
   locale: "en" | "bn";
@@ -28,6 +29,8 @@ export function ReturnRequestForm({
   backHref: string;
   /** The shop's own policy page (warranty and returns): its conditions are never in this template. */
   policyHref?: string;
+  /** One condition of that page, in the shop's own words (its front matter `return_form_note`). */
+  policyCondition?: string;
   /** A server action bound to the order. */
   request: (prev: ReturnRequestState, form: FormData) => Promise<ReturnRequestState>;
 }) {
@@ -114,6 +117,7 @@ export function ReturnRequestForm({
         />
       </div>
 
+      {policyCondition ? <p className="text-body text-fg-secondary">{policyCondition}</p> : null}
       {policyHref ? (
         <p className="text-body text-fg-secondary">
           {t.rich("policyNote", {
