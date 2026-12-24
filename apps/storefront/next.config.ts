@@ -102,6 +102,8 @@ const nextConfig: NextConfig = {
       { source: "/:locale/account/reset-password", headers: noReferrer },
       { source: "/account/confirm-email", headers: noReferrer },
       { source: "/:locale/account/confirm-email", headers: noReferrer },
+      { source: "/email-preferences", headers: noReferrer },
+      { source: "/:locale/email-preferences", headers: noReferrer },
     ];
   },
   // ADR 0003 / 0006: Cache Components stays off while Payload 3.x does not support it.
