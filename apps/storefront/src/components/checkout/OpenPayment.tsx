@@ -9,6 +9,7 @@ import {
   leavePaidCart,
   type CancelPaymentState,
 } from "../../lib/actions/checkout.ts";
+import type { OpenPaymentAnswer } from "../../lib/checkout-data.ts";
 import { routes } from "../../lib/routes.ts";
 
 /**
@@ -26,7 +27,7 @@ export function OpenPayment({
   phone,
 }: {
   locale: "en" | "bn";
-  asked: "open" | "settled" | "unknown" | "held";
+  asked: OpenPaymentAnswer;
   url?: string | undefined;
   phone?: string | undefined;
 }) {

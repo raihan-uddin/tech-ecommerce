@@ -1,3 +1,4 @@
+import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
@@ -1231,11 +1232,19 @@ medusaIntegrationTestRunner({
               filters: { payment_collection_id: cart.collectionId },
             });
             expect(data).toHaveLength(1);
+            const list = async () =>
+              (await api.get("/admin/unsettled-payments", { headers: owner })).data;
+            // Staff are given it after 15 minutes, as a payment without an order.
+            await pg.raw("update payment set captured_at = now() - interval '16 minutes'");
+            expect(await list()).toMatchObject({
+              payments: [{ id: data[0]!.id, order: null, amount: Number(data[0]!.amount) }],
+              notes: [],
+            });
             const refund = async (amount: number) =>
               (
                 await api.post(
-                  `/admin/payments/${data[0]!.id}/refund`,
-                  { amount },
+                  `/admin/unsettled-payments/${data[0]!.id}/refund-sent`,
+                  { amount, refund_reference: `RF-${amount}`, unlisted: true },
                   { headers: owner, validateStatus: () => true },
                 )
               ).status;
@@ -1243,12 +1252,46 @@ medusaIntegrationTestRunner({
             expect(await refund(10)).toBe(200);
             await refused();
             expect(await refund(total - 10)).toBe(200);
+            expect((await list()).payments).toEqual([]);
             // All of it went back: the shopper can give up the unpaid session and pay again.
             expect(await cart.ask()).toBe("open");
             expect(await cart.cancel()).toBe("cancelled");
             expect((await cart.startPayment(PROVIDERS[gateway])).status).toBe(200);
           },
         );
+
+        it("paid, but the payment could not be saved: staff close it with a note, and the cart is free", async () => {
+          const cart = await paying("sslcommerz");
+          await cart.pay();
+          const session = await cart.session();
+          const { ref } = session.data;
+          // As the provider tells them when Medusa cannot save the payment.
+          await tellRefundNeeded({
+            gateway: "sslcommerz",
+            ref: ref!,
+            reference: ref!,
+            amount: cart.total,
+          });
+          expect((await cart.complete()).type).toBe("refused");
+          expect(await cart.ask()).toBe("settled");
+          expect(await cart.cancel()).toBe("paid");
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(409);
+
+          const { notes } = (await api.get("/admin/unsettled-payments", { headers: owner })).data;
+          expect(notes).toMatchObject([{ kind: "payment_not_saved", reference: ref }]);
+          await api.post(
+            `/admin/unsettled-payments/notes/${notes[0].id}/settle`,
+            { note: "Sent back by bank transfer" },
+            { headers: owner },
+          );
+          expect(await cart.ask()).toBe("returned");
+          // The old payment still makes no order.
+          expect((await cart.complete()).type).toBe("refused");
+          expect(await cart.cancel()).toBe("cancelled");
+          expect(await audited("payment.refund_needed")).toHaveLength(1);
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          expect(await cart.ask()).toBe("open");
+        });
 
         it("asked before the link to pay: refused, or paid with another amount, is not open", async () => {
           for (const row of [

@@ -112,17 +112,19 @@ export async function checkCartPrices(
   return { status: "error" };
 }
 
+const ANSWERS = ["open", "settled", "held", "returned", "unknown"] as const;
+export type OpenPaymentAnswer = (typeof ANSWERS)[number];
+
 /** Longer than the backend waits for the gateway (6 s). */
 const OPEN_PAYMENT_TIMEOUT_MS = 10_000;
 
 /**
  * What the gateway says about the payment that is open for this cart, asked before the shopper is
  * offered to pay it (issue 1887): "open" = not paid, "settled" = paid or over, "unknown" = nobody
- * could say, "held" = an earlier payment was taken and has no order.
+ * could say, "held" = an earlier payment was taken and has no order,
+ * "returned" = staff sent its money back.
  */
-export async function askOpenPayment(
-  cartId: string,
-): Promise<"open" | "settled" | "unknown" | "held"> {
+export async function askOpenPayment(cartId: string): Promise<OpenPaymentAnswer> {
   try {
     const { status } = await medusa().client.fetch<{ status?: unknown }>(
       `/store/carts/${encodeURIComponent(cartId)}/open-payment`,
@@ -132,7 +134,7 @@ export async function askOpenPayment(
         signal: AbortSignal.timeout(OPEN_PAYMENT_TIMEOUT_MS),
       },
     );
-    return status === "open" || status === "settled" || status === "held" ? status : "unknown";
+    return ANSWERS.find((a) => a === status) ?? "unknown";
   } catch (err) {
     console.error("open payment: could not ask the gateway", err);
     return "unknown";

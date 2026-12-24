@@ -644,14 +644,29 @@ async function noteUnanswered(scope: MedusaContainer, cartId: string, session: S
 }
 
 /**
+ * Staff sent this payment's money back and closed it with a note: a payment the shop could not
+ * save has no refund row (lib/payments/staff-notes.ts).
+ */
+async function closedByStaff(scope: MedusaContainer, session: Session) {
+  const [closed] = await scope
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .listAuditEntries(
+      { entity_id: session.id, action: "payment.refund_needed_settled" },
+      { take: 1 },
+    );
+  return !!closed;
+}
+
+/**
  * What the gateway says about the payment that is open for a cart.
  * - `open`: not paid; the shopper can still pay it.
  * - `settled`: paid, refused, paid with another amount, or no longer open: nothing to pay here.
  *   Completing the cart says which.
  * - `unknown`: the gateway did not say. The activity log keeps the reference.
  * - `held`: an earlier payment was taken and has no order (`moneyHeld`).
+ * - `returned`: staff sent the money back; the shopper can cancel the payment and start again.
  */
-export type OpenPaymentState = "open" | "settled" | "unknown" | "held";
+export type OpenPaymentState = "open" | "settled" | "unknown" | "held" | "returned";
 
 /** Only a question: nothing is confirmed, placed or closed (issue 1887). */
 export async function openPaymentState(
@@ -663,6 +678,7 @@ export async function openPaymentState(
   const sessions = cart && !cart.completed_at ? gatewayPayments(cart) : [];
   if (!sessions.length || sessions.some((s) => TAKEN.has(s.status))) return "settled";
   for (const session of sessions) {
+    if (await closedByStaff(scope, session)) return "returned";
     const status = await gatewayStatus(scope, session, SETTLE_MS);
     if (!status) {
       await noteUnanswered(scope, id, session);
@@ -693,6 +709,8 @@ async function cancelInTurn(scope: MedusaContainer, id: string): Promise<Cancell
       if (open.some((s) => TAKEN.has(s.status)) || (cart && moneyHeld(cart))) return "paid";
       if (cart?.completed_at) return "ordered";
       for (const session of open) {
+        // The gateway says "paid" for good, also when the money went back another way.
+        if (await closedByStaff(scope, session)) continue;
         const said = await askGateway(scope, session, SETTLE_MS);
         if (said === "unknown") await noteUnanswered(scope, id, session);
         if (said !== "not_paid") return said;
