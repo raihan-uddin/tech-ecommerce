@@ -60,6 +60,9 @@ const KNOWN_BN: Record<string, string> = {
     "বাতিল করা কোটেশনের জন্য নতুন শেয়ার লিংক তৈরি করা যায় না।",
   "Only a package builder quotation can have a share link.":
     "শুধু প্যাকেজ বিল্ডারের কোটেশনের শেয়ার লিংক থাকতে পারে।",
+  // src/lib/plain-path.ts (issue 2031)
+  "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.":
+    "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
@@ -81,8 +84,8 @@ const KNOWN_BN: Record<string, string> = {
   "A parcel your own team brings has no tracking number. Leave it out.":
     "নিজেদের টিম যে পার্সেল নিয়ে যায় তার কোনো ট্র্যাকিং নম্বর নেই। ঘরটি ফাঁকা রাখুন।",
   // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).
-  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
-    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি কুরিয়ারের ওয়েবসাইটে বুক করুন।",
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Is cash from an earlier parcel in the shop, but not recorded yet? Record it first, then try again. If not, check with the office, then book this parcel by hand with the right amount.":
+    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। আগের কোনো পার্সেলের টাকা দোকানে এসেছে, কিন্তু এখনো রেকর্ড হয়নি? আগে সেটি রেকর্ড করুন, তারপর আবার চেষ্টা করুন। তা না হলে অফিসের সাথে কথা বলে নিন, তারপর সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি নিজে বুক করুন।",
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.":
     "এই অর্ডারের আগের একটি পার্সেল এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। আবার বুক করার আগে কুরিয়ার পোর্টালে দেখে নিন।",
   "This parcel has a test booking that was not finished. Click the courier's Book button to finish it, or cancel this parcel here and pack it again.":

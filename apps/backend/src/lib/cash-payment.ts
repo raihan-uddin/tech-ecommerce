@@ -15,11 +15,13 @@ import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { cashOut, cashOutOf, hasSavedOut, nextToRecord } from "./cash-out";
 import { openAmount, type PaymentWithCash } from "./open-amount";
 import {
+  balanceOf,
   cashMayBeOut,
   cashParcels,
   type FulfilmentRow,
   PARCEL_COD_FIELDS,
   type PackLine,
+  type ReturnRow,
   sentCod,
 } from "./courier-api/booking";
 import { JOB_ALERT } from "./job-alerts";
@@ -105,6 +107,8 @@ type Row = {
   summary?: { pending_difference?: unknown } | null;
   fulfillments?: FulfilmentRow[];
   items?: PackLine[];
+  returns?: ReturnRow[] | null;
+  version?: number;
   payment_collections?: { id: string; status: string; amount: unknown; payments?: Payment[] }[];
 };
 
@@ -145,7 +149,7 @@ export async function readCash(container: MedusaContainer, orderId: string, besi
     provider,
     open,
     openTotal: open.reduce((sum, p) => sum + openAmount(p), 0),
-    owed: Math.max(0, Number(order.summary?.pending_difference)),
+    owed: Math.max(0, balanceOf(order)),
     mixed: payments.length < all.length,
   };
 }
@@ -231,14 +235,22 @@ export async function openExactly(
   if (!cash) return null;
   const { order, provider, open, owed } = cash;
   const target = Math.max(owed, out);
-  if (same(cash.openTotal, target) && open.length === (Math.round(target) > 0 ? 1 : 0)) return cash;
+  const due = Math.round(target) > 0;
+  // Nothing due: a collection that Medusa left to be paid is closed, or "Mark as paid" would offer it.
+  if (
+    same(cash.openTotal, target) &&
+    open.length === (due ? 1 : 0) &&
+    (due || !waitingOf(order).length)
+  ) {
+    return cash;
+  }
 
   const payments = container.resolve(Modules.PAYMENT);
   const saved = cashMayBeOut(order) ? out : null;
   // Opened by an earlier try that could not close the old one.
   const ready = open.find((p) => same(openAmount(p), target) && cashOut(order, p) === saved);
   let collectionId = waitingOf(order)[0]?.id;
-  if (Math.round(target) > 0 && !ready) {
+  if (due && !ready) {
     if (!collectionId) {
       const { result } = await createOrderPaymentCollectionWorkflow(container).run({
         input: { order_id: orderId, amount: target },
@@ -285,9 +297,10 @@ const TRIES = 3;
  * After a change of the order: its open payment is what is still owed, or the cash a parcel already
  * left to collect when that is more (issue 1845). `before` = `readCash` before the change. Never
  * throws: Medusa's change is saved and cannot be undone from here. When it fails the owner gets an
- * email (infra/scripts/log-alerts.sh) and the order shows "Check".
+ * email (infra/scripts/log-alerts.sh) and the order shows "Check". Inside a route, `keepCashOpenAfter`
+ * calls it; other code calls it itself, under the order's lock (`withOrderMetadataLock`).
  */
-async function keepCashOpen(
+export async function keepCashOpen(
   container: MedusaContainer,
   orderId: string,
   before: Cash,
