@@ -694,6 +694,34 @@ test("an empty cart cannot check out; no order shows no confirmation", async ({ 
   await expect(page.getByRole("heading", { name: "No recent order found" })).toBeVisible();
 });
 
+test("signing out clears the last order from the confirmation page", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await newCustomer(request, phone);
+  await signIn(page, phone, "/account");
+  await toCheckout(page, isMobile);
+  await contact(page, phone);
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await address(page, "dhaka");
+  await page.getByLabel(/I agree to the/).check();
+  await placeOrder(page);
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  const order = page.getByTestId("order-number");
+  await expect(order).toBeVisible();
+  await page.reload();
+  await expect(order).toBeVisible();
+
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Log Out" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.goto("/order-confirmed");
+  await expect(page.getByRole("heading", { name: "No recent order found" })).toBeVisible();
+  await expect(order).toHaveCount(0);
+});
+
 // Home delivery reveals the address block without JavaScript. A division picked while scripts
 // are held must still enable that division's districts once React hydrates (issue 1044).
 for (const locale of [

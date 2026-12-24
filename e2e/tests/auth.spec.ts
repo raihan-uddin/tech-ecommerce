@@ -334,6 +334,7 @@ test("/bn/account: Bangla, and a stale session cookie does not loop", async ({
   await page.waitForURL((u) => u.pathname === "/bn/account/login");
   // Issue 788: the ended session's flag goes too, so the header stops saying "My Account".
   await expect.poll(() => flagCookie(page)).toBeUndefined();
+  await expect.poll(() => sessionCookie(page)).toBeUndefined();
   await signIn(page, phone, PASSWORD, L.bn);
   await page.waitForURL((u) => u.pathname === "/bn/account");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim", "bn"));
