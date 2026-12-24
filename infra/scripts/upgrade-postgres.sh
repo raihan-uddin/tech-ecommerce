@@ -127,6 +127,7 @@ EOF
     keep_output
     if [ "$STAGE" = before ]; then
       log "✖ stopped before anything was changed: opening $CURRENT again"
+      clear_half_made
       compose "$CURRENT" up -d --wait --wait-timeout 300 || log "✖ it did not start: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT"
     else
       log "✖ $BACK_TO is not running yet. Its data is untouched. Next: $SCRIPTS/deploy.sh $ENV_DIR $BACK_TO"
@@ -147,6 +148,7 @@ EOF
   echo "$BACK_TO" > "$ENV_DIR/current-release"
   echo "$CURRENT" > "$ENV_DIR/previous-release"
   mv "$RECORD" "$RECORD.undone"
+  clear_half_made
   compose "$BACK_TO" up -d --wait --wait-timeout 300 --remove-orphans
   STAGE=done
   check_outside 200 || log "  ✖ the shop does not answer from outside: check the tunnel"
@@ -224,6 +226,7 @@ on_exit() {
   if [ "$PHASE" = closed ]; then set_state "$TO_VOLUME" copying; fi
   echo "$CURRENT" > "$ENV_DIR/current-release"
   if [ -n "$previous" ]; then echo "$previous" > "$ENV_DIR/previous-release"; fi
+  clear_half_made
   if compose "$CURRENT" up -d --wait --wait-timeout 300 --remove-orphans; then
     log "✔ back on $CURRENT with Postgres $FROM_MAJOR and all data as it was when the shop closed. Nothing was deleted; the shop was closed for $((SECONDS - closed_at)) s"
   else

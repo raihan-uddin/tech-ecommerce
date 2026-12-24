@@ -66,22 +66,29 @@ load_env "$ENV_FILE"
 # A full disk must not end the script here: a rollback still has to start the previous release.
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
 
-# After every stop: one line that says what runs now and what to do (issue 1948). `state` is how far
-# it got: nothing -> data (Postgres, Redis, Meilisearch are the new release's) -> switch -> live, or
-# back / back-failed / no-way-back after `rollback`.
+# After every stop: one line that says what runs now and what to do (issue 1948). `state` is what
+# this run did: nothing -> data (only Postgres, Redis, Meilisearch) -> switch -> live, or after
+# `rollback`: data-back, back, back-failed, no-way-back. Whether the shop itself ran before is not
+# known here, so before the switch it only says that the shop was not touched.
 state=nothing
 say_state() { # <exit code>
   [ "$1" != 0 ] && [ "$CLOSED" = no ] || return 0
-  local again="$0 $ENV_DIR" old="${PREVIOUS:-the old release}" say
+  local say same="Fix what is said above, then run the same command again"
+  local cause="Do not try $VERSION again before the cause is found: look at the lines above"
+  local current="$SCRIPTS/deploy.sh $ENV_DIR ${PREVIOUS:-$VERSION}"
+  local untouched="The shop's own containers were not touched: the shop is as it was before this command"
   case "$state" in
-    nothing) say="Nothing was changed. Fix what is said above, then run the same command again" ;;
-    data) say="The shop still runs $old. Fix what is said above, then run the same command again" ;;
-    back) say="The shop runs $old again. Do not try $VERSION again before the cause is found: look at the lines above" ;;
+    said) return 0 ;; # the error said it all, and "run the same command again" would be wrong
+    nothing) say="Nothing was changed. $same" ;;
+    data) say="$untouched. $same. Is the shop off? Then run: $current" ;;
+    data-back) say="$untouched. $cause. Is the shop off? Then run: $current" ;;
+    back) say="The shop runs $PREVIOUS again. $cause" ;;
     live) say="The shop runs $VERSION. Look at the lines above" ;;
-    *) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $again ${PREVIOUS:-$VERSION}" ;;
+    no-way-back) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $current   Does it fail again? See docs/runbooks/rollback.md" ;;
+    *) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $current" ;;
   esac
-  if [ "$FIRST_INSTALL" = true ]; then
-    say="The shop does not run yet. Fix what is said above, then run the same command again"
+  if [ "$FIRST_INSTALL" = true ] && [ -z "${PREVIOUS:-}" ]; then
+    say="The shop does not run yet. $same"
   fi
   # To the file first: after a stop on purpose nobody reads the output any more.
   say="$(date -u +%FT%TZ) → $say"
@@ -338,7 +345,7 @@ check_data_versions() { # <version>
     live=$(postgres_major "$image")
   fi
   problem=$(data_version_problem "${live%% *}" "$(postgres_major "$image")" "$meili_files" "$meili" \
-    "$SCRIPTS/upgrade-postgres.sh $ENV_DIR $v") || die "$problem"
+    "$SCRIPTS/upgrade-postgres.sh $ENV_DIR $v") || { state=said; die "$problem"; }
 }
 
 # An old Docker stops a new release, but never the way back to an older one (or the same again).
@@ -378,7 +385,10 @@ rollback() {
   state=no-way-back
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
-    if compose "$PREVIOUS" up -d --wait --remove-orphans "$@"; then state=back; else
+    clear_half_made
+    if compose "$PREVIOUS" up -d --wait --remove-orphans "$@"; then
+      if [ $# = 0 ]; then state=back; else state=data-back; fi
+    else
       log "✖ previous release did not come up either"
       state=back-failed
     fi
@@ -408,6 +418,8 @@ if [ "$backup_due" = true ] && [ -n "$running" ]; then
   backup_due=false
 fi
 
+clear_half_made
+
 # Data services first. A release makes Postgres new (its init script is mounted from the release's
 # folder, or the image changed): the old shop still serves and is without its database for some
 # seconds. If they do not come up, it gets its own ones back; nothing else was touched yet.
@@ -415,7 +427,7 @@ data=(postgres redis meilisearch)
 state=switch
 compose "$VERSION" up -d --wait --wait-timeout 300 "${data[@]}" \
   || rollback "the database, Redis or Meilisearch did not start" "${data[@]}"
-[ -z "$running" ] || state=data
+state=data
 if [ "$backup_due" = true ]; then take_backup; fi
 
 # Medusa's admin without Cloudflare Access (ADMIN_ACCESS=off): refuse while staff cannot enrol

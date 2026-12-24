@@ -294,3 +294,13 @@ data_version_problem() { # <Postgres of the files> <of the release> <Meilisearch
     return 1
   fi
 }
+
+# A deploy that was stopped in the middle of the switch leaves new containers that were never started,
+# still under Compose's own passing name (<12 characters>_<name>). With them the next `up` removes the
+# new one, does not start the old one, and fails (seen with Compose 5.8.1). So before every `up` that
+# may follow such a stop, the way back too. Never a reason to stop.
+clear_half_made() {
+  docker ps -a --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter status=created \
+    --format '{{.ID}} {{.Names}}' | awk '$2 ~ /^[0-9a-f]+_/ { print $1 }' | xargs -r docker rm > /dev/null \
+    || log "  ⚠ could not remove half-made containers of an earlier deploy"
+}
