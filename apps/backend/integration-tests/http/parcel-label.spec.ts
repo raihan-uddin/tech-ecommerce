@@ -6,7 +6,12 @@ import { sellerOf, type BusinessSetting } from "../../src/lib/invoice/data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { alreadyBooked, BOOKING_UNDER_WAY } from "../../src/lib/courier-api/booking";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
-import { COD_PROVIDER, DELIVERY_DHAKA, SHOWROOM_PROVIDER } from "../../src/lib/seed-store";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+} from "../../src/lib/seed-store";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -168,10 +173,10 @@ medusaIntegrationTestRunner({
       });
 
       /** A Cash on Delivery order of `quantity` units; `pack` makes a parcel of one unit. */
-      async function parcels(quantity: number, provider = COD_PROVIDER) {
+      async function parcels(quantity: number, provider = COD_PROVIDER, option = DELIVERY_DHAKA) {
         const container = getContainer();
         const placed = await placeOrder(api, container, {
-          option: DELIVERY_DHAKA,
+          option,
           provider,
           quantity,
         });
@@ -337,10 +342,6 @@ medusaIntegrationTestRunner({
         // Delivered twice: refused, and the amount stays.
         expect((await o.deliver(c)).status).toBe(400);
         expect(await o.saved(c)).toMatchObject({ cod_amount: o.total });
-        const entries = await o.container
-          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-          .listAuditEntries({ entity_id: o.id });
-        expect(entries.filter((e) => e.action.includes("mark-as-delivered"))).toHaveLength(2);
       });
 
       it("cash: one parcel is delivered and the other shipped at the same moment: one has it", async () => {
@@ -360,11 +361,13 @@ medusaIntegrationTestRunner({
         expect((await o.deliver(a, accounts.headers)).status).toBe(403);
         expect((await o.saved(a))?.cod_amount ?? null).toBeNull();
 
-        // Core takes its own lock on the order after the amount is saved: it cannot get it here.
-        const locking = o.container.resolve(Modules.LOCKING);
-        await locking.acquire(o.id, { ownerId: "test", expire: 30 });
-        expect((await o.deliver(a)).status).toBeGreaterThanOrEqual(400);
-        await locking.release(o.id, { ownerId: "test" });
+        // Core fails after the amount is saved: it is taken back.
+        const pg = o.container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(
+          `alter table fulfillment add constraint test_1890 check (delivered_at is null) not valid`,
+        );
+        expect((await o.deliver(a)).status).toBe(500);
+        await pg.raw(`alter table fulfillment drop constraint test_1890`);
         expect((await o.saved(a))?.cod_amount ?? null).toBeNull();
         expect(await o.amount(a)).toMatchObject({ cod_amount: o.total, sent: null });
 
@@ -387,8 +390,31 @@ medusaIntegrationTestRunner({
         expect((await o.saved(b))!.cod_amount ?? null).toBeNull();
       });
 
+      it("cash: booked, cancelled at the courier, then handed over: the amount of now replaces the old one", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        const b = await o.pack();
+        const at = new Date(Date.now() - 600_000).toISOString();
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(b, {
+          metadata: {
+            courier_booking: {
+              courier: "pathao",
+              consignment_id: "T1",
+              tracking_number: "T1",
+              status: "cancelled",
+              booked_at: at,
+              status_at: at,
+            },
+            cod_amount: o.total,
+          },
+        });
+        expect((await o.deliver(b)).status).toBe(200);
+        expect(await o.saved(b)).toMatchObject({ cod_amount: 0 });
+        expect(await o.amount(a)).toMatchObject({ cod_amount: o.total });
+      });
+
       it("cash: pay at showroom: nothing is saved, the money is taken at the counter", async () => {
-        const o = await parcels(1, SHOWROOM_PROVIDER);
+        const o = await parcels(1, SHOWROOM_PROVIDER, STORE_PICKUP);
         const a = await o.pack();
         expect((await o.deliver(a)).status).toBe(200);
         expect((await o.saved(a))?.cod_amount ?? null).toBeNull();

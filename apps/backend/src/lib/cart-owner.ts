@@ -38,6 +38,8 @@ import { paymentFeeOf } from "./settings/schemas";
  *   not hold the cart for good: the gateway is asked once more (`settlePayment`), and unless it was
  *   paid the shopper gets a new cart. This one stays as it is, so a late payment still becomes its
  *   customer's order.
+ *   Paid, but the order cannot be placed (e.g. sold out): `cart_paying` too, so that the storefront
+ *   says so on the payment's return page, and staff get the reference.
  * - Paid, and the order may not be shown: 409 `cart_paid`, so the storefront can say that the
  *   payment arrived and nobody pays for the same products again. It says nothing about the order.
  * - Completing a cart with any such payment is allowed, because the session may have ended while
@@ -66,11 +68,9 @@ const IN_PROGRESS = new Set(["pending", "requires_more", "pending_authorization"
 /** Methods without a gateway: their session is "pending" from the start and holds no money. */
 const OFFLINE = new Set(["pp_system_default", "pp_showroom_default"]);
 
-type Session = {
+type PaymentState = { provider_id: string; status: string; created_at: string | Date };
+type Session = PaymentState & {
   id: string;
-  provider_id: string;
-  status: string;
-  created_at: string | Date;
   data?: Record<string, unknown> | null;
 };
 type Line = {
@@ -111,11 +111,22 @@ async function readCart(scope: MedusaContainer, id: string, more: string[] = [])
   return data[0] as unknown as CartRow | undefined;
 }
 
+const atGateway = (s: PaymentState) => IN_PROGRESS.has(s.status) && !OFFLINE.has(s.provider_id);
+
 /** Payments at a gateway that are open or taken. */
 const gatewayPayments = (cart: CartRow) =>
   (cart.payment_collection?.payment_sessions ?? []).filter(
-    (s): s is Session => !!s && IN_PROGRESS.has(s.status) && !OFFLINE.has(s.provider_id),
+    (s): s is Session => !!s && atGateway(s),
   );
+
+/** `taken`: the money is there. `recent`: started within RETURN_MS, somebody may be paying. */
+export function paymentsHeld(sessions: PaymentState[], now = Date.now()) {
+  const payments = sessions.filter(atGateway);
+  return {
+    taken: payments.some((s) => TAKEN.has(s.status)),
+    recent: payments.some((s) => now - new Date(s.created_at).getTime() < RETURN_MS),
+  };
+}
 
 /** `own`: also a guest's cart. `paid`, `gone`: an order was placed from it (`paid` at a gateway). */
 export type CartAccess = "own" | "other" | "paying" | "paid" | "gone";
@@ -133,9 +144,8 @@ export function cartAccess(
     return { access: "own", mayComplete: true, showOrder: true };
   }
   const payments = gatewayPayments(cart);
-  const recent = payments.some((s) => now - new Date(s.created_at).getTime() < RETURN_MS);
+  const { recent, taken } = paymentsHeld(payments, now);
   const showOrder = !actor && recent;
-  const taken = payments.some((s) => TAKEN.has(s.status));
   if (cart.completed_at) {
     const access = showOrder ? "paying" : taken ? "paid" : "gone";
     return { access, mayComplete: showOrder, showOrder };
@@ -242,13 +252,46 @@ const RECENT_MS = 60_000;
 const RECENT_MAX = 1_000;
 const recent = new Map<string, { at: number; renewed: RenewedCart }>();
 
+/** What the workflow engine tells about a cart's completion. */
+type Completed = {
+  transaction: { hasFinished(): boolean };
+  errors?: { error?: { message?: string } }[];
+};
+
+/** `work`'s answer, or null when it takes longer than `SETTLE_MS`. */
+async function inTime<T>(work: Promise<T>): Promise<T | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), SETTLE_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** Is this session paid at its gateway? Only a question; null when the gateway does not say. */
+async function paidAtGateway(scope: MedusaContainer, s: Session): Promise<boolean | null> {
+  // The payment module offers no "only look" of its own, but its provider service does.
+  const { paymentProviderService_: providers } = scope.resolve(Modules.PAYMENT) as unknown as {
+    paymentProviderService_: {
+      getStatus(
+        id: string,
+        input: { data?: Session["data"] },
+      ): Promise<{ status: string; data?: Session["data"] }>;
+    };
+  };
+  const res = await inTime(
+    providers.getStatus(s.provider_id, { data: s.data ?? {} }).catch(() => null),
+  );
+  return !res || res.data?.no_answer ? null : TAKEN.has(res.status);
+}
+
 /** Medusa's answer when the gateway was asked and has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
 
 /**
  * Asks the gateway about a payment nobody finished, by completing the cart, as the shopper's
- * return and the gateway's own notification do: paid, the cart becomes its customer's order. Not
- * known in time (no answer, or the order could not be placed): the reference is logged for staff.
+ * return and the gateway's own notification do: paid, the cart becomes its customer's order.
+ * `unplaced`: paid, but the order cannot be placed. Then, and when it is not known in time, the
+ * reference is logged for staff.
  * The work goes on after the time limit, so a slow "paid" still becomes the order; until then the
  * cart must not be read again, because Medusa marks it completed before it asks the gateway.
  * `busy`: another request is completing this cart right now.
@@ -256,38 +299,53 @@ const NOT_AUTHORIZED = /not authorized with the provider/i;
 async function settlePayment(
   scope: MedusaContainer,
   cart: CartRow,
-): Promise<"done" | "late" | "busy"> {
+): Promise<"done" | "late" | "busy" | "unplaced"> {
   const refs = gatewayPayments(cart).map((s) => s.id);
-  let timer: NodeJS.Timeout | undefined;
-  const run = await Promise.race([
+  const run = await inTime<{ result: Completed | null }>(
     scope
       .resolve(Modules.WORKFLOW_ENGINE)
       .run(completeCartWorkflowId, { input: { id: cart.id }, throwOnError: false })
-      .catch(() => null),
-    new Promise<"late">((resolve) => {
-      timer = setTimeout(() => resolve("late"), SETTLE_MS);
-    }),
-  ]);
-  clearTimeout(timer);
+      .then(
+        (result: Completed) => ({ result }),
+        () => ({ result: null }),
+      ),
+  );
   let sessions: (Session | null)[] = [];
   let asked = false;
-  if (run && run !== "late") {
-    if (!run.transaction.hasFinished()) return "busy";
-    if (!run.errors?.length) return "done";
-    asked = NOT_AUTHORIZED.test(String(run.errors[0]?.error?.message));
+  const result = run?.result;
+  if (result) {
+    if (!result.transaction.hasFinished()) return "busy";
+    if (!result.errors?.length) return "done";
+    asked = NOT_AUTHORIZED.test(String(result.errors[0]?.error?.message));
     const after = await readCart(scope, cart.id, ["payment_collection.payment_sessions.data"]);
     sessions = after?.payment_collection?.payment_sessions ?? [];
   }
+  const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  let unplaced = false;
   for (const id of refs) {
-    if (asked && !sessions.find((s) => s?.id === id)?.data?.no_answer) continue;
-    scope
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(
+    const session = sessions.find((s) => s?.id === id);
+    // Refused for another reason, usually before the gateway was asked: it is asked here.
+    const paid = !session
+      ? null
+      : asked
+        ? session.data?.no_answer
+          ? null
+          : false
+        : await paidAtGateway(scope, session);
+    if (paid) {
+      unplaced = true;
+      logger.error(
+        `[payments] PAID, BUT THE ORDER COULD NOT BE PLACED, reference ${sessionRef(id)}: ` +
+          `call the customer, then place the order or send the money back`,
+      );
+    } else if (paid === null) {
+      logger.error(
         `[payments] cart renewed while a payment could not be checked, reference ` +
           `${sessionRef(id)}: check the merchant panel`,
       );
+    }
   }
-  return run === "late" ? "late" : "done";
+  return unplaced ? "unplaced" : run ? "done" : "late";
 }
 
 /**
@@ -330,7 +388,7 @@ export async function renewCart(
 
       if (gatewayPayments(old).length) {
         const settled = await settlePayment(scope, old);
-        if (settled === "busy") return "paying";
+        if (settled === "busy" || settled === "unplaced") return "paying";
         const now = settled === "done" ? await read() : old;
         const after = now ? cartAccess(now, actor).access : "gone";
         if (after !== "other") return after === "own" ? "gone" : after;

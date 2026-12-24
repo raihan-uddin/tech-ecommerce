@@ -49,25 +49,28 @@ async function send(tags: string[], base: string, secret: string): Promise<strin
 async function sendWaiting(base: string, secret: string, warn: (message: string) => void) {
   if (sending) return;
   sending = true;
-  let failures = 0;
-  while (waiting.size) {
-    const batch = new Map(waiting);
-    waiting.clear();
-    const problem = await send([...batch.keys()], base, secret);
-    if (problem === null) {
-      failures = 0;
-      await wait(signalTimes.pause);
-      continue;
+  try {
+    let failures = 0;
+    while (waiting.size) {
+      const batch = new Map(waiting);
+      waiting.clear();
+      const problem = await send([...batch.keys()], base, secret);
+      if (problem === null) {
+        failures = 0;
+        await wait(signalTimes.pause);
+        continue;
+      }
+      if (failures === 0) warn(`[shop signal] ${problem}, trying again`);
+      for (const [tag, changedAt] of batch) {
+        if (waiting.has(tag)) continue; // changed again meanwhile
+        if (Date.now() - changedAt < signalTimes.giveUp) waiting.set(tag, changedAt);
+        else warn(`[shop signal] gave up on ${tag}: ${problem}`);
+      }
+      await wait(signalTimes.retry[Math.min(failures++, signalTimes.retry.length - 1)]!);
     }
-    if (failures === 0) warn(`[shop signal] ${problem}, trying again`);
-    for (const [tag, changedAt] of batch) {
-      if (waiting.has(tag)) continue; // changed again meanwhile
-      if (Date.now() - changedAt < signalTimes.giveUp) waiting.set(tag, changedAt);
-      else warn(`[shop signal] gave up on ${tag}: ${problem}`);
-    }
-    await wait(signalTimes.retry[Math.min(failures++, signalTimes.retry.length - 1)]!);
+  } finally {
+    sending = false;
   }
-  sending = false;
 }
 
 /**

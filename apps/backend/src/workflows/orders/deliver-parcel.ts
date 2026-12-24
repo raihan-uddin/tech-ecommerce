@@ -8,19 +8,24 @@ type Input = { orderId: string; fulfillmentId: string; no_notification?: boolean
 const saveParcelCashStep = createStep(
   "save-parcel-cash-at-delivery",
   async ({ orderId, fulfillmentId }: Input, { container }) => {
-    const cod_amount = await codAtDelivery(container, orderId, fulfillmentId);
-    if (cod_amount === null) return new StepResponse(undefined, null);
+    const { cod_amount } = await codAtDelivery(container, orderId, fulfillmentId);
+    if (cod_amount === undefined) return new StepResponse(undefined, null);
+    const fulfillments = container.resolve(Modules.FULFILLMENT);
+    const { metadata } = await fulfillments.retrieveFulfillment(fulfillmentId, {
+      select: ["id", "metadata"],
+    });
     // Medusa merges metadata: the parcel's other keys stay.
-    await container
-      .resolve(Modules.FULFILLMENT)
-      .updateFulfillment(fulfillmentId, { metadata: { cod_amount } });
-    return new StepResponse(undefined, fulfillmentId);
+    await fulfillments.updateFulfillment(fulfillmentId, { metadata: { cod_amount } });
+    return new StepResponse(undefined, {
+      id: fulfillmentId,
+      cod_amount: metadata?.cod_amount ?? null,
+    });
   },
-  async (saved, { container }) => {
-    if (!saved) return;
+  async (undo, { container }) => {
+    if (!undo) return;
     await container
       .resolve(Modules.FULFILLMENT)
-      .updateFulfillment(saved, { metadata: { cod_amount: null } });
+      .updateFulfillment(undo.id, { metadata: { cod_amount: undo.cod_amount } });
   },
 );
 
