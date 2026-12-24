@@ -50,7 +50,8 @@ export function validPathOnly(req: MedusaRequest, res: MedusaResponse, next: Med
 const coreErrorHandler = errorHandler();
 
 /** PostgreSQL's words for a text it cannot store: a NUL character (alone, or in JSON). */
-const UNSTORABLE = /invalid byte sequence for encoding|unsupported Unicode escape sequence/i;
+const UNSTORABLE =
+  /invalid byte sequence for encoding|unsupported Unicode escape sequence|invalid message format/i;
 /** A database error starts with the statement, its names quoted: `select "p"."id" from … - why`. */
 const STATEMENT = /^\s*(select|insert into|update|delete from|with)\s[^]*"\w+"[^]*\s-\s/i;
 

@@ -209,9 +209,9 @@ export function staffResetRequested(
       },
       throwOnError: false,
     });
-    // An address without a login is `invalid_data`: nothing to report.
-    const failed = errors.find((e) => (e.error as { type?: unknown })?.type !== "invalid_data");
-    if (failed) throw failed.error;
+    // The first error is the cause. An address without a login is `invalid_data`: nothing to report.
+    const cause = errors[0]?.error as { type?: unknown } | undefined;
+    if (cause && cause.type !== "invalid_data") throw cause;
   };
   const done = work().catch((err: Error & { code?: unknown }) => {
     // No values: the message can hold the address.

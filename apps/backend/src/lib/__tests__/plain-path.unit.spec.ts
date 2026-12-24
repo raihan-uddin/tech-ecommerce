@@ -69,6 +69,7 @@ describe("database errors in an answer", () => {
         `${sql} - invalid byte sequence for encoding "UTF8": 0x00`,
       ),
       Object.assign(new Error("x"), { code: "22P05" }),
+      Object.assign(new Error(`${sql} - invalid message format`), { code: "08P01" }),
     ]) {
       const r = answer(err);
       expect(r.status).toBe(400);
