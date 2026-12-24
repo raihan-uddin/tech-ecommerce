@@ -73,10 +73,18 @@ const allShown = async (page: Page, isMobile: boolean) => {
 test("a row stays invisible until it is complete, and nothing in it moves", async ({ page }) => {
   await page.route(/\.woff2?(\?|$)/, (route) => route.abort());
   await page.addInitScript(() => {
-    (window as unknown as { cls: number }).cls = 0;
+    type Shift = PerformanceEntry & { value: number; sources: { node: Node | null }[] };
+    const w = window as unknown as { cls: number; moved: string[] };
+    w.cls = 0;
+    w.moved = [];
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries())
-        (window as unknown as { cls: number }).cls += (e as unknown as { value: number }).value;
+      for (const e of list.getEntries() as Shift[]) {
+        w.cls += e.value;
+        for (const { node } of e.sources)
+          w.moved.push(
+            `${e.value.toFixed(4)} ${(node?.parentElement?.outerHTML ?? "").slice(0, 160)}`,
+          );
+      }
     }).observe({ type: "layout-shift", buffered: true });
   });
   scripts = true;
@@ -95,8 +103,11 @@ test("a row stays invisible until it is complete, and nothing in it moves", asyn
     await page.waitForLoadState("load");
     await expect(open).toHaveCount(0);
     for (const row of await rows(page)) expect(row.visible).toBe(true);
-    const cls = await page.evaluate(() => (window as unknown as { cls: number }).cls);
-    expect(cls, `layout shift, stopped at mark ${mark}`).toBeLessThan(0.002);
+    const { cls, moved } = await page.evaluate(() => {
+      const w = window as unknown as { cls: number; moved: string[] };
+      return { cls: w.cls, moved: w.moved };
+    });
+    expect(cls, `stopped at mark ${mark}, moved:\n${moved.join("\n")}`).toBeLessThan(0.002);
   }
   // At least one of the stops was in a row this screen shows.
   expect(seen).toBeGreaterThan(0);
