@@ -60,6 +60,11 @@ export const switchKey = (keys: string[], key: string, on: boolean): string[] =>
     ? [...new Set([...keys, key, ...(NEEDS[key] ?? [])])]
     : keys.filter((k) => k !== key && !NEEDS[k]?.includes(key));
 
+/** What a stored list lacks: a later release can add a pair the role was saved without. */
+export const missingNeeds = (keys: string[]): string[] => [
+  ...new Set(keys.flatMap((k) => NEEDS[k] ?? []).filter((n) => !keys.includes(n))),
+];
+
 /** The Owner and Developer roles have no copies. */
 export const canDuplicate = (role: RoleInfo) => !["owner", "developer"].includes(role.key);
 

@@ -98,6 +98,12 @@ const KNOWN_BN: Record<string, string> = {
   "A default role cannot be changed or deleted. Duplicate it and change the copy.":
     "ডিফল্ট রোল বদলানো বা মুছে ফেলা যায় না। রোলটি ডুপ্লিকেট করে কপিটি বদলান।",
   "The Owner and Developer roles cannot be duplicated.": "মালিক ও ডেভেলপার রোল ডুপ্লিকেট করা যায় না।",
+  "Another role already has this name, in English or Bangla. Choose a different name.":
+    "ইংরেজি বা বাংলায় এই নামে আরেকটি রোল আছে। অন্য একটি নাম দিন।",
+  "This name has characters that cannot be used. Type it yourself with ordinary letters or numbers instead of pasting it.":
+    "এই নামে এমন অক্ষর আছে যা ব্যবহার করা যায় না। পেস্ট না করে সাধারণ অক্ষর বা সংখ্যা দিয়ে নামটি নিজে লিখুন।",
+  "A “View” permission is missing. Switch on “View” as well for everything this role may create or change, then save again.":
+    "একটি দেখার অনুমতি বাদ আছে। এই রোল যা যা তৈরি বা পরিবর্তন করতে পারে, সেগুলোর দেখার অনুমতিও চালু করুন, তারপর আবার সেভ করুন।",
   "Only a default role can be put back to its default.": "শুধু ডিফল্ট রোল ডিফল্টে ফিরিয়ে নেওয়া যায়।",
   "Someone still has this role. Give them another role first.":
     "কারও এখনো এই রোল আছে। আগে তাঁকে অন্য রোল দিন।",

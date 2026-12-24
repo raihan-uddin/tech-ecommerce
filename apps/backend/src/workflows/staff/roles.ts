@@ -12,6 +12,7 @@ import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import {
   DEVELOPER_ROLE,
   isDeniedForCustomRole,
+  isReadableName,
   MATRIX,
   nameTaken,
   OWNER_ROLE,
@@ -61,6 +62,11 @@ type DuplicateInput = { key: string; name: Text; actor: AuditActor };
 const duplicateStep = createStep(
   "duplicate-staff-role",
   async ({ key, name }: DuplicateInput, { container }) => {
+    if (!isReadableName(name.en) || !isReadableName(name.bn)) {
+      throw refuse(
+        "This name has characters that cannot be used. Type it yourself with ordinary letters or numbers instead of pasting it.",
+      );
+    }
     const rbac = rbacOf(container);
     const { role, left_out } = await withOwnerLock(container, async () => {
       const source = await readRole(container, key);
@@ -74,7 +80,9 @@ const duplicateStep = createStep(
           names.map((r) => r.name),
         )
       ) {
-        throw refuse("Another role already has this name. Choose a different name.");
+        throw refuse(
+          "Another role already has this name, in English or Bangla. Choose a different name.",
+        );
       }
       // The default role it goes back to: a copy of a Sales or Warehouse role keeps its location.
       const base = source.is_default ? source.key : (source.base_role_key ?? source.key);
@@ -127,9 +135,19 @@ type PermissionsInput = { key: string; permissions: string[]; actor: AuditActor 
 
 const setPermissionsStep = createStep(
   "set-staff-role-permissions",
-  async ({ key, permissions }: PermissionsInput, { container }) => {
+  async ({ key, permissions, actor }: PermissionsInput, { container }) => {
     const before = await withOwnerLock(container, async () => {
       const role = await readCustomRole(container, key);
+      // A write answers with the record it changed, so whoever may change it may view it. The seed
+      // (no user) only takes keys away.
+      if (
+        actor.user_id &&
+        !permissions.every((k) => (MATRIX.needs[k] ?? []).every((n) => permissions.includes(n)))
+      ) {
+        throw refuse(
+          "A “View” permission is missing. Switch on “View” as well for everything this role may create or change, then save again.",
+        );
+      }
       await rbacOf(container).setRolePermissions(role.id, permissions);
       return role;
     });

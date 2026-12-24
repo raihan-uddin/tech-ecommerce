@@ -7,6 +7,7 @@ import {
   inviteRoles,
   isLastActiveOwner,
   needsLocation,
+  missingNeeds,
   PERMISSION_GROUPS,
   switchKey,
   rowActions,
@@ -124,6 +125,10 @@ describe("own roles (#287)", () => {
     expect(switchKey(["orders.view", "orders.edit"], "orders.edit", false)).toEqual([
       "orders.view",
     ]);
+  });
+  it("names what an older role lacks, once", () => {
+    expect(missingNeeds(["orders.edit", "orders.fulfil", "audit.view"])).toEqual(["orders.view"]);
+    expect(roles.flatMap((r) => missingNeeds(r.permissions))).toEqual([]);
   });
   it("the Owner and Developer roles have no copies", () => {
     expect(roles.filter((r) => !canDuplicate(r)).map((r) => r.key)).toEqual(["owner", "developer"]);

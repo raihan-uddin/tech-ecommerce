@@ -34,6 +34,16 @@ test("duplicates a role, changes the copy and deletes it; default roles only res
   const audit = page.getByRole("switch", { name: "View the activity log" });
   await expect(audit).not.toBeChecked();
   await audit.click();
+  // "View" off takes "change" with it; "change" on brings "view" back.
+  const view = page.getByRole("switch", { name: "View orders", exact: true });
+  const change = page.getByRole("switch", {
+    name: "Confirm COD orders, cancel orders, add notes and tracking numbers",
+    exact: true,
+  });
+  await view.click();
+  await expect(change).not.toBeChecked();
+  await change.click();
+  await expect(view).toBeChecked();
   await expect(page.getByRole("switch", { name: "Issue refunds" })).toHaveCount(0);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Permissions saved").first()).toBeVisible();

@@ -23,6 +23,7 @@ import {
   canDuplicate,
   DENIED_CUSTOM_KEYS,
   keyLabel,
+  missingNeeds,
   needsLocation,
   PERMISSION_GROUPS,
   switchKey,
@@ -126,7 +127,9 @@ function DuplicateDrawer({ role, onClose }: { role: RoleInfo; onClose: () => voi
 
 function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => void }) {
   const { lang, t } = useLang();
-  const [keys, setKeys] = useState(role.permissions);
+  // Shown switched on and named, never saved without the Owner (the server refuses the old list).
+  const [added] = useState(() => (role.is_default ? [] : missingNeeds(role.permissions)));
+  const [keys, setKeys] = useState([...role.permissions, ...added]);
   const save = useRoleChange(
     () => apiPost(`/admin/roles/${role.key}/permissions`, { permissions: keys }),
     () => {
@@ -168,9 +171,15 @@ function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => v
           ) : (
             <>
               <Help
-                en="When you save, the changes count at once for everyone with this role."
-                bn="সেভ করলে এই রোলের সবার জন্য পরিবর্তনগুলো সাথে সাথে কার্যকর হয়।"
+                en="When you save, the changes count at once for everyone with this role. Some permissions also switch on the “View” permission they need. If you switch that one off, they go off too."
+                bn="সেভ করলে এই রোলের সবার জন্য পরিবর্তনগুলো সাথে সাথে কার্যকর হয়। কিছু অনুমতি চালু করলে তার জন্য দরকারি দেখার অনুমতিও চালু হয়। দেখার অনুমতিটি বন্ধ করলে সেগুলোও বন্ধ হয়।"
               />
+              {added.length > 0 && (
+                <Help
+                  en={`Switched on here, but not saved yet: ${added.map((k) => keyLabel(k, "en")).join(", ")}. This role needs it for what it may already do. Press “Save” to keep it.`}
+                  bn={`এখানে চালু করা হয়েছে, কিন্তু এখনো সেভ হয়নি: ${added.map((k) => keyLabel(k, "bn")).join(", ")}। এই রোলে যা যা করা যায়, তার জন্য এটি লাগে। রাখতে “সেভ করুন” চাপুন।`}
+                />
+              )}
               <div className="flex flex-col divide-y">
                 {PERMISSION_GROUPS.map((group) => (
                   <div key={group[0]} className="flex flex-col gap-y-3 py-3">

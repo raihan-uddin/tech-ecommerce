@@ -317,9 +317,11 @@ medusaIntegrationTestRunner({
         const { role } = await copy("writer");
         const path = `/admin/roles/${role.key}/permissions`;
         for (const [key, needs] of Object.entries(MATRIX.needs)) {
-          expect([key, (await boss().post(path, { permissions: [key] })).status]).toEqual([
+          const refused = await boss().post(path, { permissions: [key] });
+          expect([key, refused.status, refused.data.message]).toEqual([
             key,
             400,
+            "A “View” permission is missing. Switch on “View” as well for everything this role may create or change, then save again.",
           ]);
           const saved = await boss().post(path, { permissions: [key, ...needs] });
           expect([key, saved.status]).toEqual([key, 200]);
@@ -343,11 +345,15 @@ medusaIntegrationTestRunner({
           expect([en, res.status, res.data.message]).toEqual([
             en,
             400,
-            "Another role already has this name. Choose a different name.",
+            "Another role already has this name, in English or Bangla. Choose a different name.",
           ]);
         }
         for (const en of [hidden, joiner, `${hidden} ${joiner}`, `New${override}`, "New\u0007"]) {
-          expect((await send(en, "নতুন")).status).toBe(400);
+          const res = await send(en, "নতুন");
+          expect([res.status, res.data.message]).toEqual([
+            400,
+            "This name has characters that cannot be used. Type it yourself with ordinary letters or numbers instead of pasting it.",
+          ]);
         }
         const joined = `র${joiner}্যাপিড টিম`;
         const made = await send("Rapid team", joined);

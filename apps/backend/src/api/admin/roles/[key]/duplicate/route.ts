@@ -1,16 +1,10 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { isReadableName } from "../../../../../lib/rbac/matrix";
 import { publicRole } from "../../../../../lib/rbac/public-role";
 import { duplicateRoleWorkflow } from "../../../../../workflows/staff/roles";
 
-const name = z
-  .string()
-  .trim()
-  .min(1)
-  .max(60)
-  .refine(isReadableName, "Type a name with ordinary letters or numbers.");
+const name = z.string().trim().min(1).max(60);
 export const DuplicateRoleBody = z
   .object({ name: z.object({ en: name, bn: name }).strict() })
   .strict();
