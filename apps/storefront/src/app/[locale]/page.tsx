@@ -46,6 +46,7 @@ import {
 import {
   bannerLinkAllowed,
   heroPick,
+  pickOrScan,
   slideLinkExists,
   type HeroPick,
 } from "../../lib/catalog/hero.ts";
@@ -183,7 +184,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
   };
 }
 
-// Without the search index (else `indexHeroPicks`): how many of a category's products are read for
+// Where the search index gives no pick (`pickOrScan`): how many of a category's products are read for
 // the lowest price and photo of a hero slide or side banner (issue 879). Enough for every category
 // of the current catalogue. Category strip tiles (issue 880) need a photo only: one page.
 const HERO_SCAN = 300;
@@ -210,24 +211,27 @@ async function categoryPicks(
   ]);
   const wanted = categories.filter((c) => hero.has(c.handle) || strip.has(c.handle));
   const indexed = await indexHeroPicks(wanted.map((c) => c.handle));
-  if (indexed) return indexed;
-  const picks = await Promise.all(
-    wanted.map(async (c): Promise<[string, HeroPick]> => {
-      const ids = descendantIds(categories, c.id);
-      const scan = hero.has(c.handle) ? HERO_SCAN : TILE_SCAN;
-      const all: ProductRecord[] = [];
-      let complete = false;
-      for (let offset = 0; offset < scan; offset += PAGE) {
-        const limit = Math.min(PAGE, scan - offset);
-        const { products, total } = await listProducts({ categoryIds: ids, limit, offset });
-        all.push(...products);
-        if (offset + limit >= total) {
-          complete = true;
-          break;
-        }
+  const scanCategory = async (c: CategoryRecord): Promise<HeroPick> => {
+    const ids = descendantIds(categories, c.id);
+    const scan = hero.has(c.handle) ? HERO_SCAN : TILE_SCAN;
+    const all: ProductRecord[] = [];
+    let complete = false;
+    for (let offset = 0; offset < scan; offset += PAGE) {
+      const limit = Math.min(PAGE, scan - offset);
+      const { products, total } = await listProducts({ categoryIds: ids, limit, offset });
+      all.push(...products);
+      if (offset + limit >= total) {
+        complete = true;
+        break;
       }
-      return [c.handle, heroPick(all.map(toCardProduct), complete)];
-    }),
+    }
+    return heroPick(all.map(toCardProduct), complete);
+  };
+  const picks = await Promise.all(
+    wanted.map(async (c): Promise<[string, HeroPick]> => [
+      c.handle,
+      await pickOrScan(indexed, c.handle, counts.get(c.id) ?? 0, () => scanCategory(c)),
+    ]),
   );
   return new Map(picks);
 }

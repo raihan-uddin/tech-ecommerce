@@ -187,10 +187,12 @@ test("search suggestions: products, see all, keyboard, recent searches", async (
   await expect(status).toHaveText("No products found.");
   await field.fill("dahua");
   await expect(status).toHaveText("See all 8 results for “dahua”");
+  // The first row is a category with the search index, a product without it.
+  const target = (await first.getAttribute("href"))!;
   await field.press("Escape");
   await field.press("ArrowDown");
   await field.press("Enter");
-  await expect(page).toHaveURL(/\/dahua-[a-z0-9-]+$/);
+  await expect(page).toHaveURL(new URL(target, page.url()).href);
 
   // A search that was run comes back as a recent search, and can be removed.
   await page.goto("/");

@@ -129,7 +129,7 @@ async function queryIndex(query: IndexQuery, cached = false): Promise<IndexResul
  * The home page's pick for each category, by handle: the lowest price a shopper can pay now
  * ("Starting ৳X") and a product photo. One /multi-search for all of them; before, each category
  * was a Store API product list of its own (up to 300 full products), read again after every stock
- * or price change (issue 1582). null when Meilisearch is not configured or fails: the page then
+ * or price change (issue 1582). A category the index has no product of is left out. null when Meilisearch is not configured or fails: the page then
  * scans the Store API. Cached like listings (tag `listing`), so the home page stays static.
  */
 export async function indexHeroPicks(
@@ -153,10 +153,10 @@ export async function indexHeroPicks(
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const { results } = (await res.json()) as { results: { hits: IndexDoc[] }[] };
     return new Map(
-      handles.map((h, i) => [
-        h,
-        indexHeroPick(results[2 * i]?.hits ?? [], results[2 * i + 1]?.hits ?? []),
-      ]),
+      handles.flatMap((h, i): [string, HeroPick][] => {
+        const any = results[2 * i + 1]?.hits ?? [];
+        return any.length ? [[h, indexHeroPick(results[2 * i]?.hits ?? [], any)]] : [];
+      }),
     );
   } catch (err) {
     console.error("meilisearch home picks query failed, using the Store API scan", err);

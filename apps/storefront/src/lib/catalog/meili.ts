@@ -293,8 +293,9 @@ export const HERO_PICK_HITS = 10;
 /**
  * Home page category picks (issues 879, 1582), two queries per category, in this order: the
  * cheapest products a shopper can buy now (in stock, with a price), for the price and the photo;
- * then the category in the index's own order (products with a photo first), for a photo when none
- * of those has one. Index fields: modules-and-apis §2.1.
+ * then the category in the index's own order, for a photo when none of those has one. That order
+ * is by stock before photo, so both can miss a photo the category has: the page then scans that
+ * category (`pickOrScan`). Index fields: modules-and-apis §2.1.
  */
 export function heroPickQueries(handles: readonly string[], indexUid: string) {
   return handles.flatMap((h) => {

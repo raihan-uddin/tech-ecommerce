@@ -87,6 +87,22 @@ describe("indexHeroPicks", () => {
     );
   });
 
+  it("leaves out a category the index has nothing of; an empty index gives no picks", async () => {
+    const none = { hits: [] };
+    const one = { hits: [{ price: 900, thumbnail: "/a.webp" }] };
+    const { result } = await picks(
+      () => Response.json({ results: [one, one, none, none] }),
+      ["a", "b"],
+    );
+    expect([...result!.keys()]).toEqual(["a"]);
+  });
+
+  it("ten products without a photo before the one that has it: a pick without a photo", async () => {
+    const hits = Array.from({ length: 10 }, () => ({ price: 900, thumbnail: null }));
+    const { result } = await picks(() => Response.json({ results: [{ hits }, { hits }] }), ["a"]);
+    expect(result!.get("a")).toEqual({ from: 900, photo: null });
+  });
+
   it("null when the index fails, so the page scans the Store API", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { result } = await picks(() => new Response("down", { status: 503 }), ["a"]);
