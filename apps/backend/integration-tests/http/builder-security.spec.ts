@@ -74,8 +74,8 @@ medusaIntegrationTestRunner({
       const evaluate = (body: object) => api.post(EVALUATE, body, guest);
       const newCart = async (who = guest) =>
         (await api.post("/store/carts", { region_id: regionId }, who)).data.cart.id as string;
-      const lines = async (cartId: string) =>
-        (await api.get(`/store/carts/${cartId}`, guest)).data.cart.items as Line[];
+      const lines = async (cartId: string, who = guest) =>
+        (await api.get(`/store/carts/${cartId}`, who)).data.cart.items as Line[];
       const add = (cartId: string, request: object, extra: object = {}, who = guest, rest = {}) =>
         api.post(
           `/store/carts/${cartId}/packages`,
@@ -255,7 +255,7 @@ medusaIntegrationTestRunner({
         expect(res.data.requested).toEqual([
           expect.objectContaining({ variant_id: variant.lock, quantity: 1 }),
         ]);
-        const inCart = await lines(cartId);
+        const inCart = await lines(cartId, me);
         expect(inCart).toHaveLength(4);
         expect(inCart.map((l) => l.variant_id)).not.toContain(variant.lock);
         const [customer] = await getContainer()
@@ -284,15 +284,35 @@ medusaIntegrationTestRunner({
           add(other, door("wooden"), same),
         ]);
         expect(both.map((r) => r.status)).toEqual([200, 200]);
-        expect(await lines(cartId)).toHaveLength(4);
-        expect(await requests()).toHaveLength(1);
+        expect(await lines(cartId, me)).toHaveLength(4);
+        // The account keeps its one request; the guest with the same mobile gets their own.
+        expect((await requests()).map((r) => r.customer_id).sort()).toEqual([customer!.id, null]);
         // Another quantity or another mobile is another request; so is one after staff closed it.
         await add(other, door("wooden", 2), { contact });
         await add(other, door("wooden"), { contact: { ...contact, phone: "01700000002" } });
-        expect(await requests()).toHaveLength(3);
-        await demand.updateProductRequests({ id: stored!.id, status: "closed" });
-        await add(other, door("wooden"), { contact });
         expect(await requests()).toHaveLength(4);
+        await demand.updateProductRequests({ id: stored!.id, status: "closed" });
+        await add(cartId, door("wooden"), { contact }, me);
+        expect(await requests()).toHaveLength(5);
+      });
+
+      it("a customer's own list is the same whether or not somebody else asked first", async () => {
+        const me = await signUp("01700000009");
+        const cartId = await newCart(me);
+        const added = async (phone: string) => {
+          const list = async () => (await api.get("/store/demand/requests", me)).data.requests;
+          const before = (await list()).length;
+          const res = await add(cartId, door("wooden"), { contact: { name: "Asha", phone } }, me);
+          return [res.status, Object.keys(res.data).sort(), (await list()).length - before];
+        };
+        // One mobile a guest and another account already asked with, one nobody did.
+        const taken = { contact: { name: "Bina", phone: "01700000001" } };
+        const them = await signUp("01700000008");
+        await add(await newCart(), door("wooden"), taken);
+        await add(await newCart(them), door("wooden"), taken, them);
+        const first = await added("01700000001");
+        expect(first).toEqual([200, expect.any(Array), 1]);
+        expect(await added("01700000002")).toEqual(first);
       });
 
       it("two parallel requests from one mobile make one request", async () => {

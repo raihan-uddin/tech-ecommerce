@@ -119,8 +119,10 @@ export class ContactNeeded extends Error {
 /**
  * Stores what the package asks for (`requested`) as product requests, staff's list of people to
  * call. Runs before the cart changes, so a finished package never lacks its request; a repeat
- * (a retry, the package edited and added again) keeps the one open request per mobile, lock and
- * quantity. The answer never says whether there was one.
+ * (a retry, the package edited and added again) keeps the one open request per account (a guest:
+ * per mobile), mobile, lock and quantity. A customer gets a request of their own even when a guest
+ * or another account asked with that mobile, like stock alerts (issue 1095). The answer never says
+ * whether there was one.
  */
 export async function requestLocks(
   container: MedusaContainer,
@@ -148,7 +150,13 @@ export async function requestLocks(
     `security-request:${digest(contact.phone)}`,
     async () => {
       for (const { variant_id, quantity } of requested) {
-        const same = { phone: contact.phone, variant_id, quantity, status: "open" as const };
+        const same = {
+          customer_id: input.customerId,
+          phone: contact.phone,
+          variant_id,
+          quantity,
+          status: "open" as const,
+        };
         const [open] = await demand.listProductRequests(same, { select: ["id"], take: 1 });
         if (open) continue;
         await createProductRequestWorkflow(container).run({
