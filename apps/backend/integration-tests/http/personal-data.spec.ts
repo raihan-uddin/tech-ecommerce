@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { emailHash } from "../../src/lib/email-opt-out";
-import { ERASED_EMAIL } from "../../src/lib/personal-data";
+import { EMAIL_BEING_SENT, ERASED_EMAIL } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
@@ -20,6 +20,7 @@ import { WISHLIST_MODULE } from "../../src/modules/wishlist";
 import type WishlistModuleService from "../../src/modules/wishlist/service";
 import { placeOrder } from "../helpers/checkout";
 import { confirmEmail } from "../helpers/email-confirmation";
+import { eraseCustomer } from "../helpers/erase";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -384,12 +385,7 @@ medusaIntegrationTestRunner({
         const { customerId, orderId, total, login, ticketFileId, quoteFileId } =
           await customerWithData();
         const owner = await staffUser(container, "owner");
-        const erase = () =>
-          api.post(
-            `/admin/customers/${customerId}/erase`,
-            { confirm: "ERASE" },
-            { headers: owner.headers, ...ok },
-          );
+        const erase = () => eraseCustomer(api, customerId, owner.headers);
 
         // The order is not delivered yet: erasing its address would stop the delivery.
         const refused = await erase();
@@ -548,8 +544,11 @@ medusaIntegrationTestRunner({
 
       type Rows = Record<string, unknown>[];
       const sql = async (query: string, bindings: unknown[] = []): Promise<Rows> =>
-        (await getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(query, bindings as never))
-          .rows;
+        (
+          await getContainer()
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw(query, bindings as never)
+        ).rows;
 
       /** `table.column` of every text or JSON column in the database that holds one of the values. */
       async function columnsWith(values: string[]) {
@@ -632,18 +631,23 @@ medusaIntegrationTestRunner({
           { outcome: "confirmed", note: "Spoke to Zahidul" },
           staff,
         );
-        // A second cart that never became an order, its address typed twice.
+        // A second cart that never became an order. Its address was typed three times: a new street,
+        // then a new mobile.
         const { data: open } = await api.post(
           "/store/carts",
           { region_id: seeded.regionId, email: "zahid@example.test" },
           { headers: zahid.headers },
         );
-        for (const address_1 of ["Lane 74", "Lane 75"]) {
+        for (const [address_1, phone] of [
+          ["Lane 74", "01712345014"],
+          ["Lane 75", "01712345014"],
+          ["Lane 75", "01712345015"],
+        ]) {
           await api.post(
             `/store/carts/${open.cart.id as string}`,
             {
               metadata: { note: "Zahidul again" },
-              shipping_address: { first_name: "Zahidul", address_1, country_code: "bd" },
+              shipping_address: { first_name: "Zahidul", address_1, phone, country_code: "bd" },
             },
             { headers: zahid.headers },
           );
@@ -686,11 +690,7 @@ medusaIntegrationTestRunner({
           ]),
         );
 
-        const done = await api.post(
-          `/admin/customers/${zahid.id}/erase`,
-          { confirm: "ERASE" },
-          { ...staff, ...ok },
-        );
+        const done = await eraseCustomer(api, zahid.id, owner.headers);
         expect(done.status).toBe(200);
         expect(await columnsWith(theirs)).toEqual([]);
         expect(await kept()).toEqual(before);
@@ -788,11 +788,7 @@ medusaIntegrationTestRunner({
         const before = await everything();
         expect(before.addresses).toHaveLength(2);
         for (const rows of Object.values(before)) expect(rows.length).toBeGreaterThan(0);
-        const done = await api.post(
-          `/admin/customers/${one.id}/erase`,
-          { confirm: "ERASE" },
-          { ...staff, ...ok },
-        );
+        const done = await eraseCustomer(api, one.id, owner.headers);
         expect(done.status).toBe(200);
         expect(await everything()).toEqual(before);
         const me = await api.get("/store/customers/me", { headers: two.headers, ...ok });
@@ -889,6 +885,63 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("erase: waits while an email to the customer is being sent", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const customer = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomers({ email: "mail@example.test", phone: "01712345050" });
+        const ask = () =>
+          api.post(
+            `/admin/customers/${customer.id}/erase`,
+            { confirm: "ERASE" },
+            { headers: owner.headers, ...ok },
+          );
+        const row = async (status: string, seconds: number, data: object | null) => {
+          await sql(`delete from notification where id = 'noti_test'`);
+          await sql(
+            `insert into notification (id, "to", channel, status, data, created_at)
+             values ('noti_test', 'mail@example.test', 'email', ?, ?, now() - ? * interval '1 second')`,
+            [status, data && JSON.stringify(data), seconds],
+          );
+        };
+        const since = (seconds: number) => ({
+          _sending: new Date(Date.now() - seconds * 1000).toISOString(),
+        });
+        // Its first try, and a later try of an older one.
+        const running: [string, number, object | null][] = [
+          ["pending", 5, null],
+          ["failure", 7200, since(5)],
+        ];
+        for (const [status, seconds, data] of running) {
+          await row(status, seconds, data);
+          const res = await ask();
+          expect([res.status, res.data.message]).toEqual([400, EMAIL_BEING_SENT]);
+        }
+        const [kept] = await sql(`select email from customer where id = ?`, [customer.id]);
+        expect(kept!.email).toBe("mail@example.test");
+        expect(await audit("customer.erase")).toHaveLength(0);
+        // A mark that was cleared, and sends that ended or were cut off long ago, stop nothing.
+        await row("failure", 5, { _sending: null });
+        expect((await ask()).status).toBe(200);
+        const others: [string, number, object | null][] = [
+          ["pending", 120, null],
+          ["failure", 7200, since(120)],
+          ["success", 5, { order_id: "order_x" }],
+        ];
+        for (const [status, seconds, data] of others) {
+          const next = await container
+            .resolve(Modules.CUSTOMER)
+            .createCustomers({ email: "mail@example.test" });
+          await row(status, seconds, data);
+          const res = await eraseCustomer(api, next.id, owner.headers);
+          expect([status, res.status]).toEqual([status, 200]);
+          expect(await sql(`select "to" from notification where id = 'noti_test'`)).toEqual([
+            { to: "erased" },
+          ]);
+        }
+      });
+
       it("a customer saved as +880… is matched to leads and tickets stored as 01… (issue 1585)", async () => {
         const container = getContainer();
         const customer = await container
@@ -952,12 +1005,7 @@ medusaIntegrationTestRunner({
           message: "Call me",
         });
         const owner = await staffUser(container, "owner");
-        const erase = (id: string) =>
-          api.post(
-            `/admin/customers/${id}/erase`,
-            { confirm: "ERASE" },
-            { headers: owner.headers, ...ok },
-          );
+        const erase = (id: string) => eraseCustomer(api, id, owner.headers);
         expect((await erase(other.id)).data.erased).toMatchObject({
           builder_leads: 1,
           product_requests: 1,

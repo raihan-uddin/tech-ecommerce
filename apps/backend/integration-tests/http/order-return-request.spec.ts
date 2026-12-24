@@ -18,6 +18,7 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { eraseCustomer } from "../helpers/erase";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
@@ -446,7 +447,7 @@ medusaIntegrationTestRunner({
             [id, id],
           );
         expect((await noteRows()).map((r) => r.note).sort()).toEqual([NOTE, NOTE, NOTE_2]);
-        const erased = await post(`/admin/customers/${me.customerId}/erase`, { confirm: "ERASE" });
+        const erased = await eraseCustomer(api, me.customerId, staff.headers);
         expect(erased.status).toBe(200);
         expect(await noteRows()).toEqual([]);
       });

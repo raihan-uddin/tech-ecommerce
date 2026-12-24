@@ -16,6 +16,8 @@ import { forgetRevocation } from "./session-revocation";
 /** What replaces an email in rows that need one (alerts, requests): never deliverable. */
 export const ERASED_EMAIL = "erased@erased.invalid";
 
+export const EMAIL_BEING_SENT = "An email is being sent, try again in a minute.";
+
 type Pg = {
   raw: (
     sql: string,
@@ -66,6 +68,22 @@ const ORDER_EDITS = (type: string) => `
    where action = 'UPDATE_ORDER_PROPERTIES' and order_id in ${OWN_ORDERS}
   union select details->'new'${type} from order_change_action
    where action = 'UPDATE_ORDER_PROPERTIES' and order_id in ${OWN_ORDERS}`;
+/**
+ * Sent-email records (`notification n`) of the customer. An order can have another email than the
+ * account; a "new order" email to staff about the same order is not theirs.
+ */
+const OWN_EMAILS = `(n.receiver_id = :id or n."to" = :email
+  or (cast(:phone as text) is not null and n."to" = :phone)
+  or (n.resource_type = 'order' and n.resource_id in ${OWN_ORDERS}
+      and lower(n."to") in (
+        select lower(email) from "order" where customer_id = :id and email is not null
+        union select lower(v) from (${ORDER_EDITS("#>>'{}'")}) edits where v like '%@%')))`;
+/**
+ * Medusa writes the whole record back, address included, when a send ends. So while one runs (a
+ * new record, or one marked `_sending` by a later try) the erase waits.
+ */
+const BEING_SENT = `(n.status = 'pending' and n.created_at > now() - interval '1 minute')
+  or cast(n.data->>'_sending' as timestamptz) > now() - interval '1 minute'`;
 /**
  * What stays of an order's metadata: the language, the milestones, and of the call log and the
  * customer's own cancel what happened and when. Texts (the checkout note, staff notes, call notes,
@@ -285,7 +303,7 @@ export type EraseResult = Record<string, number>;
 /**
  * Removes the customer's personal details everywhere, keeping the rows the shop must keep
  * (orders and their amounts, reviews' and questions' text, demand counts). Refused (400 not_allowed) while
- * an order is still open. Running it again changes nothing more.
+ * an order is still open or an email to them is being sent. Running it again changes nothing more.
  */
 export async function erasePersonalData(
   container: MedusaContainer,
@@ -310,8 +328,14 @@ export async function erasePersonalData(
           "Finish or cancel them first.",
       );
     }
-    await beforeErase();
     const who = named(customer);
+    const sending = await qOf(
+      trx,
+      `select 1 from notification n where ${OWN_EMAILS} and (${BEING_SENT}) limit 1`,
+      who,
+    );
+    if (sending.length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, EMAIL_BEING_SENT);
+    await beforeErase();
     ticketFiles = await qOf(
       trx,
       `select attachment_key from contact_ticket
@@ -324,6 +348,28 @@ export async function erasePersonalData(
       address_1 = null, address_2 = null, postal_code = null, metadata = null, updated_at = now()`;
     const out: EraseResult = {};
 
+    // An address typed again at checkout makes a new row and leaves the old one without a cart.
+    // Nothing names its customer, so it is found by the mobile, or by name and street, that this
+    // customer's own addresses have. Rows of any cart, theirs or another's, are not touched here.
+    out.old_cart_addresses = await run(
+      `delete from cart_address a
+        where not exists (select 1 from cart c
+                           where a.id in (c.shipping_address_id, c.billing_address_id))
+          and (a.phone = :phone or exists (
+            select 1 from (
+              select phone, first_name, address_1 from customer_address where customer_id = :id
+              union all
+              select x.phone, x.first_name, x.address_1 from order_address x join "order" o
+                on x.id in (o.shipping_address_id, o.billing_address_id) where o.customer_id = :id
+              union all
+              select x.phone, x.first_name, x.address_1 from cart_address x join cart c
+                on x.id in (c.shipping_address_id, c.billing_address_id) where c.customer_id = :id
+            ) own
+            where own.phone = a.phone
+               or (lower(own.first_name) = lower(a.first_name)
+                   and lower(own.address_1) = lower(a.address_1))))`,
+      who,
+    );
     out.order_addresses = await run(
       `update order_address set ${blankAddress}
         where id in (select shipping_address_id from "order" where customer_id = :id
@@ -333,16 +379,9 @@ export async function erasePersonalData(
                            and order_address.id in (o.shipping_address_id, o.billing_address_id))`,
       { id: customerId },
     );
-    // An order can have another email than the account. Before the orders' own email goes; a
-    // "new order" email to staff about the same order keeps its recipient.
+    // Before the orders' own email and history go: they say which records are the customer's.
     out.notifications = await run(
-      `update notification n set "to" = 'erased', updated_at = now()
-        where n.receiver_id = :id or n."to" = :email
-           or (cast(:phone as text) is not null and n."to" = :phone)
-           or (n.resource_type = 'order' and n.resource_id in ${OWN_ORDERS}
-               and lower(n."to") in (
-                 select lower(email) from "order" where customer_id = :id and email is not null
-                 union select lower(v) from (${ORDER_EDITS("#>>'{}'")}) edits where v like '%@%'))`,
+      `update notification n set "to" = 'erased', updated_at = now() where ${OWN_EMAILS}`,
       who,
     );
     out.orders = await run(
@@ -410,7 +449,7 @@ export async function erasePersonalData(
     out.checkout_runs = await run(
       `delete from workflow_execution
         where workflow_id = 'complete-cart'
-          and transaction_id in (select id from cart where customer_id = :id)`,
+          and context->'data'->'payload'->>'id' in (select id from cart where customer_id = :id)`,
       { id: customerId },
     );
     out.return_notes =

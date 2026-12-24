@@ -19,7 +19,7 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 
 ## 3. Erase (deletion request)
 
-**Erase customer**, type `ERASE`, confirm. It is refused while one of the customer's orders is neither delivered (or collected) nor cancelled: erasing the address would stop the delivery. Finish or cancel those orders first.
+**Erase customer**, type `ERASE`, confirm. It is refused while one of the customer's orders is neither delivered (or collected) nor cancelled: erasing the address would stop the delivery. Finish or cancel those orders first. It is also refused for up to a minute while an email to the customer is being sent ("An email is being sent, try again in a minute"): wait, then press it again.
 
 All of the following happens in one database transaction (all or nothing). Running it again is safe and changes nothing more.
 
