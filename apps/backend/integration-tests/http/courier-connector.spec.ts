@@ -32,7 +32,7 @@ import { prepareValues } from "../../src/modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder, recordAdvance } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -660,17 +660,8 @@ medusaIntegrationTestRunner({
         const o = await twoParcels();
         await configure(o.container, FAKE_VALUES);
         const headers = opts(o.manager.headers);
-        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["payment_collections.payments.id"],
-          filters: { id: o.order.id },
-        });
-        const paid = data[0] as unknown as {
-          payment_collections: { payments: { id: string }[] }[];
-        };
         const owner = await staffUser(o.container, "owner");
-        const capture = `/admin/payments/${paid.payment_collections[0]!.payments[0]!.id}/capture`;
-        expect((await api.post(capture, {}, opts(owner.headers))).status).toBe(200);
+        expect((await recordAdvance(api, o.order.id, owner)).status).toBe(200);
 
         courier.state.fail = new CourierError("Test courier did not answer.");
         expect((await o.book(o.a)).status).toBe(422);

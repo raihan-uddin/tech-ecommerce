@@ -5,22 +5,30 @@ import { formatPrice } from "./email/format";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { openAmount } from "./cash-out";
 import { type Cash, cashOutBefore, openExactly, readCash } from "./cash-payment";
-import { canHoldCash, cashMayBeOut } from "./courier-api/booking";
+import { canHoldCash, cashMayBeOut, sentCod } from "./courier-api/booking";
 import { COD_PROVIDER } from "./seed-store";
 
 // Money on a cash on delivery order before its delivery (issue 1921): only an advance that staff
 // record on purpose. Medusa's own buttons would mark an order paid that nobody paid.
 
-/** A parcel that can hold the cash was handed to the customer. */
-const isDelivered = ({ order }: Cash) =>
-  (order.fulfillments ?? []).some(
-    (f) => !!f.delivered_at && !f.canceled_at && canHoldCash(order, f),
-  );
+/**
+ * When the customer got the parcel that brings the cash; null = not yet. A delivered parcel that was
+ * sent to collect nothing counts only once no other parcel is on its way.
+ */
+function deliveredAt({ order }: Cash): number | null {
+  const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at && canHoldCash(order, f));
+  const done = parcels.filter((f) => f.delivered_at);
+  const withCash = done.filter((f) => sentCod(f) !== 0);
+  const counted = withCash.length ? withCash : done.length === parcels.length ? done : [];
+  return counted.length
+    ? Math.min(...counted.map((f) => +new Date(f.delivered_at as string)))
+    : null;
+}
 
 /** The money of a cash on delivery order that is not delivered; null for any other order. */
 async function beforeDelivery(container: MedusaContainer, orderId: string): Promise<Cash | null> {
   const cash = await readCash(container, orderId);
-  return cash?.provider === COD_PROVIDER && !isDelivered(cash) ? cash : null;
+  return cash?.provider === COD_PROVIDER && deliveredAt(cash) === null ? cash : null;
 }
 
 const NOT_DELIVERED =
@@ -63,16 +71,10 @@ export async function advanceState(container: MedusaContainer, orderId: string) 
   const cash = await readCash(container, orderId);
   if (cash?.provider !== COD_PROVIDER) return null;
   const { order } = cash;
-  const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
-  const delivered = isDelivered(cash);
-  const deliveredAt = Math.min(
-    ...parcels
-      .filter((f) => f.delivered_at && canHoldCash(order, f))
-      .map((f) => +new Date(f.delivered_at as string)),
-  ); // Infinity: not delivered
+  const delivered = deliveredAt(cash);
   const before = (rows?: Booked[] | null) =>
     (rows ?? [])
-      .filter((r) => +new Date(r.created_at!) < deliveredAt)
+      .filter((r) => +new Date(r.created_at!) < (delivered ?? Infinity))
       .reduce((n, r) => n + Number(r.amount), 0);
   const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
   return {
@@ -83,9 +85,9 @@ export async function advanceState(container: MedusaContainer, orderId: string) 
         0,
       ),
     ),
-    packed: parcels.length > 0,
-    delivered,
-    can: !delivered && !cashMayBeOut(order),
+    packed: (order.fulfillments ?? []).some((f) => !f.canceled_at),
+    delivered: delivered !== null,
+    can: delivered === null && !cashMayBeOut(order),
   };
 }
 

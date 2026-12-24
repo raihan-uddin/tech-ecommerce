@@ -23,7 +23,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder, recordAdvance } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 import {
@@ -421,7 +421,6 @@ medusaIntegrationTestRunner({
             by === "staff"
               ? api.post(`/admin/orders/${order.id}/cancel`, {}, opts(staff))
               : cancel(owner.headers);
-          const pay = (id: string) => api.post(`/admin/payments/${id}/capture`, {}, opts(staff));
           const old = await paymentOf(order.id);
           const { amount } = await collectionOf(order.id);
           // The last step of Medusa's cancel fails, after it closed the payment.
@@ -448,9 +447,10 @@ medusaIntegrationTestRunner({
           expect(await halfDone()).toEqual({ refunds: [], payments: [] });
 
           if (by === "staff") {
-            // The money comes in at the door, once and in full.
-            expect((await pay(old)).status).toBe(400);
-            expect((await pay(open.id as string)).status).toBe(200);
+            // The money comes in, once and in full.
+            const pay = () => recordAdvance(api, order.id, { headers: staff });
+            expect((await pay()).status).toBe(200);
+            expect((await pay()).status).toBe(409);
             const paid = await trace(order.id);
             expect(await collectionOf(order.id)).toMatchObject({ status: "completed" });
             expect(paid.payments.map((p) => p.refunds)).toEqual([0, 0]);
@@ -497,7 +497,7 @@ medusaIntegrationTestRunner({
           [id],
         );
 
-      it("an edited order whose cancel is undone can still be marked as paid", async () => {
+      it("an edited order whose cancel is undone can still be paid", async () => {
         const container = getContainer();
         const staff = (await staffUser(container, "owner")).headers;
         const post = (p: string, body: object = {}) => api.post(p, body, opts(staff));
@@ -518,10 +518,7 @@ medusaIntegrationTestRunner({
         expect(await collections()).toEqual(before);
         expect(await reserved()).toBe(1);
 
-        const paid = await post(`/admin/payment-collections/${due[0]!.id}/mark-as-paid`, {
-          order_id: order.id,
-        });
-        expect(paid.status).toBe(200);
+        expect((await recordAdvance(api, order.id, { headers: staff })).status).toBe(200);
         const now = await trace(order.id);
         expect(now.order[0]).toMatchObject({ status: "pending" });
         expect(now.payments.filter((p) => p.captured_at)).toHaveLength(1);
@@ -625,7 +622,6 @@ medusaIntegrationTestRunner({
         for (const edited of [false, true]) {
           const { order } = await setup();
           if (edited) await lowerQuantity(order, post);
-          const due = (await collectionsOf(order.id)).find((c) => c.status !== "canceled")!;
           /** An undone cancel; how often its "cannot be paid" was logged. */
           const undone = async () => {
             const failing = jest
@@ -658,12 +654,7 @@ medusaIntegrationTestRunner({
           const { payments } = await trace(order.id);
           const open = payments.filter((p) => !p.canceled_at);
           expect(open).toHaveLength(edited ? 0 : 1);
-          const paid = edited
-            ? await post(`/admin/payment-collections/${due.id}/mark-as-paid`, {
-                order_id: order.id,
-              })
-            : await post(`/admin/payments/${open[0]!.id}/capture`);
-          expect(paid.status).toBe(200);
+          expect((await recordAdvance(api, order.id, { headers: staff })).status).toBe(200);
           const now = await trace(order.id);
           expect(now.payments.filter((p) => p.captured_at)).toHaveLength(1);
           // Paid: a later undone cancel opens nothing.
@@ -720,8 +711,7 @@ medusaIntegrationTestRunner({
           const { order } = await setup();
           const gateway = await paymentOf(order.id);
           if (captured) {
-            const res = await api.post(`/admin/payments/${gateway}/capture`, {}, opts(staff));
-            expect(res.status).toBe(200);
+            expect((await recordAdvance(api, order.id, { headers: staff })).status).toBe(200);
           }
           // As an online payment, with 100 more due in cash.
           await sql(`update payment set provider_id = 'pp_sslcommerz_default' where id = ?`, [
@@ -790,8 +780,7 @@ medusaIntegrationTestRunner({
 
         for (const paid of [false, true]) {
           if (paid) {
-            const payment = await paymentOf(order.id);
-            expect((await post(`/admin/payments/${payment}/capture`)).status).toBe(200);
+            expect((await recordAdvance(api, order.id, { headers: staff })).status).toBe(200);
           }
           const before = await trace(order.id);
           const res = await cancelIt();
@@ -902,12 +891,11 @@ medusaIntegrationTestRunner({
         expect(await halfDone()).toEqual({ refunds: [], payments: [] });
       });
 
-      it("a capture that lands while the customer cancels never becomes a refund", async () => {
+      it("an advance that lands while the customer cancels never becomes a refund", async () => {
         const staff = (await staffUser(getContainer(), "owner")).headers;
         for (const cancelFirst of [true, false]) {
           const { order, owner, cancel } = await setup();
-          const payment = await paymentOf(order.id);
-          const capture = () => api.post(`/admin/payments/${payment}/capture`, {}, opts(staff));
+          const capture = () => recordAdvance(api, order.id, { headers: staff });
           const stop = () => cancel(owner.headers);
           const [cancelled, captured] = cancelFirst
             ? await Promise.all([stop(), capture()])
@@ -949,7 +937,6 @@ medusaIntegrationTestRunner({
           await post("/admin/order-edits", { order_id: order.id });
           await post(`/admin/order-edits/${order.id}/items/item/${items![0]!.id}`, { quantity: 3 });
           await post(`/admin/order-edits/${order.id}/request`);
-          let pay: () => Promise<{ status: number }>;
           if (earlierRelease) {
             await confirmOrderEditRequestWorkflow(container).run({
               input: { order_id: order.id, confirmed_by: "" },
@@ -963,19 +950,13 @@ medusaIntegrationTestRunner({
               [order.id],
             );
             expect(open).toHaveLength(1);
-            pay = () =>
-              api.post(
-                `/admin/payment-collections/${open[0]!.id}/mark-as-paid`,
-                { order_id: order.id },
-                opts(staff),
-              );
           } else {
             // Our route opens the cash payment for the new total (issue 1845).
             await post(`/admin/order-edits/${order.id}/confirm`);
             const open = (await trace(order.id)).payments.filter((p) => !p.canceled_at);
             expect(open).toHaveLength(1);
-            pay = () => api.post(`/admin/payments/${open[0]!.id}/capture`, {}, opts(staff));
           }
+          const pay = () => recordAdvance(api, order.id, { headers: staff });
           const stop = () => cancel(owner.headers);
           const [cancelled, paid] = cancelFirst
             ? await Promise.all([stop(), pay()])
@@ -1004,9 +985,7 @@ medusaIntegrationTestRunner({
         const unpaid = await setup();
         const paid = await setup();
         const payment = await paymentOf(paid.order.id);
-        expect((await api.post(`/admin/payments/${payment}/capture`, {}, opts(staff))).status).toBe(
-          200,
-        );
+        expect((await recordAdvance(api, paid.order.id, { headers: staff })).status).toBe(200);
         expect(await halfDone()).toEqual({ refunds: [], payments: [] });
         // Core's cancel without our guard, with an edit open: what used to happen.
         for (const { order } of [unpaid, paid]) {
@@ -1034,18 +1013,7 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         const { order, owner, cancel, saved, reserved } = await setup();
         const manager = await staffUser(container, "manager");
-        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["payment_collections.payments.id"],
-          filters: { id: order.id },
-        });
-        const paymentId = (
-          data[0] as unknown as { payment_collections: { payments: { id: string }[] }[] }
-        ).payment_collections[0]!.payments[0]!.id;
-        expect(
-          (await api.post(`/admin/payments/${paymentId}/capture`, {}, opts(manager.headers)))
-            .status,
-        ).toBe(200);
+        expect((await recordAdvance(api, order.id, manager)).status).toBe(200);
 
         const res = await cancel(owner.headers, { reason: "Found it cheaper" });
         expect(res.status).toBe(409);
@@ -1068,21 +1036,9 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         const { order, owner, cancel, saved, reserved } = await setup();
         const manager = await staffUser(container, "manager");
-        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["payment_collections.payments.id"],
-          filters: { id: order.id },
-        });
-        const paymentId = (
-          data[0] as unknown as { payment_collections: { payments: { id: string }[] }[] }
-        ).payment_collections[0]!.payments[0]!.id;
-        const part = await api.post(
-          `/admin/payments/${paymentId}/capture`,
-          { amount: 100 },
-          opts(manager.headers),
-        );
-        expect(part.status).toBe(200);
-        expect(part.data.payment.captured_at).toBeFalsy();
+        const paymentId = await paymentOf(order.id);
+        expect((await recordAdvance(api, order.id, manager, 100)).status).toBe(200);
+        expect((await trace(order.id)).payments[0]!.captured_at).toBeFalsy();
         const tracked = await api.get(`/store/orders/${order.id}/tracking`, opts(owner.headers));
         expect(tracked.data.order.can_cancel).toBe(false);
         const res = await cancel(owner.headers);

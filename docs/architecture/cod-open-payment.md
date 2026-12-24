@@ -202,6 +202,61 @@ What staff do with an order on the list:
 An order that staff change again after the release is put right by that change. There is no button for the
 others: the query comes first.
 
+## Cash orders marked as paid before the delivery
+
+Before #1921 Medusa's own buttons ("Capture payment", "Mark as paid") could mark a cash on delivery
+order as paid before anything was delivered. Such an order is on no cash list, and its parcel is sent out
+to collect nothing. Now the server refuses both buttons until the delivery, and staff record only an
+advance on purpose ("Record an advance" on the order page, in the activity log as
+`payment.advance_received`).
+
+This **read-only** query lists the orders with money recorded before the delivery that is not such an
+advance. Nothing is changed by itself.
+
+```sql
+with delivered as (
+  select ofl.order_id, min(f.delivered_at) as at
+    from order_fulfillment ofl
+    join fulfillment f on f.id = ofl.fulfillment_id
+   where ofl.deleted_at is null and f.canceled_at is null and f.delivered_at is not null
+   group by ofl.order_id
+), early as (
+  select opc.order_id, p.id as payment_id, c.amount, c.created_at, c.created_by
+    from capture c
+    join payment p on p.id = c.payment_id and p.deleted_at is null
+    join order_payment_collection opc
+      on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
+    left join delivered d on d.order_id = opc.order_id
+   where c.deleted_at is null and p.provider_id = 'pp_system_default'
+     and (d.at is null or c.created_at < d.at)
+     and not exists (
+       select 1 from audit_entry a
+        where a.action = 'payment.advance_received' and a.entity_id = opc.order_id
+          and (a.after->>'advance')::numeric = round(c.amount))
+)
+select o.display_id, o.created_at, d.at as delivered_at,
+       round(sum(e.amount)) as recorded_early, min(e.created_at) as recorded_at,
+       string_agg(distinct u.email, ', ') as recorded_by,
+       (select coalesce(round(sum(r.amount)), 0) from refund r
+         where r.deleted_at is null and r.payment_id in (
+           select e2.payment_id from early e2 where e2.order_id = o.id)) as refunded
+  from early e
+  join "order" o on o.id = e.order_id
+  left join delivered d on d.order_id = o.id
+  left join "user" u on u.id = e.created_by
+ where o.status <> 'canceled' and o.deleted_at is null
+ group by o.id, o.display_id, o.created_at, d.at
+ order by o.created_at;
+```
+
+For each order the Owner compares `recorded_early` with the cash book:
+
+- The customer really paid before the delivery: nothing to do.
+- Nobody paid yet: the courier is not told to collect anything. **Do not send the parcel**; ask the lead.
+  If it was already delivered, ask the courier what was collected.
+- An order that staff made themselves (a phone or showroom order from a draft) is listed too when it was
+  marked as paid: the shop does not know how those are paid (#1934).
+
 ## What may stop saying "Check"
 
 The same for the parcel label, Shipments and the "Cash on delivery" list (#499):
