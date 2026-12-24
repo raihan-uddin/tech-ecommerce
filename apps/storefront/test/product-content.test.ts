@@ -11,7 +11,7 @@ import {
   specPdfUrl,
   withPageText,
 } from "../src/lib/catalog/product-content.ts";
-import { productJsonLd, toProductDetail } from "../src/lib/catalog/product-detail.ts";
+import { productJsonLd, toProductDetail, type SpecRow } from "../src/lib/catalog/product-detail.ts";
 
 // Product page content cards (issue 904): a card or field shows only with data behind it.
 
@@ -172,7 +172,12 @@ describe("productDownloads (issue 808)", () => {
 
   it("lists each well-formed PDF with its title in the page's language and its size", () => {
     expect(productDownloads([doc()], "en")).toEqual([
-      { url: "https://media.example.test/media-1.pdf", title: "Datasheet", bytes: 123456 },
+      {
+        url: "https://media.example.test/media-1.pdf",
+        title: "Datasheet",
+        titleLang: "en",
+        bytes: 123456,
+      },
     ]);
     expect(productDownloads([doc()], "bn")[0]!.title).toBe("ডেটাশিট");
     // No Bangla title: the Bangla page falls back to English; the English page never shows Bangla.
@@ -377,6 +382,39 @@ describe("Bangla name and description, warranty terms (issue 303)", () => {
     expect(
       showsEnglishText({ ...translated, specs: [{ label: "Lens", value: "2.8 mm" }] as never }),
     ).toBe(true);
+  });
+
+  it("no notice for what is not English text: no description, a bare number, yes/no (issue 1739)", () => {
+    // Nobody wrote a description: the page says so in Bangla.
+    const none = withPageText(
+      toProductDetail({ ...record({ title_bn: bangla.title_bn }), description: null }, "bn"),
+    );
+    expect(none).toMatchObject({ description: null, descriptionLang: "en" });
+    expect(showsEnglishText(none)).toBe(false);
+
+    const translated = page(bangla, "bn");
+    const group = (label: string) => ({ key: "g", label, rank: 0 });
+    const rows: [SpecRow, boolean][] = [
+      [{ label: "চ্যানেল", value: "8" }, false],
+      [{ label: "রাতে দেখা", value: null, bool: true }, false],
+      [{ label: "পাওয়ার", value: "১২ ভোল্ট", group: group("বিদ্যুৎ") }, false],
+      [{ label: "Channels", value: "8" }, true],
+      [{ label: "Night vision", value: null, bool: false }, true],
+      [{ label: "লেন্স", value: "2.8 mm" }, true],
+      [{ label: "চ্যানেল", value: "8", group: group("Recording") }, true],
+    ];
+    for (const [row, english] of rows) {
+      expect([row, showsEnglishText({ ...translated, specs: [row] })]).toEqual([row, english]);
+    }
+  });
+
+  it("a PDF title that exists only in English keeps the notice (issue 1739)", () => {
+    const pdf = (title: object) => ({
+      ...bangla,
+      documents: [{ url: "https://media.shop.test/a.pdf", title }],
+    });
+    expect(showsEnglishText(page(pdf({ en: "Manual" }), "bn"))).toBe(true);
+    expect(showsEnglishText(page(pdf({ en: "Manual", bn: "ম্যানুয়াল" }), "bn"))).toBe(false);
   });
 
   it("structured data carries the page's own language: Bangla name and description on /bn", () => {

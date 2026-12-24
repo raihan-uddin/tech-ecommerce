@@ -1,4 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { emailHash } from "../../src/lib/email-opt-out";
+import type { EmailTopic } from "../../src/modules/email-change/models/email-opt-out";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
@@ -18,6 +21,18 @@ export async function configureEmail(container: MedusaContainer) {
   });
 }
 
+/** Someone stopped these emails (issues 1738, 1718): the row the link in an email writes. */
+export async function stopEmails(container: MedusaContainer, email: string, topics: EmailTopic[]) {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+  for (const topic of topics) {
+    await pg.raw(`insert into email_opt_out (id, email_hash, topic) values (?, ?, ?)`, [
+      `emout_test_${topic}`,
+      emailHash(email),
+      topic,
+    ]);
+  }
+}
+
 export type SentEmail = {
   to: string;
   subject: string;
@@ -25,6 +40,8 @@ export type SentEmail = {
   html: string;
   /** Brevo's `attachment` (issue 603): name + base64 content. */
   attachment?: { name: string; content: string }[];
+  /** The email's own headers (issue 1738): the one-click unsubscribe. */
+  headers?: Record<string, string>;
 };
 
 /**
@@ -43,6 +60,7 @@ export function mockBrevo() {
       subject: body.subject,
       text: body.textContent,
       html: body.htmlContent,
+      ...(body.headers && { headers: body.headers }),
       ...(body.attachment && { attachment: body.attachment }),
     });
     return new Response(JSON.stringify({ messageId: `<m${brevo.sent.length}@test>` }), {

@@ -5,7 +5,7 @@ import { IconBell } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { setPriceAlert, type DemandState } from "../../lib/actions/demand.ts";
-import { AlertHeld } from "../stock/AlertHeld.tsx";
+import { AlertOwnNote, alertWaits } from "../stock/AlertOwnNote.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
 
@@ -41,9 +41,9 @@ export function PriceAlert({
   if (state.status === "sent") {
     return (
       <div id="price-alert" data-testid="price-alert" className={box}>
-        <Alert variant={state.held ? "warning" : "success"} live>
+        <Alert variant={alertWaits(state.own) ? "warning" : "success"} live>
           {t("priceAlertSent", { price: formatPrice(state.amount ?? 0) })}{" "}
-          {state.held ? <AlertHeld /> : null}
+          {state.own ? <AlertOwnNote own={state.own} /> : null}
         </Alert>
       </div>
     );
