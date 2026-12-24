@@ -354,11 +354,12 @@ function openCod(order: CodOrder): { due: number | null; advance: boolean } {
     (rows ?? []).reduce((sum, r) => sum + Number(r.amount), 0);
   const payments = (order.payment_collections ?? [])
     .flatMap((c) => c.payments ?? [])
-    .filter((p) => !p.canceled_at)
     .map((p) => {
+      // A cancelled payment keeps what was received on it before (an advance, then an order edit).
       const got = p.captured_at ? Number(p.amount) : total(p.captures);
       const cod = p.provider_id === COD_PROVIDER;
-      return { cod, got, open: Number(p.amount) - got, back: total(p.refunds) };
+      const open = p.canceled_at ? 0 : Number(p.amount) - got;
+      return { cod, got, open, back: total(p.refunds) };
     });
   const sum = (key: "got" | "open" | "back", rows = payments) =>
     Math.round(rows.reduce((n, p) => n + p[key], 0));
