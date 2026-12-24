@@ -42,7 +42,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 4. `mkdir -p /srv/tmebd-prod && cp ~/tech-ecommerce/infra/production.env.example /srv/tmebd-prod/.env && chmod 600 /srv/tmebd-prod/.env`, then fill it from the vault (`openssl rand -hex 32` per secret). `TUNNEL_NET` (the network of the tunnel and Caddy) must be free on the server, and different for a second installation on it; `deploy.sh` checks this before it changes anything.
 5. **Step 1 of 2:** `~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod v0.1.0 --first-install`. It needs Docker Compose 5.0.2 or newer and says so otherwise. It
    - creates the database, the first admin from `BOOTSTRAP_ADMIN_*` and the store (sales channel, region, showroom, delivery options, roles);
-   - prints two Meilisearch keys, both limited to the `products` index: a **search-only** public key (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`), and the shop's `MEDUSA_PUBLISHABLE_KEY`;
+   - prints two Meilisearch keys, both limited to the `products` index: a **search-only** key for the storefront server (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`), and the shop's `MEDUSA_PUBLISHABLE_KEY`;
    - installs the cron jobs: nightly backup (02:00 Asia/Dhaka), log watch (every 5 minutes; set the `ALERT_*` SMTP values first), missing-backup check, disk watch;
    - stops there and prints what is next. The shop does not run yet: without its keys it cannot show a page.
 6. **Step 2 of 2:** put the three keys into the env file and the vault, delete the values of `BOOTSTRAP_ADMIN_*`, and run the same command again, with `--first-install`. This starts everything and runs the smoke test. The last line must read `✔ v0.1.0 is live on tmebd-prod`; the shop answers 200 and shows no products yet. Check the jobs with `crontab -l`.
@@ -70,6 +70,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
   2. Stop the apps: `docker compose -p tmebd-staging -f /srv/tmebd-staging/releases/<v>/infra/compose.prod.yaml --env-file /srv/tmebd-staging/.env stop medusa-server medusa-worker storefront`.
   3. `infra/scripts/restore.sh /srv/tmebd-staging medusa medusa.dump.age owner.key` (asks you to type the project name).
   4. Delete the key file from the host, start the apps (`deploy.sh` with the current version) and check the shop.
+  5. Delete the old data (`medusa_before_<time>`) with the command the script printed, after a few days at the latest: it holds customer data.
 - Meilisearch and Redis are not backed up: reindex from Postgres.
 
 ## 5. Security headers (#34)
@@ -175,7 +176,7 @@ The old shop's URL shapes are not documented anywhere in the repo (and its live 
 - Only the five known functions are adopted (re-created when changed); anything else unexpected on the table stops the setup.
 - Two event triggers stop anyone but a superuser dropping the audit log, or creating or changing schemas.
 
-The deploy log records the newest hash-chain link, and the nightly backup writes it next to the audit export (`<stamp>.head`). `restore.sh` releases the protection before a restore and applies it again on exit. Every superuser `psql` here runs with `search_path=pg_catalog`. Background and layers: `docs/architecture/environments.md` §5.1; steps, checks and rollback: `docs/runbooks/audit-db-role.md`.
+The deploy log records the newest hash-chain link, and the nightly backup writes it next to the audit export (`<stamp>.head`). `restore.sh` restores into a new database and protects its audit log before it becomes the live one. Every superuser `psql` here runs with `search_path=pg_catalog`. Background and layers: `docs/architecture/environments.md` §5.1; steps, checks and rollback: `docs/runbooks/audit-db-role.md`.
 
 ## 7. Rules
 

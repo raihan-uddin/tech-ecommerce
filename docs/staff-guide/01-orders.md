@@ -25,13 +25,13 @@ Your role decides which buttons work. If a button is missing or refused, ask a c
 
 The order page has a box **Payments** with Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. Before the parcel is sent, the order page then says "Collect no cash", and the goods are handed over without payment. You cannot undo it here.
 
-**After an order was edited**, for example during the confirmation call, Medusa shows **Mark as paid** instead. The button is at the bottom of the box with the order's totals, where **Outstanding amount** is shown. It does the same. Do not press it before the parcel is delivered and the money is in the shop.
+**After an order was edited**, for example during the confirmation call, the same rule holds. Our own buttons then show the new total. On some older orders Medusa shows **Mark as paid** at the bottom of the box with the order's totals, where **Outstanding amount** is shown. It does the same as **Capture payment**. Do not press it before the parcel is delivered and the money is in the shop.
 
 Record the money only like this:
 
 - Cash on delivery: **Cash received**, after the delivery.
 - Paid at the showroom: **Payment received**, after the customer has paid at the counter.
-- Edited order: **Mark as paid**, only as described in "No box after the delivery?" below.
+- An older order without our box: **Mark as paid**, only as described in "No box after the delivery?" below.
 
 **Pressed it by mistake?** Stop the parcel and tell the Owner at once. Has the parcel already left? The order page may say to tell the courier to collect nothing. Do not do that: the courier must still collect the full amount. The Owner then does this:
 
@@ -79,7 +79,7 @@ Open **Orders → Shipments**. Every packed parcel is there, also the ones you b
 - **Booked**, **On the way**, **On hold**, **Failed attempt**, **Returned or cancelled**: what the courier reports. A parcel sent by hand, or brought by your own people (**Own delivery**), stays **On the way** until you mark the order delivered.
 - **Delivered**.
 
-Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left with a courier; what your own people still have to collect is on its own line. Some parcels show **Check with the office** instead of an amount: our records do not say how much must be collected, for example because the order changed after it was packed. Ask the office before the parcel leaves.
+Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left with a courier; what your own people still have to collect is on its own line. Some parcels show **Check with the office** instead of an amount: our records do not say how much must be collected, for example because the order changed after the parcel left. Ask the office before the parcel leaves.
 
 If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a **Problem**, it was not booked now: the reason is next to it, read it before you try again. **Not certain** means the courier has the parcel or may have it: look on the courier's website before you book it again. Leaving the page stops the parcels that were not started yet. **Courier price and areas** shows what the courier charges; it books nothing.
 
@@ -97,16 +97,32 @@ First mark the order as delivered, then record the cash. The box for the cash ap
 
 With several parcels the box can appear before the money is here. Press only when you have counted it.
 
-**No box after the delivery?** The order was probably edited. Owner, Manager or Accounts:
+**The total went up after the parcel left?** The button first shows the amount that was to be collected then. Record that amount. A second button then asks for the rest. Press it when the customer has paid the rest too.
+
+**The total went down after the parcel left?** This happens when products came back and you have received them. The box asks what the customer paid:
+
+1. Wait until the shop has the money. A courier often pays days later.
+2. Ask the courier or the person who delivered it how much the customer paid.
+3. The customer paid the full first amount: press **Paid ৳…: the Owner refunds ৳…**, then **Cash received**. The Owner must then refund the difference. This does not happen by itself.
+4. The customer paid only the new amount: press **Paid only ৳…: no refund**, then **Cash received**.
+5. The customer paid another amount, or nothing at all: press nothing and tell the Owner. The order stays on the page **Orders → Cash on delivery** until the Owner has decided.
+
+If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here.
+
+After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
+
+**No box after the delivery?** It is probably an older order that was edited. Owner, Manager or Accounts:
 
 1. Count the money.
 2. Compare it with **Outstanding amount** on the order. If the amounts differ, stop and ask the Owner.
 3. Press **Mark as paid**.
 4. Compare the amount in the question, then press **Confirm**. This cannot be undone here.
 
+No **Mark as paid** either? Press nothing. Write in a note on the order how much money came in and tell the Owner.
+
 If your role cannot record payments, the box says so. Tell the Manager or Accounts that the money is there.
 
-- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount on the button and press **Cash received**. If the amounts differ, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
+- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, count the money, then open the order. If the box **Cash on Delivery money** is there, compare the amount and press the button that fits what the customer paid. If no button fits, press nothing and ask the Owner. If the box is not there, follow "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
@@ -178,7 +194,7 @@ Customers with an account can ask for a return on their order page. This works o
 
 1. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
-3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is. If you accept the return first, the full amount can no longer be recorded.
+3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
 5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross, the Esc key or Cancel Return, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
 6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
