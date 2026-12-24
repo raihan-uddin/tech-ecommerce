@@ -465,6 +465,8 @@
   "error": {
     "title": "Something went wrong",
     "body": "We could not load this page. Please try again.",
+    "awayTitle": "The shop is temporarily unavailable",
+    "awayBody": "Please try again in a few minutes.",
     "retry": "Try again",
     "updated": "The shop was just updated, so your last step did not go through. Please try again.",
     "noAnswer": "No answer from the shop. Check your internet connection, then try again.",
@@ -814,6 +816,7 @@
     "couponMinimum": "This coupon needs an order of {amount} or more.",
     "couponNotApplicable": "This coupon can't be used on this cart.",
     "couponLogin": "This coupon can be used a set number of times per customer. Log in to use it.",
+    "couponQuotation": "This coupon can't be used on products from your quotation.",
     "couponRate": "Too many tries. Please wait a few minutes and try again.",
     "packageBuilt": "Built with Package Builder",
     "packageEdit": "Edit in builder",
