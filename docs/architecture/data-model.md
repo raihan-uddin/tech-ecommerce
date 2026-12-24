@@ -69,7 +69,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 
 | Key | Value and limit | Shown by |
 |---|---|---|
-| `title_bn` | one line, at most 200 | product page on `/bn`: heading and Product JSON-LD name; English title when empty |
+| `title_bn` | one line, at most 200 | product page on `/bn`: heading and Product JSON-LD name; search (a Bangla query finds the product by it) and the names in search results and suggestions on `/bn` (issue 1714); English title when empty |
 | `description_bn` | text with line breaks, at most 10,000 | product page on `/bn`: description tab and Product JSON-LD; English description when empty |
 | `warranty_text` | text with line breaks, at most 600 | Warranty tab: the wording of the warranty. It must agree with the `warranty` months, which stay the number used everywhere else |
 | `warranty_text_bn` | same, Bangla | Warranty tab on `/bn`; English wording when empty |
@@ -77,8 +77,10 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 
 - **Writers.** (1) `POST /admin/products/:id/content` (the admin's product text card; `catalogue.edit_content` or `catalogue.edit`, and a body with `warranty_text` or `warranty_text_bn` needs `catalogue.edit`; audited `product.content.update`). (2) The core product routes (`POST /admin/products`, `/admin/products/:id`, `/admin/products/batch`) and Medusa's CSV import accept the keys inside `metadata` and run the same validator (`checkProductText`), so every writer has one set of rules. (3) `import-page-content` writes them through the content route's workflow: **it overwrites what staff typed for every key in its file, warranty terms included**, and each overwrite is an audit entry. (4) The catalogue loader (`import-catalogue`) writes `content_status` only: `unique` when it puts the shop's own approved copy on the page (`own_copy` under the `ownCopy` rule), no mark when it writes other text (a `force-copy` run that replaces staff text also removes their mark), and `unique` on a page that already shows the own copy and that nobody marked. It never changes a mark staff gave to text it leaves alone.
 - **One truth for "whose text".** `content_status` describes the English description. A core product update, single or batch, that changes the description clears the mark unless the same write sets one; an unchanged description resent by Medusa's edit form does not. Medusa's CSV import does not clear it (the file is checked before the stored products are read): send `content_status` in the file's metadata column when it replaces descriptions.
-- **Readers.** The storefront product page (`productContent`, `withPageText`) and the admin's products overview.
+- **Readers.** The storefront product page (`productContent`, `withPageText`), the search document (`title_bn` only, ADR 0007) and the admin's products overview.
 - **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
+
+Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left.
 
 ## 2. Custom modules
 
@@ -378,6 +380,8 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `audit.export` | ✔ | | | | | ✔ | | | | |
 
 \* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email, payment and courier connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
+
+`reviews.moderate` without `customers.view` (Content & SEO): in the reviews and questions lists, an author name that is an email address, a phone number or an account id is not returned; the screen shows "Customer" / "ক্রেতা". With `customers.view` it is returned as saved, with a note. Other names show to both (lead decision, 24 Dec 2026).
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
