@@ -30,6 +30,7 @@ Take a fresh backup by hand at any time: `~/tech-ecommerce/infra/scripts/backup.
    Use `payload` instead of `medusa` for the CMS database (stop `storefront-cms` too). A restore removes the rights of the shop's read-only role, so the script gives them again; if it says `the shop CANNOT read the CMS`, step 6 does it. It ends with `✔ restored medusa from …`.
    Work in `tmux`. The backup goes into a new database beside the live one. Only when it is complete do the two change names, in one step. Until then the live data is not touched, also after Ctrl+C or a lost connection.
    - The script refuses to start while the apps run: orders placed during the restore would be lost.
+   - It names what earlier restores left behind, and how to delete it.
    - It needs free disk: twice the database plus the unpacked backup. It checks this itself.
    - Look at the line `newest migration`. If the backup and the live database differ, see "The dump must fit the code" below.
    - **The last lines say which data the shop has now** and what to do next. They are also in `/srv/tmebd-staging/deploy.log`. `✖ NOT restored` means: the old data is still live, start the shop again (step 6) or repair the cause and try again.
@@ -42,7 +43,7 @@ Take a fresh backup by hand at any time: `~/tech-ecommerce/infra/scripts/backup.
 8. **Check:** sign in to the admin, open a recent order, open a product on the shop, place a test order (staging).
 9. **Delete the old data.** It is still there as the database `medusa_before_<time>`. It holds customer data, and a customer who is erased later stays in it ([personal-data-requests.md](personal-data-requests.md)). Once everything is checked, **after a few days at the latest**, run the `DROP DATABASE` command that the script printed (also in `deploy.log`). This cannot be undone.
 
-**Wrong backup?** Until step 9 the old data can come back: stop the apps and run the `ALTER DATABASE` command that the script printed, then step 6. Orders placed after the restore are then in the other database (`medusa_restore_<time>`): note them down first, and delete that database too.
+**Wrong backup?** Until step 9 the old data can come back: stop the apps and run the `ALTER DATABASE` command that the script printed, then step 6. Orders placed after the restore are then in the other database (`medusa_restore_<time>`): note them down first, and delete that database too. For the CMS (`payload`), the shop cannot read it from then on until the deploy of step 6 has run.
 
 ## Things to know
 - The dump must fit the code. A dump taken before a schema change needs the older release (deploy that version in step 6), or the newer release whose migrations then bring it forward.

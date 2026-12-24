@@ -18,6 +18,11 @@ type Case = {
   apps?: string;
   free?: number;
   tables?: number;
+  /** The table of migrations in the backup, and whether the live database has its own one. */
+  migrations?: string;
+  live?: boolean;
+  /** What an earlier restore left. */
+  left?: string;
   audit?: string;
   answer?: string;
   db?: string;
@@ -30,25 +35,28 @@ echo "\${all//$'\\n'/ }" >> "$ROOT/calls"
 [ -z "$CUT" ] || [[ $all != *"$CUT"* ]] || exit 0
 names="$ROOT/names"
 case "$all" in
-  ps*service=postgres*) echo pg ;;
+  ps*project=shop*service=postgres*) echo "\${PG_ID:-pg}" ;;
   ps*) printf '%b' "$APPS" ;;
   *"cat > /tmp/restore.dump"*) cat > /dev/null ;;
   *"select oid from pg_database"*) n=\${all##*datname = \\'}; sed -n "s/^\${n%\\'} //p" "$names" ;;
+  *pg_size_pretty*) echo "$LEFT" ;;
   *pg_database_size*) echo 100 ;;
   *"df -Pm"*) printf 'head\\nfs 1 1 %s 1 /\\n' "$FREE" ;;
-  *" awk "*) echo "1; 1259 1 TABLE public a medusa"; echo "2; 1259 2 TABLE public b medusa" ;;
+  *" awk "*) echo public.a; echo "public.$MIGRATIONS" ;;
+  *"to_regclass"*"is null"*"then"*) echo "$AUDIT" ;;
+  *"to_regclass"*"is null"*) [ -n "$LIVE" ] && echo f || echo t ;;
   *"create database "*) n=\${all#*create database \\"}; echo "\${n%%\\"*} 222" >> "$names" ;;
   *"drop database "*) n=\${all#*exists \\"}; sed -i "/^\${n%%\\"*} /d" "$names" ;;
   *"--exit-on-error"*) echo complete ;;
   *"from pg_tables"*) echo "$TABLES" ;;
-  *technova_audit_no_drop*) echo "$AUDIT" ;;
   *"rename to"*) sed -i -E "s/^$DB /old /; s/^[a-z]+_restore_[^ ]+ /$DB /" "$names" ;;
   *" -f -"*) cat > /dev/null ;;
 esac
 `;
 
 function restore({ fails = "", cut = "", apps = "", free = 9000, ...rest }: Case = {}) {
-  const { tables = 2, audit = "ok", answer = "shop", db = "medusa" } = rest;
+  const { tables = 2, audit = "ok", answer = "shop", db = "medusa", live = true, left = "" } = rest;
+  const { migrations = db === "medusa" ? "mikro_orm_migrations" : "payload_migrations" } = rest;
   const dir = mkdtempSync(join(tmpdir(), "restore-"));
   writeFileSync(
     join(dir, ".env"),
@@ -66,17 +74,19 @@ function restore({ fails = "", cut = "", apps = "", free = 9000, ...rest }: Case
     writeFileSync(join(dir, file), text);
   chmodSync(join(dir, "docker"), 0o755);
   chmodSync(join(dir, "age"), 0o755);
+  const env = {
+    PATH: `${dir}:${process.env.PATH}`,
+    ...{ ROOT: dir, FAILS: fails, CUT: cut, APPS: apps, DB: db, AUDIT: audit },
+    ...{ FREE: `${free}`, TABLES: `${tables}`, LEFT: left },
+    ...{ MIGRATIONS: migrations, LIVE: live ? "yes" : "" },
+  };
   const res = spawnSync(
     "bash",
     [join(infra, "scripts/restore.sh"), dir, db, join(dir, "backup.age"), "key"],
     {
       encoding: "utf8",
       input: `${answer}\n`,
-      env: {
-        PATH: `${dir}:${process.env.PATH}`,
-        ...{ ROOT: dir, FAILS: fails, CUT: cut, APPS: apps, DB: db, AUDIT: audit },
-        ...{ FREE: `${free}`, TABLES: `${tables}` },
-      } as never,
+      env: env as never,
     },
   );
   const read = (file: string) => readFileSync(join(dir, file), "utf8");
@@ -85,6 +95,11 @@ function restore({ fails = "", cut = "", apps = "", free = 9000, ...rest }: Case
     out: res.stdout + res.stderr,
     calls: read("calls").trim().split("\n"),
     names: read("names").trim().split("\n"),
+    /** Runs a printed command days later, when Postgres has a new container; its docker call. */
+    later: (command: string) => {
+      spawnSync("bash", ["-c", command], { env: { ...env, PG_ID: "new-container" } as never });
+      return read("calls").trim().split("\n").at(-1);
+    },
   };
 }
 
@@ -106,14 +121,38 @@ describe("restore.sh", () => {
   });
 
   it("says how to put the old data back and how to delete it", () => {
-    const { out } = restore();
-    expect(out).toMatch(/psql -U postgres -c 'ALTER DATABASE "medusa" RENAME TO [^\n]*true'/);
-    expect(out).toMatch(/customers who are erased later[^\n]*'DROP DATABASE "medusa_before_\w+"'/);
+    const { out, later } = restore();
+    const back = /puts it back: (docker exec .*)$/m.exec(out)![1]!;
+    const remove = /customers who are erased later.*?: (docker exec .*)$/m.exec(out)![1]!;
+    // Both still work after a release has given Postgres a new container.
+    expect(later(back)).toMatch(
+      /^exec new-container psql -U postgres -c ALTER DATABASE "medusa" RENAME TO "medusa_restore_\w+"; ALTER DATABASE "medusa_before_\w+" RENAME TO "medusa"; ALTER DATABASE "medusa" ALLOW_CONNECTIONS true$/,
+    );
+    expect(later(remove)).toMatch(
+      /^exec new-container psql -U postgres -c DROP DATABASE "medusa_before_\w+"$/,
+    );
+  });
+
+  it("names what an earlier restore left, and deletes nothing", () => {
+    const { code, out, calls } = restore({ left: "payload_before_x|12 MB" });
+    expect(code).toBe(0);
+    expect(out).toMatch(
+      /earlier restore: 'payload_before_x' \(12 MB\).*'DROP DATABASE "payload_be/,
+    );
+    expect(calls.join("\n")).not.toMatch(/drop database/i);
+  });
+
+  it("takes any backup of the right application when the live database is empty", () => {
+    expect(restore({ migrations: "b", live: false }).code).toBe(0);
+    expect(restore({ db: "payload" }).code).toBe(0);
   });
 
   it.each<[string, Case, string]>([
     ["a wrong key or a damaged file", { fails: "age" }, "could not be decrypted"],
     ["a file that is no backup", { fails: "pg_restore -l" }, "not a backup"],
+    ["a backup of the CMS", { migrations: "payload_migrations" }, "other database (payload)"],
+    ["a backup of something else", { migrations: "b" }, "has no table 'mikro_orm_migrations'"],
+    ["a full disk", { fails: "cat > /tmp/restore.dump" }, "could not be written"],
     ["too little disk", { free: 1200 }, "1200 MB, 1224 MB needed"],
     ["a restore that fails", { fails: "--exit-on-error" }, "could not be restored completely"],
     ["an interrupted restore", { cut: "--exit-on-error" }, "could not be restored completely"],
@@ -133,6 +172,13 @@ describe("restore.sh", () => {
     },
     20_000,
   );
+
+  it("does not take the shop's data for the CMS either", () => {
+    const { code, out, names } = restore({ db: "payload", migrations: "mikro_orm_migrations" });
+    expect(code).toBe(1);
+    expect(out).toContain("this is a backup of the other database (medusa), not of 'payload'");
+    expect(names).toEqual(["payload 111"]);
+  });
 
   it("does not start while the shop's apps run, or without the project's name", () => {
     const running = restore({ apps: "storefront\\nmedusa-worker\\nmedusa-server\\n" });
