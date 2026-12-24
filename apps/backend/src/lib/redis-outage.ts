@@ -96,9 +96,11 @@ export async function afterRedisIfLost<T>(work: () => Promise<T>): Promise<T | u
 /**
  * For work that goes on after a failed step, leaving out what failed: during an outage the step
  * failed for want of Redis, not because of its content, so the whole request is to be tried again.
+ * `note`: what to leave in the log first.
  */
-export function stopIfRedisLost() {
+export function stopIfRedisLost(note?: () => void) {
   if (requests.getStore()?.lost) {
+    note?.();
     throw new MedusaError(MedusaError.Types.CONFLICT, "Redis stopped answering.");
   }
 }

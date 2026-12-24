@@ -290,8 +290,13 @@ async function settlePayment(
     sessions = after?.payment_collection?.payment_sessions ?? [];
   }
   // Lost while the order was made: nothing is wrong with it, and the shopper's next try places it.
-  stopIfRedisLost();
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  stopIfRedisLost(() =>
+    logger.warn(
+      `[payments] not settled, Redis was lost, checked again on the next try, reference ` +
+        refs.map(sessionRef).join(", "),
+    ),
+  );
   let unplaced = false;
   for (const id of refs) {
     const session = sessions.find((s) => s?.id === id);
