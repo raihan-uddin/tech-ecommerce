@@ -286,8 +286,9 @@ async function userIdOf(scope: MedusaContainer, email: string) {
 /**
  * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: the
  * attempt is counted on the way in, a locked sign-in is refused with core's own 401 even when the password
- * was right, and a sign-in that works clears the counts. Lock events go to the activity log
- * (`auth.lockout`): the user id when the address is a staff account, else only the keyed hash.
+ * was right, and a sign-in that works clears the counts. The lock of a staff account goes to the
+ * activity log (`auth.lockout`) by user id only: its rows can never be deleted, so no client
+ * address or browser, and nothing at all when the address is not a staff account.
  */
 export async function staffLoginLockout(
   req: MedusaRequest,
@@ -330,9 +331,9 @@ export async function staffLoginLockout(
     const set = await lockIfReached(pg, attempt.rows, rules.lock_minutes, staffClock.now());
     const userId = await userIdOf(scope, email);
     for (const [where, until] of Object.entries(set)) {
-      if (!until) continue;
+      if (!until || !userId) continue;
       await recordAuditWithRetry(scope, {
-        actor: { user_id: null, role: null, ip: req.ip ?? null, user_agent: req.get("user-agent") },
+        actor: { user_id: null, role: null, ip: null, user_agent: null },
         action: "auth.lockout",
         entity_type: "user",
         entity_id: userId,
@@ -340,7 +341,6 @@ export async function staffLoginLockout(
           locked: where,
           locked_until: until.toISOString(),
           minutes: rules.lock_minutes,
-          ...(userId ? {} : { email_hash: account }),
         },
       });
     }

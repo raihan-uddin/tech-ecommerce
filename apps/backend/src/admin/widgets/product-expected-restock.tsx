@@ -418,7 +418,8 @@ function RestockForm({
         <Input
           id={id("date")}
           type="date"
-          min={today}
+          // A kept date may have passed: with `min` the browser would refuse the whole form.
+          min={dateKept ? undefined : today}
           value={date}
           aria-invalid={date !== "" && !dateOk}
           onChange={(e) => setDate(e.target.value)}
