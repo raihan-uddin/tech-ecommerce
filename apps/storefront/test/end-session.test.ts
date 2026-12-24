@@ -160,8 +160,8 @@ describe("signing in", () => {
     expect(jar.get("tn_order")).toBe(GUEST_ORDER);
   });
 
-  it("drops the order of an earlier, expired session", async () => {
-    fill({ tn_order: OWN_ORDER });
+  it.each([OWN_ORDER, `${GUEST_ORDER}:returned`])("drops a customer's order %#", async (o) => {
+    fill({ tn_order: o });
     await login();
     expect(jar.has("tn_order")).toBe(false);
   });

@@ -5,7 +5,7 @@ import type { BuilderSettings, BuildResult } from "@technova/clients/builder" wi
 import { z } from "@medusajs/framework/zod";
 import { engine, engineInput } from "../../../../../lib/builder";
 import { BuilderTestBody } from "../../../../../lib/builder/validators";
-import { builderVariantProblem } from "../../../../../lib/builder-settings";
+import { builderSettingsProblem, savedSecurity } from "../../../../../lib/builder-settings";
 import { validateSetting } from "../../../../../lib/settings/schemas";
 
 /**
@@ -29,7 +29,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       return;
     }
     const value = check.value as unknown as BuilderSettings;
-    const problem = await builderVariantProblem(req.scope, value.accessories);
+    const problem = await builderSettingsProblem(req.scope, value, await savedSecurity(req.scope));
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });
       return;

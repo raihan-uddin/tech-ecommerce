@@ -175,7 +175,7 @@ medusaIntegrationTestRunner({
             amount: 10,
             reference: "written by staff",
             reference_id: "note by staff",
-            metadata: null,
+            metadata: { note: "note by staff" },
           },
         ],
       });
@@ -215,14 +215,12 @@ medusaIntegrationTestRunner({
         [openPaymentPath, { provider_id: COD_PROVIDER }],
       ];
       for (const [path, body] of routes) {
-        // Cart routes are asked as a guest, the others as the customer.
-        const as = path.startsWith("/store/carts/") ? key : headers;
         for (const field of FIELDS) {
           for (const mark of ["*", "+"]) {
             const url = `${path}?fields=${encodeURIComponent(mark + field)}`;
             const res = body
-              ? await api.post(url, body, { headers: as, ...ok })
-              : await api.get(url, { headers: as, ...ok });
+              ? await api.post(url, body, { headers, ...ok })
+              : await api.get(url, { headers, ...ok });
             if (res.status === 200) answered.add(`${body ? "post" : "get"} ${path}`);
             if (res.status !== 200) refused.add(`${path} ${res.status} ${res.data.message}`);
             const text = JSON.stringify(res.data);
@@ -242,6 +240,12 @@ medusaIntegrationTestRunner({
       expect(me.data.customer.metadata).toEqual({ signed_up_with: "google" });
       const cartCredit = await api.get(`/store/carts/${open}?fields=*credit_lines`, { headers });
       expect(cartCredit.data.cart.credit_lines).toMatchObject([{ amount: 10 }]);
+      const asked = await api.get(
+        `/store/carts/${open}?fields=%2Bmetadata,%2Bcredit_lines.metadata,%2Bcredit_lines.amount`,
+        { headers },
+      );
+      expect(asked.data.cart.credit_lines).toMatchObject([{ amount: 10 }]);
+      expect(asked.data.cart.credit_lines[0]).not.toHaveProperty("metadata");
       const own = await api.get(`/store/carts/${cart.id}`, { headers });
       expect(own.data.cart.metadata).toMatchObject({ note: "Call before delivery" });
       const again = await api.post(`/store/carts/${cart.id}/complete`, {}, { headers });

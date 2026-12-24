@@ -131,6 +131,8 @@ describe("integration connectors (#432)", () => {
       ["nagad", "staff.manage"],
       ["pathao", "staff.manage"],
       ["steadfast", "staff.manage"],
+      ["redx", "staff.manage"],
+      ["ecourier", "staff.manage"],
     ]);
     // One added later must not forget it. "messaging" is email and SMS.
     const ownerOnly = ["payments", "couriers", "messaging"];

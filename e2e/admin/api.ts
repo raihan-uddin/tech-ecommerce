@@ -16,9 +16,10 @@ export function staffApi(role: string): Promise<APIRequestContext> {
 
 /**
  * A sign-in secret for an account a test makes and throws away: random, made when the test runs.
- * Use this, never text written in a test file (the secret scanner reads every commit).
+ * Use this, never text written in a test file (the secret scanner reads every commit). It ends in
+ * a digit, which the shop asks for: 1 in 15 random ones has none.
  */
-export const throwawaySecret = (): string => randomBytes(12).toString("base64url");
+export const throwawaySecret = (): string => `${randomBytes(12).toString("base64url")}7`;
 
 /** The body of a 2xx response; anything else fails with the server's answer. */
 export async function ok<T = Record<string, unknown>>(res: APIResponse): Promise<T> {
@@ -89,6 +90,26 @@ export async function firstLocation(owner: APIRequestContext) {
     await owner.get("/admin/stock-locations?limit=1&order=created_at"),
   );
   return stock_locations[0]!;
+}
+
+const madeLocations: string[] = [];
+
+/** A new stock location, not linked to the shop. Use with `test.afterEach(deleteLocations)`. */
+export async function createLocation(owner: APIRequestContext, name: string) {
+  const { stock_location } = await ok<{ stock_location: { id: string; name: string } }>(
+    await owner.post("/admin/stock-locations", { data: { name } }),
+  );
+  madeLocations.push(stock_location.id);
+  return stock_location;
+}
+
+/** Deletes the locations the test made, also when it failed: each is a column on staff screens. */
+export async function deleteLocations() {
+  if (!madeLocations.length) return;
+  const owner = await staffApi("owner");
+  for (const id of madeLocations.splice(0)) {
+    await ok(await owner.delete(`/admin/stock-locations/${id}`));
+  }
 }
 
 /** Sets a product's stock at a location (creates the level). Returns the inventory item id. */

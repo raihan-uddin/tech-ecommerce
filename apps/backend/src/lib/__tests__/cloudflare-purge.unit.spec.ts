@@ -1,4 +1,12 @@
-import { flushPurge, PURGE_QUIET_MS, queuePurge, URLS_PER_CALL } from "../cloudflare-purge";
+import {
+  flushPurge,
+  PURGE_MAX_WAIT_MS,
+  PURGE_QUIET_MS,
+  purgeTiming,
+  queuePurge,
+  RETRY_MS,
+  URLS_PER_CALL,
+} from "../cloudflare-purge";
 
 const logger = { warn: jest.fn() } as never;
 const env = {
@@ -22,6 +30,10 @@ describe("Cloudflare purge (#23)", () => {
   afterEach(async () => {
     await flushPurge({}); // empty the queue between tests
     jest.useRealTimers();
+  });
+
+  it("waits 3 s of quiet, 20 s at most, unless a test changes it", () => {
+    expect([purgeTiming.quietMs, PURGE_QUIET_MS, PURGE_MAX_WAIT_MS]).toEqual([3000, 3000, 20_000]);
   });
 
   it("does nothing without CF_ZONE_ID and CF_PURGE_TOKEN", async () => {
@@ -89,14 +101,37 @@ describe("Cloudflare purge (#23)", () => {
     }
   });
 
-  it("never throws when Cloudflare is down or refuses", async () => {
-    const down = jest.fn(async () => {
-      throw new Error("down");
+  describe("a failed purge", () => {
+    const warn = jest.fn();
+    const purge = async (fetchFn: jest.Mock) => {
+      jest.useFakeTimers();
+      warn.mockClear();
+      queuePurge({ warn } as never, { urls: urls(1) }, env);
+      const done = flushPurge(env, fetchFn as never);
+      await jest.advanceTimersByTimeAsync(RETRY_MS - 1);
+      const before = fetchFn.mock.calls.length;
+      await jest.advanceTimersByTimeAsync(1);
+      expect(await done).toBe(1);
+      return { before, after: fetchFn.mock.calls.length };
+    };
+
+    it("is sent once more after a short wait, and says nothing when that works", async () => {
+      const fetchFn = jest
+        .fn()
+        .mockResolvedValueOnce(new Response("{}", { status: 429 }))
+        .mockResolvedValue(new Response("{}", { status: 200 }));
+      expect(await purge(fetchFn)).toEqual({ before: 1, after: 2 });
+      expect(fetchFn.mock.calls[1]![1].body).toBe(fetchFn.mock.calls[0]![1].body);
+      expect(warn).not.toHaveBeenCalled();
     });
-    queuePurge(logger, { urls: urls(1) }, env);
-    await expect(flushPurge(env, down as never)).resolves.toBe(1);
-    const refused = jest.fn(async () => new Response("{}", { status: 429 }));
-    queuePurge(logger, { urls: urls(1) }, env);
-    await expect(flushPurge(env, refused as never)).resolves.toBe(1);
+
+    it("never throws and is logged when Cloudflare is down or refuses twice", async () => {
+      const down = jest.fn().mockRejectedValue(new TypeError("down"));
+      expect(await purge(down)).toEqual({ before: 1, after: 2 });
+      expect(warn.mock.calls).toEqual([["[purge] failed: TypeError (tried twice)"]]);
+      const refused = jest.fn(async () => new Response("{}", { status: 403 }));
+      expect(await purge(refused as never)).toEqual({ before: 1, after: 2 });
+      expect(warn.mock.calls).toEqual([["[purge] Cloudflare answered 403 (tried twice)"]]);
+    });
   });
 });

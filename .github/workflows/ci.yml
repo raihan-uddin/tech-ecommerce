@@ -158,14 +158,14 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # The whole suite took 26–38 min in one job on 24 Dec. Jest's own split (by path hash) puts
-    # 8–10 min in each of three shards, 13 on a slow runner, plus 1 min of setup. When a shard
-    # nears 18 min, add a number to the matrix; nothing else changes.
+    # The whole suite took about 41 min of tests on 24 Dec, and the slowest of three shards 17 min.
+    # Jest's own split (by path hash) puts 9–12 min in each of four, plus 1 min of setup. When a
+    # shard nears 18 min, add a number to the matrix (and to docs/WORKFLOW.md); nothing else changes.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:17.12-alpine
@@ -454,6 +454,9 @@ jobs:
       MEDUSA_PUBLISHABLE_KEY: pk_mock
       E2E_BASE_URL: http://127.0.0.1:3000
       E2E_MOCK: "1"
+      # Off by default in infra/compose.prod.yaml (issue 1098); on here, so that
+      # catalogue-cache.spec.ts checks the header.
+      EDGE_STALE_PAGES: home,category
       # visual.spec.ts (issue 364): only when the storefront, UI, tokens or client files change.
       E2E_VISUAL: ${{ !(needs.changes.result == 'success' && needs.changes.outputs.visual == 'false') && '1' || '0' }}
     steps:
@@ -540,6 +543,7 @@ jobs:
         run: |
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
+          mkdir settings-shop && cp -a apps/storefront settings-shop/storefront
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
           # Port 3001 also has the AVIF switch on (issue 22): port 3000 checks the default, WebP only.
           PORT=3001 IMAGE_AVIF=on MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
@@ -548,13 +552,32 @@ jobs:
           E2E_BULK=1 nohup node e2e/mock/store-api.ts 9101 > mock-bulk.log 2>&1 &
           PORT=3002 MEDUSA_BACKEND_URL=http://127.0.0.1:9101 \
             nohup pnpm --filter @technova/storefront start > storefront-bulk.log 2>&1 &
-          for port in 3000 3001 3002; do
+          # Port 3004: the specs that change shop-wide settings, on their own mock (9103) and their
+          # own copy of the build (two servers on one .next folder would share cached pages). Not
+          # under apps/, where the copy would be a second workspace package of the same name.
+          nohup node e2e/mock/store-api.ts 9103 > mock-settings.log 2>&1 &
+          (cd settings-shop/storefront && PORT=3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+            nohup pnpm start > ../../storefront-settings.log 2>&1 &)
+          for port in 3000 3001 3002 3004; do
             for i in $(seq 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/" && continue 2; sleep 1; done
             echo "storefront on $port did not start"; tail -50 storefront*.log; exit 1
           done
 
+      # The settings specs run one after the other and leave most of the runner idle, so they run
+      # beside the desktop and mobile specs. Both always finish; the step fails if either does.
       - name: e2e without the search index (Store API fallback)
-        run: pnpm test:e2e $E2E_ARGS
+        run: |
+          part() { # <pages|settings>
+            E2E_PART=$1 PLAYWRIGHT_HTML_OUTPUT_DIR=$PWD/e2e/playwright-report/$1 \
+              pnpm test:e2e $E2E_ARGS --output=test-results/$1
+          }
+          E2E_BASE_URL=http://127.0.0.1:3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+            part settings > settings.log 2>&1 & settings=$!
+          failed=0
+          part pages || failed=1
+          wait $settings || failed=1
+          echo "=== settings specs ==="; cat settings.log
+          exit $failed
 
       - name: Screenshots recorded with the visual-change label
         if: ${{ !cancelled() && env.E2E_ARGS != '' }}
@@ -605,7 +628,9 @@ jobs:
             storefront.log
             storefront-meili.log
             storefront-cold.log
+            storefront-settings.log
             mock.log
+            mock-settings.log
           retention-days: 3
 
   visual-baselines:

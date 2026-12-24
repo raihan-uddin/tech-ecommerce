@@ -86,4 +86,47 @@ export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
     is_filter: false,
     ...bn("Surveillance disk", "সার্ভেইল্যান্স ডিস্ক"),
   }),
+  // Door access (issue 606): the Security builder's facts about terminals, locks and brackets,
+  // from the maker's datasheet (issue 1773). Not storefront filters. The same values as
+  // `SECURITY_ATTRIBUTE_VALUES` in @technova/clients/builder-security (a test compares them).
+  a("door_part", "Part of a door", "enum", {
+    is_filter: false,
+    options: [
+      { value: "exit_button", label: { en: "Exit button", bn: "এক্সিট বাটন" } },
+      { value: "lock", label: { en: "Lock", bn: "লক" } },
+      { value: "bracket", label: { en: "Lock bracket", bn: "লকের ব্র্যাকেট" } },
+      { value: "power_supply", label: { en: "Power supply", bn: "পাওয়ার সাপ্লাই" } },
+      { value: "backup_battery", label: { en: "Backup battery", bn: "ব্যাকআপ ব্যাটারি" } },
+    ],
+    ...bn("Part of a door", "দরজার অংশ"),
+  }),
+  a("door_relay", "Can drive a door lock", "boolean", {
+    is_filter: false,
+    ...bn("Can drive a door lock", "দরজার লক চালাতে পারে"),
+  }),
+  // The maker's words in brackets are for staff: take them off before a product page shows this.
+  a("lock_fail_mode", "Door in a power cut", "enum", {
+    is_filter: false,
+    options: [
+      { value: "fail_safe", label: { en: "Unlocks (fail-safe)", bn: "লক খুলে যায় (fail-safe)" } },
+      {
+        value: "fail_secure",
+        label: { en: "Stays locked (fail-secure)", bn: "লক হয়েই থাকে (fail-secure)" },
+      },
+    ],
+    ...bn("Door in a power cut", "বিদ্যুৎ চলে গেলে দরজা"),
+  }),
+  a("bracket_type", "Bracket type", "enum", {
+    is_filter: false,
+    options: [opt("u", "U"), opt("l", "L"), opt("z", "Z"), opt("zl", "ZL")],
+    ...bn("Bracket type", "ব্র্যাকেটের ধরন"),
+  }),
+  a("terminal_functions", "Terminal functions", "enum_multi", {
+    is_filter: false,
+    options: [
+      { value: "access", label: { en: "Access control", bn: "অ্যাক্সেস কন্ট্রোল" } },
+      { value: "attendance", label: { en: "Time attendance", bn: "হাজিরা" } },
+    ],
+    ...bn("Terminal functions", "টার্মিনালের কাজ"),
+  }),
 ];

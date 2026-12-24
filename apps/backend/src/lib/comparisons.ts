@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { COMPARISON_MODULE } from "../modules/comparison";
 import type ComparisonModuleService from "../modules/comparison/service";
+import { publicStaffName } from "./staff-name";
 
 // "X vs Y" comparison pages (issue 194; technical-seo-spec §2): staff pick two products and write
 // a short verdict in English and বাংলা, with an author byline. The page lives at
@@ -82,7 +83,8 @@ export type StoreComparison = {
   title_a: string;
   title_b: string;
   verdict: Verdict;
-  author_name: string;
+  /** Null when the saved name cannot be shown (issue 1736): the page then shows the shop's name. */
+  author_name: string | null;
   author_url: string | null;
   /** The page's written content, or null (not written yet). */
   content: ComparisonContent | null;
@@ -145,8 +147,8 @@ export async function listStoreComparisons(container: MedusaContainer): Promise<
       title_a: c.product_a!.title,
       title_b: c.product_b!.title,
       verdict: c.verdict,
-      author_name: c.author_name,
-      author_url: c.author_url,
+      author_name: publicStaffName(c.author_name),
+      author_url: publicStaffName(c.author_name) && c.author_url,
       content: c.content,
       updated_at: c.updated_at,
     }));
@@ -233,6 +235,15 @@ export function checkedContent(raw: unknown): ComparisonContent | null {
     throw invalid("Give each badge to one product only.");
   }
   return content;
+}
+
+/** The author is public: a name, never an email address or a user id (issue 1736). */
+export function checkedAuthorName(name: string): string {
+  const shown = publicStaffName(name);
+  if (!shown) {
+    throw invalid("The author name cannot be an email address or a user id: customers see it.");
+  }
+  return shown;
 }
 
 /** An author link must be an https address (it is shown on the public page). */

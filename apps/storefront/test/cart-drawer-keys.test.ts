@@ -8,7 +8,7 @@ import bn from "../messages/bn.json" with { type: "json" };
 // drawer reads that is not in the list shows as "cart.<key>" on the page (issue 1716), so this
 // reads the source of the drawer and of every component it imports.
 
-const DRAWER = new URL("../src/components/cart/CartDrawer.tsx", import.meta.url);
+const DRAWER = new URL("../src/components/cart/CartDrawerHost.tsx", import.meta.url);
 
 /** The drawer and every component file it reaches through relative imports. */
 function componentFiles(from: URL, seen = new Map<string, string>()) {
@@ -44,7 +44,11 @@ describe("cart drawer messages (issue 1716)", () => {
   it("follows the drawer into its children", () => {
     const names = [...files.keys()].map((f) => f.split("/").at(-1));
     expect(names).toEqual(
-      expect.arrayContaining(["CartDrawer.tsx", "CartLineControls.tsx", "FreeDeliveryStrip.tsx"]),
+      expect.arrayContaining([
+        "CartDrawerHost.tsx",
+        "CartLineControls.tsx",
+        "FreeDeliveryStrip.tsx",
+      ]),
     );
   });
 

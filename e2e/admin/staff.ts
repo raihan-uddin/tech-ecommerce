@@ -54,13 +54,26 @@ function track(page: Page): Set<object> {
 }
 
 /**
+ * Waits until what is on the screen has loaded, for example after a click on a tab: no skeleton is
+ * left and no /admin/ request is open. Call `openScreen` first: it starts to follow the requests.
+ */
+export async function loaded(page: Page, where: string) {
+  const open = track(page);
+  // Two frames: what the click has drawn has asked for its data by then.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await expect(page.locator("main [aria-busy=true], main .animate-pulse"), where).toHaveCount(0);
+  await expect.poll(() => open.size, { message: `${where}: requests still open` }).toBe(0);
+}
+
+/**
  * Opens an extension screen inside the app, as a menu click does (one page load per run), and
  * waits until it has replaced the previous screen and finished loading: the old heading is gone,
- * the new heading or the no-access notice shows, no skeleton is left and no /admin/ request is
- * open.
+ * the new heading or the no-access notice shows, and it is `loaded`.
  */
 export async function openScreen(page: Page, screen: string) {
-  const open = track(page);
+  track(page);
   await page.evaluate(() => {
     for (const h of document.querySelectorAll("main h1")) h.setAttribute("data-left", "");
   });
@@ -70,6 +83,5 @@ export async function openScreen(page: Page, screen: string) {
   }, `/app${screen}`);
   await expect(page.locator("main h1[data-left]"), screen).toHaveCount(0);
   await expect(page.locator("main h1").or(page.getByText(NO_ACCESS)).first(), screen).toBeVisible();
-  await expect(page.locator("main [aria-busy=true], main .animate-pulse"), screen).toHaveCount(0);
-  await expect.poll(() => open.size, { message: `${screen}: requests still open` }).toBe(0);
+  await loaded(page, screen);
 }
