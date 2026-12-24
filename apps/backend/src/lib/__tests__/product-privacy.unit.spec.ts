@@ -56,7 +56,18 @@ describe("product metadata in store answers (issues 65, 1736)", () => {
       "seo_noindex",
       "manufacturer_discontinued",
     ];
-    const ours = ["seo_noindex_auto", "content_status", "import_status", "import_copy"];
+    const ours = [
+      "seo_noindex_auto",
+      "content_status",
+      "import_status",
+      "import_copy",
+      "in_stock_min",
+      "erp_id",
+      "erp_name",
+      "research_confidence",
+      "needs_check",
+      "primary_category_id",
+    ];
     expect([...PRIVATE_KEYS].sort()).toEqual([...ours].sort());
     for (const key of PUBLIC_METADATA_KEYS) expect([...shoppers, ...ours]).toContain(key);
     const all = Object.fromEntries([...shoppers, ...ours].map((k) => [k, "x"]));

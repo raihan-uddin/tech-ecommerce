@@ -11,7 +11,7 @@ import {
   type FilterPage,
   type ResolvedFilterPage,
 } from "./catalog/filter-pages.ts";
-import { contentIndexable, type ContentDoc } from "./content-doc.ts";
+import { contentIndexable, contentUpdatedAt, type ContentDoc } from "./content-doc.ts";
 import { canonicalPath } from "@technova/clients/content-rules";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
 import { priceListPath, routes } from "./routes.ts";
@@ -87,14 +87,17 @@ function inEveryLocale(
   path: string,
   origin: string,
   locales: readonly Locale[],
-  lastmod?: string,
+  lastmod?: string | ((locale: Locale) => string | undefined),
 ): SitemapUrl[] {
   const alternates = locales.length > 1 ? getAlternates(path, origin, locales) : undefined;
-  return locales.map((l) => ({
-    loc: localeUrl(path, l, origin),
-    ...(lastmod ? { lastmod } : {}),
-    ...(alternates ? { alternates } : {}),
-  }));
+  return locales.map((l) => {
+    const changed = typeof lastmod === "function" ? lastmod(l) : lastmod;
+    return {
+      loc: localeUrl(path, l, origin),
+      ...(changed ? { lastmod: changed } : {}),
+      ...(alternates ? { alternates } : {}),
+    };
+  });
 }
 
 export interface ContentEntry {
@@ -105,7 +108,8 @@ export interface ContentEntry {
 
 /**
  * The home page in every locale, plus info/policy pages (#757) in each locale whose text is
- * approved; hreflang only between approved versions (drafts are noindex).
+ * approved; hreflang only between approved versions (drafts are noindex). `lastmod` is the day
+ * each language's text last changed; the home page has no such date, so it has none.
  */
 export function pageUrls(
   origin: string,
@@ -119,6 +123,7 @@ export function pageUrls(
         path,
         origin,
         locales.filter((l) => contentIndexable(docs[l])),
+        (l) => contentUpdatedAt(docs[l]),
       ),
     ),
   ];
@@ -247,33 +252,47 @@ export function storeUrls(
 /**
  * The A–Z index (/brands) and the brand pages /brand/{handle} (§2), in every locale.
  * No brands with products: the index is left out too (it would list nothing).
+ * `lastmod(handle)`: see `brandLastmod`. The index has no known date of change.
  */
 export function brandUrls(
   handles: readonly string[],
   origin: string,
   locales: readonly Locale[],
+  lastmod: (handle: string) => string | undefined = () => undefined,
 ): SitemapUrl[] {
   if (!handles.length) return [];
-  return ["/brands", ...handles.map((h) => `/brand/${h}`)].flatMap((path) =>
-    inEveryLocale(path, origin, locales),
-  );
+  return [
+    ...inEveryLocale("/brands", origin, locales),
+    ...handles.flatMap((h) => inEveryLocale(`/brand/${h}`, origin, locales, lastmod(h))),
+  ];
+}
+
+/** Brand handle → the newest change of a product on the brand's page. */
+export function brandLastmod(products: readonly SitemapProduct[]): ReadonlyMap<string, string> {
+  const newest = new Map<string, number>();
+  for (const { brand, updated_at } of products) {
+    const at = Date.parse(updated_at ?? "");
+    if (brand?.handle && at > (newest.get(brand.handle) ?? 0)) newest.set(brand.handle, at);
+  }
+  return new Map([...newest].map(([handle, at]) => [handle, new Date(at).toISOString()]));
 }
 
 /**
  * The price lists /price-list/{handle} (§2) of every category and sub-category with a priced
  * product (`withPrices`: its id is in the set), in every locale. A category without one has no
- * price list (the page answers 404).
+ * price list (the page answers 404). `lastmod(handle)`: the last price change in the category.
  */
 export function priceListUrls(
   tree: readonly CategoryNode[],
   origin: string,
   locales: readonly Locale[],
   withPrices: ReadonlySet<string>,
+  lastmod: (handle: string) => string | undefined = () => undefined,
 ): SitemapUrl[] {
   return tree
     .flatMap((top) => [top, ...top.children])
     .filter((c) => withPrices.has(c.id))
-    .flatMap((c) => inEveryLocale(priceListPath(c.handle), origin, locales));
+    .flatMap((c) => inEveryLocale(priceListPath(c.handle), origin, locales, lastmod(c.handle)));
 }
 
 export interface SitemapProduct {
