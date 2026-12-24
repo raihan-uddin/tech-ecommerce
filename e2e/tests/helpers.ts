@@ -51,17 +51,17 @@ export async function addFromProductPage(
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 /** Test-only password for mock accounts (matches the 10+ characters with a digit rule). */
-const PASSWORD = `camera-${"pass"}1`;
+export const PASSWORD = `camera-${"pass"}1`;
 
 /** A customer ("Karim Ahmed") created straight on the mock Store API, and their session token. */
-export async function newCustomer(request: APIRequestContext, phone: string) {
+export async function newCustomer(request: APIRequestContext, phone: string, email?: string) {
   const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
     data: { phone, password: PASSWORD },
   });
   const { token: registration } = (await reg.json()) as { token: string };
   await request.post(`${MOCK}/store/customers`, {
     headers: { authorization: `Bearer ${registration}` },
-    data: { first_name: "Karim", last_name: "Ahmed" },
+    data: { first_name: "Karim", last_name: "Ahmed", email },
   });
   const login = await request.post(`${MOCK}/auth/customer/phonepass`, {
     data: { identifier: phone, password: PASSWORD },

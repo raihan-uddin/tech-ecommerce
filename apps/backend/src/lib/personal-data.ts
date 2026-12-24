@@ -1,10 +1,11 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "./audit/record";
 import { normalizeBdMobile } from "./bd-mobile";
 import { paymentsHeld } from "./cart-owner";
 import { confirmedCustomerSql } from "./email-confirmation";
 import { emailHash } from "./email-opt-out";
+import { deletePrivateFiles, listPrivateFiles } from "./private-files";
 import { forgetRevocation } from "./session-revocation";
 import { withLocks } from "./stock-lock";
 
@@ -401,9 +402,8 @@ export async function erasePersonalData(
   const staffEmail = await actorEmail(container, actor.user_id);
   const carts = await openCarts(pg, customerId);
   const at = new Date().toISOString();
-  let ticketFiles: Record<string, unknown>[] = [];
+  let files: string[] = [];
   let logins: string[] = [];
-  const quotationFiles: Record<string, unknown>[] = [];
   let request: DoneRequest | null = null;
   const erase = async (trx: Pg) => {
     await trx.raw(`set local statement_timeout = '${STATEMENT_TIMEOUT}'`);
@@ -478,12 +478,6 @@ export async function erasePersonalData(
       who,
     );
     if (sending.length) throw refused(EMAIL_BEING_SENT);
-    ticketFiles = await qOf(
-      trx,
-      `select attachment_key from contact_ticket
-        where ${CONTACT_MATCH} and deleted_at is null and attachment_key is not null`,
-      who,
-    );
     const run = async (sql: string, bindings: Record<string, unknown>) =>
       (await trx.raw(sql, bindings)).rowCount ?? 0;
     const blankAddress = `first_name = null, last_name = null, company = null, phone = null,
@@ -664,13 +658,20 @@ export async function erasePersonalData(
         where ${DEMAND_MATCH()}`,
       who,
     );
-    out.contact_tickets = await run(
-      `update contact_ticket set name = 'Erased', phone = null, email = null, order_number = null,
+    // The files of exactly the tickets blanked here.
+    const tickets = await trx.raw(
+      `with own as (
+         select id, attachment_key from contact_ticket where ${CONTACT_MATCH} for update
+       )
+       update contact_ticket t
+          set name = 'Erased', phone = null, email = null, order_number = null,
               message = '', staff_note = null, attachment_key = null, attachment_name = null,
               attachment_mime = null, updated_at = now()
-        where ${CONTACT_MATCH}`,
+         from own where t.id = own.id
+       returning own.attachment_key`,
       who,
     );
+    out.contact_tickets = tickets.rows.length;
     out.builder_leads = await run(
       `update builder_lead set name = 'Erased', phone = '', area = '', note = null,
               staff_note = null, updated_at = now()
@@ -695,7 +696,10 @@ export async function erasePersonalData(
       `delete from quotation where customer_id = :id returning pdf_file_id`,
       { id: customerId },
     );
-    quotationFiles.push(...quotations.rows);
+    files = await listPrivateFiles(trx, [
+      ...tickets.rows.map((r) => r.attachment_key),
+      ...quotations.rows.map((r) => r.pdf_file_id),
+    ]);
     out.quotations = quotations.rowCount ?? quotations.rows.length;
     out.customer_addresses = await run(
       `update customer_address set ${blankAddress}, address_name = null, deleted_at = now()
@@ -748,23 +752,6 @@ export async function erasePersonalData(
   // Their open sessions end with the next request (lib/session-revocation.ts).
   forgetRevocation(logins);
 
-  const files = container.resolve(Modules.FILE);
-  for (const row of quotationFiles) {
-    if (typeof row.pdf_file_id !== "string" || !row.pdf_file_id) continue;
-    try {
-      await files.deleteFiles(row.pdf_file_id);
-    } catch {
-      // The quotation row is gone. A leftover private object is not public.
-    }
-  }
-  for (const row of ticketFiles) {
-    const key = row.attachment_key;
-    if (typeof key !== "string" || !key) continue;
-    try {
-      await files.deleteFiles(key);
-    } catch {
-      // The ticket no longer points at the file. A leftover private object is not public.
-    }
-  }
+  await deletePrivateFiles(container, files);
   return { erased: out!, request };
 }
