@@ -158,6 +158,7 @@ medusaIntegrationTestRunner({
           expect(mail.headers).toEqual({
             "List-Unsubscribe": `<https://shop.example.test/api/email-opt-out?token=${token}>`,
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            idempotencyKey: expect.any(String), // lib/email/interrupted.ts
           });
         }
 
@@ -222,6 +223,23 @@ medusaIntegrationTestRunner({
         expect(await emailRows()).toEqual(settled);
         expect(alertMails()).toEqual([]);
         expect(await statuses()).toEqual(["account cancelled", "guest cancelled"]);
+      });
+
+      it("no answer from Brevo: the alert goes again later, but not to an address that stopped since", async () => {
+        const container = getContainer();
+        brevo.down = "timeout";
+        await duePrice(0);
+        await stockAlert(1);
+        await duePrice(2, { email: "other@example.test" });
+        await sweep();
+        expect(await statuses()).toEqual(["guest sending", "guest sending", "guest sending"]);
+
+        await stopEmails(container, EMAIL, ["alerts"]);
+        brevo.down = false;
+        await retryFailedEmails(container, inMinutes(40)); // Brevo has forgotten the first try
+        for (const min of [60, 720]) await retryFailedEmails(container, inMinutes(min));
+        expect(alertMails().map((m) => m.to)).toEqual(["other@example.test"]);
+        expect(await statuses()).toEqual(["guest cancelled", "guest cancelled", "guest notified"]);
       });
 
       it("the account's email changed after the alert was queued: nothing goes to the old address", async () => {
@@ -378,6 +396,14 @@ medusaIntegrationTestRunner({
         await retryFailedEmails(container, inMinutes(30));
         await sweep();
         expect(brevo.sent).toHaveLength(2);
+        // The retried one has its stop link and the one-click headers, like the new one.
+        for (const mail of alertMails()) {
+          const token = linkToken(mail.text);
+          expect(token).not.toBe("");
+          expect(mail.headers).toMatchObject({
+            "List-Unsubscribe": expect.stringContaining(token),
+          });
+        }
         expect(await statuses()).toEqual(["guest notified", "guest notified"]);
       });
 

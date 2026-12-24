@@ -87,8 +87,11 @@ export async function readShipment(container: MedusaContainer, fulfillmentId: st
   return {
     orderId: f.order.id,
     canceled: !!f.canceled_at,
-    /** Booked on a courier's test server: no parcel exists and the customer is told nothing. */
-    test: !!booking?.sandbox,
+    /**
+     * Booked on a courier's test server: no parcel exists and the customer is told nothing. Not an
+     * own delivery: a booking left on it was cancelled.
+     */
+    test: !!booking?.sandbox && !isOwnDelivery(f.metadata?.courier),
     shipment: shipmentView(f, await trackingTemplates(container)),
   };
 }
