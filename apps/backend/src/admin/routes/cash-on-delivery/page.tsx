@@ -1,0 +1,336 @@
+import { defineRouteConfig } from "@medusajs/admin-sdk";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Container,
+  Input,
+  Label,
+  Select,
+  Table,
+  Text,
+  toast,
+  usePrompt,
+} from "@medusajs/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
+import {
+  carriers,
+  certain,
+  MAX_ORDERS,
+  NOT_RECORDED,
+  takaTyped,
+  totalOf,
+  type Certain,
+  type CodCashResult,
+  type CodCashRow,
+} from "../../lib/cod-cash";
+import { shortDate } from "../../lib/dates";
+import { useLang } from "../../lib/i18n";
+import { formatTaka } from "../../lib/money";
+import { usePermissions } from "../../lib/permissions";
+import { apiGet, apiPost, errorText } from "../../lib/sdk";
+
+const ALL = "all";
+// 13 px links need 4.5:1 (#738), as on the order queue.
+const LINK = "text-ui-fg-interactive-hover hover:underline";
+const NOT_WRITTEN = { en: "Not written down", bn: "লেখা নেই" };
+
+/**
+ * Cash on Delivery money (#499): delivered orders whose cash is not recorded, by courier or
+ * person. Staff tick the orders whose cash they hold and record them together.
+ */
+const CashOnDeliveryPage = () => {
+  const { lang, t } = useLang();
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const { can, isLoading } = usePermissions();
+  const [carrier, setCarrier] = useState(ALL);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [cash, setCash] = useState("");
+  const [left, setLeft] = useState<CodCashResult[]>([]);
+  const allowed = can("payments.mark_paid");
+  const q = useQuery({
+    queryKey: ["cod-cash"],
+    queryFn: () => apiGet<{ orders: CodCashRow[] }>("/admin/cod-cash"),
+    enabled: allowed,
+  });
+  const receive = useMutation({
+    mutationFn: (rows: Certain[]) =>
+      apiPost<{ results: CodCashResult[] }>("/admin/cod-cash", {
+        orders: rows.map((r) => ({ order_id: r.order_id, amount: r.amount })),
+      }),
+    onSuccess: ({ results }) => {
+      const recorded = results.filter((r) => r.result === "recorded");
+      setLeft(results.filter((r) => r.result !== "recorded"));
+      if (!recorded.length) return;
+      const total = formatTaka(totalOf(recorded));
+      toast.success(
+        t({
+          en: `Cash recorded: ${recorded.length} orders, ${total}`,
+          bn: `টাকা রেকর্ড হয়েছে: ${recorded.length}টি অর্ডার, ${total}`,
+        }),
+      );
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+    // Also after an error: some orders may be recorded, and the list shows which are still open.
+    onSettled: () => {
+      setSelected(new Set());
+      setCash("");
+      qc.invalidateQueries({ queryKey: ["cod-cash"] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["order-helper"] });
+    },
+  });
+
+  if (isLoading) return null;
+  if (!allowed) return <NoAccess />;
+
+  const all = q.data?.orders ?? [];
+  const options = carriers(all);
+  // The chosen courier's last order may just have been recorded: then show everything again.
+  const active = options.some((o) => `c:${o.name}` === carrier) ? carrier : ALL;
+  const rows = all.filter((r) => active === ALL || `c:${r.courier ?? ""}` === active);
+  const open = rows.filter(certain);
+  const chosen = open.filter((r) => selected.has(r.order_id));
+  const total = totalOf(chosen);
+  const inHand = takaTyped(cash);
+  const badCash = cash.trim() !== "" && inHand === null;
+  const difference = inHand === null ? 0 : inHand - total;
+  const differenceText =
+    difference > 0
+      ? {
+          en: `${formatTaka(difference)} more than the ticked orders`,
+          bn: `টিক দেওয়া অর্ডারের চেয়ে ${formatTaka(difference)} বেশি`,
+        }
+      : {
+          en: `${formatTaka(-difference)} less than the ticked orders`,
+          bn: `টিক দেওয়া অর্ডারের চেয়ে ${formatTaka(-difference)} কম`,
+        };
+  const toggle = (id: string, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(id);
+    else next.delete(id);
+    setSelected(next);
+  };
+
+  async function confirm() {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({
+        en: `Cash received: ${formatTaka(total)} for ${chosen.length} orders?`,
+        bn: `${chosen.length}টি অর্ডারের ${formatTaka(total)} ক্যাশ পেয়েছেন?`,
+      }),
+      description: t({
+        en: `${difference ? `The cash in hand is ${differenceText.en}. ` : ""}Confirm only when the shop has the money. This marks the orders as paid and cannot be undone here.`,
+        bn: `${difference ? `হাতে থাকা ক্যাশ ${differenceText.bn}। ` : ""}টাকা দোকানে পৌঁছালে তবেই কনফার্ম করুন। অর্ডারগুলো পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।`,
+      }),
+      confirmText: t({ en: "Cash received", bn: "ক্যাশ পেয়েছি" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) receive.mutate(chosen);
+  }
+
+  return (
+    <div lang={lang} className="flex flex-col gap-y-3">
+      <Container className="divide-y p-0">
+        <PageHeader
+          title={{ en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি" }}
+          help={{
+            en: "Delivered orders whose cash is not recorded yet, oldest first. Tick the orders whose cash the shop has received.",
+            bn: "ডেলিভারি হয়েছে কিন্তু টাকা এখনো রেকর্ড হয়নি এমন অর্ডার, পুরোনোগুলো আগে। যেসব অর্ডারের টাকা দোকান পেয়েছে সেগুলোতে টিক দিন।",
+          }}
+        />
+        <div className="flex flex-wrap items-end gap-3 px-6 py-4">
+          <div className="flex flex-col gap-y-1">
+            <Label size="xsmall">{t({ en: "Courier or person", bn: "কুরিয়ার বা ব্যক্তি" })}</Label>
+            <Select
+              size="small"
+              value={active}
+              onValueChange={(v) => {
+                setCarrier(v);
+                setSelected(new Set());
+              }}
+            >
+              <Select.Trigger
+                className="w-56"
+                aria-label={t({ en: "Courier or person", bn: "কুরিয়ার বা ব্যক্তি" })}
+              >
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value={ALL}>{t({ en: "Everyone", bn: "সবাই" })}</Select.Item>
+                {options.map((o) => (
+                  <Select.Item key={o.name} value={`c:${o.name}`}>
+                    {`${o.name || t(NOT_WRITTEN)} (${o.count})`}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-y-1">
+            <Label size="xsmall" htmlFor="cod-cash-in-hand">
+              {t({ en: "Cash in hand (৳)", bn: "হাতে থাকা ক্যাশ (৳)" })}
+            </Label>
+            <Input
+              id="cod-cash-in-hand"
+              size="small"
+              className="w-40"
+              inputMode="numeric"
+              autoComplete="off"
+              aria-invalid={badCash}
+              value={cash}
+              onChange={(e) => setCash(e.target.value)}
+            />
+          </div>
+          <Button
+            size="small"
+            disabled={!chosen.length || chosen.length > MAX_ORDERS || badCash}
+            isLoading={receive.isPending}
+            onClick={confirm}
+          >
+            {t({ en: "Cash received", bn: "ক্যাশ পেয়েছি" })}
+          </Button>
+          <div role="status" className="flex w-full flex-col gap-y-1">
+            <Text size="small" weight="plus">
+              {t({
+                en: `${chosen.length} selected, total ${formatTaka(total)}`,
+                bn: `${chosen.length}টি বাছাই করা হয়েছে, মোট ${formatTaka(total)}`,
+              })}
+            </Text>
+            {badCash && (
+              <Text size="small" className="text-ui-fg-error">
+                {t({ en: "Write the cash in whole taka.", bn: "ক্যাশ পুরো টাকায় লিখুন।" })}
+              </Text>
+            )}
+            {inHand !== null && chosen.length > 0 && (
+              <Text size="small" className={difference ? "text-ui-fg-error" : undefined}>
+                {t(
+                  difference
+                    ? differenceText
+                    : { en: "The cash matches the total.", bn: "ক্যাশ মোটের সাথে মিলেছে।" },
+                )}
+              </Text>
+            )}
+            {chosen.length > MAX_ORDERS && (
+              <Help
+                en={`At most ${MAX_ORDERS} orders at once.`}
+                bn={`একবারে সর্বোচ্চ ${MAX_ORDERS}টি অর্ডার।`}
+              />
+            )}
+          </div>
+        </div>
+        {q.isError ? (
+          <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+        ) : (
+          <ScrollTable label={{ en: "Cash to record", bn: "যে টাকা রেকর্ড করতে হবে" }}>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell className="w-10">
+                  <Checkbox
+                    aria-label={t({ en: "Select all", bn: "সব বাছাই করুন" })}
+                    disabled={!open.length}
+                    checked={open.length > 0 && chosen.length === open.length}
+                    onCheckedChange={(c) =>
+                      setSelected(new Set(c === true ? open.map((r) => r.order_id) : []))
+                    }
+                  />
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Order", bn: "অর্ডার" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Delivered", bn: "ডেলিভারি হয়েছে" })}</Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Courier or person", bn: "কুরিয়ার বা ব্যক্তি" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Cash", bn: "ক্যাশ" })}</Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {rows.map((r) => (
+                <Table.Row key={r.order_id}>
+                  <Table.Cell>
+                    <Checkbox
+                      aria-label={t({
+                        en: `Select order ${r.display_id}`,
+                        bn: `অর্ডার ${r.display_id} বাছাই করুন`,
+                      })}
+                      disabled={!certain(r)}
+                      checked={certain(r) && selected.has(r.order_id)}
+                      onCheckedChange={(c) => toggle(r.order_id, c === true)}
+                    />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Link to={`/orders/${r.order_id}`} className={LINK}>
+                      #{r.display_id}
+                    </Link>
+                    {r.parcels > 1 && (
+                      <Text size="xsmall" className="text-ui-fg-subtle">
+                        {t({ en: `${r.parcels} parcels`, bn: `${r.parcels}টি পার্সেল` })}
+                      </Text>
+                    )}
+                  </Table.Cell>
+                  <Table.Cell>{shortDate(r.delivered_at, lang)}</Table.Cell>
+                  <Table.Cell>{r.courier ?? t(NOT_WRITTEN)}</Table.Cell>
+                  <Table.Cell>{r.tracking_number ?? "—"}</Table.Cell>
+                  <Table.Cell>
+                    {certain(r) ? (
+                      formatTaka(r.amount)
+                    ) : (
+                      <Badge size="2xsmall" color="orange">
+                        {t({ en: "Check", bn: "যাচাই করুন" })}
+                      </Badge>
+                    )}
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </ScrollTable>
+        )}
+        {q.data && rows.length === 0 && (
+          <div className="px-6 py-4">
+            <Help
+              en="No delivered order is waiting for its cash."
+              bn="টাকা রেকর্ড করা বাকি এমন কোনো ডেলিভারি হওয়া অর্ডার নেই।"
+            />
+          </div>
+        )}
+        {rows.length > open.length && (
+          <div className="px-6 py-4">
+            <Help
+              en="Check: our records do not say how much cash was collected, for example after the order was edited. Open the order and settle it there."
+              bn="যাচাই করুন: কত টাকা নেওয়া হয়েছে তা আমাদের রেকর্ড থেকে বোঝা যাচ্ছে না, যেমন অর্ডার বদলানোর পরে। অর্ডারটি খুলে সেখানে ঠিক করুন।"
+            />
+          </div>
+        )}
+      </Container>
+
+      {left.length > 0 && (
+        <Container className="flex flex-col gap-y-2 px-6 py-4" role="alert">
+          <Text weight="plus">
+            {t({
+              en: `${left.length} orders were not recorded:`,
+              bn: `${left.length}টি অর্ডারের টাকা রেকর্ড হয়নি:`,
+            })}
+          </Text>
+          {left.map((r) => (
+            <Text size="small" key={r.order_id}>
+              <Link to={`/orders/${r.order_id}`} className={LINK}>
+                {r.display_id === null ? t({ en: "Order", bn: "অর্ডার" }) : `#${r.display_id}`}
+              </Link>{" "}
+              {r.result !== "recorded" && t(NOT_RECORDED[r.result])}
+            </Text>
+          ))}
+        </Container>
+      )}
+    </div>
+  );
+};
+
+export const config = defineRouteConfig({ label: "Cash on delivery", nested: "/orders" });
+
+export default CashOnDeliveryPage;

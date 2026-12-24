@@ -123,6 +123,7 @@ export type FulfilmentRow = {
   canceled_at?: unknown;
   metadata?: Record<string, unknown> | null;
   items?: { line_item_id?: string | null; quantity: number; title?: string | null }[];
+  labels?: { tracking_number?: string | null }[] | null;
 };
 export type OrderRow = {
   id: string;
@@ -132,6 +133,7 @@ export type OrderRow = {
   items?: { id: string; unit_price: unknown }[];
   payment_collections?: {
     payments?: {
+      id?: string;
       amount: unknown;
       provider_id?: string;
       captured_at?: unknown;
@@ -412,6 +414,37 @@ export function uncollectedCod(order: CodOrder): number | null {
     carried += sent;
   }
   return Math.max(0, due - carried);
+}
+
+/**
+ * The cash a delivered parcel brought in that is not recorded on its order yet (issue 499), or
+ * null when there is nothing to record: no parcel is delivered, or the one with the cash is still
+ * on its way. `amount` null = our records do not say how much: staff check the order. Test bookings
+ * collect no real money and are left out.
+ */
+export function deliveredCod(
+  order: CodOrder,
+): { parcel: FulfilmentRow; amount: number | null } | null {
+  const { due, advance } = openCod(order);
+  if (due === 0) return null;
+  const parcels = parcelsOf(order).filter((f) => !bookingOf(f)?.sandbox);
+  const delivered = parcels.filter((f) => f.delivered_at && !f.canceled_at).sort(oldestFirst);
+  if (!delivered.length) return null;
+  const parcel = delivered.find((f) => sentCod(f) !== 0);
+  if (!parcel) {
+    // These parcels collected nothing: another one that is still to be delivered has it.
+    const waiting = parcels.some((f) => !f.delivered_at && !f.canceled_at && !comingBack(f));
+    return waiting ? null : { parcel: delivered[0]!, amount: null };
+  }
+  const others = parcels.filter((f) => f !== parcel && sentCod(f) !== 0);
+  const sent = sentCod(parcel);
+  const certain =
+    !comingBack(parcel) &&
+    !cancelUnclear(parcel) &&
+    (sent === null
+      ? !others.length && !advance // as in `parcelCod`
+      : sent === due && others.every((f) => (!left(f) && !f.delivered_at) || comingBack(f)));
+  return { parcel, amount: certain ? due : null };
 }
 
 /**

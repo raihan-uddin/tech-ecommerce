@@ -20,6 +20,7 @@ A cash on delivery (COD) order stays "New" until you record the cash. It can be 
 
 - **COD:** when the courier or the customer has paid the shop, open the order and press **Cash received** in the box **Cash on Delivery money**. This marks the order paid and **cannot be undone here**, so press it only when the money is in the shop's hands.
 - Mark the order **delivered**.
+- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or the person who brought the money, tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected, so open the order and settle it there.
 
 ## Showroom pickup orders
 

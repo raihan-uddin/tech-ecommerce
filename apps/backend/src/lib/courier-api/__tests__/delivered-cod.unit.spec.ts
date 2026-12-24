@@ -1,0 +1,147 @@
+import { COD_PROVIDER } from "../../seed-store";
+import { deliveredCod, type FulfilmentRow, type OrderRow } from "../booking";
+
+// Issue 499: whose delivered parcel's cash is still to be recorded, and how much. An amount only
+// when the records are certain; null = staff check.
+
+const AT = "2026-12-20T10:00:00Z";
+const parcel = (id: string, over: Partial<FulfilmentRow> = {}): FulfilmentRow => ({
+  id,
+  created_at: `2026-12-1${id}T10:00:00Z`,
+  ...over,
+});
+const sent = (cod_amount?: number) => ({
+  shipped_at: AT,
+  metadata: { courier: "Pathao", ...(cod_amount !== undefined && { cod_amount }) },
+});
+const booked = (cod_amount: number, booking: object) => ({
+  shipped_at: AT,
+  metadata: { cod_amount, courier_booking: { consignment_id: "C1", ...booking } },
+});
+const done = { delivered_at: AT };
+type Payment = NonNullable<
+  NonNullable<OrderRow["payment_collections"]>[number]["payments"]
+>[number];
+
+function order(
+  fulfillments: FulfilmentRow[],
+  { payment = {}, balance = 2000 }: { payment?: Partial<Payment>; balance?: number } = {},
+) {
+  return {
+    fulfillments,
+    summary: { pending_difference: balance },
+    payment_collections: [
+      { payments: [{ amount: 2000, provider_id: COD_PROVIDER, captures: [], ...payment }] },
+    ],
+  };
+}
+const answer = (o: ReturnType<typeof order>) => {
+  const cash = deliveredCod(o);
+  return cash && [cash.parcel.id, cash.amount];
+};
+
+describe("deliveredCod (issue 499)", () => {
+  it.each<[string, ReturnType<typeof order>, [string, number | null] | null]>([
+    ["nothing packed", order([]), null],
+    ["on its way", order([parcel("1", sent(2000))]), null],
+    ["delivered with the full cash", order([parcel("1", { ...sent(2000), ...done })]), ["1", 2000]],
+    [
+      "delivered, no saved amount, one parcel",
+      order([parcel("1", { ...sent(), ...done })]),
+      ["1", 2000],
+    ],
+    ["marked delivered without a shipment", order([parcel("1", done)]), ["1", 2000]],
+    [
+      "recorded already",
+      order([parcel("1", { ...sent(2000), ...done })], {
+        payment: { captured_at: AT, captures: [{ amount: 2000 }] },
+        balance: 0,
+      }),
+      null,
+    ],
+    [
+      "an advance taken off before it left",
+      order([parcel("1", { ...sent(1500), ...done })], {
+        payment: { captures: [{ amount: 500 }] },
+        balance: 1500,
+      }),
+      ["1", 1500],
+    ],
+    [
+      "part recorded after it left",
+      order([parcel("1", { ...sent(2000), ...done })], {
+        payment: { captures: [{ amount: 500 }] },
+        balance: 1500,
+      }),
+      ["1", null],
+    ],
+    [
+      "part recorded and no saved amount",
+      order([parcel("1", { ...sent(), ...done })], {
+        payment: { captures: [{ amount: 500 }] },
+        balance: 1500,
+      }),
+      ["1", null],
+    ],
+    [
+      "the order was edited: its balance is another one",
+      order([parcel("1", { ...sent(2000), ...done })], { balance: 1000 }),
+      ["1", null],
+    ],
+    ["sent out with another amount", order([parcel("1", { ...sent(1800), ...done })]), ["1", null]],
+    [
+      "two delivered, one had the cash",
+      order([parcel("1", { ...sent(2000), ...done }), parcel("2", { ...sent(0), ...done })]),
+      ["1", 2000],
+    ],
+    [
+      "the one with the cash delivered, the other not packed out yet",
+      order([parcel("1", { ...sent(2000), ...done }), parcel("2")]),
+      ["1", 2000],
+    ],
+    [
+      "only the one without cash delivered",
+      order([parcel("1", sent(2000)), parcel("2", { ...sent(0), ...done })]),
+      null,
+    ],
+    [
+      "delivered without cash, and the one with the cash is coming back",
+      order([
+        parcel("1", booked(2000, { status: "returning" })),
+        parcel("2", { ...sent(0), ...done }),
+      ]),
+      ["2", null],
+    ],
+    [
+      "two parcels sent out with the full cash",
+      order([parcel("1", { ...sent(2000), ...done }), parcel("2", sent(2000))]),
+      ["1", null],
+    ],
+    [
+      "two parcels, one of unknown cash",
+      order([parcel("1", { ...sent(2000), ...done }), parcel("2", sent())]),
+      ["1", null],
+    ],
+    [
+      "sent again after the first came back",
+      order([
+        parcel("1", booked(2000, { status: "returned" })),
+        parcel("2", { ...sent(2000), ...done }),
+      ]),
+      ["2", 2000],
+    ],
+    [
+      "delivered, then a cancel with no clear answer",
+      order([
+        parcel("1", { ...booked(2000, { status: "in_transit", cancel_unclear: AT }), ...done }),
+      ]),
+      ["1", null],
+    ],
+    [
+      "a test booking",
+      order([parcel("1", { ...booked(2000, { status: "delivered", sandbox: true }), ...done })]),
+      null,
+    ],
+    ["a cancelled parcel", order([parcel("1", { ...sent(2000), ...done, canceled_at: AT })]), null],
+  ])("%s", (_, o, expected) => expect(answer(o)).toEqual(expected));
+});

@@ -72,6 +72,7 @@ import {
 } from "../lib/builder/account";
 import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
+import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
@@ -1224,6 +1225,12 @@ export default defineMiddlewares({
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfPayment)],
+    },
+    {
+      // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
+      matcher: "/admin/cod-cash",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ReceiveCodCashBody)],
     },
     // Whatever begins an order change runs alone per order (security review of PR 1680).
     ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(
