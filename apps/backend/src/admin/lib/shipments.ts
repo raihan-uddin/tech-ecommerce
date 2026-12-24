@@ -38,7 +38,7 @@ export type ShipmentsResponse = {
   shipments: Shipment[];
   count: number;
   counts: Record<ShipmentTab, number>;
-  cod: { total: number; unsure: number };
+  cod: { total: number; unsure: number; tests: number };
   couriers: string[];
   capped: boolean;
   from?: string;

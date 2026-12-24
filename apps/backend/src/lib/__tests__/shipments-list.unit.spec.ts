@@ -142,7 +142,7 @@ describe("shipment rows (#492)", () => {
       returning: 1,
       delivered: 1,
     });
-    expect(codToCollect(rows)).toEqual({ total: 10000, unsure: 1 });
+    expect(codToCollect(rows)).toEqual({ total: 10000, unsure: 1, tests: 1 });
   });
 
   it("filters by courier code or name, and by no courier yet", () => {

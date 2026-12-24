@@ -7,6 +7,7 @@ import {
   installFakeCourier,
 } from "../../src/lib/courier-api/__tests__/fake-connector";
 import { syncCourierStatuses } from "../../src/lib/courier-api/booking";
+import { CourierError } from "../../src/lib/courier-api/provider";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -45,7 +46,7 @@ medusaIntegrationTestRunner({
             shipments: ShipmentRow[];
             count: number;
             counts: Record<string, number>;
-            cod: { total: number; unsure: number };
+            cod: { total: number; unsure: number; tests: number };
             couriers: string[];
             own_location: boolean;
             from?: string;
@@ -122,7 +123,7 @@ medusaIntegrationTestRunner({
         expect(before.data).toMatchObject({
           count: 3,
           counts: { all: 3, waiting: 3, on_the_way: 0 },
-          cod: { total: 0, unsure: 0 },
+          cod: { total: 0, unsure: 0, tests: 0 },
           own_location: false,
         });
 
@@ -173,7 +174,7 @@ medusaIntegrationTestRunner({
         expect(after.data).toMatchObject({
           count: 3,
           counts: { all: 3, waiting: 1, booked: 1, on_the_way: 1 },
-          cod: { total: hand.total + booked.total, unsure: 0 },
+          cod: { total: hand.total + booked.total, unsure: 0, tests: 0 },
           couriers: ["Sundarban Courier", FAKE_COURIER],
         });
 
@@ -251,6 +252,42 @@ medusaIntegrationTestRunner({
           [first.id]: ["booked", false, false],
           [second.id]: ["booked", false, false],
         });
+      });
+
+      it("bulk booking: an unclear answer is told apart from a refusal, also on the next try", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "order_manager");
+        const parcel = await packed(container, manager);
+        await connect(container);
+        const book = async () => {
+          const res = await api.post(
+            "/admin/courier-bookings",
+            {
+              courier: FAKE_COURIER,
+              parcels: [{ order_id: parcel.order.id, fulfillment_id: parcel.id }],
+            },
+            opts(manager.headers),
+          );
+          return res.data.results;
+        };
+        const failed = { fulfillment_id: parcel.id, ok: false };
+
+        courier.state.refuse.book = "The area is wrong.";
+        expect(await book()).toEqual([{ ...failed, message: "The area is wrong." }]);
+
+        courier.state.refuse.book = undefined;
+        courier.state.fail = new CourierError("Test courier did not answer.");
+        expect(await book()).toEqual([
+          {
+            ...failed,
+            message: expect.stringMatching(/did not answer.*may still have been booked/),
+            unclear: true,
+          },
+        ]);
+        expect(await book()).toEqual([
+          { ...failed, message: expect.stringMatching(/got no clear answer/), unclear: true },
+        ]);
+        expect(courier.calls.filter((c) => c.startsWith("book "))).toHaveLength(2);
       });
 
       it("permissions: no orders.view is refused; no customers.view hides the phone; limits", async () => {

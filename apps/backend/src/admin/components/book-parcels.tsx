@@ -1,6 +1,6 @@
 import { Button, Drawer, Input, Label, Text } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { bookingDestination, courierLabel, DESTINATION_LABELS, type Courier } from "../lib/orders";
 import { apiPost, errorText, isRefusal } from "../lib/sdk";
@@ -17,9 +17,14 @@ import { Help } from "./notices";
 
 type Result =
   | { fulfillment_id: string; ok: true; booking: { tracking_number: string } }
-  | { fulfillment_id: string; ok: false; message: string };
+  | { fulfillment_id: string; ok: false; message: string; unclear?: true };
 /** What came of one parcel. One without an outcome was not started yet, or is being booked now. */
-type Outcome = { ok: true; tracking: string } | { ok: false; why: Pair };
+type Outcome =
+  | { kind: "booked"; tracking: string }
+  /** The courier or the shop said no: not booked now. */
+  | { kind: "problem"; why: Pair }
+  /** No clear answer: the courier may have the parcel. */
+  | { kind: "unclear"; why: Pair };
 
 function Destination({
   courier,
@@ -59,7 +64,7 @@ function Destination({
  * Books the ticked parcels with one courier (POST /admin/courier-bookings). One request per
  * parcel: a courier can take a minute to answer, and fifty in one request would outlast the
  * connection. So each result shows as it arrives and a lost answer is about one parcel only.
- * When the page is closed half way, the server still finishes the parcel it was given and the rest
+ * When the page or the drawer goes away half way, the server still finishes the parcel it was given and the rest
  * are not started: the list shows which are with a courier, and a parcel is never booked twice.
  */
 export function BookParcels({
@@ -83,9 +88,19 @@ export function BookParcels({
   );
   const incomplete = [...destinations.values()].filter((d) => d === null).length;
 
+  // The browser's Back button takes the drawer away while it books: nothing more is sent then.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+
   const book = useMutation({
     mutationFn: async () => {
       for (const p of parcels) {
+        if (!shown.current) return;
         const outcome = await apiPost<{ results: Result[] }>("/admin/courier-bookings", {
           courier: courier.code,
           sandbox: !!courier.sandbox,
@@ -99,17 +114,21 @@ export function BookParcels({
         }).then(
           ({ results: [r] }): Outcome =>
             r!.ok
-              ? { ok: true, tracking: r!.booking.tracking_number }
-              : { ok: false, why: errorText(new Error(r!.message)) },
-          (err: unknown): Outcome => ({
-            ok: false,
-            why: isRefusal(err)
-              ? errorText(err)
+              ? { kind: "booked", tracking: r!.booking.tracking_number }
               : {
-                  en: "No answer from the server: the parcel may be booked. Open the order and look before you book it again.",
-                  bn: "সার্ভারের উত্তর পাওয়া যায়নি: পার্সেলটি বুক হয়েও থাকতে পারে। আবার বুক করার আগে অর্ডারটি খুলে দেখুন।",
+                  kind: r!.unclear ? "unclear" : "problem",
+                  why: errorText(new Error(r!.message)),
                 },
-          }),
+          (err: unknown): Outcome =>
+            isRefusal(err)
+              ? { kind: "problem", why: errorText(err) }
+              : {
+                  kind: "unclear",
+                  why: {
+                    en: "No answer from the server: the parcel may be booked. Open the order and look before you book it again.",
+                    bn: "সার্ভারের উত্তর পাওয়া যায়নি: পার্সেলটি বুক হয়েও থাকতে পারে। আবার বুক করার আগে অর্ডারটি খুলে দেখুন।",
+                  },
+                },
         );
         setOutcomes((done) => ({ ...done, [p.id]: outcome }));
       }
@@ -128,7 +147,8 @@ export function BookParcels({
     return () => window.removeEventListener("beforeunload", ask);
   }, [running]);
   const done = Object.values(outcomes);
-  const booked = done.filter((o) => o.ok).length;
+  const count = (kind: Outcome["kind"]) => done.filter((o) => o.kind === kind).length;
+  const [booked, unclear, problems] = [count("booked"), count("unclear"), count("problem")];
 
   return (
     // Not closed half way: the rest would not be booked and nobody would see it.
@@ -199,7 +219,7 @@ export function BookParcels({
                         : t({ en: "Not started yet", bn: "এখনো শুরু হয়নি" })}
                     </Text>
                   )}
-                  {outcome?.ok && (
+                  {outcome?.kind === "booked" && (
                     <Text size="small" className="text-ui-tag-green-text">
                       {t({
                         en: `Booked: ${outcome.tracking}`,
@@ -207,9 +227,13 @@ export function BookParcels({
                       })}
                     </Text>
                   )}
-                  {outcome && !outcome.ok && (
+                  {outcome?.kind === "unclear" && (
+                    <Text size="small" className="text-ui-tag-orange-text">
+                      {t({ en: "Not certain", bn: "নিশ্চিত নয়" })}: {t(outcome.why)}
+                    </Text>
+                  )}
+                  {outcome?.kind === "problem" && (
                     <Text size="small" className="text-ui-fg-error">
-                      {/* Not "Not booked": after an unclear answer the parcel may be booked. */}
                       {t({ en: "Problem", bn: "সমস্যা" })}: {t(outcome.why)}
                     </Text>
                   )}
@@ -230,8 +254,8 @@ export function BookParcels({
           <Text size="small" className="text-ui-fg-subtle" role="status">
             {done.length > 0
               ? t({
-                  en: `${booked} booked, ${done.length - booked} with a problem, ${parcels.length - done.length} to go`,
-                  bn: `${booked}টি বুক হয়েছে, ${done.length - booked}টিতে সমস্যা, ${parcels.length - done.length}টি বাকি`,
+                  en: `${booked} booked, ${unclear} not certain, ${problems} with a problem, ${parcels.length - done.length} to go`,
+                  bn: `${booked}টি বুক হয়েছে, ${unclear}টি নিশ্চিত নয়, ${problems}টিতে সমস্যা, ${parcels.length - done.length}টি বাকি`,
                 })
               : incomplete > 0 &&
                 t({

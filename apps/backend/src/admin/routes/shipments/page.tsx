@@ -264,6 +264,11 @@ const ShipmentsPage = () => {
                   en: ` (without ${cod.unsure} parcels whose amount is not certain)`,
                   bn: ` (${cod.unsure}টি পার্সেল বাদে, যেগুলোর টাকার অঙ্ক নিশ্চিত নয়)`,
                 })}
+              {cod.tests > 0 &&
+                t({
+                  en: ` (without ${cod.tests} test bookings)`,
+                  bn: ` (${cod.tests}টি টেস্ট বুকিং বাদে)`,
+                })}
             </Text>
           </div>
         )}

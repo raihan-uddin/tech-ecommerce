@@ -186,13 +186,15 @@ const OUT: readonly ShipmentGroup[] = ["booked", "on_the_way", "on_hold", "faile
 
 /**
  * The cash the couriers still have to collect for these parcels. `unsure`: parcels whose amount is
- * not certain; they are not in `total`.
+ * not certain; `tests`: test bookings, which are no real parcels. Neither is in `total`.
  */
-export function codToCollect(rows: ShipmentRow[]): { total: number; unsure: number } {
-  const out = rows.filter((r) => OUT.includes(r.group) && !r.sandbox);
+export function codToCollect(rows: ShipmentRow[]) {
+  const all = rows.filter((r) => OUT.includes(r.group));
+  const out = all.filter((r) => !r.sandbox);
   return {
     total: out.reduce((sum, r) => sum + (r.cod_amount ?? 0), 0),
     unsure: out.filter((r) => r.cod_amount === null).length,
+    tests: all.length - out.length,
   };
 }
 

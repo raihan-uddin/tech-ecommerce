@@ -125,7 +125,7 @@ test("books ticked parcels, shows each result, and asks a courier for areas and 
   page,
 }) => {
   const owner = await staffApi("owner");
-  const [first, second] = (await packed(owner, 2)) as [Parcel, Parcel];
+  const [first, second, third] = (await packed(owner, 3)) as [Parcel, Parcel, Parcel];
 
   const asked: string[] = [];
   const bookings: { courier: string; sandbox: boolean; parcels: Record<string, unknown>[] }[] = [];
@@ -170,7 +170,14 @@ test("books ticked parcels, shows each result, and asks a courier for areas and 
     const results = body.parcels.map((p) =>
       p.fulfillment_id === first.id
         ? { fulfillment_id: p.fulfillment_id, ok: true, booking: { tracking_number: "TC-1" } }
-        : { fulfillment_id: p.fulfillment_id, ok: false, message: "The courier said no." },
+        : p.fulfillment_id === second.id
+          ? { fulfillment_id: p.fulfillment_id, ok: false, message: "The courier said no." }
+          : {
+              fulfillment_id: p.fulfillment_id,
+              ok: false,
+              message: "The courier did not answer.",
+              unclear: true,
+            },
     );
     return route.fulfill({ json: { results } });
   });
@@ -189,19 +196,23 @@ test("books ticked parcels, shows each result, and asks a courier for areas and 
   expect(asked).toContain("quote?recipient_city=11&recipient_zone=11&cod_amount=5000");
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
 
-  // Booking: one request per parcel, and one refusal does not hide the other result.
+  // Booking: one request per parcel, and one refusal does not hide the other results.
   await expect(page.getByRole("button", { name: "Book selected (0)" })).toBeDisabled();
   await tick(page, first);
   await tick(page, second);
-  await page.getByRole("button", { name: "Book selected (2)" }).click();
+  await tick(page, third);
+  await page.getByRole("button", { name: "Book selected (3)" }).click();
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByText("Cash on delivery: ৳", { exact: false }).first()).toBeVisible();
   await drawer.getByRole("button", { name: "Book with Pathao" }).click();
   await expect(drawer.getByText("Booked: TC-1")).toBeVisible();
   await expect(drawer.getByText("Problem: The courier said no.")).toBeVisible();
-  await expect(drawer.getByRole("status")).toHaveText("1 booked, 1 with a problem, 0 to go");
+  await expect(drawer.getByText("Not certain: The courier did not answer.")).toBeVisible();
+  await expect(drawer.getByRole("status")).toHaveText(
+    "1 booked, 1 not certain, 1 with a problem, 0 to go",
+  );
   await expect(drawer.getByRole("button", { name: "Book with Pathao" })).toHaveCount(0);
-  expect(bookings).toHaveLength(2);
+  expect(bookings).toHaveLength(3);
   expect(bookings).toContainEqual({
     courier: "pathao",
     sandbox: false,
@@ -320,4 +331,51 @@ test("a reload half way: what is booked, being booked and not started shows, and
   for (const p of [first, second, third]) await tick(page, p);
   await expect(page.getByRole("button", { name: "Book selected (2)" })).toBeVisible();
   expect(sent).toEqual([third.id, second.id]);
+});
+
+test("the browser's Back button stops the booking; no answer from the server is not certain", async ({
+  page,
+}) => {
+  const owner = await staffApi("owner");
+  const parcels = await packed(owner, 3);
+  await page.route("**/admin/couriers", async (route) => {
+    const res = await route.fetch();
+    const { couriers } = (await res.json()) as { couriers: { code: string }[] };
+    await route.fulfill({
+      response: res,
+      json: {
+        couriers: couriers.map((c) => (c.code === "pathao" ? { ...c, api: true, actions: [] } : c)),
+      },
+    });
+  });
+  // The connection breaks on the first parcel; the second one's answer waits for the test.
+  let sent = 0;
+  let answer = () => {};
+  const waiting = new Promise<void>((r) => (answer = r));
+  await page.route("**/admin/courier-bookings", async (route) => {
+    if (++sent === 1) return route.abort();
+    await waiting;
+    await route.fulfill({
+      json: { results: [{ fulfillment_id: "x", ok: false, message: "The courier said no." }] },
+    });
+  });
+
+  await open(page);
+  for (const p of parcels) await tick(page, p);
+  await page.getByRole("button", { name: "Book selected (3)" }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByRole("button", { name: "Book with Pathao" }).click();
+  await expect(drawer.getByText("Not certain: No answer from the server")).toBeVisible();
+  await expect(drawer.getByRole("status")).toHaveText(
+    "0 booked, 1 not certain, 0 with a problem, 2 to go",
+  );
+  await expect.poll(() => sent).toBe(2);
+
+  await page.goBack();
+  await expect(drawer).toBeHidden();
+  const answered = page.waitForResponse("**/admin/courier-bookings");
+  answer();
+  await answered;
+  await page.waitForTimeout(1000); // time enough for a third request, if there were one
+  expect(sent).toBe(2);
 });
