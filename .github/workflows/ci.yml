@@ -47,6 +47,7 @@ jobs:
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
+                docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
                 # The per-palette screenshots (issue 364) only for what can change the look.
@@ -112,6 +113,14 @@ jobs:
       - run: pnpm lint
 
       - run: pnpm typecheck
+
+      # migration-names.unit.spec.ts compares new migration names with every open branch (issue
+      # 1676): tips only, without file contents.
+      - name: Fetch the other branches' file lists
+        run: >-
+          git fetch --quiet --no-tags --depth=1 --filter=blob:none origin
+          '+refs/heads/*:refs/remotes/origin/*'
+          || echo "::warning::Branches not fetched: migration names are checked in this branch only."
 
       - run: pnpm test
 
@@ -529,12 +538,13 @@ jobs:
           path: e2e/tests/visual-baselines/linux
           retention-days: 7
 
-      - name: e2e with the mock Meilisearch index (facets, cards, Quick view, search tabs)
+      - name: e2e with the mock Meilisearch index (facets, cards, Quick view, search tabs, home)
         env:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_MEILI: "1"
           IMAGE_AVIF: "on"
-        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats
+        # home.spec, not home: the filter matches the whole path, and runners work under /home.
+        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
 
       - name: e2e hybrid Load more (mock with extra products)
         env:

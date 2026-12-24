@@ -1,0 +1,38 @@
+import { recordAuditWithRetry } from "../record";
+
+describe("a lost entry (every try failed)", () => {
+  const lose = async (entity_id: string | null) => {
+    const write = jest.fn().mockRejectedValue(new Error("no connection for 01700000000"));
+    const logger = { error: jest.fn(), warn: jest.fn() };
+    const container = {
+      resolve: (key: string) => (key === "logger" ? logger : { createAuditEntries: write }),
+    } as unknown as Parameters<typeof recordAuditWithRetry>[0];
+    const result = await recordAuditWithRetry(
+      container,
+      {
+        actor: { user_id: null, role: null, ip: "192.0.2.1" },
+        action: "stock.adjust",
+        entity_type: "inventory_level",
+        entity_id,
+        before: { stocked_quantity: 5 },
+        after: { stocked_quantity: 7 },
+      },
+      [0],
+    );
+    expect(result).toBe("lost"); // never throws
+    expect(write).toHaveBeenCalledTimes(3); // two tries, the minimal entry, and nothing after it
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/0170|192\.0/);
+    return logger.error.mock.calls[0]![0] as string;
+  };
+  const line = "[audit] ALERT: entry lost after 3 attempts: action=stock.adjust id=";
+
+  it("logs one alert line with the action and the record id only", async () => {
+    expect(await lose("iitem_01A:sloc_01B")).toBe(`${line}iitem_01A:sloc_01B`);
+  });
+
+  it.each([null, "01700000000", "someone@example.test", "a name"])(
+    "leaves out what is not a record id: %s",
+    async (id) => expect(await lose(id)).toBe(`${line}none`),
+  );
+});
