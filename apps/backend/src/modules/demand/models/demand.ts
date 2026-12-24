@@ -128,7 +128,13 @@ export const ContactTicket = model
     attachment_mime: model.text().nullable(),
   })
   .indexes([
-    { on: ["ticket_number"], unique: true, where: "deleted_at IS NULL" },
+    // Named as the migration made it: the generated name would be a second, equal index.
+    {
+      name: "IDX_contact_ticket_number",
+      on: ["ticket_number"],
+      unique: true,
+      where: "deleted_at IS NULL",
+    },
     { on: ["status"] },
   ]);
 
@@ -160,6 +166,12 @@ export const BuilderLead = model
     staff_note: model.text().nullable(),
   })
   .indexes([
-    { on: ["lead_number"], unique: true, where: "deleted_at IS NULL" },
+    // Named as the migration made it, like IDX_contact_ticket_number.
+    {
+      name: "IDX_builder_lead_number",
+      on: ["lead_number"],
+      unique: true,
+      where: "deleted_at IS NULL",
+    },
     { on: ["status"] },
   ]);

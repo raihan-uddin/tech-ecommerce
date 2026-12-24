@@ -115,7 +115,7 @@ function PhotoField({
             e.target.value = "";
             if (!file) return;
             if (file.size > MAX_UPLOAD) {
-              toast.error(t({ en: "The photo is larger than 2 MB", bn: "ছবিটি ২ MB-এর বড়" }));
+              toast.error(t({ en: "The photo is larger than 2 MB", bn: "ছবিটি 2 MB-এর বড়" }));
               return;
             }
             upload.mutate(file);
@@ -283,7 +283,7 @@ function CampaignCard({
           </datalist>
           <Help
             en="Every product of this category and its sub-categories is shown (up to 48, in stock first)."
-            bn="এই ক্যাটাগরি ও এর সাব-ক্যাটাগরির সব পণ্য দেখায় (সর্বোচ্চ ৪৮টি, স্টকে থাকাগুলো আগে)।"
+            bn="এই ক্যাটাগরি ও এর সাব-ক্যাটাগরির সব পণ্য দেখায় (সর্বোচ্চ 48টি, স্টকে থাকাগুলো আগে)।"
           />
         </div>
         <div className="flex flex-col gap-y-1">
@@ -306,7 +306,7 @@ function CampaignCard({
           id={`${id}-image`}
           label={{
             en: "Hero photo (optional, 1600 × 800 px)",
-            bn: "হিরো ছবি (ঐচ্ছিক, ১৬০০ × ৮০০ px)",
+            bn: "হিরো ছবি (ঐচ্ছিক, 1600 × 800 px)",
           }}
           value={item.image}
           disabled={!canEdit}
@@ -316,7 +316,7 @@ function CampaignCard({
           id={`${id}-image-mobile`}
           label={{
             en: "Phone photo (optional, 1080 × 608 px)",
-            bn: "ফোনের ছবি (ঐচ্ছিক, ১০৮০ × ৬০৮ px)",
+            bn: "ফোনের ছবি (ঐচ্ছিক, 1080 × 608 px)",
           }}
           value={item.imageMobile}
           disabled={!canEdit}
@@ -368,7 +368,7 @@ const CampaignPagesPage = () => {
       toast.success(
         t({
           en: "Campaigns saved: on the shop within a minute. A start or end takes effect within about 10 minutes of its time.",
-          bn: "ক্যাম্পেইন সেভ হয়েছে: এক মিনিটের মধ্যে শপে দেখাবে। শুরু বা শেষ সেই সময়ের প্রায় ১০ মিনিটের মধ্যে কার্যকর হয়।",
+          bn: "ক্যাম্পেইন সেভ হয়েছে: এক মিনিটের মধ্যে শপে দেখাবে। শুরু বা শেষ সেই সময়ের প্রায় 10 মিনিটের মধ্যে কার্যকর হয়।",
         }),
       );
       setDraft(null);

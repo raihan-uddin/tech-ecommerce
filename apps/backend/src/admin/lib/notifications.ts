@@ -1,5 +1,7 @@
 import {
+  EMAIL_OFF_BY_DEFAULT,
   NOTIFICATION_EVENTS,
+  REVIEW_REQUEST_DAYS,
   type EventChannels,
   type NotificationEvent,
   type NotificationsSettings,
@@ -21,9 +23,11 @@ export type NotificationDraft = Record<NotificationEvent, ChannelDraft>;
 const pair = (value?: TextPair): TextPair => ({ en: value?.en ?? "", bn: value?.bn ?? "" });
 const blankPair = (): TextPair => ({ en: "", bn: "" });
 
-export function blankChannel(): ChannelDraft {
+/** The defaults of an event: its email is on, except one that is off until switched on. */
+export function blankChannel(event?: NotificationEvent): ChannelDraft {
+  const emailOn = !event || !EMAIL_OFF_BY_DEFAULT.includes(event);
   return {
-    email: { enabled: true, subject: blankPair(), body: blankPair() },
+    email: { enabled: emailOn, subject: blankPair(), body: blankPair() },
     sms: { enabled: false, body: blankPair() },
     push: { enabled: false, body: blankPair() },
   };
@@ -34,7 +38,7 @@ export function draftFromSaved(saved: NotificationsSettings | null | undefined):
   const draft = {} as NotificationDraft;
   for (const event of NOTIFICATION_EVENTS) {
     const row = saved?.templates?.[event];
-    const blank = blankChannel();
+    const blank = blankChannel(event);
     draft[event] = {
       email: row?.email
         ? {
@@ -53,15 +57,19 @@ export function draftFromSaved(saved: NotificationsSettings | null | undefined):
 const textBlank = (value: TextPair) => !value.en.trim() && !value.bn.trim();
 
 /**
- * What to store for one event. Email on with no text is omitted (the built-in message).
- * Email off is stored even when the text is empty. SMS and push off with no text are omitted.
+ * What to store for one event. Email on its default switch with no text is omitted (the
+ * built-in message, or nothing for an email that is off by default). A changed switch is stored
+ * even when the text is empty. SMS and push off with no text are omitted.
  * An enabled SMS or push with an empty body is stored and sends nothing.
  */
-export function channelToSave(draft: ChannelDraft): EventChannels | undefined {
+export function channelToSave(
+  draft: ChannelDraft,
+  event?: NotificationEvent,
+): EventChannels | undefined {
   const out: EventChannels = {};
   const emailBlank = textBlank(draft.email.subject) && textBlank(draft.email.body);
-  // On with no text: omit, so the built-in email stays. Off: store the switch.
-  if (!draft.email.enabled || !emailBlank) {
+  // The default switch with no text: omit. Anything else: store the switch.
+  if (draft.email.enabled !== blankChannel(event).email.enabled || !emailBlank) {
     out.email = {
       enabled: draft.email.enabled,
       subject: pair(draft.email.subject),
@@ -77,17 +85,25 @@ export function channelToSave(draft: ChannelDraft): EventChannels | undefined {
   return out;
 }
 
-/** The whole setting. Events still on the defaults are left out. */
-export function notificationsToSave(draft: NotificationDraft): NotificationsSettings {
+/**
+ * The whole setting. Events still on the defaults are left out, and so is the review request
+ * delay (`days`, issue 559) while it is the default.
+ */
+export function notificationsToSave(
+  draft: NotificationDraft,
+  days: number = REVIEW_REQUEST_DAYS.default,
+): NotificationsSettings {
   const templates: NotificationsSettings["templates"] = {};
   for (const event of NOTIFICATION_EVENTS) {
-    const saved = channelToSave(draft[event]);
+    const saved = channelToSave(draft[event], event);
     if (saved) templates[event] = saved;
   }
-  return { templates };
+  return days === REVIEW_REQUEST_DAYS.default
+    ? { templates }
+    : { templates, review_request_days: days };
 }
 
 /** Reset one event to the built-in email and SMS and push off. */
 export function resetEvent(draft: NotificationDraft, event: NotificationEvent): NotificationDraft {
-  return { ...draft, [event]: blankChannel() };
+  return { ...draft, [event]: blankChannel(event) };
 }

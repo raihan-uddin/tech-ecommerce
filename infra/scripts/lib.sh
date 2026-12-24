@@ -29,7 +29,8 @@ load_env() {
 # send_alert_mail <subject> <body file> <work dir>: emails ALERT_EMAIL_TO over SMTP with curl, the
 # one delivery path of every server-side alert (log-alerts.sh, backup-freshness.sh). The SMTP
 # password reaches curl through a mode-600 config file in <work dir> (the caller removes that
-# directory), never the command line. A failed send returns non-zero.
+# directory), never the command line. A failed send, or one that takes over a minute, returns
+# non-zero.
 send_alert_mail() {
   local subject=$1 body=$2 work=$3 rcpts=() to r
   : "${ALERT_EMAIL_TO:?}" "${ALERT_EMAIL_FROM:?}" "${ALERT_SMTP_URL:?}" "${ALERT_SMTP_USER:?}" "${ALERT_SMTP_PASSWORD:?}"
@@ -43,7 +44,7 @@ send_alert_mail() {
   # Each recipient is one --mail-rcpt (comma-separated list in ALERT_EMAIL_TO).
   IFS=',' read -ra to <<< "$ALERT_EMAIL_TO"
   for r in "${to[@]}"; do rcpts+=(--mail-rcpt "$r"); done
-  curl -fsS --ssl-reqd -K "$work/curl.conf" --mail-from "$ALERT_EMAIL_FROM" "${rcpts[@]}" \
+  curl -fsS --max-time 60 --ssl-reqd -K "$work/curl.conf" --mail-from "$ALERT_EMAIL_FROM" "${rcpts[@]}" \
     --upload-file "$work/mail.txt"
 }
 
