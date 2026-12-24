@@ -1365,6 +1365,7 @@ export default defineMiddlewares({
       middlewares: [endEmptyChangeFirst(orderInPath)],
     },
     {
+      // Takes the order's lock: no second `holdOrderLock` on this path or on `edit/confirm` below.
       matcher: "/admin/draft-orders/:id/convert-to-order",
       methods: ["POST"],
       middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
