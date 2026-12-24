@@ -1336,6 +1336,9 @@ medusaIntegrationTestRunner({
           expect(await refuseShortOrder(container, cart.cartId)).toMatchObject({
             code: "insufficient_inventory",
           });
+          // The checkout stops there too: a second execute would take the money for nothing.
+          expect((await cart.complete()).error).toMatchObject({ code: "insufficient_inventory" });
+          expect(cart.payment.executed).toBe(0);
           gw.down = true;
           expect(await refuseShortOrder(container, cart.cartId)).toBeUndefined();
           await raw("update payment_session set data = data - 'execute_sent_at'");
