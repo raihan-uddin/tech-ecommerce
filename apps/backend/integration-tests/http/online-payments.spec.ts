@@ -47,6 +47,8 @@ function mockGateways() {
   const realFetch = global.fetch;
   const gw = {
     down: false,
+    /** SSLCOMMERZ's transaction query answers only after this. */
+    slow: null as Promise<void> | null,
     requests: [] as { url: string; body: string; headers: Record<string, string> }[],
     /** SSLCOMMERZ: what the transaction query answers per tran_id. */
     sslRows: new Map<string, SslRow[]>(),
@@ -76,6 +78,7 @@ function mockGateways() {
       });
     }
     if (url.startsWith(`${SSL}/validator/api/merchantTransIDvalidationAPI.php`)) {
+      if (gw.slow) await gw.slow;
       const tranId = new URL(url).searchParams.get("tran_id")!;
       const rows = gw.sslRows.get(tranId) ?? [{ status: "PROCESSING", amount: "0" }];
       return json({
@@ -778,6 +781,12 @@ medusaIntegrationTestRunner({
             }[];
           return { ...cart, pk, guest: as(pk), as, ownOrders };
         }
+        /** All that anybody but the customer is told once the order is there. */
+        const RECEIVED = {
+          type: "not_allowed",
+          code: "cart_paid",
+          message: "The payment for this cart was received.",
+        };
         const paid = async (cart: { session: () => Promise<{ data: Record<string, string> }> }) => {
           const { ref, amount } = (await cart.session()).data;
           gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
@@ -823,7 +832,7 @@ medusaIntegrationTestRunner({
           const b = await newCustomer(api, other.pk, "other@example.test");
           const refused = await other.as(b.headers)("post", "/complete");
           expect([refused.status, JSON.stringify(refused.data)]).toEqual([
-            404,
+            409,
             expect.not.stringMatching(/example\.test|order_|Shopper/),
           ]);
           expect(await other.ownOrders()).toHaveLength(1);
@@ -837,10 +846,9 @@ medusaIntegrationTestRunner({
             .resolve(ContainerRegistrationKeys.PG_CONNECTION)
             .raw("update payment_session set created_at = now() - interval '61 minutes'");
           const late = await cart.guest("post", "/complete");
-          expect(late.status).toBe(404);
-          expect(JSON.stringify(late.data)).not.toMatch(/example\.test|order_|Shopper/);
+          expect([late.status, late.data]).toEqual([409, RECEIVED]);
           expect(await cart.ownOrders()).toHaveLength(1);
-          expect((await cart.guest("get")).status).toBe(404);
+          expect((await cart.guest("get")).data).toEqual(RECEIVED);
         });
 
         it("a payment nobody finished: after an hour a new cart; paid late, it is the customer's order", async () => {
@@ -863,8 +871,7 @@ medusaIntegrationTestRunner({
 
           await paid(cart);
           const late = await cart.guest("post", "/complete");
-          expect(late.status).toBe(404);
-          expect(JSON.stringify(late.data)).not.toMatch(/example\.test|order_|Shopper/);
+          expect([late.status, late.data]).toEqual([409, RECEIVED]);
           expect(await cart.ownOrders()).toHaveLength(1);
           // The new cart is untouched by it, and still the guest's.
           const mine = await api.get(`/store/carts/${renewed.data.cart_id}`, {
@@ -872,6 +879,81 @@ medusaIntegrationTestRunner({
           });
           expect(mine.data.cart).toMatchObject({ email: null, completed_at: null });
           expect(mine.data.cart.items).toHaveLength(1);
+        });
+
+        describe("started 61 minutes ago and never finished: the gateway is asked before a new cart", () => {
+          const old = async () => {
+            await switchOn("sslcommerz", SSL_KEYS);
+            const cart = await paying(SSL_PROVIDER);
+            await container
+              .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+              .raw("update payment_session set created_at = now() - interval '61 minutes'");
+            return { ...cart, ref: (await cart.session()).data.ref! };
+          };
+          const asked = () => gw.requests.filter((r) => r.url.includes("merchantTransID")).length;
+
+          it("paid: the order is the customer's, there is no new cart, and the shopper is told", async () => {
+            const cart = await old();
+            await paid(cart);
+            const both = await Promise.all([
+              cart.guest("post", "/renew"),
+              cart.guest("post", "/renew"),
+            ]);
+            for (const res of both) expect([res.status, res.data]).toEqual([409, RECEIVED]);
+            expect(asked()).toBe(1);
+            expect(await cart.ownOrders()).toHaveLength(1);
+            // Every later request says the same, so the shopper hears it whichever page asked.
+            expect((await cart.guest("get")).data).toEqual(RECEIVED);
+            const b = await newCustomer(api, cart.pk, "other@example.test");
+            expect((await cart.as(b.headers)("post", "/renew")).data).toEqual(RECEIVED);
+            expect(await cart.ownOrders()).toHaveLength(1);
+          });
+
+          it("not paid: a new cart; two calls at once ask once and get the same one", async () => {
+            const cart = await old();
+            const both = await Promise.all([
+              cart.guest("post", "/renew"),
+              cart.guest("post", "/renew"),
+            ]);
+            expect(both.map((r) => r.status)).toEqual([200, 200]);
+            expect(both[0]!.data.cart_id).not.toBe(cart.cartId);
+            expect(both[1]!.data.cart_id).toBe(both[0]!.data.cart_id);
+            expect(asked()).toBe(1);
+            expect(await cart.ownOrders()).toHaveLength(0);
+            expect(logged().join("\n")).not.toContain("could not be checked");
+          });
+
+          it("the gateway cannot be reached: a new cart, and staff get the reference", async () => {
+            const cart = await old();
+            gw.down = true;
+            expect((await cart.guest("post", "/renew")).status).toBe(200);
+            const line = logged().find((l) => l.includes("could not be checked"));
+            expect(line).toContain(`reference ${cart.ref}: check the merchant panel`);
+            expect(line).not.toMatch(/example\.test|Shopper|01700000000/);
+          });
+
+          it("the gateway is slow: the shopper does not wait for it, and a late yes is still the order", async () => {
+            const cart = await old();
+            await paid(cart);
+            let answer = () => {};
+            gw.slow = new Promise((r) => (answer = r));
+            const start = Date.now();
+            const both = await Promise.all([
+              cart.guest("post", "/renew"),
+              cart.guest("post", "/renew"),
+            ]);
+            expect(Date.now() - start).toBeLessThan(15_000);
+            expect(both.map((r) => r.status)).toEqual([200, 200]);
+            expect(both[1]!.data.cart_id).toBe(both[0]!.data.cart_id);
+            expect(asked()).toBe(1);
+            expect(logged().some((l) => l.includes(`checked, reference ${cart.ref}`))).toBe(true);
+
+            answer();
+            for (let i = 0; i < 40 && !(await cart.ownOrders()).length; i++) {
+              await new Promise((r) => setTimeout(r, 500));
+            }
+            expect(await cart.ownOrders()).toHaveLength(1);
+          });
         });
 
         it("the gateway said no: the products go on in a new cart", async () => {

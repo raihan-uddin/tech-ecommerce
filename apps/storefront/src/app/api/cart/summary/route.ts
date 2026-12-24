@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { backendClientHeaders } from "../../../../lib/backend-headers.ts";
-import { CART_COOKIE, cartRefusal, getCart } from "../../../../lib/cart.ts";
+import { CART_COOKIE, cartRefusal, getCart, hasPayment } from "../../../../lib/cart.ts";
 import { renewCart } from "../../../../lib/cart-session.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 
@@ -12,16 +12,17 @@ import { toCartView } from "../../../../lib/cart-view.ts";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
-/** The shopper's cart; another customer's is renewed first (none while its payment is open). */
+/** The shopper's cart; another customer's is renewed first (none when it has a payment). */
 async function ownCart() {
   try {
-    return await getCart();
+    return await getCart().catch(async (err: unknown) => {
+      if (cartRefusal(err) !== "other") throw err;
+      await renewCart((await cookies()).get(CART_COOKIE)!.value, await backendClientHeaders());
+      return getCart();
+    });
   } catch (err) {
-    const refusal = cartRefusal(err);
-    if (!refusal) throw err;
-    if (refusal === "paying") return null;
-    await renewCart((await cookies()).get(CART_COOKIE)!.value, await backendClientHeaders());
-    return getCart();
+    if (hasPayment(err)) return null;
+    throw err;
   }
 }
 

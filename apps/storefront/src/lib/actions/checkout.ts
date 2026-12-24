@@ -7,7 +7,7 @@ import { localePath } from "../../i18n/alternates.ts";
 import { currentCustomer } from "../account.ts";
 import { endSession } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
-import { CART_COOKIE, cartRefusal, getCart } from "../cart.ts";
+import { CART_COOKIE, cartRefusal, getCart, hasPayment } from "../cart.ts";
 import { renewCart } from "../cart-session.ts";
 import { getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
 import {
@@ -108,8 +108,10 @@ type Completion =
   | { pending: true }
   /** Another request (the gateway's notification, a second tab) is completing this cart now. */
   | { busy: true }
-  /** The order is placed, but it is another customer's: this shopper has no cart any more. */
+  /** There is no such cart any more. */
   | { gone: true }
+  /** Paid, and the order is another customer's: not shown to this shopper. */
+  | { received: true }
   /** Anything else (stock, a changed cart, our own server): the shopper may already have paid. */
   | { problem: string };
 
@@ -128,6 +130,7 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
   } catch (err) {
     if (!(err instanceof FetchError)) throw err;
     if (err.status === 404) return { gone: true };
+    if (cartRefusal(err) === "paid") return { received: true };
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
     if (BUSY.test(err.message)) return { busy: true };
@@ -166,7 +169,8 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
   }
   // The first payment is being confirmed right now: wait for it on the return page instead of
   // opening a second payment.
-  if (busy || refused === "paying") redirect(localePath(routes.paymentReturn, v.locale));
+  if (busy || (refused && refused !== "other"))
+    redirect(localePath(routes.paymentReturn, v.locale));
   if (refused) {
     // The session ended with this page open: the order goes on in a cart of the shopper's own.
     let review: boolean;
@@ -175,6 +179,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
       const renewed = await renewCart(cartId, await backendClientHeaders());
       review = renewed.total_changed || renewed.skipped > 0;
     } catch (err) {
+      if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
       console.error("place order: could not renew the cart", err);
       return { status: "error" };
     }
@@ -295,6 +300,8 @@ export type ConfirmPaymentState =
   | { status: "pending" }
   /** Nothing is waiting for a payment here. */
   | { status: "none" }
+  /** Paid, and the order is in the account that started the payment: nothing is shown of it. */
+  | { status: "received" }
   /** The order could not be placed for another reason; the shopper may have paid. Staff follow up. */
   | { status: "problem" };
 
@@ -324,7 +331,7 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
       // The session ended while paying: the backend keeps the cart from us, but says whether its
       // payment is still open, and completes it.
       const refusal = cartRefusal(err);
-      if (refusal) return refusal === "paying" ? "pending" : "refused";
+      if (refusal) return refusal === "paying" ? "pending" : refusal;
       throw err;
     }
   };
@@ -336,11 +343,19 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   // Only a cart that went to a gateway is completed here.
   const before = await waiting();
   if (!before) return { status: "none" };
-  // "refused" may be a payment started long ago that was paid after all: ask before giving up.
+  /** Told once: this browser starts with an empty cart. */
+  const received = (): ConfirmPaymentState => {
+    jar.delete(CART_COOKIE);
+    jar.delete(PAY_COOKIE);
+    return { status: "received" };
+  };
+  if (before === "paid") return received();
+  // "other" may be a payment started long ago that was paid after all: ask before giving up.
   if (before === "failed") redirect(failed);
 
   const completion = await completeGatewayCart(cartId);
   if ("gone" in completion) return { status: "none" };
+  if ("received" in completion) return received();
   if ("problem" in completion) {
     // Not "the gateway has not confirmed": the shopper may have paid and still has no order.
     // Staff find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).

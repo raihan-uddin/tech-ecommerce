@@ -2,6 +2,7 @@ import { cartAccess, RETURN_MS } from "../cart-owner";
 
 const now = Date.parse("2026-12-24T10:00:00Z");
 const session = (provider_id: string, status: string, age = 0) => ({
+  id: "payses_1",
   provider_id,
   status,
   created_at: new Date(now - age).toISOString(),
@@ -69,7 +70,7 @@ describe("whose cart is it", () => {
     const paid = (age: number) => [session("pp_sslcommerz_default", "authorized", age)];
     const completed_at = new Date(now);
     expect(access(cart(paid(RETURN_MS - 1), { completed_at }))).toEqual(["paying", true]);
-    expect(access(cart(paid(RETURN_MS), { completed_at }))).toEqual(["gone", false]);
+    expect(access(cart(paid(RETURN_MS), { completed_at }))).toEqual(["paid", false]);
     expect(access(cart([], { completed_at }))).toEqual(["gone", false]);
   });
 });

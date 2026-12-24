@@ -8,7 +8,7 @@ import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { CART_COOKIE, cartRefusal } from "../cart.ts";
+import { CART_COOKIE, hasPayment } from "../cart.ts";
 import { newCart, onOwnCart, renewCart, usableCart } from "../cart-session.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
@@ -103,8 +103,9 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
       return { status: "added", cart: view, ...(addedLine ? { addedLine } : {}), at: Date.now() };
     }
   } catch (err) {
-    // Nothing can go in the cart while its payment is open: the return page settles that first.
-    if (cartRefusal(err) === "paying") {
+    // Nothing can go in a cart with a payment: the return page settles that first, or says that it
+    // was received.
+    if (hasPayment(err)) {
       redirect(localePath(routes.paymentReturn, form.get("locale") === "bn" ? "bn" : "en"));
     }
     console.error("add to cart failed", err);

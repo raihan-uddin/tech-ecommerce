@@ -39,7 +39,8 @@ export interface RenewedCart {
 /**
  * This browser holds a customer's cart but not (or no longer) their session: a new cart of the
  * shopper's own with the same products, and nothing else of the customer's. Throws the backend's
- * 409 while a payment for the old cart is in progress (`cartRefusal` "paying"), 404 when it is gone.
+ * 409 while a payment for the old cart is in progress or was received (`hasPayment`), 404 when it
+ * is gone.
  */
 export async function renewCart(
   cartId: string,
@@ -80,8 +81,10 @@ export async function usableCart(headers: Record<string, string>): Promise<strin
       );
       if (!cart.completed_at) return cart.id;
     } catch (err) {
-      // Gone (completed or deleted): start a new one. Anything else is a real failure.
-      if (!(err instanceof FetchError && err.status === 404)) throw err;
+      // Gone (completed, paid or deleted): start a new one. Anything else is a real failure.
+      if (!(err instanceof FetchError && err.status === 404) && cartRefusal(err) !== "paid") {
+        throw err;
+      }
     }
   }
   return newCart(headers);
