@@ -11,9 +11,10 @@
       "env": ["IMAGE_AVIF"],
       "outputs": [".next/**", "!.next/cache/**", "public/brand/**"]
     },
-    // The message override check reads clients/<id>/messages (test/message-overrides.test.ts).
+    // The message override check reads clients/<id>/messages (test/message-overrides.test.ts); the
+    // Caddy and deploy tests read infra/.
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/**", "$TURBO_ROOT$/infra/**"]
     },
     "lint": {
       "dependsOn": ["^build"]

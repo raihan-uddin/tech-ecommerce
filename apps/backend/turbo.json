@@ -1,0 +1,16 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // Files outside this package that its unit tests read (rate-limit, staff-menu-doc and label
+    // specs): without them a change there replays a cached pass.
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/infra/**",
+        "$TURBO_ROOT$/docs/staff-guide/11-menu-by-role.md",
+        "$TURBO_ROOT$/apps/storefront/messages/**"
+      ]
+    }
+  }
+}

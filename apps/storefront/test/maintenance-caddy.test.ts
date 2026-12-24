@@ -4,16 +4,17 @@ import { request } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { canRunCaddy } from "./docker";
 
 // Runs the real pinned Caddy image against infra/caddy/Caddyfile with MAINTENANCE=on, so the
 // 503 page, the 503 page for forms and the staff bypass are checked as production serves them.
-// Skipped where Docker is not available.
+// Skipped where Docker is not available, except in CI (./docker.ts).
 
 const root = new URL("../../../", import.meta.url).pathname;
 const image = /image:\s*(caddy:\S+)/.exec(
   readFileSync(join(root, "infra/compose.prod.yaml"), "utf8"),
 )?.[1];
-const hasDocker = spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0;
+const canRun = canRunCaddy(image);
 
 const SECRET = "test-bypass-secret-0000";
 const name = `caddy-maint-test-${process.pid}`;
@@ -88,7 +89,7 @@ async function logLines() {
   return (logs.stdout + logs.stderr).split("\n");
 }
 
-describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
+describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
   describe("without a bypass secret", () => {
     beforeAll(() => start(["MAINTENANCE=on"]), 60_000);
     afterAll(stop);
