@@ -50,7 +50,7 @@ describe("organizationJsonLd", () => {
   });
 });
 
-describe("tax numbers (#366)", () => {
+describe("tax numbers (issue 366)", () => {
   const ld = (legal: BusinessSettings["legal"]) => [
     organizationJsonLd({ ...base, settings: legal ? { legal } : {} }),
     localBusiness(legal ? { legal } : {}, "https://shop.test/contact", "Shop"),
