@@ -92,6 +92,7 @@ import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
+import { assertStockBeforePayment } from "../lib/cart-stock";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
 import { StoreBuilderLead } from "../lib/builder-lead";
@@ -458,6 +459,24 @@ const gatewaySessionLimit = rateLimit({
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
   return isGatewayProvider(provider) ? gatewaySessionLimit(req, res, next) : next();
+}
+
+/** An online payment never starts for a cart there is too little stock for (issue 1795). */
+async function gatewayStockGuard(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  try {
+    const collectionId = /\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1];
+    const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+    if (collectionId && isGatewayProvider(provider)) {
+      await assertStockBeforePayment(req.scope, decodeURIComponent(collectionId));
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
 /**
@@ -1389,7 +1408,12 @@ export default defineMiddlewares({
     {
       matcher: "/store/payment-collections/:id/payment-sessions",
       methods: ["POST"],
-      middlewares: [showroomSessionGuard, gatewaySessionGuard, paymentFeeOnSession],
+      middlewares: [
+        showroomSessionGuard,
+        gatewaySessionGuard,
+        gatewayStockGuard,
+        paymentFeeOnSession,
+      ],
     },
     // Store pickup switch (issue 1434, Theme & layout `store_pickup`): while it is off the pickup
     // options are not listed and cannot be chosen, and "Pay at showroom" (above) is refused.

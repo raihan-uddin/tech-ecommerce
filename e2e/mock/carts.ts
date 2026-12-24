@@ -634,6 +634,13 @@ export function handleCarts(
             message: "This payment method is not available.",
           });
         }
+        // Like the backend (issue 1795): never to the gateway without the stock.
+        if (c.items.some((l) => c.sold_out?.includes(l.variant_id))) {
+          return json(res, 400, {
+            type: "not_allowed",
+            message: "Some variant does not have the required inventory",
+          });
+        }
         c.provider_id = providerId;
         // Like the backend (issue 494): the fee of this method, on items + delivery, before
         // the session is opened for the new total.

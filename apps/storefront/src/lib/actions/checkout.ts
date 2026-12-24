@@ -218,6 +218,8 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
           (s) => s.provider_id === method.provider_id && s.status === "pending",
         )?.data?.redirect_url;
       } catch (err) {
+        // Refused before the gateway was asked: nothing was charged (issue 1795).
+        if (isStockError(err)) return { status: "stock" };
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
