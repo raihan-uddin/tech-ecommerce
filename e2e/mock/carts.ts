@@ -766,11 +766,12 @@ export function handleCarts(
           (!!o.customer_id && customerFor(req)?.id === o.customer_id));
       if (!o || !own) return json(res, 404, { type: "not_found", message: "Order not found" });
       const view = tracking(o);
-      if (!view.can_cancel) {
+      if (!view.can_cancel || o._change_open) {
         return json(res, 409, {
           type: "not_allowed",
           code: "order_not_cancellable",
-          reason: view.status === "canceled" ? "canceled" : "packed",
+          reason:
+            view.status === "canceled" ? "canceled" : view.can_cancel ? "change_open" : "packed",
         });
       }
       o.status = "canceled";

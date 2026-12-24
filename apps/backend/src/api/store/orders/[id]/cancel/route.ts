@@ -13,6 +13,7 @@ import {
   type CustomerCancel,
 } from "../../../../../lib/order-cancel";
 import { withOrderMetadataLock } from "../../../../../lib/order-metadata";
+import { openOrderChange } from "../../../../../lib/order-return";
 import {
   blockFromError,
   customerCancelOrderWorkflow,
@@ -60,7 +61,8 @@ async function tellStaff(scope: MedusaContainer, orderId: string, outcome: strin
  * The check runs inside the order's metadata lock (issue 1539), the same lock staff take to mark
  * it packed, so a pack and a cancel at the same moment cannot both succeed.
  * - 200 `{order: {id, status: "canceled"}}`: cancelled with Medusa's cancel-order workflow.
- * - 409 `{code: "order_not_cancellable", reason}`: `canceled`, `packed` or `paid_online`. A paid
+ * - 409 `{code: "order_not_cancellable", reason}`: `canceled`, `packed`, `change_open` (staff
+ *   have an edit, return or other change open on it) or `paid_online`. A paid
  *   online order is not refunded automatically: the request is recorded and staff are told.
  */
 export async function POST(
@@ -97,6 +99,9 @@ export async function POST(
       return { block, notify: "requested" } as const;
     }
     if (block) return { block } as const;
+    // Core's cancel would cancel the payment and then fail on the open change. Staff routes that
+    // begin a change take this same lock, so none can open one before the cancel is done.
+    if (await openOrderChange(req.scope, id)) return { block: "change_open" } as const;
     try {
       await customerCancelOrderWorkflow(req.scope).run({
         input: {
@@ -126,9 +131,11 @@ export async function POST(
       message:
         result.block === "paid_online"
           ? "This order was paid online. The shop has been told and will contact you."
-          : result.block === "canceled"
-            ? "This order is already cancelled."
-            : "This order is already packed and can no longer be cancelled.",
+          : result.block === "change_open"
+            ? "We are already processing a change on this order. Please call us."
+            : result.block === "canceled"
+              ? "This order is already cancelled."
+              : "This order is already packed and can no longer be cancelled.",
     });
     return;
   }

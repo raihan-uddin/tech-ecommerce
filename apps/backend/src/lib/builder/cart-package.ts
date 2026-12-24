@@ -124,6 +124,8 @@ export async function addPackage(
         quantity: l.quantity,
         metadata: { package: { ...pkg, role: l.role } },
       })),
+      // The stock check leaves out the package that goes (issue 1775).
+      ...(body.replace && { additional_data: { replaces_package: body.replace } }),
     },
   });
   if (body.replace) await removePackage(container, cartId, body.replace);

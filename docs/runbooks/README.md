@@ -21,6 +21,7 @@ Short step lists for running one client installation. Design and background: `in
 | [theme-preview.md](theme-preview.md) | A theme preview link does not open, was shared by mistake, or the preview bar stays |
 | [rotate-secrets.md](rotate-secrets.md) | Someone leaves, a secret may have leaked, or once a year |
 | [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
+| [half-cancelled-orders.md](half-cancelled-orders.md) | A cancel or refund ended with an error; once after deploying the fix for it (issue 230) |
 | [courier-api.md](courier-api.md) | Switching Pathao or Steadfast booking on or off; a booking fails |
 | [couriers-go-live.md](couriers-go-live.md) | A courier's merchant account is ready: keys to get, where to enter them, test checklist |
 | [go-live-arvex.md](go-live-arvex.md) | Opening a shop to the public (single server, lock removed); also the TMEBD template |

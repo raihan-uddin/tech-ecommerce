@@ -176,8 +176,52 @@ describe("product page notes form", () => {
       reviewed_at: "",
       spec_pdf: "",
       video_url: "",
+      title_bn: "",
+      description_bn: "",
+      warranty_text: "",
+      warranty_text_bn: "",
+      content_status: "",
     });
     expect(linesOf(" a \n\n b\n")).toEqual(["a", "b"]);
+  });
+
+  it("reads and sends the Bangla text, the warranty terms and the content mark (issue 303)", () => {
+    const saved = productContentFormFrom({
+      title_bn: "বুলেট ক্যামেরা",
+      description_bn: "রাতে পরিষ্কার ছবি।",
+      warranty_text: "2 years brand warranty.",
+      content_status: "unique",
+    });
+    expect(saved).toMatchObject({
+      title_bn: "বুলেট ক্যামেরা",
+      description_bn: "রাতে পরিষ্কার ছবি।",
+      warranty_text: "2 years brand warranty.",
+      warranty_text_bn: "",
+      content_status: "unique",
+    });
+    // A mark the server would not accept reads as "not marked".
+    for (const content_status of ["missing", "Unique", true, null]) {
+      expect(productContentFormFrom({ content_status }).content_status).toBe("");
+    }
+    expect(productContentPatch(saved, saved)).toBeNull();
+    expect(
+      productContentPatch(saved, { ...saved, title_bn: "", content_status: "distributor_copy" }),
+    ).toEqual({ title_bn: "", content_status: "distributor_copy" });
+    // The widget refuses what the server refuses.
+    expect(
+      Object.keys(
+        contentErrors("product_content", {
+          title_bn: "ক".repeat(CONTENT_LIMITS.product_title + 1),
+          description_bn: "<script>alert(1)</script>",
+          warranty_text: '<img src=x onerror="alert(1)">',
+          content_status: "missing",
+        }),
+      ).sort(),
+    ).toEqual(["content_status", "description_bn", "title_bn", "warranty_text"]);
+    // 200 Bangla characters are 400 code units: fine, as the counter says.
+    expect(
+      contentErrors("product_content", { title_bn: "কি".repeat(CONTENT_LIMITS.product_title) }),
+    ).toEqual({});
   });
 
   it("sends changed keys only, lists as arrays; an emptied list is sent empty", () => {

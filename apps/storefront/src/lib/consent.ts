@@ -16,6 +16,20 @@ export const GA4_ID = /^G-[A-Z0-9]{4,20}$/;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
+/**
+ * The dynamic hero rules' signals (issue 139, lib/hero-signals.ts): kept only after Accept, so
+ * Reject removes them, as it expires `tn_recent`. Here, not in hero-signals, so the banner does
+ * not pull the rules into every page.
+ */
+export const HERO_SIGNALS_KEY = "tn_hero";
+export function clearHeroSignals(store: Pick<Storage, "removeItem"> | undefined): void {
+  try {
+    store?.removeItem(HERO_SIGNALS_KEY);
+  } catch {
+    // Storage blocked: there is nothing to remove.
+  }
+}
+
 /** The saved choice, or null (none yet, or storage blocked: then the banner shows again). */
 export function readConsent(store: Store | undefined): ConsentChoice | null {
   try {
@@ -49,12 +63,14 @@ export function shouldLoadGa(
 }
 
 /**
- * Pages that never get the banner or a tag: the password reset page and the email-change
- * confirmation page carry a secret token in their URL (#736 security review L3, issue 789), so no
+ * Pages that never get the banner or a tag: the password reset page, the email-change
+ * confirmation page and the stop-these-emails page (issue 1738) carry a secret token in their URL (#736 security review L3, issue 789), so no
  * third-party script may run there. Any locale prefix.
  */
 export function isTagFreePath(pathname: string | null | undefined): boolean {
-  return /^(?:\/[a-z]{2})?\/account\/(?:reset-password|confirm-email)\/?$/.test(pathname ?? "");
+  return /^(?:\/[a-z]{2})?\/(?:account\/(?:reset-password|confirm-email)|email-preferences)\/?$/.test(
+    pathname ?? "",
+  );
 }
 
 /**
