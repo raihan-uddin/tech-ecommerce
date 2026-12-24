@@ -638,21 +638,75 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toEqual({ owed: -5000, open: [], recorded: 15080, waiting: 0 });
       });
 
+      /** Booked with a courier's API to collect 10,080, as the connector saves it. */
+      const booking = (parcel: string, status: string) =>
+        getContainer()
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(parcel, {
+            metadata: {
+              cod_amount: 10080,
+              courier_booking: {
+                courier: "pathao",
+                consignment_id: "C1",
+                tracking_number: "C1",
+                status,
+                status_at: new Date().toISOString(),
+              },
+            },
+          });
+
+      it("a booking cancelled before the parcel left by hand: a credit on the way asks staff", async () => {
+        const id = await newOrder(2);
+        const parcel = await pack(id, 2);
+        await booking(parcel.id, "packed");
+        await booking(parcel.id, "cancelled");
+        await parcel.ship();
+        await credit(id, 5000);
+        const down = { owed: 5080, open: [10080], recorded: 0, waiting: 0 };
+        expect(await money(id)).toEqual(down);
+        await parcel.deliver();
+        expect(await cashRows()).toEqual([[id, null]]);
+        expect(await next(id)).toMatchObject({ open: 10080, owed: 5080, waiting: false });
+        expect((await capture(id, 5080)).status).toBe(409);
+        expect(await money(id)).toEqual(down);
+        expect((await collected(id, 5080)).status).toBe(200);
+        expect(await paidLess(id)).toEqual([[10080, 5080]]);
+      });
+
+      it("the same with a higher total on the way: what the parcel collected first", async () => {
+        const id = await newOrder(2);
+        const parcel = await pack(id, 2);
+        await booking(parcel.id, "packed");
+        await booking(parcel.id, "cancelled");
+        await parcel.ship();
+        await edit(id, 3);
+        await parcel.deliver();
+        expect(await next(id)).toMatchObject({ record: { kind: "first", amount: 10080 } });
+        expect((await capture(id, 10080)).status).toBe(200);
+        expect(await next(id)).toMatchObject({ record: { kind: "rest", amount: 5000 } });
+      });
+
+      it("a higher total while booked, cancelled there, then sent by hand: it goes out with the new amount", async () => {
+        const id = await newOrder(2);
+        const parcel = await pack(id, 2);
+        await booking(parcel.id, "packed");
+        await edit(id, 3);
+        await booking(parcel.id, "cancelled");
+        await parcel.ship();
+        expect((await parcelCash(id)).parcels).toMatchObject([{ cod_amount: 15080, sent: 15080 }]);
+        await parcel.deliver();
+        expect(await cashRows()).toEqual([[id, 15080]]);
+        expect(await next(id)).toMatchObject({ record: { kind: "all", amount: 15080 } });
+        expect((await capture(id, 15080)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 15080, waiting: 0 });
+      });
+
       it("a cancelled parcel packed again: all that the new one collected is recorded at once", async () => {
         const id = await newOrder(2);
         const first = await pack(id, 2);
-        const booked = (status: string) =>
-          getContainer()
-            .resolve(Modules.FULFILLMENT)
-            .updateFulfillment(first.id, {
-              metadata: {
-                cod_amount: 10080,
-                courier_booking: { courier: "test", consignment_id: "C1", status },
-              },
-            });
-        await booked("booked");
+        await booking(first.id, "packed");
         await edit(id, 3);
-        await booked("cancelled");
+        await booking(first.id, "cancelled");
         expect((await first.cancel()).status).toBe(200);
         const again = await pack(id, 3);
         await again.ship();

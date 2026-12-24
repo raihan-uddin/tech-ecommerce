@@ -1,4 +1,10 @@
-import { canHoldCash, cashParcels, sentCod, type FulfilmentRow } from "./courier-api/booking";
+import {
+  canHoldCash,
+  carriedBy,
+  cashParcels,
+  sentCod,
+  type FulfilmentRow,
+} from "./courier-api/booking";
 import { openAmount, type PaymentWithCash } from "./open-amount";
 
 // The cash of an order whose total changed while a parcel was out with it (issue 1845): what the
@@ -9,31 +15,37 @@ type CashOrder = Parameters<typeof canHoldCash>[0];
 /** What `keepCashOpen` saves on the open payment's session. */
 export type CashOut = {
   cash_out: number;
-  /** The parcels out with it: fulfilment id, and the amount each was sent to collect. */
-  cash_out_parcels: Record<string, number | null>;
+  /** The parcels out with it, by fulfilment id: what each was sent to collect, and its booking. */
+  cash_out_parcels: Record<string, { sent: number | null; booking: string | null }>;
 };
 
 export const cashOutOf = (order: CashOrder, cash_out: number): CashOut => ({
   cash_out,
-  cash_out_parcels: Object.fromEntries(cashParcels(order).map((f) => [f.id, sentCod(f)])),
+  cash_out_parcels: Object.fromEntries(cashParcels(order).map((f) => [f.id, sentAs(f)])),
+});
+
+const sentAs = (f: FulfilmentRow) => ({
+  sent: sentCod(f),
+  booking: carriedBy(f)?.consignment_id ?? null,
 });
 
 /**
  * The amount saved on an open payment, less what was recorded since, and the parcels with cash that
  * it does not know. null = nothing was saved, or it counts no more: one of its parcels was cancelled,
- * is coming back, or was sent again with another amount.
+ * is coming back, or was sent again.
  */
 function savedOut(order: CashOrder, p: PaymentWithCash) {
   const { cash_out, cash_out_parcels: was } = (p.payment_session?.metadata ??
     {}) as Partial<CashOut>;
   if (typeof cash_out !== "number" || !was) return null;
   const now = cashParcels(order);
-  for (const [id, amount] of Object.entries(was)) {
+  for (const [id, then] of Object.entries(was)) {
     const parcel = now.find((f) => f.id === id);
     if (!parcel) return null;
     // A booking without an answer has no amount yet; it gets this one when the answer comes.
-    const sent = sentCod(parcel);
-    if (sent !== amount && !(amount === null && sent === cash_out)) return null;
+    const { sent, booking } = sentAs(parcel);
+    const answered = then.sent === null && sent === cash_out;
+    if (!answered && (sent !== then.sent || booking !== then.booking)) return null;
   }
   const recorded = Number(p.amount) - openAmount(p);
   return {

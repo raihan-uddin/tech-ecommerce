@@ -95,14 +95,17 @@ handed over, or may be at a courier (a booking without an answer counts). Not if
 nothing to collect, is coming back, or was a test booking, nor a part without delivery (a service) in an
 order with something to deliver (`canHoldCash`). It is saved on the new payment's session
 (`metadata.cash_out`), so a second change still knows it; what is recorded later is taken off. Next to
-it are the parcels that are out with it and what each was sent to collect (`cash_out_parcels`). The
+it are the parcels that are out with it, what each was sent to collect and its booking (`cash_out_parcels`). The
 amount counts only while exactly these are out (`lib/cash-out.ts`):
 
 - Another parcel with cash left later: how the cash is split is not known, so all that is open stays
   open. "Cash received" records the first parcel's amount until the other one is delivered, then
   everything that is open.
-- Its parcel was cancelled, is coming back, or was sent again with another amount: the saved amount does
-  not count any more, and "Cash received" records everything that is open.
+- Its parcel was cancelled, is coming back, or was booked or sent again: the saved amount does not
+  count any more, and "Cash received" records everything that is open.
+
+A booking that was cancelled at the courier before the parcel left by hand says nothing about its cash
+(`carriedBy`): when that parcel is marked as shipped, the amount that is right then is saved in its place.
 
 If the records do not say (an order with the old fault, whose parcel has no saved amount), nothing is
 changed and it stays "Check".
