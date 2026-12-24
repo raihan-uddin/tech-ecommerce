@@ -3,6 +3,9 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import orderPaidWithoutStock from "../../src/subscribers/order-paid-without-stock";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
@@ -12,8 +15,6 @@ import {
   STORE_PICKUP,
   seedStore,
 } from "../../src/lib/seed-store";
-import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
-import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
 import type IntegrationsModuleService from "../../src/modules/integrations/service";
 import { loadAllClients } from "../helpers/clients";
@@ -329,6 +330,38 @@ medusaIntegrationTestRunner({
         logo: null,
       };
 
+      /** The cart's product becomes a tracked one with `stocked` at the shop's location. */
+      const trackStock = async (
+        cart: { variantId: string; locationId: string },
+        stocked_quantity: number,
+      ) => {
+        const inventory = container.resolve(Modules.INVENTORY);
+        const [item] = await inventory.createInventoryItems([{ sku: "TRACKED" }]);
+        await inventory.createInventoryLevels([
+          { inventory_item_id: item!.id, location_id: cart.locationId, stocked_quantity },
+        ]);
+        await container.resolve(ContainerRegistrationKeys.LINK).create({
+          [Modules.PRODUCT]: { variant_id: cart.variantId },
+          [Modules.INVENTORY]: { inventory_item_id: item!.id },
+          data: { required_quantity: 1 },
+        });
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProductVariants(cart.variantId, { manage_inventory: true });
+        return (stocked: number) =>
+          inventory.updateInventoryLevels([
+            {
+              inventory_item_id: item!.id,
+              location_id: cart.locationId,
+              stocked_quantity: stocked,
+            },
+          ]);
+      };
+      const paidWithoutStock = () =>
+        container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "order.paid_without_stock" });
+
       describe("switched off (the default)", () => {
         it.each(clients.map((c) => [c.id, c] as const))(
           "%s: checkout offers COD and pay at showroom only, and a gateway cannot be started",
@@ -559,29 +592,34 @@ medusaIntegrationTestRunner({
           );
         });
 
-        it("paid, then too little stock for the lines together: the order is still placed (issue 1775)", async () => {
+        it("paid, then too little stock for the lines together: the order is still placed, staff are told once (issues 1775, 1795)", async () => {
           const cart = await openCart();
           const line = { variant_id: cart.variantId, quantity: 1, metadata: { gift: "x" } };
           await api.post(`/store/carts/${cart.cartId}/line-items`, line, { headers: cart.headers });
           await cart.startPayment(SSL_PROVIDER);
           // While the shopper pays, the product becomes tracked with 1 left for two lines of 1.
-          const inventory = container.resolve(Modules.INVENTORY);
-          const [item] = await inventory.createInventoryItems([{ sku: "PAID" }]);
-          await inventory.createInventoryLevels([
-            { inventory_item_id: item!.id, location_id: cart.locationId, stocked_quantity: 1 },
-          ]);
-          await container.resolve(ContainerRegistrationKeys.LINK).create({
-            [Modules.PRODUCT]: { variant_id: cart.variantId },
-            [Modules.INVENTORY]: { inventory_item_id: item!.id },
-            data: { required_quantity: 1 },
-          });
-          await container
-            .resolve(Modules.PRODUCT)
-            .updateProductVariants(cart.variantId, { manage_inventory: true });
+          await trackStock(cart, 1);
           const { ref, amount } = (await cart.session()).data;
           gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
           // Refusing here would leave money taken with no order.
-          expect((await cart.complete()).type).toBe("order");
+          const { type, order } = await cart.complete();
+          expect(type).toBe("order");
+          for (let i = 0; i < 20 && !(await paidWithoutStock()).length; i++) {
+            await new Promise((r) => setTimeout(r, 500));
+          }
+          // The event bus may deliver an event twice.
+          await orderPaidWithoutStock({ event: { data: { id: order!.id } }, container } as never);
+          const { display_id } = await container.resolve(Modules.ORDER).retrieveOrder(order!.id);
+          expect(await paidWithoutStock()).toEqual([
+            expect.objectContaining({
+              entity_id: order!.id,
+              actor_user_id: null,
+              after: {
+                order: display_id,
+                products: [{ title: expect.stringMatching(/^Test camera/), short: 1 }],
+              },
+            }),
+          ]);
         });
 
         it("a session whose amount is not the cart total never completes the cart", async () => {
@@ -769,6 +807,39 @@ medusaIntegrationTestRunner({
           gw.down = false;
           expect((await cart.complete()).type).toBe("order");
         });
+      });
+
+      it("a payment never starts for a cart without the stock, also with one line (issue 1795)", async () => {
+        await switchOn("sslcommerz", SSL_KEYS);
+        expect(
+          (await save("bkash", { enabled: "on", mode: "sandbox", ...BKASH_KEYS })).status,
+        ).toBe(200);
+        const cart = await openCart();
+        const setStock = await trackStock(cart, 0);
+        for (const provider of [SSL_PROVIDER, BKASH_PROVIDER]) {
+          const res = await cart.startPayment(provider);
+          expect([res.status, res.data.message]).toEqual([
+            400,
+            // What the storefront shows its stock message for.
+            "Some variant does not have the required inventory",
+          ]);
+        }
+        // The gateway was not asked for anything, and the cart has no payment.
+        expect(gw.requests).toEqual([]);
+        expect(await cart.session()).toBeUndefined();
+
+        // Cash on delivery as before: it starts, and the order is refused.
+        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+        expect((await cart.complete()).type).toBe("refused");
+
+        await setStock(1);
+        expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+        const { ref, amount } = (await cart.session()).data;
+        gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
+        expect((await cart.complete()).type).toBe("order");
+        // The last one is not one too many.
+        await new Promise((r) => setTimeout(r, 1500));
+        expect(await paidWithoutStock()).toEqual([]);
       });
 
       it("switching a gateway off hides it and stops new payments", async () => {

@@ -47,6 +47,7 @@ The shopper sees a "Payment fee (2%)" line in the checkout summary as soon as th
 ## How a payment works
 
 1. The shopper picks the gateway at checkout and places the order. The server adds the method's fee (if any) to the cart, opens a payment for the **cart total it calculated itself** and sends the shopper to the gateway's page.
+   Before that the stock of the whole cart is checked. Too little: no payment is started, and the shopper is asked to look at the cart.
 2. The shopper pays there and is sent back to `/checkout/payment/return` (SSLCOMMERZ posts to `/checkout/payment/callback`, which forwards there).
 3. The server asks the gateway, server to server, about **that cart's own payment**. Only when the gateway says it is paid, for the same amount in BDT, is the order created and marked paid.
    If the gateway says the payment failed or was cancelled, no order is placed: the shopper is back at checkout with a "Payment failed" card, the cart kept, and their contact details, address, delivery choice and the refused method filled in again. "Retry Payment" places the order with the method chosen in the payment step (the terms box must be ticked again); "Change Payment Method" goes to that step.
@@ -66,6 +67,7 @@ Search the backend log for `[payments]`.
 | `REFUND NEEDED BY HAND` | A paid order was cancelled or could not be created, or a shopper paid and then chose another method or changed the cart | Send the money back from the merchant panel. Nothing is refunded automatically. |
 | `session closed without an order, reference X: check the merchant panel` | A started payment was dropped (another method chosen, cart changed) while the gateway did not answer, so we do not know whether it was paid | Look up the reference in the merchant panel. Refund it if it was paid. |
 | `cart <id>: paid at gateway? completion failed: <message>` (storefront log) | The shopper came back from the gateway and the order could not be placed for a reason other than "not paid yet" (out of stock, changed cart, server error). They were told the payment is safe and that we will contact them | Find the cart's payment in the merchant panel. If it was paid, call the customer: place the order by hand or refund. |
+| Activity log entry `order.paid_without_stock` | The stock ran out while the shopper was paying. The order was placed, because the money was already taken. The entry has the order number, the products and how many are short | Get the missing pieces, or call the customer. A refund is a staff decision; nothing is refunded automatically. |
 | `RISKY PAYMENT, check before shipping, reference X` | SSLCOMMERZ flagged the payment (`risk_level` 1). The order was placed | Call the customer before shipping. |
 
 **Money in the merchant panel without an order** can still happen when a shopper pays and then never returns while the notification also fails. Compare the merchant panel with the orders once a day while volumes are low, and refund from the panel.

@@ -294,6 +294,32 @@ test("a failed payment can be tried again with the same gateway, in বাংল
   expect(await orders()).toBe(1);
 });
 
+// Issue 1795: the shopper must not pay for something that is gone.
+test("sold out before a new payment: not sent to the gateway, told to look at the cart", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile, "sslcommerz");
+  await gateway("failed");
+  await page.getByText("Fail", { exact: true }).click();
+  const card = await failedCard(page);
+  const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+    cart: { items: { variant_id: string }[] };
+  };
+  await page.request.post(`${MOCK}/__mock/carts/${id}/sold-out`, {
+    data: { variants: cart.items.map((i) => i.variant_id) },
+  });
+  await page.getByLabel(/I agree to the/).check();
+  await card.getByRole("button", { name: "Retry Payment" }).click();
+  await expect(
+    page.getByText("Some items are no longer available in that quantity. Please review your cart."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/checkout$/);
+  expect(await orders()).toBe(0);
+});
+
 test("tablet (834): the failed card, the details and the refused method; retry pays", async ({
   page,
   isMobile,
