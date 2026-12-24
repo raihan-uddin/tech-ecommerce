@@ -568,6 +568,7 @@ jobs:
           special E2E_MEILI facets
           special E2E_BULK load-more-hybrid
           special E2E_COLD_BASE_URL cold-start
+          special E2E_RESTART restart
 
       - id: pw
         run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
@@ -727,6 +728,13 @@ jobs:
             curl -sS -o /dev/null --max-time 5 http://127.0.0.1:3003/robots.txt && break; sleep 1
           done
           pnpm test:e2e cold-start
+
+      # Issue 2057: the spec stops and starts a storefront of its own (port 3005) on the same build.
+      - name: e2e restart of the shop (dropped pages stay dropped)
+        if: contains(matrix.parts, 'desktop')
+        env:
+          E2E_RESTART: "1"
+        run: pnpm test:e2e restart --project=desktop
 
       - name: Report on failure
         if: failure()
