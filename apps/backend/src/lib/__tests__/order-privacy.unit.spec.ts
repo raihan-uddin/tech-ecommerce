@@ -29,6 +29,24 @@ describe("store order metadata allowlist", () => {
     });
   });
 
+  it("drops who packed, shipped, captured or refunded, and keeps how a line is sold (issue 1736)", () => {
+    expect(
+      publicOrderMetadata({
+        order: {
+          items: [{ sale_unit: { sold_by: "metre" } }],
+          fulfillments: [{ id: "f1", created_by: "user_a", marked_shipped_by: "user_b" }],
+          payments: [{ captures: [{ amount: 5, created_by: "user_a" }], refunds: [] }],
+        },
+      }),
+    ).toEqual({
+      order: {
+        items: [{ sale_unit: { sold_by: "metre" } }],
+        fulfillments: [{ id: "f1" }],
+        payments: [{ captures: [{ amount: 5 }], refunds: [] }],
+      },
+    });
+  });
+
   it("keeps the delivery milestones' times and ETA, never who set them (issue 789)", () => {
     const body = {
       order: {
@@ -142,6 +160,25 @@ describe("store answers carry only customer-facing order fields", () => {
       payment_collection: shown,
       order: { payment_collections: [shown] },
       payments: [{ payment_session: publicSession }],
+    });
+  });
+
+  it("a credit line keeps its amount, without its references, on an order and on a cart", () => {
+    const line = { id: "cl1", amount: new BigNumber(100) };
+    const credit_lines = [{ ...line, reference: "x", reference_id: "x" }];
+    const shown = { credit_lines: [{ ...line, amount: 100 }] };
+    expect(
+      customerFacing({
+        cart: { credit_lines },
+        order: { credit_lines },
+        customer: { orders: [{ credit_lines }] },
+        items: [{ reference: "kept", reference_id: "kept" }],
+      }),
+    ).toEqual({
+      cart: shown,
+      order: shown,
+      customer: { orders: [shown] },
+      items: [{ reference: "kept", reference_id: "kept" }],
     });
   });
 

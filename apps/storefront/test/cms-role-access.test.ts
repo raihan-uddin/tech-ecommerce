@@ -216,6 +216,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect(to.pathname).toBe("/api/cms-preview");
     const claims = readPreview(to.searchParams.get("token"), "link", process.env.PAYLOAD_SECRET);
     expect(claims).toMatchObject({ collection: "posts", id: String(liveId), locale: "bn" });
+    expect(claims!.by).toBe(String(users.writer!.id));
     // One minute, and no good as a session cookie.
     expect(claims!.exp - Date.now() / 1000).toBeLessThanOrEqual(60);
     expect(
@@ -383,6 +384,8 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
       }
       const live = await payload.findByID({ collection: "posts", id, ...visitor });
       expect(live._status).toBe("published");
+      // The job saves in English only: the "Bangla: translated" flag still follows the stored text.
+      expect(live.bangla).toBe("translated");
       expect(Date.parse(live.publishedAt!)).toBeGreaterThanOrEqual(before);
       expect(await shop()).toContain(`https://shop.example.test/bn/guides/${slug}`);
       expect(await shop()).not.toContain(`dropped-${run}`);
@@ -526,6 +529,94 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect((await payload.findByID({ collection: "posts", id }))._status).toBe("draft");
     expect(await upcoming(id)).toHaveLength(1);
     await payload.delete({ collection: "payload-jobs", where: { completedAt: { exists: false } } });
+  }, 60_000);
+
+  it("a publish is not scheduled from a page that shows an older version than the newest one (issue 1741)", async () => {
+    const { id } = await draftPost(`stale-${run}`);
+    const save = (title: string) =>
+      payload.update({ collection: "posts", id, locale: "en", draft: true, data: { title } });
+    const send = async (openedAt: unknown, language = "en", type = "publish") => {
+      const req = await reqAs("content_seo");
+      req.i18n.language = language as never;
+      const date = new Date(Date.now() + 60 * 60_000);
+      return (await schedulePublish({ type, doc: doc(id), date, req, openedAt } as never)) as {
+        message?: string;
+        error?: string;
+      };
+    };
+    // What the edit screen holds after it loaded, and after its own save.
+    const opened = await payload.findByID({ collection: "posts", id, draft: true });
+    const newer = await save(`Newer ${run}`);
+    expect(Date.parse(newer.updatedAt)).toBeGreaterThan(Date.parse(opened.updatedAt));
+
+    expect((await send(opened.updatedAt)).error).toMatch(/newer version was saved/);
+    expect((await send(opened.updatedAt, "bn-BD")).error).toMatch(/নতুন একটি সংস্করণ/);
+    expect(await upcoming(id)).toEqual([]);
+    // Unpublishing puts no text on the site: allowed from an older page.
+    expect((await send(opened.updatedAt, "en", "unpublish")).message).toBeTruthy();
+    // The page that made the newest save, and the same page after a reload.
+    expect((await send(newer.updatedAt)).message).toBeTruthy();
+    await payload.delete({ collection: "payload-jobs", where: { completedAt: { exists: false } } });
+    const reloaded = await payload.findByID({ collection: "posts", id, draft: true });
+    expect((await send(reloaded.updatedAt)).message).toBeTruthy();
+    await payload.delete({ collection: "payload-jobs", where: { completedAt: { exists: false } } });
+  }, 60_000);
+
+  it("publishing one language: the live document's Bangla flag says what is live, the draft keeps its own (issue 1741)", async () => {
+    const flags = async (id: number) => {
+      const read = { collection: "posts", id } as const;
+      const live = await payload.findByID({ ...read, draft: false, locale: "all" });
+      const draft = await payload.findByID({ ...read, draft: true });
+      return {
+        live: live.bangla,
+        liveTitle: (live.title as unknown as { bn?: string }).bn ?? null,
+        draft: draft.bangla,
+      };
+    };
+    const { id } = await draftPost(`one-language-${run}`);
+    const date = new Date(Date.now() + 60 * 60_000);
+    const req = await reqAs("content_seo");
+    const queued = { type: "publish", doc: doc(id), date, localeToPublish: "en", req };
+    expect(await schedulePublish(queued as never)).toHaveProperty("message");
+    await makeDue();
+    await payload.jobs.run({ silent: true });
+    // Only the English is live; the draft still has its Bangla.
+    expect(await flags(id)).toEqual({ live: "missing", liveTitle: null, draft: "translated" });
+
+    // Then the Bangla too ("Publish in বাংলা").
+    await payload.update({
+      collection: "posts",
+      id,
+      locale: "bn",
+      publishSpecificLocale: "bn",
+      data: { _status: "published" },
+    });
+    expect(await flags(id)).toEqual({
+      live: "translated",
+      liveTitle: "নির্ধারিত লেখা",
+      draft: "translated",
+    });
+
+    // Bangla emptied in a draft, then only English published: the live Bangla stays.
+    await payload.update({
+      collection: "posts",
+      id,
+      locale: "bn",
+      draft: true,
+      data: { title: "" },
+    });
+    await payload.update({
+      collection: "posts",
+      id,
+      locale: "en",
+      publishSpecificLocale: "en",
+      data: { _status: "published" },
+    });
+    expect(await flags(id)).toEqual({
+      live: "translated",
+      liveTitle: "নির্ধারিত লেখা",
+      draft: "missing",
+    });
   }, 60_000);
 
   it("a job cut off by a restart is released once, or removed when its work was done; failed and overdue ones are shown (issue 580)", async () => {

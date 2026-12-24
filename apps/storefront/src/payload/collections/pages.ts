@@ -7,6 +7,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { banglaStatusField, liveBanglaStatus, noteOneLanguage } from "../bangla-status.ts";
 import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
 import { noteDraftSave, revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
@@ -38,10 +39,13 @@ export const Pages: CollectionConfig = {
   labels: { singular: "Page", plural: "Pages" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "slug", "pageType", "_status", "updatedAt"],
+    defaultColumns: ["title", "slug", "pageType", "_status", "bangla", "updatedAt"],
     group: "Content",
     // "Preview": the draft on the shop, for this staff member only (issue 580).
     preview: previewUrl("pages"),
+    components: {
+      edit: { PublishButton: "./payload/admin/publish-button.tsx#PublishFromOpenVersion" },
+    },
     description:
       "A draft is not on the website. Write this shop's own words in English and বাংলা. Do not paste another shop's text.",
   },
@@ -58,9 +62,9 @@ export const Pages: CollectionConfig = {
   versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
     beforeValidate: [knownPage],
-    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave],
+    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave, noteOneLanguage],
     beforeChange: [keepScheduledText],
-    afterChange: [revalidatePages, indexNowContent],
+    afterChange: [liveBanglaStatus("title", ["body", "layout"]), revalidatePages, indexNowContent],
     afterDelete: [revalidatePagesDelete],
   },
   fields: [
@@ -97,6 +101,8 @@ export const Pages: CollectionConfig = {
       })),
       admin: { position: "sidebar" },
     },
+    // Column and filter "Bangla: not translated" (issue 580).
+    banglaStatusField("title", ["body", "layout"]),
     {
       name: "updatedLine",
       type: "text",

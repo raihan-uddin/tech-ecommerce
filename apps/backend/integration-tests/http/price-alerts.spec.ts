@@ -264,7 +264,11 @@ medusaIntegrationTestRunner({
         await sweepPriceAlerts(container);
         await new Promise((r) => setTimeout(r, 800));
         expect(await statuses()).toEqual({ "wait@example.com": "sending" });
-        for (let i = 0; i < 6; i++) await retryFailedEmails(container);
+        const retryIn = (min: number) =>
+          retryFailedEmails(container, new Date(Date.now() + min * 60_000));
+        for (const min of [10, 30, 60, 240, 719]) await retryIn(min);
+        expect(await statuses()).toEqual({ "wait@example.com": "sending" });
+        await retryIn(720);
         expect(await statuses()).toEqual({ "wait@example.com": "failed" });
         expect(brevo.sent).toHaveLength(0);
       });

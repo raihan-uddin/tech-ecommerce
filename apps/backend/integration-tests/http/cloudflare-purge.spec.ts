@@ -7,7 +7,7 @@ import {
   createProductCategoriesWorkflow,
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { flushPurge, PURGE_QUIET_MS } from "../../src/lib/cloudflare-purge";
+import { flushPurge, PURGE_QUIET_MS, purgeTiming } from "../../src/lib/cloudflare-purge";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -70,7 +70,7 @@ async function quietPurges(timeoutMs = 60_000) {
     if (purges.length !== seen) {
       seen = purges.length;
       stableSince = Date.now();
-    } else if (purges.length && Date.now() - stableSince > PURGE_QUIET_MS + 3000) {
+    } else if (purges.length && Date.now() - stableSince > purgeTiming.quietMs + 3000) {
       return;
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -141,6 +141,10 @@ medusaIntegrationTestRunner({
         brandId = brand.id;
       });
 
+      afterEach(() => {
+        purgeTiming.quietMs = PURGE_QUIET_MS;
+      });
+
       /** Creates products, then lets their own creation purges pass and forgets them. */
       async function products(n: number) {
         const container = getContainer();
@@ -184,6 +188,8 @@ medusaIntegrationTestRunner({
       }
 
       it("a price change in admin purges the product page, home and its category pages, EN and /bn, within 60 s", async () => {
+        // The 500-row test below keeps the real quiet time, so it proves the 60 s with it.
+        purgeTiming.quietMs = 300;
         const [p] = await products(1);
         const started = Date.now();
         const res = await api.post(

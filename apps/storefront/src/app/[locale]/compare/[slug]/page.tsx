@@ -34,12 +34,13 @@ import { toProductDetail } from "../../../../lib/catalog/product-detail.ts";
 import { productNoindex, toCardProduct } from "../../../../lib/catalog/products.ts";
 import { getComparisons } from "../../../../lib/data/comparisons.ts";
 import { getProduct } from "../../../../lib/data/products.ts";
+import { getBusinessSettings } from "../../../../lib/data/settings.ts";
 import { tags } from "../../../../lib/data/tags.ts";
 import { routes } from "../../../../lib/routes.ts";
 import { themeFlags } from "../../../../lib/theme-preview.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
-import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, businessName } from "../../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // "X vs Y" comparison page /compare/{a}-vs-{b} (issue 194; F-49 252:60422, tablets T49 171:6245,
@@ -134,17 +135,29 @@ export default async function ComparisonPage({ params }: Props) {
   const { locale: raw, slug } = await params;
   const locale = raw as Locale;
   setRequestLocale(locale);
-  const [{ comparison, products }, list, t, tProduct, tCommon, tCategory, tPdp, messages] =
-    await Promise.all([
-      load(locale, slug),
-      getComparisons(),
-      getTranslations({ locale, namespace: "comparison" }),
-      getTranslations({ locale, namespace: "product" }),
-      getTranslations({ locale, namespace: "common" }),
-      getTranslations({ locale, namespace: "category" }),
-      getTranslations({ locale, namespace: "pdp" }),
-      getMessages({ locale }),
-    ]);
+  const [
+    { comparison, products },
+    list,
+    t,
+    tProduct,
+    tCart,
+    tCommon,
+    tCategory,
+    tPdp,
+    messages,
+    business,
+  ] = await Promise.all([
+    load(locale, slug),
+    getComparisons(),
+    getTranslations({ locale, namespace: "comparison" }),
+    getTranslations({ locale, namespace: "product" }),
+    getTranslations({ locale, namespace: "cart" }),
+    getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "category" }),
+    getTranslations({ locale, namespace: "pdp" }),
+    getMessages({ locale }),
+    getBusinessSettings(),
+  ]);
   const [a, b] = products;
   const names = { a: a.detail.title, b: b.detail.title };
   const origin = siteUrl();
@@ -186,8 +199,13 @@ export default async function ComparisonPage({ params }: Props) {
       : null;
   };
   const ourVerdict = content?.ourVerdict.en ? pick(content.ourVerdict) : null;
-  const authorRole = content?.authorRole.en ? pick(content.authorRole) : null;
-  const authorBio = content?.authorBio.en ? pick(content.authorBio) : null;
+  // A saved author name that cannot be shown (issue 1736): the shop signs the page, without the
+  // person's link, role and description.
+  const person = comparison.author.name;
+  const author = person ?? businessName(business, site.name, locale);
+  const authorUrl = person ? comparison.author.url : null;
+  const authorRole = person && content?.authorRole.en ? pick(content.authorRole) : null;
+  const authorBio = person && content?.authorBio.en ? pick(content.authorBio) : null;
   const minutes = readMinutes([
     comparison.verdict[locale],
     ourVerdict?.text ?? "",
@@ -251,9 +269,9 @@ export default async function ComparisonPage({ params }: Props) {
     mainEntityOfPage: localeUrl(comparison.path, locale, origin),
     ...(comparison.updatedAt ? { dateModified: comparison.updatedAt } : {}),
     author: {
-      "@type": "Person",
-      name: comparison.author.name,
-      ...(comparison.author.url ? { url: comparison.author.url } : {}),
+      "@type": person ? "Person" : "Organization",
+      name: author,
+      ...(authorUrl ? { url: authorUrl } : {}),
       ...(authorRole ? { jobTitle: authorRole.text } : {}),
     },
     publisher: { "@type": "Organization", name: site.name, url: origin },
@@ -341,6 +359,7 @@ export default async function ComparisonPage({ params }: Props) {
                 shortLabel={tProduct("add")}
                 ariaLabel={tProduct("addToCartFor", { title: p.detail.title })}
                 errorLabel={tProduct("addError")}
+                stockLabel={tCart("stock")}
               />
             </div>
           ) : (
@@ -383,16 +402,12 @@ export default async function ComparisonPage({ params }: Props) {
       <header className="flex max-w-3xl flex-col gap-2">
         <h1 className="text-h4 font-bold text-fg-primary md:text-h1">{t("title", names)}</h1>
         <p data-testid="byline" className="text-caption text-fg-secondary">
-          {comparison.author.url ? (
-            <a
-              href={comparison.author.url}
-              rel="author noopener"
-              className={cx("rounded-xs underline", focus)}
-            >
-              {t("by", { author: comparison.author.name })}
+          {authorUrl ? (
+            <a href={authorUrl} rel="author noopener" className={cx("rounded-xs underline", focus)}>
+              {t("by", { author })}
             </a>
           ) : (
-            t("by", { author: comparison.author.name })
+            t("by", { author })
           )}
           {updated ? <> · {t("updated", { date: updated })}</> : null}
           <span data-testid="read-time"> · {t("readTime", { minutes: String(minutes) })}</span>
@@ -592,19 +607,17 @@ export default async function ComparisonPage({ params }: Props) {
           aria-hidden
           className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-primary text-body font-semibold text-brand-on-primary"
         >
-          {[...comparison.author.name.trim()][0]?.toUpperCase()}
+          {[...author.trim()][0]?.toUpperCase()}
         </span>
         <p className="flex flex-1 flex-col">
           {authorRole ? (
             <span data-testid="author-role" className="text-body font-semibold text-fg-primary">
-              {comparison.author.name} · <span lang={authorRole.lang}>{authorRole.text}</span>
+              {author} · <span lang={authorRole.lang}>{authorRole.text}</span>
             </span>
           ) : (
             <>
               <span className="text-caption text-fg-secondary">{t("writtenBy")}</span>
-              <span className="text-body font-semibold text-fg-primary">
-                {comparison.author.name}
-              </span>
+              <span className="text-body font-semibold text-fg-primary">{author}</span>
             </>
           )}
           {authorBio ? (
@@ -613,9 +626,9 @@ export default async function ComparisonPage({ params }: Props) {
             </span>
           ) : null}
         </p>
-        {comparison.author.url ? (
+        {authorUrl ? (
           <a
-            href={comparison.author.url}
+            href={authorUrl}
             rel="author noopener"
             className={cx("rounded-xs text-body font-semibold text-brand-primary-text", focus)}
           >

@@ -6,6 +6,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { banglaStatusField, liveBanglaStatus, noteOneLanguage } from "../bangla-status.ts";
 import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
 import {
@@ -38,10 +39,13 @@ export const Posts: CollectionConfig = {
   labels: { singular: "Article", plural: "Articles" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "type", "author", "_status", "updatedAt"],
+    defaultColumns: ["title", "type", "author", "_status", "bangla", "updatedAt"],
     group: "Content",
     // "Preview": the draft on the shop, for this staff member only (issue 580).
     preview: previewUrl("posts"),
+    components: {
+      edit: { PublishButton: "./payload/admin/publish-button.tsx#PublishFromOpenVersion" },
+    },
   },
   access: {
     read: readPublished,
@@ -55,7 +59,7 @@ export const Posts: CollectionConfig = {
   // the person who scheduled it (so it needs content.publish then and when it runs).
   versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
-    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave],
+    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave, noteOneLanguage],
     beforeChange: [
       keepScheduledText,
       // The first publish stamps the date shown as "Published"; editors may change it.
@@ -64,7 +68,7 @@ export const Posts: CollectionConfig = {
           ? { ...data, publishedAt: new Date().toISOString() }
           : data,
     ],
-    afterChange: [revalidateContent, indexNowContent],
+    afterChange: [liveBanglaStatus("title", ["body"]), revalidateContent, indexNowContent],
     afterDelete: [revalidateContentDelete],
   },
   fields: [
@@ -104,6 +108,8 @@ export const Posts: CollectionConfig = {
       options: POST_TYPES.map((t) => ({ ...t })),
       admin: { position: "sidebar" },
     },
+    // Column and filter "Bangla: not translated" (issue 580).
+    banglaStatusField("title", ["body"]),
     {
       name: "featured",
       type: "checkbox",

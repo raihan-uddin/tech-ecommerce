@@ -1,6 +1,8 @@
 import {
   flushPurge,
+  PURGE_MAX_WAIT_MS,
   PURGE_QUIET_MS,
+  purgeTiming,
   queuePurge,
   RETRY_MS,
   URLS_PER_CALL,
@@ -28,6 +30,10 @@ describe("Cloudflare purge (#23)", () => {
   afterEach(async () => {
     await flushPurge({}); // empty the queue between tests
     jest.useRealTimers();
+  });
+
+  it("waits 3 s of quiet, 20 s at most, unless a test changes it", () => {
+    expect([purgeTiming.quietMs, PURGE_QUIET_MS, PURGE_MAX_WAIT_MS]).toEqual([3000, 3000, 20_000]);
   });
 
   it("does nothing without CF_ZONE_ID and CF_PURGE_TOKEN", async () => {

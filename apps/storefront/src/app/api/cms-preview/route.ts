@@ -6,6 +6,7 @@ import {
   readPreview,
   signPreview,
 } from "../../../lib/cms/preview-core.ts";
+import { previewAllowed } from "../../../lib/cms/preview.ts";
 import { PREVIEW_HEADERS } from "../../../lib/theme-preview-core.ts";
 import { cmsEnabled } from "../../../payload/enabled.ts";
 
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
   const link = readPreview(new URL(request.url).searchParams.get("token"), "link", secret);
   const exp = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
   const session = link && signPreview({ ...link, use: "session", exp }, secret);
-  if (!link || !session) {
+  if (!link || !session || !(await previewAllowed(link))) {
     return new Response(
       "This preview link has expired or is not valid. Open it again from the CMS.",
       { status: 401, headers: { "content-type": "text/plain; charset=utf-8", ...headers } },
