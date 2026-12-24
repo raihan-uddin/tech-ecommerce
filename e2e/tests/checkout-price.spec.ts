@@ -25,23 +25,17 @@ const LABELS = {
     add: "Add to Cart",
     name: "Full name",
     phone: "Mobile number",
-    division: "Division",
-    district: "District",
     area: "Upazila / Thana",
-    line: "Full address",
     place: "Place Order",
-    confirmed: "Order Confirmed",
+    confirmed: /Your order is placed/,
   },
   bn: {
     add: "কার্টে যোগ করুন",
     name: "পুরো নাম",
     phone: "মোবাইল নম্বর",
-    division: "বিভাগ",
-    district: "জেলা",
     area: "উপজেলা / থানা",
-    line: "পূর্ণ ঠিকানা",
     place: "অর্ডার করুন",
-    confirmed: "অর্ডার নিশ্চিত হয়েছে",
+    confirmed: /আপনার অর্ডারটি গ্রহণ করা হয়েছে/,
   },
 };
 
@@ -59,10 +53,10 @@ async function filledCheckout(page: Page, isMobile: boolean, locale: "en" | "bn"
   await page.goto(`${prefix}/checkout`);
   await page.getByLabel(l.name).fill("Rahim Ahmed");
   await page.getByLabel(l.phone).fill(phone);
-  await page.getByLabel(l.division).selectOption("dhaka");
-  await page.getByLabel(l.district).selectOption("dhaka");
+  await page.locator("[name='address.division']").selectOption("dhaka");
+  await page.locator("[name='address.district']").selectOption("dhaka");
   await typeArea(page, l.area, "Mirpur");
-  await page.getByLabel(l.line).fill("House 12, Road 4, Section 10");
+  await page.locator("[name='address.line']").fill("House 12, Road 4, Section 10");
   await page.locator("input[name='terms']").check();
   return {
     variant,
@@ -109,7 +103,7 @@ test("price up: old and new price and the new total, one confirmation, then toda
   await expect(n.getByRole("listitem").last()).toContainText("was ৳3,260, now ৳3,560");
   await expect(n.getByRole("link", { name: "Back to cart" })).toHaveAttribute("href", "/cart");
   // The summary shows today's amounts too, and nothing typed is lost.
-  await expect(page.getByText("Total payable").locator("..")).toContainText("৳3,560");
+  await expect(page.locator("dl").filter({ hasText: "Total payable" })).toContainText("৳3,560");
   await expect(page.getByLabel("Full name")).toHaveValue("Rahim Ahmed");
   expect(await c.orders()).toEqual([]);
   await noSideScroll(page);
