@@ -56,6 +56,8 @@ export type CartPrices =
   | { status: "paying" }
   /** No open cart. */
   | { status: "empty" }
+  /** Another request holds the cart: the order may be on its way. */
+  | { status: "busy" }
   /** Not known: no order at an unchecked price. */
   | { status: "error" };
 
@@ -81,7 +83,11 @@ export async function checkCartPrices(
     });
     if (res.ok) return { status: "ok", answer: null };
     if (res.status === 404) return { status: "empty" };
-    const body = (await res.json()) as { code?: string; lines?: { title: string }[] };
+    const body = (await res.json()) as {
+      type?: string;
+      code?: string;
+      lines?: { title: string }[];
+    };
     if (body.code === "price_changed") {
       return { status: "ok", answer: body as unknown as PriceAnswer };
     }
@@ -89,6 +95,8 @@ export async function checkCartPrices(
       return { status: "unavailable", products: (body.lines ?? []).map((l) => l.title) };
     }
     if (body.code === "cart_paying") return { status: "paying" };
+    // Medusa's answer while another request holds the cart.
+    if (body.type === "conflict") return { status: "busy" };
     console.error("place order: price check refused", res.status, body.code);
   } catch (err) {
     console.error("place order: price check failed", err);

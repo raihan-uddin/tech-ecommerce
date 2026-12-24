@@ -39,7 +39,6 @@
     "featuredSubtitle": "Hand-picked by our experts",
     "all": "All",
     "viewAll": "View all",
-    "empty": "No products yet.",
     "unavailable": "Products are temporarily unavailable. Please try again in a few minutes.",
     "trust": "Our service",
     "campaignTiles": "Current offers",
@@ -981,6 +980,8 @@
     "sslcommerzText": "SSLCOMMERZ secure page",
     "bkash": "bKash",
     "bkashText": "From your bKash account",
+    "nagad": "Nagad",
+    "nagadText": "From your Nagad account",
     "onlineNotice": "When you place the order we take you to the payment page. Your order is placed once the payment is confirmed.",
     "gateway": "We could not reach the payment provider, and you have not been charged. Please try again or choose another payment method.",
     "payTitle": "Confirming your payment",
@@ -1065,6 +1066,7 @@
     "paidText": "We have received your payment of {amount} through {method}.",
     "gateway": {
       "bkash": "bKash",
+      "nagad": "Nagad",
       "sslcommerz": "SSLCOMMERZ"
     },
     "codCall": "Our team will call {phone} to confirm your order before it ships.",
