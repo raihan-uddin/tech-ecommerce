@@ -5,7 +5,7 @@
 #   e.g. ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod v0.1.0
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
-# that tag) and deploy.log. Images come from GHCR (built by .github/workflows/release.yml).
+# that tag), deploy.log and deploy-output.log (everything the last run printed). Images come from GHCR (built by .github/workflows/release.yml).
 # Steps: tunnel check -> pre-deploy backup -> pull -> migrate -> audit log owner role -> with the
 # CMS on: its container and the shop's role in its database (cms-shop.sh) -> up --wait -> smoke
 # test -> the API from outside; on failure the previous release is started again (database
@@ -20,6 +20,28 @@ set -euo pipefail
 usage() { echo "usage: $0 <env-dir> <version> [--first-install]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 ENV_DIR=$(cd "$1" && pwd)
+
+if [ -z "${DEPLOY_SESSION:-}" ]; then
+  # One deploy at a time per installation. The lock goes when the last process with it ends.
+  exec 9> "$ENV_DIR/deploy.lock"
+  flock -n 9 || die "another deploy of $ENV_DIR is still running (tail -f $ENV_DIR/deploy.log). Nothing was changed"
+  # The rest runs in a session of its own: a lost SSH connection (or Ctrl+C) must not stop it in the
+  # middle of the switch or of a roll back, with the shop off (issue 1897). `tee -p` goes on with
+  # the file when the terminal is gone. A first install prints keys: those go to no file. The exit
+  # code is deploy.sh's own, whatever happens to that file, and the last line of deploy.log.
+  output="$ENV_DIR/deploy-output.log"
+  [ "${3:-}" != "--first-install" ] || output=/dev/null
+  # shellcheck disable=SC2016
+  DEPLOY_SESSION=1 setsid bash -c \
+    'bash "$@" 2>&1 < /dev/null | (umask 077; exec tee -p "$0"); code=${PIPESTATUS[0]}
+     echo "$(date -u +%FT%TZ) deploy.sh ended, exit code $code" >> "$2/deploy.log"; exit "$code"' \
+    "$output" "$0" "$ENV_DIR" "${@:2}" &
+  session=$!
+  trap 'echo; echo "The deploy GOES ON without this terminal. Follow it: tail -f $ENV_DIR/deploy.log"
+        echo "To stop it on purpose: pkill -TERM -s $session   (docs/runbooks/deploy.md, \"Stop a deploy\")"; exit 130' INT
+  wait "$session" && exit 0 || exit $?
+fi
+
 VERSION=$2
 CMS_SHOP=false  # set by cms_for_shop; a roll back may come before it
 FIRST_INSTALL=false
@@ -183,11 +205,43 @@ create_meili_keys() {
         --data "{\"description\":\"$name\",\"actions\":$actions,\"indexes\":[\"products\"],\"expiresAt\":null}"
     echo
   done
-  echo "Copy the two \"key\" values into $ENV_FILE and the vault, then run this deploy again."
+}
+
+# The server's jobs, once per installation, idempotent (existing lines for this env dir are
+# replaced): nightly backup at 02:00 server time (Asia/Dhaka), the 5-minute log watch (#29), the
+# hourly missing-backup check (#27) and the 15-minute disk watch (#31), which also keeps the cron
+# logs to 7 days.
+install_cron() {
+  local job s=$SCRIPTS e=$ENV_DIR old
+  old=$(crontab -l 2>/dev/null || true)
+  for job in backup log-alerts backup-freshness disk-alert; do
+    old=$(grep -vF "$s/$job.sh $e " <<< "$old" || true)
+  done
+  { if [ -n "$old" ]; then echo "$old"; fi
+    echo "0 2 * * * $s/backup.sh $e nightly >> $e/backup.log 2>&1"
+    echo "*/5 * * * * $s/log-alerts.sh $e >> $e/log-alerts.log 2>&1"
+    echo "30 * * * * $s/backup-freshness.sh $e >> $e/backup-freshness.log 2>&1"
+    echo "*/15 * * * * $s/disk-alert.sh $e >> $e/disk-alert.log 2>&1"; } | crontab -
+  log "cron installed: nightly backup, log alerts every 5 minutes, missing-backup check every hour, disk watch every 15 minutes"
+}
+
+# The first run of --first-install ends here (issue 1898): the shop cannot show a page before it has
+# its keys, and those are only made in this run. Prints what to do and the next command.
+stop_for_keys() { # <version> <missing keys> <publishable key>
+  log "first install, step 1 of 2 done: database, first admin, store set-up and cron jobs. The shop is NOT running yet"
+  echo
+  echo "Now, in $ENV_FILE (and in the vault):"
+  echo "  1. Set $2."
+  if [[ $2 == *PUBLISHABLE* ]]; then echo "     MEDUSA_PUBLISHABLE_KEY=$3"; fi
+  if [[ $2 == *MEILI* ]]; then echo "     The Meilisearch keys are the two \"key\" values above, in the order they were printed."; fi
+  echo "  2. Delete the values of BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD."
+  echo "Then run step 2:"
+  echo "  $SCRIPTS/deploy.sh $ENV_DIR $1 --first-install"
 }
 
 PREVIOUS=$(cat "$ENV_DIR/current-release" 2>/dev/null || true)
 log "deploy $VERSION to $COMPOSE_PROJECT_NAME (previous: ${PREVIOUS:-none}, first install: $FIRST_INSTALL)"
+log "  closing this window does not stop it. To stop it on purpose: pkill -TERM -s $(ps -o sid= -p $$ | tr -d ' ')"
 
 # Cloudflare Access check at the origin (#676): refuse placeholder or malformed values here, with
 # a clear message, instead of a stack whose admin answers 403 to everyone (it fails closed).
@@ -240,6 +294,15 @@ check_tunnel() { # <version>
   esac
 }
 
+# An old Docker stops a new release, but never the way back to an older one (or the same again).
+problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)" \
+  "$(docker version --format '{{.Server.Version}}' 2>/dev/null)") || {
+  if [ -n "$PREVIOUS" ] && [ "$(printf '%s\n' "$PREVIOUS" "$VERSION" | sort -V | tail -n 1)" = "$PREVIOUS" ]; then
+    log "  ⚠⚠⚠ $problem. Going on: this is not a newer release"
+  else
+    die "$problem. Nothing was changed"
+  fi
+}
 fetch_release "$VERSION"
 check_access_env
 compose "$VERSION" config --quiet
@@ -276,16 +339,38 @@ audit_owner_setup "$VERSION" \
   || log "  ⚠⚠⚠ audit log owner setup FAILED: the app still works, but its DB role can change the audit log. Fix and run it again (docs/runbooks/audit-db-role.md)."
 log "  audit chain head: $(audit_chain_head "$VERSION" 2>/dev/null || echo unknown)"
 
-if [ "$FIRST_INSTALL" = true ] && [ -z "${MEILI_SEARCH_KEY:-}" ]; then
+if [ "$FIRST_INSTALL" = true ] && { [ -z "${MEILI_SEARCH_KEY:-}" ] || [ -z "${MEILI_ADMIN_KEY:-}" ]; }; then
   log "creating Meilisearch keys (printed below, not logged)"
   create_meili_keys "$VERSION"
 fi
 
-if [ "$FIRST_INSTALL" = true ] && [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
+# Not again in step 2, when the two lines are still there: the account exists.
+if [ "$FIRST_INSTALL" = true ] && [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ] \
+  && [ "$(compose "$VERSION" exec -T postgres psql -U postgres -d medusa -Atqc 'select count(*) from public."user"' < /dev/null)" = 0 ]; then
   log "first admin user (then delete BOOTSTRAP_* from $ENV_FILE)"
   # Lower case, as the admin's invites store an address: the login finds it only as it is stored.
   compose "$VERSION" run --rm --no-deps medusa-server \
     medusa user -e "${BOOTSTRAP_ADMIN_EMAIL,,}" -p "$BOOTSTRAP_ADMIN_PASSWORD"
+fi
+
+if [ "$FIRST_INSTALL" = true ]; then
+  install_cron  # before anything below can stop the install
+  missing="" key=""
+  # Only while the shop has no key: later, a second seed could bring back what staff have removed.
+  # The first admin becomes the Owner.
+  if [ -z "${MEDUSA_PUBLISHABLE_KEY:-}" ]; then
+    log "store set-up (seed)"
+    seeded=$(compose "$VERSION" run --rm --no-deps medusa-server medusa exec ./src/scripts/seed-store.js 2>&1) \
+      && key=$(grep -oE 'pk_[0-9a-f]+' <<< "$seeded" | tail -n 1) \
+      || { echo "$seeded" >&2; die "the store set-up failed (above). Fix it and run the same command again"; }
+  fi
+  for name in MEDUSA_PUBLISHABLE_KEY MEILI_SEARCH_KEY MEILI_ADMIN_KEY; do
+    if [ -z "${!name:-}" ]; then missing="${missing:+$missing, }$name"; fi
+  done
+  if [ -n "$missing" ]; then
+    stop_for_keys "$VERSION" "$missing" "$key"
+    exit 0
+  fi
 fi
 
 # Container logs are gone with the container: save them first (#31). Never stops a deploy.
@@ -329,29 +414,6 @@ warm_up "$VERSION"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
-
-if [ "$FIRST_INSTALL" = true ]; then
-  # Nightly backup at 02:00 server time (Asia/Dhaka), the 5-minute log watch (#29) and the hourly
-  # missing-backup check (#27).
-  # Installed once per installation, idempotent (existing lines for this env dir are replaced).
-  backup="0 2 * * * $SCRIPTS/backup.sh $ENV_DIR nightly >> $ENV_DIR/backup.log 2>&1"
-  alerts="*/5 * * * * $SCRIPTS/log-alerts.sh $ENV_DIR >> $ENV_DIR/log-alerts.log 2>&1"
-  fresh="30 * * * * $SCRIPTS/backup-freshness.sh $ENV_DIR >> $ENV_DIR/backup-freshness.log 2>&1"
-  # (|| true: with no crontab yet, or nothing left after filtering, grep exits 1.)
-  ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/backup.sh $ENV_DIR " \
-      | grep -vF "$SCRIPTS/log-alerts.sh $ENV_DIR " \
-      | grep -vF "$SCRIPTS/backup-freshness.sh $ENV_DIR "; } || true
-    echo "$backup"; echo "$alerts"; echo "$fresh" ) | crontab -
-  log "cron installed: nightly backup, log alerts every 5 minutes, missing-backup check every hour"
-fi
-
-if [ "$FIRST_INSTALL" = true ]; then
-  # The 15-minute disk watch (#31), which also keeps the cron logs to 7 days. Same rules as above.
-  disk="*/15 * * * * $SCRIPTS/disk-alert.sh $ENV_DIR >> $ENV_DIR/disk-alert.log 2>&1"
-  ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/disk-alert.sh $ENV_DIR "; } || true
-    echo "$disk" ) | crontab -
-  log "cron installed: disk watch every 15 minutes"
-fi
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
 cms_shop_note "$VERSION"
