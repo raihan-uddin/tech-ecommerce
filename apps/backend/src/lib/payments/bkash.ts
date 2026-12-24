@@ -242,8 +242,6 @@ export type BkashRefund = {
   known: string[];
   /** Amounts of the refunds staff sent from the merchant panel and recorded in the shop. */
   by_hand: string[];
-  /** An earlier request for this refund got no answer. */
-  retry: boolean;
 };
 
 /** bKash allows anything but < > & in free text, up to 255 characters. */
@@ -265,27 +263,14 @@ async function unknownRefunds(cfg: BkashConfig, r: BkashRefund) {
  *
  * - bKash holds a refund of this amount the shop does not know: that is this one, nothing is sent.
  * - It holds one of another amount the shop does not know: refused, staff must look.
- * - It cannot say: nothing is sent. On a retry the earlier request is still unknown.
- *
+ * - It cannot say: nothing is sent.
  * - One it lists is neither completed nor failed: nothing is sent, the outcome is unknown.
  *
  * Then the refund is sent. Only an error code of bKash means "not sent" (`GatewayError`). After
  * no answer, or one that is not about this refund, Refund Status is asked again (bKash's own
  * advice); if it does not show the refund it is `GatewayNoAnswer`: bKash may still send it.
- *
- * On a retry every refusal is `GatewayNoAnswer` too: it answers for this request only (bKash
- * refuses the same refund within 10 minutes), not for the earlier one it may still carry out.
  */
 export async function refundPayment(cfg: BkashConfig, r: BkashRefund) {
-  try {
-    return await requestRefund(cfg, r);
-  } catch (err) {
-    if (!r.retry || !(err instanceof GatewayError)) throw err;
-    throw new GatewayNoAnswer(err.message);
-  }
-}
-
-async function requestRefund(cfg: BkashConfig, r: BkashRefund) {
   let before: Awaited<ReturnType<typeof unknownRefunds>>;
   try {
     before = await unknownRefunds(cfg, r);
@@ -332,6 +317,16 @@ async function requestRefund(cfg: BkashConfig, r: BkashRefund) {
     if (sent) return { refund_trx_id: sent.refund_trx_id };
     throw new GatewayNoAnswer(`${err.message} and it does not show the refund yet`);
   }
+}
+
+/**
+ * After a request whose outcome is unknown: bKash's id for the refund, if it lists one of this
+ * amount that the shop does not know. Nothing is sent. Not listed is not "not sent".
+ */
+export async function findRefund(cfg: BkashConfig, r: BkashRefund) {
+  const sent = (await unknownRefunds(cfg, r)).find((x) => sameAmount(x.amount, r.amount));
+  if (!sent) throw new GatewayNoAnswer("bKash does not show the refund");
+  return { refund_trx_id: sent.refund_trx_id };
 }
 
 /** bKash lists a refund that is not finished, or that we cannot read: it may still move money. */

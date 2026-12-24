@@ -25,6 +25,7 @@ const claims = (over: Partial<PreviewClaims> = {}): PreviewClaims => ({
   collection: "posts",
   id: "12",
   locale: "en",
+  by: "5",
   exp: Math.floor(NOW / 1000) + 60,
   ...over,
 });
@@ -55,10 +56,11 @@ vi.mock("../src/components/guides/ArticleView.tsx", () => ({
 vi.mock("../src/components/content/ContentPage.tsx", () => ({
   contentRoute: (slug: string) => ({ ContentRoutePage: () => <article>page:{slug}</article> }),
 }));
-const drafts = { article: vi.fn(), page: vi.fn() };
+const drafts = { article: vi.fn(), page: vi.fn(), may: vi.fn() };
 vi.mock("../src/lib/cms/preview-draft.ts", () => ({
   draftArticle: (...args: unknown[]) => drafts.article(...args),
   draftPage: (...args: unknown[]) => drafts.page(...args),
+  mayPreview: (...args: unknown[]) => drafts.may(...args),
 }));
 vi.mock("payload", () => ({ getPayload: async () => ({}) }));
 vi.mock("@payload-config", () => ({ default: {} }));
@@ -78,6 +80,7 @@ beforeEach(() => {
   draft.isEnabled = false;
   jar.get.mockReturnValue(undefined);
   jar.has.mockReturnValue(false);
+  drafts.may.mockResolvedValue(true);
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
 });
 afterEach(() => {
@@ -124,6 +127,8 @@ describe("preview tokens", () => {
       { id: "" },
       { locale: "fr" },
       { exp: "soon" },
+      { by: undefined },
+      { by: "../5" },
     ]) {
       const token = signPreview(claims(bad as never), SECRET);
       expect([bad, readPreview(token, "link", SECRET, NOW)]).toEqual([bad, null]);
@@ -207,6 +212,16 @@ describe("GET /api/cms-preview", () => {
       expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("cache-control")).toBe("private, no-store");
     }
+    expect(draft.enable).not.toHaveBeenCalled();
+    expect(jar.set).not.toHaveBeenCalled();
+  });
+
+  it("a link of an account that was switched off: 401, nothing set", async () => {
+    cmsOn();
+    drafts.may.mockResolvedValue(false);
+    const res = await start(signPreview(claims(), SECRET));
+    expect(res.status).toBe(401);
+    expect(drafts.may).toHaveBeenCalledWith(expect.anything(), "5");
     expect(draft.enable).not.toHaveBeenCalled();
     expect(jar.set).not.toHaveBeenCalled();
   });
@@ -311,6 +326,14 @@ describe("the preview page", () => {
   it("a visitor without the cookies gets a 404, and no draft is read", async () => {
     cmsOn();
     await expect(open("posts", "12")).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(drafts.article).not.toHaveBeenCalled();
+  });
+
+  it("an open preview of an account that was switched off is a 404 on the next request", async () => {
+    signedIn();
+    drafts.may.mockResolvedValue(false);
+    await expect(open("posts", "12")).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(drafts.may).toHaveBeenCalledWith(expect.anything(), "5");
     expect(drafts.article).not.toHaveBeenCalled();
   });
 

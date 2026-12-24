@@ -205,6 +205,58 @@ test.describe("on", () => {
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
   });
 
+  // Issue 1775: the package's camera and the same camera on its own share one stock.
+  test("cart: a product in the package and on its own says which line has to go down, and to what", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+      cart: { items: { variant_id: string; product_id: string; quantity: number }[] };
+    };
+    const { variant_id, product_id, quantity: inPackage } = cart.items[0]!;
+    const added = await page.request.post(`${MOCK}/store/carts/${id}/line-items`, {
+      data: { variant_id, quantity: 3 },
+    });
+    expect(added.status()).toBe(200);
+    const stock = (query = "") =>
+      page.request.post(`${MOCK}/__mock/stock?product=${product_id}${query}`);
+    const issue = page.getByTestId("line-stock");
+    try {
+      const left = inPackage + 1;
+      await stock(`&state=low&left=${left}`);
+      await page.goto("/bn/cart");
+      await expect(issue).toHaveText(
+        `আপনার প্যাকেজেরগুলো ধরে মাত্র ${left}টি বাকি। চালিয়ে যেতে এই পণ্যের পরিমাণ কমিয়ে 1 করুন।`,
+      );
+      await page.goto("/cart");
+      // One message, on the line of its own: the package is not the one to change.
+      await expect(issue).toHaveText(
+        `Only ${left} left, including the ones in your package. Lower this item to 1 to continue.`,
+      );
+      const line = page.getByTestId("cart-line");
+      await line.getByRole("button", { name: "Decrease quantity" }).click();
+      await expect(issue).toHaveCount(0);
+      await expect(page.locator("a[aria-disabled=true]", { hasText: "Checkout" })).toHaveCount(0);
+
+      await stock(`&state=low&left=${inPackage}`);
+      await page.reload();
+      await expect(issue).toHaveText(
+        `Only ${inPackage} left, and your package needs them. Remove this item to continue.`,
+      );
+      await page
+        .getByRole("button", { name: /^Remove / })
+        .last()
+        .click();
+      await expect(issue).toHaveCount(0);
+    } finally {
+      await stock();
+    }
+  });
+
   test("order summary and checkout show the package as one line, EN and বাংলা, desktop and mobile (#1351)", async ({
     page,
   }) => {
@@ -280,9 +332,9 @@ test.describe("on", () => {
     try {
       const checks: [string, number, number, string][] = [
         ["", 1440, 900, "Download PDF quote of this cart"],
-        ["/bn", 1440, 900, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["/bn", 1440, 900, "কার্টের PDF কোটেশন ডাউনলোড"],
         ["", 390, 844, "Download PDF quote of this cart"],
-        ["/bn", 390, 844, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["/bn", 390, 844, "কার্টের PDF কোটেশন ডাউনলোড"],
       ];
       for (const [prefix, width, height, name] of checks) {
         await page.setViewportSize({ width, height });
@@ -1056,7 +1108,7 @@ test.describe("on", () => {
 
       const words = [
         ["", "Installation", "Paid at installation. Not part of this order.", "Total"],
-        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পরিশোধ করবেন। এই অর্ডারের অংশ নয়।", "মোট"],
+        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।", "মোট"],
       ] as const;
       for (const [prefix, label, note, totalLabel] of words) {
         await page.goto(`${prefix}/cart`);

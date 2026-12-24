@@ -185,6 +185,14 @@ medusaIntegrationTestRunner({
         expect(pageObjects(thermal.data)).toBe(2);
         expect(await prints()).toHaveLength(2);
         expect((await prints()).at(-1)).toMatchObject({ entity_id: null });
+
+        // The log names the orders that were found, not other text in the request (issue 1710).
+        expect((await get(labels([first.id, "no-such-order"]), first.manager.headers)).status).toBe(
+          200,
+        );
+        const [logged] = (await prints()).filter((p) => p.entity_id === first.id);
+        expect(logged!.after).toMatchObject({ order_ids: [first.id] });
+        expect(JSON.stringify(await prints())).not.toContain("no-such-order");
       });
 
       it("refuses other roles, bad input, too many orders and orders that are not packed; nothing is printed or audited", async () => {

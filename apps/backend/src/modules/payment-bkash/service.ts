@@ -2,9 +2,11 @@ import { PaymentActions } from "@medusajs/framework/utils";
 import type { WebhookActionResult } from "@medusajs/framework/types";
 import {
   createPayment,
+  findRefund,
   refundPayment,
   settlePayment,
   type BkashConfig,
+  type BkashRefund,
 } from "../../lib/payments/bkash";
 import type { GatewayConfig } from "../../lib/payments/gateway-config";
 import {
@@ -32,10 +34,6 @@ const bkashConfig = (cfg: GatewayConfig): BkashConfig => ({
 class BkashPaymentProvider extends GatewayPaymentProvider {
   static identifier = "bkash";
   protected readonly slug = "bkash";
-  protected override readonly refundAgain = {
-    en: "the shop asks bKash what happened before it sends anything.",
-    bn: "কিছু পাঠানোর আগে শপ বিকাশের কাছে জেনে নেবে কী হয়েছিল।",
-  };
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
     return createPayment(bkashConfig(cfg), {
@@ -52,16 +50,12 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
     return settlePayment(bkashConfig(cfg), String(data.payment_id), String(data.amount), settle);
   }
 
-  /** bKash's Refund API; the payment and transaction ids are the ones kept when it was paid. */
-  protected async refund(
-    cfg: GatewayConfig,
-    data: SessionData,
-    attempt: RefundAttempt,
-  ): Promise<SessionData> {
+  /** The payment and transaction ids are the ones kept when it was paid. */
+  private bkashRefund(data: SessionData, attempt: RefundAttempt): BkashRefund {
     if (typeof data.payment_id !== "string" || typeof data.trx_id !== "string") {
       throw new GatewayError("this payment has no bKash transaction id");
     }
-    return refundPayment(bkashConfig(cfg), {
+    return {
       payment_id: data.payment_id,
       trx_id: data.trx_id,
       amount: attempt.amount,
@@ -69,8 +63,25 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
       reason: "Order refund",
       known: attempt.known.map((r) => String(r.refund_trx_id)),
       by_hand: attempt.by_hand,
-      retry: attempt.retry,
-    });
+    };
+  }
+
+  /** bKash's Refund API. */
+  protected async refund(
+    cfg: GatewayConfig,
+    data: SessionData,
+    attempt: RefundAttempt,
+  ): Promise<SessionData> {
+    return refundPayment(bkashConfig(cfg), this.bkashRefund(data, attempt));
+  }
+
+  /** bKash's Refund Status API. */
+  protected async findRefund(
+    cfg: GatewayConfig,
+    data: SessionData,
+    attempt: RefundAttempt,
+  ): Promise<SessionData> {
+    return findRefund(bkashConfig(cfg), this.bkashRefund(data, attempt));
   }
 
   /** bKash's checkout has no server notification: the shopper's return starts the check. */

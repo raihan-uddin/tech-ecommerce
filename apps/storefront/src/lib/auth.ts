@@ -23,6 +23,9 @@ const raw = (form: FormData, k: string) => {
 /** #213: 10-128 characters with at least one digit. */
 export const strongPassword = (p: string) => p.length >= 10 && p.length <= 128 && /\d/.test(p);
 
+/** The token in an email link to /account/confirm-email: 32 random bytes, base64url. */
+export const isEmailToken = (token: string) => /^[\w-]{43}$/.test(token);
+
 /** The backend's rate-limit windows are 15 minutes. */
 const DEFAULT_WAIT_MINUTES = 15;
 

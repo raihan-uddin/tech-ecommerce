@@ -4,7 +4,7 @@
 
 ## Switch a gateway on
 
-Who: a role with `integrations.keys.edit` (Owner, Developer). Every save is in the activity log, with field names only, never the keys.
+Who: the Owner only. Every save is in the activity log, with field names only, never the keys.
 
 1. Get the merchant account from the gateway, in the client's name. Start with the **sandbox** keys.
 2. Admin → Settings → Business & legal → **Integrations** → the gateway's card.

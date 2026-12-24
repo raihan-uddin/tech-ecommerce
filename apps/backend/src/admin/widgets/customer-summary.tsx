@@ -80,7 +80,7 @@ const CustomerSummaryWidget = ({ data: customer }: DetailWidgetProps<AdminCustom
         title={{ en: "Customer summary", bn: "গ্রাহকের সারসংক্ষেপ" }}
         help={{
           en: "Money counts placed orders only: cancelled orders and drafts are left out.",
-          bn: "টাকার হিসাবে শুধু সম্পন্ন অর্ডার ধরা হয়: বাতিল ও ড্রাফট অর্ডার বাদ।",
+          bn: "টাকার হিসাবে গ্রাহকের দেওয়া সব অর্ডার ধরা হয়; শুধু বাতিল ও ড্রাফট অর্ডার বাদ।",
         }}
       />
       <div lang={lang} className="flex flex-col gap-y-4 px-6 py-4">
