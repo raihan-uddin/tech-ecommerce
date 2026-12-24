@@ -161,7 +161,7 @@ export async function staffResetRequested(
   const email = (req.body as { identifier?: unknown } | undefined)?.identifier;
   if (typeof email === "string" && email) {
     const userId = await userIdOf(req.scope, email);
-    void recordSignIn(req, "auth.password_reset_requested", {
+    recordSignIn(req, "auth.password_reset_requested", {
       userId,
       emailHash: accountKey(email),
     });
@@ -179,7 +179,7 @@ async function passwordWasReset(req: MedusaRequest, email: string) {
   if (userId) {
     await req.scope.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).revokeSessions(userId);
   }
-  await recordSignIn(req, "auth.password_reset_completed", {
+  recordSignIn(req, "auth.password_reset_completed", {
     userId,
     emailHash: accountKey(email),
   });

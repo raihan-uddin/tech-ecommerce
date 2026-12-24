@@ -53,47 +53,102 @@ function counterOf(action: SignInAction, userId: string | null): string | null {
   return CAPPED.includes(action) ? action : null;
 }
 
-/** Counts an entry. True when it is over the cap: it is then only counted in the hour's row. */
-async function overCap(scope: MedusaContainer, counter: string, at: number) {
-  const hour = new Date(at).toISOString().slice(0, 13); // UTC, 2026-12-24T11
-  const n = await hit(`rl:staff-sign-in-log:${counter}:${hour}`, 3600);
-  if (n <= SIGN_IN_LOG_HOURLY_CAP) return false;
-  const first = `${counter} 1`;
-  const { rows } = await pgOf(scope).raw(
-    `insert into staff_sign_in_log as l (id, action, detail) values (?, ?, ?)
-     on conflict (id) do update
-       set detail = split_part(l.detail, ' ', 1) || ' ' ||
-                    (split_part(l.detail, ' ', 2)::bigint + 1),
-           updated_at = now()
-     returning detail`,
-    [`ssil_left_out_${counter}_${hour}`, LEFT_OUT, first],
-  );
-  if (rows[0]?.detail === first) {
-    scope
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(
-        `[staff login] more than ${SIGN_IN_LOG_HOURLY_CAP} ${counter} entries this hour ` +
-          `(${hour} UTC): the rest are only counted`,
-      );
-  }
-  return true;
+/** Rows waiting to be written; from here on a row with a counter is only counted as left out. */
+export const SIGN_IN_LOG_MAX_WAITING = 1000;
+/** How often the numbers of left-out rows are written. */
+const LEFT_OUT_EVERY_MS = 10_000;
+
+type LeftOut = { counter: string; hour: string; at: number; n: number; scope: MedusaContainer };
+/** Left-out rows not yet in the table, per counter and hour. */
+const leftOut = new Map<string, LeftOut>();
+let flushTimer: NodeJS.Timeout | null = null;
+
+let waiting = 0;
+let full = false;
+let lastWrite: Promise<void> = Promise.resolve();
+
+/** Resolves when every row and number asked for so far is written (tests read the log after it). */
+export async function signInLogWritten() {
+  await lastWrite;
+  for (const entry of leftOut.values()) enqueue(entry.scope, LEFT_OUT, () => writeLeftOut(entry));
+  await lastWrite;
 }
 
-let lastWrite: Promise<void> = Promise.resolve();
-/** Resolves when every row asked for so far is written (tests read the log after it). */
-export const signInLogWritten = () => lastWrite;
+/** Runs `work` after the work asked for before it. One that fails is logged; the next ones run. */
+function enqueue(scope: MedusaContainer, what: string, work: () => Promise<unknown>) {
+  waiting++;
+  lastWrite = lastWrite
+    .then(work)
+    .catch((err: Error & { code?: unknown }) =>
+      logError(scope, `sign-in log write failed (${what}): ${err.name} ${err.code ?? "-"}`),
+    )
+    // Whatever fails above, the next rows are written.
+    .catch(() => undefined)
+    .then(() => {
+      if (--waiting === 0) full = false;
+    });
+}
+
+/** Never throws: a sign-in must not fail because its error could not be logged. */
+function logError(scope: MedusaContainer, message: string) {
+  try {
+    scope.resolve(ContainerRegistrationKeys.LOGGER).error(`[staff login] ${message}`);
+  } catch {
+    // Nothing is left to report it to.
+  }
+}
+
+/** Counts a row that is not written. The number itself is written now and then, not per row. */
+function leaveOut(scope: MedusaContainer, counter: string, at: number) {
+  const hour = hourOf(at);
+  const key = `${counter}_${hour}`;
+  const entry = leftOut.get(key) ?? { counter, hour, at, n: 0, scope };
+  entry.n++;
+  leftOut.set(key, entry);
+  flushTimer ??= setTimeout(() => {
+    flushTimer = null;
+    for (const e of leftOut.values()) enqueue(e.scope, LEFT_OUT, () => writeLeftOut(e));
+  }, LEFT_OUT_EVERY_MS).unref();
+}
+
+/** Adds the number to the row of its counter and hour; the first one is an error in the log. */
+async function writeLeftOut(entry: LeftOut) {
+  const { counter, hour, at, scope, n } = entry;
+  if (!n) return;
+  const { rows } = await pgOf(scope).raw(
+    `insert into staff_sign_in_log as l (id, action, detail, created_at) values (?, ?, ?, ?)
+     on conflict (id) do update
+       set detail = split_part(l.detail, ' ', 1) || ' ' ||
+                    (split_part(l.detail, ' ', 2)::bigint + ?),
+           updated_at = now()
+     returning (xmax = 0) as first`,
+    [`ssil_left_out_${counter}_${hour}`, LEFT_OUT, `${counter} ${n}`, new Date(at), n],
+  );
+  entry.n -= n; // more may have been left out meanwhile
+  if (!entry.n) leftOut.delete(`${counter}_${hour}`);
+  if ((rows[0] as { first?: unknown } | undefined)?.first) {
+    logError(
+      scope,
+      `more than ${SIGN_IN_LOG_HOURLY_CAP} ${counter} entries this hour ` +
+        `(${hour} UTC), or too many at once: the rest are only counted`,
+    );
+  }
+}
+
+const hourOf = (at: number) => new Date(at).toISOString().slice(0, 13); // UTC, 2026-12-24T11
 
 /**
- * Writes one row, after the ones asked for before it. The sign-in and "Forgot password" routes do
- * not wait for it: staff and unknown addresses have their own counters, so the work can differ,
- * and the time of the answer must not. A failure is logged (no values) and never fails the
- * request.
+ * Logs one row. Nothing waits for it: rows are written one after the other behind the answers, so
+ * neither a slow table nor other people's rows can hold one up, and the time of an answer does not
+ * depend on the counters, which differ for staff and unknown addresses. A failure is logged (no
+ * values) and never fails the request. Rows with a counter are left out while too many wait; the
+ * ones that are always written are not.
  */
 export function recordSignIn(
   req: MedusaRequest,
   action: SignInAction,
   who: { userId: string | null; emailHash?: string | null; detail?: string | null },
-): Promise<void> {
+): void {
   // Read now: the request may be over when the row is written.
   const { scope } = req;
   const at = staffClock.now();
@@ -105,23 +160,29 @@ export function recordSignIn(
     who.detail ?? null,
     req.ip ?? null,
     req.get("user-agent")?.slice(0, 300) ?? null,
+    new Date(at),
   ];
   const counter = counterOf(action, who.userId);
-  lastWrite = lastWrite.then(async () => {
-    try {
-      if (counter && (await overCap(scope, counter, at))) return;
-      await pgOf(scope).raw(
-        `insert into staff_sign_in_log (id, action, user_id, email_hash, detail, ip, user_agent)
-         values (?, ?, ?, ?, ?, ?, ?)`,
-        row,
-      );
-    } catch (err) {
-      scope
-        .resolve(ContainerRegistrationKeys.LOGGER)
-        .error(`[staff login] sign-in log write failed (${action}): ${(err as Error).name}`);
+  if (counter && waiting >= SIGN_IN_LOG_MAX_WAITING) {
+    leaveOut(scope, counter, at);
+    if (!full) {
+      full = true; // once, until the waiting rows are written
+      logError(scope, `sign-in log: ${waiting} rows are waiting, new ones are only counted`);
     }
+    return;
+  }
+  enqueue(scope, action, async () => {
+    if (counter) {
+      const n = await hit(`rl:staff-sign-in-log:${counter}:${hourOf(at)}`, 3600);
+      if (n > SIGN_IN_LOG_HOURLY_CAP) return leaveOut(scope, counter, at);
+    }
+    await pgOf(scope).raw(
+      `insert into staff_sign_in_log
+         (id, action, user_id, email_hash, detail, ip, user_agent, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?)`,
+      row,
+    );
   });
-  return lastWrite;
 }
 
 /**
@@ -145,7 +206,7 @@ export function staffTwoFactorLog(
       .listAuthIdentities({ id: [auth.auth_identity_id] }, { select: ["id", "app_metadata"] });
     const userId = login?.app_metadata?.user_id;
     if (typeof userId === "string") {
-      await recordSignIn(req, worked ? "auth.login" : "auth.login_failed", {
+      recordSignIn(req, worked ? "auth.login" : "auth.login_failed", {
         userId,
         detail: "two_factor",
       });

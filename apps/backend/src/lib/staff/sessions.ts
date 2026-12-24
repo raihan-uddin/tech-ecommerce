@@ -93,7 +93,7 @@ export async function sessionProblem(
         : null;
   if (over) {
     if (await endSession(pg, ctx.sid, over, now)) {
-      await recordSignIn(req, "auth.session_expired", { userId: ctx.actor_id, detail: over });
+      recordSignIn(req, "auth.session_expired", { userId: ctx.actor_id, detail: over });
     }
     return over;
   }
