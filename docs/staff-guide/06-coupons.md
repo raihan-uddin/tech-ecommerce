@@ -6,7 +6,7 @@ Where: **Promotions**. Only the Owner can open it. Customers type the code in th
 
 **For now, do not make a coupon with a limit**, neither a limit for everybody together nor one per customer. We tell you when you can. Use an end date and a minimum order instead.
 
-Only one promotion that reduces the delivery charge can be active at a time. For a second one, choose dates that don't overlap.
+Only one promotion that reduces the delivery charge can be active at a time. This also applies when the two are for different customer groups. For a second one, choose dates that don't overlap.
 
 ## Create a coupon
 

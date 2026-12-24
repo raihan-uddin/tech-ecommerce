@@ -11,6 +11,7 @@ export type DeliveryPromotion = {
     type?: string | null;
     target_type?: string | null;
     value?: unknown;
+    currency_code?: string | null;
   } | null;
   campaign?: { starts_at?: string | Date | null; ends_at?: string | Date | null } | null;
 };
@@ -25,6 +26,7 @@ export const DELIVERY_PROMOTION_FIELDS = [
   "application_method.type",
   "application_method.target_type",
   "application_method.value",
+  "application_method.currency_code",
   "campaign.starts_at",
   "campaign.ends_at",
 ];
@@ -46,11 +48,18 @@ const leavesNothing = (a: DeliveryPromotion, b: DeliveryPromotion) => {
   );
 };
 
+/** Medusa leaves out a promotion in another currency than the cart's. */
+const otherCurrency = (a: DeliveryPromotion, b: DeliveryPromotion) => {
+  const [one, two] = [a, b].map((p) => p.application_method?.currency_code);
+  return !!one && !!two && one !== two;
+};
+
 /** Both reduce the delivery charge at some time from `now` on. Their conditions are not looked at. */
 export const meet = (a: DeliveryPromotion, b: DeliveryPromotion, now = Date.now()) =>
   a.id !== b.id &&
   reducesDelivery(a) &&
   reducesDelivery(b) &&
+  !otherCurrency(a, b) &&
   !leavesNothing(a, b) &&
   Math.max(now, time(a.campaign?.starts_at, now), time(b.campaign?.starts_at, now)) <
     Math.min(time(a.campaign?.ends_at, Infinity), time(b.campaign?.ends_at, Infinity));

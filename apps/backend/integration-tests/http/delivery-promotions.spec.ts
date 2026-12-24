@@ -233,6 +233,34 @@ medusaIntegrationTestRunner({
           expect((await read(later)).campaign_id).toBeNull();
         });
 
+        it("deleting a campaign that keeps two apart is undone", async () => {
+          const now = await saved("NOW", 30, campaign(-1, 2));
+          const later = await saved("LATER", 40, campaign(3, 9));
+          const { campaign_id } = await read(later);
+          const remove = async () =>
+            (await api.delete(`/admin/campaigns/${campaign_id}`, { headers: owner.headers, ...ok }))
+              .status;
+          expect(await remove()).toBe(400);
+          const kept = await read(later);
+          expect([kept.campaign_id, !!kept.campaign?.starts_at]).toEqual([campaign_id, true]);
+          expect((await buy()).status).toBe(200);
+          await post(`/admin/promotions/${now}`, { status: "inactive" });
+          expect(await remove()).toBe(200);
+          expect((await buy()).status).toBe(200);
+        });
+
+        it("a refused new one leaves no campaign: the same form with other dates works", async () => {
+          await saved("NOW", 30, campaign(-1, 5));
+          const form = campaign(4, 9);
+          expect((await create("LATER", 40, form)).status).toBe(400);
+          form.campaign.starts_at = new Date(Date.now() + 6 * DAY).toISOString();
+          const { campaign_id } = await read(await saved("LATER", 40, form));
+
+          // The dates of an existing campaign count too.
+          await saved("THIRD", 40, { campaign_id, status: "draft" });
+          expect((await create("FOURTH", 40, { campaign_id })).message).toMatch(/^LATER \(/);
+        });
+
         it("two staff at the same moment: never both", async () => {
           const ids = [
             await saved("ONE", 30, { status: "draft" }),

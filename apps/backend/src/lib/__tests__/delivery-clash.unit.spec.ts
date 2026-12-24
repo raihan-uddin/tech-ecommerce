@@ -10,8 +10,8 @@ const promotion = (id: string, over: object = {}): DeliveryPromotion => ({
   campaign: null,
   ...over,
 });
-const method = (type: string, value: number) => ({
-  application_method: { type, value, target_type: "shipping_methods" },
+const method = (type: string, value: number, currency_code?: string) => ({
+  application_method: { type, value, target_type: "shipping_methods", currency_code },
 });
 const dates = (starts_at: string | null, ends_at: string | null) => ({
   campaign: { starts_at, ends_at },
@@ -26,6 +26,8 @@ it.each([
   ["100% and a fixed amount", method("percentage", 100), method("fixed", 150), true],
   ["two codes", { is_automatic: false }, { is_automatic: false }, false],
   ["automatic and a code", {}, { is_automatic: false }, true],
+  ["other currencies", method("fixed", 50, "bdt"), method("fixed", 50, "usd"), false],
+  ["one has no currency", method("fixed", 50, "bdt"), method("percentage", 50), true],
   ["one is stopped", {}, { status: "inactive" }, false],
   ["one is on the goods", {}, { application_method: { target_type: "order" } }, false],
   [

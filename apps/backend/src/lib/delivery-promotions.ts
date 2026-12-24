@@ -21,6 +21,40 @@ async function activeDeliveryPromotions(container: MedusaContainer) {
   return (data as DeliveryPromotion[]).filter(reducesDelivery);
 }
 
+function refuseClash(promotion: DeliveryPromotion, active: DeliveryPromotion[]) {
+  const other = clashWith(promotion, active);
+  if (other) {
+    const { text } = clashText(promotion, other, (iso) => dhakaTime(new Date(iso)));
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, text.en);
+  }
+}
+
+/**
+ * Admin middleware on POST /admin/promotions: a new promotion is refused before anything is saved.
+ * Undoing a create leaves the campaign that was made with it, and its identifier is then taken.
+ */
+export async function refuseClashingPromotion(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const body = (req.validatedBody ?? req.body ?? {}) as Omit<DeliveryPromotion, "id"> & {
+    campaign_id?: string | null;
+  };
+  const promotion: DeliveryPromotion = { ...body, id: "" };
+  if (!reducesDelivery(promotion)) return next();
+  if (body.campaign_id) {
+    const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "campaign",
+      fields: ["starts_at", "ends_at"],
+      filters: { id: body.campaign_id },
+    });
+    promotion.campaign = data[0];
+  }
+  refuseClash(promotion, await activeDeliveryPromotions(req.scope));
+  next();
+}
+
 /**
  * Refuses the saved change of these promotions when one of them now shares a delivery charge with
  * another (issue 2073). It runs after the save, inside the workflow, which then undoes the change:
@@ -29,11 +63,7 @@ async function activeDeliveryPromotions(container: MedusaContainer) {
 export async function refuseDeliveryClash(container: MedusaContainer, ids: string[]) {
   const active = await activeDeliveryPromotions(container);
   for (const promotion of active.filter((p) => ids.includes(p.id))) {
-    const other = clashWith(promotion, active);
-    if (other) {
-      const { text } = clashText(promotion, other, (iso) => dhakaTime(new Date(iso)));
-      throw new MedusaError(MedusaError.Types.INVALID_DATA, text.en);
-    }
+    refuseClash(promotion, active);
   }
 }
 
