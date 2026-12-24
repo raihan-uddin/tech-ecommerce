@@ -138,6 +138,44 @@ describe("Place Order", () => {
     expect(await press("noAnswer")).toBe("noAnswer");
   });
 
+  it.each([
+    "Promotion usage exceeds the limit.",
+    "Promotion usage exceeds the budget limit.",
+    "Promotion SAVE10 is not active.",
+  ])("%s: today's total is asked at once, on every press", async (message) => {
+    let checks = 0;
+    const gone = {
+      type: "not_allowed",
+      code: "price_changed",
+      message: "",
+      changes: [],
+      items_total: { from: 90, to: 100 },
+      coupon_removed: "SAVE10",
+    };
+    answers[`POST ${CART}/prices`] = () =>
+      ++checks === 1 ? json({ items_total: 90 }) : json(gone, 409);
+    let orders = 0;
+    answers[`POST ${CART}/complete`] = () => (
+      orders++,
+      json({ type: "not_allowed", message }, 400)
+    );
+    const three = [await press("idle"), await press("idle"), await press("idle")];
+    expect(three).toEqual(Array(3).fill("price_changed"));
+    // Only the first press got as far as the order.
+    expect([orders, checks]).toEqual([1, 4]);
+
+    // Refused twice with nothing to show: an error, and no third try.
+    answers[`POST ${CART}/prices`] = () => json({ items_total: 100 });
+    expect(await press("idle")).toBe("error");
+    expect(orders).toBe(3);
+  });
+
+  it("the stock ran out instead: it says so, and does not ask about prices", async () => {
+    answers[`POST ${CART}/complete`] = () =>
+      json({ type: "not_allowed", message: "Not enough stock for this cart." }, 400);
+    expect(await press("idle")).toBe("stock");
+  });
+
   it("the backend refuses the order: there is none", async () => {
     answers[`POST ${CART}/complete`] = refused;
     expect(await press("noAnswer")).toBe("error");

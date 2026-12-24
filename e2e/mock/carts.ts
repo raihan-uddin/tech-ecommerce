@@ -74,8 +74,11 @@ type Cart = {
   /** Variants that cannot be sold any more, and whether the price check breaks down. */
   not_sold?: string[];
   prices_down?: boolean;
-  /** The coupon is used up or over: Medusa drops it at the price check, or when the address comes. */
-  coupon_ends?: "check" | "address";
+  /**
+   * The coupon is used up or over: Medusa drops it at the price check, or when the address comes,
+   * or ("order") refuses the order, and drops it at the next price check.
+   */
+  coupon_ends?: "check" | "address" | "order";
 };
 
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
@@ -655,7 +658,7 @@ export function handleCarts(
       if (body.later) c.today_later = body.later as Record<string, number>;
       if (Array.isArray(body.not_sold)) c.not_sold = body.not_sold.map(String);
       c.prices_down = body.down === true;
-      if (body.coupon_ends) c.coupon_ends = body.coupon_ends as "check" | "address";
+      if (body.coupon_ends) c.coupon_ends = body.coupon_ends as typeof c.coupon_ends;
       json(res, 200, { ok: true });
     });
   }
@@ -1286,6 +1289,13 @@ export function handleCarts(
       }
       const stale = isGateway(c.provider_id) ? null : priceProblem(c);
       if (stale) return json(res, 409, stale);
+      if (c.coupon && c.coupon_ends === "order") {
+        c.coupon_ends = "check";
+        return json(res, 400, {
+          type: "not_allowed",
+          message: "Promotion usage exceeds the limit.",
+        });
+      }
       const error = !c.items.length
         ? "Cart is empty"
         : !c.shipping_option_id

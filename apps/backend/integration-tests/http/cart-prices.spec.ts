@@ -435,6 +435,75 @@ medusaIntegrationTestRunner({
         ["cash on delivery", DELIVERY_DHAKA, COD_PROVIDER],
         ["pay at showroom", STORE_PICKUP, SHOWROOM_PROVIDER],
       ])(
+        "%s: the coupon's last use goes to somebody else while the order is placed: refused, asked, then the full price",
+        async (_n, option, provider) => {
+          const a = await product("Camera A", 5000);
+          const coupon = await api.post(
+            "/admin/promotions",
+            {
+              code: "LAST10",
+              type: "standard",
+              status: "active",
+              is_automatic: false,
+              limit: 1,
+              application_method: {
+                type: "percentage",
+                target_type: "order",
+                allocation: "across",
+                value: 10,
+                currency_code: "bdt",
+              },
+            },
+            { headers: owner, ...ok },
+          );
+          expect(coupon.status).toBe(200);
+          /** Checked, with its payment chosen: only the order itself is left. */
+          const ready = async () => {
+            const id = await cartOf([[a, 1]]);
+            const applied = await api.post(
+              `/store/carts/${id}/coupon`,
+              { code: "LAST10" },
+              { headers: store, ...ok },
+            );
+            expect(applied.status).toBe(200);
+            await ship(id, option);
+            expect((await check(id, await seenNow(id))).status).toBe(200);
+            expect((await startPayment(id, provider)).status).toBe(200);
+            return id;
+          };
+          const [first, cartId] = [await ready(), await ready()];
+          const seen = await seenNow(cartId);
+          expect((await complete(first)).data.order.item_total).toBe(4500);
+
+          const refused = await complete(cartId);
+          expect([refused.status, refused.data.message]).toEqual([
+            400,
+            "Promotion usage exceeds the limit.",
+          ]);
+          expect(await orders()).toBe(1);
+          expect(await read(cartId)).toHaveProperty("completed_at", null);
+
+          const asked = await check(cartId, seen);
+          expect(asked.status).toBe(409);
+          expect(asked.data).toMatchObject({
+            items_total: { from: 4500, to: 5000 },
+            coupon_removed: "LAST10",
+          });
+          expect((await read(cartId)).item_total).toBe(5000);
+          // Pressed again with the old total still on the page: asked again.
+          expect((await check(cartId, seen)).status).toBe(409);
+          expect(await orders()).toBe(1);
+
+          expect((await check(cartId, await seenNow(cartId))).status).toBe(200);
+          expect((await startPayment(cartId, provider)).status).toBe(200);
+          expect((await complete(cartId)).data.order.item_total).toBe(5000);
+        },
+      );
+
+      it.each([
+        ["cash on delivery", DELIVERY_DHAKA, COD_PROVIDER],
+        ["pay at showroom", STORE_PICKUP, SHOWROOM_PROVIDER],
+      ])(
         "%s without the check: neither the payment nor the order goes through",
         async (_n, option, provider) => {
           const a = await product("Camera A", 2500);

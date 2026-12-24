@@ -67,9 +67,11 @@ const STOCK = /inventory|stock/i;
 const isStockError = (err: unknown) => err instanceof FetchError && STOCK.test(err.message);
 /**
  * A price (or product) changed after this order's own check: the backend's backstop when a payment
- * starts and when the order is placed (apps/backend/src/lib/cart-price.ts).
+ * starts and when the order is placed (apps/backend/src/lib/cart-price.ts). Or somebody else took
+ * the coupon's last use, or it ended, in that moment: Medusa then refuses the order.
  */
-const PRICES = /prices in this cart have changed|products in this cart are not sold now/i;
+const PRICES =
+  /prices in this cart have changed|products in this cart are not sold now|promotion usage exceeds|promotion .+ is not active/i;
 const isPriceRefusal = (err: unknown) => err instanceof FetchError && PRICES.test(err.message);
 
 const cookieOptions = (maxAge: number) => ({
