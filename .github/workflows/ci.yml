@@ -63,6 +63,8 @@ jobs:
                 e2e/tests/visual* | e2e/mock/* | e2e/playwright.config.ts) code=true storefront=true visual=true ;;
                 e2e/*) code=true storefront=true ;;
                 apps/storefront/* | packages/ui/* | packages/tokens/*) code=true storefront=true visual=true ;;
+                # Run by cms-shop-role.test.ts in the CMS smoke job (issue 586).
+                infra/postgres/payload-shop.sql) code=true storefront=true ;;
                 # An integration spec runs the SQL in infra/postgres (audit-db-role.spec.ts). The
                 # rest of infra/ and the other workflows are read by unit tests and the Compose
                 # check only, so lint and build are enough.
@@ -391,6 +393,9 @@ jobs:
       PAYLOAD_SMOKE_DATABASE_URL: postgres://payload:payload@localhost:5432/payload
       # Role access per CMS role (issue 853): its own empty database in the same container.
       PAYLOAD_ACCESS_DATABASE_URL: postgres://payload:payload@localhost:5432/payload_access
+      # The shop's read-only role (issue 586): the server is a throwaway one; the test makes its own
+      # database and roles.
+      PAYLOAD_ROLE_DATABASE_URL: postgres://payload:payload@localhost:5432/payload
       CLIENT: tmebd
     steps:
       - uses: actions/checkout@v4
@@ -419,12 +424,12 @@ jobs:
         run: PGPASSWORD=payload psql -h localhost -U payload -d payload -c "CREATE DATABASE payload_access"
 
       # Fails if a suite was skipped (no database): every test must pass, none skipped.
-      - name: CMS Local API smoke and role access
+      - name: CMS Local API smoke, role access and the shop's database role
         working-directory: apps/storefront
         env:
           NO_COLOR: "1"
         run: |
-          pnpm exec vitest run test/cms-local-api.test.ts test/cms-role-access.test.ts --reporter=verbose | tee cms-smoke.log
+          pnpm exec vitest run test/cms-local-api.test.ts test/cms-role-access.test.ts test/cms-shop-role.test.ts --reporter=verbose | tee cms-smoke.log
           grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-smoke.log
 
   e2e:
