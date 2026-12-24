@@ -68,6 +68,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `CF_ZONE_ID`, `CF_PURGE_TOKEN` | worker | API token with **Cache Purge** on this zone only |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | storefront (site key, public), medusa-server (secret) | Turnstile widget per client domain and environment; set both or neither (issue 34) |
 | `CLOUDFLARED_TOKEN` | cloudflared | tunnel for this environment only |
+| `TUNNEL_NET` (default `10.213.84`) | caddy, cloudflared | the small network these two share, so Caddy takes the visitor's address from the tunnel only; another value for a second installation on one host |
 | `BACKUP_R2_*`, `BACKUP_AGE_RECIPIENT` | backup cron | write-only token on `tmebd-backups`; the age **private** key is held by the owner off-server |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | first install only | used once by `medusa user` (§4.2), then removed from the file |
 | `SENTRY_DSN` (Sentry or GlitchTip; empty = off), `HEARTBEAT_URL` | apps, backup | free tiers (§6) |
