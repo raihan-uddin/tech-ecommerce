@@ -84,6 +84,7 @@ import {
   orderInBody,
   orderInPath,
   orderOfPayment,
+  orderOfPaymentCollection,
   orderOfReturn,
   refuseCancelWhileBooking,
   refuseOpenChange,
@@ -145,6 +146,12 @@ import {
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
+import {
+  approveRefund,
+  oneRefundAtATime,
+  refuseCancelWithCapturedMoney,
+  refuseRefundOfCancelledOrder,
+} from "../lib/payments/gateway-refunds";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
@@ -866,7 +873,15 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payments/:id/refund",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderOfPayment), refuseOpenChange],
+      middlewares: [
+        requireKeys("refunds.create"),
+        oneRefundAtATime,
+        holdOrderLock(orderOfPayment),
+        refuseOpenChange,
+        refuseRefundOfCancelledOrder,
+        // Last: the handler, and nothing else, runs with this staff member's approval.
+        approveRefund,
+      ],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
@@ -1182,13 +1197,6 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
     },
-    // Core's cancel, and handing the order to a guest, write first and then fail while a change
-    // is open: refused before anything is written.
-    ...["/admin/orders/:id/cancel", "/admin/orders/:id/transfer/guest"].map((matcher) => ({
-      matcher,
-      methods: ["POST" as const],
-      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
-    })),
     // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
     // after the order lock above (same path, registered first).
     {
@@ -1196,9 +1204,27 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [packFromReservedLocation],
     },
+    // Core's cancel, and handing the order to a guest, write first and then fail while a change
+    // is open: refused before anything is written.
     {
-      // Core's cancel refunds what is captured: a capture must not land between the customer's or
-      // the pickup hold's last check and that cancel, or a refund would start with no staff.
+      // The order's lock once per request, then the checks that need it.
+      matcher: "/admin/orders/:id/cancel",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath), refuseOpenChange, refuseCancelWithCapturedMoney],
+    },
+    {
+      matcher: "/admin/orders/:id/transfer/guest",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
+    },
+    {
+      matcher: "/admin/payment-collections/:id/mark-as-paid",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderOfPaymentCollection)],
+    },
+    {
+      // A capture must not land between the customer's or the pickup hold's last check and the
+      // cancel: money taken then would be on a cancelled order.
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfPayment)],
