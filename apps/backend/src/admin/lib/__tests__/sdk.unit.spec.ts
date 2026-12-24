@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
+import { EMAIL_BEING_SENT } from "../../../lib/personal-data";
 import { errorText } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
@@ -13,6 +14,12 @@ describe("errorText (server errors in the chosen language)", () => {
       en: "Only the Owner can do this.",
       bn: "শুধু মালিক এটি করতে পারেন।",
     });
+  });
+
+  it("translates why an erase has to wait", () => {
+    expect(errorText(new FetchError(EMAIL_BEING_SENT, "Bad Request", 400)).bn).toBe(
+      "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
+    );
   });
 
   it("translates a booking found when a parcel is shipped by hand, keeping its number", () => {

@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { ipnSignature } from "../../src/lib/payments/sslcommerz";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
@@ -452,6 +453,27 @@ medusaIntegrationTestRunner({
           expect((await pickup.methods()).payment_methods).toEqual([showroom, ssl]);
         });
 
+        it("an email or a phone number reaches the gateway whole, or the fallback does", async () => {
+          const cart = await openCart();
+          const sent = async (shopper: object) => {
+            expect((await cart.startPayment(SSL_PROVIDER, { shopper })).status).toBe(200);
+            const form = new URLSearchParams(
+              gw.requests.filter((r) => r.url.endsWith("/gwprocess/v4/api.php")).at(-1)!.body,
+            );
+            return [form.get("cus_email"), form.get("cus_phone")];
+          };
+          const own = ["shopper@example.test", "01700000000"];
+          expect(await sent({ email: own[0], phone: own[1] })).toEqual(own);
+          const fallback = [expect.stringMatching(/^customer@/), "00000000000"];
+          for (const [email, phone] of [
+            ["a\0b@example.test", "0170\u00000000000"],
+            [`a${"\ud83d"}b@example.test`, `0170${"\ud83d"}000000`],
+            [`${"x".repeat(300)}@example.test`, "0".repeat(300)],
+          ]) {
+            expect(await sent({ email, phone })).toEqual(fallback);
+          }
+        });
+
         it("session → paid at the gateway → order captured; a repeat changes nothing", async () => {
           const cart = await openCart();
           const started = await cart.startPayment(SSL_PROVIDER, {
@@ -701,11 +723,19 @@ medusaIntegrationTestRunner({
         });
 
         describe("IPN", () => {
-          const ipn = (fields: Record<string, string>, provider = "sslcommerz_default") =>
-            api.post(`/hooks/payment/${provider}`, new URLSearchParams(fields).toString(), {
+          // Signed like SSLCOMMERZ signs it: an unsigned IPN is dropped before anything is asked.
+          const ipn = (fields: Record<string, string>, provider = "sslcommerz_default") => {
+            const signed: Record<string, string> = {
+              ...fields,
+              store_id: SSL_KEYS.store_id,
+              verify_key: "status,store_id,tran_id",
+            };
+            signed.verify_sign = ipnSignature(signed, SSL_KEYS.store_password);
+            return api.post(`/hooks/payment/${provider}`, new URLSearchParams(signed).toString(), {
               headers: { "content-type": "application/x-www-form-urlencoded" },
               validateStatus: () => true,
             });
+          };
           const orderOf = async (cartId: string) => {
             const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
               entity: "order_cart",
@@ -1547,6 +1577,96 @@ medusaIntegrationTestRunner({
             },
           ]);
           expect((await cart.complete()).type).toBe("refused");
+        });
+      });
+
+      describe("removing a gateway's key", () => {
+        const remove = () =>
+          api.delete("/admin/integrations/sslcommerz/secrets/store_password", {
+            headers: owner,
+            validateStatus: () => true,
+          });
+        const setSession = (id: string, column: "created_at" | "status", value: Date | string) =>
+          container
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw("update payment_session set ?? = ? where id = ?", [column, value, id]);
+
+        it("the store id is emptied and the mode swapped only after the gateway is switched off", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          for (const values of [
+            { store_id: "" },
+            { mode: "live" },
+            { enabled: "off", store_id: "" },
+            { enabled: "off", mode: "live" },
+          ] as Record<string, string>[]) {
+            const res = await save("sslcommerz", values);
+            expect(res.status).toBe(400);
+            expect(res.data.message).toBe("Switch this connection off and save first.");
+          }
+          // Replacing a value stays possible.
+          expect((await save("sslcommerz", { store_id: "othershop" })).status).toBe(200);
+          await save("sslcommerz", { enabled: "off" });
+          // A payment refused because the gateway is off opens no session, so nothing has to wait.
+          const cart = await openCart();
+          const start = await cart.startPayment(SSL_PROVIDER);
+          expect(start.status).toBe(400);
+          expect(
+            await container
+              .resolve(Modules.PAYMENT)
+              .listPaymentSessions({ provider_id: SSL_PROVIDER }),
+          ).toEqual([]);
+          expect((await save("sslcommerz", { store_id: "", mode: "live" })).status).toBe(200);
+          expect((await remove()).status).toBe(200);
+        });
+
+        it("is refused while a customer may still be paying; a new key is saved over it", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const session = await cart.session();
+          await save("sslcommerz", { enabled: "off" });
+
+          const refused = await remove();
+          expect(refused.status).toBe(400);
+          expect(refused.data.message).toMatch(
+            /^A customer may still be paying\. Try again after \d+ [A-Z][a-z]{2} \d{4}, \d\d:\d\d\.$/,
+          );
+          // The ways round it: the store id emptied, sandbox and live swapped.
+          for (const [box, value] of [
+            ["store_id", ""],
+            ["mode", "live"],
+          ] as const) {
+            const res = await save("sslcommerz", { [box]: value });
+            expect(res.status).toBe(400);
+            expect(res.data.message).toBe(refused.data.message);
+          }
+          // A failed check does not end it: the customer can pay again on the same page.
+          await setSession(session.id, "status", "error");
+          expect((await remove()).status).toBe(400);
+          await setSession(session.id, "status", "pending");
+          // A leaked key: replaced at any time, and the customer's payment is still confirmed.
+          const leaked = await save("sslcommerz", { store_password: fake("storepw2") });
+          expect(leaked.status).toBe(200);
+          gw.sslRows.set(session.data.ref!, [{ status: "VALID", amount: cart.total }]);
+          expect((await cart.complete()).type).toBe("order");
+          // Paid and placed: nothing is open any more.
+          expect((await remove()).status).toBe(200);
+        });
+
+        it("is allowed 24 hours after the last unfinished payment, whatever another gateway has open", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          await switchOn("bkash", BKASH_KEYS);
+          const old = await openCart();
+          await old.startPayment(SSL_PROVIDER);
+          await (await openCart()).startPayment(BKASH_PROVIDER);
+          await save("sslcommerz", { enabled: "off" });
+          const { id } = await old.session();
+          const hour = 60 * 60 * 1000;
+          await setSession(id, "created_at", new Date(Date.now() - 23.9 * hour));
+          expect((await remove()).status).toBe(400);
+          await setSession(id, "created_at", new Date(Date.now() - 24.1 * hour));
+          expect((await remove()).status).toBe(200);
+          expect((await save("sslcommerz", { mode: "live", store_id: "" })).status).toBe(200);
         });
       });
 

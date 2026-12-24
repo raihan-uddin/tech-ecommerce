@@ -657,6 +657,11 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
   {
+    methods: ["DELETE"],
+    path: "/admin/integrations/:slug/secrets/:field",
+    need: key("integrations.keys.edit"),
+  },
+  {
     methods: ["POST"],
     path: "/admin/integrations/:slug/test",
     need: key("integrations.keys.edit"),
@@ -664,6 +669,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
   // A courier's own price and area lookups, for staff who book parcels: nothing of the shop's is
   // read. Not under /admin/integrations, whose courier connectors only the Owner may use.
+  // Names to choose from when the shop's own people bring a parcel (issue 483): names only.
+  { methods: ["GET"], path: "/admin/delivery-people", need: key("orders.fulfil") },
   { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.fulfil") },
   { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.fulfil") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.
