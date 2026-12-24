@@ -130,7 +130,10 @@ describe("Place Order", () => {
     expect(await press("noAnswer")).toBe("noAnswer");
   });
 
-  for (const change of [{ phone: "12" }, { method: "so_gone" }, { payment: "gone" }]) {
+  for (const change of [{ phone: "12" }, { method: "so_gone" }, { payment: "gone" }] as Record<
+    string,
+    string
+  >[]) {
     it(`a field error (${Object.keys(change)}) in between does not forget the lost answer`, async () => {
       const after = await placeOrder({ status: "noAnswer" }, filled(change));
       expect(after.status).toBe("invalid");
