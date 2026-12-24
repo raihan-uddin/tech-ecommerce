@@ -867,9 +867,10 @@ medusaIntegrationTestRunner({
           const started = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
           await new Promise((r) => setTimeout(r, 1500)); // it has read the order and waits
           expect(courier.calls).toEqual([]);
-          expect(await writeAdvance(o.container, o.order.id, { amount: 1000, open }, actor)).toBe(
-            "recorded",
-          );
+          // null = recorded.
+          expect(
+            await writeAdvance(o.container, o.order.id, { amount: 1000, open }, actor),
+          ).toBeNull();
           return [started];
         });
         expect((await book!).status).toBe(200);
