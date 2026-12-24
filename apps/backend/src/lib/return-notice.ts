@@ -40,7 +40,8 @@ async function returnOf(container: MedusaContainer, returnId: string) {
 
 /**
  * Saves what the customer reads about a return (issue 1835) and its audit entry, in one
- * transaction, under the order's lock: the state is checked while no other request can change it.
+ * transaction, under the order's lock: two of these saves never run at the same time. Medusa's own
+ * routes do not take that lock, so its return may still be cancelled or received meanwhile.
  * It moves no money. The audit entry says that a message changed, never its text (the log cannot
  * be erased).
  */

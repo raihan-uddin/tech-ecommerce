@@ -12,8 +12,10 @@ import S3Provider from "@medusajs/medusa/file-s3";
  * Routing: uploads with `access: "private"` go to the private bucket under the key prefix
  * `private/`; every other call on a `private/…` key goes to the private bucket too.
  *
- * Deleting a private file throws when it did not work, because the shop then tries again
- * (lib/private-files.ts); Medusa's S3 provider only logs it. A file that is gone counts as deleted.
+ * Deleting a file of a contact ticket or a quotation throws when it did not work, because the shop
+ * then tries again (lib/private-files.ts); a file that is gone counts as deleted. For every other
+ * file Medusa's S3 provider only logs it: a product import deletes its CSV after the products are
+ * saved, and must not be reported as failed for that.
  */
 
 type S3Options = {
@@ -37,7 +39,10 @@ export type R2FileOptions = {
 
 export const PRIVATE_PREFIX = "private/";
 
-/** The longest one private file may take to delete, the client's own retries included. */
+/** A file of a contact ticket or a quotation (`private/` on R2, `private-` on a local disk). */
+export const CUSTOMER_FILE = /^private[/-][^/]*(contact-ticket|builder-quotation)-/;
+
+/** The longest one customer file may take to delete, the client's own retries included. */
 const DELETE_MS = 10_000;
 
 /**
@@ -120,7 +125,7 @@ class R2FileProviderService extends AbstractFileProviderService {
     this.deleteMs_ = deleteMs;
   }
 
-  protected async deletePrivate(key: string) {
+  protected async deleteCustomerFile(key: string) {
     const { client, name } = this.privateBucket_;
     try {
       await client.send(new DeleteObjectCommand({ Bucket: name, Key: key }), {
@@ -153,8 +158,11 @@ class R2FileProviderService extends AbstractFileProviderService {
     const list = Array.isArray(files) ? files : [files];
     const priv = list.filter((f) => f.fileKey.startsWith(PRIVATE_PREFIX));
     const pub = list.filter((f) => !f.fileKey.startsWith(PRIVATE_PREFIX));
+    const other = priv.filter((f) => !CUSTOMER_FILE.test(f.fileKey));
     if (pub.length) await this.public_.delete(pub);
-    for (const f of priv) await this.deletePrivate(f.fileKey);
+    if (other.length) await this.private_.delete(other);
+    for (const f of priv)
+      if (CUSTOMER_FILE.test(f.fileKey)) await this.deleteCustomerFile(f.fileKey);
   }
 
   getPresignedDownloadUrl(file: Key) {

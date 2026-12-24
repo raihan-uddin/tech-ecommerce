@@ -1,7 +1,10 @@
 import { EMAIL_BEING_SENT } from "../../src/lib/personal-data";
 
 type Answer = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-type Api = { post: (path: string, body: object, config: object) => Promise<Answer> };
+type Api = {
+  get: (path: string, config: object) => Promise<Answer>;
+  post: (path: string, body: object, config: object) => Promise<Answer>;
+};
 
 /**
  * POST /admin/customers/:id/erase as the Owner does it: while an email to the customer is still
@@ -22,4 +25,11 @@ export async function eraseCustomer(
     if (res.data?.message !== EMAIL_BEING_SENT || waited >= 90_000) return res;
     await new Promise((r) => setTimeout(r, 500));
   }
+}
+
+/** What is still open with the customer, and the tick the Owner sends after reading it (issue 223). */
+export async function readOpenPoints(api: Api, id: string, headers: Record<string, string>) {
+  const res = await api.get(`/admin/customers/${id}/open-points`, { headers });
+  const points = res.data.open_points;
+  return { points, tick: { open_points_seen: points.fingerprint as string } };
 }
