@@ -43,6 +43,7 @@ function ProductItem({
   hotline,
   saved,
   noStockLabel,
+  addedLabel,
   compareLabels,
   features,
   successor,
@@ -62,6 +63,7 @@ function ProductItem({
   saved: WishlistItem | undefined;
   /** Shown when a card is refused for stock. */
   noStockLabel: string;
+  addedLabel: string;
   /** The compare button's messages (toast). */
   compareLabels: { full: string; added: string; view: string };
   /** Theme & layout switches (issues 1426, 1427): the compare button and the heart. */
@@ -249,6 +251,7 @@ function ProductItem({
                   ariaLabel={t("addToCartFor", { title: p.title })}
                   errorLabel={t("addError")}
                   stockLabel={noStockLabel}
+                  addedLabel={addedLabel}
                 />
               ),
             }
@@ -456,6 +459,7 @@ export async function ProductGrid({
             hotline={business?.hotline}
             saved={wishlist?.get(p.id)}
             noStockLabel={tCart("stock")}
+            addedLabel={tCart("added")}
             compareLabels={compareLabels}
             features={{ compare, wishlist: hearts }}
             successor={successors.get(p.id)}
