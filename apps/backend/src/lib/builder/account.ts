@@ -57,6 +57,7 @@ import {
   type RequestContact,
 } from "./security";
 import { EvaluateBody } from "./validators";
+import { dropPrivateFile } from "../private-files";
 
 /**
  * A customer's saved builder packages and their quotations (issues 607, 225; owner, 21 Dec 2026).
@@ -583,7 +584,7 @@ export async function createQuotation(
   } finally {
     // No quotation of its own: no file either.
     if (typeof stored !== "object" || stored.reused) {
-      await files.deleteFiles(file.id).catch(() => undefined);
+      await dropPrivateFile(scope, file.id);
     }
   }
   if (stored === "package_deleted") throw new PackageDeleted();

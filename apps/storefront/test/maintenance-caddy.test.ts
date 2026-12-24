@@ -321,6 +321,18 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
       for (const line of lines) expect(line).not.toContain("Stop-Token_1");
     }, 30_000);
 
+    it("has no search path on the API host", async () => {
+      const host = "api.shop.test";
+      for (const path of ["/multi-search", "/indexes/products/search", "/indexes", "/keys"])
+        for (const method of ["GET", "POST", "OPTIONS"])
+          expect([method, path, (await send(method, path, { host })).status]).toEqual([
+            method,
+            path,
+            404,
+          ]);
+      expect((await send("GET", "/store/products", { host })).status).toBe(502); // handed on
+    }, 30_000);
+
     // Run against a stand-in storefront that sends what Next.js sends (internal headers) next to
     // what the browser, Cloudflare and crawlers need.
     it("strips internal response headers, and nothing else", async () => {

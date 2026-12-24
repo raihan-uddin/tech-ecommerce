@@ -6,7 +6,9 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 
 ## Business & legal
 
-**Settings → Business & legal** has tabs. Each part has its own **Save** button. Fill every tab before opening the shop. `[screenshot]`
+**Settings → Business & legal** has tabs. Each part has its own **Save** button. Fill every tab before opening the shop.
+
+![The page Business & legal with its tabs](img/09-business-en.webp)
 
 | Tab | What to set |
 |---|---|
@@ -91,7 +93,7 @@ No codes either? The Owner does the same for you.
 - The last active Owner cannot be switched off or demoted.
 - **Have two Owners.** The second one can press **Unlock** for you and help when your phone is lost. Nobody can be invited as Owner: invite the person with another role first, then use **Change role**.
 - Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
-- The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file.
+- The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file. The same goes for the names and options of these fields on the **Spec attributes** page.
 
 ## Activity log
 

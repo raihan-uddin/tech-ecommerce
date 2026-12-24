@@ -185,6 +185,32 @@ test("a refused add takes the message of the add before away", async ({ page }) 
   await expect(drawerToast(page)).toHaveCount(0);
 });
 
+test("a refused add also drops the message that still waits for the drawer's script", async ({
+  page,
+}) => {
+  await page.goto("/cctv-camera", { waitUntil: "networkidle" });
+  let arrived = 0;
+  await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.continue().catch(() => {});
+    arrived++;
+  });
+  // Two in stock (mock).
+  const card = page
+    .locator("form:has(input[name=variant_id])")
+    .filter({ has: page.getByRole("button", { name: /Uniview IPC2101-3MP/ }) });
+  for (const n of ["1", "2"]) {
+    await card.getByRole("button").click();
+    await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", n);
+  }
+  await card.getByRole("button").click();
+  await expect(card.getByRole("alert")).not.toBeEmpty();
+  await expect.poll(() => arrived, { timeout: 10_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  await expect(drawerToast(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 // Issue 763: the drawer's lines are the cart page's controls.
 test("drawer: Added line, linked title, stepper, remove, Continue shopping", async ({
   page,

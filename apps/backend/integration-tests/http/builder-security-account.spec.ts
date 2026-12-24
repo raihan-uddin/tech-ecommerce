@@ -3,6 +3,7 @@ import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { pruneSharedPackages } from "../../src/jobs/prune-shared-packages";
 import { resetBuilderCache } from "../../src/lib/builder";
+import { customerActor } from "../../src/lib/builder/account";
 import { resetRenderWindow } from "../../src/lib/builder/quote";
 import { erasePersonalData, exportPersonalData } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
@@ -743,7 +744,7 @@ medusaIntegrationTestRunner({
           const at = "now() - interval '3 years'";
           await pg().raw(`update shared_package set created_at = ${at} where deleted_at is null`);
           await pruneSharedPackages(getContainer());
-          await erasePersonalData(getContainer(), other.id);
+          await erasePersonalData(getContainer(), other.id, { actor: customerActor() });
           expect(await rows(`select 1 from quotation where customer_id = '${other.id}'`)).toEqual(
             [],
           );
