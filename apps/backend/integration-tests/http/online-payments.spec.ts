@@ -452,6 +452,27 @@ medusaIntegrationTestRunner({
           expect((await pickup.methods()).payment_methods).toEqual([showroom, ssl]);
         });
 
+        it("an email or a phone number reaches the gateway whole, or the fallback does", async () => {
+          const cart = await openCart();
+          const sent = async (shopper: object) => {
+            expect((await cart.startPayment(SSL_PROVIDER, { shopper })).status).toBe(200);
+            const form = new URLSearchParams(
+              gw.requests.filter((r) => r.url.endsWith("/gwprocess/v4/api.php")).at(-1)!.body,
+            );
+            return [form.get("cus_email"), form.get("cus_phone")];
+          };
+          const own = ["shopper@example.test", "01700000000"];
+          expect(await sent({ email: own[0], phone: own[1] })).toEqual(own);
+          const fallback = [expect.stringMatching(/^customer@/), "00000000000"];
+          for (const [email, phone] of [
+            ["a\0b@example.test", "0170\u00000000000"],
+            [`a${"\ud83d"}b@example.test`, `0170${"\ud83d"}000000`],
+            [`${"x".repeat(300)}@example.test`, "0".repeat(300)],
+          ]) {
+            expect(await sent({ email, phone })).toEqual(fallback);
+          }
+        });
+
         it("session → paid at the gateway → order captured; a repeat changes nothing", async () => {
           const cart = await openCart();
           const started = await cart.startPayment(SSL_PROVIDER, {
