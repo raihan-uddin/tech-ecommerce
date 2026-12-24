@@ -14,7 +14,7 @@ import { parse, UpdateExpectedRestockBody } from "../validators";
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const body = parse(UpdateExpectedRestockBody, req.body);
   const data = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
-  const { result } = await withExpectedRestockLock(req.scope, () =>
+  const { result } = await withExpectedRestockLock(req.scope, req.params.id!, () =>
     updateExpectedRestockWorkflow(req.scope).run({
       input: { id: req.params.id!, data, actor: auditActor(req) },
     }),

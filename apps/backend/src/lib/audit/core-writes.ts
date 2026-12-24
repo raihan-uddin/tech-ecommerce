@@ -423,7 +423,8 @@ export async function auditCoreWrites(
   res.end = ((...args: unknown[]) => {
     if (!fired) {
       fired = true;
-      if (res.statusCode < 400) void record();
+      // Kept for holdStockLock, which releases the stock lock once "after" has been read.
+      if (res.statusCode < 400) (res.locals as { auditWritten?: unknown }).auditWritten = record();
     }
     return end(...args);
   }) as typeof res.end;
