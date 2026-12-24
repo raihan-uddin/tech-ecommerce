@@ -1,5 +1,12 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, QueryContext } from "@medusajs/framework/utils";
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+  QueryContext,
+  ShippingOptionPriceType,
+} from "@medusajs/framework/utils";
 import { pricingContext } from "./search/documents";
 import { CURRENCY } from "./seed-store";
 
@@ -91,4 +98,49 @@ export async function unequalDeliveryPrices(container: MedusaContainer): Promise
       ? [{ name, plain: Number(plain.amount), region: Number(region.amount) }]
       : [];
   });
+}
+
+export const NO_DELIVERY_PRICE =
+  "Not saved: without a price, customers cannot order with this delivery option. Enter a price in at least one box. For free delivery, enter 0. / " +
+  "সেভ হয়নি: দাম না থাকলে গ্রাহক এই ডেলিভারি অপশন দিয়ে অর্ডার করতে পারবেন না। অন্তত একটি ঘরে দাম লিখুন। ফ্রি ডেলিভারির জন্য 0 লিখুন।";
+
+type PriceInput = {
+  amount?: unknown;
+  currency_code?: string;
+  region_id?: string;
+  rules?: unknown[];
+} | null;
+
+/** A price for every cart in taka: a "free delivery from" price alone leaves smaller carts without. */
+const isBasePrice = (p: PriceInput) =>
+  typeof p?.amount === "number" &&
+  !p.rules?.length &&
+  (!!p.region_id || (p.currency_code ?? CURRENCY).toLowerCase() === CURRENCY);
+
+/**
+ * `POST /admin/shipping-options` and `…/:id`, Medusa's own screens and the API (issue 2136): a flat
+ * option is not saved without a price. 0 is a price. A save that leaves the prices out keeps them.
+ */
+export async function requireDeliveryPrice(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const body = (req.body ?? {}) as { prices?: unknown; price_type?: string };
+  const { id } = req.params;
+  let saved: { price_type: string } | undefined;
+  if (id) {
+    [saved] = await req.scope
+      .resolve(Modules.FULFILLMENT)
+      .listShippingOptions({ id }, { select: ["id", "price_type"], take: 1 });
+    if (!saved) return next(); // Medusa refuses an unknown option itself
+  }
+  if ((body.price_type ?? saved?.price_type) !== ShippingOptionPriceType.FLAT) return next();
+  const missing =
+    body.prices === undefined
+      ? // Was calculated by the courier until now, so it has none. A new option: Medusa's own check.
+        !!saved && saved.price_type !== ShippingOptionPriceType.FLAT
+      : Array.isArray(body.prices) && !(body.prices as PriceInput[]).some(isBasePrice);
+  if (missing) throw new MedusaError(MedusaError.Types.INVALID_DATA, NO_DELIVERY_PRICE);
+  next();
 }
