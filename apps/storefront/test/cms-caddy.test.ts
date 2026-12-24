@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { NextConfig } from "next";
 import { describe, expect, it } from "vitest";
 
 // Where the CMS is served (owner, 16 Dec 2026; issue 1303): Payload's admin at /cms and its REST
@@ -54,6 +55,13 @@ describe("CMS routing in Caddy", () => {
 
   it("the shop's storefront container is never the CMS upstream", () => {
     expect(admin).not.toMatch(/upstream storefront:3000/);
+  });
+
+  it("only the admin host takes bodies as large as a photo", async () => {
+    expect(shop).toMatch(/^\trequest_body \{\s*max_size 10MB\s*\}$/m);
+    expect(admin).not.toMatch(/request_body/);
+    const { default: config } = await import("../next.config.ts");
+    expect((config as NextConfig).experimental?.proxyClientMaxBodySize).toBe("32mb");
   });
 
   it("there is no separate cms. host any more", () => {

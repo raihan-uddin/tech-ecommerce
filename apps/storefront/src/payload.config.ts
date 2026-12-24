@@ -207,8 +207,9 @@ export default buildConfig({
     ...(!readOnly && { prodMigrations: migrations }),
   }),
   sharp,
-  // REST uploads above 10 MB are refused before they are read into memory.
-  upload: { limits: { fileSize: 10_000_000 } },
+  // A phone photo of 50 megapixels has 10 to 25 MB. Larger files are refused before they are read
+  // into memory. next.config.ts lets a little more through (`proxyClientMaxBodySize`).
+  upload: { limits: { fileSize: 30_000_000 } },
   plugins: [r2 ? images.strict(storage) : storage],
   typescript: { outputFile: path.resolve(dirname, "payload-types.ts") },
   telemetry: false,

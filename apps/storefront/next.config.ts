@@ -115,7 +115,13 @@ const nextConfig: NextConfig = {
   // Disabling optimisticRouting restores server /_tree resolution while keeping prefetch intact.
   // A contact attachment is up to 5 MB. The server action receives the file, then posts base64
   // to the backend, which has its own 8 MB body cap and a 5 MB decoded check (#851).
-  experimental: { optimisticRouting: false, serverActions: { bodySizeLimit: "6mb" } },
+  // `proxyClientMaxBodySize`: a photo of up to 30 MB for the CMS (payload.config.ts); proxy.ts sees
+  // every request to /cms, and Next.js cuts a longer body off. Caddy allows the shop's host 10 MB.
+  experimental: {
+    optimisticRouting: false,
+    serverActions: { bodySizeLimit: "6mb" },
+    proxyClientMaxBodySize: "32mb",
+  },
 };
 
 const withIntl = createNextIntlPlugin("./src/i18n/request.ts")(nextConfig);

@@ -438,10 +438,10 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     ).rejects.toThrow(/not available/);
   });
 
-  it("refuses an image over 40 million pixels and re-encodes the others", async () => {
+  it("refuses an image over 52 megapixels and re-encodes the others", async () => {
     const writer = await user(`writer-${run}@example.test`);
     const big = await sharp({
-      create: { width: 8000, height: 6000, channels: 3, background: { r: 128, g: 128, b: 128 } },
+      create: { width: 9000, height: 6000, channels: 3, background: { r: 128, g: 128, b: 128 } },
     })
       .png()
       .toBuffer();
@@ -454,7 +454,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
         user: writer,
         overrideAccess: false,
       }),
-    ).rejects.toThrow(/problem while uploading/i);
+    ).rejects.toThrow(/at most 52 megapixels/);
 
     const small = await sharp({
       create: { width: 64, height: 48, channels: 3, background: { r: 128, g: 128, b: 128 } },

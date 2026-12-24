@@ -150,6 +150,11 @@ http://{$DOMAIN}:8080 {
 	import common
 	import next_internal
 	import edge_stale
+	# Next.js keeps a request's body in memory. It takes 32 MB for the CMS's photos (issue 2028),
+	# which come through admin. only; nothing sent to the shop is near this.
+	request_body {
+		max_size 10MB
+	}
 	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):
 	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
