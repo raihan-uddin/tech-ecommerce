@@ -66,6 +66,7 @@ case "$*" in
   "compose version --short") echo "\${COMPOSE:-5.8.1}" ;;
   "version --format "*) echo "\${ENGINE:-29.1.3}" ;;
   *'count(*) from public."user"'*) echo "\${USERS:-0}" ;;
+  "ps -a "*"status=created"*) printf '%b' "\${HALF_MADE:-}" ;;
   *" ps -q --status running postgres") [ -z "\${PS_FAILS:-}" ] || exit 1; echo "\${DB_RUNS:-}" ;;
   *"up -d --wait "*" postgres redis meilisearch")
     case " \${DB_FAILS:-} " in *" $RELEASE "*) echo "postgres is unhealthy"; exit 1 ;; esac ;;
@@ -288,6 +289,15 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(res.code).toBe(1);
     expect(res.out).toContain("✖ could not see whether Postgres runs. Nothing was changed");
     expect(steps(res.calls)).toEqual([]);
+  });
+
+  it("removes what a stopped deploy left half made, before it starts anything", () => {
+    const HALF_MADE = "aaa1 786e62d247d3_shop-medusa-server-1\\nbbb2 shop-redis-1\\n";
+    const { code, calls } = shop(KEYS).run({ DB_RUNS: "3f2a", HALF_MADE });
+    expect(code).toBe(0);
+    expect(calls.match(/^docker rm .*$/gm)).toEqual(["docker rm aaa1"]);
+    expect(calls.indexOf("docker rm")).toBeLessThan(calls.indexOf("up -d"));
+    expect(shop(KEYS).run({ DB_RUNS: "3f2a" }).calls).not.toContain("docker rm");
   });
 
   // The last line on the screen and, before the exit code, in deploy.log: what it says.
