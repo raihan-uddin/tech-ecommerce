@@ -9,6 +9,7 @@
 | [`data-model.md`](data-model.md) | Medusa entities we use, every custom module, ER diagram |
 | [`modules-and-apis.md`](modules-and-apis.md) | per module: owner, links, workflows, routes, events, jobs; storefront data layer |
 | [`environments.md`](environments.md) | local, staging, production; env vars and secrets; deploy; backups; isolation |
+| [`payment-check.md`](payment-check.md) | the job that asks the gateways about started payments (issue 521): design, table, staff list |
 | [`adr/`](adr/) | decision records 0001–0008 (index below) |
 
 ## 1. In one paragraph

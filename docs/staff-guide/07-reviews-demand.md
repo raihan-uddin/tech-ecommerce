@@ -31,6 +31,11 @@ Where: **Demand**. It has four tabs. Look at **Product requests**, **Tickets** a
 
 **Can't find a request?** The lists open with only the **New** or **Open** ones. When you change the status, the request leaves that list. To see it again, choose another status at the top, such as **Called back** or **In progress**. Save your note before you change the status.
 
+**Emails about new requests** go to the addresses under **Settings → Business & legal → Order alerts**:
+
+- Each new ticket and each new builder request sends its own email at once, with the customer's name, contact and message.
+- New product requests come together: at most one email every 30 minutes, with the number of requests and the products. The name and mobile are only in the admin.
+
 - **Notify me** sign-ups: customers waiting for an out of stock product. The page shows how many people are waiting for each product. Use it to decide what to reorder.
 - **Product requests** ("Request this product" and quote requests): customers asking for something you do not list. Phone them, then change the **Status** to *Called back*, and to *Done* when it is finished. A request whose note starts with "Door access package" comes from the Security builder: the customer may have that package in the cart, but the lock is out of stock and not charged.
 - **Tickets**: messages from the contact form, with a ticket number, a topic and sometimes a file. Answer the customer by phone or email. Write what you did in **Staff note** and press **Save note**. Then change the status from **Open** to **In progress** or **Closed**. Customers do not see your note.
