@@ -56,7 +56,7 @@ const text = {
     notify: "স্টকে এলে জানান",
     compare: "তুলনা করুন",
     wishlist: "উইশলিস্ট",
-    cash: "নগদ / অনলাইন মূল্য",
+    cash: "ক্যাশ / অনলাইন মূল্য",
     card: "নিয়মিত মূল্য",
   },
 } satisfies Record<string, { stock: Record<StockState, string> } & Record<string, unknown>>;

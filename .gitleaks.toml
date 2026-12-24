@@ -6,3 +6,6 @@ useDefault = true
 description = "Public identifiers that look like keys"
 # Figma file key: appears in every Figma URL of the project's design file; not a credential.
 regexes = ['''XlHxTqtXj2tf95Hhx6WPWV''']
+# The common-password list of the staff password rule (issue 288): public passwords from SecLists
+# that nobody may choose. Two entries start with "linkedin" and trip the LinkedIn rule.
+paths = ['''apps/backend/src/lib/staff/common-passwords\.json''']
