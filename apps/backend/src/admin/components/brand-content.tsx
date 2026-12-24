@@ -204,7 +204,7 @@ export function BrandContentDrawer({
               { en: "Best-sellers", bn: "বেস্ট সেলার" },
               {
                 en: "The page ranks the brand's products by what was delivered in the last 30 days. When too few have sales, it shows these products instead, as “Recommended”. Product handles (the part of the link after the /), one per line, in order. Empty: the section is hidden.",
-                bn: "গত ৩০ দিনে যা ডেলিভারি হয়েছে, সেই অনুযায়ী পেজ ব্র্যান্ডের পণ্য সাজায়। বিক্রি খুব কম হলে এর বদলে এই পণ্যগুলো “প্রস্তাবিত” হিসেবে দেখায়। পণ্যের হ্যান্ডেল (লিংকে / এর পরের অংশ), প্রতি লাইনে একটি, ক্রম অনুযায়ী। ফাঁকা রাখলে অংশটি দেখাবে না।",
+                bn: "গত 30 দিনে যা ডেলিভারি হয়েছে, সেই অনুযায়ী পেজ ব্র্যান্ডের পণ্য সাজায়। বিক্রি খুব কম হলে এর বদলে এই পণ্যগুলো “প্রস্তাবিত” হিসেবে দেখায়। পণ্যের হ্যান্ডেল (লিংকে / এর পরের অংশ), প্রতি লাইনে একটি, ক্রম অনুযায়ী। ফাঁকা রাখলে অংশটি দেখাবে না।",
               },
             )}
             <TextField

@@ -116,7 +116,7 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
   },
   "at most 2 decimals": {
     en: "Use at most 2 decimals, like 1.75",
-    bn: "দশমিকের পরে সর্বোচ্চ ২ ঘর, যেমন 1.75",
+    bn: "দশমিকের পরে সর্বোচ্চ 2 ঘর, যেমন 1.75",
   },
   "only online payment methods can carry a fee": {
     en: "Only online payment methods can carry a fee",
@@ -303,6 +303,14 @@ export function settingsAccess(me: MyPermissions | undefined) {
     integrations: has("integrations.keys.view_status"),
     integrationsEdit: has("integrations.keys.edit"),
   };
+}
+
+/** True when this card needs a permission the role does not have: shown read-only, with the reason. */
+export function integrationLocked(
+  me: MyPermissions | undefined,
+  item: { edit_requires?: string | null },
+): boolean {
+  return !!item.edit_requires && !me?.permissions.includes(item.edit_requires);
 }
 
 /** Names for the values of fixed-list integration fields (the server sends the values). */
