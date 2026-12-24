@@ -37,14 +37,15 @@ async function purchaseOrderId(body: RelayBody): Promise<string | null> {
 
 /**
  * POST /api/meta/events (issue 558): the browser reports a Meta Pixel event it just sent
- * (AddToCart, InitiateCheckout, Lead, Purchase) and this passes it to the backend, which sends
+ * (AddToCart, Lead, Purchase) and this passes it to the backend, which sends
  * the server copy to Meta's Conversions API with the same event id. Called only by
  * components/analytics/meta.ts, which runs only for a visitor who accepted a banner that named
  * Meta; a body that does not say so is dropped here as well.
  *
  * Nothing is sent off a production domain, from another site's page, or while the shop has no
  * Conversions API token. Passed on: the event, the page address without its query, the
- * visitor's IP address and the browser's user-agent string, and the pixel's own cookies. Best effort: always 204.
+ * visitor's IP address and the browser's user-agent string, and the pixel's own cookies. Best
+ * effort: always 204.
  */
 export async function POST(request: Request) {
   try {

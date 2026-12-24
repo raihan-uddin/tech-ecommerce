@@ -11,7 +11,7 @@ import {
   writeMarketing,
 } from "../../lib/meta-pixel.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
-import { startMeta, stopMeta } from "./meta.ts";
+import { sendPageView, startMeta, stopMeta } from "./meta.ts";
 
 type Fbq = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
@@ -19,6 +19,7 @@ type Fbq = ((...args: unknown[]) => void) & {
   push: unknown;
   loaded: boolean;
   version: string;
+  disablePushState: boolean;
 };
 type FbWindow = Window & { fbq?: Fbq; _fbq?: Fbq; __tnFbRevoked?: boolean };
 
@@ -57,6 +58,8 @@ function fbqStub(w: FbWindow): Fbq {
   fbq.push = fbq;
   fbq.loaded = true;
   fbq.version = "2.0";
+  // No page view of its own on client-side navigation: its address could hold a phone number.
+  fbq.disablePushState = true;
   fbq.queue = [];
   w.fbq = fbq;
   w._fbq ??= fbq;
@@ -77,11 +80,12 @@ function clearPixelCookies() {
  * The Meta Pixel (issue 558), rendered by the layouts only when the shop saved a pixel id. The
  * server HTML holds nothing of it (cached pages stay the same for everyone, ADR 0006): the script
  * is added in the browser, and only after the visitor accepted a banner that named Meta, on a
- * production domain, away from the pages whose URL holds a secret. Reject (or Cookie settings →
+ * production domain, on a page whose address and referrer say nothing about the shopper
+ * (isPixelAddress: not search, checkout, account, tracking or shared packages). Reject (or Cookie settings →
  * Reject later) pauses the pixel and removes its cookies.
  *
- * Page views: `PageView` once here, and the pixel's own history listener for client-side
- * navigation. `autoConfig` is off, so the pixel reads no buttons, forms or page metadata: only
+ * Page views: one `PageView` per path, sent here; the pixel's own history listener is off, as it
+ * would report every address. `autoConfig` is off too, so the pixel reads no buttons, forms or page metadata: only
  * the events the shop sends (components/analytics/meta.ts) go out.
  */
 export function MetaPixel({ pixelId, serverEvents }: { pixelId: string; serverEvents: boolean }) {
@@ -90,9 +94,10 @@ export function MetaPixel({ pixelId, serverEvents }: { pixelId: string; serverEv
     () => readMarketing(storage()),
     () => null,
   );
-  const host = useSyncExternalStore(
+  // Read again on every render; a navigation renders this through usePathname.
+  const href = useSyncExternalStore(
     noSubscribe,
-    () => window.location.host,
+    () => window.location.href,
     () => null,
   );
   const pathname = usePathname();
@@ -105,7 +110,13 @@ export function MetaPixel({ pixelId, serverEvents }: { pixelId: string; serverEv
     }
   }, []);
 
-  const on = shouldLoadPixel(pixelId, host, site.domains, pathname, marketing);
+  const on = shouldLoadPixel(
+    pixelId,
+    href,
+    typeof document === "undefined" ? "" : document.referrer,
+    site.domains,
+    marketing,
+  );
   useEffect(() => {
     const w = window as FbWindow;
     if (!on) {
@@ -120,13 +131,13 @@ export function MetaPixel({ pixelId, serverEvents }: { pixelId: string; serverEv
       const fbq = fbqStub(w);
       fbq("set", "autoConfig", false, pixelId);
       fbq("init", pixelId);
-      fbq("track", "PageView");
     } else if (w.__tnFbRevoked) {
       w.fbq("consent", "grant");
       w.__tnFbRevoked = false;
     }
+    sendPageView();
     startMeta(serverEvents);
-  }, [on, pixelId, serverEvents]);
+  }, [on, pathname, pixelId, serverEvents]);
 
   useEffect(() => {
     if (marketing === "denied") clearPixelCookies();

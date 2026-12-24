@@ -6,6 +6,7 @@ import {
   englishPath,
   isBanglaPath,
   mayBeBanglaOnly,
+  metaPixelSaved,
 } from "./lib/bangla-site-proxy.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
@@ -20,6 +21,7 @@ import {
   QUERY_SEGMENT,
 } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
+import { contentSecurityPolicy } from "./lib/security-headers.ts";
 import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
@@ -216,6 +218,14 @@ export default async function proxy(request: NextRequest) {
   // N5 pre-launch lock (issue 628) takes over.
   if (!production) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  // A shop with a Meta pixel id saved (issue 558): the policy that also allows Meta's hosts, in
+  // place of next.config's. Every visitor of the shop gets the same one (ADR 0006).
+  if (production && !plain && (await metaPixelSaved())) {
+    response.headers.set(
+      "Content-Security-Policy",
+      contentSecurityPolicy(site.domains, false, true),
+    );
   }
   // An admin's theme preview (issue 358): whatever this browser gets is its own, never shared
   // by a cache, never indexed. These win over next.config's edge `s-maxage` rules.

@@ -9,7 +9,13 @@
 // Like track.ts, an event fired before the pixel is started (a page's first effects run before
 // the layout's, or the visitor has not answered yet) waits in memory for that same page only.
 
-import { metaEvent, relayBody, type MetaEvent } from "../../lib/meta-pixel.ts";
+import {
+  isPixelAddress,
+  metaEvent,
+  readMarketing,
+  relayBody,
+  type MetaEvent,
+} from "../../lib/meta-pixel.ts";
 
 type Fbq = (...args: unknown[]) => void;
 
@@ -70,7 +76,29 @@ function relay(e: MetaEvent, path: string) {
   }
 }
 
+/**
+ * Asked again right before every send: a page's own effects run before MetaPixel's, so after a
+ * client-side navigation (or a Reject in another tab) the pixel may not be stopped yet.
+ */
+function maySend(): boolean {
+  try {
+    return (
+      readMarketing(window.localStorage) === "granted" &&
+      isPixelAddress(window.location.href, document.referrer)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** The page view, sent by the shop (the pixel's own history listener is off, see MetaPixel). */
+export function sendPageView() {
+  const w = window as MetaWindow;
+  if (w.fbq && maySend()) w.fbq("track", "PageView");
+}
+
 function send(w: MetaWindow, q: Queued) {
+  if (!maySend()) return;
   if (q.once && seenOnce(q.once)) return;
   w.fbq!("track", q.event.name, q.event.params, { eventID: q.event.eventId });
   if (state(w).relay) relay(q.event, q.path);

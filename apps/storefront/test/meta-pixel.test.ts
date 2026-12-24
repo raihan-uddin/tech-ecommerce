@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   consentTextKeys,
+  isPixelAddress,
   MARKETING_KEY,
   metaEvent,
   metaPixelId,
@@ -55,24 +56,32 @@ describe("marketing consent", () => {
 });
 
 describe("shouldLoadPixel", () => {
-  it("loads only with an id, consent, a production host and a page without a secret", () => {
-    expect(shouldLoadPixel(ID, "shop.test", domains, "/", "granted")).toBe(true);
-    expect(shouldLoadPixel(ID, "www.shop.test", domains, "/bn/cart", "granted")).toBe(true);
+  const load = (
+    id: string | null | undefined,
+    href: string | null,
+    m: "granted" | "denied" | null,
+  ) => shouldLoadPixel(id, href, "", domains, m);
+
+  it("loads only with an id, consent, a production host and a clean address", () => {
+    expect(load(ID, "https://shop.test/", "granted")).toBe(true);
+    expect(load(ID, "https://www.shop.test/bn/cart", "granted")).toBe(true);
     // No answer yet, or a rejection: nothing loads.
-    expect(shouldLoadPixel(ID, "shop.test", domains, "/", null)).toBe(false);
-    expect(shouldLoadPixel(ID, "shop.test", domains, "/", "denied")).toBe(false);
+    expect(load(ID, "https://shop.test/", null)).toBe(false);
+    expect(load(ID, "https://shop.test/", "denied")).toBe(false);
     // No id, or something that is not one.
     for (const bad of [null, undefined, "", "G-ABC123XYZ9", "12345", `${ID}"><script>`]) {
-      expect(shouldLoadPixel(bad, "shop.test", domains, "/", "granted")).toBe(false);
+      expect(load(bad, "https://shop.test/", "granted")).toBe(false);
     }
-    // Staging, previews, localhost.
-    for (const host of ["staging.shop.test", "localhost:3000", "shop.test.evil.example", null]) {
-      expect(shouldLoadPixel(ID, host, domains, "/", "granted")).toBe(false);
+    // Staging, previews, localhost, the server render.
+    for (const origin of [
+      "https://staging.shop.test/",
+      "http://localhost:3000/",
+      "https://shop.test.evil.example/",
+      null,
+    ]) {
+      expect(load(ID, origin, "granted")).toBe(false);
     }
-    // The password reset and email confirmation pages carry a token in their URL.
-    for (const path of ["/account/reset-password", "/bn/account/confirm-email"]) {
-      expect(shouldLoadPixel(ID, "shop.test", domains, path, "granted")).toBe(false);
-    }
+    expect(load(ID, "https://shop.test/account/login", "granted")).toBe(false);
   });
 
   it("the settings' id is used only when it is an id", () => {
@@ -86,6 +95,94 @@ describe("shouldLoadPixel", () => {
     expect(consentTextKeys("G-ABC123XYZ9", null)).toEqual({ text: "text", textShort: "textShort" });
     expect(consentTextKeys("G-ABC123XYZ9", ID).text).toBe("textAds");
     expect(consentTextKeys(null, ID)).toEqual({ text: "textMeta", textShort: "textMetaShort" });
+  });
+});
+
+describe("isPixelAddress: where the pixel may run", () => {
+  const at = (path: string, referrer = "") => isPixelAddress(`https://shop.test${path}`, referrer);
+
+  it("the catalogue, the offers, the cart, the builder and the order confirmation, in both languages", () => {
+    for (const path of [
+      "/",
+      "/bn",
+      "/cctv-camera",
+      "/bn/cctv-camera/dahua",
+      "/hikvision-ipc2102-4mp",
+      "/hikvision-ipc2102-4mp#reviews",
+      "/brand/hikvision",
+      "/campaign/eid-sale",
+      "/cart",
+      "/order-confirmed",
+      "/package-builder/cctv",
+      "/guides/best-cctv",
+      "/stores/uttara",
+      "/cctv-camera?brand=dahua&attr_resolution_mp=4&price_min=1000&sort=newest&page=2",
+      // A click on the shop's own Meta ad.
+      "/?utm_source=facebook&utm_campaign=eid+sale&utm_id=120210174512345678&fbclid=IwAR0_x-1",
+    ]) {
+      expect([path, at(path)]).toEqual([path, true]);
+    }
+  });
+
+  it.each([
+    ["the account", ["/account", "/bn/account/orders/order_01ABC", "/account/profile"]],
+    ["sign-in with the phone filled in", ["/account/login?phone=01712345678", "/account/login"]],
+    [
+      "reset and confirm links",
+      [
+        "/account/reset-password?token=abc",
+        "/bn/account/reset-password",
+        "/account/confirm-email#token=abc",
+      ],
+    ],
+    ["the checkout", ["/checkout", "/bn/checkout", "/checkout/payment/return"]],
+    ["order tracking", ["/track-order", "/bn/track-order", "/track-order?phone=01712345678"]],
+    ["a shared package", ["/b/Ab3xYz", "/bn/b/abcdef"]],
+    ["search", ["/search?q=ip+camera", "/search", "/brands?q=dahua", "/help?q=refund"]],
+    ["previews", ["/cms-preview/pages/1", "/bn/cms-preview/guides/2"]],
+    [
+      "a phone, email or unknown value anywhere else",
+      [
+        "/?phone=01712345678",
+        "/?token=abc",
+        "/?utm_content=shopper%40example.test",
+        "/?utm_term=01712345678",
+        "/?utm_term=%2B88+01712-345678",
+        "/?utm_term=008801712345678",
+        "/01712345678",
+        "/shopper@example.test",
+        "/shopper%40example.test",
+        "/cart#token=abc",
+      ],
+    ],
+  ])("not on %s", (_, paths) => {
+    for (const path of paths) expect([path, at(path)]).toEqual([path, false]);
+  });
+
+  it("not after a page whose address says something about the shopper: Meta gets the referrer too", () => {
+    for (const from of [
+      "https://shop.test/account/login?phone=01712345678",
+      "https://shop.test/account/orders/order_01ABC",
+      "https://shop.test/search?q=shopper%40example.test",
+      "https://shop.test/b/Ab3xYz",
+      "https://shop.test/track-order",
+      "https://shop.test/checkout?email=shopper%40example.test",
+      "https://mail.example/read?to=shopper%40example.test",
+      "https://mail.example/u/shopper%40example.test",
+      "not a url",
+    ]) {
+      expect([from, at("/", from)]).toEqual([from, false]);
+    }
+    for (const from of [
+      "",
+      "https://shop.test/cctv-camera?page=2",
+      "https://shop.test/checkout",
+      "https://shop.test/bn/checkout/payment/return",
+      "https://www.google.com/",
+      "https://l.facebook.com/",
+    ]) {
+      expect([from, at("/order-confirmed", from)]).toEqual([from, true]);
+    }
   });
 });
 
@@ -112,22 +209,10 @@ describe("metaEvent: the shop's GA4 events as Meta standard events", () => {
     );
   });
 
-  it("add_to_cart and begin_checkout also go from the server", () => {
+  it("add_to_cart also goes from the server", () => {
     const add = metaEvent("add_to_cart", { currency: "BDT", value: 6900, items: [items[0]] }, id)!;
     expect(add).toMatchObject({ name: "AddToCart", server: true, eventId: "AddToCart.abc-123" });
     expect(add.params).not.toHaveProperty("num_items");
-    const checkout = metaEvent("begin_checkout", { currency: "BDT", value: 12100, items }, id)!;
-    expect(checkout).toMatchObject({ name: "InitiateCheckout", server: true });
-    expect(checkout.params).toEqual({
-      content_ids: ["prod_1", "prod_2"],
-      contents: [
-        { id: "prod_1", quantity: 2 },
-        { id: "prod_2", quantity: 1 },
-      ],
-      num_items: 3,
-      value: 12100,
-      currency: "BDT",
-    });
   });
 
   it("purchase: one event id per order number, the same value as GA4", () => {
@@ -145,12 +230,7 @@ describe("metaEvent: the shop's GA4 events as Meta standard events", () => {
     expect(metaEvent("purchase", { value: 1, items }, id)).toBeNull();
   });
 
-  it("search, leads and sign-up carry no product and no person", () => {
-    expect(metaEvent("search", { search_term: "ip camera" }, id)).toMatchObject({
-      name: "Search",
-      params: { search_string: "ip camera" },
-      server: false,
-    });
+  it("leads and sign-up carry no product and no person", () => {
     expect(metaEvent("generate_lead", { lead_source: "contact" }, id)).toMatchObject({
       name: "Lead",
       params: {},
@@ -180,8 +260,11 @@ describe("metaEvent: the shop's GA4 events as Meta standard events", () => {
     }
   });
 
-  it("events Meta has no standard event for are not sent", () => {
+  it("search text, the checkout's events and events Meta has no use for are not sent", () => {
     for (const name of [
+      "search",
+      "begin_checkout",
+      "add_payment_info",
       "view_item_list",
       "select_item",
       "view_cart",
@@ -192,7 +275,7 @@ describe("metaEvent: the shop's GA4 events as Meta standard events", () => {
       "builder_start",
       "ai_referral",
     ]) {
-      expect(metaEvent(name, { items }, id)).toBeNull();
+      expect(metaEvent(name, { items, search_term: "ip camera" }, id)).toBeNull();
     }
   });
 });
@@ -243,6 +326,9 @@ describe("the relay body", () => {
       { ...body, path: "https://evil.example/x" },
       { ...body, path: "/search?q=shopper@example.test" },
       { ...body, path: "relative" },
+      { ...body, path: "/checkout" },
+      { ...body, path: "/b/Ab3xYz" },
+      { ...body, path: "/account/orders/order_01ABC" },
     ]) {
       expect(parseRelayBody(bad)).toBeNull();
     }

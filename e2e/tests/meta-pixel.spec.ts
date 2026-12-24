@@ -103,6 +103,13 @@ test("before a choice nothing of Meta loads; the banner names Meta; the page HTM
   const html = await (await request.get(PRODUCT)).text();
   expect(html).not.toContain("connect.facebook.net");
   expect(html).not.toContain("fbevents");
+  // The policy allows Meta's hosts, for every visitor alike.
+  const policy = async (cookie: string) =>
+    (await request.get(PRODUCT, { headers: { host: new URL(prod).host, cookie } })).headers()[
+      "content-security-policy"
+    ];
+  expect(await policy("a=1")).toContain("https://connect.facebook.net");
+  expect(await policy("tn_consent=granted")).toBe(await policy("a=1"));
   expect(await relayed(request)).toEqual([]);
 });
 
@@ -158,6 +165,60 @@ test("accept: the pixel starts, this page's view is sent, and an add to cart goe
   ]);
   // A product view is browser-only.
   expect((await relayed(request)).some((e) => e.event_name === "ViewContent")).toBe(false);
+});
+
+test("client-side navigation: a page view per clean page, nothing from search or sign-in with a phone number", async ({
+  page,
+}) => {
+  await stubTags(page);
+  await page.addInitScript(() => {
+    window.localStorage.setItem("tn_consent", "granted");
+    window.localStorage.setItem("tn_consent_ads", "granted");
+  });
+  await page.goto(`${prod}${PRODUCT}`);
+  await expect.poll(() => tracked(page, "PageView")).toHaveLength(1);
+  // The pixel's own history listener is off: it would report every address.
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { fbq: { disablePushState: boolean } }).fbq.disablePushState,
+    ),
+  ).toBe(true);
+  // The App Router's own navigation: no reload, so the pixel is still on the page.
+  const go = async (path: string) => {
+    await page.evaluate(
+      (p) =>
+        (window as unknown as { next: { router: { push(p: string): void } } }).next.router.push(p),
+      path,
+    );
+    await page.waitForURL(`${prod}${path}`);
+    await page.waitForLoadState("networkidle");
+  };
+  const events = async () => (await calls(page)).filter((c) => c[0] === "track").map((c) => c[1]);
+  const before = await events();
+  await go("/account/login?phone=01712345678");
+  await go("/search?q=shopper@example.test");
+  await go("/track-order");
+  expect(await events()).toEqual(before);
+  await go("/cart");
+  await expect.poll(() => tracked(page, "PageView")).toHaveLength(2);
+  expect(JSON.stringify(await calls(page))).not.toMatch(/01712345678|example\.test/);
+});
+
+test("a full load of a page with a phone number in its address, or after one, starts no pixel", async ({
+  page,
+}) => {
+  const meta = await stubTags(page);
+  await page.addInitScript(() => {
+    window.localStorage.setItem("tn_consent", "granted");
+    window.localStorage.setItem("tn_consent_ads", "granted");
+  });
+  const login = `${prod}/account/login?phone=01712345678`;
+  await page.goto(login);
+  await page.waitForLoadState("networkidle");
+  await page.goto(`${prod}/cart`, { referer: login });
+  await page.waitForLoadState("networkidle");
+  expect(meta).toEqual([]);
+  expect(await page.evaluate(() => "fbq" in window)).toBe(false);
 });
 
 test("purchase: once per order, under the order number's id, with the order found by the server", async ({
@@ -329,6 +390,8 @@ test("no pixel id saved: the banner speaks of Google Analytics only and nothing 
   await page.goto(`${prod}/`);
   await expect(banner(page)).toContainText("Google Analytics");
   await expect(banner(page)).not.toContainText("Meta");
+  const res = await request.get("/", { headers: { host: new URL(prod).host } });
+  expect(res.headers()["content-security-policy"]).not.toContain("facebook");
   await banner(page).getByRole("button", { name: "Accept" }).click();
   await page.waitForLoadState("networkidle");
   expect(meta).toEqual([]);

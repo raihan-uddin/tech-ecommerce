@@ -1,4 +1,5 @@
-import { isTagFreePath, type ConsentChoice } from "./consent.ts";
+import { OWN_ROUTES } from "@technova/clients/canonical-target";
+import type { ConsentChoice } from "./consent.ts";
 import { isProductionHost } from "./hosts.ts";
 
 // Meta Pixel (issue 558). Pure helpers shared by the pixel component, the event sender, the relay
@@ -7,7 +8,7 @@ import { isProductionHost } from "./hosts.ts";
 // - standard events and their properties: https://developers.facebook.com/docs/meta-pixel/reference
 // - `fbq('consent', 'revoke' | 'grant')`: https://developers.facebook.com/docs/meta-pixel/implementation/gdpr
 // - `autoConfig`: https://developers.facebook.com/docs/meta-pixel/advanced
-// - page views on client-side navigation (the pixel's own history listener):
+// - `disablePushState` (no automatic page view on client-side navigation; the shop sends its own):
 //   https://developers.facebook.com/documentation/meta-pixel/implementation/tag_spa
 // - `eventID` and de-duplication with the Conversions API:
 //   https://developers.facebook.com/docs/marketing-api/conversions-api/deduplicate-pixel-and-server-events
@@ -62,24 +63,95 @@ export function writeMarketing(store: Store | undefined, choice: ConsentChoice):
   }
 }
 
+// Every event the pixel sends carries the page's full address and `document.referrer`, and no
+// setting of the pixel changes that. So it runs only where both are known to hold nothing about
+// the shopper: an allowlist, so a new page or query parameter is closed until it is listed here.
+
+/** The shop's own routes the pixel may run on. Category and product paths are not own routes. */
+const PIXEL_ROUTES = new Set([
+  "brand",
+  "brands",
+  "campaign",
+  "cart",
+  "contact",
+  "corporate-sales",
+  "deals",
+  "guides",
+  "offers",
+  "order-confirmed",
+  "package-builder",
+  "price-list",
+  "stores",
+]);
+const OWN = new Set<string>(OWN_ROUTES);
+
+/** Ad click ids and campaign tags, and the listings' sort, page and filters (lib/catalog). */
+const PIXEL_PARAM =
+  /^(?:utm_[a-z_]+|fbclid|gclid|gbraid|wbraid|msclkid|ttclid|page|upto|sort|limit|in_stock|view|price_min|price_max|brand|attr_\w+)$/;
+
+/** An email address, or a Bangladesh mobile number however it is spaced. Ad ids are longer. */
+const isPersonal = (value: string) =>
+  /@|(?:^|\D)(?:(?:00)?88)?01[3-9]\d{8}(?!\d)/.test(value.replace(/[\s()+.-]/g, ""));
+
+/** The path is a page the pixel may run on; `locale` prefix allowed. */
+export function isPixelPath(pathname: string): boolean {
+  const segments = pathname
+    .replace(/^\/[a-z]{2}(?=\/|$)/, "")
+    .split("/")
+    .filter(Boolean);
+  const [first] = segments;
+  return (
+    segments.every((s) => /^[a-z0-9-]+$/.test(s) && !isPersonal(s)) &&
+    (!first || !OWN.has(first) || PIXEL_ROUTES.has(first))
+  );
+}
+
+const isPixelQuery = (search: URLSearchParams) =>
+  [...search].every(([key, value]) => PIXEL_PARAM.test(key) && !isPersonal(value));
+
+/**
+ * Whether nothing in the page's address or its referrer is about the shopper. The referrer may
+ * also be the bare checkout (the order confirmation's), or another site's address without a query.
+ */
+export function isPixelAddress(href: string, referrer: string): boolean {
+  try {
+    const url = new URL(href);
+    if (!isPixelPath(url.pathname) || !isPixelQuery(url.searchParams)) return false;
+    // A section of the page (#reviews), nothing longer or with a value.
+    if (!/^(?:#[a-z-]{1,40})?$/.test(url.hash)) return false;
+    if (!referrer) return true;
+    const from = new URL(referrer);
+    if (from.host !== url.host)
+      return !from.search && !isPersonal(decodeURIComponent(from.pathname));
+    return (
+      isPixelQuery(from.searchParams) &&
+      (isPixelPath(from.pathname) ||
+        /^(?:\/[a-z]{2})?\/checkout(?:\/payment\/return)?\/?$/.test(from.pathname))
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The pixel may run only with a valid id, on a production domain (never staging, previews or
- * localhost), away from the pages whose URL holds a secret, and after the visitor accepted a
- * banner that named Meta. Anything else: no script, no cookie, no request.
+ * localhost), on an address that says nothing about the shopper (isPixelAddress), and after the
+ * visitor accepted a banner that named Meta. Anything else: no script, no cookie, no request.
  */
 export function shouldLoadPixel(
   id: string | null | undefined,
-  host: string | null | undefined,
+  href: string | null | undefined,
+  referrer: string,
   domains: readonly string[],
-  pathname: string | null | undefined,
   marketing: ConsentChoice | null,
 ): id is string {
   return (
     !!id &&
     META_PIXEL_ID.test(id) &&
     marketing === "granted" &&
-    isProductionHost(host, domains) &&
-    !isTagFreePath(pathname)
+    !!href &&
+    isPixelAddress(href, referrer) &&
+    isProductionHost(new URL(href).host, domains)
   );
 }
 
@@ -98,7 +170,7 @@ export interface MetaEvent {
   server: boolean;
 }
 
-const SERVER_EVENTS = new Set(["AddToCart", "InitiateCheckout", "Lead", "Purchase"]);
+const SERVER_EVENTS = new Set(["AddToCart", "Lead", "Purchase"]);
 
 /** The id both copies of a purchase carry: one per order number (backend: purchaseEventId). */
 export const purchaseEventId = (transactionId: string) => `purchase.${transactionId}`;
@@ -133,9 +205,9 @@ function productParams(ga: Record<string, unknown>, opts: { type?: boolean; coun
 
 /**
  * The Meta standard event for one of the shop's GA4 events (components/analytics/track.ts sends
- * both from the same call), or null for the events Meta has no use for. Only product ids,
- * quantities, amounts and a search term that already passed GA4's personal-data check go out:
- * never a name, phone, email or address.
+ * both from the same call), or null for the others. Search and the checkout's events have none: the
+ * pixel does not run on those pages (isPixelAddress). Only product ids, quantities and amounts go
+ * out: never a name, phone, email, address or search text.
  */
 export function metaEvent(
   gaName: string,
@@ -153,19 +225,11 @@ export function metaEvent(
       return make("ViewContent", productParams(ga, { type: true }));
     case "add_to_cart":
       return make("AddToCart", productParams(ga, { type: true }));
-    case "begin_checkout":
-      return make("InitiateCheckout", productParams(ga, { count: true }));
-    case "add_payment_info":
-      return make("AddPaymentInfo", productParams(ga, {}));
     case "purchase": {
       const id = typeof ga.transaction_id === "string" ? ga.transaction_id : "";
       if (!/^[\w-]{1,40}$/.test(id)) return null;
       return make("Purchase", productParams(ga, { type: true, count: true }), purchaseEventId(id));
     }
-    case "search":
-      return typeof ga.search_term === "string"
-        ? make("Search", { search_string: ga.search_term })
-        : null;
     case "generate_lead":
       return make("Lead", {});
     case "sign_up":
@@ -203,18 +267,23 @@ export function relayBody(e: MetaEvent, pathname: string): RelayBody | null {
 }
 
 const EVENT_ID = /^[\w.-]{8,80}$/;
-const PATH = /^\/(?!\/)[^\s?#\\]{0,300}$/;
 
 /**
  * The relay's check of what a browser sent: a known server event, a visitor who consented, a
- * path of this site and plain numbers. Unknown fields are dropped; anything off gives null.
+ * page the pixel may run on and plain numbers. Unknown fields are dropped; anything off gives null.
  */
 export function parseRelayBody(raw: unknown): RelayBody | null {
   const b = (raw ?? {}) as Record<string, unknown>;
   if (b.consent !== "granted") return null;
   if (typeof b.name !== "string" || !SERVER_EVENTS.has(b.name)) return null;
   if (typeof b.id !== "string" || !EVENT_ID.test(b.id)) return null;
-  if (typeof b.path !== "string" || !PATH.test(b.path)) return null;
+  if (
+    typeof b.path !== "string" ||
+    b.path.length > 300 ||
+    !b.path.startsWith("/") ||
+    !isPixelPath(b.path)
+  )
+    return null;
   const value = money(b.value);
   const contents = Array.isArray(b.contents)
     ? b.contents

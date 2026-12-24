@@ -23,11 +23,11 @@ describe("contentSecurityPolicy", () => {
     expect(csp).toBe(
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net https://challenges.cloudflare.com https://static.cloudflareinsights.com",
+        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com https://static.cloudflareinsights.com",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob: https://shop.test https://*.shop.test https://www.googletagmanager.com https://*.google-analytics.com https://www.facebook.com",
+        "img-src 'self' data: blob: https://shop.test https://*.shop.test https://www.googletagmanager.com https://*.google-analytics.com",
         "font-src 'self' data:",
-        "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://www.facebook.com https://cloudflareinsights.com",
+        "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://cloudflareinsights.com",
         "media-src 'self' https://shop.test https://*.shop.test",
         "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://challenges.cloudflare.com",
         "frame-ancestors 'none'",
@@ -57,6 +57,23 @@ describe("contentSecurityPolicy", () => {
   it("allows GA4: gtag.js from googletagmanager.com, hits to google-analytics.com", () => {
     expect(directive(csp, "script-src")).toContain("https://www.googletagmanager.com");
     expect(directive(csp, "connect-src")).toContain("https://*.google-analytics.com");
+  });
+
+  it("allows Meta's two hosts only for a shop with a pixel id (558), and nothing else changes", () => {
+    expect(csp).not.toMatch(/facebook/);
+    const meta = contentSecurityPolicy(["shop.test"], false, true);
+    const added = (name: string) =>
+      directive(meta, name)
+        .split(" ")
+        .filter((s) => !directive(csp, name).split(" ").includes(s));
+    expect(added("script-src")).toEqual(["https://connect.facebook.net"]);
+    expect(added("img-src")).toEqual(["https://www.facebook.com"]);
+    expect(added("connect-src")).toEqual(["https://www.facebook.com"]);
+    expect(
+      meta
+        .replaceAll(" https://connect.facebook.net", "")
+        .replaceAll(" https://www.facebook.com", ""),
+    ).toBe(csp);
   });
 
   it("allows eval() in development only", () => {
