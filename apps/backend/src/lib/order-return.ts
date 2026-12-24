@@ -189,12 +189,7 @@ export async function ownOrderForReturn(
   if (!order || order.is_draft_order || !customerId || order.customer_id !== customerId) {
     return undefined;
   }
-  // A request staff cancel before confirming it is soft-deleted by core; one they confirmed and
-  // then cancelled keeps its row with `canceled_at`.
-  const returns = await container.resolve(Modules.ORDER).listReturns(
-    { order_id: orderId } as object, // typed as an order filter in core
-    { select: ["id", "created_by", "canceled_at", "deleted_at"], withDeleted: true, take: null },
-  );
+  const returns = await orderReturns(container, orderId);
   return {
     ...order,
     open_change: await openOrderChange(container, orderId),
@@ -203,6 +198,80 @@ export async function ownOrderForReturn(
     ).length,
   };
 }
+
+/**
+ * How a return stands, for the customer. Medusa's own fields say it all; nothing is stored for it.
+ * - `asked`: the customer's own request, which staff have not decided on (an open return).
+ * - `accepted`: staff confirmed the return. Says nothing about a refund.
+ * - `received`: staff received products from it, all or some.
+ * - `declined`: staff cancelled the customer's request instead of confirming it (core deletes it).
+ * - `closed`: staff cancelled the customer's return after accepting it, before any product came.
+ */
+export type ReturnState = "asked" | "accepted" | "received" | "declined" | "closed";
+
+export type ReturnRow = {
+  status: string;
+  created_by?: string | null;
+  created_at: string | Date;
+  canceled_at?: unknown;
+  deleted_at?: unknown;
+  exchange_id?: string | null;
+  claim_id?: string | null;
+};
+
+/**
+ * The returns to show with an order, newest first, only their state and the day they were begun.
+ * Of a return staff began, only what they confirmed: their drafts and what they cancelled stay
+ * inside. The goods coming back in an exchange or a claim are a return row too, but not a return the
+ * customer should read about. A declined or closed one is shown while it is the newest.
+ */
+export function returnStates(rows: ReturnRow[], customerId: string | null) {
+  const stateOf = (r: ReturnRow): ReturnState | null => {
+    if (r.exchange_id || r.claim_id) return null;
+    const own = !!customerId && r.created_by === customerId;
+    if (r.deleted_at) return own ? "declined" : null;
+    if (r.canceled_at) return own ? "closed" : null;
+    if (r.status === "requested") return "accepted";
+    if (r.status === "received" || r.status === "partially_received") return "received";
+    return r.status === "open" && own ? "asked" : null;
+  };
+  return rows
+    .map((r) => ({ state: stateOf(r), begun_at: new Date(r.created_at).toISOString() }))
+    .filter((r): r is { state: ReturnState; begun_at: string } => !!r.state)
+    .sort((a, b) => b.begun_at.localeCompare(a.begun_at))
+    .filter((r, i) => i === 0 || (r.state !== "declined" && r.state !== "closed"));
+}
+
+/** `returnStates` of an order, for the tracking answers (signed in and guest). */
+export async function orderReturnStates(
+  container: MedusaContainer,
+  order: { id: string; customer_id: string | null },
+) {
+  return returnStates(await orderReturns(container, order.id), order.customer_id);
+}
+
+/**
+ * Every return of the order. A request staff cancel before confirming it is soft-deleted by core;
+ * one they confirmed and then cancelled keeps its row with `canceled_at`.
+ */
+const orderReturns = (container: MedusaContainer, orderId: string): Promise<ReturnRow[]> =>
+  container.resolve(Modules.ORDER).listReturns(
+    { order_id: orderId } as object, // typed as an order filter in core
+    {
+      select: [
+        "id",
+        "status",
+        "created_by",
+        "created_at",
+        "canceled_at",
+        "deleted_at",
+        "exchange_id",
+        "claim_id",
+      ],
+      withDeleted: true,
+      take: null,
+    },
+  ) as Promise<unknown> as Promise<ReturnRow[]>;
 
 /** The order's open change, or null: Medusa allows one at a time (edit, return, claim …). */
 export async function openOrderChange(container: MedusaContainer, orderId: string) {
