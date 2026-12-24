@@ -33,6 +33,9 @@ export const CHECKOUT_RUNNING =
 export const ERASE_TOO_SLOW =
   "The erase took too long and was stopped. Nothing was erased. Try again later. If it happens again, tell the developer.";
 
+/** Another Owner erased the customer, with the same request, just before. */
+const ALREADY_ERASED = "This customer's personal data was already erased. Reload the page.";
+
 const refused = (why: string) => new MedusaError(MedusaError.Types.NOT_ALLOWED, why);
 
 /** The longest one statement of the erase may run or wait for a row; then all of it is undone. */
@@ -412,6 +415,13 @@ export async function erasePersonalData(
         { request_id: requestId, id: customerId },
       );
       if (!rows[0]) {
+        const { rows: before } = await trx.raw(
+          `select 1 from customer where id = ? and metadata->>'erased_at' is not null`,
+          [customerId],
+        );
+        if (before.length) {
+          throw new MedusaError(MedusaError.Types.CONFLICT, ALREADY_ERASED);
+        }
         throw new MedusaError(
           MedusaError.Types.CONFLICT,
           "The customer withdrew the request, or it was closed. Nothing was erased.",
