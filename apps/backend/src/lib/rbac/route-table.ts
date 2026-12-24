@@ -1168,6 +1168,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
   // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
   { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
+  // Someone asked for no more review or alert emails (issues 1738, 1718): as editing a customer.
+  {
+    methods: ["POST"],
+    path: "/admin/email-opt-outs",
+    need: all("customers.view", "orders.create"),
+  },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),

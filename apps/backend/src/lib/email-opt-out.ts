@@ -130,16 +130,16 @@ export async function undoStop(scope: MedusaContainer, token: string): Promise<b
  * back). An account's own alerts stay: its owner manages them on the account page.
  *
  * Returns the id of this stop, for the undo token: no row has it when the address was already
- * stopped. `firm` (the account's own choice) takes over a row that is there, so that an undo
- * token from a link can no longer remove it.
+ * stopped. `firm` (chosen in the account, or recorded by staff) takes over a row that is there,
+ * so that an undo token from a link can no longer remove it.
  */
 async function stop(
   scope: MedusaContainer,
   email: string,
   topic: EmailTopic,
   firm = false,
+  id = generateEntityId(undefined, "emout"),
 ): Promise<string> {
-  const id = generateEntityId(undefined, "emout");
   const products = await pgOf(scope).transaction(async (trx) => {
     await trx.raw(
       `insert into email_opt_out (id, email_hash, topic) values (?, ?, ?)
@@ -216,4 +216,22 @@ export async function setEmailPreference(
     await stop(scope, email, topic, true);
   }
   return emailPreferences(scope, customerId);
+}
+
+/**
+ * Staff record that someone asked, by phone or message, for no more of these emails: also for an
+ * address without an account. `audit` gets the id of each stop and runs before anything changes:
+ * if the activity log cannot be written, nothing is stopped.
+ */
+export async function stopByStaff(
+  scope: MedusaContainer,
+  email: string,
+  topics: EmailTopic[],
+  audit: (id: string, topic: EmailTopic) => Promise<unknown>,
+) {
+  for (const topic of new Set(topics)) {
+    const id = generateEntityId(undefined, "emout");
+    await audit(id, topic);
+    await stop(scope, email, topic, true, id);
+  }
 }

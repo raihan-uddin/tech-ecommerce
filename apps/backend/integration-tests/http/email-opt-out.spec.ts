@@ -8,6 +8,8 @@ import type DemandModuleService from "../../src/modules/demand/service";
 import { Migration20261224190000 } from "../../src/modules/email-change/migrations/Migration20261224190000";
 import { placeOrder } from "../helpers/checkout";
 import { confirmEmail } from "../helpers/email-confirmation";
+import { staffUser } from "../helpers/staff";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
 
 jest.setTimeout(240 * 1000);
 
@@ -310,6 +312,61 @@ medusaIntegrationTestRunner({
 
         for (const body of [{}, { topic: "orders", receive: false }, { topic: "alerts" }])
           expect((await api.post(MINE, body, who.config)).status).toBe(400);
+      });
+
+      it("staff record a stop for an address; the activity log does not name it", async () => {
+        const container = getContainer();
+        await seedRoles(container);
+        const as = async (role: string) => ({
+          headers: (await staffUser(container, role)).headers,
+          ...ok,
+        });
+        const seller = await as("sales_showroom");
+        const record = (body: object, config: object = seller) =>
+          api.post("/admin/email-opt-outs", body, config);
+        const both = { email: ` ${EMAIL.toUpperCase()} `, topics: ["alerts", "reviews"] };
+
+        // `accounts` sees customers but may not edit them; `warehouse_stock` does neither.
+        for (const role of ["accounts", "warehouse_stock"])
+          expect((await record(both, await as(role))).status).toBe(403);
+        expect((await record(both, ok)).status).toBe(401);
+        for (const body of [
+          { email: EMAIL },
+          { email: EMAIL, topics: [] },
+          { email: EMAIL, topics: ["orders"] },
+          { email: "not-an-address", topics: ["alerts"] },
+          { ...both, note: "x" },
+        ])
+          expect((await record(body)).status).toBe(400);
+        expect(await rows()).toEqual([]);
+
+        // A guest who had pressed the link already: the same answer, and the old undo is over.
+        const alert = await stockAlert();
+        const undo = (await send(stopToken("s", alert.id, EMAIL))).data.undo as string;
+        const later = await stockAlert({ variant_id: "variant_2" });
+        const res = await record(both);
+        expect([res.status, res.data]).toEqual([200, { ok: true }]);
+        await send(undo, "undo");
+        expect(await rows()).toEqual([
+          { email_hash: emailHash(EMAIL), topic: "alerts" },
+          { email_hash: emailHash(EMAIL), topic: "reviews" },
+        ]);
+        expect((await demand.retrieveStockAlert(later.id)).status).toBe("cancelled");
+
+        const { rows: log } = await pg().raw(
+          `select * from audit_entry where entity_type = 'email_opt_out' order by created_at`,
+        );
+        expect(log.map((e) => [e.action, e.after])).toEqual([
+          ["email_opt_out.create", { topic: "alerts" }],
+          ["email_opt_out.create", { topic: "reviews" }],
+        ]);
+        const { rows: ids } = await pg().raw(`select id from email_opt_out`);
+        expect(log.map((e) => e.entity_id).sort()).toEqual(ids.map((r) => r.id).sort());
+        const { rows: all } = await pg().raw(`select a::text as line from audit_entry a`);
+        for (const { line } of all) {
+          expect(String(line).toLowerCase()).not.toContain(EMAIL);
+          expect(line).not.toContain(emailHash(EMAIL));
+        }
       });
 
       it("the migration goes down and up again", async () => {
