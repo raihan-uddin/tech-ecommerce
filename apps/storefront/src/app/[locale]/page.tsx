@@ -313,9 +313,9 @@ async function load(home: HomeBanners) {
   }
 }
 
-// Any failed read (backend down or not configured, a bad response, a mapping bug): the page still
-// renders, per request, so the degraded state is never cached (at build time this makes the route
-// dynamic; during a revalidation the old page stays).
+// A read that failed without a last good answer (lib/data/last-good.ts): never a cached page. At
+// build time this makes the route dynamic, and it then renders per request with "unavailable" texts.
+// A cached route ends here in the error page, which says that the shop is unavailable (issue 1940).
 async function uncached(err: unknown) {
   await connection();
   console.error(err);

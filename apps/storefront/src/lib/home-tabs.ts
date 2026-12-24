@@ -15,6 +15,7 @@ import { categoryRow, toCardProduct, type CardProduct } from "./catalog/products
 import { listCategories } from "./data/categories.ts";
 import { catalogProducts } from "./data/catalog-memory.ts";
 import { listProducts } from "./data/products.ts";
+import { lastGood } from "./data/last-good.ts";
 import { tags } from "./data/tags.ts";
 import { listedProducts } from "./catalog/listing.ts";
 import { getOutOfStockMode } from "./data/settings.ts";
@@ -83,7 +84,7 @@ export interface HomeTabRow {
  * page and every tab request read this, so a tab never costs a backend call of its own. Only
  * categories this catalogue has, with at least one card, in the page's order.
  */
-export const homeTabRows = unstable_cache(
+const cachedTabRows = unstable_cache(
   async (): Promise<HomeTabRow[]> => {
     const [categories, catalogue, mode] = await Promise.all([
       listCategories(),
@@ -116,6 +117,7 @@ export const homeTabRows = unstable_cache(
   ["home-tab-rows"],
   { tags: [tags.listing, tags.catalog], revalidate: 600 },
 );
+export const homeTabRows = () => lastGood("home-tab-rows", cachedTabRows);
 
 /** The category tabs in `locale`, at most CATEGORY_TABS. */
 export function categoryTabs(

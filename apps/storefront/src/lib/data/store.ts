@@ -2,11 +2,10 @@ import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
 import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
+import { MedusaUnavailableError } from "../unavailable.ts";
+import { lastGood } from "./last-good.ts";
 
-/** Medusa is down, unreachable or not configured. Pages show the "temporarily unavailable" state. */
-export class MedusaUnavailableError extends Error {
-  override name = "MedusaUnavailableError";
-}
+export { MedusaUnavailableError };
 
 export const SAFETY_REVALIDATE_SECONDS = 600;
 
@@ -33,9 +32,15 @@ type StoreGetOptions = {
 /**
  * GET a Store API route through the JS SDK, cached with tags.
  * Returns null for 404 (callers turn it into notFound()); network errors and 5xx become
- * MedusaUnavailableError; other errors (4xx = our bug) are rethrown unchanged.
+ * MedusaUnavailableError; other errors (4xx = our bug) are rethrown unchanged. A tagged read answers
+ * with its last good answer instead of MedusaUnavailableError when it has one (last-good.ts).
  */
 export async function storeGet<T>(path: string, options: StoreGetOptions): Promise<T | null> {
+  if (options.noStore) return read<T>(path, options);
+  return lastGood(`${path} ${JSON.stringify(options.query ?? {})}`, () => read<T>(path, options));
+}
+
+async function read<T>(path: string, options: StoreGetOptions): Promise<T | null> {
   if (!serverEnv().MEDUSA_PUBLISHABLE_KEY) {
     throw new MedusaUnavailableError("MEDUSA_PUBLISHABLE_KEY is not set");
   }

@@ -466,6 +466,8 @@
   "error": {
     "title": "Something went wrong",
     "body": "We could not load this page. Please try again.",
+    "awayTitle": "The shop is temporarily unavailable",
+    "awayBody": "Please try again in a few minutes.",
     "retry": "Try again"
   },
   "pdp": {

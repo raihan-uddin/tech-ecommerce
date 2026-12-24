@@ -19,6 +19,7 @@ const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const OUT_OF_STOCK_SETTINGS = /out-of-stock-settings\.spec\.ts$/;
 const HERO_RULES = /hero-rules\.spec\.ts$/;
+const BACKEND_AWAY = /backend-away\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
@@ -36,6 +37,7 @@ const SHOP_SETTINGS = [
   FEATURE_SWITCHES,
   OUT_OF_STOCK_SETTINGS,
   HERO_RULES,
+  BACKEND_AWAY,
 ];
 
 // CI runs two halves side by side, each on its own storefront and mock: "pages" (the desktop and
@@ -194,6 +196,13 @@ const config = defineConfig({
       testMatch: HERO_RULES,
       dependencies: ["out-of-stock-settings"],
       use: { ...devices["Desktop Chrome"] },
+    },
+    // The backend is away for every page (issue 1940), so this runs alone, last of all.
+    {
+      name: "backend-away",
+      testMatch: BACKEND_AWAY,
+      dependencies: ["hero-rules"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],
 });

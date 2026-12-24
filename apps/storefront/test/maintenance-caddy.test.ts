@@ -383,7 +383,9 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
         );
         const res = await send("GET", "/some/page", headers);
         stopUpstream();
-        expect([res.status, res.headers["cache-control"]]).toEqual([status, cacheControl]);
+        // No cache keeps an error page (issue 1940).
+        const kept = status >= 500 ? "no-store" : cacheControl;
+        expect([res.status, res.headers["cache-control"]]).toEqual([status, kept]);
         return res.headers["cloudflare-cdn-cache-control"];
       };
       const shared = "public, s-maxage=60";
