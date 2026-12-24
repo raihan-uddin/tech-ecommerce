@@ -166,7 +166,6 @@ describe("invoice data", () => {
     }
   });
 
-  /** The amounts of the lines above the total add up to it. */
   it("without a coupon: no coupon line, and the lines add up to the total", () => {
     const inv = invoiceOf(order, "delivery", business, null, "en");
     expect([inv.discount, inv.coupon]).toEqual([0, null]);
@@ -278,10 +277,33 @@ describe("invoice after a return (issue 2047)", () => {
     }
   });
 
+  it.each([
+    ["delivery given back after a return", afterReturn(1, 0), 60, 12250],
+    ["৳500 given back without a return", afterReturn(0, 0), 500, 24060],
+    ["৳1,000 added to the total", afterReturn(1, 0), -1000, 13310],
+  ])("%s: an adjustment before the total, and all lines add up", (_name, now, credit, total) => {
+    const inv = invoiceOf(
+      { ...now, credit_line_total: credit, total },
+      "delivery",
+      business,
+      null,
+      "en",
+    );
+    const lines = invoiceTotals(inv, "en");
+    expect(lines.slice(-2)).toEqual([
+      ["Adjustment", -credit, false],
+      ["Total", total, true],
+    ]);
+    expect(addsUp(lines)).toBe(true);
+    expect(invoiceTotals(inv, "bn").at(-2)![0]).toBe("সমন্বয়");
+  });
+
   it("no return: no extra line", () => {
     const inv = invoiceOf(afterReturn(0, 0), "delivery", business, null, "en");
     expect(inv.items[0]).toMatchObject({ total: 25000, returned: 0, remaining: 2 });
-    expect(invoiceTotals(inv, "en").map(([label]) => label)).not.toContain("Returned items");
+    const labels = invoiceTotals(inv, "en").map(([label]) => label);
+    expect(labels).not.toContain("Returned items");
+    expect(labels).not.toContain("Adjustment");
   });
 });
 

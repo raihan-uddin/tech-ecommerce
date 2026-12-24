@@ -51,6 +51,8 @@ export type OrderEmailData = {
     coupon?: string | null;
     /** What the returned items took off the order (issue 2047); 0 or absent without a return. */
     returned?: number;
+    /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
+    adjustment?: number;
     total: number;
     address: string | null; // delivery address, one line
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
@@ -124,8 +126,9 @@ const T = {
     discount: "Discount",
     coupon: (code: string) => `Coupon (${code})`,
     returned: "Returned",
-    remaining: "Remaining",
+    remaining: "Kept",
     returnedItems: "Returned items",
+    adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
     paymentFee: "Payment fee",
     total: "Total",
@@ -251,9 +254,10 @@ const T = {
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     coupon: (code: string) => `কুপন (${code})`,
-    returned: "ফেরত এসেছে",
-    remaining: "বাকি আছে",
-    returnedItems: "ফেরত আসা পণ্য",
+    returned: "ফেরত দিয়েছেন",
+    remaining: "রেখেছেন",
+    returnedItems: "ফেরত দেওয়া পণ্য",
+    adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
@@ -411,6 +415,11 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
           string,
           string,
         ][])
+      : []),
+    ...(o.adjustment
+      ? ([
+          [t.adjustment, `${o.adjustment < 0 ? "− " : ""}${formatPrice(Math.abs(o.adjustment))}`],
+        ] as [string, string][])
       : []),
     [t.total, formatPrice(o.total)],
   ];

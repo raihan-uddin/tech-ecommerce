@@ -44,6 +44,11 @@ export type InvoiceData = {
   coupon: string | null;
   /** What the returned items took off the order (issue 2047); 0 without a return. */
   returned: number;
+  /**
+   * What the shop took off the total beyond the returned items (Medusa's credit lines), such as
+   * the delivery charge given back: below 0. Above 0 when it was added to the total; 0 without.
+   */
+  adjustment: number;
   shipping: number;
   /** The online-payment fee (issue 494), or null when the order has none. */
   payment_fee: { amount: number; percent: number } | null;
@@ -75,6 +80,7 @@ export type InvoiceOrder = {
   item_discount_total?: number | null;
   shipping_total: number;
   tax_total: number;
+  credit_line_total?: number | null;
   total: number;
   promotions?: { code?: string | null; is_automatic?: boolean | null }[] | null;
   items?: {
@@ -110,6 +116,7 @@ export const INVOICE_ORDER_FIELDS = [
   "item_discount_total",
   "shipping_total",
   "tax_total",
+  "credit_line_total",
   "total",
   "promotions.code",
   "promotions.is_automatic",
@@ -221,6 +228,7 @@ export function invoiceOf(
     discount: discount + back.discount,
     coupon,
     returned: back.total,
+    adjustment: 0 - Number(order.credit_line_total ?? 0),
     shipping: Number(order.shipping_total),
     payment_fee: fee > 0 ? { amount: fee, percent } : null,
     vat:

@@ -72,6 +72,7 @@ const ORDER_FIELDS = [
   "item_subtotal",
   "shipping_total",
   "item_discount_total",
+  "credit_line_total",
   "total",
   "promotions.code",
   "promotions.is_automatic",
@@ -108,6 +109,7 @@ type OrderRow = {
   item_subtotal: number;
   shipping_total: number;
   item_discount_total?: number | null;
+  credit_line_total?: number | null;
   total: number;
   promotions?: OrderPromotion[] | null;
   items: {
@@ -303,6 +305,7 @@ export async function buildOrderEmailData(
       discount: discount + back.discount,
       coupon,
       returned: back.total,
+      adjustment: 0 - Number(order.credit_line_total ?? 0),
       total: Number(order.total),
       address:
         fulfilment === "delivery"

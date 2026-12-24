@@ -36,8 +36,9 @@ const T = {
     discount: "Discount",
     coupon: (code: string) => `Coupon (${code})`,
     returned: "Returned",
-    remaining: "Remaining",
+    remaining: "Kept",
     returnedItems: "Returned items",
+    adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
     paymentFee: (pct: number) => `Payment fee (${pct}%)`,
     vat: (pct: number) => `VAT (${pct}%)`,
@@ -66,9 +67,10 @@ const T = {
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     coupon: (code: string) => `কুপন (${code})`,
-    returned: "ফেরত এসেছে",
-    remaining: "বাকি আছে",
-    returnedItems: "ফেরত আসা পণ্য",
+    returned: "ফেরত দিয়েছেন",
+    remaining: "রেখেছেন",
+    returnedItems: "ফেরত দেওয়া পণ্য",
+    adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: (pct: number) => `পেমেন্ট ফি (${pct}%)`,
     vat: (pct: number) => `ভ্যাট (${pct}%)`,
@@ -162,7 +164,7 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
 /**
  * The totals lines under the items: [label, amount, bold]. Items before the coupon, the coupon
  * (issue 1162), what came back (issue 2047), delivery, the payment fee, VAT only when the shop
- * charges it, then the total.
+ * charges it, an adjustment (`InvoiceData.adjustment`), then the total.
  * Exported for tests.
  */
 export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number, boolean][] {
@@ -180,6 +182,7 @@ export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number
     const label = inv.vat.included ? t.vatIncluded : t.vat;
     totals.push([label(inv.vat.rate_pct), inv.vat.amount, false]);
   }
+  if (inv.adjustment) totals.push([t.adjustment, inv.adjustment, false]);
   totals.push([t.total, inv.total, true]);
   return totals;
 }

@@ -123,6 +123,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
   // The lines as ordered, and what came back as its own line (issue 2047).
   const back = returnedItems(items.map((i) => ({ ...i, subtotal: i.original_total })));
   const discount = discountNow + back.discount;
+  // What the shop took off beyond that, such as the delivery charge given back; below 0: added.
+  const credit = Number(order.credit_line_total ?? 0);
   const a = order.shipping_address;
   const shipping = order.shipping_total ?? 0;
   const showroom = settings ? addressLine(settings, locale) : undefined;
@@ -336,6 +338,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
               { label: t("delivery"), value: shipping ? formatPrice(shipping) : t("free") },
               ...(payFee > 0
                 ? [{ label: t("paymentFee", { percent: feePercent }), value: formatPrice(payFee) }]
+                : []),
+              ...(credit
+                ? [
+                    {
+                      label: t("adjustment"),
+                      value: `${credit > 0 ? "− " : ""}${formatPrice(Math.abs(credit))}`,
+                    },
+                  ]
                 : []),
             ].map(({ label, value, saving }) => (
               <div key={label} className="flex justify-between gap-4">
