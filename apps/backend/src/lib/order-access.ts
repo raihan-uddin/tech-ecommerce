@@ -15,6 +15,9 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 
 export const ORDER_TOKEN_HEADER = "x-order-token";
 
+/** The confirmation opens for 24 hours after the order: how long its cart hands out the token. */
+export const CONFIRMATION_HOURS = 24;
+
 let key: Buffer | undefined;
 /** Derived from COOKIE_SECRET (required in production by medusa-config.ts). */
 const secret = () =>

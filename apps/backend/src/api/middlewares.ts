@@ -110,6 +110,7 @@ import {
   cartOwnerGuard,
   collectionOwnerGuard,
   markCartComplete,
+  markCartRead,
   markCartRenew,
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -2207,7 +2208,7 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts/:id",
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-      middlewares: [cartOwnerGuard],
+      middlewares: [markCartRead, cartOwnerGuard],
     },
     {
       matcher: "/store/carts/:id/renew",

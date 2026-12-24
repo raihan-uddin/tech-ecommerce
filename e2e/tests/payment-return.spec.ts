@@ -119,7 +119,9 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
 
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-  const gateway = (state: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received") =>
+  const gateway = (
+    state: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "yesterday",
+  ) =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
       data: { state, gateways: [provider] },
     });
@@ -401,6 +403,24 @@ test("the order cannot be placed after paying: the shopper is told and given the
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
   expect(await orders()).toBe(0);
+});
+
+test("back more than 24 hours after the order: to order tracking, with an empty cart", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  // The gateway told the shop; the shopper never came back that day.
+  await gateway("paid");
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await page.request.post(`${MOCK}/store/carts/${cartId}/complete`);
+  expect(await orders()).toBe(1);
+  await gateway("yesterday");
+  await page.goto("/bn/checkout/payment/return");
+  await expect(page).toHaveURL(/\/bn\/track-order$/);
+  expect((await page.context().cookies()).some((c) => c.name === "tn_cart")).toBe(false);
+  expect(await orders()).toBe(1);
 });
 
 // The two answers the shopper can get besides "failed" (its own test above), in বাংলা (issue 515).

@@ -113,6 +113,8 @@ type Completion =
   | { busy: true }
   /** There is no such cart any more. */
   | { gone: true }
+  /** The order was placed more than 24 hours ago: its confirmation does not open again. */
+  | { earlier: true }
   /** Paid, and the order is another customer's: not shown to this shopper. */
   | { received: true }
   /** Anything else (stock, a changed cart, our own server): the shopper may already have paid. */
@@ -122,6 +124,8 @@ type Completion =
 const NOT_AUTHORIZED = /not authorized with the provider/i;
 /** Medusa's answer (409) while another request holds the cart: its error handler rewords it. */
 const BUSY = /already being completed|conflicted with another request/i;
+/** Our backend's answer (409 `order_placed`) for a cart whose order is older than 24 hours. */
+const ORDERED_BEFORE = /order was placed from this cart/i;
 /** Medusa's answer to a change of a cart that has become an order. */
 const COMPLETED = /is already completed/i;
 
@@ -135,6 +139,7 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
   } catch (err) {
     if (!(err instanceof FetchError)) throw err;
     if (err.status === 404) return { gone: true };
+    if (ORDERED_BEFORE.test(err.message)) return { earlier: true };
     if (cartRefusal(err) === "paid") return { received: true };
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
@@ -422,6 +427,11 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   const completion = await completeGatewayCart(cartId);
   if ("gone" in completion) return { status: "none" };
   if ("received" in completion) return { status: "received" };
+  if ("earlier" in completion) {
+    // Order number and phone open it there; this browser starts with an empty cart.
+    await leavePaidCart();
+    redirect(localePath(routes.trackOrder, locale));
+  }
   if ("problem" in completion) {
     // Not "the gateway has not confirmed": the shopper may have paid and still has no order.
     // Staff find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).

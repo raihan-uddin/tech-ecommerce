@@ -7,7 +7,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { normalizeBdMobile } from "../../../../lib/bd-mobile";
 import { fulfilmentType } from "../../../../lib/email/order-emails";
-import { orderToken } from "../../../../lib/order-access";
+import { CONFIRMATION_HOURS, orderToken } from "../../../../lib/order-access";
 
 /** Loose on purpose: a value that cannot match gets the same 404 as a wrong one. */
 export const PlacedOrderBody = z.object({
@@ -23,9 +23,6 @@ export function placedInput(body: unknown): { cartId: string | null; phone: stri
     phone: typeof phone === "string" ? normalizeBdMobile(phone) : null,
   };
 }
-
-/** The shopper presses "Place order" again within minutes; an old cart id opens nothing. */
-export const PLACED_MAX_AGE_HOURS = 24;
 
 /** An id no order has. */
 const NO_ORDER = "-";
@@ -46,7 +43,7 @@ type Row = {
  * - An order of a registered customer opens only for that customer, signed in. A guest's order
  *   opens with the phone given at checkout: the cart id alone opens nothing.
  * - One answer for everything else (unknown cart, a cart without an order, wrong phone, another
- *   customer's order, an order older than PLACED_MAX_AGE_HOURS): 404, after the same queries.
+ *   customer's order, an order older than CONFIRMATION_HOURS): 404, after the same queries.
  * - The answer holds what the browser would have got from completing the cart: the order's id, the
  *   token that opens its confirmation page, and whether it is picked up. That page reads the
  *   payment from the order itself.
@@ -72,7 +69,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     ],
     filters: {
       id: (links[0] as { order_id?: string } | undefined)?.order_id ?? NO_ORDER,
-      created_at: { $gte: new Date(Date.now() - PLACED_MAX_AGE_HOURS * 3_600_000) },
+      created_at: { $gte: new Date(Date.now() - CONFIRMATION_HOURS * 3_600_000) },
     },
   });
   const order = (data as unknown as Row[])[0];

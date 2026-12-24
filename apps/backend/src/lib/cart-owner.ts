@@ -20,6 +20,7 @@ import {
   completeCartWorkflowId,
   createCartWorkflow,
 } from "@medusajs/medusa/core-flows";
+import { CONFIRMATION_HOURS } from "./order-access";
 import { packageOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { sessionRef } from "./payments/gateway-provider";
@@ -48,11 +49,13 @@ import { paymentFeeOf } from "./settings/schemas";
  *   `RETURN_MS` of the payment's start.
  *
  * A guest's cart (no customer, or a customer record without an account) is not touched: its id is
- * the only thing a guest has.
+ * the only thing a guest has. An order placed from it opens for `CONFIRMATION_HOURS` that way;
+ * after that, reading or completing the cart only says that there is an order.
  */
 
 export const CART_NOT_YOURS = "This cart belongs to another customer.";
 export const CART_PAYING = "A payment for this cart is in progress.";
+export const ORDER_PLACED = "An order was placed from this cart.";
 export const CART_PAID = "The payment for this cart was received.";
 
 /** How long after a payment was started somebody may still be paying it, or coming back from it. */
@@ -146,14 +149,34 @@ export function cartAccess(
   return { access: held ? "paying" : "other", mayComplete: payments.length > 0, showOrder };
 }
 
-/** The two routes another shopper may still use, marked by their own matchers in middlewares.ts. */
-type CartRoute = "renew" | "complete";
+/** A guest's cart that became an order more than `CONFIRMATION_HOURS` ago. */
+export const isOldGuestOrder = (cart: CartRow, now = Date.now()) =>
+  !!cart.completed_at &&
+  !cart.customer?.has_account &&
+  now - new Date(cart.completed_at).getTime() >= CONFIRMATION_HOURS * 3_600_000;
+
+/** What the storefront needs of such a cart: it is done, and how it was paid. */
+const orderedCart = (cart: CartRow) => ({
+  id: cart.id,
+  completed_at: cart.completed_at,
+  items: [],
+  payment_collection: {
+    payment_sessions: (cart.payment_collection?.payment_sessions ?? []).flatMap((s) =>
+      s ? [{ provider_id: s.provider_id, status: s.status }] : [],
+    ),
+  },
+});
+
+/** Routes with a rule of their own, marked by their own matchers in middlewares.ts. */
+type CartRoute = "read" | "renew" | "complete";
 const marked = new WeakMap<object, CartRoute>();
 const mark =
-  (route: CartRoute) => (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
-    if (req.method === "POST") marked.set(req, route);
+  (route: CartRoute, method = "POST") =>
+  (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
+    if (req.method === method) marked.set(req, route);
     next();
   };
+export const markCartRead = mark("read", "GET");
 export const markCartRenew = mark("renew");
 export const markCartComplete = mark("complete");
 
@@ -183,6 +206,13 @@ const guard =
       if (!cart) return next();
       const { access, mayComplete, showOrder } = cartAccess(cart, actorOf(req));
       const route = marked.get(req);
+      if (isOldGuestOrder(cart)) {
+        if (route === "read") return void res.json({ cart: orderedCart(cart) });
+        if (route === "complete") {
+          const placed = { type: "not_allowed", code: "order_placed", message: ORDER_PLACED };
+          return void res.status(409).json(placed);
+        }
+      }
       if (access === "own" || route === "renew") return next();
       if (route === "complete" && mayComplete) {
         const json = res.json.bind(res);

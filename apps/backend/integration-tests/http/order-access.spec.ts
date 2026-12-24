@@ -1,4 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { placeOrder } from "../helpers/checkout";
@@ -86,6 +87,61 @@ medusaIntegrationTestRunner({
         expect((await read("order_missing", { "x-order-token": guest.orderToken })).status).toBe(
           404,
         );
+
+        // Completing the cart again gives the same order for 24 hours, then only that there is one;
+        // its own customer keeps it.
+        const { data: links } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order_cart",
+          fields: ["order_id", "cart_id"],
+        });
+        const cartOf = (id: string) =>
+          (links as unknown as { order_id: string; cart_id: string }[]).find(
+            (l) => l.order_id === id,
+          )!.cart_id;
+        const again = (id: string, headers: Record<string, string> = {}) =>
+          api.post(
+            `/store/carts/${cartOf(id)}/complete`,
+            {},
+            { headers: { "x-publishable-api-key": pk, ...headers }, validateStatus: () => true },
+          );
+        const cart = async (id: string, headers: Record<string, string> = {}) =>
+          (
+            await api.get(`/store/carts/${cartOf(id)}`, {
+              headers: { "x-publishable-api-key": pk, ...headers },
+            })
+          ).data.cart;
+        expect((await again(guest.order.id)).data).toMatchObject({
+          order: { id: guest.order.id },
+          order_token: guest.orderToken,
+        });
+        expect((await cart(guest.order.id)).shipping_address.phone).toBe("01700000000");
+
+        const completed_at = new Date(Date.now() - 25 * 3_600_000);
+        await container.resolve("__pg_connection__")("cart").update({ completed_at });
+        const late = await again(guest.order.id);
+        expect([late.status, late.data]).toEqual([
+          409,
+          {
+            type: "not_allowed",
+            code: "order_placed",
+            message: "An order was placed from this cart.",
+          },
+        ]);
+        expect(await cart(guest.order.id)).toEqual({
+          id: cartOf(guest.order.id),
+          completed_at: completed_at.toISOString(),
+          items: [],
+          payment_collection: {
+            payment_sessions: [{ provider_id: COD_PROVIDER, status: expect.any(String) }],
+          },
+        });
+
+        const mine = { authorization: owner };
+        expect((await again(own.order.id, mine)).data.order.id).toBe(own.order.id);
+        expect((await cart(own.order.id, mine)).shipping_address.phone).toBe("01700000000");
+        // A confirmation opened in time stays open: the browser has the token.
+        const kept = await read(guest.order.id, { "x-order-token": guest.orderToken });
+        expect(kept.status).toBe(200);
 
         // The routes under it keep their own rules.
         const tracking = await api.get(`/store/orders/${own.order.id}/tracking`, {
