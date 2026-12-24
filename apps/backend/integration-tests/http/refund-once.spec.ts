@@ -4,7 +4,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
-import { placeOrder } from "../helpers/checkout";
+import { placeOrder, recordAdvance } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
@@ -78,7 +78,7 @@ medusaIntegrationTestRunner({
         return sql<Record<string, unknown>>(query.trim().replace(/;$/, ""));
       };
       const missing = () => runbook("## 1. A refund the order's accounts do not show");
-      const twice = () => runbook("## 4. Refunds that may be recorded twice");
+      const twice = () => runbook("## 5. Refunds that may be recorded twice");
       const once = {
         refunds: [500],
         transactions: [-500],
@@ -97,6 +97,8 @@ medusaIntegrationTestRunner({
             quantity: 2,
           })
         ).order.id;
+        const paid = await recordAdvance(api, orderId, { headers: staff.headers });
+        expect(paid.status).toBe(200);
         paymentId = (
           await sql<{ id: string }>(
             `select p.id from payment p join order_payment_collection opc
@@ -104,12 +106,6 @@ medusaIntegrationTestRunner({
             [orderId],
           )
         )[0]!.id;
-        const paid = await api.post(
-          `/admin/payments/${paymentId}/capture`,
-          {},
-          { headers: staff.headers },
-        );
-        expect(paid.status).toBe(200);
       });
       afterEach(() => jest.restoreAllMocks());
 

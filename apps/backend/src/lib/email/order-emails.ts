@@ -22,7 +22,7 @@ import {
   type PackLine,
 } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { withoutPaymentFee } from "../settings/schemas";
+import { returnedItems, withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
@@ -72,6 +72,7 @@ const ORDER_FIELDS = [
   "item_subtotal",
   "shipping_total",
   "item_discount_total",
+  "credit_line_total",
   "total",
   "promotions.code",
   "promotions.is_automatic",
@@ -79,8 +80,12 @@ const ORDER_FIELDS = [
   "items.variant_title",
   "items.title",
   "items.quantity",
+  "items.unit_price",
   "items.subtotal",
   "items.total",
+  "items.adjustments.amount",
+  "items.detail.return_received_quantity",
+  "items.detail.return_dismissed_quantity",
   "items.metadata",
   "shipping_address.first_name",
   "shipping_address.last_name",
@@ -104,6 +109,7 @@ type OrderRow = {
   item_subtotal: number;
   shipping_total: number;
   item_discount_total?: number | null;
+  credit_line_total?: number | null;
   total: number;
   promotions?: OrderPromotion[] | null;
   items: {
@@ -111,8 +117,14 @@ type OrderRow = {
     variant_title?: string | null;
     title: string;
     quantity: number;
+    unit_price: number;
     subtotal?: number | null;
     total: number;
+    adjustments?: { amount?: number | null }[] | null;
+    detail?: {
+      return_received_quantity?: number | null;
+      return_dismissed_quantity?: number | null;
+    } | null;
     metadata?: Record<string, unknown> | null;
   }[];
   shipping_address?: Record<string, string | null> | null;
@@ -251,6 +263,7 @@ export async function buildOrderEmailData(
     order.items.map((i) => ({ ...i, total: Number(i.total) })),
   );
   const { discount, coupon } = orderCoupon(order);
+  const back = returnedItems(items);
   return {
     locale,
     store: await storeInfo(container, locale),
@@ -273,7 +286,7 @@ export async function buildOrderEmailData(
         : providers.includes(SHOWROOM_PROVIDER)
           ? "showroom"
           : "other",
-      items: items.map((i) => ({
+      items: back.items.map(({ line: i, returned, remaining, ordered }) => ({
         title: [
           i.product_title ?? i.title,
           i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
@@ -282,13 +295,17 @@ export async function buildOrderEmailData(
           .join(" · "),
         quantity: Number(i.quantity),
         // Before the coupon, like the subtotal: the coupon is its own line.
-        total: Number(i.subtotal ?? i.total),
+        total: ordered,
+        returned,
+        remaining,
       })),
-      subtotal: Number(order.item_subtotal) - fee,
+      subtotal: Number(order.item_subtotal) - fee + back.subtotal,
       shipping_total: Number(order.shipping_total),
       payment_fee: fee > 0 ? { amount: fee, percent } : null,
-      discount,
+      discount: discount + back.discount,
       coupon,
+      returned: back.total,
+      adjustment: 0 - Number(order.credit_line_total ?? 0),
       total: Number(order.total),
       address:
         fulfilment === "delivery"

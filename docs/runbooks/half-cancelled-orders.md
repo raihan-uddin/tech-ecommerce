@@ -63,7 +63,11 @@ An order can also be listed for a good reason: confirming a return or an edit on
 
 An edit, a return or a credit line before the release with #1845 left cash orders without an open payment, or with a wrong amount. Such an order shows "Check", and "Mark as paid" can record too little. The read-only query and what to do with each line: [cod-open-payment.md](../architecture/cod-open-payment.md#orders-that-already-have-the-fault). Also run it for an order named in an alert email line `cash payment not opened after an order change`.
 
-## 4. Refunds that may be recorded twice
+## 4. A cash order marked as paid before its delivery
+
+Before the release with #1921, staff could mark a cash on delivery order as paid with Medusa's own buttons before anything was delivered. The read-only query and what to do with each line: [cod-open-payment.md](../architecture/cod-open-payment.md#cash-orders-marked-as-paid-before-the-delivery).
+
+## 5. Refunds that may be recorded twice
 
 Refunds of the same amount on one payment, close together. The accounts agree, so query 1 does not show them:
 
@@ -81,7 +85,8 @@ select o.display_id, o.status, a.amount, a.created_at as first_refund,
   left join order_summary s
     on s.order_id = o.id and s.version = o.version and s.deleted_at is null
  where a.deleted_at is null and b.deleted_at is null
+   and a.status = 'succeeded' and b.status = 'succeeded'
  order by a.created_at;
 ```
 
-Ask the staff member whether the money went back once or twice. A `customer_owes` above 0 on a paid order is a strong sign of one refund recorded twice: do not collect it before you have checked.
+Ask the staff member about every line: did the money go back once or twice? Three equal refunds give three lines, one per pair. A second try more than a day later is not listed. A `customer_owes` above 0 on a paid order is a strong sign of one refund recorded twice: do not collect it before you have checked. 0 does not mean that it is right: a double click also shows 0.
