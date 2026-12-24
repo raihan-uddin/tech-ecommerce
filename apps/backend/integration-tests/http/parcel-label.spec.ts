@@ -198,10 +198,17 @@ medusaIntegrationTestRunner({
           const all = res.data.order.fulfillments as { id: string; created_at: string }[];
           return all.sort((x, y) => +new Date(y.created_at) - +new Date(x.created_at))[0]!.id;
         };
-        const delivery = (requires_shipping: boolean) =>
-          container
-            .resolve(Modules.ORDER)
-            .updateOrderLineItems(read.items[0]!.id, { requires_shipping });
+        /** Medusa packs a line for delivery only when its product has a shipping profile. */
+        const delivery = async (requires_shipping: boolean) => {
+          const orders = container.resolve(Modules.ORDER);
+          const [line] = await orders.listOrderLineItems({ id: read.items[0]!.id });
+          const [profile] = await container.resolve(Modules.FULFILLMENT).listShippingProfiles();
+          await container.resolve(ContainerRegistrationKeys.LINK).create({
+            [Modules.PRODUCT]: { product_id: line!.product_id! },
+            [Modules.FULFILLMENT]: { shipping_profile_id: profile!.id },
+          });
+          await orders.updateOrderLineItems(line!.id, { requires_shipping });
+        };
         const ship = (id: string, tracking_number = "PA10001", courier = "Pathao") =>
           api.post(
             `${base}/${id}/shipments`,
@@ -323,15 +330,16 @@ medusaIntegrationTestRunner({
         expect((await o.cash()).uncollected).toBe(0);
       });
 
-      it("cash: an order with nothing to deliver says check, never an amount", async () => {
-        const o = await parcels(1);
+      it("cash: an order with nothing to deliver has it on the first parcel", async () => {
+        const o = await parcels(2);
         await o.delivery(false);
         const a = await o.pack();
-        expect(await o.amount(a)).toMatchObject({ cod_amount: null });
-        expect((await o.cash()).uncollected).toBeNull();
-        const t = await o.text();
-        expect(t).toContain("Check with the office");
-        expect(t).not.toContain(taka(o.total));
+        const b = await o.pack();
+        expect(await o.amount(a)).toMatchObject({ cod_amount: o.total });
+        expect(await o.amount(b)).toMatchObject({ cod_amount: 0 });
+        expect(count(await o.text(), taka(o.total))).toBe(1);
+        await o.ship(a);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
       });
 
       it("cash: shipping by hand waits for a booking under way, and settles an old one", async () => {

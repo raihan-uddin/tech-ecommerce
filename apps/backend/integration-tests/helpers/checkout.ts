@@ -42,8 +42,6 @@ export async function placeOrder(
   },
 ) {
   const seeded = await seedStore(container, seed);
-  // As in the catalogue: without a shipping profile Medusa packs a product without delivery.
-  const [profile] = await container.resolve(Modules.FULFILLMENT).listShippingProfiles();
   const {
     result: [product],
   } = await createProductsWorkflow(container).run({
@@ -52,7 +50,6 @@ export async function placeOrder(
         {
           title: `Test camera ${Date.now()}`,
           status: ProductStatus.PUBLISHED,
-          shipping_profile_id: profile!.id,
           options: [{ title: "Default", values: ["Default"] }],
           sales_channels: [{ id: seeded.salesChannelId }],
           variants: [
