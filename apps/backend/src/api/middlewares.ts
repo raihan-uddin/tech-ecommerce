@@ -591,10 +591,7 @@ export function guardSuccessorMetadataBatch(
   next();
 }
 
-/**
- * Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API, nor does a
- * `reviewed_by` that cannot be public (an email or a user id saved before issue 1736).
- */
+/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
 export function hideLoaderMetadata(
   _req: MedusaRequest,
   res: MedusaResponse,
@@ -608,6 +605,7 @@ export function hideLoaderMetadata(
         if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
           const rest = { ...(x as Record<string, unknown>) };
           delete rest.seo_noindex_auto;
+          // Nor does an email or a user id saved as the reviewer (issue 1736).
           if ("reviewed_by" in rest && !publicStaffName(rest.reviewed_by)) delete rest.reviewed_by;
           return [k, rest];
         }
