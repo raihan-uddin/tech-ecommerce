@@ -3,18 +3,19 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { sendDeletionDone } from "../../../../../lib/account-deletion-request";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { customerOpenPoints, hasWarnings } from "../../../../../lib/customer-open-points";
+import { customerOpenPoints } from "../../../../../lib/customer-open-points";
 import { erasePersonalData } from "../../../../../lib/personal-data";
 
 /**
  * `confirm` is typed by the Owner in the admin, so a stray click erases nothing. `request_id` is
- * the deletion request the Owner saw, `open_points_seen` the tick under the open points (issue 223).
+ * the deletion request the Owner saw, `open_points_seen` the `fingerprint` of the open points
+ * the Owner ticked (issue 223).
  */
 export const EraseCustomerBody = z
   .object({
     confirm: z.literal("ERASE"),
     request_id: z.string().min(1).max(100).optional(),
-    open_points_seen: z.boolean().optional(),
+    open_points_seen: z.string().max(100).optional(),
   })
   .strict();
 
@@ -27,7 +28,7 @@ export const EraseCustomerBody = z
  *   way or has no order, a checkout runs, an email to the customer is being sent, or when it takes
  *   too long.
  * - 409 while a return, a warranty or an amount is open (lib/customer-open-points.ts) and
- *   `open_points_seen` is not true; when `request_id` is not open any more (withdrawn or closed);
+ *   `open_points_seen` is not the fingerprint of what is open now; when `request_id` is not open any more (withdrawn or closed);
  *   and when the customer has an open request that was not sent along.
  * - 200 `{erased: {<what>: <rows>}, done_email}`: `done_email` is what became of the email to a
  *   customer who asked for this (`sent`, `failed`, `no_address`, `not_confirmed`), null without a request.
@@ -40,7 +41,7 @@ export async function POST(
   const id = req.params.id!;
   const { request_id, open_points_seen } = req.validatedBody;
   const points = await customerOpenPoints(req.scope, id);
-  if (!open_points_seen && !points.open_orders.length && hasWarnings(points)) {
+  if (!points.open_orders.length && points.fingerprint && points.fingerprint !== open_points_seen) {
     throw new MedusaError(
       MedusaError.Types.CONFLICT,
       "This customer still has open returns, warranties or amounts. Read them and confirm first.",

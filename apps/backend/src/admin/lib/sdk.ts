@@ -132,6 +132,8 @@ const KNOWN_BN: Record<string, string> = {
   // api/admin/customers/[id]/erase and lib/personal-data.ts (issue 223)
   "This customer still has open returns, warranties or amounts. Read them and confirm first.":
     "এই গ্রাহকের রিটার্ন, ওয়ারেন্টি বা টাকার হিসাব এখনো চলমান। আগে এগুলো দেখে নিশ্চিত করুন।",
+  "This customer's personal data was already erased. Reload the page.":
+    "এই গ্রাহকের ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
   "The customer withdrew the request, or it was closed. Nothing was erased.":
     "গ্রাহক অনুরোধটি ফিরিয়ে নিয়েছেন, অথবা এটি বন্ধ করা হয়েছে। কিছুই মোছা হয়নি।",
   "The customer has asked for this meanwhile. Reload the page and check the request.":
