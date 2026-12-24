@@ -13,6 +13,7 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { backInStockWorkflow } from "../../src/workflows/demand/back-in-stock";
 import { DEMAND_EVENTS } from "../../src/workflows/demand/store-demand";
+import demandBackInStockEmail from "../../src/subscribers/demand-back-in-stock-email";
 import { loadAllClients } from "../helpers/clients";
 import { confirmEmail } from "../helpers/email-confirmation";
 import { configureEmail, mockBrevo } from "../helpers/email";
@@ -740,6 +741,66 @@ medusaIntegrationTestRunner({
           "guest@example.com": "notified",
         });
         expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com", "mine@example.test"]);
+      });
+
+      it("a customer who asks again changes the address of their own waiting alert only (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const post = (email: string, headers: object) =>
+          api.post("/store/demand/alerts", { variant_id: variantId, email }, { headers, ...ok });
+        const first = await member("01711158831", "first@example.test");
+        const second = await member("01711158832", "second@example.test");
+        await confirmEmail(container, "first@example.test");
+        await confirmEmail(container, "second@example.test");
+        // Another address, then the confirmed one: sent. The other order: held.
+        for (const [email, headers] of [
+          ["typed1@example.com", first],
+          ["first@example.test", first],
+          ["second@example.test", second],
+          ["typed2@example.com", second],
+          // Guests with the same addresses: rows of their own, or nothing new.
+          ["typed1@example.com", store],
+          ["first@example.test", store],
+        ] as const) {
+          expect((await post(email, headers)).status).toBe(201);
+        }
+        const rows = await demand.listStockAlerts({});
+        expect(rows.map((r) => [r.email, !!r.customer_id]).sort()).toEqual([
+          ["first@example.test", true],
+          ["typed1@example.com", false],
+          ["typed2@example.com", true],
+        ]);
+
+        await restock(5);
+        expect(await statuses(noneSending)).toEqual({
+          "first@example.test": "notified",
+          "typed1@example.com": "notified",
+          "typed2@example.com": "active",
+        });
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
+          "first@example.test",
+          "typed1@example.com",
+        ]);
+      });
+
+      it("back-in-stock email: an address changed after the hand-over is checked again (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const me = await member("01711158833", "mine@example.test");
+        const customerId = await confirmEmail(container, "mine@example.test");
+        expect(me).toBeTruthy();
+        const row = await demand.createStockAlerts({
+          variant_id: variantId,
+          product_id: "prod_any",
+          email: "typed@example.com",
+          customer_id: customerId,
+          status: "sending",
+        });
+        await demandBackInStockEmail({
+          event: { name: DEMAND_EVENTS.backInStock, data: { ids: [row.id] } },
+          container,
+        } as unknown as Parameters<typeof demandBackInStockEmail>[0]);
+        expect(brevo.sent).toHaveLength(0);
       });
 
       it("re-arm: a notified alert waits again and gets a fresh email; demand.edit; audited (issue 857)", async () => {

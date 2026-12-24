@@ -41,16 +41,16 @@ function clashes(found: Found[]): string[] {
 
 type Branch = { ref: string; found: Pick<Found, "module" | "file">[] };
 
-// Names that are new here (not on main) and that another branch gives to another module. The same
+// Names that are new here (not on main in the same module) and that another branch gives to another module. The same
 // name in the same module is the same file (a stacked branch), or a conflict git itself reports.
 function branchClashes(
   here: Pick<Found, "module" | "file">[],
   main: Branch["found"],
   others: Branch[],
 ): string[] {
-  const onMain = new Set(main.map((m) => m.file));
+  const onMain = new Set(main.map((m) => `${m.module}/${m.file}`));
   return here
-    .filter((m) => !onMain.has(m.file))
+    .filter((m) => !onMain.has(`${m.module}/${m.file}`))
     .flatMap((m) =>
       others.flatMap(({ ref, found }) =>
         found
@@ -92,7 +92,12 @@ describe("module migrations", () => {
   it("no other branch uses a name that is new here for another module", () => {
     const branches = originBranches();
     const main = branches.find((b) => b.ref === "origin/main");
-    if (!main) return; // a shallow clone without the other branches: nothing to compare
+    if (!main) {
+      // In CI a missing list of branches is a failure, not a pass without comparing.
+      if (process.env.CI) throw new Error("The branches of origin were not fetched (ci.yml).");
+      process.stderr.write("migration names: origin/main is not fetched, no branch compared\n");
+      return;
+    }
     expect(branchClashes(migrations, main.found, branches)).toEqual([]);
   }, 60_000);
 
@@ -109,6 +114,11 @@ describe("module migrations", () => {
     ];
     expect(branchClashes(here, [{ module: "a", file: "Migration1.ts" }], others)).toEqual([
       "Migration2.ts: b here and c on origin/feat/x",
+    ]);
+    // A name main already has in another module is a clash too.
+    const main = { ref: "origin/main", found: [{ module: "z", file: "Migration2.ts" }] };
+    expect(branchClashes(here, main.found, [main])).toEqual([
+      "Migration2.ts: b here and z on origin/main",
     ]);
   });
 
