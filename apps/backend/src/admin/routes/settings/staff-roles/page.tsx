@@ -24,7 +24,7 @@ import { RolesCard } from "../../../components/roles-card";
 import { ScrollTable } from "../../../components/scroll-table";
 import { shortDay } from "../../../lib/dates";
 import { useLang } from "../../../lib/i18n";
-import { usePermissions } from "../../../lib/permissions";
+import { hasAll, usePermissions } from "../../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
   assignableRoles,
@@ -353,6 +353,15 @@ function StaffTableRow(props: {
     onError: (e) => toast.error(t(errorText(e))),
   });
 
+  const unlock = useMutation({
+    mutationFn: () => apiPost(`/admin/users/${row.id}/unlock`, {}),
+    onSuccess: () => {
+      toast.success(t({ en: "Sign-in unlocked", bn: "লগইনের লক খোলা হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["staff"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
   async function setActive(on: boolean) {
     if (!on) {
       const ok = await prompt({
@@ -426,6 +435,25 @@ function StaffTableRow(props: {
           <Badge color={row.disabled ? "grey" : "green"} size="2xsmall">
             {row.disabled ? t({ en: "Off", bn: "বন্ধ" }) : t({ en: "On", bn: "চালু" })}
           </Badge>
+        )}
+        {row.locked && (
+          <div className="mt-1 flex items-center gap-x-2">
+            <Badge color="red" size="2xsmall">
+              {row.locked.everywhere
+                ? t({ en: "Sign-in locked", bn: "লগইন লক করা আছে" })
+                : t({ en: "Locked on some networks", bn: "কিছু নেটওয়ার্কে লগইন লক করা আছে" })}
+            </Badge>
+            {hasAll(me, "staff.manage") && (
+              <Button
+                size="small"
+                variant="transparent"
+                disabled={unlock.isPending}
+                onClick={() => unlock.mutate()}
+              >
+                {t({ en: "Unlock", bn: "লক খুলুন" })}
+              </Button>
+            )}
+          </div>
         )}
       </Table.Cell>
       <Table.Cell className="text-right">

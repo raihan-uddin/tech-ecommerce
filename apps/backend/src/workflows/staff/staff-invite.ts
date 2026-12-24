@@ -1,4 +1,4 @@
-import { MedusaError, Modules } from "@medusajs/framework/utils";
+import { MedusaError } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -9,6 +9,7 @@ import {
 import { createInvitesWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { withOwnerLock } from "../../lib/rbac/owners";
+import { staffUsersOf } from "../../lib/staff/login-lockout";
 import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
@@ -23,8 +24,7 @@ type Input = { email: string; role: string; location_id?: string | null; actor: 
 const checkNotStaffStep = createStep(
   "check-invite-email",
   async ({ email }: Input, { container }) => {
-    const [user] = await container.resolve(Modules.USER).listUsers({ email }, { take: 1 });
-    if (user) {
+    if ((await staffUsersOf(container, email)).length) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
         "This email already has a staff account.",

@@ -8,8 +8,10 @@ import config, {
   staffMfaLimits,
   staffRegisterLimit,
   staffSessionLimits,
+  staffResetUpdateLimit,
   staffVerificationLimit,
 } from "../middlewares";
+import { staffLoginLockout } from "../../lib/staff/login-lockout";
 
 // Owner decision 19 Dec 2026: admin. may run without Cloudflare Access (ADMIN_ACCESS=off). The
 // staff sign-in routes then carry per-IP limits whatever the answer: 10 a minute, 40 an hour.
@@ -115,10 +117,10 @@ describe("staff sign-in surface (review of #1474)", () => {
   }
 
   it("guards register, two-factor and verification POSTs", () => {
-    expect(post("/auth/user/emailpass/register")).toEqual([staffRegisterLimit]);
+    expect(post("/auth/user/emailpass/register")[0]).toBe(staffRegisterLimit);
     expect(post("/auth/mfa/*")).toEqual(staffMfaLimits);
     expect(post("/auth/verification/*")).toEqual([staffVerificationLimit]);
-    expect(post("/auth/user/emailpass").slice(2)).toEqual(staffFailedLoginLimits);
+    expect(post("/auth/user/emailpass").slice(2, 3)).toEqual(staffFailedLoginLimits);
   });
 
   it("pins core's two-factor challenge: 5 minutes, void after 5 wrong codes", () => {
@@ -151,24 +153,21 @@ describe("staff sign-in surface (review of #1474)", () => {
     expect(codes[10]).toBe(429);
   });
 
-  it("failed logins from one network lock that network out, not the owner elsewhere", async () => {
-    const body = { email: "Owner@Shop.example" };
-    const fromA = [];
-    for (let i = 1; i <= 6; i++) {
-      fromA.push(await run(staffFailedLoginLimits as Mw[], { ip: `198.51.100.${i}`, body }));
+  // The lock per account and network, and per account over all networks, is the lockout of
+  // issue 288 (lib/staff/login-lockout.ts; integration-tests/http/staff-login.spec.ts).
+  it("failed logins: 10 per IP in 15 minutes whatever the email; the lockout runs last", async () => {
+    const codes = [];
+    for (let i = 0; i < 11; i++) {
+      const body = { email: `staff${i}@shop.example` };
+      codes.push(await run(staffFailedLoginLimits as Mw[], { ip: "198.51.100.7", body }));
     }
-    expect(fromA).toEqual([200, 200, 200, 200, 200, 429]);
-    // The owner, from the shop's own network, is not affected.
-    expect(await run(staffFailedLoginLimits as Mw[], { ip: "203.0.113.10", body })).toBe(200);
+    expect(codes).toEqual([...Array<number>(10).fill(200), 429]);
+    expect(post("/auth/user/emailpass").at(-1)).toBe(staffLoginLockout);
   });
 
-  it("one account takes at most 50 failures in 15 minutes across all networks", async () => {
-    const body = { email: "owner@shop.example" };
-    const codes = [];
-    for (let i = 0; i < 51; i++) {
-      codes.push(await run(staffFailedLoginLimits as Mw[], { ip: `10.${i}.0.1`, body }));
-    }
-    expect(codes.slice(0, 50).every((c) => c === 200)).toBe(true);
-    expect(codes[50]).toBe(429);
+  it("a new staff password passes the password rules before core sees it", () => {
+    expect(post("/auth/user/emailpass/register")).toHaveLength(2);
+    expect(post("/auth/user/emailpass/update")[0]).toBe(staffResetUpdateLimit);
+    expect(post("/auth/user/emailpass/update")).toHaveLength(2);
   });
 });

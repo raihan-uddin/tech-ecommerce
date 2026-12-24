@@ -217,6 +217,7 @@ export const SELF_AUDITED = [
   "/admin/roles/:key/reset",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
   "/admin/integrations/:slug/secrets/:field", // integration.key_removed in its workflow

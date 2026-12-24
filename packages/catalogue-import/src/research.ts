@@ -1,5 +1,6 @@
 // Adding research batches (RESEARCH_BRIEF.md output) to the research file the import reads.
 import type { Research } from "./merge.ts";
+import { safetyProblem } from "./safety-wording.ts";
 
 /** Category values allowed by RESEARCH_BRIEF.md. */
 export const RESEARCH_CATEGORIES = [
@@ -54,6 +55,23 @@ export function researchProblems(row: Record<string, unknown>, clientDomains: st
     !(str("image_url") && /^https:\/\//.test(row.image_url as string))
   ) {
     problems.push("image_url is not null or an https URL");
+  }
+  // Each text on its own: "Exit button" and "Emergency light" are two features, not one promise.
+  const texts: [string, unknown][] = [
+    ["name", row.name],
+    ["short_description", row.short_description],
+    ...Object.entries(row.key_specs ?? {}).map(([k, v]): [string, unknown] => [
+      `key_specs "${k}"`,
+      `${k}: ${String(v)}`,
+    ]),
+    ...(Array.isArray(row.features) ? row.features : []).map((f): [string, unknown] => [
+      "features",
+      f,
+    ]),
+  ];
+  for (const [field, text] of texts) {
+    const promise = safetyProblem(field, String(text ?? ""));
+    if (promise) problems.push(promise);
   }
   if (Object.keys(row).some((k) => /price|cost/i.test(k))) problems.push("has a price field");
   for (const k of ["source_url", "image_url"]) {
