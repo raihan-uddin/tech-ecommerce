@@ -269,7 +269,11 @@ describe("admin route table (#284)", () => {
   });
 
   it("courier price and area look-ups: every default role that packs orders, nobody else", () => {
-    for (const path of ["/admin/couriers/pathao/quote", "/admin/couriers/pathao/areas"]) {
+    for (const path of [
+      "/admin/couriers/pathao/quote",
+      "/admin/couriers/pathao/areas",
+      "/admin/delivery-people",
+    ]) {
       expect(findRule("GET", path)?.need).toEqual({ all: ["orders.fulfil"] });
     }
     const roles = Object.entries(MATRIX.roles)

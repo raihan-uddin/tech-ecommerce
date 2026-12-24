@@ -58,6 +58,9 @@ describe("orderEmailOutdated", () => {
       expect(await shipped({}, "canceled")).toBe(true);
       for (const status of ["delivered", "cancelled", "returning", "returned"])
         expect(await shipped({ metadata: { courier_booking: { status } } })).toBe(true);
+      // Cancelled at the courier, then brought by our own people (issue 483).
+      const own = { courier: "own_delivery", courier_booking: { status: "cancelled" } };
+      expect(await shipped({ metadata: own })).toBe(false);
       expect(await ask(open, template, { fulfillment_id: "ful_1" })).toBe(true);
     },
   );
@@ -65,14 +68,19 @@ describe("orderEmailOutdated", () => {
   it.each(["order-shipped", "order-out-for-delivery", "order-delivery-failed", "order-delivered"])(
     "%s: never for a parcel booked in a courier's test mode",
     async (template) => {
-      const parcel = (booking: object) =>
+      const parcel = (booking: object, courier?: string) =>
         ask(
-          { ...open, fulfillments: [{ id: "ful_1", metadata: { courier_booking: booking } }] },
+          {
+            ...open,
+            fulfillments: [{ id: "ful_1", metadata: { courier, courier_booking: booking } }],
+          },
           template,
           { fulfillment_id: "ful_1" },
         );
       expect(await parcel({ status: "packed", sandbox: true })).toBe(true);
       expect(await parcel({ status: "packed" })).toBe(false);
+      // Test booking cancelled, then brought by our own people: a real parcel.
+      expect(await parcel({ status: "cancelled", sandbox: true }, "own_delivery")).toBe(false);
     },
   );
 
@@ -94,6 +102,16 @@ describe("orderEmailOutdated", () => {
     expect(await at("out_for_delivery", "order-delivery-failed")).toBe(true);
     expect(await at("out_for_delivery", "order-out-for-delivery")).toBe(false);
     expect(await at("failed_attempt", "order-delivery-failed")).toBe(false);
+
+    // Our own people bring it: whatever a courier says about it replaces nothing.
+    for (const status of ["out_for_delivery", "failed_attempt", "delivered"]) {
+      const metadata = {
+        courier: "own_delivery",
+        courier_booking: { status, raw_status: "Delivery_Failed" },
+      };
+      const own = { ...open, fulfillments: [{ id: "ful_1", metadata }] };
+      expect(await ask(own, "order-shipped", { fulfillment_id: "ful_1" })).toBe(false);
+    }
 
     // A parcel on hold sends no email, so the late one is still news.
     for (const raw of ["On_Hold", "hold", ""]) {

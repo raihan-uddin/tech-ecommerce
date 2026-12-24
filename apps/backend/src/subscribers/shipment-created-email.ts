@@ -4,7 +4,7 @@ import { readShipment } from "../lib/shipments";
 
 /**
  * Shipped (#624, #487): when staff mark a fulfilment shipped with the courier and tracking
- * number, the customer gets one email per fulfilment (courier, number, tracking link). Staff
+ * number, or with the shop's own people, the customer gets one email per fulfilment. Staff
  * can skip it with Medusa's "notify customer" switch off (`no_notification`).
  */
 export default async function shipmentCreatedEmail({
@@ -13,7 +13,7 @@ export default async function shipmentCreatedEmail({
 }: SubscriberArgs<{ id: string; no_notification?: boolean }>) {
   if (data.no_notification) return;
   const found = await readShipment(container, data.id);
-  if (!found?.shipment.tracking_number) return;
+  if (!found?.shipment.tracking_number && !found?.shipment.own_delivery) return;
   const email = await buildOrderEmailData(container, found.orderId);
   if (!email) return;
   await queueEmail(container, {

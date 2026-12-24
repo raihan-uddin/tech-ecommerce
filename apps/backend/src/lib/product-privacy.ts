@@ -1,14 +1,21 @@
 import { publicStaffName } from "./staff-name";
 
 /**
- * Our own bookkeeping: the loader's noindex reasons (#65), the status and text it last set, and the
- * state of the text (#303). A test names them all, and sorts every key the loader writes.
+ * Internal product fields: the loader's noindex reasons (#65), the status and text it last set, the
+ * state of the text (#303), a product's own low-stock level (#817), and what earlier loader
+ * versions wrote. A test names them all, and sorts every key the loader writes.
  */
 export const PRIVATE_KEYS: readonly string[] = [
   "seo_noindex_auto",
   "content_status",
   "import_status",
   "import_copy",
+  "in_stock_min",
+  "erp_id",
+  "erp_name",
+  "research_confidence",
+  "needs_check",
+  "primary_category_id",
 ];
 
 /**
