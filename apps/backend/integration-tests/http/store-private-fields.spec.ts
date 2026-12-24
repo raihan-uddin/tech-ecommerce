@@ -5,7 +5,10 @@ import {
   Modules,
   ProductStatus,
 } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createOrderCreditLinesWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -29,6 +32,7 @@ const FIELDS = [
   "returns",
   "promotions",
   "shipping_methods",
+  "credit_lines",
   "payment_collection",
   "payment_collections",
   "payment_collections.payments",
@@ -150,6 +154,13 @@ medusaIntegrationTestRunner({
         items: items!.map((i) => ({ id: i.id, quantity: 1 })),
       });
 
+      await createOrderCreditLinesWorkflow(container).run({
+        input: {
+          id: order.id,
+          credit_lines: [{ amount: 100, reference: "goodwill", reference_id: "written by staff" }],
+        },
+      });
+
       // A second, open cart of the same customer.
       const open = (await api.post("/store/carts", { region_id: seeded.regionId }, { headers }))
         .data.cart.id as string;
@@ -220,12 +231,20 @@ medusaIntegrationTestRunner({
       expect(again.data).toMatchObject({ type: "order", order: { id: order.id } });
       expect(again.data.order_token).toBeTruthy();
 
+      // A credit line shows its amount and reason.
+      const credited = await api.get(`/store/orders/${order.id}?fields=*credit_lines`, { headers });
+      expect(credited.data.order.credit_lines).toMatchObject([
+        { amount: 100, reference: "goodwill" },
+      ]);
+
       // Amounts and quantities are plain numbers, on a completed cart and on the customer's order.
       const read = await api.get(`/store/orders/${order.id}`, { headers });
       const amounts = ["total", "subtotal", "item_total", "shipping_total", "discount_total"];
       for (const answer of [order, again.data.order, read.data.order]) {
         expect(amounts.map((k) => typeof answer[k])).toEqual(amounts.map(() => "number"));
-        expect(answer.total).toBe(answer.item_total + answer.shipping_total);
+        expect(answer.total).toBe(
+          answer.item_total + answer.shipping_total - (answer.credit_line_total ?? 0),
+        );
         expect(answer.items[0]).toMatchObject({ quantity: 1, unit_price: 5000 });
       }
     });

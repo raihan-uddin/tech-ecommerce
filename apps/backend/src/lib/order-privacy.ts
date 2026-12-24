@@ -122,12 +122,21 @@ export function customerFacing(given: unknown): unknown {
 
 function answerField(key: string, v: unknown): unknown {
   if (key === "metadata") return v;
+  if (key === "credit_lines") return customerFacing(publicCreditLines(v));
   if (key === "order" || key === "orders") return customerFacing(publicOrderMetadata(v));
   if (key === "payment_session" || key === "payment_sessions") {
     return customerFacing(publicPayment(v, true));
   }
   if (key === "payment" || key === "payments") return customerFacing(publicPayment(v, false));
   return customerFacing(v);
+}
+
+/** Credit lines with their amount and reason (`reference`); `reference_id` is for staff. */
+function publicCreditLines(given: unknown): unknown {
+  const v = asSent(given);
+  if (Array.isArray(v)) return v.map(publicCreditLines);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "reference_id"));
 }
 
 /** On every /store route: the last filter before an answer is sent. */
