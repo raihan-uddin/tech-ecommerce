@@ -11,6 +11,7 @@ import common from "./common-passwords.json";
 import {
   accountKey,
   loginUserOf,
+  lookupAddress,
   pgOf,
   removeLocks,
   staffUserOf,
@@ -173,8 +174,8 @@ export async function staffResetRequested(
   next: MedusaNextFunction,
 ) {
   const body = req.body as { identifier?: unknown } | undefined;
-  const email = body?.identifier;
-  if (body && typeof email === "string" && email) {
+  if (body && typeof body.identifier === "string" && body.identifier) {
+    const email = lookupAddress(body.identifier);
     // Core makes a link only for the stored spelling of a login.
     body.identifier = (await storedLoginOf(req.scope, email)) ?? email;
     const userId = (await staffUserOf(req.scope, email))?.id ?? null;
