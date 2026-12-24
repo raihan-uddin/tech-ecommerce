@@ -19,6 +19,8 @@ export interface AddToCartLabels {
   added: string;
   viewCart: string;
   error: string;
+  /** Fewer in stock than the cart would then hold. */
+  stock: string;
 }
 
 /**
@@ -143,7 +145,9 @@ export function AddToCart({
             </a>
           </span>
         ) : state.status === "error" ? (
-          <span className="text-status-danger-text">{labels.error}</span>
+          <span className="text-status-danger-text">
+            {state.stock ? labels.stock : labels.error}
+          </span>
         ) : null}
       </p>
       <CartDrawer state={state} />

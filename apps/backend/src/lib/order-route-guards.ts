@@ -41,7 +41,9 @@ export const orderOfPayment: OrderIdOf = async (req) =>
  * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
  *   transfer): core checks for an open change and then writes without a lock, so two at once
  *   could both open and one confirm the other (security review of PR 1680);
- * - refunds and credit lines, with `refuseOpenChange` after it.
+ * - payment capture: core's cancel would refund a capture that lands during a customer's cancel;
+ * - refunds, credit lines, the staff cancel and the transfer to a guest, with `refuseOpenChange`
+ *   after it.
  * A request takes this key once, and after any stock lock (`holdStockLock` runs first); the core
  * handlers behind it never take it. `execute` renews the lock while a slow gateway answers.
  */
@@ -77,10 +79,10 @@ export function holdOrderLock(orderIdOf: OrderIdOf) {
 }
 
 /**
- * After `holdOrderLock` on POST /admin/payments/:id/refund and /admin/orders/:id/credit-lines:
- * 409 while a change is open on the order. Core saves the refund first and only then refuses its
- * credit line, with no undo: staff see an error, the refund row stays and a retry records a
- * second one (security review of PR 1680).
+ * After `holdOrderLock` on the core routes that write a refund, a credit line, a cancel or a guest
+ * transfer: 409 while a change is open on the order. Core saves the refund (or cancels the unpaid
+ * payment) first and only then refuses its own order change, with no undo: staff see an error,
+ * the refund row stays and a retry records a second one (security review of PR 1680).
  */
 export async function refuseOpenChange(
   req: MedusaRequest,
@@ -93,7 +95,7 @@ export async function refuseOpenChange(
     type: "not_allowed",
     code: "order_change_open",
     message:
-      "Confirm or cancel the open return or change first. / আগে খোলা রিটার্ন বা পরিবর্তনটি নিশ্চিত অথবা বাতিল করুন।",
+      "Confirm or cancel the open return or change first. / এই অর্ডারে একটি রিটার্ন বা পরিবর্তন এখনো চলমান। আগে সেটি কনফার্ম বা বাতিল করুন।",
   });
 }
 

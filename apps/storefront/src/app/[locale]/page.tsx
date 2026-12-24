@@ -21,6 +21,7 @@ import {
 } from "../../components/home/HeroParts.tsx";
 import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
 import { ShopByNeed, ShopByPlace } from "../../components/home/ShopByGuided.tsx";
+import { TrackHeroSignals } from "../../components/home/TrackHeroSignals.tsx";
 import { ShowroomSection } from "../../components/home/ShowroomSection.tsx";
 import { TopBrands } from "../../components/home/TopBrands.tsx";
 import { TrustStrip } from "../../components/home/TrustStrip.tsx";
@@ -91,6 +92,7 @@ import { placeBuilderHref } from "../../lib/builder/packages.ts";
 import { sharedQuickPackage } from "../../lib/builder/server.ts";
 import { PLACE_RANGE, PLACES } from "../../lib/builder/state.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
+import { EVERYONE, selectHeroSlides, usesHeroRules } from "@technova/clients/hero-rules";
 import { effectiveHomeBanners, linkedSlideProducts } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 import { siteAlternates } from "../../lib/bangla-site.ts";
@@ -199,7 +201,10 @@ async function categoryPicks(
   counts: ReadonlyMap<string, number>,
   home: HomeBanners,
 ): Promise<Map<string, HeroPick>> {
-  const hero = new Set([...home.heroSlides, ...home.heroBanners].map((h) => h.category));
+  // The slides some visitors get instead (issue 139) need their photo and price too.
+  const hero = new Set(
+    [...home.heroSlides, ...home.heroCandidates, ...home.heroBanners].map((h) => h.category),
+  );
   // Category strip tiles (issue 880) and promo banners (issue 882) show a product photo.
   const strip = new Set([
     ...stripTiles(buildCategoryTree(categories, routing.defaultLocale)).map((c) => c.handle),
@@ -390,7 +395,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   };
   // Slides and side banners from admin or client.json `home` (a category this catalogue lacks is
   // left out); without them, one slide for the whole shop and the next two top-level categories.
-  const presetSlides = homeLists.heroSlides.flatMap((s): HeroSlide[] => {
+  const toSlide = (s: (typeof homeLists.heroSlides)[number]): HeroSlide[] => {
     const c = node(s.category);
     const [tab, title, cta] = [copy(s.tab), copy(s.title), copy(s.cta)];
     if (!c || !tab || !title || !cta) return [];
@@ -422,7 +427,31 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
             : undefined,
       },
     ];
-  });
+  };
+  // Dynamic hero rules (issue 139): every slide some visitor may see. This page, cached and the
+  // same for everyone, shows the list of a visitor nothing is known about; the browser picks the
+  // visitor's own list (HeroRules). Without a rule there are no candidates and nothing is sent.
+  const candidates = homeLists.heroCandidates.flatMap((s) =>
+    toSlide(s).map((slide) => ({
+      // The English tab label names the slide in GA4, whatever the page's language.
+      id: s.tab.en.toLowerCase().replace(/[^a-z0-9]+/g, "-") + (s.bucket === "b" ? "-b" : ""),
+      name: s.tab.en,
+      rule: { audience: s.audience, bucket: s.bucket },
+      slide,
+    })),
+  );
+  const shown = selectHeroSlides(
+    candidates.map((c, i) => ({ ...c.rule, i })),
+    EVERYONE,
+  ).map((s) => s.i);
+  const presetSlides = candidates.length
+    ? shown.map((i) => candidates[i]!.slide)
+    : homeLists.heroSlides.flatMap(toSlide);
+  // With no slide for everyone the page shows its own slide, and no rule applies.
+  const heroRules =
+    shown.length && usesHeroRules(candidates.map((c) => c.rule))
+      ? { candidates, shown }
+      : undefined;
   const slides: HeroSlide[] = presetSlides.length
     ? presetSlides
     : [
@@ -652,7 +681,12 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     hero = <HeroC slides={slides} banners={banners} labels={heroLabels} widget={widget} />;
   } else {
     const { Hero } = await import("../../components/home/Hero.tsx");
-    hero = <Hero slides={slides} banners={banners} labels={heroLabels} />;
+    hero = (
+      <>
+        <Hero slides={slides} banners={banners} labels={heroLabels} rules={heroRules} />
+        {heroRules ? <TrackHeroSignals /> : null}
+      </>
+    );
   }
 
   const flash = deal ? <FlashDeals deal={deal} locale={locale} t={t} tProduct={tProduct} /> : null;

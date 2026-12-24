@@ -1,0 +1,58 @@
+# Runbook: orders left half cancelled or half refunded
+
+**Use it when:** a cancel or refund in the admin ended with an error, and once per shop after the release that fixes it. **Read-only: these queries change nothing.** What to do with an order they list is decided per order; do not edit the tables.
+
+While a change (edit, return, claim, exchange) was open on an order, cancelling or refunding it could fail half way. Such an order kept a refund that its own accounts do not show, or stayed open with its payment already cancelled. The admin, the customer's own cancel and the pickup-hold job now refuse first, so no new ones should appear.
+
+Set `P`, `V` and `dc()` as in [README.md](README.md), then paste a query at the `psql` prompt:
+
+```sh
+dc exec -e PGOPTIONS="-c default_transaction_read_only=on" postgres psql -U postgres -d medusa
+```
+
+## 1. A refund the order's accounts do not show
+
+```sql
+with refunded as (
+  select payment_id, sum(amount) as amount, count(*) as refunds, max(created_at) as last_refund
+    from refund where deleted_at is null group by payment_id
+), booked as (
+  -- a cancel books a refund under the payment's id, a plain refund under its own id
+  select coalesce(r.payment_id, t.reference_id) as payment_id, -sum(t.amount) as amount
+    from order_transaction t
+    left join refund r on r.id = t.reference_id
+   where t.reference = 'refund' and t.deleted_at is null
+   group by 1
+)
+select o.display_id, o.status, f.refunds, f.amount as refunded,
+       coalesce(b.amount, 0) as in_accounts, f.last_refund
+  from refunded f
+  join payment p on p.id = f.payment_id
+  join order_payment_collection opc
+    on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
+  join "order" o on o.id = opc.order_id
+  left join booked b on b.payment_id = f.payment_id
+ where f.amount <> coalesce(b.amount, 0)
+ order by f.last_refund;
+```
+
+Check whether the money was really sent back (gateway panel, cash book) before anyone refunds again. `refunds` above 1 can mean the refund was tried twice.
+
+## 2. An open order whose payment is already cancelled
+
+```sql
+select o.display_id, o.created_at, p.provider_id, p.amount, p.canceled_at
+  from "order" o
+  join order_payment_collection opc on opc.order_id = o.id and opc.deleted_at is null
+  join payment p on p.payment_collection_id = opc.payment_collection_id
+ where o.status = 'pending' and o.is_draft_order = false and o.deleted_at is null
+   and p.deleted_at is null and p.canceled_at is not null
+   and not exists (
+     select 1 from order_payment_collection opc2
+       join payment p2 on p2.payment_collection_id = opc2.payment_collection_id
+      where opc2.order_id = o.id and opc2.deleted_at is null
+        and p2.deleted_at is null and p2.canceled_at is null)
+ order by p.canceled_at;
+```
+
+An order can also be listed for a good reason: confirming a return or an edit on an unpaid order cancels its payment and asks for a new one. Look at the order's history in the admin first. If the customer had asked to cancel, call them; staff can cancel the order now that no change is open.
