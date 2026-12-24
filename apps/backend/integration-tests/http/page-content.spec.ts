@@ -8,6 +8,7 @@ import {
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { setProductionDomains } from "../../src/lib/indexnow";
+import { orderToken } from "../../src/lib/order-access";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
@@ -447,6 +448,14 @@ medusaIntegrationTestRunner({
         const storeProduct = async () =>
           (await store("/store/products?handle=bullet-4mp&fields=id,handle,metadata")).data
             .products[0];
+        /** What staff read: with the content mark, which the Store API leaves out (issue 1739). */
+        const staffMetadata = async () =>
+          (
+            await api.get(`/admin/products/${productId}?fields=id,metadata`, {
+              headers: staff.owner,
+              ...ok,
+            })
+          ).data.product.metadata;
         const untouched = { features: ["Night vision"], seo_title: "Old title" };
 
         it("saves the keys the product page reads; the Store API returns them; audited; cache dropped", async () => {
@@ -516,6 +525,86 @@ medusaIntegrationTestRunner({
           expect((await storeProduct()).metadata).toEqual(untouched);
         });
 
+        it("a reviewed-by email saved before the rule does not reach the Store API (issue 1736)", async () => {
+          const products = getContainer().resolve(Modules.PRODUCT);
+          const { metadata } = await products.retrieveProduct(productId);
+          const save = (reviewed_by: string) =>
+            products.updateProducts(productId, { metadata: { ...metadata, reviewed_by } });
+          await save("staff@example.test");
+          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect((await products.retrieveProduct(productId)).metadata).toMatchObject({
+            reviewed_by: "staff@example.test", // the stored value stays
+          });
+          await save("Sales team");
+          expect((await storeProduct()).metadata).toMatchObject({ reviewed_by: "Sales team" });
+        });
+
+        it("nor from any other store answer a product is nested in (issue 1736)", async () => {
+          const container = getContainer();
+          const products = container.resolve(Modules.PRODUCT);
+          const email = "staff@example.test";
+          const [collection] = await products.createProductCollections([{ title: "Outdoor" }]);
+          const { metadata } = await products.retrieveProduct(productId);
+          await products.updateProducts(productId, {
+            collection_id: collection!.id,
+            metadata: {
+              ...metadata,
+              reviewed_by: email,
+              seo_noindex_auto: ["no_photo"],
+              content_status: "unique",
+            },
+          });
+          const [variant] = await products.listProductVariants({ product_id: productId });
+          const headers = { "x-publishable-api-key": seeded.publishableKey };
+          const cart = (await post("/store/carts", { region_id: seeded.regionId }, headers)).data
+            .cart;
+          const added = await post(
+            `/store/carts/${cart.id}/line-items?fields=*items.product`,
+            { variant_id: variant!.id, quantity: 2 },
+            headers,
+          );
+          const order = await container.resolve(Modules.ORDER).createOrders({
+            currency_code: "bdt",
+            email: "buyer@example.test",
+            region_id: seeded.regionId,
+            items: [
+              {
+                title: "Bullet 4MP",
+                quantity: 1,
+                unit_price: 3000,
+                product_id: productId,
+                variant_id: variant!.id,
+              },
+            ],
+          });
+
+          const answers = {
+            collections: await store("/store/collections?fields=*products"),
+            collection: await store(`/store/collections/${collection!.id}?fields=*products`),
+            categories: await store("/store/product-categories?fields=*products"),
+            "cart after a POST": added,
+            cart: await store(`/store/carts/${cart.id}?fields=*items.product`),
+            order: await api.get(`/store/orders/${order.id}?fields=*items.product`, {
+              headers: { ...headers, "x-order-token": orderToken(order.id) },
+              ...ok,
+            }),
+          };
+          for (const [name, res] of Object.entries(answers)) {
+            const text = JSON.stringify(res.data);
+            expect([name, res.status]).toEqual([name, 200]);
+            expect([name, text.includes(productId)]).toEqual([name, true]); // the product is there
+            expect([name, text.includes(email)]).toEqual([name, false]);
+            expect([name, text.includes("seo_noindex_auto")]).toEqual([name, false]);
+            expect([name, text.includes("content_status")]).toEqual([name, false]);
+          }
+          // What shoppers may see stays, and so do the numbers and dates.
+          const shown = answers.cart.data.cart;
+          expect(shown.items[0].product.metadata).toEqual(untouched);
+          expect(shown.items[0]).toMatchObject({ quantity: 2, unit_price: 3000 });
+          expect(shown.item_total).toBe(6000);
+          expect(new Date(shown.items[0].product.created_at).getTime()).not.toBeNaN();
+        });
+
         it("refuses HTML, a made-up date and a date in the future in the note fields (issue 1501)", async () => {
           const tomorrow = new Date(Date.now() + 6 * 3_600_000 + 86_400_000)
             .toISOString()
@@ -524,6 +613,7 @@ medusaIntegrationTestRunner({
             ["plain text", { take_note: "<b>Great</b>" }],
             ["plain text", { take_note_bn: "<script>x</script>" }],
             ["plain text", { reviewed_by: "<i>Sales</i>" }],
+            ["not an email", { reviewed_by: "staff@example.test" }],
             ["take_note", { take_note: "x".repeat(1001) }],
             ["reviewed_by", { reviewed_by: "x".repeat(121) }],
             ["real date", { reviewed_at: "2026-02-31" }],
@@ -537,6 +627,224 @@ medusaIntegrationTestRunner({
           }
           expect((await storeProduct()).metadata).toEqual(untouched);
           expect(await entries("product.content.update")).toHaveLength(0);
+        });
+
+        it("Bangla name and description, warranty terms and the content mark: saved, returned by the Store API, audited, cleared (issue 303)", async () => {
+          const text = {
+            title_bn: "বুলেট ৪ মেগাপিক্সেল",
+            description_bn: "রাতে পরিষ্কার ছবি।\n\nসহজ সেটআপ।",
+            content_status: "unique",
+          };
+          expect((await post(path(), text, staff.writer)).status).toBe(200);
+          const warranty = {
+            warranty_text: "2 years brand warranty.",
+            warranty_text_bn: "২ বছরের ব্র্যান্ড ওয়ারেন্টি।",
+          };
+          expect((await post(path(), warranty, staff.manager)).status).toBe(200);
+          const { content_status, ...names } = text;
+          const shown = { ...untouched, ...names, ...warranty };
+          expect(await staffMetadata()).toEqual({ ...shown, content_status });
+          expect((await storeProduct()).metadata).toEqual(shown);
+
+          const log = await entries("product.content.update");
+          expect(log.find((e) => e.actor_role === "writer")).toMatchObject({
+            entity_id: productId,
+            before: { title_bn: null, description_bn: null, content_status: null },
+            after: text,
+          });
+          expect(log.find((e) => e.actor_role === "manager")).toMatchObject({
+            before: { warranty_text: null, warranty_text_bn: null },
+            after: warranty,
+          });
+          await waitForTags("product:bullet-4mp");
+
+          // The mark changes and is audited with what it was; "" clears every key.
+          expect(
+            (await post(path(), { content_status: "distributor_copy" }, staff.content_seo)).status,
+          ).toBe(200);
+          expect(
+            (await entries("product.content.update")).map((e) => [e.before, e.after]),
+          ).toContainEqual([{ content_status: "unique" }, { content_status: "distributor_copy" }]);
+          const clear = Object.fromEntries(
+            Object.keys({ ...text, ...warranty }).map((k) => [k, ""]),
+          );
+          expect((await post(path(), clear, staff.owner)).status).toBe(200);
+          expect(await staffMetadata()).toEqual(untouched);
+        });
+
+        it("refuses HTML, text that is too long and an unknown content mark (issue 303)", async () => {
+          const cases: [string, unknown][] = [
+            ["plain text", { title_bn: "<b>বুলেট</b>" }],
+            ["plain text", { description_bn: "<script>alert(1)</script>" }],
+            ["plain text", { description_bn: '<img src=x onerror="alert(1)">' }],
+            ["plain text", { warranty_text: "<a href='https://example.com'>terms</a>" }],
+            ["title_bn", { title_bn: "x".repeat(201) }],
+            ["description_bn", { description_bn: "x".repeat(10001) }],
+            ["warranty_text", { warranty_text: "x".repeat(601) }],
+            ["warranty_text_bn", { warranty_text_bn: "x".repeat(601) }],
+            ["content_status", { content_status: "missing" }],
+            ["content_status", { content_status: "reviewed" }],
+          ];
+          for (const [word, body] of cases) {
+            const res = await post(path(), body, staff.owner);
+            expect([word, res.status]).toEqual([word, 400]);
+            expect(res.data.message).toContain(word);
+          }
+          expect(await staffMetadata()).toEqual(untouched);
+          expect(await entries("product.content.update")).toHaveLength(0);
+        });
+
+        it("a Writer edits the content fields but not the warranty terms, price, stock or publish state (issue 303)", async () => {
+          const content = ["owner", "manager", "content_seo", "writer", "developer"];
+          const catalogue = ["owner", "manager", "developer"];
+          for (const role of ROLES) {
+            const text = await post(
+              path(),
+              { title_bn: `নাম ${role}`, description_bn: "বিবরণ", content_status: "unique" },
+              staff[role],
+            );
+            expect([role, text.status]).toEqual([role, content.includes(role) ? 200 : 403]);
+            const terms = await post(path(), { warranty_text: `By ${role}` }, staff[role]);
+            expect([role, terms.status]).toEqual([role, catalogue.includes(role) ? 200 : 403]);
+          }
+          // Not slipped in beside a field a Writer may edit, and nothing of it is saved.
+          const mixed = await post(
+            path(),
+            { title_bn: "মিশ্র", warranty_text_bn: "লেখক" },
+            staff.writer,
+          );
+          expect(mixed.status).toBe(403);
+          expect((await storeProduct()).metadata).toMatchObject({ title_bn: "নাম developer" });
+          expect((await storeProduct()).metadata).not.toHaveProperty("warranty_text_bn");
+
+          const { data } = await api.get(
+            `/admin/products/${productId}?fields=id,status,variants.id,variants.inventory_items.inventory_item_id`,
+            { headers: staff.owner, ...ok },
+          );
+          const variant = data.product.variants[0];
+          const refused: [string, string, unknown][] = [
+            ["price", `/admin/variants/${variant.id}/pricing`, { amount: 1 }],
+            [
+              "price (core route)",
+              `/admin/products/${productId}/variants/${variant.id}`,
+              { prices: [{ currency_code: "bdt", amount: 1 }] },
+            ],
+            ["publish state", `/admin/products/${productId}`, { status: "draft" }],
+            [
+              "content mark through the core route",
+              `/admin/products/${productId}`,
+              { metadata: { content_status: "unique" } },
+            ],
+            [
+              "stock",
+              `/admin/inventory-items/location-levels/batch`,
+              {
+                create: [
+                  {
+                    inventory_item_id: "iitem_any",
+                    location_id: seeded.locationIds[0],
+                    stocked_quantity: 5,
+                  },
+                ],
+              },
+            ],
+          ];
+          for (const [what, url, body] of refused) {
+            expect([what, (await post(url, body, staff.writer)).status]).toEqual([what, 403]);
+          }
+          const after = await api.get(
+            `/admin/products/${productId}?fields=id,status,variants.prices.amount`,
+            { headers: staff.owner, ...ok },
+          );
+          expect(after.data.product.status).toBe("published");
+          expect(after.data.product.variants[0].prices[0].amount).toBe(3000);
+        });
+
+        it("the core product routes keep the same rules for these keys, and a new description clears the content mark (issue 303)", async () => {
+          const core = `/admin/products/${productId}`;
+          const product = async () =>
+            (
+              await api.get(`${core}?fields=id,description,metadata`, {
+                headers: staff.owner,
+                ...ok,
+              })
+            ).data.product;
+          const cases: [string, unknown][] = [
+            ["plain text", { metadata: { description_bn: "<script>alert(1)</script>" } }],
+            ["plain text", { metadata: { warranty_text: '<img src=x onerror="alert(1)">' } }],
+            ["title_bn", { metadata: { title_bn: "x".repeat(201) } }],
+            ["content_status", { metadata: { content_status: "missing" } }],
+            ["content_status", { title: "Renamed", metadata: { content_status: true } }],
+          ];
+          for (const [word, body] of cases) {
+            const res = await post(core, body, staff.owner);
+            expect([word, res.status]).toEqual([word, 400]);
+            expect(res.data.message).toContain(word);
+          }
+          const batch = await post(
+            "/admin/products/batch",
+            { update: [{ id: productId, metadata: { title_bn: "<b>নাম</b>" } }] },
+            staff.owner,
+          );
+          expect(batch.status).toBe(400);
+          expect((await product()).metadata).toEqual(untouched);
+
+          // A valid write is cleaned like the content route's: one line, composed Unicode.
+          const saved = await post(
+            core,
+            { metadata: { title_bn: "  ক\u09c7\u09beড\nনাম ", content_status: "unique" } },
+            staff.owner,
+          );
+          expect(saved.status).toBe(200);
+          expect((await product()).metadata).toMatchObject({
+            title_bn: "ক\u09cbড নাম",
+            content_status: "unique",
+          });
+          // The mark is for staff: the public Store API leaves it out (issue 1739).
+          expect((await storeProduct()).metadata).toMatchObject({ title_bn: "ক\u09cbড নাম" });
+          expect((await storeProduct()).metadata).not.toHaveProperty("content_status");
+
+          // Medusa's edit form resends the description as it is: the mark stays.
+          const { description } = await product();
+          expect((await post(core, { title: "Renamed", description }, staff.owner)).status).toBe(
+            200,
+          );
+          expect((await product()).metadata.content_status).toBe("unique");
+          // New words are not the text that was marked: the mark goes, the rest stays.
+          expect((await post(core, { description: "New words." }, staff.owner)).status).toBe(200);
+          const after = await product();
+          expect(after.description).toBe("New words.");
+          expect(after.metadata).not.toHaveProperty("content_status");
+          expect(after.metadata.title_bn).toBe("ক\u09cbড নাম");
+          // A write that changes the description and marks it keeps its mark.
+          const marked = await post(
+            core,
+            { description: "Our words.", metadata: { content_status: "unique" } },
+            staff.owner,
+          );
+          expect(marked.status).toBe(200);
+          expect((await product()).metadata.content_status).toBe("unique");
+
+          // The batch route follows the same rule, and both routes compose it with the guard of
+          // issue 1627: metadata with nothing to write does not wipe the other stored keys.
+          const update = (body: object) =>
+            post("/admin/products/batch", { update: [{ id: productId, ...body }] }, staff.owner);
+          expect((await update({ description: "Our words." })).status).toBe(200);
+          expect((await product()).metadata.content_status).toBe("unique");
+          const single = (body: object) => post(core, body, staff.owner);
+          for (const [name, save] of Object.entries({ update, single })) {
+            for (const metadata of [undefined, {}, null, { successor_id: "prod_x" }]) {
+              const words = `${name} ${JSON.stringify(metadata)}`;
+              expect((await save({ metadata: { content_status: "unique" } })).status).toBe(200);
+              expect((await save({ description: words, metadata })).status).toBe(200);
+              const now = await product();
+              expect(now.description).toBe(words);
+              expect(now.metadata).toEqual({ ...untouched, title_bn: "ক\u09cbড নাম" });
+            }
+          }
+          const both = { description: "Ours again.", metadata: { content_status: "unique" } };
+          expect((await update(both)).status).toBe(200);
+          expect((await product()).metadata.content_status).toBe("unique");
         });
 
         it("refuses what the product page would not show, and saves nothing", async () => {
@@ -560,7 +868,6 @@ medusaIntegrationTestRunner({
             ["cons", { cons: ["x".repeat(201)] }],
             ["plain text", { best_for: ["<b>Shops</b>"] }],
             ["summary_bn", { summary_bn: "x".repeat(601) }],
-            ["warranty_text", { warranty_text: "1 year" }],
             ["seo_title", { seo_title: "Not here" }],
             ["at least one", {}],
           ];

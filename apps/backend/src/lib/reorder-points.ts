@@ -1,4 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { REORDER_POINT_MODULE } from "../modules/reorder-point";
 import type ReorderPointModuleService from "../modules/reorder-point/service";
 import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
@@ -13,12 +14,11 @@ import { loadStockByLocation, type StockRow } from "./stock-by-location";
  * Reorder points (issue 316) on the Stock by location rows (issue 315).
  *
  * A point says "reorder when no more than this many can be sold". `location_id` null compares
- * the units that can be sold over all the locations of the row; a location id compares the units
+ * the units that can be sold, the same quantity as the row's status; a location id compares the units
  * at that location (stocked − reserved; no level there = 0).
  *
- * The status of a row that has a point: `out` when nothing can be sold, `low` when any of its
- * points is reached (stock at or below it), else `in`. A row without a point keeps the shop's
- * stock state (the product's own low-stock level, else Settings → Stock: low below that level).
+ * A point never changes the row's status, which is the shop's stock state (issue 1676). A reached
+ * point is a flag of its own: `reorder_reached`, shown as the "Reorder" badge.
  */
 export type Point = { variant_id: string; location_id: string | null; quantity: number };
 
@@ -27,13 +27,15 @@ export type RowReorder = {
   reorder_at: number | null;
   /** The points of single locations, by location id. */
   reorder_at_by_location: Record<string, number>;
+  /** Where a point is reached: null = over all locations, else the location's id. */
+  reorder_reached: (string | null)[];
 };
 
 /** A point that is reached: `location_id` null = over all locations. */
 export type ReorderHit = { location_id: string | null; available: number; reorder_at: number };
 
 /** The row's points that are reached, the all-locations one first. */
-export function reorderHits(row: StockRow & RowReorder): ReorderHit[] {
+export function reorderHits(row: StockRow & Omit<RowReorder, "reorder_reached">): ReorderHit[] {
   const hits: ReorderHit[] = [];
   if (row.reorder_at !== null && row.available <= row.reorder_at) {
     hits.push({ location_id: null, available: row.available, reorder_at: row.reorder_at });
@@ -46,7 +48,7 @@ export function reorderHits(row: StockRow & RowReorder): ReorderHit[] {
   return hits;
 }
 
-/** The rows with their points (of the locations shown only) and the status that follows. */
+/** The rows with their points (of the locations shown only) and which are reached. */
 export function withReorderPoints<T extends StockRow>(
   rows: T[],
   points: Point[],
@@ -67,9 +69,7 @@ export function withReorderPoints<T extends StockRow>(
         own.flatMap((p) => (p.location_id === null ? [] : [[p.location_id, p.quantity]])),
       ),
     };
-    if (!own.length) return row;
-    const status = row.available <= 0 ? "out" : reorderHits(row).length ? "low" : "in";
-    return { ...row, status };
+    return { ...row, reorder_reached: reorderHits(row).map((h) => h.location_id) };
   });
 }
 
@@ -93,10 +93,51 @@ export async function listPoints(container: MedusaContainer): Promise<Point[]> {
   }));
 }
 
+/**
+ * Soft-deletes the points of variants that no longer exist. A variant left out of a product update
+ * is removed without a `product-variant.deleted` event (issue 1736), so the subscriber
+ * `reorder-point-cleanup` does not hear of it; the daily job calls this. Such a variant leaves no
+ * row to prove it is gone, so an answer with holes must not count as one: nothing is deleted when
+ * no variant comes back, or when a second read of the missing ones finds any of them.
+ */
+export async function removeOrphanPoints(container: MedusaContainer): Promise<number> {
+  const service = container.resolve<ReorderPointModuleService>(REORDER_POINT_MODULE);
+  const points = await service.listReorderPoints({}, { select: ["id", "variant_id"] });
+  const ids = [...new Set(points.map((p) => p.variant_id))];
+  if (!ids.length) return 0;
+  const existing = async (id: string[]) => {
+    const rows = await container
+      .resolve(Modules.PRODUCT)
+      .listProductVariants({ id }, { select: ["id"], take: null });
+    return new Set(rows.map((v) => v.id));
+  };
+  const known = await existing(ids);
+  const missing = ids.filter((id) => !known.has(id));
+  if (!missing.length) return 0;
+  const again = known.size ? await existing(missing) : null;
+  if (!again || again.size) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(
+        `[stock] reorder points not cleaned: the catalogue returned ${known.size} of ${ids.length} variants with a point` +
+          (again ? `, then ${again.size} of the missing ones` : ""),
+      );
+    return 0;
+  }
+  const gone = new Set(missing);
+  const orphans = points.filter((p) => gone.has(p.variant_id)).map((p) => p.id);
+  await service.softDeleteReorderPoints(orphans);
+  return orphans.length;
+}
+
 // --- The daily reorder list (job `reorder-report`) ---
 
 export const REORDER_REPORT_KEY = "reorder_report";
-/** The list is for a person to read: past this many lines only the count goes up. */
+/**
+ * The list is for a person to read: past this many lines only the count goes up. The stored list
+ * keeps this many of each location (and of the all-locations points), so the list and count of
+ * staff limited to one location are not cut by the others' lines (issue 1736).
+ */
 export const REORDER_REPORT_MAX = 500;
 
 export type ReorderReportItem = ReorderHit & {
@@ -112,6 +153,20 @@ export type ReorderReport = {
   count: number;
   items: ReorderReportItem[];
 };
+
+/** As stored: how many points are reached per location id ("" = the all-locations points). */
+type StoredReport = ReorderReport & { counts?: Record<string, number> };
+
+/** The counts per location, and the first `max` lines of each, in the list's order. */
+export function capPerLocation<T extends { location_id: string | null }>(items: T[], max: number) {
+  const counts: Record<string, number> = {};
+  const kept = items.filter((i) => {
+    const key = i.location_id ?? "";
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts[key] <= max;
+  });
+  return { counts, items: kept };
+}
 
 const EMPTY: ReorderReport = { generated_at: null, count: 0, items: [] };
 
@@ -142,10 +197,10 @@ export async function runReorderReport(
       sku: row.sku,
     })),
   );
-  const report: ReorderReport = {
+  const report: StoredReport = {
     generated_at: now.toISOString(),
     count: items.length,
-    items: items.slice(0, REORDER_REPORT_MAX),
+    ...capPerLocation(items, REORDER_REPORT_MAX),
   };
   const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
   const [row] = await settings.listShopSettings({ key: REORDER_REPORT_KEY }, { take: 1 });
@@ -169,10 +224,14 @@ export async function readReorderReport(
 ): Promise<ReorderReport> {
   const stored = await container
     .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
-    .getSetting<ReorderReport>(REORDER_REPORT_KEY);
+    .getSetting<StoredReport>(REORDER_REPORT_KEY);
   if (!stored || !Array.isArray(stored.items)) return EMPTY;
   // Limited to a location: any other location (here: none) is outside their own.
-  if (!outsideOwnLocation(access, "")) return stored;
+  const { generated_at, count, counts } = stored;
+  if (!outsideOwnLocation(access, "")) {
+    return { generated_at, count, items: stored.items.slice(0, REORDER_REPORT_MAX) };
+  }
   const items = stored.items.filter((i) => i.location_id === access.location_id);
-  return { generated_at: stored.generated_at, count: items.length, items };
+  // A list stored before the counts existed: the lines are all there is to count.
+  return { generated_at, count: counts ? (counts[access.location_id!] ?? 0) : items.length, items };
 }

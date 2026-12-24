@@ -1,6 +1,7 @@
 import { DEFAULT_ROLES } from "@technova/permissions";
+import { type PostgresAdapter, sql } from "@payloadcms/db-postgres";
 import { APIError, type CollectionConfig, type PayloadRequest } from "payload";
-import { CMS_ROLES, manageStaff, roleFieldUpdate, selfOrManager } from "../access.ts";
+import { can, CMS_ROLES, manageStaff, roleFieldUpdate, selfOrManager } from "../access.ts";
 
 // CMS accounts (ADR 0003 decision 10, launch stage): email + password, behind Cloudflare Access
 // on admin.<domain> (the CMS is at /cms), which is the second factor. Each account has one role
@@ -10,15 +11,55 @@ import { CMS_ROLES, manageStaff, roleFieldUpdate, selfOrManager } from "../acces
 /** Passwords: at least 12 characters (Access is the second factor, not a reason for weak ones). */
 export const MIN_PASSWORD = 12;
 
-const owners = (req: PayloadRequest) =>
-  req.payload.count({ collection: "users", where: { role: { equals: "owner" } }, req });
+const LAST_OWNER = "Keep at least one owner: make someone else owner first.";
+
+/** Runs SQL in this request's own transaction. */
+async function inTransaction(req: PayloadRequest, statement: ReturnType<typeof sql>) {
+  const id = await req.transactionID;
+  const db = req.payload.db as unknown as PostgresAdapter;
+  const session = id ? db.sessions[id] : undefined;
+  // Outside a transaction the setting and the lock below would do nothing.
+  if (!session) throw new Error("CMS: changing an account's access needs a transaction");
+  await session.db.execute(statement);
+}
+
+const contextIds = (req: PayloadRequest, name: "leavingOwners" | "switchedAccounts") =>
+  (req.context[name] ??= new Set<string>()) as Set<string>;
+
+/**
+ * Refuses to demote, switch off or delete the last owner who can sign in (a switched-off owner,
+ * issue 580, does not count). The lock makes parallel requests wait for each other. A bulk edit
+ * handles its accounts side by side in one transaction, so all of them are noted first. The
+ * database refuses it as well (trigger users_keep_owner).
+ */
+async function keepAnOwner(req: PayloadRequest, id: number | string) {
+  const leaving = contextIds(req, "leavingOwners").add(String(id));
+  await inTransaction(req, sql`SELECT pg_advisory_xact_lock(580001)`);
+  const { docs } = await req.payload.find({
+    collection: "users",
+    where: { and: [{ role: { equals: "owner" } }, { disabled: { not_equals: true } }] },
+    depth: 0,
+    pagination: false,
+    req,
+  });
+  const working = docs.map((doc) => String(doc.id));
+  if (working.includes(String(id)) && working.every((owner) => leaving.has(owner)))
+    throw new APIError(LAST_OWNER, 400);
+}
 
 export const Users: CollectionConfig = {
   slug: "users",
   labels: { singular: "Staff account", plural: "Staff accounts" },
-  admin: { useAsTitle: "email", defaultColumns: ["email", "name", "role"], group: "Admin" },
+  admin: {
+    useAsTitle: "email",
+    defaultColumns: ["email", "name", "role", "disabled"],
+    group: "Admin",
+  },
   auth: {
     tokenExpiration: 8 * 60 * 60,
+    // Sign-ins are sessions stored on the account (Payload's default), so they can be ended:
+    // switching an account off removes them (issue 580). Do not turn this off.
+    useSessions: true,
     maxLoginAttempts: 5,
     lockTime: 15 * 60 * 1000,
     cookies: { secure: process.env.NODE_ENV === "production", sameSite: "Lax" },
@@ -30,8 +71,10 @@ export const Users: CollectionConfig = {
     delete: manageStaff,
     // Unlocking a locked account undoes the lockout below: the owner only.
     unlock: manageStaff,
-    // Payload's admin asks this before it lets an account in: only CMS roles get in.
-    admin: ({ req }) => CMS_ROLES.includes(req.user?.role as (typeof CMS_ROLES)[number]),
+    // Payload's admin asks this before it lets an account in: only CMS roles get in, and never
+    // a switched-off account.
+    admin: ({ req }) =>
+      !req.user?.disabled && CMS_ROLES.includes(req.user?.role as (typeof CMS_ROLES)[number]),
   },
   hooks: {
     beforeOperation: [
@@ -58,20 +101,65 @@ export const Users: CollectionConfig = {
       async ({ data, operation, originalDoc, req }) => {
         if (operation === "create") {
           const { totalDocs } = await req.payload.count({ collection: "users", req });
-          return totalDocs === 0 ? { ...data, role: "owner" } : data;
+          return totalDocs === 0 ? { ...data, role: "owner", disabled: false } : data;
         }
-        if (originalDoc?.role === "owner" && data.role && data.role !== "owner") {
-          if ((await owners(req)).totalDocs <= 1)
-            throw new APIError("Keep at least one owner: make someone else owner first.", 400);
+        const roleChanged = !!data.role && data.role !== originalDoc?.role;
+        const switched = data.disabled != null && !!data.disabled !== !!originalDoc?.disabled;
+        if (!roleChanged && !switched) return data;
+        // Field access has already dropped both for anyone but the owner; checked again because
+        // what follows lets the change through the database's own guard. No user = a script.
+        if (req.user && !can(req.user, "staff.manage")) return data;
+        const off = switched && !!data.disabled;
+        if (off && req.user && String(req.user.id) === String(originalDoc.id))
+          throw new APIError("You cannot switch off your own account.", 400);
+        if (off || (roleChanged && data.role !== "owner")) await keepAnOwner(req, originalDoc.id);
+        // Tells the trigger users_keep_access that this transaction really changes the value. Any
+        // other write (a sign-in, a self-save) keeps what is stored, however old its read was.
+        if (roleChanged) await inTransaction(req, sql`SELECT set_config('cms.role', 'on', true)`);
+        if (switched) {
+          contextIds(req, "switchedAccounts").add(String(originalDoc.id));
+          await inTransaction(req, sql`SELECT set_config('cms.switch', 'on', true)`);
         }
         return data;
       },
     ],
-    beforeDelete: [
-      async ({ id, req }) => {
-        const doc = await req.payload.findByID({ collection: "users", id, req, depth: 0 });
-        if (doc.role === "owner" && (await owners(req)).totalDocs <= 1)
-          throw new APIError("Keep at least one owner: make someone else owner first.", 400);
+    beforeDelete: [({ id, req }) => keepAnOwner(req, id)],
+    // A switched-off account cannot sign in (issue 580). This runs after the password check, so
+    // it tells nothing to someone who does not know the password. Read again: the account may have
+    // been switched off while the password was being checked.
+    beforeLogin: [
+      async ({ req, user }) => {
+        const now = await req.payload.findByID({ collection: "users", id: user.id, depth: 0, req });
+        if (now.disabled)
+          throw new APIError(
+            req.i18n?.language === "bn-BD"
+              ? "এই অ্যাকাউন্টটি বন্ধ করা আছে। মালিকের সাথে যোগাযোগ করুন।"
+              : "This account is switched off. Ask the owner.",
+            403,
+          );
+      },
+    ],
+    afterChange: [
+      // Switching an account off ends every session it has, in the same transaction; the next
+      // request with an old cookie or token is not signed in (Payload checks the session list).
+      // Switching it on does too: a sign-in under way at the switch-off may have left one.
+      // No CMS audit log yet (#292): the change is written to the server log, without the address.
+      async ({ doc, previousDoc, req }) => {
+        if (!!doc.disabled === !!previousDoc?.disabled) return;
+        await req.payload.db.updateOne({
+          collection: "users",
+          id: doc.id,
+          data: { sessions: [] },
+          req,
+          returning: false,
+        });
+        // A self-save that raced a switch-off also gets here; it switched nothing.
+        if (!contextIds(req, "switchedAccounts").has(String(doc.id))) return;
+        req.payload.logger.info({
+          msg: doc.disabled ? "CMS account switched off" : "CMS account switched on",
+          account: doc.id,
+          by: req.user?.id ?? null,
+        });
       },
     ],
   },
@@ -88,6 +176,23 @@ export const Users: CollectionConfig = {
       })),
       access: { create: roleFieldUpdate, update: roleFieldUpdate },
       saveToJWT: true,
+    },
+    {
+      // Offboarding without deleting (issue 580; the CMS half of #292): the account and what it
+      // wrote stay, it cannot sign in and its sessions end. Only staff.manage (the owner) sets it.
+      name: "disabled",
+      type: "checkbox",
+      defaultValue: false,
+      label: { en: "Account switched off", "bn-BD": "অ্যাকাউন্ট বন্ধ" },
+      access: { create: roleFieldUpdate, update: roleFieldUpdate },
+      admin: {
+        position: "sidebar",
+        description: {
+          en: "Tick to stop this person signing in. They are signed out at once; nothing they wrote is deleted. Untick to let them in again.",
+          "bn-BD":
+            "টিক দিলে এই ব্যক্তি আর লগইন করতে পারবেন না। সাথে সাথে লগআউট হয়ে যাবেন; তাঁর লেখা কিছুই মুছবে না। আবার ঢুকতে দিতে টিক তুলে দিন।",
+        },
+      },
     },
   ],
 };

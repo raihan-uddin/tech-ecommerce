@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { builderVariantChoices, builderVariantProblem } from "../builder-settings";
+import { builderSettingsProblem, builderVariantChoices } from "../builder-settings";
 
 // Builder rules (issue 566): the accessories must be variants that exist; the pickers' lookups.
 
@@ -28,18 +28,44 @@ function fake(
   };
 }
 
-describe("builder accessories exist", () => {
+/** The setting with these products chosen, everything else empty. */
+function setting(
+  accessories: Record<string, string | null>,
+  doors: Record<string, { lock?: string; bracket?: string }> = {},
+) {
+  const door = (d = {}) => ({ lock: null, bracket: null, ...d });
+  return {
+    accessories,
+    security: {
+      doors: {
+        glass: door(doors.glass),
+        wooden: door(doors.wooden),
+        metal: door(doors.metal),
+        shutter: door(doors.shutter),
+      },
+      accessories: { exit_button: null, power_supply: null, backup_battery: null },
+    },
+  } as unknown as Parameters<typeof builderSettingsProblem>[1];
+}
+
+describe("the builder setting's products exist", () => {
   it("nothing chosen: nothing to check, no lookup", async () => {
     const { container, listProductVariants } = fake([]);
-    expect(await builderVariantProblem(container, { balun: null, cat6_per_m: null })).toBeNull();
+    const none = setting({ balun: null, cat6_per_m: null });
+    expect(await builderSettingsProblem(container, none)).toBeNull();
     expect(listProductVariants).not.toHaveBeenCalled();
   });
 
-  it("names the first accessory whose variant is missing", async () => {
+  it("names the first product whose variant is missing, by its place in the setting", async () => {
     const { container } = fake([{ id: A, title: "x" }]);
-    expect(await builderVariantProblem(container, { balun: A, cat6_per_m: null })).toBeNull();
-    expect(await builderVariantProblem(container, { balun: A, conduit_per_m: B })).toBe(
+    const problem = (...args: Parameters<typeof setting>) =>
+      builderSettingsProblem(container, setting(...args));
+    expect(await problem({ balun: A, cat6_per_m: null })).toBeNull();
+    expect(await problem({ balun: A, conduit_per_m: B })).toBe(
       "accessories.conduit_per_m: this product variant does not exist",
+    );
+    expect(await problem({ balun: A }, { metal: { lock: A, bracket: B } })).toBe(
+      "security.doors.metal.bracket: this product variant does not exist",
     );
   });
 });

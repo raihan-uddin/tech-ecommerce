@@ -636,11 +636,24 @@ medusaIntegrationTestRunner({
         const rule = { copyApproved: true, ownCopy: true };
 
         // First load: shared text, noindex for unapproved copy (copyApproved does not count).
-        await importCatalogue(container, { categories, products: [shared(1), shared(2)] }, rule);
+        await importCatalogue(
+          container,
+          { categories, products: [shared(1), shared(2), shared(3)] },
+          rule,
+        );
         expect((await read("1")).metadata).toMatchObject({
           seo_noindex: true,
           seo_noindex_auto: ["unapproved_copy"],
         });
+        // Whose text (issue 303): shared text is not marked.
+        expect((await read("1")).metadata).not.toHaveProperty("content_status");
+        // Product 4 got the shop's text before this shop wrote its own copy: not marked either.
+        await importCatalogue(
+          container,
+          { categories, products: [own(4)] },
+          { copyApproved: true },
+        );
+        expect((await read("4")).metadata).not.toHaveProperty("content_status");
 
         const handleBefore = (await read("1")).handle;
 
@@ -655,7 +668,10 @@ medusaIntegrationTestRunner({
           container,
           // The file now carries another handle for product 1: the name is refreshed, the URL is
           // not (issue 765: a changed name never moves the product's address).
-          { categories, products: [{ ...own(1), handle: "renamed-by-the-file" }, own(2)] },
+          {
+            categories,
+            products: [{ ...own(1), handle: "renamed-by-the-file" }, own(2), shared(3), own(4)],
+          },
           rule,
         );
         const one = await read("1");
@@ -668,6 +684,11 @@ medusaIntegrationTestRunner({
         expect(one.metadata).not.toHaveProperty("seo_noindex");
         expect(one.metadata).not.toHaveProperty("seo_noindex_auto");
         expect(result.rows.find((r) => r.erp_id === 1)!.notes).toContain("copy refreshed");
+        // The page shows the shop's own copy: marked as our own text.
+        expect(one.metadata.content_status).toBe("unique");
+        // 4 already showed these words and nobody had marked it: marked without a text change.
+        expect((await read("4")).metadata.content_status).toBe("unique");
+        expect(result.rows.find((r) => r.erp_id === 4)!.notes).toContain("marked: own text");
         const two = await read("2");
         expect(two).toMatchObject({ title: "Test camera 2", description: "Staff text." });
         expect(two.metadata).toMatchObject({
@@ -675,17 +696,37 @@ medusaIntegrationTestRunner({
           seo_noindex_auto: ["unapproved_copy"],
         });
         expect(result.rows.find((r) => r.erp_id === 2)!.notes).toContain("kept: staff copy");
+        // Staff text is whatever staff mark it: the loader says nothing about it.
+        expect(two.metadata).not.toHaveProperty("content_status");
+
+        // Staff rewrite 3 and mark it their own; staff mark 4 as the distributor's copy.
+        const three = await read("3");
+        await container.resolve(Modules.PRODUCT).updateProducts(three.id, {
+          description: "Staff text 3.",
+          metadata: { ...three.metadata, content_status: "unique" },
+        });
+        const four = await read("4");
+        await container.resolve(Modules.PRODUCT).updateProducts(four.id, {
+          metadata: { ...four.metadata, content_status: "distributor_copy" },
+        });
 
         // The owner's call: force-copy puts the approved text on 2, which then is indexable.
         const forced = await importCatalogue(
           container,
-          { categories, products: [own(2)] },
+          { categories, products: [own(2), shared(3), own(4)] },
           { ...rule, forceCopy: true },
         );
         expect(forced.rows[0]!.notes).toContain("copy replaced staff text");
         const twoAfter = await read("2");
         expect(twoAfter.description).toBe("Own text.");
         expect(twoAfter.metadata).not.toHaveProperty("seo_noindex");
+        expect(twoAfter.metadata.content_status).toBe("unique");
+        // 3 shows the shared text again: the mark staff gave their own text is gone.
+        const threeAfter = await read("3");
+        expect(threeAfter.description).toBe("Shared text.");
+        expect(threeAfter.metadata).not.toHaveProperty("content_status");
+        // 4's text did not change, so the staff mark stays.
+        expect((await read("4")).metadata.content_status).toBe("distributor_copy");
 
         // A corrected approval reaches 1 again; a re-run with the same file changes nothing.
         await importCatalogue(container, { categories, products: [own(1, "Fixed text.")] }, rule);
@@ -952,19 +993,31 @@ medusaIntegrationTestRunner({
         ).toHaveLength(2);
       });
 
-      it("#759: attributes created before their Bangla label get it; staff labels are kept", async () => {
+      it("#759: attributes created before their Bangla label get it; staff labels, and labels staff removed, are kept", async () => {
         const container = getContainer();
-        await importCatalogue(container, { categories, products: [] });
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
-        const [lens] = await attrs.listAttributes({ key: "lens" });
+        await attrs.createAttributes({ key: "lens", label: { en: "Lens" }, type: "enum" });
+        await importCatalogue(container, { categories, products: [] });
         const [channels] = await attrs.listAttributes({ key: "channels" });
+        const [resolution] = await attrs.listAttributes({ key: "resolution_mp" });
+        expect(resolution!.label.bn).toBeTruthy();
         await attrs.updateAttributes([
-          { id: lens!.id, label: { en: "Lens", bn: "" } },
           { id: channels!.id, label: { en: "Channels", bn: "স্টাফের লেবেল" } },
         ]);
+        await updateAttributeWorkflow(container).run({
+          input: {
+            id: resolution!.id,
+            label: { en: "Resolution" },
+            actor: { user_id: "user_1", role: "manager", ip: null },
+          },
+        });
         expect(
           (await importCatalogue(container, { categories, products: [] })).counts.attributes_bn,
-        ).toBe(1);
+        ).toBe(0);
+        expect((await attrs.listAttributes({ key: "resolution_mp" }))[0]!.label).toEqual({
+          en: "Resolution",
+          bn: "",
+        });
         expect((await attrs.listAttributes({ key: "lens" }))[0]!.label).toEqual({
           en: "Lens",
           bn: "লেন্স",

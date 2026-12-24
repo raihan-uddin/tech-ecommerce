@@ -29,6 +29,24 @@ describe("store order metadata allowlist", () => {
     });
   });
 
+  it("drops who packed, shipped, captured or refunded, and keeps how a line is sold (issue 1736)", () => {
+    expect(
+      publicOrderMetadata({
+        order: {
+          items: [{ sale_unit: { sold_by: "metre" } }],
+          fulfillments: [{ id: "f1", created_by: "user_a", marked_shipped_by: "user_b" }],
+          payments: [{ captures: [{ amount: 5, created_by: "user_a" }], refunds: [] }],
+        },
+      }),
+    ).toEqual({
+      order: {
+        items: [{ sale_unit: { sold_by: "metre" } }],
+        fulfillments: [{ id: "f1" }],
+        payments: [{ captures: [{ amount: 5 }], refunds: [] }],
+      },
+    });
+  });
+
   it("keeps the delivery milestones' times and ETA, never who set them (issue 789)", () => {
     const body = {
       order: {
@@ -119,10 +137,17 @@ describe("store answers carry only customer-facing order fields", () => {
     });
   });
 
-  it("a payment session keeps its data and leaves out its context, wherever it is nested", () => {
-    const session = { id: "s1", data: { redirect_url: "u" }, context: { any: 1 } };
-    const collection = { id: "pc1", payment_sessions: [session] };
-    const shown = { id: "pc1", payment_sessions: [{ id: "s1", data: { redirect_url: "u" } }] };
+  it("a payment session keeps only its payment page, a payment no data, at any depth", () => {
+    const open = { id: "s1", provider_id: "pp_bkash_default", status: "pending" };
+    const session = { ...open, data: { redirect_url: "u", ref: "r" }, context: { any: 1 } };
+    const payment = { id: "p1", amount: 5, data: { ref: "r" } };
+    const collection = { id: "pc1", payment_sessions: [session], payments: [payment] };
+    const publicSession = { ...open, data: { redirect_url: "u" } };
+    const shown = {
+      id: "pc1",
+      payment_sessions: [publicSession],
+      payments: [{ id: "p1", amount: 5, data: {} }],
+    };
     expect(
       customerFacing({
         cart: { payment_collection: collection },
@@ -134,7 +159,26 @@ describe("store answers carry only customer-facing order fields", () => {
       cart: { payment_collection: shown },
       payment_collection: shown,
       order: { payment_collections: [shown] },
-      payments: [{ payment_session: { id: "s1", data: { redirect_url: "u" } } }],
+      payments: [{ payment_session: publicSession }],
+    });
+  });
+
+  it("a credit line keeps its amount, without its references, on an order and on a cart", () => {
+    const line = { id: "cl1", amount: new BigNumber(100) };
+    const credit_lines = [{ ...line, reference: "x", reference_id: "x" }];
+    const shown = { credit_lines: [{ ...line, amount: 100 }] };
+    expect(
+      customerFacing({
+        cart: { credit_lines },
+        order: { credit_lines },
+        customer: { orders: [{ credit_lines }] },
+        items: [{ reference: "kept", reference_id: "kept" }],
+      }),
+    ).toEqual({
+      cart: shown,
+      order: shown,
+      customer: { orders: [shown] },
+      items: [{ reference: "kept", reference_id: "kept" }],
     });
   });
 
@@ -161,7 +205,7 @@ describe("store answers carry only customer-facing order fields", () => {
           metadata: { note: "Call first", locale: "bn" },
           items: [{ id: "i1", metadata: { package: { id: "k1" } } }],
           shipping_address: { first_name: "Test", metadata: null },
-          payment_collection: { payment_sessions: [{ id: "s1", data: { redirect_url: "u" } }] },
+          payment_collection: { payment_sessions: [{ id: "s1", status: "pending" }] },
         },
       },
       { customer: { id: "c1", metadata: { signed_up_with: "google" }, addresses: [] } },

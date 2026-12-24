@@ -13,6 +13,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
+import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
 import {
@@ -83,6 +84,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // switched off after the email was queued sends nothing and is not retried.
     const data = (n.data ?? {}) as AlertData & { _attempts?: number };
     const alertId = alert?.id(data);
+    // The order moved on while the email waited (cancelled, delivered, collected): done, not sent.
+    if (await orderEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
+      return { id: "skipped" };
+    }
     try {
       const result = await this.sendEmail(n);
       if (alert && alertId) await alert.settle(appContainer, alertId, "notified");
@@ -117,7 +122,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
         ? renderReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
         : renderEmail(
             n.template as TemplateId,
-            await emailDataFor(appContainer, n.data as Partial<EmailRef>),
+            await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),
           );
     message = await applyTemplate(n, message);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
@@ -152,7 +157,7 @@ async function applyTemplate(
         ? varsForPriceDrop(await priceDropData(appContainer, n.data))
         : n.template === REVIEW_REQUEST
           ? varsForReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
-          : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>));
+          : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template));
   return resolveEmail(saved, event, locale, vars, message) ?? message;
 }
 

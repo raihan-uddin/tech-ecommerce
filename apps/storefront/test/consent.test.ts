@@ -107,6 +107,8 @@ describe("tag-free pages (PR 736 review, L3)", () => {
       "/account/reset-password/",
       "/account/confirm-email",
       "/bn/account/confirm-email",
+      "/email-preferences",
+      "/bn/email-preferences",
     ])
       expect(isTagFreePath(p)).toBe(true);
     for (const p of [
@@ -115,6 +117,7 @@ describe("tag-free pages (PR 736 review, L3)", () => {
       "/account/login",
       "/bn/account/reset-password-x",
       "/account/confirm-email-x",
+      "/email-preferences-x",
       null,
     ])
       expect(isTagFreePath(p)).toBe(false);

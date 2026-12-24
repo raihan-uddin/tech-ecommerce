@@ -133,13 +133,18 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
  * 8 characters or more.
  */
 export const TRACKING_NUMBER_MIN = 6;
+/**
+ * A tracking number staff may save and a guest may look up: printable ASCII without spaces
+ * (issue 1710), so what is saved can also be found.
+ */
+export const TRACKING_NUMBER = new RegExp(`^[\\x21-\\x7e]{${TRACKING_NUMBER_MIN},64}$`);
 
 /**
  * Guest lookup input (#710), from a raw body: the order number as a positive integer ("#12",
  * " 012" and Bangla digits are accepted) and the phone as "01XXXXXXXXX". null = cannot match.
  * The rate limit keys and the route both use this, so two spellings share one counter.
  * `trackingNumber` (issue 505) is the courier's number as given, trimmed; it is only used when
- * there is no order number, and only when it is TRACKING_NUMBER_MIN to 64 characters long.
+ * there is no order number, and only when it matches TRACKING_NUMBER.
  */
 export function lookupInput(body: unknown): {
   displayId: number | null;
@@ -155,8 +160,7 @@ export function lookupInput(body: unknown): {
   const tracking = typeof b.tracking_number === "string" ? b.tracking_number.trim() : "";
   return {
     displayId: n > 0 ? n : null,
-    trackingNumber:
-      n > 0 || tracking.length < TRACKING_NUMBER_MIN || tracking.length > 64 ? null : tracking,
+    trackingNumber: n === 0 && TRACKING_NUMBER.test(tracking) ? tracking : null,
     phone: typeof b.phone === "string" ? normalizeBdMobile(b.phone.slice(0, 40)) : null,
   };
 }

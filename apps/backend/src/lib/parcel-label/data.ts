@@ -1,15 +1,21 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "../bd-mobile";
-import { bookingOf, parcelOf, type OrderRow } from "../courier-api/booking";
+import {
+  bookingOf,
+  PARCEL_COD_FIELDS,
+  parcelCod,
+  parcelOf,
+  type OrderRow,
+} from "../courier-api/booking";
 import { courierName } from "../couriers";
 import type { Locale } from "../email/templates";
 import { sellerOf, type BusinessSetting } from "../invoice/data";
 
 /**
  * What one printed parcel label shows (issue 495): one label per packed parcel (fulfilment).
- * The sender comes from `shop_settings.business` at print time, the amount to collect from the
- * same rule the courier booking sends (`parcelOf`).
+ * The sender comes from `shop_settings.business` at print time, the amount to collect from
+ * `parcelCod`.
  */
 export type ParcelLabel = {
   fulfillment_id: string;
@@ -19,8 +25,11 @@ export type ParcelLabel = {
   /** The order number, with "-n" from the second parcel on: what the courier is given. */
   reference: string;
   parcel: { n: number; count: number };
-  /** Cash the courier collects; 0 when paid already or collected with another parcel. */
-  cod_amount: number;
+  /**
+   * Cash the courier collects; 0 when paid already or collected with another parcel. null when
+   * that is not certain: the label then says to check with the office.
+   */
+  cod_amount: number | null;
   courier: string | null;
   tracking_number: string | null;
   /** What the QR code holds: the tracking number, or the reference before there is one. */
@@ -34,7 +43,7 @@ type LabelFulfilment = NonNullable<OrderRow["fulfillments"]>[number] & {
 export type LabelOrder = Omit<OrderRow, "fulfillments"> & { fulfillments?: LabelFulfilment[] };
 
 export const LABEL_ORDER_FIELDS = [
-  "id",
+  ...PARCEL_COD_FIELDS,
   "display_id",
   "shipping_address.first_name",
   "shipping_address.last_name",
@@ -44,16 +53,8 @@ export const LABEL_ORDER_FIELDS = [
   "shipping_address.city",
   "shipping_address.province",
   "shipping_address.postal_code",
-  "fulfillments.id",
-  "fulfillments.created_at",
-  "fulfillments.canceled_at",
   "fulfillments.location_id",
-  "fulfillments.metadata",
   "fulfillments.labels.tracking_number",
-  "payment_collections.payments.amount",
-  "payment_collections.payments.provider_id",
-  "payment_collections.payments.captured_at",
-  "payment_collections.payments.canceled_at",
 ];
 
 /** Longest text printed per field: a label is one small page, whatever was typed at checkout. */
@@ -67,10 +68,21 @@ export const MAX_TEXT = {
   code: 40,
 };
 
-/** `text` on one line (no control characters), cut to `max` characters with an ellipsis. */
+/**
+ * Characters that print nothing (issue 1710): zero-width spaces and joiners, and text-direction
+ * marks. The two joiners (U+200C, U+200D) stay between Bangla letters, where they choose the
+ * form of a conjunct.
+ */
+const INVISIBLE =
+  /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]|(?<![\u0980-\u09ff])[\u200c\u200d]|[\u200c\u200d](?![\u0980-\u09ff])/g;
+
+/** `text` on one line (nothing invisible in it), cut to `max` characters with an ellipsis. */
 export function clip(text: string | null | undefined, max: number): string {
-  // eslint-disable-next-line no-control-regex
-  const flat = (text ?? "").replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+  const flat = (text ?? "")
+    .replace(INVISIBLE, "")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f\s]+/g, " ")
+    .trim();
   const chars = [...flat];
   return chars.length > max
     ? `${chars
@@ -100,10 +112,11 @@ export function labelsOf(
   return (order.fulfillments ?? [])
     .filter((f) => !f.canceled_at && mine(f.location_id ?? null))
     .map((f) => {
-      const { n, count, reference, cod_amount } = parcelOf(order, f);
+      const { n, count, reference } = parcelOf(order, f);
       const booking = bookingOf(f);
+      // A test booking has no real parcel: its number is never printed.
       const tracking =
-        booking?.tracking_number ||
+        (!booking?.sandbox && booking?.tracking_number) ||
         f.labels?.find((l) => l.tracking_number)?.tracking_number ||
         null;
       return {
@@ -123,7 +136,7 @@ export function labelsOf(
         order_number: order.display_id,
         reference,
         parcel: { n, count },
-        cod_amount,
+        cod_amount: parcelCod(order, f),
         courier:
           clip(courierName(booking?.courier ?? f.metadata?.courier), MAX_TEXT.courier) || null,
         tracking_number: tracking ? clip(tracking, MAX_TEXT.code) : null,
@@ -134,7 +147,7 @@ export function labelsOf(
 }
 
 /**
- * Labels for `orderIds`, in that order. `found` counts the orders that exist; `unpacked` lists
+ * Labels for `orderIds`, in that order. `found`: the ids of the orders that exist; `unpacked`:
  * the numbers of orders with no parcel yet, `elsewhere` of orders whose parcels are all packed
  * at a location that is not `mine`.
  */
@@ -165,5 +178,5 @@ export async function buildLabels(
       elsewhere.push(order.display_id);
     } else unpacked.push(order.display_id);
   }
-  return { labels, found: byId.size, unpacked, elsewhere };
+  return { labels, found: orderIds.filter((id) => byId.has(id)), unpacked, elsewhere };
 }

@@ -167,6 +167,13 @@ export function noindexReasons(p: ImportProduct, rule: CopyRule = {}): string[] 
   return reasons;
 }
 
+/**
+ * Whether the file's text is the shop's own approved copy. A page that shows it is marked
+ * `content_status: "unique"` (issue 303), the same fact the noindex rule above reads.
+ */
+const ownText = (p: ImportProduct, rule: CopyRule) =>
+  rule.ownCopy === true && p.own_copy === true && !!p.content?.short_description;
+
 type CopyText = {
   title: string;
   description: string | null | undefined;
@@ -217,6 +224,7 @@ export function publicMetadata(p: ImportProduct, importStatus: ProductStatus, ru
     features: p.content?.features ?? [],
     import_status: importStatus,
     import_copy: copyHash(fileCopy(p)),
+    ...(ownText(p, rule) ? { content_status: "unique" } : {}),
     ...(reasons.length ? { seo_noindex_auto: reasons } : {}),
   };
 }
@@ -421,15 +429,18 @@ export async function importCatalogue(
     await attributes.createAttributes(
       missingAttrs.map((a) => ({
         ...a,
+        // No Bangla yet: left out, so step 3a adds it later ("" means staff removed it).
+        label: a.label.bn ? a.label : { en: a.label.en },
         options: (a.options ?? null) as Record<string, unknown> | null,
       })),
     );
   }
   // 3a. Bangla labels on attributes that already existed: fill a missing `bn`, never overwrite.
+  //     An empty one was removed by staff and stays empty.
   const missingAttrBn = existingAttrs.flatMap((e) => {
     const bn = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label.bn;
     const label = (e.label ?? {}) as { en?: string; bn?: string };
-    return bn && !label.bn ? [{ id: e.id, label: { ...label, bn } }] : [];
+    return bn && label.bn == null ? [{ id: e.id, label: { ...label, bn } }] : [];
   });
   counts.attributes_bn = missingAttrBn.length;
   if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);
@@ -717,12 +728,26 @@ export async function importCatalogue(
             key_specs: next.key_specs,
             features: next.features,
             import_copy: nextHash,
+            // Whose text the page now shows: the shop's own copy, or not marked ("" removes
+            // a mark staff gave the text that was replaced).
+            content_status: ownText(p, copyRule) ? "unique" : "",
           };
           showsFileCopy = true;
           notes.push(loaderText ? "copy refreshed" : "copy replaced staff text");
         } else notes.push("kept: staff copy");
       } else if (metadata.import_copy !== nextHash) {
         productUpdate.metadata = { ...productUpdate.metadata, import_copy: nextHash };
+      }
+      // A page that already shows the shop's own copy and that nobody marked (loaded before
+      // issue 303, or approved without a change of text) gets the mark; a staff mark is kept.
+      if (
+        showsFileCopy &&
+        ownText(p, copyRule) &&
+        !("content_status" in metadata) &&
+        productUpdate.metadata?.content_status === undefined
+      ) {
+        productUpdate.metadata = { ...productUpdate.metadata, content_status: "unique" };
+        notes.push("marked: own text");
       }
       // The loader's noindex: refreshed only while `seo_noindex_auto` is present (staff own it
       // after any save of `seo_noindex`, which deletes that key).

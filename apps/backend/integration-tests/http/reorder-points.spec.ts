@@ -1,9 +1,16 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
+} from "@medusajs/medusa/core-flows";
 import reorderReportJob from "../../src/jobs/reorder-report";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
-import { REORDER_REPORT_KEY, runReorderReport } from "../../src/lib/reorder-points";
+import {
+  REORDER_REPORT_KEY,
+  REORDER_REPORT_MAX,
+  runReorderReport,
+} from "../../src/lib/reorder-points";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -24,8 +31,8 @@ type Headers = Record<string, string>;
 
 // Reorder points (issue 316): saved per variant and location (or over all locations), read
 // with `stock.view`, written with `stock.edit` (staff limited to a location: their own only),
-// audited; they drive the status and the low filter of Stock by location (issue 315) and the
-// daily reorder list.
+// audited; they drive the "Reorder" flag and the low filter of Stock by location (issue 315), never
+// its status (the shop's stock state, issue 1676), and the daily reorder list.
 
 medusaIntegrationTestRunner({
   env: {},
@@ -50,6 +57,10 @@ medusaIntegrationTestRunner({
             .resolve(Modules.STOCK_LOCATION)
             .createStockLocations({ name: "Second warehouse" })
         ).id;
+        // The shop sells from it too (issue 1761).
+        await linkSalesChannelsToStockLocationWorkflow(container).run({
+          input: { id: other, add: [seeded.salesChannelId] },
+        });
         const [profile] = await container
           .resolve(Modules.FULFILLMENT)
           .listShippingProfiles({ type: "default" });
@@ -136,6 +147,7 @@ medusaIntegrationTestRunner({
         status: string;
         reorder_at: number | null;
         reorder_at_by_location: Record<string, number>;
+        reorder_reached: (string | null)[];
       };
       const matrix = async (query = "", headers = owner) =>
         (await api.get(`/admin/stock-by-location${query}`, { headers, ...ok })).data
@@ -285,7 +297,7 @@ medusaIntegrationTestRunner({
         expect(rows).toHaveLength(1);
       });
 
-      it("Stock by location: the Reorder at column, and a status and low filter driven by the points", async () => {
+      it("Stock by location: the Reorder at column and flag; the status stays the shop's; the low filter keeps both (issue 1676)", async () => {
         // No points yet: the shop's rule (low below 4). Charlie has 2.
         expect((await matrix()).map((r) => [r.sku, r.status, r.reorder_at])).toEqual([
           ["ROP-A", "in", null],
@@ -295,20 +307,49 @@ medusaIntegrationTestRunner({
         await set("ROP-A", null, 15); // 15 can be sold: at the point
         await set("ROP-B", own, 0); // nothing here, though 6 there
         await set("ROP-B", other, 5); // 6 there: above
-        await set("ROP-C", null, 1); // 2 can be sold: above its own point, so no longer low
+        await set("ROP-C", null, 1); // 2 can be sold: above its own point, still low for the shop
         expect(await matrix()).toMatchObject([
-          { sku: "ROP-A", status: "low", reorder_at: 15, reorder_at_by_location: {} },
+          {
+            sku: "ROP-A",
+            status: "in",
+            reorder_at: 15,
+            reorder_at_by_location: {},
+            reorder_reached: [null],
+          },
           {
             sku: "ROP-B",
-            status: "low",
+            status: "in",
             reorder_at: null,
             reorder_at_by_location: { [own]: 0, [other]: 5 },
+            reorder_reached: [own],
           },
-          { sku: "ROP-C", status: "in", reorder_at: 1 },
+          { sku: "ROP-C", status: "low", reorder_at: 1, reorder_reached: [] },
         ]);
-        expect((await matrix("?low=true")).map((r) => r.sku)).toEqual(["ROP-A", "ROP-B"]);
+        const low = async () => (await matrix("?low=true")).map((r) => r.sku);
+        expect(await low()).toEqual(["ROP-A", "ROP-B", "ROP-C"]);
         await set("ROP-A", null, 14);
-        expect((await matrix("?low=true")).map((r) => r.sku)).toEqual(["ROP-B"]);
+        expect(await low()).toEqual(["ROP-B", "ROP-C"]);
+
+        // The issue's example: shop level 4, reorder point 2, 3 in stock. The shop, the Products
+        // overview and Stock by location all say low, and nothing is to be reordered yet.
+        const [item] = await getContainer()
+          .resolve(Modules.INVENTORY)
+          .listInventoryItems({ sku: "ROP-C" });
+        const stock = await api.post(
+          `/admin/inventory-items/${item!.id}/location-levels/${own}`,
+          { stocked_quantity: 3 },
+          { headers: owner, ...ok },
+        );
+        expect(stock.status).toBe(200);
+        await set("ROP-C", null, 2);
+        expect((await matrix("?q=ROP-C"))[0]).toMatchObject({ status: "low", reorder_reached: [] });
+        const overview = await api.get("/admin/products-overview?tab=low_stock", {
+          headers: owner,
+          ...ok,
+        });
+        expect(overview.data.products.map((p: { title: string }) => p.title)).toEqual([
+          "Charlie recorder",
+        ]);
       });
 
       it("the points of a deleted variant, product or stock location are removed", async () => {
@@ -412,6 +453,91 @@ medusaIntegrationTestRunner({
           generated_at: "2026-12-25T00:00:00.000Z",
           count: 1,
         });
+      });
+
+      it("a branch's list and count are its own, however long the others' lists are (issue 1736)", async () => {
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const line = (location_id: string | null, n: number) => ({ location_id, sku: `S${n}` });
+        const others = Array.from({ length: REORDER_REPORT_MAX }, (_, n) => line(other, n));
+        const report = async (headers = owner) =>
+          (await api.get("/admin/reorder-points/report", { headers, ...ok })).data as {
+            count: number;
+            items: { sku: string }[];
+          };
+        const row = await settings.createShopSettings({
+          key: REORDER_REPORT_KEY,
+          value: {
+            generated_at: "2026-12-25T00:00:00.000Z",
+            count: 1300,
+            counts: { [other]: 700, [own]: 600 },
+            items: [...others, line(own, 900), line(own, 901)],
+          },
+        });
+        const mine = await report(scoped);
+        expect(mine.count).toBe(600);
+        expect(mine.items.map((i) => i.sku)).toEqual(["S900", "S901"]);
+        const all = await report();
+        expect(all.count).toBe(1300);
+        expect(all.items).toHaveLength(REORDER_REPORT_MAX);
+        expect(all).not.toHaveProperty("counts");
+
+        // A list the job stored before the counts existed still reads.
+        await settings.deleteShopSettings(row.id);
+        await settings.createShopSettings({
+          key: REORDER_REPORT_KEY,
+          value: {
+            generated_at: "2026-12-25T00:00:00.000Z",
+            count: 2,
+            items: [line(other, 1), line(own, 2)],
+          },
+        });
+        expect(await report(scoped)).toMatchObject({ count: 1, items: [{ sku: "S2" }] });
+        // The job's own counts add up.
+        await set("ROP-B", own, 0);
+        await runReorderReport(getContainer());
+        expect((await report(scoped)).count).toBe(1);
+      });
+
+      it("a variant removed through a product update loses its points at the next daily run (issue 1736)", async () => {
+        const container = getContainer();
+        const [profile] = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingProfiles({ type: "default" });
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Echo camera",
+                status: ProductStatus.PUBLISHED,
+                shipping_profile_id: profile!.id,
+                options: [{ title: "Lens", values: ["2.8", "4"] }],
+                variants: ["2.8", "4"].map((lens) => ({
+                  title: lens,
+                  sku: `ROP-E${lens}`,
+                  options: { Lens: lens },
+                  manage_inventory: true,
+                  prices: [{ currency_code: "bdt", amount: 2500 }],
+                })),
+              },
+            ],
+          },
+        });
+        const [keep, drop] = ["ROP-E2.8", "ROP-E4"].map(
+          (sku) => result[0]!.variants.find((v) => v.sku === sku)!.id,
+        );
+        variants = { keep: keep!, drop: drop! };
+        await set("keep", null, 5);
+        await set("drop", null, 4);
+        expect((await list()).count).toBe(2);
+        const removed = await api.post(
+          `/admin/products/${result[0]!.id}`,
+          { variants: [{ id: keep }] },
+          { headers: owner, ...ok },
+        );
+        expect(removed.status).toBe(200);
+        // Medusa sends no variant event for this: the daily job clears the point.
+        await reorderReportJob(container);
+        expect((await list()).reorder_points).toMatchObject([{ variant_id: keep }]);
       });
     });
   },

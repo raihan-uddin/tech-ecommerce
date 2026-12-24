@@ -4,12 +4,18 @@ name: CI
 # The jobs below are required checks on main. A path-filtered workflow would leave them
 # "pending" forever on docs-only PRs, so the changed areas are detected here instead and the
 # jobs that cannot be affected are skipped (a skipped job counts as passed). The detection job
-# costs a few seconds. Areas (owner, 17 Dec): backend integration and the admin e2e (issue 853)
+# costs a few seconds. infra/ (except infra/postgres) and the other workflows run lint and build
+# only. Areas (owner, 17 Dec): backend integration and the admin e2e (issue 853)
 # run for backend, shared packages, client config, e2e/admin or anything unrecognised; e2e and the CMS smoke run for storefront,
 # UI, tokens, shared packages, client config, e2e or anything unrecognised. A push to main
 # runs everything it has.
+#
+# A draft pull request runs only the lint/typecheck/test/build job (and the guardrails workflow).
+# Its heavy jobs are skipped and both gate jobs fail, so a draft never looks tested. "Ready for
+# review" starts a full run on the same commit.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
@@ -40,12 +46,14 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           code=true backend=true storefront=true visual=true
-          if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename'); then
+          if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)'); then
             echo "$files"
             code=false backend=false storefront=false visual=false
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
+                # Before *.md: clients/<id>/content/*.md is the text of the shop's own pages.
+                clients/*) code=true backend=true storefront=true visual=true ;;
                 docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
@@ -55,7 +63,13 @@ jobs:
                 e2e/tests/visual* | e2e/mock/* | e2e/playwright.config.ts) code=true storefront=true visual=true ;;
                 e2e/*) code=true storefront=true ;;
                 apps/storefront/* | packages/ui/* | packages/tokens/*) code=true storefront=true visual=true ;;
-                # Shared code, client config and anything else (lockfile, CI, scripts): all.
+                # An integration spec runs the SQL in infra/postgres (audit-db-role.spec.ts). The
+                # rest of infra/ and the other workflows are read by unit tests and the Compose
+                # check only, so lint and build are enough.
+                infra/postgres/*) code=true backend=true ;;
+                .github/workflows/ci.yml) code=true backend=true storefront=true visual=true ;;
+                infra/* | .github/workflows/*) code=true ;;
+                # Shared code, client config and anything else (lockfile, scripts): all.
                 *) code=true backend=true storefront=true visual=true ;;
               esac
             done <<< "$files"
@@ -108,12 +122,14 @@ jobs:
       - run: pnpm typecheck
 
       # migration-names.unit.spec.ts compares new migration names with every open branch (issue
-      # 1676): tips only, without file contents.
+      # 1676): tips only, without file contents. One more try after a failed fetch.
       - name: Fetch the other branches' file lists
-        run: >-
-          git fetch --quiet --no-tags --depth=1 --filter=blob:none origin
-          '+refs/heads/*:refs/remotes/origin/*'
-          || echo "::warning::Branches not fetched: migration names are checked in this branch only."
+        run: |
+          tips() {
+            git fetch --quiet --no-tags --depth=1 --filter=blob:none origin \
+              '+refs/heads/*:refs/remotes/origin/*'
+          }
+          tips || { sleep 5; tips; }
 
       - run: pnpm test
 
@@ -139,17 +155,17 @@ jobs:
     # Medusa integration tests against real Postgres 17 + Redis 7 + Meilisearch (#9, #12, #161).
     # Pull requests only, to keep inside the free Actions minutes.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # The whole suite took 26–38 min in one job on 24 Dec. Jest's own split (by path hash) puts
-    # 8–10 min in each of three shards, 13 on a slow runner, plus 1 min of setup. When a shard
-    # nears 18 min, add a number to the matrix; nothing else changes.
+    # The whole suite took about 41 min of tests on 24 Dec, and the slowest of three shards 17 min.
+    # Jest's own split (by path hash) puts 9–12 min in each of four, plus 1 min of setup. When a
+    # shard nears 18 min, add a number to the matrix (and to docs/WORKFLOW.md); nothing else changes.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:17.12-alpine
@@ -223,6 +239,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      # First, so that a skipped matrix is never read as "nothing to test" (the title says why).
+      - name: "Not a draft (draft: heavy tests not run)"
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error title=draft%3A heavy tests not run::Mark the pull request ready for review to run them."
+          exit 1
+
       - name: Every shard passed or was rightly skipped
         env:
           RESULT: ${{ needs.backend-integration.result }}
@@ -238,7 +261,7 @@ jobs:
     # as backend integration (backend, shared packages, client config, e2e/admin, anything
     # unrecognised); pull requests only. Not a required check yet: the lead decides.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: admin e2e (built backend + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -319,8 +342,18 @@ jobs:
           for i in $(seq 90); do curl -fsS -o /dev/null http://localhost:9000/health && exit 0; sleep 1; done
           echo "backend did not start"; tail -80 "$GITHUB_WORKSPACE/backend.log"; exit 1
 
-      - name: Admin suite (sign-in per role, role smoke, axe)
-        run: pnpm --filter @technova/e2e test:admin
+      # Two commands, in this order: the first checks the shop as seeded, the second changes it. In
+      # one command a failure in the first would skip the second (Playwright project dependency).
+      - name: Admin suite, read only (sign-in per role, role smoke, axe)
+        id: read-only
+        run: pnpm --filter @technova/e2e test:admin --project=admin
+
+      # Uses the sessions the first command saved; its own folders keep both reports.
+      - name: Admin suite, cases that change the shop
+        if: ${{ !cancelled() && steps.read-only.outcome != 'skipped' }}
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/e2e/playwright-report/changes
+        run: pnpm --filter @technova/e2e test:admin --project=changes --no-deps --output=test-results/changes
 
       - name: Report on failure
         if: failure()
@@ -337,7 +370,7 @@ jobs:
     # Payload CMS against a real, empty Postgres 17 (issue 1303): migrations, first owner, roles,
     # writers draft-only, last owner kept, password length, image limits. Pull requests only.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: CMS smoke (Payload + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -402,7 +435,7 @@ jobs:
     # clients/<CLIENT>/, and a spec for something the client does not have skips. A new client
     # folder needs a line here.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: e2e (${{ matrix.client }}, storefront + mock API)
     runs-on: ubuntu-latest
     # A full run took 28m41s (issue 1717): 45 leaves room for a slow runner.
@@ -507,6 +540,7 @@ jobs:
         run: |
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
+          mkdir settings-shop && cp -a apps/storefront settings-shop/storefront
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
           # Port 3001 also has the AVIF switch on (issue 22): port 3000 checks the default, WebP only.
           PORT=3001 IMAGE_AVIF=on MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
@@ -515,13 +549,32 @@ jobs:
           E2E_BULK=1 nohup node e2e/mock/store-api.ts 9101 > mock-bulk.log 2>&1 &
           PORT=3002 MEDUSA_BACKEND_URL=http://127.0.0.1:9101 \
             nohup pnpm --filter @technova/storefront start > storefront-bulk.log 2>&1 &
-          for port in 3000 3001 3002; do
+          # Port 3004: the specs that change shop-wide settings, on their own mock (9103) and their
+          # own copy of the build (two servers on one .next folder would share cached pages). Not
+          # under apps/, where the copy would be a second workspace package of the same name.
+          nohup node e2e/mock/store-api.ts 9103 > mock-settings.log 2>&1 &
+          (cd settings-shop/storefront && PORT=3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+            nohup pnpm start > ../../storefront-settings.log 2>&1 &)
+          for port in 3000 3001 3002 3004; do
             for i in $(seq 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/" && continue 2; sleep 1; done
             echo "storefront on $port did not start"; tail -50 storefront*.log; exit 1
           done
 
+      # The settings specs run one after the other and leave most of the runner idle, so they run
+      # beside the desktop and mobile specs. Both always finish; the step fails if either does.
       - name: e2e without the search index (Store API fallback)
-        run: pnpm test:e2e $E2E_ARGS
+        run: |
+          part() { # <pages|settings>
+            E2E_PART=$1 PLAYWRIGHT_HTML_OUTPUT_DIR=$PWD/e2e/playwright-report/$1 \
+              pnpm test:e2e $E2E_ARGS --output=test-results/$1
+          }
+          E2E_BASE_URL=http://127.0.0.1:3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+            part settings > settings.log 2>&1 & settings=$!
+          failed=0
+          part pages || failed=1
+          wait $settings || failed=1
+          echo "=== settings specs ==="; cat settings.log
+          exit $failed
 
       - name: Screenshots recorded with the visual-change label
         if: ${{ !cancelled() && env.E2E_ARGS != '' }}
@@ -572,7 +625,9 @@ jobs:
             storefront.log
             storefront-meili.log
             storefront-cold.log
+            storefront-settings.log
             mock.log
+            mock-settings.log
           retention-days: 3
 
   visual-baselines:
@@ -670,14 +725,25 @@ jobs:
   e2e-gate:
     # The main branch ruleset requires a check named "e2e (storefront + mock API)". The e2e job is a
     # matrix per client (issue 818), so this job keeps that name and passes only when every client's
-    # run passed, or when e2e was skipped (no storefront-side change, or a push).
-    needs: e2e
+    # run passed, or when e2e was rightly skipped: a push, or a PR whose change detection found no
+    # storefront-side change.
+    needs: [changes, e2e]
     if: ${{ always() }}
     name: e2e (storefront + mock API)
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Every client's e2e run passed or was skipped
+      # First, so that a skipped matrix is never read as "nothing to test" (the title says why).
+      - name: "Not a draft (draft: heavy tests not run)"
+        if: github.event.pull_request.draft
         run: |
-          echo "e2e result: ${{ needs.e2e.result }}"
-          [ "${{ needs.e2e.result }}" = "success" ] || [ "${{ needs.e2e.result }}" = "skipped" ]
+          echo "::error title=draft%3A heavy tests not run::Mark the pull request ready for review to run them."
+          exit 1
+
+      - name: Every client's e2e run passed or was rightly skipped
+        env:
+          RESULT: ${{ needs.e2e.result }}
+          SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+        run: |
+          echo "e2e: $RESULT, skipping allowed: $SKIP_OK"
+          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; }

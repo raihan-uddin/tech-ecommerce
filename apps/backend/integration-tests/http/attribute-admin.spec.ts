@@ -571,6 +571,25 @@ medusaIntegrationTestRunner({
         expect(entries.map((e) => e.actor_user_id)).toEqual([manager.user.id, manager.user.id]);
       });
 
+      it("removing an attribute's Bangla label removes it", async () => {
+        const manager = await staffUser(getContainer(), "manager");
+        const edit = (body: object) =>
+          api.post(`/admin/attributes/${ids.lens!}`, body, { headers: manager.headers, ...ok });
+        await edit({ label: { en: "Lens size", bn: "লেন্সের মাপ" } });
+        expect((await edit({ label: { en: "Lens size" } })).status).toBe(200);
+        const listed = await api.get("/admin/attributes", { headers: manager.headers, ...ok });
+        const label = listed.data.attributes.find((a: { key: string }) => a.key === "lens").label;
+        expect(label.en).toBe("Lens size");
+        expect(label.bn || null).toBeNull();
+
+        // Saving the same form again changes nothing, so it logs nothing.
+        expect((await edit({ label: { en: "Lens size" } })).status).toBe(200);
+        const entries = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: ids.lens!, action: "attribute.update" });
+        expect(entries).toHaveLength(2);
+      });
+
       it("issue 1500: a spec group is saved and cleared; a changed label or rank moves the whole group; audited", async () => {
         const container = getContainer();
         const manager = await staffUser(container, "manager");

@@ -18,6 +18,7 @@ const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const OUT_OF_STOCK_SETTINGS = /out-of-stock-settings\.spec\.ts$/;
+const HERO_RULES = /hero-rules\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
@@ -34,9 +35,17 @@ const SHOP_SETTINGS = [
   VISUAL,
   FEATURE_SWITCHES,
   OUT_OF_STOCK_SETTINGS,
+  HERO_RULES,
 ];
 
-export default defineConfig({
+// CI runs two halves side by side, each on its own storefront and mock: "pages" (the desktop and
+// mobile projects) and "settings" (the projects that change the whole shop, one after the other).
+// Unset, everything runs in order on one storefront.
+const PART = process.env.E2E_PART;
+if (PART && PART !== "pages" && PART !== "settings") throw new Error(`E2E_PART: ${PART}?`);
+const PAGES = ["desktop", "mobile"];
+
+const config = defineConfig({
   testDir: "./tests",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -71,7 +80,7 @@ export default defineConfig({
     {
       name: "theme",
       testMatch: THEME,
-      dependencies: ["desktop", "mobile"],
+      dependencies: PART ? [] : PAGES,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Free-delivery off mutates shop-wide delivery settings, so it runs alone after theme.
@@ -178,5 +187,19 @@ export default defineConfig({
       dependencies: ["feature-switches"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Dynamic hero rules (issue 139) save home banners shop-wide, so they run alone, last. The
+    // spec itself runs at 1440 and 390.
+    {
+      name: "hero-rules",
+      testMatch: HERO_RULES,
+      dependencies: ["out-of-stock-settings"],
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
 });
+
+// PART leaves out the other half (a new project belongs to "settings").
+export default {
+  ...config,
+  projects: config.projects!.filter((p) => !PART || PAGES.includes(p.name!) === (PART === "pages")),
+};

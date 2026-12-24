@@ -5,7 +5,9 @@ import {
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, isPresent, MedusaError } from "@medusajs/framework/utils";
+import { packageOf } from "../../lib/builder/cart-package";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
+import { assertCartStock } from "../../lib/cart-stock";
 import { paymentFeeOf } from "../../lib/settings/schemas";
 import { assertSaleQuantities, type SaleLine } from "../../lib/sale-unit";
 
@@ -15,6 +17,9 @@ import { assertSaleQuantities, type SaleLine } from "../../lib/sale-unit";
 //
 // The same handlers refuse a quantity that breaks the variant's sale unit (issue 840): a metre
 // line below the minimum or off the step, a piece line that is not a whole number.
+//
+// And they add up a product that is on several lines before the cart takes more of it (issue
+// 1775, lib/cart-stock.ts). Lowering or removing a line is always allowed.
 
 type CartLine = {
   id: string;
@@ -39,17 +44,21 @@ async function cartLines(container: MedusaContainer, cartId: string): Promise<Ca
   return (data[0] as { items?: CartLine[] } | undefined)?.items ?? [];
 }
 
+const channelOf = (cart: unknown) =>
+  (cart as { sales_channel_id?: string | null } | undefined)?.sales_channel_id;
+
 // Items can also come in with the cart itself (POST /store/carts {items}).
-createCartWorkflow.hooks.validate(async ({ input }, { container }) => {
+createCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
   const items = (input as { items?: SaleLine[] }).items ?? [];
   await assertNotCallForPrice(
     container,
     items.map((i) => i.variant_id),
   );
   await assertSaleQuantities(container, items);
+  await assertCartStock(container, channelOf(cart), items);
 });
 
-addToCartWorkflow.hooks.validate(async ({ input }, { container }) => {
+addToCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
   const items = input.items ?? [];
   await assertNotCallForPrice(
     container,
@@ -79,6 +88,11 @@ addToCartWorkflow.hooks.validate(async ({ input }, { container }) => {
     ...alone,
     ...[...totals].map(([variant_id, quantity]) => ({ variant_id, quantity })),
   ]);
+  // "Edit in builder" adds the new package before it removes the one it replaces.
+  const replaced = (input.additional_data as { replaces_package?: string } | undefined)
+    ?.replaces_package;
+  const kept = existing.filter((l) => !replaced || packageOf(l)?.id !== replaced);
+  await assertCartStock(container, channelOf(cart), [...kept, ...items], { changed: items });
 });
 
 updateLineItemInCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
@@ -88,11 +102,16 @@ updateLineItemInCartWorkflow.hooks.validate(async ({ input, cart }, { container 
   if (paymentFeeOf(items.find((i) => i.id === input.item_id))) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The payment fee cannot be changed.");
   }
-  const variantId = items.find((i) => i.id === input.item_id)?.variant_id;
+  const line = items.find((i) => i.id === input.item_id);
+  const variantId = line?.variant_id;
   await assertNotCallForPrice(container, [variantId]);
   // Quantity 0 removes the line, which is always allowed.
   const quantity = input.update?.quantity;
   if (quantity !== undefined && Number(quantity) !== 0) {
     await assertSaleQuantities(container, [{ variant_id: variantId, quantity }]);
+    if (line && Number(quantity) > Number(line.quantity)) {
+      const after = items.map((i) => (i === line ? { ...i, quantity } : i));
+      await assertCartStock(container, channelOf(cart), after, { changed: [line] });
+    }
   }
 });

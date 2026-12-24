@@ -7,9 +7,11 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { banglaStatusField, liveBanglaStatus, noteOneLanguage } from "../bangla-status.ts";
 import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
-import { revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
+import { noteDraftSave, revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
+import { keepScheduledText } from "../scheduled-jobs.ts";
 
 // Policy and info pages (issue 530, F-45). One slug for both languages. Drafts stay off
 // the site; publishing needs content.publish. The "In short" box and the numbered
@@ -37,10 +39,13 @@ export const Pages: CollectionConfig = {
   labels: { singular: "Page", plural: "Pages" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "slug", "pageType", "_status", "updatedAt"],
+    defaultColumns: ["title", "slug", "pageType", "_status", "bangla", "updatedAt"],
     group: "Content",
     // "Preview": the draft on the shop, for this staff member only (issue 580).
     preview: previewUrl("pages"),
+    components: {
+      edit: { PublishButton: "./payload/admin/publish-button.tsx#PublishFromOpenVersion" },
+    },
     description:
       "A draft is not on the website. Write this shop's own words in English and বাংলা. Do not paste another shop's text.",
   },
@@ -52,14 +57,26 @@ export const Pages: CollectionConfig = {
     delete: contentPublish,
   },
   endpoints: [previewLinkEndpoint("pages")],
-  versions: { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 50 },
+  // "Schedule publish" (issue 580): a queued job publishes or unpublishes at the chosen time, as
+  // the person who scheduled it (so it needs content.publish then and when it runs).
+  versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
     beforeValidate: [knownPage],
-    beforeOperation: [draftsOnlyWithoutPublish],
-    afterChange: [revalidatePages, indexNowContent],
+    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave, noteOneLanguage],
+    beforeChange: [keepScheduledText],
+    afterChange: [liveBanglaStatus("title", ["body", "layout"]), revalidatePages, indexNowContent],
     afterDelete: [revalidatePagesDelete],
   },
   fields: [
+    // Scheduled events, with the failed and overdue ones (issue 580).
+    {
+      name: "scheduleStatus",
+      type: "ui",
+      admin: {
+        position: "sidebar",
+        components: { Field: "./payload/admin/schedule-status.tsx#ScheduleStatus" },
+      },
+    },
     { name: "title", type: "text", required: true, localized: true },
     {
       name: "slug",
@@ -84,6 +101,8 @@ export const Pages: CollectionConfig = {
       })),
       admin: { position: "sidebar" },
     },
+    // Column and filter "Bangla: not translated" (issue 580).
+    banglaStatusField("title", ["body", "layout"]),
     {
       name: "updatedLine",
       type: "text",

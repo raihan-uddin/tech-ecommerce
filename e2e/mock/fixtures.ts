@@ -342,6 +342,8 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
     ],
     metadata: {
       model_number: model,
+      // Issue 1714 (uniview-ipc2126-4mp): a Bangla name, for search on /bn.
+      ...(i === 26 ? { title_bn: "ইউনিভিউ IPC2126-4MP আইপি ক্যামেরা" } : {}),
       ...(noContent
         ? {}
         : {
@@ -396,6 +398,20 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
         : {}),
       ...(cable && !coil ? { unit: "m", sell_by_length: true } : {}),
       ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),
+      // Issue 303 (i = 26, uniview-ipc2126-4mp): the Bangla name and description and the warranty
+      // terms. As if written past the admin's checks: they carry HTML, which the page must print
+      // as text (a script, and an image whose error handler would run).
+      ...(i === 26
+        ? {
+            title_bn: "ইউনিভিউ IPC2126-4MP আইপি ক্যামেরা",
+            description_bn:
+              'নমুনা বাংলা বিবরণ।\n<script>window.__xss = "description"</script><img src=x onerror="window.__xss = \'image\'">',
+            warranty_text:
+              "Sample warranty terms in English. <img src=x onerror=\"window.__xss = 'warranty'\">",
+            warranty_text_bn: "নমুনা ওয়ারেন্টির শর্ত।",
+            take_note: 'Sample note. <script>window.__xss = "note"</script>',
+          }
+        : {}),
       ...(i === 6 || i === 30 ? { featured: true } : {}),
       // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me, and its
       // PDP shows the discontinued banner + successor link (issue 179).
@@ -695,5 +711,12 @@ export const comparisons = [
     "Pick the first for a sharper picture; the second costs less.",
     written,
   ),
-  vs(products[2]!, products[3]!, "The second has no photo yet, so this page stays out of search."),
+  {
+    ...vs(
+      products[2]!,
+      products[3]!,
+      "The second has no photo yet, so this page stays out of search.",
+    ),
+    author_name: "editor@example.test", // saved before issue 1736: the page names the shop instead
+  },
 ];

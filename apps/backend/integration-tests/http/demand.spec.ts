@@ -13,6 +13,7 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { backInStockWorkflow } from "../../src/workflows/demand/back-in-stock";
 import { DEMAND_EVENTS } from "../../src/workflows/demand/store-demand";
+import demandBackInStockEmail from "../../src/subscribers/demand-back-in-stock-email";
 import { loadAllClients } from "../helpers/clients";
 import { confirmEmail } from "../helpers/email-confirmation";
 import { configureEmail, mockBrevo } from "../helpers/email";
@@ -22,6 +23,9 @@ jest.setTimeout(180 * 1000);
 
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
+
+/** The retry job as it runs `min` minutes from now. */
+const inMinutes = (min: number) => new Date(Date.now() + min * 60_000);
 
 medusaIntegrationTestRunner({
   env: {},
@@ -513,14 +517,17 @@ medusaIntegrationTestRunner({
         await restock(5);
         expect((await notifications("failure"))[0]!.status).toBe("failure");
 
-        for (let i = 0; i < 4; i++) await retryFailedEmails(container);
+        for (const min of [10, 30, 60, 240]) await retryFailedEmails(container, inMinutes(min));
         expect(await statuses()).toEqual({ "one@example.com": "sending" }); // 5 of 6 tries used
 
-        await retryFailedEmails(container); // the last try
+        await retryFailedEmails(container, inMinutes(719)); // too early for the last try
+        await sweepStockAlerts(container); // and its email is queued: not handed over again
+        expect(await statuses()).toEqual({ "one@example.com": "sending" });
+        await retryFailedEmails(container, inMinutes(720)); // the last try
         expect(await statuses()).toEqual({ "one@example.com": "failed" });
 
         brevo.down = false;
-        await retryFailedEmails(container); // nothing left to retry
+        await retryFailedEmails(container, inMinutes(1400)); // nothing left to retry
         await sweepStockAlerts(container); // a failed alert is not picked up again
         expect(brevo.sent).toHaveLength(0);
         expect(await statuses()).toEqual({ "one@example.com": "failed" });
@@ -535,9 +542,58 @@ medusaIntegrationTestRunner({
         await notifications("failure");
 
         brevo.down = false;
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(10));
         expect(await statuses()).toEqual({ "one@example.com": "notified" });
         expect(brevo.sent).toHaveLength(1);
+      });
+
+      it("back-in-stock email: sold out again while it waited: sent only once stock is back", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevo.down = true;
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        await notifications("failure");
+        brevo.down = false;
+
+        await restock(0);
+        await retryFailedEmails(container, inMinutes(10));
+        expect(brevo.sent).toHaveLength(0);
+        expect(await statuses()).toEqual({ "one@example.com": "sending" });
+
+        await restock(5);
+        await retryFailedEmails(container, inMinutes(20)); // no try was used up
+        expect(brevo.sent).toHaveLength(1);
+        expect(await statuses()).toEqual({ "one@example.com": "notified" });
+      });
+
+      it("back-in-stock email: asked again during an outage: still one email", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevo.down = true;
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        await notifications("failure");
+        await demand.createStockAlerts({
+          variant_id: variantId,
+          product_id: (await demand.listStockAlerts({}))[0]!.product_id,
+          email: "one@example.com",
+          locale: "en",
+        });
+        await sweepStockAlerts(container);
+        for (let i = 0; i < 100 && (await notifications("failure")).length < 2; i++)
+          await new Promise((r) => setTimeout(r, 50));
+        expect(await notifications("failure")).toHaveLength(2);
+
+        brevo.down = false;
+        for (const min of [10, 30, 60, 240, 720])
+          await retryFailedEmails(container, inMinutes(min));
+        await sweepStockAlerts(container);
+        expect(brevo.sent).toHaveLength(1);
+        expect((await demand.listStockAlerts({})).map((a) => a.status)).toEqual([
+          "notified",
+          "notified",
+        ]);
       });
 
       it("back-in-stock email: without the email connector the alert waits for the next run", async () => {
@@ -740,6 +796,66 @@ medusaIntegrationTestRunner({
           "guest@example.com": "notified",
         });
         expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com", "mine@example.test"]);
+      });
+
+      it("a customer who asks again changes the address of their own waiting alert only (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const post = (email: string, headers: object) =>
+          api.post("/store/demand/alerts", { variant_id: variantId, email }, { headers, ...ok });
+        const first = await member("01711158831", "first@example.test");
+        const second = await member("01711158832", "second@example.test");
+        await confirmEmail(container, "first@example.test");
+        await confirmEmail(container, "second@example.test");
+        // Another address, then the confirmed one: sent. The other order: held.
+        for (const [email, headers] of [
+          ["typed1@example.com", first],
+          ["first@example.test", first],
+          ["second@example.test", second],
+          ["typed2@example.com", second],
+          // Guests with the same addresses: rows of their own, or nothing new.
+          ["typed1@example.com", store],
+          ["first@example.test", store],
+        ] as const) {
+          expect((await post(email, headers)).status).toBe(201);
+        }
+        const rows = await demand.listStockAlerts({});
+        expect(rows.map((r) => [r.email, !!r.customer_id]).sort()).toEqual([
+          ["first@example.test", true],
+          ["typed1@example.com", false],
+          ["typed2@example.com", true],
+        ]);
+
+        await restock(5);
+        expect(await statuses(noneSending)).toEqual({
+          "first@example.test": "notified",
+          "typed1@example.com": "notified",
+          "typed2@example.com": "active",
+        });
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
+          "first@example.test",
+          "typed1@example.com",
+        ]);
+      });
+
+      it("back-in-stock email: an address changed after the hand-over is checked again (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const me = await member("01711158833", "mine@example.test");
+        const customerId = await confirmEmail(container, "mine@example.test");
+        expect(me).toBeTruthy();
+        const row = await demand.createStockAlerts({
+          variant_id: variantId,
+          product_id: "prod_any",
+          email: "typed@example.com",
+          customer_id: customerId,
+          status: "sending",
+        });
+        await demandBackInStockEmail({
+          event: { name: DEMAND_EVENTS.backInStock, data: { ids: [row.id] } },
+          container,
+        } as unknown as Parameters<typeof demandBackInStockEmail>[0]);
+        expect(brevo.sent).toHaveLength(0);
       });
 
       it("re-arm: a notified alert waits again and gets a fresh email; demand.edit; audited (issue 857)", async () => {
@@ -960,7 +1076,7 @@ medusaIntegrationTestRunner({
         brevo.down = false;
         await sweepStockAlerts(container);
         expect(await statuses()).toEqual({ "one@example.com": "sending" }); // not re-queued
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(40));
         expect(await statuses()).toEqual({ "one@example.com": "notified" });
         expect(brevo.sent).toHaveLength(1);
       });

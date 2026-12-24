@@ -379,7 +379,77 @@ describe("product content patch", () => {
       "compare_with",
     );
     expect(bad("product_content", { compare_with: ["a", "a"] })).toContain("twice");
-    expect(bad("product_content", { warranty_text: "1 year" })).toContain("warranty_text");
+    expect(bad("product_content", { price: 100 })).toContain("price");
+  });
+
+  it("Bangla name and description, warranty terms and the content mark (issue 303)", () => {
+    expect(
+      ok("product_content", {
+        title_bn: "  ডাহুয়া ৪ মেগাপিক্সেল\nবুলেট ক্যামেরা ",
+        description_bn: " প্রথম লাইন\n\nদ্বিতীয় লাইন ",
+        warranty_text: " 2 years brand warranty. ",
+        warranty_text_bn: "২ বছরের ব্র্যান্ড ওয়ারেন্টি।",
+        content_status: "unique",
+      }),
+    ).toEqual({
+      title_bn: "ডাহুয়া ৪ মেগাপিক্সেল বুলেট ক্যামেরা",
+      description_bn: "প্রথম লাইন\n\nদ্বিতীয় লাইন",
+      warranty_text: "2 years brand warranty.",
+      warranty_text_bn: "২ বছরের ব্র্যান্ড ওয়ারেন্টি।",
+      content_status: "unique",
+    });
+    // "" clears each of them.
+    const clear = {
+      title_bn: "",
+      description_bn: "",
+      warranty_text: "",
+      warranty_text_bn: "",
+      content_status: "",
+    };
+    expect(ok("product_content", clear)).toEqual(clear);
+    expect(ok("product_content", { content_status: "distributor_copy" })).toEqual({
+      content_status: "distributor_copy",
+    });
+
+    const tooLong: [string, number][] = [
+      ["title_bn", CONTENT_LIMITS.product_title],
+      ["description_bn", CONTENT_LIMITS.product_description],
+      ["warranty_text", CONTENT_LIMITS.warranty_text],
+      ["warranty_text_bn", CONTENT_LIMITS.warranty_text],
+    ];
+    for (const [key, max] of tooLong) {
+      expect(ok("product_content", { [key]: "x".repeat(max) })).toHaveProperty(key);
+      expect(bad("product_content", { [key]: "x".repeat(max + 1) })).toContain(key);
+      // Stored HTML is refused, a script and an event handler alike.
+      expect(bad("product_content", { [key]: "<script>alert(1)</script>" })).toContain(
+        "plain text",
+      );
+      expect(bad("product_content", { [key]: '<img src=x onerror="alert(1)">' })).toContain(
+        "plain text",
+      );
+    }
+    // Lengths count characters as a reader sees them, as the admin counters do (issue 304):
+    // a Bangla letter with its vowel sign is one, though it is stored as two.
+    const max = CONTENT_LIMITS.product_title;
+    expect(ok("product_content", { title_bn: "কি".repeat(max) })).toHaveProperty("title_bn");
+    expect(bad("product_content", { title_bn: "কি".repeat(max + 1) })).toContain("title_bn");
+    // `missing` is worked out from the description, never saved.
+    for (const content_status of ["missing", "Unique", "copy", 1, null]) {
+      expect(bad("product_content", { content_status })).toContain("content_status");
+    }
+  });
+
+  it("saves text in Unicode's composed form (NFC), so one word has one spelling", () => {
+    // "ো" typed as two vowel signs (U+09C7 U+09BE) is saved as the one sign U+09CB.
+    const typed = "ক\u09c7\u09beড";
+    const saved = "ক\u09cbড";
+    expect(ok("product_content", { title_bn: typed, description_bn: typed })).toEqual({
+      title_bn: saved,
+      description_bn: saved,
+    });
+    expect(ok("product_seo", { seo_title_bn: typed })).toEqual({ seo_title_bn: saved });
+    // Already composed text is unchanged.
+    expect(ok("product_content", { warranty_text_bn: saved })).toEqual({ warranty_text_bn: saved });
   });
 
   it("bought together: up to 3 distinct handles; video: a YouTube link only (issue 907)", () => {
@@ -505,6 +575,8 @@ describe("product shop note and reviewed by (issue 1501)", () => {
     expect(bad("product_content", { take_note_bn: "x".repeat(1001) })).toContain("take_note_bn");
     expect(bad("product_content", { reviewed_by: "x".repeat(121) })).toContain("reviewed_by");
     expect(bad("product_content", { reviewed_by: "<i>Sales</i>" })).toContain("plain text");
+    // Issue 1736: the product page prints it, so the public name rule applies.
+    expect(bad("product_content", { reviewed_by: "staff@example.test" })).toContain("email");
     for (const reviewed_at of ["2026-02-31", "2026-13-01", "20 Dec 2026", "২০২৬-১২-২০"]) {
       expect(bad("product_content", { reviewed_at })).toContain("real date");
     }

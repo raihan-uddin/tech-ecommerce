@@ -179,5 +179,14 @@ describe("lookupInput tracking number (issue 505)", () => {
     for (const tracking_number of ["", "   ", "x".repeat(65), 123, null]) {
       expect(lookupInput({ tracking_number }).trackingNumber).toBeNull();
     }
+    // The couriers' own formats: Pathao, Steadfast, RedX, eCourier (their API connectors).
+    for (const n of ["DT010126TESTAB", "15BAEB8A", "20A312THJDJ8", "ECR1030102170392"]) {
+      expect(lookupInput({ tracking_number: n }).trackingNumber).toBe(n);
+    }
+    // Printable ASCII without spaces only (issue 1710).
+    expect(lookupInput({ tracking_number: "DH-12/34_a~!" }).trackingNumber).toBe("DH-12/34_a~!");
+    for (const inside of ["\u0000", " ", "\n", "\u007f", "\u200b", "é", "১"]) {
+      expect(lookupInput({ tracking_number: `PA12${inside}34` }).trackingNumber).toBeNull();
+    }
   });
 });

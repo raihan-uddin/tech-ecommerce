@@ -8,6 +8,11 @@
 //   the count);
 // - reset-password {identifier, locale?} → always 201; a link only for accounts with an email;
 // - update {token, password} → 200 | 401 (unknown or used token).
+// The confirmed email (issue 1588, apps/backend lib/email-confirmation.ts): GET and POST
+// /store/customers/me/email-confirmation, a link sent on registration, 3 links a day per address
+// (429 recipient_limit) and 3 requests per customer (429); POST /store/customers/email-confirm
+// takes both kinds of link. The newest link wins: an older one is refused like an expired one.
+import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 type Json = Record<string, unknown>;
@@ -20,6 +25,8 @@ type Customer = {
   password: string | null;
   google?: boolean;
   tokenVersion: number;
+  /** The address that was confirmed; the flag is true only while it is still `email`. */
+  confirmedEmail?: string | null;
   metadata: Json | null;
 };
 
@@ -56,6 +63,12 @@ const emailChanges = new Map<
   string,
   { customer: string; oldEmail: string | null; newEmail: string; locale: string }
 >();
+/** The pending confirm-your-email link per customer id. */
+const emailConfirms = new Map<string, { token: string; email: string; locale: string }>();
+/** Links sent per address (a day), and requests per customer (15 minutes). */
+const confirmLinks = new Map<string, number>();
+const confirmRequests = new Map<string, number>();
+const MAX_CONFIRM = 3;
 const emailNotices: { to: string; stage: "requested" | "completed" }[] = [];
 let seq = 0;
 const nextId = (p: string) => `${p}_${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -99,6 +112,20 @@ export function customerFor(req: IncomingMessage): Customer | undefined {
   return c;
 }
 
+/** An emailed link's token, like the backend's: 32 random bytes, base64url. */
+const linkToken = () => randomBytes(32).toString("base64url");
+
+export const emailConfirmed = (c: Customer) => !!c.email && c.confirmedEmail === c.email;
+
+/** "Emails" the confirm link; false when the address has had its links for the day. */
+function sendConfirmLink(c: Customer, locale: string): boolean {
+  const n = (confirmLinks.get(c.email!) ?? 0) + 1;
+  confirmLinks.set(c.email!, n);
+  if (n > MAX_CONFIRM) return false;
+  emailConfirms.set(c.id, { token: linkToken(), email: c.email!, locale });
+  return true;
+}
+
 const tokenOf = (c: Customer) =>
   c.tokenVersion ? `jwt_${c.id}_v${c.tokenVersion}` : `jwt_${c.id}`;
 
@@ -114,6 +141,7 @@ function readBody(req: IncomingMessage): Promise<Json> {
 function publicCustomer(c: Customer) {
   const copy: Partial<Customer> = { ...c };
   delete copy.password;
+  delete copy.confirmedEmail;
   return copy;
 }
 
@@ -152,6 +180,18 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     );
   }
 
+  // Test hooks (issue 1588): the latest confirm-your-email link sent to an address, and marking
+  // an address confirmed without one.
+  if (path === "/__mock/email-confirm-token") {
+    const link = emailConfirms.get(byEmail(url.searchParams.get("email"))?.id ?? "");
+    return (json(res, 200, { token: link?.token ?? null, locale: link?.locale ?? null }), true);
+  }
+  if (path === "/__mock/confirm-email" && method === "POST") {
+    const c = byEmail(url.searchParams.get("email"));
+    if (c) c.confirmedEmail = c.email;
+    return (json(res, c ? 200 : 404, { ok: !!c }), true);
+  }
+
   // Test hook: create a Google-only customer with no password (issue 789).
   if (path === "/__mock/google-customer" && method === "POST") {
     return run((b) => {
@@ -167,6 +207,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         password: null,
         google: true,
         tokenVersion: 0,
+        confirmedEmail: email,
         metadata: { signed_up_with: "google" },
       };
       customers.set(c.id, c);
@@ -248,6 +289,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       };
       customers.set(c.phone, c);
       registrations.delete(bearer(req)!);
+      if (c.email) {
+        sendConfirmLink(c, req.headers["x-medusa-locale"] === "bn" ? "bn" : "en");
+      }
       json(res, 200, { customer: publicCustomer(c) });
     });
   }
@@ -324,7 +368,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       // As the backend (issue 1557): a taken address gets the same answer, and no link.
       const existing = byEmail(nextEmail);
       if (existing && existing.id !== c.id) return json(res, 200, { ok: true });
-      const tok = nextId("ec");
+      const tok = linkToken();
       emailChanges.set(tok, {
         customer: c.id,
         oldEmail: c.email,
@@ -336,11 +380,44 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     });
   }
 
-  // Email change confirmation (issue 789).
+  // The confirmed flag and its link (issue 1588).
+  if (path === "/store/customers/me/email-confirmation") {
+    const c = customerFor(req);
+    if (!c) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    if (method === "GET") {
+      return (json(res, 200, { email: c.email, confirmed: emailConfirmed(c) }), true);
+    }
+    return run((b) => {
+      const n = (confirmRequests.get(c.id) ?? 0) + 1;
+      confirmRequests.set(c.id, n);
+      const tooMany = { type: "too_many_requests", message: "Too many requests. Try later." };
+      if (n > MAX_CONFIRM) {
+        return json(res, 429, tooMany, { "retry-after": String(WINDOW_SECONDS) });
+      }
+      if (Object.keys(b).some((k) => k !== "locale")) {
+        return json(res, 400, { type: "invalid_data", message: "Unrecognized fields" });
+      }
+      if (!c.email) return json(res, 409, { type: "not_allowed", code: "no_email" });
+      if (emailConfirmed(c)) return json(res, 200, { status: "confirmed" });
+      if (!sendConfirmLink(c, b.locale === "bn" ? "bn" : "en")) {
+        return json(res, 429, { ...tooMany, code: "recipient_limit" }, { "retry-after": "86400" });
+      }
+      json(res, 200, { status: "sent" });
+    });
+  }
+
+  // Both kinds of email link: an email change (issue 789) or confirm your email (issue 1588).
   if (path === "/store/customers/email-confirm" && method === "POST") {
     return run((b) => {
       const tok = String(b.token ?? "");
       const pending = emailChanges.get(tok);
+      const link = [...emailConfirms].find(([, l]) => l.token === tok);
+      const owner = link && [...customers.values()].find((x) => x.id === link[0]);
+      if (owner && owner.email === link[1].email) {
+        owner.confirmedEmail = owner.email;
+        emailConfirms.delete(owner.id);
+        return json(res, 200, { ok: true, kind: "confirmed" });
+      }
       if (!pending) {
         return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
       }
@@ -357,9 +434,11 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       // browser gets a fresh token.
       const sameCustomer = customerFor(req)?.id === c.id;
       c.email = pending.newEmail;
+      c.confirmedEmail = pending.newEmail;
       c.tokenVersion += 1;
       if (pending.oldEmail) emailNotices.push({ to: pending.oldEmail, stage: "completed" });
-      json(res, 200, sameCustomer ? { ok: true, token: tokenOf(c) } : { ok: true });
+      const done = { ok: true, kind: "changed" };
+      json(res, 200, sameCustomer ? { ...done, token: tokenOf(c) } : done);
     });
   }
 
