@@ -15,6 +15,10 @@ export type StockRow = {
   levels: Record<string, LocationQty>;
   available: number;
   status: "in" | "low" | "out";
+  /** Reorder point over all locations (issue 316); null when none is set. */
+  reorder_at: number | null;
+  /** Reorder points of single locations, by location id. */
+  reorder_at_by_location: Record<string, number>;
 };
 export type StockByLocation = {
   /** `editable`: this staff member may change stock at this location (the server decides). */
@@ -29,4 +33,10 @@ export function quantityText(text: string): number | null {
   if (!/^\d{1,7}$/.test(s)) return null;
   const n = Number(s);
   return n <= 1_000_000 ? n : null;
+}
+
+/** The transfer box (issue 317): a whole number from 1 to the units that can be moved, else null. */
+export function transferQuantity(text: string, available: number): number | null {
+  const n = quantityText(text);
+  return n !== null && n >= 1 && n <= available ? n : null;
 }

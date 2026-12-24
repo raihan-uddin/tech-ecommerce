@@ -32,6 +32,10 @@ const bkashConfig = (cfg: GatewayConfig): BkashConfig => ({
 class BkashPaymentProvider extends GatewayPaymentProvider {
   static identifier = "bkash";
   protected readonly slug = "bkash";
+  protected override readonly refundAgain = {
+    en: "the shop asks bKash what happened before it sends anything.",
+    bn: "কিছু পাঠানোর আগে শপ বিকাশের কাছে জেনে নেবে কী হয়েছিল।",
+  };
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
     return createPayment(bkashConfig(cfg), {
