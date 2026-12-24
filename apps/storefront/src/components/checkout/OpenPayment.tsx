@@ -41,7 +41,7 @@ export function OpenPayment({
       ref={ref}
       tabIndex={-1}
       aria-labelledby="open-payment"
-      className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:p-5"
+      className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:p-5"
     >
       <h2 id="open-payment" className="text-h4 text-fg-primary">
         {t("openTitle")}
