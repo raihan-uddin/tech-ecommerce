@@ -47,7 +47,13 @@ export default async function ConfirmEmailPage({ params }: Props) {
         </a>
       }
     >
-      <NextIntlClientProvider messages={{ account: messages.account, auth: messages.auth }}>
+      <NextIntlClientProvider
+        messages={{
+          account: messages.account,
+          auth: messages.auth,
+          confirmEmail: messages.confirmEmail,
+        }}
+      >
         <ConfirmEmailForm profileHref={href(routes.accountProfile, locale)} />
       </NextIntlClientProvider>
     </AuthShell>
