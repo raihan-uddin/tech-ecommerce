@@ -48,9 +48,25 @@ describe("whose cart is it", () => {
     expect(access(cart([s]))).toEqual(["other", false]);
   });
 
-  it("the order is shown for an hour after the payment started; the cart stays kept", () => {
+  it("a payment nobody finished holds the cart for an hour; one that was taken holds it for good", () => {
+    const at = (status: string, age: number) =>
+      cartAccess(cart([session("pp_sslcommerz_default", status, age)]), undefined, now);
+    expect(at("pending", RETURN_MS - 1)).toEqual({
+      access: "paying",
+      mayComplete: true,
+      showOrder: true,
+    });
+    expect(at("pending", RETURN_MS)).toEqual({
+      access: "other",
+      mayComplete: true,
+      showOrder: false,
+    });
+    expect(at("captured", RETURN_MS)).toMatchObject({ access: "paying", mayComplete: true });
+    expect(at("error", 0)).toMatchObject({ access: "other", mayComplete: false });
+  });
+
+  it("the order is shown for an hour after the payment started", () => {
     const paid = (age: number) => [session("pp_sslcommerz_default", "authorized", age)];
-    expect(access(cart(paid(RETURN_MS)))).toEqual(["paying", false]);
     const completed_at = new Date(now);
     expect(access(cart(paid(RETURN_MS - 1), { completed_at }))).toEqual(["paying", true]);
     expect(access(cart(paid(RETURN_MS), { completed_at }))).toEqual(["gone", false]);

@@ -81,7 +81,13 @@ import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
-import { cartIdOwnerGuard, cartOwnerGuard, collectionOwnerGuard } from "../lib/cart-owner";
+import {
+  cartIdOwnerGuard,
+  cartOwnerGuard,
+  collectionOwnerGuard,
+  markCartComplete,
+  markCartRenew,
+} from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -1867,8 +1873,16 @@ export default defineMiddlewares({
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.
-    { matcher: "/store/carts/:id", middlewares: [cartOwnerGuard] },
+    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // `methods`: without them it would also match, and run before, everything below it.
+    { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
+    { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id",
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      middlewares: [cartOwnerGuard],
+    },
     {
       matcher: "/store/carts/:id/renew",
       methods: ["POST"],

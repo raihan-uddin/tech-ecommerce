@@ -843,6 +843,37 @@ medusaIntegrationTestRunner({
           expect((await cart.guest("get")).status).toBe(404);
         });
 
+        it("a payment nobody finished: after an hour a new cart; paid late, it is the customer's order", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await paying(SSL_PROVIDER);
+          const startedAgo = (minutes: number) =>
+            container
+              .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+              .raw(`update payment_session set created_at = now() - interval '${minutes} minutes'`);
+          await startedAgo(58);
+          expect((await cart.guest("post", "/renew")).data.code).toBe("cart_paying");
+
+          await startedAgo(61);
+          expect((await cart.guest("get")).data.code).toBe("cart_not_yours");
+          // The gateway knows of no payment: asking it changes nothing, and it does not hold the cart.
+          expect((await cart.guest("post", "/complete")).data.type).not.toBe("order");
+          expect((await cart.session()).status).toBe("pending");
+          const renewed = await cart.guest("post", "/renew");
+          expect(renewed.status).toBe(200);
+
+          await paid(cart);
+          const late = await cart.guest("post", "/complete");
+          expect(late.status).toBe(404);
+          expect(JSON.stringify(late.data)).not.toMatch(/example\.test|order_|Shopper/);
+          expect(await cart.ownOrders()).toHaveLength(1);
+          // The new cart is untouched by it, and still the guest's.
+          const mine = await api.get(`/store/carts/${renewed.data.cart_id}`, {
+            headers: cart.pk,
+          });
+          expect(mine.data.cart).toMatchObject({ email: null, completed_at: null });
+          expect(mine.data.cart.items).toHaveLength(1);
+        });
+
         it("the gateway said no: the products go on in a new cart", async () => {
           await switchOn("bkash", BKASH_KEYS);
           const cart = await paying(BKASH_PROVIDER);

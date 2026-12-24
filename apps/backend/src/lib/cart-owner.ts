@@ -28,8 +28,11 @@ import { paymentFeeOf } from "./settings/schemas";
  * - Anyone else (a guest, another customer) gets 409 `cart_not_yours` on every cart, payment and
  *   shipping-option route, reads included, and `POST /store/carts/:id/renew` for a cart of their
  *   own with the same products (`renewCart`).
- * - With a payment at a gateway open or taken, there is no new cart (409 `cart_paying`): the money
- *   belongs to this one. Completing it is still allowed, because the session may have ended while
+ * - With a payment at a gateway taken, or started within `RETURN_MS`, there is no new cart (409
+ *   `cart_paying`): the money belongs to this one. An older payment that was never finished does
+ *   not hold the cart for good: the shopper gets a new one, and this one stays as it is, so a late
+ *   payment still becomes its customer's order.
+ * - Completing a cart with any such payment is allowed, because the session may have ended while
  *   the shopper was paying, and the backend itself asks the gateway: unpaid, nothing happens. The
  *   order is the customer's who started the payment; the answer shows it only to a guest within
  *   `RETURN_MS` of the payment's start. Later, or to another customer, the cart is "not found".
@@ -41,17 +44,13 @@ import { paymentFeeOf } from "./settings/schemas";
 export const CART_NOT_YOURS = "This cart belongs to another customer.";
 export const CART_PAYING = "A payment for this cart is in progress.";
 
-/** How long after a payment was started a guest may still be the shopper who is paying. */
+/** How long after a payment was started somebody may still be paying it, or coming back from it. */
 export const RETURN_MS = 60 * 60 * 1000;
 
+/** The money is there. */
+const TAKEN = new Set(["authorized", "captured"]);
 /** Every session status but the finished ones without money (`error`, `canceled`). */
-const IN_PROGRESS = new Set([
-  "pending",
-  "requires_more",
-  "pending_authorization",
-  "authorized",
-  "captured",
-]);
+const IN_PROGRESS = new Set(["pending", "requires_more", "pending_authorization", ...TAKEN]);
 /** Methods without a gateway: their session is "pending" from the start and holds no money. */
 const OFFLINE = new Set(["pp_system_default", "pp_showroom_default"]);
 
@@ -96,23 +95,40 @@ async function readCart(scope: MedusaContainer, id: string, more: string[] = [])
 /** `own`: also a guest's cart. `gone`: an order was placed from it, or it holds one. */
 export type CartAccess = "own" | "other" | "paying" | "gone";
 
-/** What `actor` (the signed-in customer's id, or undefined) may do; `showOrder` see above. */
+/**
+ * What `actor` (the signed-in customer's id, or undefined) may do; `mayComplete` and `showOrder`
+ * see above.
+ */
 export function cartAccess(
   cart: CartRow,
   actor: string | undefined,
   now = Date.now(),
-): { access: CartAccess; showOrder: boolean } {
+): { access: CartAccess; mayComplete: boolean; showOrder: boolean } {
   if (!cart.customer?.has_account || cart.customer.id === actor) {
-    return { access: "own", showOrder: true };
+    return { access: "own", mayComplete: true, showOrder: true };
   }
-  const paying = (cart.payment_collection?.payment_sessions ?? []).filter(
+  const payments = (cart.payment_collection?.payment_sessions ?? []).filter(
     (s): s is Session => !!s && IN_PROGRESS.has(s.status) && !OFFLINE.has(s.provider_id),
   );
-  const showOrder =
-    !actor && paying.some((s) => now - new Date(s.created_at).getTime() < RETURN_MS);
-  if (cart.completed_at) return { access: showOrder ? "paying" : "gone", showOrder };
-  return { access: paying.length ? "paying" : "other", showOrder };
+  const recent = payments.some((s) => now - new Date(s.created_at).getTime() < RETURN_MS);
+  const showOrder = !actor && recent;
+  if (cart.completed_at) {
+    return { access: showOrder ? "paying" : "gone", mayComplete: showOrder, showOrder };
+  }
+  const held = recent || payments.some((s) => TAKEN.has(s.status));
+  return { access: held ? "paying" : "other", mayComplete: payments.length > 0, showOrder };
 }
+
+/** The two routes another shopper may still use, marked by their own matchers in middlewares.ts. */
+type CartRoute = "renew" | "complete";
+const marked = new WeakMap<object, CartRoute>();
+const mark =
+  (route: CartRoute) => (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
+    if (req.method === "POST") marked.set(req, route);
+    next();
+  };
+export const markCartRenew = mark("renew");
+export const markCartComplete = mark("complete");
 
 const actorOf = (req: MedusaRequest) =>
   (req as AuthenticatedMedusaRequest).auth_context?.actor_id || undefined;
@@ -136,12 +152,10 @@ const guard =
       const id = await cartIdOf(req);
       const cart = typeof id === "string" && id ? await readCart(req.scope, id) : undefined;
       if (!cart) return next();
-      const { access, showOrder } = cartAccess(cart, actorOf(req));
-      if (access === "own") return next();
-      // Not `req.path`: that is relative to where this middleware is mounted.
-      const route = req.originalUrl.split("?")[0]!.replace(/\/+$/, "").toLowerCase();
-      if (req.method === "POST" && route.endsWith("/renew")) return next();
-      if (access === "paying" && req.method === "POST" && route.endsWith("/complete")) {
+      const { access, mayComplete, showOrder } = cartAccess(cart, actorOf(req));
+      const route = marked.get(req);
+      if (access === "own" || route === "renew") return next();
+      if (route === "complete" && mayComplete) {
         const json = res.json.bind(res);
         res.json = (body: unknown) => {
           const b = body as { type?: unknown } | null;
