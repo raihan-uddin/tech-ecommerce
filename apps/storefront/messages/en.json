@@ -1,6 +1,7 @@
 {
   "meta": {
     "homeTitle": "{store} | CCTV, security and IT products in Bangladesh",
+    "titleShort": "{name} Price",
     "description": "CCTV, security and IT products with prices in Bangladesh at {store}."
   },
   "common": {
@@ -407,6 +408,7 @@
   },
   "priceList": {
     "title": "{category} Price List in Bangladesh ({month})",
+    "titleShort": "{category} Price List ({month})",
     "metaDescription": "{category} price list in Bangladesh for {month} from {store}: model, key specs, price and stock status of {count}.",
     "crumb": "{category} Price List",
     "quickAnswer": "Quick answer",
@@ -469,6 +471,7 @@
   "pdp": {
     "title": "{name} Price in Bangladesh",
     "metaDescription": "{name} price in Bangladesh at {store}. See specifications, stock and delivery options.",
+    "metaDescriptionShort": "{name} price in Bangladesh at {store}.",
     "breadcrumb": "Breadcrumb",
     "englishNotice": "Some product details are shown in English for now.",
     "model": "Model: {model}",

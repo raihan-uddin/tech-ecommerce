@@ -90,8 +90,7 @@ export function CartDrawerHost({
   useEffect(() => {
     if (added.at <= shownAt.current) return;
     shownAt.current = added.at;
-    setCart(added.cart);
-    publishCart(added.cart);
+    setCart(added.cart); // the header has it already (CartDrawerLazy)
     setEdited(false);
     setOpen(true);
     dismissAdded.current?.();

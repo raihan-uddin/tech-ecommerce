@@ -5,6 +5,7 @@ import type DemandModuleService from "../modules/demand/service";
 import { confirmedEmails, emailConfirmation, sendableAlerts } from "./email-confirmation";
 import { stoppedEmails } from "./email-opt-out";
 import { digest, hit, unhit } from "./rate-limit";
+import { revalidateWaitingCount } from "./waiting-count";
 
 /**
  * The rules for price and stock alert emails (issue 1718). Anyone can type an address into the
@@ -85,25 +86,70 @@ export async function alertsToSend<T extends Alert>(
 }
 
 /**
- * Asked by every try to send the queued email of alert `id` to `to`: false once the address
- * stopped alert emails, or is no longer the confirmed one of the account the alert belongs to.
- * Throws when that cannot be read: the email is then tried again at its next step.
+ * Asked by every try to send the queued email of alert `id` to `to`: "stopped" once the address
+ * stopped alert emails, "moved" when it is no longer the confirmed one of the account the alert
+ * belongs to. Throws when that cannot be read: the email is then tried again at its next step.
  */
-export async function stillWanted(
+export async function alertEmailState(
   scope: MedusaContainer,
   kind: "stock" | "price",
   id: string,
   to: string,
-): Promise<boolean> {
-  if ((await stoppedEmails(scope, [to], "alerts")).size) return false;
+): Promise<"send" | "stopped" | "moved"> {
+  if ((await stoppedEmails(scope, [to], "alerts")).size) return "stopped";
   const demand = scope.resolve<DemandModuleService>(DEMAND_MODULE);
   const only = { select: ["id", "customer_id"], take: 1 };
   const [alert] = await (kind === "stock"
     ? demand.listStockAlerts({ id }, only)
     : demand.listPriceAlerts({ id }, only));
   // A deleted alert is for the message to refuse, as before.
-  if (!alert) return true;
-  return (await sendableAlerts(scope, [{ customer_id: alert.customer_id, email: to }])).length > 0;
+  if (!alert) return "send";
+  const own = await sendableAlerts(scope, [{ customer_id: alert.customer_id, email: to }]);
+  return own.length ? "send" : "moved";
+}
+
+export const isUniqueViolation = (e: unknown) =>
+  /unique|duplicate|already exists/i.test(String((e as Error)?.message ?? ""));
+
+/**
+ * Ends the `sending` alert `id` whose email may no longer go to its address ("moved"): only this
+ * one is cancelled. The rows claimed with it (same product and address, e.g. a guest who really
+ * uses that address) wait again, so the next sweep sends them their own email. One whose person
+ * signed up again meanwhile is cancelled: the newer sign-up waits in its place.
+ */
+export async function cancelMovedAlert(
+  scope: MedusaContainer,
+  kind: "stock" | "price",
+  id: string,
+) {
+  const demand = scope.resolve<DemandModuleService>(DEMAND_MODULE);
+  const list = (where: object) => {
+    const select = ["id", "variant_id", "product_id", "email"];
+    const filter = { status: "sending" as const, ...where };
+    return kind === "stock"
+      ? demand.listStockAlerts(filter, { select })
+      : demand.listPriceAlerts(filter, { select });
+  };
+  const set = async (alertId: string, status: "active" | "cancelled") => {
+    const change = { selector: { id: alertId, status: "sending" as const }, data: { status } };
+    await (kind === "stock" ? demand.updateStockAlerts(change) : demand.updatePriceAlerts(change));
+  };
+  const [alert] = await list({ id });
+  if (!alert) return;
+  const others = await list({
+    id: { $ne: id },
+    variant_id: alert.variant_id,
+    email: alert.email,
+  });
+  for (const other of others) {
+    await set(other.id, "active").catch((err: unknown) => {
+      if (!isUniqueViolation(err)) throw err;
+      return set(other.id, "cancelled");
+    });
+  }
+  // Last: should a write above fail, the retry finds this one again and does the rest.
+  await set(id, "cancelled");
+  if (kind === "stock" && others.length) await revalidateWaitingCount(scope, [alert.product_id]);
 }
 
 type Grouped = { variant_id: string; email: string };

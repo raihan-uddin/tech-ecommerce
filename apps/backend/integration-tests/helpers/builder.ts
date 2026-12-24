@@ -121,14 +121,104 @@ export async function seedBuilderCatalogue(container: MedusaContainer, salesChan
 }
 
 /**
+ * Door products for the Security builder (issue 606), chosen in the settings for a wooden door: a
+ * terminal that drives a lock, an out-of-stock lock, a bracket, an exit button and a power supply.
+ * `gate` is an in-stock lock, chosen for a metal door. Run after `seedBuilderCatalogue`.
+ */
+export async function seedDoorProducts(container: MedusaContainer, salesChannelId: string) {
+  resetBuilderCache();
+  const seeds = {
+    terminal: ["Face Terminal", 9000, null],
+    lock: ["Magnetic Lock 600", 2500, "lock"],
+    gate: ["Magnetic Lock 1200", 4000, "lock"],
+    bracket: ["Lock Bracket", 400, "bracket"],
+    button: ["Exit Button", 300, "exit_button"],
+    power: ["Door Power Supply", 900, "power_supply"],
+  } as const;
+  const { result } = await createProductsWorkflow(container).run({
+    input: {
+      products: Object.entries(seeds).map(([key, [title, amount]]) => ({
+        title,
+        status: ProductStatus.PUBLISHED,
+        sales_channels: [{ id: salesChannelId }],
+        options: [{ title: "Default", values: ["Default"] }],
+        variants: [
+          {
+            title: "Default",
+            sku: title.replace(/\W+/g, "-").toUpperCase(),
+            options: { Default: "Default" },
+            manage_inventory: key === "lock", // tracked with no stock = out of stock
+            prices: [{ currency_code: "bdt", amount }],
+          },
+        ],
+      })),
+    },
+  });
+  const keys = Object.keys(seeds) as (keyof typeof seeds)[];
+  const product = (key: keyof typeof seeds) => result[keys.indexOf(key)]!;
+  const variant = Object.fromEntries(keys.map((k) => [k, product(k).variants![0]!.id])) as Record<
+    keyof typeof seeds,
+    string
+  >;
+
+  const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+  const label = (en: string) => ({ en, bn: "" });
+  const [part, mode, functions, relay] = await attrs.createAttributes([
+    { key: "door_part", label: label("Part of a door"), type: "enum" },
+    { key: "lock_fail_mode", label: label("Door in a power cut"), type: "enum" },
+    { key: "terminal_functions", label: label("Terminal functions"), type: "enum_multi" },
+    { key: "door_relay", label: label("Door relay"), type: "boolean" },
+  ]);
+  const at = (key: keyof typeof seeds) => ({ product_id: product(key).id });
+  await attrs.createProductAttributeValues([
+    ...keys.flatMap((k) =>
+      seeds[k][2] ? [{ ...at(k), attribute_id: part!.id, value_text: seeds[k][2] }] : [],
+    ),
+    { ...at("lock"), attribute_id: mode!.id, value_text: "fail_safe" },
+    { ...at("gate"), attribute_id: mode!.id, value_text: "fail_safe" },
+    { ...at("terminal"), attribute_id: functions!.id, value_list: ["access", "attendance"] },
+    { ...at("terminal"), attribute_id: relay!.id, value_bool: true },
+  ] as never);
+
+  const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+  const [row] = await settings.listShopSettings({ key: "builder" });
+  const value = await builderSettings(container);
+  await settings.updateShopSettings({
+    id: row!.id,
+    value: {
+      ...value,
+      security: {
+        ...value.security,
+        doors: {
+          ...value.security.doors,
+          wooden: { lock: variant.lock, bracket: variant.bracket },
+          metal: { lock: variant.gate, bracket: variant.bracket },
+        },
+        accessories: {
+          exit_button: variant.button,
+          power_supply: variant.power,
+          backup_battery: null,
+        },
+      },
+    },
+  });
+  return variant;
+}
+
+/**
  * The published theme's `package_builder` switch (Theme & Layout), as the admin saves it: the
  * Store API and the storefront both follow it over client.json `features.packageBuilder`.
+ * `security_builder` is the Security builder's own switch (issue 606).
  */
-export async function setPackageBuilderSwitch(container: MedusaContainer, on: boolean) {
+export async function setPackageBuilderSwitch(
+  container: MedusaContainer,
+  on: boolean,
+  flag: "package_builder" | "security_builder" = "package_builder",
+) {
   const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
   const [row] = await settings.listShopSettings({ key: "theme" });
   const theme = (row?.value ?? {}) as { flags?: Record<string, boolean> };
-  const value = { ...theme, flags: { ...theme.flags, package_builder: on } };
+  const value = { ...theme, flags: { ...theme.flags, [flag]: on } };
   if (row) await settings.updateShopSettings({ id: row.id, value });
   else await settings.createShopSettings({ key: "theme", value });
 }

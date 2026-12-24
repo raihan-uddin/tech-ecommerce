@@ -42,7 +42,7 @@ Who: a role with `settings.edit` (Owner, Developer). Each save is in the activit
 
 How it is charged: fee = items + delivery × percent, rounded **up** to whole taka. A ৳10,000 order with ৳60 delivery at 2 % pays ৳202 fee, ৳10,262 in all. Free delivery and each method's minimum and maximum are decided on the order **before** the fee, so the fee never makes delivery free or hides a method.
 
-The shopper sees a "Payment fee (2%)" line in the checkout summary as soon as they choose that method; the gateway is asked for exactly the total shown. The order confirmation, the account order page, the invoice and the order emails show the same line. In admin the order has an item called **Payment fee** (no product): the "Order handling" box explains it. **Leave it out when you fulfil the order**; Medusa then shows the order as "partially" fulfilled or delivered, which is expected. A refund of the fee, like every refund at launch, is sent by hand from the merchant panel.
+The shopper sees a "Payment fee (2%)" line in the checkout summary as soon as they choose that method; the gateway is asked for exactly the total shown. The order confirmation, the account order page, the invoice and the order emails show the same line. In admin the order has an item called **Payment fee** (no product): the "Order handling" box explains it. **Leave it out when you fulfil the order**; Medusa then shows the order as "partially" fulfilled or delivered, which is expected. A refund of the fee, like every refund at launch, is sent by hand from the merchant panel; the box shows the gateway and the order id to look for there.
 
 ## How a payment works
 
@@ -63,7 +63,10 @@ Search the backend log for `[payments]`.
 | `could not start a payment` | The gateway did not answer or refused the keys | Check the keys and the mode. The shopper was not charged. |
 | `payment check failed` | The gateway did not answer when we asked | Nothing. The shopper can press **Check again**; SSLCOMMERZ's notification also retries. |
 | `PAID WITH A DIFFERENT AMOUNT OR CURRENCY` | The gateway reports a payment that does not match the order | No order was placed. Look up the reference in the merchant panel and refund or call the customer. |
-| `REFUND NEEDED BY HAND` | A paid order was cancelled or could not be created, or a shopper paid and then chose another method or changed the cart | Send the money back from the merchant panel. Nothing is refunded automatically. |
+| `REFUND NEEDED BY HAND` | The shop holds money that has to go back, and sent nothing. Either staff recorded a refund in admin (with "Send approved refunds through …" off), or nobody has refunded it yet: a paid order could not be created, or a shopper paid and then chose another method or changed the cart | Look up the reference in the merchant panel and send the money back from there, once. The second kind is also in Admin → Settings → Activity log → **Payments and refunds** as `payment.refund_needed`, with the amount, gateway and reference. |
+| `REFUND NOT SENT` | A refund staff approved was refused by the gateway's API (only with "Send approved refunds through …" on) | Nothing was sent and nothing is recorded. Admin shows the gateway's reason; fix it and refund again. |
+| `REFUND OUTCOME UNKNOWN` | The gateway did not answer a refund request: the money may or may not have gone | Nothing is recorded and no other refund of that payment is sent. Look in the merchant panel, then refund the same amount again: `docs/runbooks/payments-go-live.md`. |
+| `a paid session was cancelled, reference X: check the merchant panel` | The shop could not read its own database while undoing a payment, so it cannot say whether the payment has an order | Look for the order, and in the merchant panel. Send the money back only if there is no order and the panel shows no refund. |
 | `session closed without an order, reference X: check the merchant panel` | A started payment was dropped (another method chosen, cart changed) while the gateway did not answer, so we do not know whether it was paid | Look up the reference in the merchant panel. Refund it if it was paid. |
 | `cart renewed while a payment could not be checked, reference X: check the merchant panel` | An hour after a payment was started and never finished, somebody else used the same browser and got a new cart. The gateway did not answer | Look up the reference in the merchant panel. If it was paid and there is no order, refund it or call the customer. |
 | `PAID, BUT THE ORDER COULD NOT BE PLACED, reference X` | The gateway says this payment was received, but no order could be placed (sold out, for example). The browser it was found in was told that the payment is safe and that we will call | Call the customer, then place the order by hand or send the money back from the merchant panel. |
@@ -72,11 +75,19 @@ Search the backend log for `[payments]`.
 
 **Money in the merchant panel without an order** can still happen when a shopper pays and then never returns while the notification also fails. Compare the merchant panel with the orders once a day while volumes are low, and refund from the panel.
 
+**No refund happens by itself.** Staff with the refund permission check and approve each one: open the order, press **Refund** on the payment, enter the amount and save. Cancelling an order, a paid cart that could not become an order, a customer's cancel request, the pickup hold job and a gateway's notification never refund anything.
+
+**Cancelling an order that was paid online.** Admin refuses to cancel while the order still holds money ("First refund the payment on the order … then cancel the order"). With "Send approved refunds through …" off: send the money from the merchant panel, record the refund in admin, then cancel. With it on: refund in admin, see it done, then cancel. If a refund shows in admin and the cancel is still refused, the server stopped while sending it: look in the merchant panel and call us. The same goes for cash that was collected: give it back, record the refund on the order's payment, then cancel. Cash on delivery orders with nothing collected cancel as always.
+
+**An order that is already cancelled**, or a payment that never became an order, cannot be refunded in admin. Send the money from the merchant panel.
+
+**The same refund twice.** A second refund of a payment made at the same moment (a double click, two staff members), or of the same amount within a minute, is refused: "Another refund of this payment was just made". Reload the order and check before trying again.
+
 **Limits on requests** (per 15 minutes): 30 gateway payments started per address and 5 per cart; 300 SSLCOMMERZ notifications per address and 5 per transaction. A shopper over the limit sees "could not reach the payment provider" and can still pay cash on delivery. A refused bKash login is not retried for 10 minutes; saving corrected keys retries at once.
 
 ## Limits at launch
 
-- **Refunds are manual.** A refund in admin only records it. Send the money from the gateway's merchant panel. (A refund is given only when a faulty product cannot be replaced, the owner's 18 Dec policy; the refund APIs are a follow-up.)
+- **Refunds: staff approve every one.** A refund in admin only records it; send the money from the gateway's merchant panel. (A refund is given only when a faulty product cannot be replaced, the owner's 18 Dec policy.) A gateway whose card under Integrations has a "Send approved refunds through …" switch can send the refunds staff approve in admin once that is on; it is off by default: `docs/runbooks/payments-go-live.md`.
 - Order, names (EN and বাংলা), minimum and maximum order, districts and the customer fee per method are set under Admin → Settings → Business & legal → Payments (#494). No saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment, so a maximum above that has no effect.
 - Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
 - SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.
