@@ -45,9 +45,9 @@ Rules:
   - `brand`, `sku`, `mpn`
   - `aggregateRating` and `review` **only from real verified reviews** |
 | Category / price list | `ItemList` + `BreadcrumbList` |
-| Home | `Organization` (logo, contact), `WebSite` |
+| Home | `Organization` (logo, contact, TIN and BIN when entered), `WebSite` |
 | About | `Organization` |
-| Showroom / contact | `LocalBusiness` (`ElectronicsStore`) with address, geo, opening hours, phone |
+| Showroom / contact | `LocalBusiness` (`ElectronicsStore`) with address, geo, opening hours, phone, TIN and BIN when entered |
 | Guides | `Article` with author (real staff profile) |
 
 `Organization` is on the home and about pages only, on purpose (issue 1645): Google asks for it on the home page or on one page that describes the business, and says it is not needed on every page. Other pages name the shop where their own type needs it (`seller`, `publisher`). `WebSite` has no `SearchAction`: Google no longer shows the sitelinks search box.
