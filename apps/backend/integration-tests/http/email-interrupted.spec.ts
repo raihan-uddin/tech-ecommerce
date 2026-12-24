@@ -12,6 +12,7 @@ import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { placeOrder } from "../helpers/checkout";
+import { forgetSystemStatus } from "../../src/lib/system-status";
 import { staffUser } from "../helpers/staff";
 
 // A worker that stops while an email is with Brevo: it goes out once, and staff see the numbers.
@@ -89,6 +90,7 @@ medusaIntegrationTestRunner({
         brevo = "up";
         jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
           if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+          if (String(url).endsWith("/account")) return Response.json({}); // the system status asks
           const body = JSON.parse(String(init!.body));
           const key = body.headers.idempotencyKey as string;
           const seen = known.has(key);
@@ -227,12 +229,13 @@ medusaIntegrationTestRunner({
         await seedRoles(container);
         const manager = await staffUser(container, "manager");
         const sales = await staffUser(container, "sales_showroom");
-        const status = () => api.get("/admin/system-status", opts(manager.headers));
+        const status = () => {
+          forgetSystemStatus(); // the answer is kept for half a minute
+          return api.get("/admin/system-status", opts(manager.headers));
+        };
         expect((await api.get("/admin/system-status", opts({}))).status).toBe(401);
         expect((await api.get("/admin/system-status", opts(sales.headers))).status).toBe(403);
-        expect((await status()).data).toEqual({
-          emails: { waiting: 0, failed: 0, failed_days: 7 },
-        });
+        expect((await status()).data.emails).toEqual({ waiting: 0, failed: 0, failed_days: 7 });
 
         await queue("sent");
         brevo = "down";
@@ -249,7 +252,7 @@ medusaIntegrationTestRunner({
         const res = await status();
         expect(res.status).toBe(200);
         expect(res.headers["cache-control"]).toBe("no-store");
-        expect(res.data).toEqual({ emails: { waiting: 2, failed: 2, failed_days: 7 } });
+        expect(res.data.emails).toEqual({ waiting: 2, failed: 2, failed_days: 7 });
 
         // One the retry job does not know is not "sent again by itself"; an erased customer's
         // emails count nowhere.

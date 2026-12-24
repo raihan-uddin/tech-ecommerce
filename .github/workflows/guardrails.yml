@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Files in this PR (design exports, size, secrets)
         run: |
@@ -20,8 +20,8 @@ jobs:
           [ -s changed.txt ] || exit 0
           tr '\n' '\0' < changed.txt | xargs -0 bash tools/guardrails/check-files.sh
       # Stand-in df, docker and curl: nothing is measured and nothing is sent (issues 31, 25).
-      - name: Server alert scripts (disk-alert.sh, log-alerts.sh)
-        run: bash infra/scripts/test-disk-alert.sh && bash infra/scripts/test-log-alerts.sh
+      - name: Server alert scripts (disk-alert.sh, log-alerts.sh, keep-logs.sh)
+        run: bash infra/scripts/test-disk-alert.sh && bash infra/scripts/test-log-alerts.sh && bash infra/scripts/test-keep-logs.sh
       # Stand-in curl and openssl: nothing is asked over the network (issue 1872).
       - name: Uptime check script (check.sh)
         run: bash tools/uptime/test-check.sh
