@@ -276,7 +276,12 @@ medusaIntegrationTestRunner({
         expect(item.quantity).toBe(2);
         const cart = (await newCart(camera.variant, 1)).data.cart.id as string;
         const levels = "inventory_items.inventory.location_levels";
-        const variantFields = (at: string) => [`*${at}${levels}`, `+${at}inventory_quantity`];
+        const variantFields = (at: string) => [
+          `*${at}${levels}`,
+          `*${at}inventory`,
+          `+${at}inventory.stocked_quantity`,
+          `+${at}inventory_quantity`,
+        ];
         const get = (path: string, params: object) =>
           api.get(path, { headers: store, params, ...ok });
         for (const [path, at] of [
@@ -290,7 +295,7 @@ medusaIntegrationTestRunner({
             const res = await get(path, { fields });
             expect([path, fields, res.status]).toEqual([path, fields, 200]);
             expect(JSON.stringify(res.data)).not.toMatch(
-              /inventory_quantity|inventory_items|location_levels|stocked_quantity/,
+              /"(raw_)?(inventory|reservation|location_level|(stocked|reserved|incoming|available)_quantity")/,
             );
           }
         }
@@ -300,9 +305,14 @@ medusaIntegrationTestRunner({
         const shown = products.find((p: { id: string }) => p.id === camera.product);
         expect(shown).toMatchObject({ stock_state: "in", variants: [{ stock_state: "in" }] });
 
-        for (const order of ["variants.inventory_quantity", `-variants.${levels}`]) {
-          const res = await get("/store/products", { order });
-          expect([order, res.status]).toEqual([order, 400]);
+        for (const params of [
+          { order: "variants.inventory_quantity" },
+          { order: `-variants.${levels}` },
+          { order: "variants.inventory.stocked_quantity" },
+          { "order[inventory_quantity]": "ASC" },
+          { "variants[inventory_quantity][$gt]": 5 },
+        ]) {
+          expect([params, (await get("/store/products", params)).status]).toEqual([params, 400]);
         }
         const res = await get("/store/products", { order: "-created_at" });
         expect([res.status, res.data.products.length]).toEqual([200, 2]);
