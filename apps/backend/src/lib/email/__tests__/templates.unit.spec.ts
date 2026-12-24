@@ -175,8 +175,8 @@ describe("order email templates (#487)", () => {
 
   it("parcel status emails in বাংলা", () => {
     const out = renderEmail("order-out-for-delivery", bn(base));
-    expect(out.subject).toBe("অর্ডার #1042 ডেলিভারির পথে");
-    expect(out.text).toContain("আপনার অর্ডারটি ডেলিভারির পথে");
+    expect(out.subject).toBe("অর্ডার #1042 ডেলিভারি দিতে বের হয়েছে");
+    expect(out.text).toContain("আপনার অর্ডারটি ডেলিভারি দিতে বের হয়েছে");
     expect(out.text).toContain("ফোন চালু রাখুন");
     expect(out.text).toContain("ট্র্যাকিং নম্বর: PA123");
     expect(out.html).toContain('lang="bn"');

@@ -156,12 +156,12 @@ medusaIntegrationTestRunner({
         // Staff tick "out for delivery" first, then the courier reports it for the same parcel:
         // both use the parcel's key, so there is exactly one email.
         expect((await o.outForDelivery(true)).status).toBe(200);
-        const out = await waitFor(() => subjects("ডেলিভারির পথে")[0]);
+        const out = await waitFor(() => subjects("ডেলিভারি দিতে বের হয়েছে")[0]);
         courier.state.pathaoStatus = "Assigned_for_Delivery";
         expect(await syncCourierStatuses(o.container)).toBe(1);
         expect(out).toMatchObject({
           to: "shopper@example.test",
-          subject: `অর্ডার #${n} ডেলিভারির পথে`,
+          subject: `অর্ডার #${n} ডেলিভারি দিতে বের হয়েছে`,
         });
         expect(out!.text).toContain("ফোন চালু রাখুন");
         expect(out!.text).toContain("পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।");
@@ -172,7 +172,7 @@ medusaIntegrationTestRunner({
         expect((await o.outForDelivery(false)).status).toBe(200);
         expect((await o.outForDelivery(true)).status).toBe(200);
         await settle();
-        expect(subjects("ডেলিভারির পথে")).toHaveLength(1);
+        expect(subjects("ডেলিভারি দিতে বের হয়েছে")).toHaveLength(1);
         const stored = await rows("order-out-for-delivery");
         expect(stored).toHaveLength(1);
         // Ids only in the notification table, like the other order emails.
