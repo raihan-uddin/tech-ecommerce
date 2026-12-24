@@ -1,6 +1,7 @@
 import "server-only";
-import { MedusaUnavailableError, storeGet } from "./store.ts";
+import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
+import { isMedusaUnavailable } from "../unavailable.ts";
 
 /**
  * The brand's products ranked by units delivered in the last 30 days (issue 165,
@@ -17,7 +18,7 @@ export async function getBrandBestSellers(handle: string): Promise<string[]> {
     const list = res?.products;
     return Array.isArray(list) ? list.filter((h): h is string => typeof h === "string") : [];
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return [];
+    if (isMedusaUnavailable(err)) return [];
     throw err;
   }
 }

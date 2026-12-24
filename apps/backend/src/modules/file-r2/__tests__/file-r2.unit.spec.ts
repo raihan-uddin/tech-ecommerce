@@ -170,14 +170,14 @@ describe("deleting private files (#1927)", () => {
   });
 
   const logger = { error: jest.fn() };
-  /** With Medusa's own provider behind it. */
-  const service = () => {
+  /** With Medusa's own provider behind it. A short limit only where no answer comes. */
+  const service = (limitMs = 10_000) => {
     const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     return new R2FileProviderService(
       { logger: logger as never },
       { ...options, private: { ...options.private, endpoint, region: "auto" } },
       undefined,
-      300,
+      limitMs,
     );
   };
   const error = (status: number, code: string) => (_: unknown, res: http.ServerResponse) => {
@@ -211,7 +211,9 @@ describe("deleting private files (#1927)", () => {
     await expect(service().delete({ fileKey: "private/contact-ticket-a.png" })).rejects.toThrow();
     answer = () => undefined;
     const started = Date.now();
-    await expect(service().delete({ fileKey: "private/contact-ticket-a.png" })).rejects.toThrow();
+    await expect(
+      service(300).delete({ fileKey: "private/contact-ticket-a.png" }),
+    ).rejects.toThrow();
     expect(Date.now() - started).toBeLessThan(5000);
   });
 

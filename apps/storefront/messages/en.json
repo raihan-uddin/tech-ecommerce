@@ -465,6 +465,8 @@
   "error": {
     "title": "Something went wrong",
     "body": "We could not load this page. Please try again.",
+    "awayTitle": "The shop is temporarily unavailable",
+    "awayBody": "Please try again in a few minutes.",
     "retry": "Try again",
     "updated": "The shop was just updated, so your last step did not go through. Please try again.",
     "noAnswer": "No answer from the shop. Check your internet connection, then try again.",
@@ -1414,6 +1416,9 @@
     "pickupNote": "We call you when your order is ready to collect at the showroom.",
     "items": "Items ({count, number, latn})",
     "qty": "Qty {count, number, latn}",
+    "returnedQty": "Returned: {returned, number, latn} · Kept: {remaining, number, latn}",
+    "returnedItems": "Returned items",
+    "adjustment": "Adjustment",
     "deliveryAddress": "Delivery address",
     "pickupAt": "Store Pickup",
     "payment": "Payment",

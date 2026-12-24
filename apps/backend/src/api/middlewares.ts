@@ -80,9 +80,11 @@ import {
 import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
+import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { refuseBeforeDelivery } from "../lib/cash-advance";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
@@ -186,7 +188,11 @@ import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
 import { addReservationOrders } from "../lib/reservation-orders";
 import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
-import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
+import {
+  imageUploadsOnly,
+  mediaLibraryDeletesOnly,
+  privatePresignedOnly,
+} from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
@@ -929,6 +935,9 @@ export default defineMiddlewares({
     { matcher: "/hooks/*", middlewares: [plainPathOnly] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
+    // The same check for every way to delete a file (issue 1970): only DELETE /admin/media/:id,
+    // which refuses a file in use. No screen uses this route of Medusa.
+    { matcher: "/admin/uploads/:id", methods: ["DELETE"], middlewares: [mediaLibraryDeletesOnly] },
     {
       matcher: "/admin/uploads/presigned-urls",
       methods: ["POST"],
@@ -1341,19 +1350,24 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payment-collections/:id/mark-as-paid",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfPaymentCollection)],
+      middlewares: [holdOrderLock(orderOfPaymentCollection), refuseBeforeDelivery],
     },
     {
       // A capture must not land between the customer's or the pickup hold's last check and the
       // cancel: money taken then would be on a cancelled order.
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfPayment), refuseMoreThanCollected],
+      middlewares: [holdOrderLock(orderOfPayment), refuseBeforeDelivery, refuseMoreThanCollected],
     },
     {
       matcher: "/admin/orders/:id/cash-collected",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CashCollectedBody), holdOrderLock(orderInPath)],
+    },
+    {
+      matcher: "/admin/orders/:id/advance",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(AdvanceBody), holdOrderLock(orderInPath)],
     },
     {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
