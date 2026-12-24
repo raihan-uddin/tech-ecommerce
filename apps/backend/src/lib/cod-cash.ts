@@ -170,16 +170,23 @@ export async function receiveCodCash(
   const failed = results.filter((r) => r.result === "failed");
   if (recorded.length || failed.length) {
     // The money is recorded by now, so a failing log must not turn the answer into an error.
-    await recordAuditWithRetry(container, {
+    const total = recorded.reduce((sum, r) => sum + r.amount, 0);
+    const stored = await recordAuditWithRetry(container, {
       actor,
       action: "payment.cash_received",
       entity_type: "payment",
       after: {
-        total: recorded.reduce((sum, r) => sum + r.amount, 0),
+        total,
         orders: recorded.map((r) => ({ order: r.display_id, amount: r.amount })),
         ...(failed.length && { failed: failed.map((r) => r.display_id ?? r.order_id) }),
       },
     });
+    if (stored !== "stored") {
+      const numbers = [...recorded, ...failed].map((r) => r.display_id ?? r.order_id).join(", ");
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`[cod-cash] audit entry incomplete: total ${total}, orders ${numbers}`);
+    }
   }
   return results;
 }

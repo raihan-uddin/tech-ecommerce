@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import type { CodCashResult, CodCashRow } from "../../src/lib/cod-cash";
 import { withOrderMetadataLock } from "../../src/lib/order-metadata";
@@ -350,6 +350,54 @@ medusaIntegrationTestRunner({
         );
         expect(resultsOf(await receive(rows))).toEqual(["recorded", "recorded"]);
         expect(await list()).toEqual([]);
+      });
+
+      it("a part handed over without delivery never has the cash of an order that is delivered", async () => {
+        const order = await newOrder(2);
+        const [{ items }] = (await graph("order", ["items.id"], { id: order.id })) as [
+          { items: { id: string }[] },
+        ];
+        // One line stands for a product without delivery and one with: what it says when a parcel
+        // is packed decides that parcel's kind.
+        const delivery = (requires_shipping: boolean) =>
+          getContainer()
+            .resolve(Modules.ORDER)
+            .updateOrderLineItems(items[0]!.id, { requires_shipping });
+        await delivery(false);
+        const part = await pack(order.id);
+        await delivery(true);
+        await part.deliver();
+        const amount = (await graph<{ total: number }>("order", ["total"], { id: order.id }))[0]!
+          .total;
+        // The real parcel is still to come: not listed, and a tick made up by hand is refused.
+        expect(await list()).toEqual([]);
+        expect(resultsOf(await receive([{ order_id: order.id, amount }]))).toEqual([
+          "nothing_open",
+        ]);
+
+        const real = await pack(order.id);
+        await real.ship("Pathao", "PATHAO-1");
+        expect(await list()).toEqual([]);
+        await real.deliver();
+        const rows = await list();
+        expect(rows).toEqual([
+          expect.objectContaining({ courier: "Pathao", tracking_number: "PATHAO-1", amount }),
+        ]);
+
+        // No part of the order needs delivery (a product may just miss its shipping profile): the
+        // part counts like any parcel.
+        const only = await newOrder();
+        const [line] = await graph<{ items: { id: string }[] }>("order", ["items.id"], {
+          id: only.id,
+        });
+        await getContainer()
+          .resolve(Modules.ORDER)
+          .updateOrderLineItems(line!.items[0]!.id, { requires_shipping: false });
+        await (await pack(only.id)).deliver();
+        expect((await list()).map((r) => [r.order_id, r.amount])).toEqual([
+          [order.id, amount],
+          [only.id, expect.any(Number)],
+        ]);
       });
 
       it("only roles with payments.mark_paid; a wrong body records nothing", async () => {

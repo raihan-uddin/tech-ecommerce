@@ -19,6 +19,9 @@ const booked = (cod_amount: number, booking: object) => ({
   metadata: { cod_amount, courier_booking: { consignment_id: "C1", ...booking } },
 });
 const done = { delivered_at: AT };
+/** Packed without delivery and handed over: never marked shipped, so no amount is saved. */
+const handed = { ...done, requires_shipping: false };
+const toPack = { items: [{ quantity: 1, requires_shipping: true }] };
 type Payment = NonNullable<
   NonNullable<OrderRow["payment_collections"]>[number]["payments"]
 >[number];
@@ -143,5 +146,46 @@ describe("deliveredCod (issue 499)", () => {
       null,
     ],
     ["a cancelled parcel", order([parcel("1", { ...sent(2000), ...done, canceled_at: AT })]), null],
+    [
+      "a part handed over, the real parcel not packed yet",
+      { ...order([parcel("1", handed)]), ...toPack },
+      null,
+    ],
+    [
+      "a part handed over, the real parcel on its way",
+      order([parcel("1", handed), parcel("2", sent(2000))]),
+      null,
+    ],
+    [
+      "a part handed over, the real parcel delivered",
+      order([parcel("1", handed), parcel("2", { ...sent(2000), ...done })]),
+      ["2", 2000],
+    ],
+    [
+      "the same, but the real parcel was sent out without cash",
+      order([parcel("1", handed), parcel("2", { ...sent(0), ...done })]),
+      ["1", null],
+    ],
+    [
+      "a part handed over, the real parcel packed and not sent",
+      order([parcel("1", handed), parcel("2")]),
+      null,
+    ],
+    [
+      "the real parcel packed first and delivered, then the part",
+      order([parcel("1", { ...sent(2000), ...done }), parcel("2", handed)]),
+      ["1", 2000],
+    ],
+    [
+      "a part handed over, the real parcel of unknown cash",
+      order([parcel("1", handed), parcel("2", { ...sent(), ...done })]),
+      ["2", null],
+    ],
+    ["only a part without delivery", order([parcel("1", handed)]), ["1", null]],
+    [
+      "only parts without delivery, one not handed over yet",
+      order([parcel("1", handed), parcel("2", { requires_shipping: false })]),
+      ["1", null],
+    ],
   ])("%s", (_, o, expected) => expect(answer(o)).toEqual(expected));
 });
