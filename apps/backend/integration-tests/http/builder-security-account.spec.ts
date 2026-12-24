@@ -1,4 +1,4 @@
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { pruneSharedPackages } from "../../src/jobs/prune-shared-packages";
@@ -52,6 +52,20 @@ jest.mock("../../src/lib/builder/quote-pdf", () => {
   };
 });
 
+// The next audit entry of this action fails, as when the request stops inside its transaction.
+const failAudit: { action?: string } = {};
+jest.mock("../../src/lib/audit/record", () => {
+  const actual = jest.requireActual("../../src/lib/audit/record");
+  return {
+    ...actual,
+    recordAuditInTransaction: async (...args: [unknown, { action: string }, ...unknown[]]) => {
+      if (args[1].action !== failAudit.action) return actual.recordAuditInTransaction(...args);
+      failAudit.action = undefined;
+      throw new Error("stopped by the test");
+    },
+  };
+});
+
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 const PACKAGES = "/store/customers/me/packages";
@@ -84,6 +98,7 @@ medusaIntegrationTestRunner({
       beforeEach(async () => {
         resetRateLimits();
         duringPdf.run = undefined;
+        failAudit.action = undefined;
         const container = getContainer();
         const seeded = await seedStore(container, client!);
         guest = { headers: { "x-publishable-api-key": seeded.publishableKey }, ...ok };
@@ -293,18 +308,20 @@ medusaIntegrationTestRunner({
         expect(await statusOf(other.id)).toBe("cancelled");
       });
 
-      it('"yes" from another tab, or the package deleted, while the PDF is made: no open quotation is left', async () => {
+      it('"yes" from another tab, or the package deleted, while the PDF is made: nothing is stored', async () => {
         const me = await signUp("01711060914");
+        const files = getContainer().resolve(Modules.FILE);
+        const removed = jest.spyOn(files, "deleteFiles");
         const doors = await save(me, door("metal"));
         duringPdf.run = async () =>
           expect((await quote(me, doors.id, { escape_door: true })).status).toBe(409);
         const late = await quote(me, doors.id, { escape_door: false });
         expect(said(late)).toMatch(/^409 .*package_not_ready/);
         expect(late.data.message).toContain("Have an engineer look at the door before you order");
-        expect(await svc().listQuotations({})).toEqual([
-          expect.objectContaining({ saved_package_id: doors.id, status: "cancelled" }),
-        ]);
-        expect(await audits("quotation.cancel")).toHaveLength(1);
+        // Neither the customer nor staff get a quotation to open, and its PDF is gone.
+        expect(await svc().listQuotations({}, { withDeleted: true })).toEqual([]);
+        expect(await audits("quotation.create")).toHaveLength(0);
+        expect(removed).toHaveBeenCalledTimes(1);
         // The package keeps the newest answer; a new "no" is a new quotation.
         const seen: Res = await api.get(`${PACKAGES}/${doors.id}`, me);
         expect(seen.data.package.current.status).toBe("incomplete");
@@ -315,14 +332,48 @@ medusaIntegrationTestRunner({
           expect((await api.delete(`${PACKAGES}/${gone.id}`, me)).status).toBe(200);
         const deleted = await quote(me, gone.id, { escape_door: false });
         expect([deleted.status, deleted.data.code]).toEqual([409, "package_deleted"]);
-        expect(deleted.data.message).toContain("Save it again to get a quotation");
-        expect(await svc().listQuotations({ saved_package_id: gone.id })).toEqual([
-          expect.objectContaining({ status: "cancelled" }),
-        ]);
-        expect((await audits("quotation.cancel")).map((e) => e.after)).toContainEqual({
-          status: "cancelled",
-          reason: "package_deleted",
-        });
+        expect(deleted.data.message).toContain("no quotation was made");
+        expect(await svc().listQuotations({ saved_package_id: gone.id })).toEqual([]);
+        expect(removed).toHaveBeenCalledTimes(2);
+        removed.mockRestore();
+      });
+
+      it("the same package quoted twice at once gives one quotation", async () => {
+        const me = await signUp("01711060915");
+        const doors = await save(me, door("metal"));
+        const first: { answer?: Res } = {};
+        // The second request runs from start to end while the first one's PDF is being made.
+        duringPdf.run = async () => {
+          first.answer = await quote(me, doors.id, { escape_door: false });
+        };
+        const second = await quote(me, doors.id, { escape_door: false });
+        expect([first.answer!.status, second.status]).toEqual([201, 200]);
+        expect(second.data.quotation.id).toBe(first.answer!.data.quotation.id);
+        expect(await svc().listQuotations({})).toHaveLength(1);
+        expect(await audits("quotation.create")).toHaveLength(1);
+        // And truly side by side.
+        const other = await save(me, door("metal"));
+        const both = await Promise.all(
+          [1, 2].map(() => quote(me, other.id, { escape_door: false })),
+        );
+        expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
+        expect(await svc().listQuotations({ saved_package_id: other.id })).toHaveLength(1);
+      });
+
+      it("a request that stops while it stores leaves nothing behind", async () => {
+        const me = await signUp("01711060916");
+        const doors = await save(me, door("metal"));
+        failAudit.action = "quotation.create";
+        expect((await quote(me, doors.id, { escape_door: false })).status).toBe(500);
+        expect(await svc().listQuotations({}, { withDeleted: true })).toEqual([]);
+        // The next request is not disturbed; a "yes" that stops leaves the quotation as it was.
+        expect((await quote(me, doors.id, { escape_door: false })).status).toBe(201);
+        failAudit.action = "quotation.cancel";
+        expect((await quote(me, doors.id, { escape_door: true })).status).toBe(500);
+        const [open] = await svc().listQuotations({ saved_package_id: doors.id });
+        expect(open!.status).toBe("quoted");
+        const seen: Res = await api.get(`${PACKAGES}/${doors.id}`, me);
+        expect(seen.data.package.current.status).toBe("ok");
       });
 
       it("an attendance package has no door question and is quoted without it", async () => {

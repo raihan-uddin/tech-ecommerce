@@ -52,7 +52,7 @@ export async function POST(
         type: "not_allowed",
         code: "package_deleted",
         message:
-          "This package was deleted while the quotation was being made. Save it again to get a quotation.",
+          "This package was deleted, so no quotation was made. Build it again in the Package Builder to get a quotation.",
       });
       return;
     }

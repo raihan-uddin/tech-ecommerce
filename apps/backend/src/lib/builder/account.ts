@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { AuthenticatedMedusaRequest } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import {
+  ContainerRegistrationKeys,
+  generateEntityId,
+  MedusaError,
+  Modules,
+} from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { BUILDER_ACCOUNT_MODULE } from "../../modules/builder-account";
 import type BuilderAccountModuleService from "../../modules/builder-account/service";
@@ -135,8 +140,6 @@ export const AcceptQuotationBody = z.strictObject({
   accept_total: z.number().int().min(0).optional(),
 });
 
-type Pg = ReturnType<typeof pgOf>;
-type Trx = Parameters<Parameters<Pg["transaction"]>[0]>[0];
 const pgOf = (scope: MedusaContainer) => scope.resolve(ContainerRegistrationKeys.PG_CONNECTION);
 
 export const accountService = (scope: MedusaContainer) =>
@@ -306,38 +309,15 @@ export class RenderBusy extends Error {}
 /** More than `MAX_QUOTATIONS_PER_DAY` new quotations in 24 hours (review M2): 429. */
 export class QuotationLimit extends Error {}
 
-/** Cancels quotations in the caller's transaction, each with its audit entry. */
-async function cancelForDoor(
-  trx: Trx,
-  actor: AuditActor,
-  reason: "escape_door" | "package_deleted",
-  which: Record<string, string>,
-) {
-  const now = new Date();
-  const rows = (await trx("quotation")
-    .where({ ...which, status: "quoted" })
-    .whereNull("deleted_at")
-    .where("expires_at", ">", now)
-    .update({ status: "cancelled", updated_at: now })
-    .returning(["id", "number"])) as { id: string; number: string }[];
-  for (const q of rows) {
-    await recordAuditInTransaction(trx, {
-      actor,
-      action: "quotation.cancel",
-      entity_type: "quotation",
-      entity_id: q.id,
-      before: { status: "quoted", number: q.number },
-      after: { status: "cancelled", reason },
-    });
-  }
-}
+/** The saved package was deleted while its quotation was being made. */
+export class PackageDeleted extends Error {}
 
 /**
  * Keeps the newest answer to the fire and escape door question on the saved package. "Yes": its
  * open quotations, priced without such a door, can no longer be accepted (lead, 25 Dec 2026); one
- * transaction with their audit entries. The update holds the package's row until the end of it, and
- * `stillQuotable` waits for that row, so a quotation being made in another tab is seen by one of
- * the two. 404 when the package is gone.
+ * transaction with their audit entries. The update holds the package's row until the end of it;
+ * `storeQuotation` waits for that row, so nothing is stored after a "yes" and one stored just
+ * before it is cancelled here. 404 when the package is gone.
  */
 export async function recordDoorAnswer(
   scope: MedusaContainer,
@@ -353,39 +333,99 @@ export async function recordDoorAnswer(
       [escape_door, pkg.id, pkg.customer_id],
     );
     if (!rowCount) throw notFound("Package");
-    if (escape_door) {
-      const { id: saved_package_id, customer_id } = pkg;
-      await cancelForDoor(trx, actor, "escape_door", { saved_package_id, customer_id });
+    if (!escape_door) return;
+    const now = new Date();
+    const rows = (await trx("quotation")
+      .where({ saved_package_id: pkg.id, customer_id: pkg.customer_id, status: "quoted" })
+      .whereNull("deleted_at")
+      .where("expires_at", ">", now)
+      .update({ status: "cancelled", updated_at: now })
+      .returning(["id", "number"])) as { id: string; number: string }[];
+    for (const q of rows) {
+      await recordAuditInTransaction(trx, {
+        actor,
+        action: "quotation.cancel",
+        entity_type: "quotation",
+        entity_id: q.id,
+        before: { status: "quoted", number: q.number },
+        after: { status: "cancelled", reason: "escape_door" },
+      });
     }
   });
 }
 
+type Offer = Pick<QuotationRow, "total" | "requested" | "lines">;
+
+/** The same package at the same prices: asking again gives this quotation (review M2). */
+const sameOffer = (a: Offer, b: Offer) =>
+  a.total === b.total &&
+  sameRequested(a.requested as RequestedLine[] | null, b.requested as RequestedLine[] | null) &&
+  lineChanges(a.lines as StoredLine[], b.lines as StoredLine[]).length === 0;
+
 /**
- * The last look at a package with doors, after its new quotation is stored: a "yes" given, or the
- * package deleted, while the PDF was being made cancels the quotation.
+ * Stores the quotation and its audit entry in one transaction that holds the package's row, after a
+ * last look at it: nothing is stored when the package was deleted or a "yes" to the door question
+ * came while the PDF was being made, and two requests at once store one. Answers the id, or why
+ * there is none.
  */
-async function stillQuotable(
+async function storeQuotation(
   scope: MedusaContainer,
-  pkg: SavedPackageRow,
-  quotationId: string,
+  data: Offer & {
+    number: string;
+    customer_id: string;
+    saved_package_id: string;
+    locale: string;
+    expires_at: Date;
+    request: unknown;
+    installation: unknown;
+  } & Record<string, unknown>,
   actor: AuditActor,
-): Promise<"ok" | "escape_door" | "package_deleted"> {
+): Promise<{ id: string; reused: boolean } | "escape_door" | "package_deleted"> {
   return pgOf(scope).transaction(async (trx) => {
-    const { rows } = await trx.raw(
-      `select request->'answers'->'escape_door' as escape_door from saved_package
-        where id = ? and deleted_at is null for update`,
-      [pkg.id],
-    );
-    const [now] = rows as { escape_door: unknown }[];
-    if (now?.escape_door === false) return "ok";
-    const reason = now ? ("escape_door" as const) : ("package_deleted" as const);
-    await cancelForDoor(trx, actor, reason, { id: quotationId });
-    return reason;
+    const { saved_package_id, customer_id, locale } = data;
+    const pkg = (await trx("saved_package")
+      .where({ id: saved_package_id })
+      .whereNull("deleted_at")
+      .forUpdate()
+      .first("builder", "request")) as Pick<SavedPackageRow, "builder" | "request"> | undefined;
+    if (!pkg) return "package_deleted";
+    if (hasDoorQuestion(pkg.builder, pkg.request)) {
+      const { escape_door } = pkg.request.answers as { escape_door?: unknown };
+      if (escape_door !== false) return "escape_door";
+    }
+    const latest = (await trx("quotation")
+      .where({ saved_package_id, customer_id, locale, status: "quoted" })
+      .whereNull("deleted_at")
+      .where("expires_at", ">", new Date())
+      .orderBy("quoted_at", "desc")
+      .first("id", "total", "requested", "lines")) as (Offer & { id: string }) | undefined;
+    if (latest && sameOffer(latest, data)) return { id: latest.id, reused: true };
+    const id = generateEntityId(undefined, "quo");
+    const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
+    await trx("quotation").insert({
+      ...data,
+      id,
+      request: json(data.request),
+      requested: json(data.requested),
+      lines: json(data.lines),
+      installation: json(data.installation),
+    });
+    await recordAuditInTransaction(trx, {
+      actor,
+      action: "quotation.create",
+      entity_type: "quotation",
+      entity_id: id,
+      after: {
+        number: data.number,
+        customer_id,
+        saved_package_id,
+        total: data.total,
+        expires_at: data.expires_at,
+      },
+    });
+    return { id, reused: false };
   });
 }
-
-/** The saved package was deleted while its quotation was being made. */
-export class PackageDeleted extends Error {}
 
 /**
  * The request to quote. A package with doors is asked the fire and escape door question again
@@ -437,12 +477,9 @@ export async function createQuotation(
     },
     { order: { quoted_at: "DESC" }, take: 1 },
   )) as unknown as QuotationRow[];
-  if (
-    latest &&
-    latest.total === result.totals.total &&
-    sameRequested(latest.requested as RequestedLine[] | null, requested) &&
-    lineChanges(latest.lines as StoredLine[], storedLines(result.lines)).length === 0
-  ) {
+  const { total } = result.totals;
+  const lines = storedLines(result.lines);
+  if (latest && sameOffer(latest, { total, requested, lines })) {
     return { row: latest, reused: true };
   }
   const [, made] = await svc.listAndCountQuotations(
@@ -476,51 +513,45 @@ export async function createQuotation(
   ]);
   if (!file?.id) throw new Error("quotation PDF was not stored");
 
-  let row: QuotationRow;
+  let stored: Awaited<ReturnType<typeof storeQuotation>> | undefined;
   try {
-    row = (await svc.createQuotations({
-      number,
-      customer_id: pkg.customer_id,
-      title: pkg.name,
-      source: "builder",
-      saved_package_id: pkg.id,
-      builder: kind,
-      request: request as Record<string, unknown>,
-      requested: requested as unknown as Record<string, unknown> | null,
-      lines: storedLines(result.lines) as unknown as Record<string, unknown>,
-      installation: { mode: result.installation.mode, amount: result.installation.amount },
-      subtotal: result.totals.items,
-      total: result.totals.total,
-      locale,
-      quoted_at,
-      expires_at,
-      pdf_file_id: file.id,
-      // The shared link printed on the PDF as its QR code: kept while this quotation exists.
-      share_code,
-    })) as unknown as QuotationRow;
-  } catch (err) {
-    await files.deleteFiles(file.id).catch(() => undefined);
-    throw err;
+    stored = await storeQuotation(
+      scope,
+      {
+        number,
+        customer_id: pkg.customer_id,
+        title: pkg.name,
+        source: "builder",
+        status: "quoted",
+        saved_package_id: pkg.id,
+        builder: kind,
+        request,
+        requested,
+        lines,
+        installation: { mode: result.installation.mode, amount: result.installation.amount },
+        subtotal: result.totals.items,
+        total,
+        locale,
+        quoted_at,
+        expires_at,
+        pdf_file_id: file.id,
+        // The shared link printed on the PDF as its QR code: kept while this quotation exists.
+        share_code,
+      },
+      actor,
+    );
+  } finally {
+    // No quotation of its own: no file either.
+    if (typeof stored !== "object" || stored.reused) {
+      await files.deleteFiles(file.id).catch(() => undefined);
+    }
   }
-  await recordAudit(scope, {
-    actor,
-    action: "quotation.create",
-    entity_type: "quotation",
-    entity_id: row.id,
-    after: {
-      number,
-      customer_id: pkg.customer_id,
-      saved_package_id: pkg.id,
-      total: row.total,
-      expires_at,
-    },
-  });
-  const checked = asked ? await stillQuotable(scope, pkg, row.id, actor) : "ok";
-  if (checked === "package_deleted") throw new PackageDeleted();
-  if (checked === "escape_door") {
+  if (stored === "package_deleted") throw new PackageDeleted();
+  if (stored === "escape_door") {
     throw notReady(await price(scope, kind, requestToQuote(pkg, true)));
   }
-  return { row, reused: false };
+  const row = (await svc.retrieveQuotation(stored.id)) as unknown as QuotationRow;
+  return { row, reused: stored.reused };
 }
 
 type CartLine = {
