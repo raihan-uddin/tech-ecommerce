@@ -499,6 +499,12 @@ describe("the link that stops these emails (issues 1738, 1718)", () => {
     expect(en.html).toContain(
       `<a href="${href}">Stop all price and stock alert emails</a></p>\n</body>`,
     );
+    expect(withStopLink(message, "en", "reviews", href).text).toContain(
+      `Stop review request emails: ${href}`,
+    );
+    expect(withStopLink(message, "bn", "reviews", href).text).toContain(
+      "রিভিউ চেয়ে ইমেইল পাঠানো বন্ধ করুন",
+    );
     expect(withStopLink(message, "bn", "alerts", href).text).toContain(
       "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন",
     );
