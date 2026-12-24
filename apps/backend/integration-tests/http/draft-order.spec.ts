@@ -266,6 +266,29 @@ medusaIntegrationTestRunner({
         );
         expect(await level()).toEqual({ stocked: 5, reserved: 0 });
 
+        // Two staff at the same moment, 3 of the 5 each: the second is checked after the first.
+        const both = [];
+        for (let i = 0; i < 2; i++) {
+          both.push(
+            await draftOf([
+              { ...three, quantity: 2 },
+              { ...three, quantity: 1 },
+            ]),
+          );
+        }
+        const statuses = (await Promise.all(both.map(convert))).map((r) => r.status);
+        expect(statuses.sort()).toEqual([200, 400]);
+        expect(await level()).toEqual({ stocked: 5, reserved: 3 });
+        await container
+          .resolve(Modules.INVENTORY)
+          .updateInventoryLevels([
+            {
+              inventory_item_id: inventoryItemId,
+              location_id: seeded.locationIds[0]!,
+              stocked_quantity: 8,
+            },
+          ]);
+
         // A line staff let through on backorder does not count.
         const onBackorder = await draftOf([three, { ...three, allow_backorder: true }]);
         expect((await convert(onBackorder)).status).toBe(200);

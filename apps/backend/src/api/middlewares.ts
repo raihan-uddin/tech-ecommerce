@@ -1252,7 +1252,9 @@ export default defineMiddlewares({
     {
       matcher: "/admin/draft-orders/:id/convert-to-order",
       methods: ["POST"],
-      middlewares: [draftOrderStockGuard],
+      // One conversion at a time, so the second is checked after the first has reserved. A key of
+      // its own: Medusa takes the products' stock locks itself behind this, once per request.
+      middlewares: [holdOrderLock(() => "draft-order-conversion"), draftOrderStockGuard],
     },
     // Whatever begins an order change runs alone per order (security review of PR 1680).
     ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(
