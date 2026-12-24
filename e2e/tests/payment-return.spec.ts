@@ -484,6 +484,10 @@ test("the order cannot be placed after paying: the shopper is told and given the
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
   expect(await orders()).toBe(0);
+  // Nobody stays with a cart that cannot be changed: staff have the payment, a new cart is free.
+  await expect(page.getByRole("link", { name: "View Cart" })).toBeVisible();
+  await page.getByRole("button", { name: "Start a new cart" }).click();
+  await expect(page.getByText("Your cart is empty")).toBeVisible();
 });
 
 test("the session ended after paying: the shopper is told, and goes on with an empty cart", async ({

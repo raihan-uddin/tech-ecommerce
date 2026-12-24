@@ -113,7 +113,13 @@ export function PaymentReturn({
               {t("payBack")}
             </Button>
           ) : null}
-          {status === "problem" && canLeave ? (
+          {status === "problem" && !canLeave ? (
+            // The shopper's own cart: its page offers to cancel the payment.
+            <ButtonLink href={cart} size="lg" variant="secondary">
+              {t("payCart")}
+            </ButtonLink>
+          ) : null}
+          {status === "problem" ? (
             <Button
               size="lg"
               variant="secondary"
@@ -124,13 +130,8 @@ export function PaymentReturn({
                 })
               }
             >
-              {t("payCart")}
+              {t(canLeave ? "payCart" : "openNew")}
             </Button>
-          ) : status === "problem" ? (
-            // The shopper's own cart: its page offers to cancel the payment.
-            <ButtonLink href={cart} size="lg" variant="secondary">
-              {t("payCart")}
-            </ButtonLink>
           ) : null}
         </div>
       ) : status === "none" || status === "received" ? (

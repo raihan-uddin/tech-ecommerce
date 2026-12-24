@@ -973,6 +973,8 @@
     "sslcommerzText": "SSLCOMMERZ secure page",
     "bkash": "bKash",
     "bkashText": "From your bKash account",
+    "nagad": "Nagad",
+    "nagadText": "From your Nagad account",
     "onlineNotice": "When you place the order we take you to the payment page. Your order is placed once the payment is confirmed.",
     "gateway": "We could not reach the payment provider, and you have not been charged. Please try again or choose another payment method.",
     "openTitle": "Your online payment is not confirmed yet",
@@ -1058,6 +1060,7 @@
     "paidText": "We have received your payment of {amount} through {method}.",
     "gateway": {
       "bkash": "bKash",
+      "nagad": "Nagad",
       "sslcommerz": "SSLCOMMERZ"
     },
     "codCall": "Our team will call {phone} to confirm your order before it ships.",

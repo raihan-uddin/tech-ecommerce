@@ -101,6 +101,9 @@ export async function gatewayCart(api: Api, container: MedusaContainer, option =
         ? { type: "order" as const, order: res.data.order as { id: string } }
         : { type: "refused" as const, order: undefined };
     },
+    /** "Cancel payment" (issue 1887): `cancelled`, `paid`, `ordered` or `unknown`. */
+    cancel: async (): Promise<string> =>
+      (await api.post(`/store/carts/${cartId}/cancel-payment`, {}, { headers })).data.status,
     session: async () => {
       const { data } = await query.graph({
         entity: "payment_session",

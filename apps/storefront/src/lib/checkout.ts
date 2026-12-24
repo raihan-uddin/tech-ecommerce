@@ -23,6 +23,7 @@ export const checkoutHelp = (
 export const ONLINE_PAYMENTS = {
   pp_sslcommerz_default: "sslcommerz",
   pp_bkash_default: "bkash",
+  pp_nagad_default: "nagad",
 } as const;
 /** Offline provider ids (#625). COD is Medusa's built-in provider. */
 export const COD_PROVIDER = "pp_system_default";
@@ -32,6 +33,13 @@ export type PaymentCode = "cod" | "showroom" | OnlinePaymentCode;
 /** A method this storefront can show (a newer backend may offer one it does not know yet). */
 export const isPaymentCode = (code: string): code is PaymentCode =>
   code === "cod" || code === "showroom" || Object.values<string>(ONLINE_PAYMENTS).includes(code);
+/**
+ * A gateway's payment page the shopper may be sent to: https only. The one exception is
+ * Nagad's test system, whose page is plain HTTP; the backend returns it in sandbox mode only.
+ */
+export const isGatewayPage = (url: unknown): url is string =>
+  typeof url === "string" &&
+  (url.startsWith("https://") || url.startsWith("http://sandbox.mynagad.com:"));
 export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undefined =>
   Object.hasOwn(ONLINE_PAYMENTS, providerId)
     ? ONLINE_PAYMENTS[providerId as keyof typeof ONLINE_PAYMENTS]
@@ -129,6 +137,7 @@ export function failedCheckoutDefaults(
 export type PaymentGroup = "wallet" | "card" | "later";
 export const PAYMENT_GROUP: Record<PaymentCode, PaymentGroup> = {
   bkash: "wallet",
+  nagad: "wallet",
   sslcommerz: "card",
   cod: "later",
   showroom: "later",

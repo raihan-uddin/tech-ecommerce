@@ -1513,7 +1513,8 @@ medusaIntegrationTestRunner({
             { ...bkash, fee_percent: 2 },
           ]);
 
-          // Switching to cash on delivery removes the fee.
+          // Cancelled and switched to cash on delivery: no fee.
+          expect(await cart.cancel()).toBe("cancelled");
           expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
           const codCart = await cartRow(cart.cartId);
           expect(codCart.feeLines).toBe(0);
@@ -1566,7 +1567,8 @@ medusaIntegrationTestRunner({
             `/store/Payment-Collections/${id}/payment-sessions`,
             `/store/payment-collections/${id.replace("_", "%5F")}/payment-sessions/`,
           ]) {
-            await cart.startPayment(COD_PROVIDER);
+            expect(await cart.cancel()).toBe("cancelled");
+            expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
             expect((await cartRow(cart.cartId)).feeLines).toBe(0);
             const res = await api.post(
               path,
@@ -1591,8 +1593,8 @@ medusaIntegrationTestRunner({
           let init = new URLSearchParams(gw.requests.at(-1)!.body);
           expect(init.get("total_amount")).toBe((base1 + fee(base1, 2.5)).toFixed(2));
 
-          // Items change: the fee goes with the refresh and comes back on the next session,
-          // worked out on the new total.
+          // Items change: the fee comes back on the next session, worked out on the new total.
+          expect(await cart.cancel()).toBe("cancelled");
           const line = (await cartRow(cart.cartId)).items.find((i) => i.variant_id)!;
           await api.post(
             `/store/carts/${cart.cartId}/line-items/${line.id}`,
@@ -1608,6 +1610,7 @@ medusaIntegrationTestRunner({
           expect((await cartRow(cart.cartId)).total).toBe(base2 + fee(base2, 2.5));
 
           // Delivery changes: the same.
+          expect(await cart.cancel()).toBe("cancelled");
           const options = await container
             .resolve(Modules.FULFILLMENT)
             .listShippingOptions({}, { relations: ["type"] });
@@ -1624,6 +1627,7 @@ medusaIntegrationTestRunner({
           expect(init.get("total_amount")).toBe((pickup.total + fee(pickup.total, 2.5)).toFixed(2));
 
           // Fee set to 0: the session is opened for the cart total as before.
+          expect(await cart.cancel()).toBe("cancelled");
           expect((await setFees({ sslcommerz: 0 })).status).toBe(200);
           await cart.startPayment(SSL_PROVIDER);
           const none = await cartRow(cart.cartId);
@@ -1656,10 +1660,13 @@ medusaIntegrationTestRunner({
           const after = await cartRow(cart.cartId);
           expect(after.shipping).toBe(before.shipping);
           expect(after.total).toBe(before.total + fee(before.total, 10));
-          // Choosing the delivery again with the fee still on the cart: the refresh drops the
+          // The payment fails (its fee stays until the cart changes); choosing the delivery again
+          // with the fee still on the cart: the refresh drops the
           // fee before delivery is priced again, so delivery stays charged. (Medusa's option
           // list prices the cart as it is: the storefront drops a fee a failed payment left
           // before it shows delivery again.)
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cartRow(cart.cartId)).feeLines).toBe(1);
           const options = await container
             .resolve(Modules.FULFILLMENT)
             .listShippingOptions({}, { relations: ["type"] });
@@ -1781,6 +1788,8 @@ medusaIntegrationTestRunner({
           const cart = await openCart();
           const headers = await storeHeaders();
           await cart.startPayment(BKASH_PROVIDER);
+          // The payment failed, so the cart can be changed; its fee line is still there.
+          expect((await cart.complete()).type).toBe("refused");
           const row = await cartRow(cart.cartId);
           const feeLine = row.items.find((i) => i.metadata?.payment_fee)!;
           for (const update of [{ quantity: 5 }, { quantity: 1, metadata: {} }]) {
@@ -1811,7 +1820,8 @@ medusaIntegrationTestRunner({
           expect((await cartRow(cart.cartId)).fee).toBe(row.fee);
           // A cash-on-delivery cart can never complete with a fee on it (backstop).
           const cartModule = container.resolve(Modules.CART);
-          await cart.startPayment(COD_PROVIDER);
+          expect(await cart.cancel()).toBe("cancelled");
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
           await cartModule.addLineItems([
             {
               cart_id: cart.cartId,

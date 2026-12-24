@@ -27,6 +27,7 @@ The footer's "We accept" marks follow the same switch: bKash adds the bKash mark
 |---|---|
 | SSLCOMMERZ | Store ID, Store password |
 | bKash (tokenised checkout) | Username, Password, App key, App secret |
+| Nagad (online payment) | Merchant ID, Merchant private key, Nagad public key, Server public IP address |
 
 Keys are stored encrypted in the database. They are never in git or in an env file.
 
@@ -75,6 +76,7 @@ Search the backend log for `[payments]`.
 | `payment check failed` | The gateway did not answer when we asked | Nothing. The shopper can press **Check again**; SSLCOMMERZ's notification also retries. |
 | `PAID WITH A DIFFERENT AMOUNT OR CURRENCY` | The gateway reports a payment that does not match the order | No order was placed. Look up the reference in the merchant panel and refund or call the customer. |
 | `REFUND NEEDED BY HAND` | The shop holds money that has to go back, and sent nothing. Either staff recorded a refund in admin (with "Send approved refunds through …" off), or nobody has refunded it yet: a paid order could not be created, or money arrived while the shopper was cancelling the payment, or with another amount | Look up the reference in the merchant panel and send the money back from there, once. The second kind is also in Admin → Settings → Activity log → **Payments and refunds** as `payment.refund_needed`, with the amount, gateway and reference. |
+| `PAYMENT PAGE LEFT OPEN` | A shopper cancelled the payment while Nagad's page could still be paid | Look the reference up in Nagad's merchant panel an hour later. If it was paid, refund it there |
 | `REFUND NOT SENT` | A refund staff approved was refused by the gateway's API (only with "Send approved refunds through …" on) | Nothing was sent and nothing is recorded. Admin shows the gateway's reason; fix it and refund again. |
 | `REFUND OUTCOME UNKNOWN` | The gateway did not answer a refund request: the money may or may not have gone | Nothing is recorded and no other refund of that payment is sent. Look in the merchant panel, then refund the same amount again: `docs/runbooks/payments-go-live.md`. |
 | `a paid session was cancelled, reference X: check the merchant panel` | The shop could not read its own database while undoing a payment, so it cannot say whether the payment has an order | Look for the order, and in the merchant panel. Send the money back only if there is no order and the panel shows no refund. |
@@ -103,4 +105,4 @@ Search the backend log for `[payments]`.
 - Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
 - SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.
 - bKash is built from bKash's API documents (v2) and tested against a mock. Test it with the client's sandbox keys before going live; bKash did not publish the live address in its documents, so confirm it in the go-live email (`tokenized.pay.bka.sh` is used).
-- Nagad is not built (#503).
+- Nagad is built from Nagad's merchant integration guide (v3.3) and tested against a mock. Nagad does not publish the guide, so more of it needs confirming in Nagad's sandbox than for the other two: `docs/runbooks/payments-go-live.md`. Nagad has no refund API in the guide: Nagad refunds are always sent from the merchant panel.
