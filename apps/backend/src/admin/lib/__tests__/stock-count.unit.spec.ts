@@ -100,6 +100,12 @@ describe("stock count screen (#318)", () => {
       left("D", "stock_changed"),
     ]);
     expect(recountAfter(list, [row("E", 1, 2)], [])).toEqual(list);
+    // Counted again and already correct: only that product, at that location, leaves the list.
+    expect(recountAfter(list, [{ sku: "A", location: "Godown" }], [])).toEqual([
+      list[0],
+      list[2],
+      list[3],
+    ]);
   });
 
   it("knows which rows would raise the stock", () => {

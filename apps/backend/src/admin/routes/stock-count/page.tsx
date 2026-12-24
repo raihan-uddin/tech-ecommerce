@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { apiGet, apiPost, errorText, isConflict } from "../../lib/sdk";
 import {
   APPLY_FAILED,
   COUNT_WARNING,
@@ -25,7 +25,7 @@ import {
   type NotApplied,
 } from "../../lib/stock-count";
 
-/** Rows an apply left out, with the stock of their first preview (`from`). */
+/** Rows an apply left out or refused, with the stock of their first preview (`from`). */
 type Rest = { name: string; changes: CountChange[] };
 type Sheet = { name: string; csv: string; preview: CountPreview };
 
@@ -49,8 +49,8 @@ const StockCountPage = () => {
   const input = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState<Sheet>();
   const [done, setDone] = useState<CountResult & { rest?: Rest }>();
-  // Rows whose counted number cannot be used again; kept until a later count applies them or
-  // staff dismiss the list.
+  // Rows whose counted number cannot be used again; kept until a later count applies them or finds
+  // them correct, or staff dismiss the list.
   const [recount, setRecount] = useState<NotApplied[]>([]);
 
   const template = useMutation({
@@ -74,6 +74,7 @@ const StockCountPage = () => {
     },
     onSuccess: (s) => {
       apply.reset();
+      setRecount((before) => recountAfter(before, s.preview.correct, []));
       setDone(undefined);
       setSheet(s);
     },
@@ -82,7 +83,7 @@ const StockCountPage = () => {
       toast.error(t(errorText(e)));
     },
   });
-  // The rows an apply left out (issue 1726), as a sheet of their own. A row whose stock moved
+  // Rows an apply left out or refused (issue 1726), as a sheet of their own. A row whose stock moved
   // since its first preview must be counted again; the others are previewed without it.
   const previewRest = useMutation({
     mutationFn: async ({ name, changes }: Rest) => {
@@ -124,8 +125,12 @@ const StockCountPage = () => {
       setDone(r);
       toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
     },
-    // 409: stock moved since the preview. The message says what to count again.
-    onError: (e) => toast.error(t(errorText(e))),
+    // 409: nothing was written, most often because stock moved since the preview. The same check
+    // then lists the products to count again and previews the others.
+    onError: (e, s) => {
+      toast.error(t(errorText(e)));
+      if (isConflict(e)) previewRest.mutate({ name: s.name, changes: s.preview.changes });
+    },
   });
 
   if (isLoading) return null;
@@ -347,7 +352,7 @@ const StockCountPage = () => {
                 <Button
                   size="small"
                   disabled={!p.changes.length}
-                  isLoading={apply.isPending}
+                  isLoading={apply.isPending || previewRest.isPending}
                   onClick={confirmApply}
                 >
                   {t({

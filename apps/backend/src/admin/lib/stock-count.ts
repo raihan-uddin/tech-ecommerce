@@ -17,6 +17,8 @@ export type CountPreview = {
   counted: number;
   changes: CountChange[];
   unchanged: number;
+  /** The rows behind `unchanged`: the stock already is the counted number. */
+  correct: { sku: string; location: string }[];
   issues: CountIssue[];
   token: string;
 };
@@ -146,16 +148,16 @@ export function movedSince(first: CountChange[], now: CountChange[]): CountChang
 }
 
 /**
- * The "count again" list after an apply: products it wrote leave the list, and rows it could not
- * use join it once each.
+ * The "count again" list after a new count: products it settled (written, or found already correct)
+ * leave the list, and rows it could not use join it once each.
  */
 export function recountAfter(
   list: NotApplied[],
-  changes: CountChange[],
+  settled: { sku: string; location: string }[],
   notApplied: NotApplied[],
 ): NotApplied[] {
   const again = notApplied.filter(countAgain);
   const left = new Set(notApplied.map(rowKey));
-  const gone = new Set([...changes.map(rowKey).filter((k) => !left.has(k)), ...again.map(rowKey)]);
+  const gone = new Set([...settled.map(rowKey).filter((k) => !left.has(k)), ...again.map(rowKey)]);
   return [...list.filter((r) => !gone.has(rowKey(r))), ...again];
 }

@@ -57,16 +57,16 @@ test("a count that stopped half way: the rows left out are shown and previewed a
     string,
     string,
   ];
-  let soldItem = "";
+  const items: Record<string, string> = {};
   for (const sku of [saved, left, moved, sold]) {
     await createProduct(owner, { sku, manageInventory: true });
-    soldItem = await setStock(owner, sku, location.id, 5);
+    items[sku] = await setStock(owner, sku, location.id, 5);
   }
   // A time-out first, then the server's answer when only its first part could be written.
   let clicks = 0;
   await page.route("**/admin/stock-count/apply", (route) => {
     if (++clicks === 1) return route.fulfill({ status: 504, json: { message: "Gateway Timeout" } });
-    if (clicks === 3) return route.continue();
+    if (clicks > 2) return route.continue();
     return route.fulfill({
       json: {
         batch_id: "count_e2e",
@@ -119,11 +119,13 @@ test("a count that stopped half way: the rows left out are shown and previewed a
 
   // Two of `sold` go out before the second preview: its old count is not offered again. Only the
   // other busy row goes into that preview; the rows that moved stay listed to be counted.
-  const res = await owner.post(
-    `/admin/inventory-items/${soldItem}/location-levels/${location.id}`,
-    { data: { stocked_quantity: 3 } },
-  );
-  expect(res.ok()).toBe(true);
+  const sell = async (item: string, stocked_quantity: number) => {
+    const res = await owner.post(`/admin/inventory-items/${item}/location-levels/${location.id}`, {
+      data: { stocked_quantity },
+    });
+    expect(res.ok()).toBe(true);
+  };
+  await sell(items[sold]!, 3);
   await page.getByRole("button", { name: "Preview these rows again" }).click();
   await expect(page.getByRole("button", { name: "Update 1 stock quantities" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: left })).toHaveCount(1);
@@ -133,13 +135,27 @@ test("a count that stopped half way: the rows left out are shown and previewed a
     await expect(page.getByRole("row").filter({ hasText: sku })).toContainText("count it again");
   }
 
-  // Another file keeps the list; applying it takes its product off, and staff can dismiss the rest.
-  await upload([[sold, 4]]);
+  // One of `left` goes out before the click: the server refuses (409) and the row is listed too.
+  await sell(items[left]!, 4);
+  await update(1);
+  await expect(page.getByText("Count these 3 rows again")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: left })).toHaveCount(1);
+  await expect(page.getByRole("row").filter({ hasText: left })).toContainText("count it again");
+  await expect(page.getByRole("button", { name: "Update 1 stock quantities" })).toHaveCount(0);
+  expect(await stockAt(owner, items[left]!, location.id)).toBe(4);
+
+  // Another file keeps the list, less the product it finds already correct (`left`). Applying it
+  // takes its own product off, and staff can dismiss the rest.
+  await upload([
+    [sold, 4],
+    [left, 4],
+  ]);
   await expect(page.getByRole("row").filter({ hasText: sold })).toHaveCount(2);
+  await expect(page.getByRole("row").filter({ hasText: left })).toHaveCount(0);
   await expect(page.getByText("Count these 2 rows again")).toBeVisible();
   await update(1);
   await expect(page.getByText("Count these 1 rows again")).toBeVisible();
-  await expect.poll(() => stockAt(owner, soldItem, location.id)).toBe(4);
+  await expect.poll(() => stockAt(owner, items[sold]!, location.id)).toBe(4);
   await expect(page.getByRole("row").filter({ hasText: sold })).toHaveCount(0);
   await page.getByRole("button", { name: "Dismiss this list" }).click();
   await expect(page.getByRole("row").filter({ hasText: moved })).toHaveCount(0);

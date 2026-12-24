@@ -35,6 +35,10 @@ export function isApiMissing(err: unknown): boolean {
   return err instanceof FetchError && err.status === 404;
 }
 
+export function isConflict(err: unknown): boolean {
+  return err instanceof FetchError && err.status === 409;
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */

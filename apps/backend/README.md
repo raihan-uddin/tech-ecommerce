@@ -111,7 +111,7 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 ## Stock count upload (#318)
 
 - Admin: Inventory → **Stock count** (`stock.edit`: Owner, Manager, Warehouse / Stock, Developer). Download the sheet, upload the filled CSV, check the diff, apply.
-- `GET /admin/stock-count/template` → `{csv}`; `POST /admin/stock-count/preview {csv}` → `{locations, counted, changes[], unchanged, issues[], token}` (changes nothing); `POST /admin/stock-count/apply {csv, token}` → `{batch_id, updated, unchanged, issues[]}`, or 409 when stock moved since the preview.
+- `GET /admin/stock-count/template` → `{csv}`; `POST /admin/stock-count/preview {csv}` → `{locations, counted, changes[], unchanged, correct[], issues[], token}` (changes nothing); `POST /admin/stock-count/apply {csv, token}` → `{batch_id, updated, unchanged, issues[]}`, or 409 when stock moved since the preview.
 - Columns by header name: `sku`, `location` (may be blank with one stock location), `quantity` or `counted qty`; other columns are ignored, so the go-live count sheet (`count-sheet.csv`, #629) uploads as it is. The CSV reader and row rules are shared with that tool: `packages/clients/src/stock-count.ts`.
 - Only rows in the file change; a blank quantity means "not counted" and is skipped. Rejected rows (unknown SKU, negative or non-digit quantity, duplicate, unknown location, stock not tracked) are listed and never applied.
 - Levels are written by Medusa's `batchInventoryItemLevelsWorkflow`, so the inventory events re-index search and revalidate the storefront. One audit entry per changed level: action `stock.count`, `entity_type` `stock_count`, `entity_id` = the batch id (filter the Activity log by it). The same sheet again changes nothing.
