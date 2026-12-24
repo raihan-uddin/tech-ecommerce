@@ -124,10 +124,12 @@ type AttrRow = {
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** A pair without Bangla keeps its English (issue 1818); one without English is no pair. */
 const pair = (value: unknown): TextPair | null => {
   if (!value || typeof value !== "object") return null;
   const v = value as { en?: unknown; bn?: unknown };
-  return typeof v.en === "string" && typeof v.bn === "string" ? { en: v.en, bn: v.bn } : null;
+  if (typeof v.en !== "string") return null;
+  return { en: v.en, bn: typeof v.bn === "string" ? v.bn : "" };
 };
 
 const labelPair = (value: unknown, fallback: string): TextPair => {

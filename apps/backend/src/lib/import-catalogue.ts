@@ -11,6 +11,8 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { ATTRIBUTE_MODULE } from "../modules/attribute";
 import type AttributeModuleService from "../modules/attribute/service";
+import { AUDIT_LOG_MODULE } from "../modules/audit-log";
+import type AuditLogModuleService from "../modules/audit-log/service";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
 import { FILTER_PAGE_MODULE } from "../modules/filter-page";
@@ -240,7 +242,7 @@ export type ImportResult = {
     /** Existing categories given their missing icon (#775). */
     categories_icon: number;
     brands: number;
-    /** Existing attributes given their missing Bangla label. */
+    /** Bangla labels given to existing attributes and options that never had one. */
     attributes_bn: number;
     /** Options added to existing enum / enum_multi attributes (never removed or renamed). */
     attribute_options: number;
@@ -277,6 +279,37 @@ export function toAttributeInput(values: ImportProduct["attributes"]): Record<st
         : value;
   }
   return out;
+}
+
+/**
+ * Which Bangla labels staff removed: those an `attribute.update` in the activity log still shows in
+ * its old values. An empty label without such an entry never had Bangla (issue 1818). An entry too
+ * big to be stored whole cannot tell, so it counts as removed.
+ */
+async function removedBanglaLabels(container: MedusaContainer) {
+  const entries = await container
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .listAuditEntries(
+      { action: "attribute.update", entity_type: "attribute" },
+      { select: ["entity_id", "before"], take: null },
+    );
+  type Before = {
+    _truncated?: boolean;
+    label?: { bn?: string } | null;
+    // The import's own entries list option values only.
+    options?: (string | { value?: string; label?: { bn?: string } | null })[] | null;
+  };
+  const had = new Set<string>();
+  for (const { entity_id: id, before } of entries) {
+    const old = (before ?? {}) as Before;
+    if (old._truncated) had.add(`${id}/*`);
+    if (old.label?.bn) had.add(`${id}`);
+    for (const o of old.options ?? []) {
+      if (typeof o === "object" && o?.label?.bn) had.add(`${id}/=${o.value}`);
+    }
+  }
+  return (id: string, option?: string) =>
+    had.has(`${id}/*`) || had.has(option === undefined ? id : `${id}/=${option}`);
 }
 
 export async function importCatalogue(
@@ -429,38 +462,46 @@ export async function importCatalogue(
     await attributes.createAttributes(
       missingAttrs.map((a) => ({
         ...a,
-        // No Bangla yet: left out, so step 3a adds it later ("" means staff removed it).
-        label: a.label.bn ? a.label : { en: a.label.en },
         options: (a.options ?? null) as Record<string, unknown> | null,
       })),
     );
   }
-  // 3a. Bangla labels on attributes that already existed: fill a missing `bn`, never overwrite.
-  //     An empty one was removed by staff and stays empty.
+  // 3a. Bangla labels on attributes that already existed: fill an empty `bn`, never overwrite.
+  //     One that staff removed (the activity log has its old text) stays empty.
+  const removed = await removedBanglaLabels(container);
   const missingAttrBn = existingAttrs.flatMap((e) => {
     const bn = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label.bn;
     const label = (e.label ?? {}) as { en?: string; bn?: string };
-    return bn && label.bn == null ? [{ id: e.id, label: { ...label, bn } }] : [];
+    return bn && !label.bn && !removed(e.id) ? [{ id: e.id, label: { ...label, bn } }] : [];
   });
   counts.attributes_bn = missingAttrBn.length;
   if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);
 
   // 3c. Options of enum / enum_multi attributes that already existed: add the ones defined in
   //     catalogue-attributes.ts that are missing (e.g. power: solar, battery, usb_5v, #1366), so
-  //     values using them are accepted. Never removed, reordered or relabelled: staff edits and
+  //     values using them are accepted. Never removed, reordered or renamed: staff edits and
   //     values already stored stay valid. Audited as the system, like the loader's other writes.
-  type AttrOption = { value: string; label?: unknown };
+  //     Options already there get their Bangla by the rule of step 3a.
+  type AttrOption = { value: string; label?: { en?: string; bn?: string } | null };
   const optionAdds = existingAttrs.flatMap((e) => {
     const def = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key);
     if (!def?.options?.length || (e.type !== "enum" && e.type !== "enum_multi")) return [];
-    const have = ((e.options ?? []) as AttrOption[]).filter(
-      (o) => o && typeof o.value === "string",
-    );
+    let filled = 0;
+    const have = ((e.options ?? []) as unknown as AttrOption[])
+      .filter((o) => o && typeof o.value === "string")
+      .map((o) => {
+        const named = def.options!.find((d) => d.value === o.value)?.label;
+        if (!named?.bn || o.label?.bn || removed(e.id, o.value)) return o;
+        filled++;
+        return { ...o, label: { en: o.label?.en || named.en, bn: named.bn } };
+      });
+    counts.attributes_bn += filled;
     const add = (def.options as AttrOption[]).filter((o) => !have.some((h) => h.value === o.value));
-    return add.length ? [{ id: e.id, key: e.key, have, add }] : [];
+    return add.length || filled ? [{ id: e.id, key: e.key, have, add }] : [];
   });
   counts.attribute_options = optionAdds.reduce((n, a) => n + a.add.length, 0);
-  const attributeOptions = optionAdds.map(
+  const optionsAdded = optionAdds.filter((a) => a.add.length);
+  const attributeOptions = optionsAdded.map(
     (a) => `${a.key}: ${a.add.map((o) => `+${o.value}`).join(", ")}`,
   );
   if (!dryRun && optionAdds.length) {
@@ -470,7 +511,7 @@ export async function importCatalogue(
         options: [...a.have, ...a.add] as unknown as Record<string, unknown>,
       })),
     );
-    for (const a of optionAdds) {
+    for (const a of optionsAdded) {
       await recordAudit(container, {
         ...SYSTEM_IMPORT,
         action: "attribute.update",

@@ -658,12 +658,10 @@ medusaIntegrationTestRunner({
           },
           {
             key: "power",
-            label: { en: "Power", bn: "পাওয়ার" },
+            // No Bangla, as stored since #1806 (issue 1818).
+            label: { en: "Power" },
             type: "enum",
-            options: [{ value: "poe", label: { en: "PoE", bn: "PoE" } }] as unknown as Record<
-              string,
-              unknown
-            >,
+            options: [{ value: "poe", label: { en: "PoE" } }] as unknown as Record<string, unknown>,
           },
           {
             key: "ip",
@@ -876,7 +874,10 @@ medusaIntegrationTestRunner({
           path: "/cctv-camera/power-poe",
           slug: "power-poe",
           seo_title: null,
-          attribute: { value_label: { en: "PoE", bn: "PoE" } },
+          attribute: {
+            name: { en: "Power", bn: "Power" },
+            value_label: { en: "PoE", bn: "PoE" },
+          },
         });
         expect(
           (

@@ -320,8 +320,8 @@ function AttributeDrawer({
               </Text>
               <Text size="xsmall" className="text-ui-fg-muted">
                 {t({
-                  en: "The value is what the spec CSV and the filters use; it cannot change once saved. An option that products use cannot be removed.",
-                  bn: "ভ্যালু হলো স্পেসিফিকেশন CSV ও ফিল্টারে যা ব্যবহার হয়; সেভ করার পর বদলানো যায় না। কোনো পণ্য যে অপশন ব্যবহার করে তা সরানো যায় না।",
+                  en: "The value is what the spec CSV and the filters use; it cannot change once saved. An option that products use cannot be removed. Without Bangla, the Bangla site shows the English name.",
+                  bn: "ভ্যালু হলো স্পেসিফিকেশন CSV ও ফিল্টারে যা ব্যবহার হয়; সেভ করার পর বদলানো যায় না। কোনো পণ্য যে অপশন ব্যবহার করে তা সরানো যায় না। বাংলা না থাকলে বাংলা সাইটে ইংরেজি নাম দেখায়।",
                 })}
               </Text>
               {options.map((o, i) => (
@@ -406,6 +406,12 @@ const AttributesPage = () => {
           bn: "পণ্যের যে স্পেসিফিকেশন থাকতে পারে এবং ক্যাটাগরি যেগুলো দিয়ে ফিল্টার করে। নাম, একক বা অপশনের তালিকা এখানে এডিট করুন; ক্যাটাগরির পেজে ফিল্টার যোগ বা সরান।",
         }}
       />
+      <Text size="small" className="text-ui-fg-subtle px-6 py-3">
+        {t({
+          en: "“No Bangla”: the Bangla site shows the standard Bangla word for this name, or the English name if there is none. A catalogue import fills in Bangla names that were never there; a name you typed or removed stays as you left it.",
+          bn: "“বাংলা নেই”: বাংলা সাইটে এই নামের প্রচলিত বাংলা শব্দটি দেখায়, না থাকলে ইংরেজি নাম। ক্যাটালগ ইমপোর্ট শুধু সেই বাংলা নাম বসায় যা কখনো ছিল না; আপনার লেখা বা মুছে দেওয়া নাম তেমনই থাকে।",
+        })}
+      </Text>
       <Table>
         <Table.Header>
           <Table.Row>

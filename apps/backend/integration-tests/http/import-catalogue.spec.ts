@@ -1028,6 +1028,62 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("#1818: an empty Bangla label counts as removed by staff only when the activity log shows its old text; options too", async () => {
+        const container = getContainer();
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const actor = { user_id: "user_1", role: "manager", ip: null };
+        const edit = (id: string, input: Record<string, unknown>) =>
+          updateAttributeWorkflow(container).run({ input: { id, actor, ...input } });
+        const get = async (key: string) => (await attrs.listAttributes({ key }))[0]!;
+        const stored = (list: unknown) => list as Record<string, unknown>;
+
+        // As an older version stored them: empty Bangla that nobody removed.
+        await attrs.createAttributes([
+          { key: "signal", label: { en: "Signal", bn: "" }, type: "enum" },
+          { key: "audio", label: { en: "Audio", bn: "" }, type: "boolean" },
+          {
+            key: "power",
+            label: { en: "Power", bn: "" },
+            type: "enum_multi",
+            options: stored([
+              { value: "12v", label: { en: "12V DC", bn: "" } },
+              { value: "solar", label: { en: "Solar", bn: "" } },
+              { value: "battery", label: { en: "Battery", bn: "ব্যাটারি" } },
+            ]),
+          },
+        ]);
+        // Staff rename one in English only, and remove the Bangla of another's option.
+        await edit((await get("audio")).id, { label: { en: "Sound" } });
+        await edit((await get("power")).id, {
+          options: [
+            { value: "12v", label: { en: "12V DC" } },
+            { value: "solar", label: { en: "Solar panel" } },
+            { value: "battery", label: { en: "Battery" } },
+          ],
+        });
+
+        // signal, audio, power, and power's option solar.
+        const file = { categories, products: [] };
+        const dry = await importCatalogue(container, file, { dryRun: true });
+        expect(dry.counts.attributes_bn).toBe(4);
+        expect((await get("signal")).label.bn).toBe("");
+        expect((await importCatalogue(container, file)).counts.attributes_bn).toBe(4);
+        expect((await get("signal")).label).toEqual({ en: "Signal", bn: "সিগন্যাল" });
+        expect((await get("audio")).label).toEqual({ en: "Sound", bn: "অডিও" });
+        const bangla = async () =>
+          ((await get("power")).options as unknown as { value: string; label: { bn?: string } }[])
+            .filter((o) => o.label.bn)
+            .map((o) => [o.value, o.label.bn]);
+        expect(await bangla()).toEqual([["solar", "সোলার"]]);
+
+        // Staff remove a name the import filled in: it stays removed.
+        await edit((await get("audio")).id, { label: { en: "Sound" } });
+        const again = await importCatalogue(container, file);
+        expect(again.counts).toMatchObject({ attributes_bn: 0, attribute_options: 0 });
+        expect((await get("audio")).label).toEqual({ en: "Sound", bn: "" });
+        expect(await bangla()).toEqual([["solar", "সোলার"]]);
+      });
+
       it("existing enum attributes get the options they lack (power: solar, battery, usb_5v); a re-run adds nothing", async () => {
         const container = getContainer();
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);

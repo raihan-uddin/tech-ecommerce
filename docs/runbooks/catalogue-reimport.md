@@ -12,6 +12,8 @@ The loader treats the ERP file as the truth for existing products:
 
 Name and copy (title, description, key specs, features): refreshed from the file only while the product still shows the text the loader last wrote; a staff edit is kept (the dry-run report says `copy refreshed` or `kept: staff copy`). Handles are never changed.
 
+**Names of the specs** (admin: Products → Spec attributes). "No Bangla" there means the Bangla name is empty: `/bn` shows the glossary's word for the English name, or the English name itself. An import fills in a Bangla name, of a spec or of one of its options, only when it was **never there**; also when staff renamed the English. A Bangla name staff typed is kept, and one they removed stays removed: the import knows it from the activity log (an `attribute.update` whose old values had Bangla). The import's summary counts them as "attribute Bangla labels"; options that stay Latin (`12V DC`, `PoE`, `HD analog`) have no Bangla on purpose.
+
 Kept: handles, a status staff changed, a brand staff changed, staff-uploaded photos, stock levels.
 
 So the order on the launch timeline is: **final re-import → tell staff the admin is now the source → staff edit prices and specs → stock count → launch.** After that point the ERP and the shop are independent (HANDOFF §2): a later re-import would undo staff price changes. If one is ever needed, take a backup first ([restore.md](restore.md)) and read the dry-run report line by line.

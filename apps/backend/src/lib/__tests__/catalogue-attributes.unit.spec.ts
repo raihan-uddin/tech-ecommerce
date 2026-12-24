@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type * as Security from "@technova/clients/builder-security" with {
   "resolution-mode": "import",
 };
@@ -10,6 +12,10 @@ const contract: string = "@technova/clients/builder-security";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { DOOR_RELAY, SECURITY_ATTRIBUTE_VALUES } = require(contract) as typeof Security;
 
+const { specLabels } = JSON.parse(
+  readFileSync(path.join(__dirname, "../../../../storefront/messages/bn.json"), "utf8"),
+) as { specLabels: Record<string, string> };
+
 describe("door access attributes (issue 606)", () => {
   const find = (key: string) => CATALOGUE_ATTRIBUTES.find((a) => a.key === key);
 
@@ -21,6 +27,19 @@ describe("door access attributes (issue 606)", () => {
     for (const key of [DOOR_RELAY, ...Object.keys(SECURITY_ATTRIBUTE_VALUES)]) {
       expect(find(key)).toMatchObject({ is_filter: false, is_builder_attr: true });
       expect(find(key)!.label.bn).not.toBe("");
+    }
+  });
+
+  it("every attribute has a Bangla name, the same word as the storefront's glossary (issue 1818)", () => {
+    for (const { key, label } of CATALOGUE_ATTRIBUTES) {
+      const word =
+        specLabels[
+          label.en
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "_")
+            .replace(/^_|_$/g, "")
+        ];
+      expect([key, label.bn]).toEqual([key, word ?? expect.stringMatching(/\S/)]);
     }
   });
 
