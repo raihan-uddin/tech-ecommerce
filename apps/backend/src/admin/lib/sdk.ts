@@ -116,7 +116,7 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^(.+) is not marked as "(.+)"\. Set its "Part of a door" value first, or choose another product\.$/,
     (title, part) =>
-      `${title}-এ "${DOOR_PART_BN[part!] ?? part}" দেওয়া নেই। আগে পণ্যটির "দরজার অংশ" ঠিক করুন, অথবা অন্য পণ্য বেছে নিন।`,
+      `${title}-এর "দরজার অংশ" ঘরে "${DOOR_PART_BN[part!] ?? part}" দেওয়া নেই। আগে সেটি ঠিক করুন, অথবা অন্য পণ্য বেছে নিন।`,
   ],
 ];
 

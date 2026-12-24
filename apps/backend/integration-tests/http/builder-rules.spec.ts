@@ -306,6 +306,36 @@ medusaIntegrationTestRunner({
         const old = await api.post("/admin/settings/builder", { value: cctvOnly }, opts(owner));
         expect(old.status).toBe(200);
         expect(await saved()).toMatchObject({ target_days: 21, security: { doors: glass } });
+
+        // Door products saved earlier that lost their value or were deleted do not stop a CCTV
+        // change or its test; a changed door part is checked as before.
+        const [lockPart] = await attributes.listProductAttributeValues({
+          product_id: productOf(lock),
+          attribute_id: part!.id,
+        });
+        await attributes.deleteProductAttributeValues([lockPart!.id]);
+        const doorsNow = { ...security, doors: { ...security.doors, ...glass } };
+        const cctv = { ...before, target_days: 22, security: doorsNow };
+        const run = (settings: object) =>
+          api.post(TEST, { settings, quick: [SAMPLE] }, opts(owner));
+        const put = (value: object) => api.post("/admin/settings/builder", { value }, opts(owner));
+        const changed = {
+          ...cctv,
+          security: { ...doorsNow, doors: { ...doorsNow.doors, metal: { lock, bracket } } },
+        };
+        expect((await run(cctv)).status).toBe(200);
+        expect((await put(cctv)).status).toBe(200);
+        expect((await run(changed)).status).toBe(400);
+        expect((await put(changed)).data.message).toMatch(/^XVR 4-Channel is not marked as "Lock"/);
+        await container.resolve(Modules.PRODUCT).softDeleteProducts([productOf(lock)]);
+        expect((await run({ ...cctv, target_days: 23 })).status).toBe(200);
+        expect((await put({ ...cctv, target_days: 23 })).status).toBe(200);
+        expect((await put(changed)).data.message).toContain("does not exist");
+        // The CCTV products are still checked on such a save.
+        const accessories = { ...(before.accessories as object), balun: lock };
+        expect((await put({ ...cctv, accessories })).data.message).toContain("accessories.balun");
+        expect(await saved()).toMatchObject({ target_days: 23, security: { doors: glass } });
+
         // Sending it empty is a choice, and clears it.
         expect((await save(owner, {})).status).toBe(200);
         expect((await saved()).security).toEqual(security);

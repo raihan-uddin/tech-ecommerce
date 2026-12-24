@@ -278,7 +278,7 @@ function placeBracket(s: Security, type: DoorType, count: number) {
       "warn",
       t(
         `${name.en}: no bracket is included. Ask us if this door needs one.`,
-        `${name.bn}: এই প্যাকেজে কোনো ব্র্যাকেট নেই। এই দরজায় লাগবে কি না, আমাদের জিজ্ঞেস করুন।`,
+        `${name.bn}: এই দরজার জন্য কোনো ব্র্যাকেট ধরা হয়নি। লাগবে কি না, আমাদের জিজ্ঞেস করুন।`,
       ),
     );
     return;

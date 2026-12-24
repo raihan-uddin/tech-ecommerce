@@ -219,10 +219,10 @@ export const LAYOUT_CHOICES = {
     },
   },
   login: {
-    title: { en: "Sign-in page", bn: "সাইন-ইন পেজ" },
+    title: { en: "Sign-in page", bn: "লগইন পেজ" },
     help: {
       en: "The look of the sign-in, register and password pages on computers.",
-      bn: "কম্পিউটারে সাইন-ইন, রেজিস্টার ও পাসওয়ার্ড পেজের চেহারা।",
+      bn: "কম্পিউটারে লগইন, রেজিস্টার ও পাসওয়ার্ড পেজের চেহারা।",
     },
     default: "c",
     options: {

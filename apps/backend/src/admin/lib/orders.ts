@@ -252,13 +252,21 @@ export function trackingUrlError(url: string): Text | null {
   }
 }
 
-/** The server refuses a shorter tracking number (issue 1619, lib/order-tracking.ts). */
+/** The server refuses other tracking numbers (issues 1619, 1710; lib/order-tracking.ts). */
 const TRACKING_NUMBER_MIN = 6;
+const TRACKING_NUMBER = /^[\x21-\x7e]{1,64}$/;
 
-/** Null while the field is empty (the button is off) or the number is long enough. */
+/** Null while the field is empty (the button is off) or the number can be saved. */
 export function trackingNumberError(tracking: string): Text | null {
-  const n = tracking.trim().length;
-  return n > 0 && n < TRACKING_NUMBER_MIN
+  const number = tracking.trim();
+  if (!number) return null;
+  if (!TRACKING_NUMBER.test(number)) {
+    return {
+      en: "Use only English letters, digits and signs, no spaces, and at most 64 characters",
+      bn: "শুধু ইংরেজি অক্ষর, সংখ্যা ও চিহ্ন দিন; মাঝে ফাঁকা জায়গা রাখবেন না, সর্বোচ্চ 64 অক্ষর",
+    };
+  }
+  return number.length < TRACKING_NUMBER_MIN
     ? {
         en: `Enter the full tracking number (at least ${TRACKING_NUMBER_MIN} characters)`,
         bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে 6 অক্ষর)",
