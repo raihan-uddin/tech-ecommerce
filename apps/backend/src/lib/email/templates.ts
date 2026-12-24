@@ -33,7 +33,14 @@ export type OrderEmailData = {
     /** A parcel is on its way or delivered, or the pickup is ready or collected. */
     moved_on?: boolean;
     payment: "cod" | "showroom" | "other";
-    items: { title: string; quantity: number; total: number }[];
+    /** `quantity` and `total` as ordered; `returned` of them came back (issue 2047). */
+    items: {
+      title: string;
+      quantity: number;
+      total: number;
+      returned?: number;
+      remaining?: number;
+    }[];
     subtotal: number;
     shipping_total: number;
     /** The online-payment fee (issue 494); null when the order has none. */
@@ -42,6 +49,8 @@ export type OrderEmailData = {
     discount?: number;
     /** The code the shopper typed (issue 1162): the line reads "Coupon (CODE)", else "Discount". */
     coupon?: string | null;
+    /** What the returned items took off the order (issue 2047); 0 or absent without a return. */
+    returned?: number;
     total: number;
     address: string | null; // delivery address, one line
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
@@ -114,6 +123,9 @@ const T = {
     subtotal: "Subtotal",
     discount: "Discount",
     coupon: (code: string) => `Coupon (${code})`,
+    returned: "Returned",
+    remaining: "Remaining",
+    returnedItems: "Returned items",
     deliveryCharge: "Delivery charge",
     paymentFee: "Payment fee",
     total: "Total",
@@ -239,6 +251,9 @@ const T = {
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     coupon: (code: string) => `কুপন (${code})`,
+    returned: "ফেরত এসেছে",
+    remaining: "বাকি আছে",
+    returnedItems: "ফেরত আসা পণ্য",
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
@@ -373,7 +388,8 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
 
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
-    `${i.title} × ${i.quantity}`,
+    `${i.title} × ${i.quantity}` +
+      (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
   const totals: [string, string][] = [
@@ -383,6 +399,9 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
           string,
           string,
         ][])
+      : []),
+    ...(o.returned
+      ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])
       : []),
     ...(o.fulfilment === "delivery"
       ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])

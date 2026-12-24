@@ -35,6 +35,9 @@ const T = {
     subtotal: "Subtotal",
     discount: "Discount",
     coupon: (code: string) => `Coupon (${code})`,
+    returned: "Returned",
+    remaining: "Remaining",
+    returnedItems: "Returned items",
     deliveryCharge: "Delivery charge",
     paymentFee: (pct: number) => `Payment fee (${pct}%)`,
     vat: (pct: number) => `VAT (${pct}%)`,
@@ -63,6 +66,9 @@ const T = {
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     coupon: (code: string) => `কুপন (${code})`,
+    returned: "ফেরত এসেছে",
+    remaining: "বাকি আছে",
+    returnedItems: "ফেরত আসা পণ্য",
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: (pct: number) => `পেমেন্ট ফি (${pct}%)`,
     vat: (pct: number) => `ভ্যাট (${pct}%)`,
@@ -155,7 +161,8 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
 
 /**
  * The totals lines under the items: [label, amount, bold]. Items before the coupon, the coupon
- * (issue 1162), delivery, the payment fee, VAT only when the shop charges it, then the total.
+ * (issue 1162), what came back (issue 2047), delivery, the payment fee, VAT only when the shop
+ * charges it, then the total.
  * Exported for tests.
  */
 export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number, boolean][] {
@@ -164,6 +171,7 @@ export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number
   if (inv.discount > 0) {
     totals.push([inv.coupon ? t.coupon(inv.coupon) : t.discount, -inv.discount, false]);
   }
+  if (inv.returned > 0) totals.push([t.returnedItems, -inv.returned, false]);
   totals.push([t.deliveryCharge, inv.shipping, false]);
   if (inv.payment_fee) {
     totals.push([t.paymentFee(inv.payment_fee.percent), inv.payment_fee.amount, false]);
@@ -246,15 +254,15 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
     price: MARGIN + full - col.total - col.price,
     total: MARGIN + full - col.total,
   };
-  const row = (cells: [string, string, string, string, string], bold: boolean, sku?: string) => {
+  const row = (cells: [string, string, string, string, string], bold: boolean, notes: string[] = []) => {
     if (y > doc.page.height - MARGIN - 60) {
       doc.addPage();
       y = MARGIN;
     }
     write(doc, cells[0], x.n, y, { bold });
     let bottom = write(doc, cells[1], x.title, y, { bold, width: titleW });
-    if (sku)
-      bottom = write(doc, `SKU: ${sku}`, x.title, bottom, { width: titleW, muted: true, size: 8 });
+    for (const note of notes)
+      bottom = write(doc, note, x.title, bottom, { width: titleW, muted: true, size: 8 });
     write(doc, cells[2], x.qty, y, { bold, width: col.qty, right: true });
     write(doc, cells[3], x.price, y, { bold, width: col.price, right: true });
     write(doc, cells[4], x.total, y, { bold, width: col.total, right: true });
@@ -268,7 +276,12 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
     row(
       [String(n + 1), i.title, String(i.quantity), formatPrice(i.unit_price), formatPrice(i.total)],
       false,
-      i.sku ?? undefined,
+      [
+        ...(i.sku ? [`SKU: ${i.sku}`] : []),
+        ...(i.returned > 0
+          ? [`${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining}`]
+          : []),
+      ],
     ),
   );
 
