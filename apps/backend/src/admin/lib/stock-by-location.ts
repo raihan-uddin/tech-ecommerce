@@ -62,3 +62,28 @@ export function transferQuantity(text: string, available: number): number | null
   const n = quantityText(text);
   return n !== null && n >= 1 && n <= available ? n : null;
 }
+
+/**
+ * What the transfer drawer holds. The id is sent along, so that the server moves a transfer it
+ * already has only once.
+ */
+export type Transfer = { id: string; to: string; text: string; note: string };
+export type TransferChange = Partial<Omit<Transfer, "id">>;
+
+/**
+ * An empty form with its own id: a closed drawer starts again with this, also after a lost answer.
+ * The old values under a new id would move the units a second time.
+ */
+export const newTransfer = (): Transfer => ({
+  id: crypto.randomUUID(),
+  to: "",
+  text: "",
+  note: "",
+});
+
+/** Staff fill in a box. The id stays, so trying again after a lost answer is the same transfer. */
+export const changeTransfer = (form: Transfer, change: TransferChange): Transfer => ({
+  ...form,
+  ...change,
+  id: form.id,
+});
