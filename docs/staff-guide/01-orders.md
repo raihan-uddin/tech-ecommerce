@@ -61,7 +61,7 @@ Open **Orders → Shipments**. Every packed parcel is there, also the ones you b
 - **Booked**, **On the way**, **On hold**, **Failed attempt**, **Returned or cancelled**: what the courier reports. A parcel sent by hand, or brought by your own people (**Own delivery**), stays **On the way** until you mark the order delivered.
 - **Delivered**.
 
-Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left with a courier; what your own people still have to collect is on its own line. Some parcels show **Check with the office** instead of an amount: our records do not say how much must be collected, for example because the order changed after it was packed. Ask the office before the parcel leaves.
+Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left with a courier; what your own people still have to collect is on its own line. Some parcels show **Check with the office** instead of an amount: our records do not say how much must be collected, for example because the order changed after the parcel left. Ask the office before the parcel leaves.
 
 If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a **Problem**, it was not booked now: the reason is next to it, read it before you try again. **Not certain** means the courier has the parcel or may have it: look on the courier's website before you book it again. Leaving the page stops the parcels that were not started yet. **Courier price and areas** shows what the courier charges; it books nothing.
 
@@ -87,9 +87,9 @@ With several parcels the box can appear before the money is here. Press only whe
 2. Ask the courier or the person who delivered it how much the customer paid.
 3. The customer paid the full first amount: press **Paid ৳…: the Owner refunds ৳…**, then **Cash received**. The Owner must then refund the difference. This does not happen by itself.
 4. The customer paid only the new amount: press **Paid only ৳…: no refund**, then **Cash received**.
-5. The customer paid another amount: press nothing and tell the Owner.
+5. The customer paid another amount, or nothing at all: press nothing and tell the Owner. The order stays on the page **Orders → Cash on delivery** until the Owner has decided.
 
-If nothing is to be paid any more, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. The order then stays in the list **Customer paid nothing** on the page **Orders → Cash on delivery**, with the name of the person who recorded it.
+If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. The order then stays in the list **Customer paid nothing** on the page **Orders → Cash on delivery**, with the name of the person who recorded it.
 
 **No box after the delivery?** It is probably an older order that was edited. Owner, Manager or Accounts:
 
