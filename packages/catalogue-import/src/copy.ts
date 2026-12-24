@@ -1,5 +1,6 @@
 import { internalWording } from "./internal-wording.ts";
 import { NAME_MAX } from "./overrides.ts";
+import { safetyProblem } from "./safety-wording.ts";
 
 /**
  * One product's own approved text (`clients/<id>/import/copy.csv`), for a shop that sells another
@@ -52,7 +53,7 @@ export const parseFeatures = (text: string) =>
 /**
  * Parse copy.csv: one row per product, approved text only. Fails on anything it cannot apply
  * exactly: a missing column, an ERP id not in the extract (stale), a product given twice, an empty
- * short description, internal wording (`internal-wording.ts`), a name over the length limit, a malformed key spec, or a row without the
+ * short description, internal wording (`internal-wording.ts`), a safety promise (`safety-wording.ts`), a name over the length limit, a malformed key spec, or a row without the
  * approval date (`approved`, YYYY-MM-DD: when the owner approved it).
  */
 export function loadOwnCopy(
@@ -79,6 +80,8 @@ export function loadOwnCopy(
     for (const field of ["name", "short_description", "key_specs", "features"] as const) {
       const bad = internalWording(row[field] ?? "");
       if (bad) throw new CopyError(`${where}: ${field} has internal wording ("${bad}"), see #112`);
+      const promise = safetyProblem(field, row[field] ?? "");
+      if (promise) throw new CopyError(`${where}: ${promise}`);
     }
     out.set(id, {
       ...(name ? { name } : {}),

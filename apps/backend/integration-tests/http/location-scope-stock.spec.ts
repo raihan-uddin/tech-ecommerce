@@ -3,6 +3,7 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { ambiguousLocationMessage } from "../../src/lib/stock-count";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -239,6 +240,42 @@ medusaIntegrationTestRunner({
           unknown: false,
           locations: expect.arrayContaining([other.id]),
         });
+      });
+
+      it("a stock count with a name two locations share: the clear text, no denial, nothing changes (issue 1813)", async () => {
+        await getContainer()
+          .resolve(Modules.STOCK_LOCATION)
+          .createStockLocations({ name: own.name.toUpperCase() });
+        const csv = `sku,location,quantity\n${SKU},${own.name},9\n`;
+        for (const [path, more] of [
+          ["preview", {}],
+          ["apply", { token: "0".repeat(64) }],
+        ] as const) {
+          const res = await call("post", `/admin/stock-count/${path}`, scoped, { csv, ...more });
+          expect([path, res.status, res.data.message]).toEqual([
+            path,
+            400,
+            ambiguousLocationMessage(2, own.name),
+          ]);
+        }
+        expect(await denials()).toHaveLength(0);
+        expect(await stockAt(own.id)).toBe(5);
+
+        // By ID their own location works; another one stays refused, also next to a shared name.
+        const byId = `sku,location,quantity\n${SKU},${own.id},9\n`;
+        expect(
+          (await call("post", "/admin/stock-count/preview", scoped, { csv: byId })).status,
+        ).toBe(200);
+        const foreign = `sku,location,quantity\n${SKU},${other.id},9\n`;
+        expect(
+          (await call("post", "/admin/stock-count/preview", scoped, { csv: foreign })).status,
+        ).toBe(403);
+        expect(await denials()).toHaveLength(1);
+        // Without stock.edit the answer is the usual one.
+        const writer = await staffUser(getContainer(), "writer");
+        expect((await call("post", "/admin/stock-count/preview", writer, { csv })).status).toBe(
+          403,
+        );
       });
 
       it("allows the same writes at their own location, without an audit denial", async () => {
