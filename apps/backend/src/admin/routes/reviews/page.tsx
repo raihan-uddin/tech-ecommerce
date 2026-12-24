@@ -7,6 +7,7 @@ import {
   Container,
   Label,
   Select,
+  Switch,
   Table,
   Tabs,
   Text,
@@ -22,11 +23,13 @@ import { shortDate } from "../../lib/dates";
 import { productHref } from "../../lib/demand";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
+import { useUnansweredQuestions } from "../../lib/reviews";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 
 // Reviews and questions moderation (issue 903). Customer text is printed as plain text (React
 // escapes it); nothing here renders HTML or turns a link clickable. Issue 326 adds the bulk
-// approve bar, Hide, Delete, Block customer and the blocked customers tab.
+// approve bar, Hide, Delete, Block customer and the blocked customers tab; issue 327 "Answer as",
+// "Show in product FAQ" and the count of unanswered questions.
 
 type Product = { product_id: string; product_title: string | null; author_blocked?: boolean };
 type Review = Product & {
@@ -45,6 +48,9 @@ type Question = Product & {
   question: string;
   status: "pending" | "published" | "rejected" | "hidden";
   answer: string | null;
+  /** The staff display name shown with the answer; null = the shop (issue 327). */
+  answered_by: string | null;
+  show_in_faq: boolean;
   created_at: string;
 };
 
@@ -132,6 +138,10 @@ function Row(props: {
   block?: () => void;
   /** The bulk-approve tick box; absent when the row cannot be ticked. */
   select?: { checked: boolean; disabled: boolean; toggle: (on: boolean) => void };
+  /** Controls of one kind of row, between the text box and the buttons. */
+  extra?: React.ReactNode;
+  /** Something besides the text waits to be saved with it: "Save text" is offered. */
+  dirty?: boolean;
   saving: boolean;
 }) {
   const { lang, t } = useLang();
@@ -197,6 +207,7 @@ function Row(props: {
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
       />
+      {props.extra}
       <div className="flex flex-wrap gap-2">
         {row.status !== accept.status ? (
           <Button
@@ -213,7 +224,7 @@ function Row(props: {
           <Button
             size="small"
             variant="secondary"
-            disabled={props.saving || !changed || (accept.needsText && !text)}
+            disabled={props.saving || (!changed && !props.dirty) || (accept.needsText && !text)}
             onClick={() => props.save({ [field]: text || null })}
           >
             {t({ en: "Save text", bn: "লেখা সেভ করুন" })}
@@ -472,6 +483,96 @@ function ReviewList() {
   );
 }
 
+/**
+ * One question (issue 327): "Answer as" picks the name the product page shows with the answer
+ * (the shop, or the staff member who is signed in), and "Show in product FAQ" puts an answered
+ * question in the product's FAQ block.
+ */
+function QuestionRow(props: {
+  question: Question;
+  saving: boolean;
+  save: (body: Record<string, unknown>) => void;
+  remove?: () => void;
+  block?: () => void;
+}) {
+  const { t } = useLang();
+  const { question: r } = props;
+  const [answerAs, setAnswerAs] = useState(r.answered_by ? "staff" : "shop");
+  const published = r.status === "published";
+  // "My name" chosen on an answer that is saved under the shop's name: it waits for Save text.
+  const nameWaits = !!r.answer && !r.answered_by && answerAs === "staff";
+  return (
+    <Row
+      row={r}
+      dirty={nameWaits}
+      text={r.question}
+      staffText={r.answer}
+      staffLabel={{ en: "Answer shown on the product page", bn: "পণ্যের পেজে দেখানো উত্তর" }}
+      accept={{
+        status: "published",
+        label: { en: "Answer and publish", bn: "উত্তর দিয়ে প্রকাশ করুন" },
+        needsText: true,
+      }}
+      saving={props.saving}
+      // The name goes with the answer it is given for.
+      save={(body) => props.save("answer" in body ? { ...body, answer_as: answerAs } : body)}
+      remove={props.remove}
+      block={props.block}
+      extra={
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="flex items-center gap-2">
+            <Label htmlFor={`answer-as-${r.id}`} size="small">
+              {t({ en: "Answer as", bn: "যার নামে উত্তর" })}
+            </Label>
+            <Select
+              size="small"
+              value={answerAs}
+              disabled={props.saving}
+              onValueChange={(v) => {
+                setAnswerAs(v);
+                // Back to the shop's name: saved at once. Your own name goes on with the answer
+                // you save, never onto an answer as it stands.
+                if (r.answer && r.answered_by && v === "shop") props.save({ answer_as: v });
+              }}
+            >
+              <Select.Trigger id={`answer-as-${r.id}`} className="w-44">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="shop">{t({ en: "The shop", bn: "দোকান" })}</Select.Item>
+                <Select.Item value="staff">{t({ en: "My name", bn: "আমার নাম" })}</Select.Item>
+              </Select.Content>
+            </Select>
+            {nameWaits ? (
+              <Text size="small" className="text-ui-fg-subtle">
+                {t({
+                  en: "Check the answer, then press Save text: your name is shown with it.",
+                  bn: "উত্তরটি দেখে “লেখা সেভ করুন” চাপুন: আপনার নাম এর সাথে দেখাবে।",
+                })}
+              </Text>
+            ) : r.answer && r.answered_by ? (
+              <Text size="small" className="text-ui-fg-subtle">
+                {t({ en: `Shown as ${r.answered_by}`, bn: `${r.answered_by} নামে দেখাচ্ছে` })}
+              </Text>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch
+              id={`faq-${r.id}`}
+              checked={r.show_in_faq}
+              disabled={props.saving || !published}
+              onCheckedChange={(v) => props.save({ show_in_faq: v })}
+            />
+            <Label htmlFor={`faq-${r.id}`} size="small">
+              {t({ en: "Show in product FAQ", bn: "পণ্যের FAQ-তে দেখান" })}
+            </Label>
+          </div>
+        </div>
+      }
+    />
+  );
+}
+
 function QuestionList() {
   const { t } = useLang();
   const list = useList<Question>("questions");
@@ -483,17 +584,9 @@ function QuestionList() {
       ) : (
         <div className="divide-y">
           {list.rows.map((r) => (
-            <Row
-              key={`${r.id}:${r.answer ?? ""}`}
-              row={r}
-              text={r.question}
-              staffText={r.answer}
-              staffLabel={{ en: "Answer shown on the product page", bn: "পণ্যের পেজে দেখানো উত্তর" }}
-              accept={{
-                status: "published",
-                label: { en: "Answer and publish", bn: "উত্তর দিয়ে প্রকাশ করুন" },
-                needsText: true,
-              }}
+            <QuestionRow
+              key={`${r.id}:${r.answer ?? ""}:${r.answered_by ?? ""}`}
+              question={r}
               saving={list.saving}
               save={(body) => list.update.mutate({ id: r.id, body })}
               remove={list.remove && (() => list.remove!(r.id))}
@@ -586,8 +679,11 @@ function BlockedList() {
 const ReviewsPage = () => {
   const { t } = useLang();
   const { can, isLoading } = usePermissions();
+  const moderates = can("reviews.moderate");
+  // Questions waiting for an answer (issue 327); the menu link shows the same number.
+  const unanswered = useUnansweredQuestions(moderates);
   if (isLoading) return null;
-  if (!can("reviews.moderate")) return <NoAccess />;
+  if (!moderates) return <NoAccess />;
   const seesBlocked = can("customers.view");
   return (
     <Container className="divide-y p-0">
@@ -601,7 +697,19 @@ const ReviewsPage = () => {
       <Tabs defaultValue="reviews">
         <Tabs.List className="px-6 pt-3">
           <Tabs.Trigger value="reviews">{t({ en: "Reviews", bn: "রিভিউ" })}</Tabs.Trigger>
-          <Tabs.Trigger value="questions">{t({ en: "Questions", bn: "প্রশ্ন" })}</Tabs.Trigger>
+          <Tabs.Trigger value="questions" className="gap-2">
+            {t({ en: "Questions", bn: "প্রশ্ন" })}
+            {unanswered ? (
+              <Badge
+                size="2xsmall"
+                color="orange"
+                data-testid="unanswered-count"
+                title={t({ en: "Waiting for an answer", bn: "উত্তরের অপেক্ষায়" })}
+              >
+                {unanswered}
+              </Badge>
+            ) : null}
+          </Tabs.Trigger>
           {seesBlocked ? (
             <Tabs.Trigger value="blocked">
               {t({ en: "Blocked customers", bn: "ব্লক করা গ্রাহক" })}
