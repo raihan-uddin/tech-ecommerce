@@ -226,6 +226,18 @@ describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
     }
   });
 
+  it("log itself: a full disk does not end the script", () => {
+    const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
+    const out = bash(
+      `set -euo pipefail
+      eval "$(grep '^log() {' "${deploy}")"
+      LOG=/dev/full
+      log starting v1 again 2> /dev/null; echo GOES ON`,
+      {},
+    );
+    expect(out).toEqual([expect.stringContaining("starting v1 again"), "GOES ON"]);
+  });
+
   it("ends normally without a reminder when the count is 0, fails or hangs", () => {
     for (const count of ["echo 0", "exit 1", "sleep 60"]) {
       const from = Date.now();
