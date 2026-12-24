@@ -6,6 +6,7 @@ type Input = {
   promotion: { id: string; code: string; status: string };
   reason: string;
   products_below: number;
+  products_already_below: number;
   products_not_checked: number;
   actor: AuditActor;
 };
@@ -35,6 +36,7 @@ export const activatePromotionWorkflow = createWorkflow(
           reason: input.reason,
           margin: {
             products_below: input.products_below,
+            products_already_below: input.products_already_below,
             products_not_checked: input.products_not_checked,
           },
         },

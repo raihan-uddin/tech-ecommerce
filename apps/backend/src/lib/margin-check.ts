@@ -22,10 +22,13 @@ export type MarginCheck = {
   /** Why this kind of promotion is not checked at all, else null. */
   unchecked: "delivery" | "buyget" | "rule" | null;
   products_checked: number;
+  /** Products it takes below the limit, or from at least cost to below cost. */
   products_below: number;
+  /** Other products that are below the limit without this promotion too. */
+  products_already_below: number;
   /** Covered products with a variant that has no cost price: nothing to compare. */
   products_not_checked: number;
-  /** The lines furthest below the limit, worst first. Amounts are per unit. */
+  /** The lines of `products_below` furthest below the limit, worst first. Amounts are per unit. */
   worst: {
     product_id: string;
     title: string;
@@ -110,13 +113,23 @@ export function coversProduct(rules: Rule[] | null | undefined, product: object)
 type Product = {
   id: string;
   title: string;
+  discountable?: boolean;
   variants?: {
     id: string;
     calculated_price?: { calculated_amount?: number | null } | null;
   }[];
 };
-/** A line a customer can buy: per unit `amount` before, and `off` the whole line. */
-type Line = { variant_id: string; quantity: number; amount: number; off: number };
+/**
+ * A line a customer can buy: per unit `amount` before, and `off` the whole line. A price list has no
+ * `off`: its price is the one that is checked. `runningOff`: what the version now running takes off.
+ */
+type Line = {
+  variant_id: string;
+  quantity: number;
+  amount: number;
+  off?: number;
+  runningOff?: number;
+};
 
 async function minMarginPct(container: MedusaContainer): Promise<number> {
   const pricing = (await container
@@ -142,8 +155,9 @@ async function compare(
   const productOf = new Map(products.flatMap((p) => (p.variants ?? []).map((v) => [v.id, p])));
   const checked = new Set<string>();
   const notChecked = new Set<string>();
+  const already = new Set<string>();
   const below: MarginCheck["worst"] = [];
-  for (const { variant_id, quantity, amount, off } of lines) {
+  for (const { variant_id, quantity, amount, off, runningOff } of lines) {
     const product = productOf.get(variant_id);
     if (!product) continue; // not published
     const cost = costOf.get(variant_id) ?? 0;
@@ -152,8 +166,19 @@ async function compare(
       continue;
     }
     checked.add(product.id);
-    const paid = quantity * amount - off;
-    if (paid > 0 && !belowMinMargin(paid, cost * quantity, minimum)) continue;
+    const before = quantity * amount;
+    const paid = before - (off ?? 0);
+    const lineCost = quantity * cost;
+    if (paid > 0 && !belowMinMargin(paid, lineCost, minimum)) continue;
+    if (
+      off !== undefined &&
+      belowMinMargin(before, lineCost, minimum) &&
+      !(before >= lineCost && paid < lineCost)
+    ) {
+      already.add(product.id);
+      continue;
+    }
+    if (runningOff !== undefined && off! <= runningOff) continue; // no lower than it sells now
     below.push({
       product_id: product.id,
       title: product.title,
@@ -163,10 +188,12 @@ async function compare(
     });
   }
   below.sort((a, b) => a.price / a.lowest_price - b.price / b.lowest_price);
+  const belowIds = new Set(below.map((l) => l.product_id));
   return {
     unchecked: null,
     products_checked: checked.size,
-    products_below: new Set(below.map((l) => l.product_id)).size,
+    products_below: belowIds.size,
+    products_already_below: [...already].filter((id) => !belowIds.has(id)).length,
     products_not_checked: notChecked.size,
     worst: below.slice(0, WORST_LINES),
   };
@@ -195,60 +222,78 @@ async function publishedProducts(
   }
 }
 
-const unchecked = (why: NonNullable<MarginCheck["unchecked"]>): MarginCheck => ({
+const notCompared = (why: MarginCheck["unchecked"]): MarginCheck => ({
   unchecked: why,
   products_checked: 0,
   products_below: 0,
+  products_already_below: 0,
   products_not_checked: 0,
   worst: [],
 });
 
-/** The check of a promotion, saved or as a request would make it. Today's prices. */
+/** Why this kind of promotion cannot be checked, else null. */
+function whyUnchecked({ type, application_method: method }: MarginPromotion) {
+  if (type === "buyget") return "buyget";
+  if (method?.target_type === "shipping_methods") return "delivery";
+  const readable = (r: Rule) =>
+    PRODUCT_RULES.includes(r.attribute ?? "") && ["eq", "in", "ne"].includes(r.operator!);
+  return (method?.target_rules ?? []).every(readable) ? null : "rule";
+}
+
+/** What the promotion takes off a line of this product. */
+function discountOf(promotion: MarginPromotion, everythingDiscountable: boolean) {
+  const method = promotion.application_method ?? {};
+  const rules = (promotion.rules ?? []).map((r) => ({
+    ...r,
+    values: ruleValues(r).map((value) => ({ value })),
+  }));
+  // Other products can bring an order to its minimum without taking a share of the discount.
+  const minimumOrder = everythingDiscountable ? (minimumSpend({ rules } as never) ?? 0) : 0;
+  return (product: Product, line: { quantity: number; amount: number }) =>
+    coversProduct(method.target_rules, product) ? mostOff(line, method, minimumOrder) : 0;
+}
+
+/**
+ * The check of a promotion, saved or as a request would make it. Today's prices. With `running`, the
+ * version customers get now, only products that would get a lower price than now count as below.
+ */
 export async function checkPromotion(
   container: MedusaContainer,
   promotion: MarginPromotion,
+  running?: MarginPromotion,
 ): Promise<MarginCheck> {
-  const method = promotion.application_method ?? {};
-  if (promotion.type === "buyget") return unchecked("buyget");
-  if (method.target_type === "shipping_methods") return unchecked("delivery");
-  const rules = method.target_rules ?? [];
-  if (
-    rules.some(
-      (r) =>
-        !PRODUCT_RULES.includes(r.attribute ?? "") || !["eq", "in", "ne"].includes(r.operator!),
-    )
-  ) {
-    return unchecked("rule");
-  }
+  const why = whyUnchecked(promotion);
+  if (why) return notCompared(why);
   const pricing = await pricingContext(container);
-  if (!pricing) return unchecked("rule");
-  const products = (
-    await publishedProducts(
-      container,
-      [
-        "type_id",
-        "collection_id",
-        "tags.id",
-        "categories.id",
-        "variants.calculated_price.calculated_amount",
-      ],
-      pricing,
-    )
-  ).filter((p) => coversProduct(rules, p));
+  if (!pricing) return notCompared(null); // no currency: nothing has a price
+  const published = await publishedProducts(
+    container,
+    [
+      "discountable",
+      "type_id",
+      "collection_id",
+      "tags.id",
+      "categories.id",
+      "variants.calculated_price.calculated_amount",
+    ],
+    pricing,
+  );
+  // Medusa never discounts a product with "Discountable" switched off.
+  const discountable = published.filter((p) => p.discountable !== false);
+  const products = discountable.filter((p) =>
+    coversProduct(promotion.application_method?.target_rules, p),
+  );
+  const everythingDiscountable = discountable.length === published.length;
+  const off = discountOf(promotion, everythingDiscountable);
+  const runningOff =
+    running && !whyUnchecked(running) ? discountOf(running, everythingDiscountable) : undefined;
   const variants = products.flatMap((p) => p.variants ?? []);
   const levels = await quantityLevels(
     container,
     variants.map((v) => v.id),
     pricing,
   );
-  const minimumOrder =
-    minimumSpend({
-      rules: (promotion.rules ?? []).map((r) => ({
-        ...r,
-        values: ruleValues(r).map((value) => ({ value })),
-      })),
-    } as never) ?? 0;
-  const lines = variants.flatMap((v): Line[] => {
+  const linesOf = (product: Product, v: NonNullable<Product["variants"]>[number]): Line[] => {
     const single = Number(v.calculated_price?.calculated_amount ?? 0);
     const prices = levels.get(v.id) ?? [{ min_quantity: 1, amount: single }];
     return prices
@@ -257,9 +302,11 @@ export async function checkPromotion(
         variant_id: v.id,
         quantity,
         amount,
-        off: mostOff({ quantity, amount }, method, minimumOrder),
+        off: off(product, { quantity, amount }),
+        runningOff: runningOff?.(product, { quantity, amount }),
       }));
-  });
+  };
+  const lines = products.flatMap((p) => (p.variants ?? []).flatMap((v) => linesOf(p, v)));
   return compare(container, products, lines);
 }
 
@@ -300,7 +347,6 @@ export async function checkPriceList(container: MedusaContainer, id: string): Pr
       variant_id: p.variant_id,
       quantity: p.min_quantity ?? 1,
       amount: p.amount,
-      off: 0,
     }));
   return compare(container, products, lines);
 }

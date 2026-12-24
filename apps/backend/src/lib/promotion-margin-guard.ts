@@ -28,8 +28,8 @@ function changesDiscount(saved: SavedPromotion, body: Body): boolean {
 }
 
 /**
- * Refuses (409) to switch on a promotion that sells below cost plus the minimum margin, or to
- * change a running one into that (issue 352). The Owner goes on with a reason through
+ * Refuses (409) to switch on a promotion that takes a product below cost plus the minimum margin,
+ * or to change a `running` one so that a product gets an even lower price (issue 352). The Owner goes on with a reason through
  * POST /admin/promotions/:id/activate. Promotions are Owner only (rbac/route-table.ts), so the
  * message reaches nobody who may not see costs.
  */
@@ -38,8 +38,9 @@ async function refuseBelowMargin(
   res: MedusaResponse,
   next: MedusaNextFunction,
   promotion: MarginPromotion | null,
+  running?: MarginPromotion,
 ) {
-  const check = promotion && (await checkPromotion(req.scope, promotion));
+  const check = promotion && (await checkPromotion(req.scope, promotion, running));
   if (!check?.products_below) return next();
   res.status(409).json({
     type: "not_allowed",
@@ -72,6 +73,7 @@ export async function promotionMarginGuard(
           application_method: { ...saved.application_method, ...body.application_method },
         }
       : null,
+    saved.status === "active" ? saved : undefined,
   );
 }
 
@@ -106,5 +108,6 @@ export const promotionRulesMarginGuard =
             },
           }
         : { ...saved, rules: applyBatch(saved.rules ?? [], body) },
+      saved,
     );
   };

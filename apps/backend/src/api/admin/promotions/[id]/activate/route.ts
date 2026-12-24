@@ -27,6 +27,7 @@ export async function POST(
       promotion: { id: promotion.id, code: promotion.code, status: promotion.status },
       reason: req.validatedBody.reason,
       products_below: check.products_below,
+      products_already_below: check.products_already_below,
       products_not_checked: check.products_not_checked,
       actor: auditActor(req),
     },

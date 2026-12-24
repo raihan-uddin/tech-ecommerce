@@ -205,11 +205,11 @@ export function stockNow(err: unknown): number | null {
   return isConflict(err) && now ? Number(now) : null;
 }
 
-/** Known server messages with a number or name in them (written as the server sends it). */
 /** `marginRefusal` in src/lib/promotion-margin-guard.ts (issue 352). */
 export const MARGIN_REFUSAL =
   /^Not saved\. This promotion would sell (\d+) products? below cost plus your minimum margin\./;
 
+/** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // The courier's own error comes first, then what to do about it (lib/courier-api/booking.ts).
   [

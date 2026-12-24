@@ -48,6 +48,7 @@ export function MarginCheckCard({
   });
   const check = q.data?.margin_check;
   const missing = check?.products_not_checked ?? 0;
+  const already = check?.products_already_below ?? 0;
 
   return (
     <Container className="divide-y p-0" data-testid="margin-check">
@@ -63,6 +64,13 @@ export function MarginCheckCard({
           </Text>
         ) : check.unchecked ? (
           <Text size="small">{t(UNCHECKED[check.unchecked])}</Text>
+        ) : !check.products_checked && !missing ? (
+          <Text size="small" weight="plus">
+            {t({
+              en: "Nothing was checked: no published product with a price is covered.",
+              bn: "কিছুই যাচাই করা হয়নি: প্রকাশিত এবং দাম দেওয়া আছে, এমন কোনো পণ্য এর আওতায় নেই।",
+            })}
+          </Text>
         ) : (
           <>
             {check.products_below ? (
@@ -74,9 +82,24 @@ export function MarginCheckCard({
               </Text>
             ) : check.products_checked ? (
               <Text size="small">
+                {t(
+                  already
+                    ? {
+                        en: `This promotion takes none of the ${check.products_checked} checked products below cost plus your minimum margin.`,
+                        bn: `যাচাই করা ${check.products_checked}টি পণ্যের কোনোটিই এই প্রমোশনের কারণে কেনা দাম ও ন্যূনতম মার্জিনের নিচে নামে না।`,
+                      }
+                    : {
+                        en: `None of the ${check.products_checked} checked products goes below cost plus your minimum margin.`,
+                        bn: `যাচাই করা ${check.products_checked}টি পণ্যের কোনোটিই কেনা দাম ও ন্যূনতম মার্জিনের নিচে নামে না।`,
+                      },
+                )}
+              </Text>
+            ) : null}
+            {already ? (
+              <Text size="small">
                 {t({
-                  en: `None of the ${check.products_checked} checked products goes below cost plus your minimum margin.`,
-                  bn: `যাচাই করা ${check.products_checked}টি পণ্যের কোনোটিই কেনা দাম ও ন্যূনতম মার্জিনের নিচে নামে না।`,
+                  en: `Already below without this promotion: ${already}`,
+                  bn: `এই প্রমোশন ছাড়াই আগে থেকে নিচে: ${already}টি পণ্য`,
                 })}
               </Text>
             ) : null}

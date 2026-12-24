@@ -36,8 +36,8 @@ const PromotionMarginWidget = ({ data: promotion }: DetailWidgetProps<AdminPromo
       path={`/admin/promotions/${promotion.id}/margin-check`}
       version={promotion}
       note={{
-        en: "Only this promotion is checked. Together with another one, a price can go lower.",
-        bn: "শুধু এই প্রমোশনটি যাচাই করা হয়েছে। সাথে আরেকটি প্রমোশন চললে দাম আরও কমতে পারে।",
+        en: "Only this promotion is checked, at today's prices. Together with another one, a price can go lower.",
+        bn: "আজকের দামে শুধু এই প্রমোশনটি যাচাই করা হয়েছে। সাথে আরেকটি প্রমোশন চললে দাম আরও কমতে পারে।",
       }}
     >
       {promotion.status === "active" ? null : (

@@ -8,6 +8,8 @@ import {
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
@@ -76,7 +78,7 @@ medusaIntegrationTestRunner({
             })),
           );
           const saved = await post("settings/pricing", { value: { min_margin_pct: 10 } });
-        expect(saved.status).toBe(200);
+          expect(saved.status).toBe(200);
         });
 
         const post = (path: string, body: object, headers = owner) =>
@@ -126,6 +128,7 @@ medusaIntegrationTestRunner({
             unchecked: null,
             products_checked: 2,
             products_below: 2,
+            products_already_below: 0,
             products_not_checked: 1,
           });
           // Recorder: 5 at 1,500 is below; one at 2,000 is not.
@@ -305,10 +308,90 @@ medusaIntegrationTestRunner({
           });
           expect((await get("price-lists/none/margin-check")).status).toBe(404);
           // The promotion is taken off the price that applies now: 5% off 850, not off 1,000.
-          const { id } = (await promotion(5)).data.promotion;
+          const { id } = (await promotion(7)).data.promotion;
           expect((await check(id)).worst).toContainEqual(
-            expect.objectContaining({ title: "Camera", price: 807 }),
+            expect.objectContaining({ title: "Camera", price: 790 }),
           );
+        });
+
+        it("products already below count apart, unless it takes them below cost", async () => {
+          await container
+            .resolve(PRICING_EXTRAS_MODULE)
+            .createVariantCosts([
+              { variant_id: variant.Cable!, cost_amount: 480, source: "manual" as const },
+            ]);
+          const small = await promotion(1, "active"); // Cable: 495 is below 534, but not below cost
+          expect(small.status).toBe(200);
+          expect(await check(small.data.promotion.id)).toMatchObject({
+            products_checked: 3,
+            products_below: 0,
+            products_already_below: 1,
+            worst: [],
+          });
+          const loss = await promotion(5); // Cable: 475. Recorder from 5 units: 1,425
+          const found = await check(loss.data.promotion.id);
+          expect(found).toMatchObject({ products_below: 2, products_already_below: 0 });
+          expect(found.worst.map((l: { price: number }) => l.price).sort()).toEqual([1425, 475]);
+          expect((await promotion(5, "active")).status).toBe(409);
+        });
+
+        it("a milder change of a running one below the limit is free, a worse one is not", async () => {
+          const { id } = (await promotion(40)).data.promotion;
+          const reason = { reason: "Clearance" };
+          expect((await post(`promotions/${id}/activate`, reason)).status).toBe(200);
+          const value = (n: number) =>
+            post(`promotions/${id}`, { application_method: { value: n } });
+          expect((await value(35)).status).toBe(200);
+          expect((await value(36)).status).toBe(409);
+          const create = [{ attribute: "original_item_total", operator: "gte", values: ["900"] }];
+          expect((await post(`promotions/${id}/rules/batch`, { create })).status).toBe(200);
+          // Switched off and on again, it is checked in full.
+          expect((await post(`promotions/${id}`, { status: "inactive" })).status).toBe(200);
+          expect((await post(`promotions/${id}`, { status: "active" })).status).toBe(409);
+        });
+
+        it("a product that can't be discounted is left out and takes no share", async () => {
+          const minimum = {
+            rules: [{ attribute: "original_item_total", operator: "gte", values: ["9000"] }],
+          };
+          const fixed = () => promotion(300, "active", { type: "fixed" }, minimum);
+          expect((await fixed()).status).toBe(200); // the camera carries 34 of the 300
+          const off = await post(`products/${product.Recorder}`, { discountable: false });
+          expect(off.status).toBe(200);
+          expect((await fixed()).status).toBe(409); // all 300: recorders bring it to 9,000
+
+          const { data } = await promotion(12);
+          const found = await check(data.promotion.id);
+          expect(found).toMatchObject({ products_checked: 1, products_below: 1 });
+          expect(found.worst.map((l: { title: string }) => l.title)).toEqual(["Camera"]);
+        });
+
+        it("says when nothing was checked: only a draft product is covered", async () => {
+          const { data, status: created } = await promotion(90, "active", {
+            target_type: "items",
+            target_rules: [
+              { attribute: "items.product.id", operator: "in", values: [product.Hidden] },
+            ],
+          });
+          expect(created).toBe(200);
+          expect(await check(data.promotion.id)).toMatchObject({
+            unchecked: null,
+            products_checked: 0,
+            products_not_checked: 0,
+          });
+        });
+
+        it("stays Draft when the log entry can't be written", async () => {
+          const { id } = (await promotion(40)).data.promotion;
+          const spy = jest
+            .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+            .mockRejectedValueOnce(new Error("db down"));
+          const failed = await post(`promotions/${id}/activate`, { reason: "Clearance" });
+          expect(spy).toHaveBeenCalled();
+          spy.mockRestore();
+          expect(failed.status).toBe(500);
+          expect(await status(id)).toBe("draft");
+          expect(await activations()).toHaveLength(0);
         });
 
         it("nobody without the cost permission gets an answer", async () => {
@@ -318,6 +401,12 @@ medusaIntegrationTestRunner({
             expect((await get(`promotions/${id}/margin-check`, headers)).status).toBe(403);
             const res = await post(`promotions/${id}/activate`, { reason: "Clearance" }, headers);
             expect(res.status).toBe(403);
+            // Medusa's own routes too, whatever the discount
+            const body = { code: "OTHER", type: "standard", status: "active" };
+            expect((await post("promotions", body, headers)).status).toBe(403);
+            expect((await post(`promotions/${id}`, { status: "active" }, headers)).status).toBe(
+              403,
+            );
           }
           const { headers } = await staffUser(container, "order_manager"); // prices.view, not cost.view
           const res = await get("price-lists/none/margin-check", headers);
