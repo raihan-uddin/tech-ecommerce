@@ -177,8 +177,9 @@ describe("specRows", () => {
       attribute_values: [
         {
           value_text: "fail_safe",
-          attribute: { key: "lock_fail_mode", label: { en: "Lock in a power cut" }, type: "enum" },
+          attribute: { key: "lock_fail_mode", label: { en: "Door in a power cut" }, type: "enum" },
         },
+        { value_text: "lock", attribute: { key: "door_part", label: { en: "Part of a door" } } },
         { value_text: "u", attribute: { key: "bracket_type", label: { en: "Bracket type" } } },
       ],
     });

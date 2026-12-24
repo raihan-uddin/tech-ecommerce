@@ -83,6 +83,33 @@ export const keepScheduledText: CollectionBeforeChangeHook = async ({
 };
 
 /**
+ * Why a publish cannot be scheduled from this screen, or null: someone saved a newer version after
+ * the editor opened the page, and that is the one that would go live, unread. `openedAt`: the
+ * `updatedAt` the screen shows; without it there is nothing to compare.
+ */
+export async function newerVersionProblem(
+  req: PayloadRequest,
+  collection: Scheduled,
+  id: number,
+  openedAt: unknown,
+): Promise<string | null> {
+  const opened = typeof openedAt === "string" ? Date.parse(openedAt) : NaN;
+  if (Number.isNaN(opened)) return null;
+  const newest = await req.payload.findByID({
+    collection,
+    id,
+    depth: 0,
+    draft: true,
+    overrideAccess: false,
+    user: req.user,
+  });
+  if (Date.parse(newest.updatedAt) <= opened) return null;
+  return req.i18n?.language === "bn-BD"
+    ? "আপনি পেজটি খোলার পর নতুন একটি সংস্করণ সেভ হয়েছে। পেজটি রিলোড করে লেখা দেখে আবার সময় ঠিক করুন।"
+    : "A newer version was saved after you opened this page. Reload it, check the text and schedule again.";
+}
+
+/**
  * Why this document cannot be published as it is now (a missing required field), or null. It
  * publishes in a transaction that is always rolled back, so the check is the job's own.
  */
