@@ -6,12 +6,6 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
-import {
-  deleteRoleWorkflow,
-  duplicateRoleWorkflow,
-  resetRoleWorkflow,
-  setRolePermissionsWorkflow,
-} from "../../src/workflows/staff/roles";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -79,21 +73,21 @@ medusaIntegrationTestRunner({
           (await boss().post(`/admin/users/${person.user.id}/role`, { role: role.key })).status,
         ).toBe(200);
         expect((await as(person.headers).get("/admin/orders")).status).toBe(200);
-        expect((await as(person.headers).get("/admin/media")).status).toBe(403);
+        expect((await as(person.headers).get("/admin/audit")).status).toBe(403);
 
         const saved = await boss().post(`/admin/roles/${role.key}/permissions`, {
-          permissions: ["media.view", "media.view"],
+          permissions: ["audit.view", "audit.view"],
         });
         expect(saved.status).toBe(200);
-        expect(saved.data.role.permissions).toEqual(["media.view"]);
+        expect(saved.data.role.permissions).toEqual(["audit.view"]);
         expect((await as(person.headers).get("/admin/orders")).status).toBe(403);
-        expect((await as(person.headers).get("/admin/media")).status).toBe(200);
+        expect((await as(person.headers).get("/admin/audit")).status).toBe(200);
 
         // A copy of the copy goes back to the same default role.
         expect((await copy(role.key)).role.base_role_key).toBe("order_manager");
         // The seed (each deploy) leaves own roles alone.
         await seedRoles(getContainer());
-        expect((await stored(role.key))!.permissions).toEqual(["media.view"]);
+        expect((await stored(role.key))!.permissions).toEqual(["audit.view"]);
       });
 
       it("keys only a default role may have: left out of a copy, refused in the list", async () => {
@@ -318,19 +312,13 @@ medusaIntegrationTestRunner({
         const count = (await rbac.listRoles({})).length;
         const log = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         jest.spyOn(log, "createAuditEntries").mockRejectedValue(new Error("db down"));
-        const actor = { user_id: null, role: "owner" };
-        for (const run of [
-          () =>
-            duplicateRoleWorkflow(container).run({ input: { key: "writer", name: NAME, actor } }),
-          () =>
-            setRolePermissionsWorkflow(container).run({
-              input: { key: role.key, permissions: [], actor },
-            }),
-          () => resetRoleWorkflow(container).run({ input: { key: "writer", actor } }),
-          () => deleteRoleWorkflow(container).run({ input: { key: role.key, actor } }),
-        ]) {
-          await expect(run()).rejects.toThrow();
-        }
+        const answers = [
+          await boss().post("/admin/roles/writer/duplicate", { name: NAME }),
+          await boss().post(`/admin/roles/${role.key}/permissions`, { permissions: [] }),
+          await boss().post("/admin/roles/writer/reset"),
+          await boss().del(`/admin/roles/${role.key}`),
+        ];
+        expect(answers.map((a) => a.status)).toEqual([500, 500, 500, 500]);
         expect((await rbac.listRoles({})).length).toBe(count);
         expect((await stored(role.key))!.permissions).toEqual(role.permissions);
         expect((await stored("writer"))!.permissions).toEqual(["orders.view"]);
