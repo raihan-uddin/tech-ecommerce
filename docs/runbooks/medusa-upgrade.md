@@ -6,7 +6,8 @@ Source: the upgrade PR (replaces #1727), `infra/scripts/deploy.sh`. The upgrade 
 1. Read the upstream issues that were open on 24 Dec 2026: [medusajs/medusa#18439](https://github.com/medusajs/medusa/issues/18439) (below), [#18435](https://github.com/medusajs/medusa/issues/18435), [#18347](https://github.com/medusajs/medusa/issues/18347). A newer patch version may have fixed them.
 2. See what the shop would leave out, days before the release (read only, helper `dc`: [README.md](README.md)):
    ```sh
-   dc exec -T postgres psql -U postgres -d medusa -At < ~/tech-ecommerce/infra/postgres/shop-visibility.sql
+   KEY=$(grep ^MEDUSA_PUBLISHABLE_KEY= /srv/$P/.env | cut -d= -f2)
+   dc exec -T postgres psql -U postgres -d medusa -At -v key="$KEY" -f - < ~/tech-ecommerce/infra/postgres/shop-visibility.sql
    ```
    Nothing printed = nothing disappears.
 
@@ -15,7 +16,7 @@ Until Medusa 2.25 a shop with one sales channel also showed products that were i
 
 - `product|<handle>`: published, but in no sales channel of the shop's publishable key. **`deploy.sh` stops** and names them. In admin open the product → Sales channels → add the shop's channel, or set the product to draft. Then deploy again. Going on without fixing them: `ALLOW_HIDDEN_PRODUCTS=yes` in the env file, logged on every deploy; remove it afterwards.
 - `category|<handle>`: a switched-off or internal subcategory of a category the shop shows. Only a warning, because staff switch categories off on purpose. If it should be in the menu, switch it on in admin.
-- "could not check": the query did not run. The deploy goes on; look at a category and a product on the shop afterwards.
+- "could not check": the query did not run, or `MEDUSA_PUBLISHABLE_KEY` is empty in the env file. The deploy goes on; look at a category and a product on the shop afterwards.
 
 ## Rolling back
 The database change is two new columns with a default, so the older version runs on the new schema: roll the code back as in [rollback.md](rollback.md), without a restore. Two-step sign-ins that were open at that moment have to be started again.

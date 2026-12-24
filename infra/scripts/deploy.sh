@@ -237,8 +237,10 @@ fi
 if [ "$FIRST_INSTALL" = false ]; then
   read_ok=yes
   hidden=$(compose "$VERSION" exec -T -e PGOPTIONS="-c default_transaction_read_only=on" postgres \
-    psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atq -f - \
+    psql -U postgres -d medusa -v ON_ERROR_STOP=1 -v key="${MEDUSA_PUBLISHABLE_KEY:-}" -Atq -f - \
     < "$(release_dir "$VERSION")/infra/postgres/shop-visibility.sql" 2>/dev/null) || read_ok=no
+  # Without the storefront's key every product would look hidden.
+  [ -n "${MEDUSA_PUBLISHABLE_KEY:-}" ] || read_ok=no
   problem=$(shop_visibility_problem "$hidden" "$read_ok") || die "$problem"
   if [ -n "$problem" ]; then log "$problem"; fi
 fi
