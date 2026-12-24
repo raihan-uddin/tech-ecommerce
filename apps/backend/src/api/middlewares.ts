@@ -59,6 +59,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
@@ -948,6 +949,17 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
     },
+    // Runs after core's own body check, so `validatedBody` is there.
+    {
+      matcher: "/admin/product-categories",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
+    },
     {
       matcher: "/admin/brands",
       methods: ["POST"],
@@ -1422,7 +1434,8 @@ export default defineMiddlewares({
         rateLimit({
           name: "payment-ipn",
           windowSec: 900,
-          perIp: 60,
+          // A gateway may send every shop's notifications from a few addresses.
+          perIp: 300,
           perIdentifier: 5,
           identifiers: (req) => {
             const ref = (req.body as { tran_id?: unknown } | undefined)?.tran_id;

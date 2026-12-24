@@ -293,7 +293,7 @@ async function settlePayment(
   cart: CartRow,
 ): Promise<"done" | "late" | "busy" | "unplaced"> {
   const refs = gatewayPayments(cart).map((s) => s.id);
-  const run = await inTime(
+  const run = await inTime<{ result: Completed | null }>(
     scope
       .resolve(Modules.WORKFLOW_ENGINE)
       .run(completeCartWorkflowId, { input: { id: cart.id }, throwOnError: false })
