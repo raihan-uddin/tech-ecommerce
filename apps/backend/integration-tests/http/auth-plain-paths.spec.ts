@@ -87,6 +87,14 @@ medusaIntegrationTestRunner({
         expect(made.data.token).toBeTruthy();
       });
 
+      it("setting a new password from a reset link is limited per IP; a few mistakes are fine", async () => {
+        for (const path of ["/auth/user/emailpass/update", "/auth/customer/phonepass/update"]) {
+          const update = () => api.post(path, { token: "x", password: "camera-1234" }, ok);
+          for (let i = 0; i < 10; i++) expect([path, (await update()).status]).toEqual([path, 401]);
+          expect([path, (await update()).status]).toEqual([path, 429]);
+        }
+      });
+
       it("a query string is not checked, and other store paths are not affected", async () => {
         const reset = await api.post(
           "/auth/user/emailpass/reset-password?from=%2Fapp%2Flogin",

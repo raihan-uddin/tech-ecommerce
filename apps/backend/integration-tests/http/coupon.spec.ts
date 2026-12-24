@@ -486,6 +486,8 @@ medusaIntegrationTestRunner({
         expect(blocked.headers["retry-after"]).toBe("900");
         // Blocked means blocked: the right code is not let through either.
         expect((await apply(cartId, "SAVE10")).status).toBe(429);
+        // The count is the cart's, however its id is written.
+        expect((await apply(cartId.replace("_", "%5F"), "SAVE10")).status).toBe(429);
 
         // A new cart does not reset the address's count: 8 + 8 + 4 = 20, then every cart waits.
         const second = await cartOf(5000);

@@ -24,12 +24,14 @@ const cancelled = { status: "canceled", fulfillments: [] };
 const open = { status: "pending", fulfillments: [] };
 
 describe("orderEmailOutdated", () => {
-  it("placed and staff alert: only for a cancelled order; cancelled is always true", async () => {
+  it("placed and staff alert: not for a cancelled order; cancelled: only while it still is", async () => {
     for (const t of ["order-placed", "staff-new-order"]) {
       expect(await ask(cancelled, t)).toBe(true);
       expect(await ask(open, t)).toBe(false);
     }
     expect(await ask(cancelled, "order-canceled")).toBe(false);
+    expect(await ask(open, "order-canceled")).toBe(true);
+    expect(await ask(null, "order-canceled")).toBe(false); // the send itself reports the error
     expect(await ask(cancelled, "order-delivered")).toBe(false);
     expect(await ask(null, "order-placed")).toBe(false); // the send itself reports the error
     expect(await ask(cancelled, BACK_IN_STOCK)).toBe(false);
