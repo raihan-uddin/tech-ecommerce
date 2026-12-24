@@ -1151,6 +1151,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/payments/:id/refund", need: key("refunds.create") },
   // Capturing a payment is marking it received, the same as mark-as-paid: payments.mark_paid.
   { methods: ["POST"], path: "/admin/payments/:id/capture", need: key("payments.mark_paid") },
+  // Cash on Delivery money of delivered parcels, several orders at once (issue 499).
+  { methods: ["GET", "POST"], path: "/admin/cod-cash", need: key("payments.mark_paid") },
   ...resource("/admin/payments", key("orders.view"), key("orders.edit")),
   {
     methods: ["POST"],
