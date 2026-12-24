@@ -50,7 +50,7 @@ test("the drawer's script waits for the shopper, and a slow one loses no add", a
   await page.goto("/hikvision-ipc2102-4mp", { waitUntil: "networkidle" });
   expect(withDrawer).toEqual([]);
   await page.route(/\/_next\/static\/.+\.js/, async (route) => {
-    await new Promise((r) => setTimeout(r, 3000));
+    await new Promise((r) => setTimeout(r, 1200));
     await route.continue();
   });
   const add = page.getByRole("button", { name: "Add to Cart", exact: true });
@@ -62,6 +62,84 @@ test("the drawer's script waits for the shopper, and a slow one loses no add", a
   await expect(drawer.getByRole("heading", { name: "Your cart (1)" })).toBeVisible();
   expect(withDrawer).toHaveLength(1);
 });
+
+/** The message that stands in for a drawer that is late or never comes, and its way to the cart. */
+const drawerToast = (page: Page) =>
+  page.getByTestId("toast").filter({ hasText: "Added to your cart" });
+
+test("a drawer that takes too long: one message, and nothing opens later", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/hikvision-ipc2102-4mp", { waitUntil: "networkidle" });
+  let arrived = 0;
+  await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.continue();
+    arrived++;
+  });
+  const add = page.getByRole("button", { name: "Add to Cart", exact: true });
+  await (isMobile ? add.last() : add.first()).click();
+  await expect(drawerToast(page)).toBeInViewport();
+  expect(arrived).toBe(0);
+  await expect.poll(() => arrived, { timeout: 10_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("toast")).toHaveCount(1);
+  // The script is there now: the next add opens the drawer, and the message goes.
+  await (isMobile ? add.last() : add.first()).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(drawerToast(page)).toHaveCount(0);
+});
+
+test("the drawer does not take the focus from a shopper who is typing", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the search field is in the header on desktop");
+  await page.goto("/hikvision-ipc2102-4mp", { waitUntil: "networkidle" });
+  await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Add to Cart", exact: true }).first().click();
+  const search = page.locator("header input").first();
+  await search.focus();
+  await expect(drawerToast(page)).toBeVisible();
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+for (const width of [390, 834]) {
+  test(`${width} px: without the drawer's script every place that adds says so`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "sets its own width");
+    await page.setViewportSize({ width, height: 844 });
+    for (const [path, button] of [
+      ["/cctv-camera", "form:has(input[name=variant_id]) button"],
+      ["/hikvision-ipc2102-4mp", "[data-sticky-cta] button[type=submit]:not([name=intent])"],
+    ] as const) {
+      // The page has the sticky button on phones only.
+      if (width > 390 && path !== "/cctv-camera") continue;
+      await page.unrouteAll();
+      await page.goto(path, { waitUntil: "networkidle" });
+      await page.route(/\/_next\/static\/.+\.js/, (r) => r.fulfill({ status: 404, body: "" }));
+      await page.locator(button).last().click();
+      await expect(drawerToast(page)).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+    // Only the drawer's script is missing in this story, not the cart page's.
+    await page.unrouteAll();
+    await drawerToast(page).getByRole("link", { name: "View Cart" }).click();
+    await expect(page).toHaveURL(/\/cart$/);
+    await expect(page.getByTestId("cart-line").first()).toBeVisible();
+    await expect(drawerToast(page)).toHaveCount(0);
+  });
+}
 
 for (const [path, spoken] of [
   ["/cctv-camera", "Added to your cart"],
