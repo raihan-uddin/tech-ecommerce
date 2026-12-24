@@ -1,5 +1,4 @@
 import "server-only";
-import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import type { Locale } from "next-intl";
 import type { CategoryNode } from "../catalog/categories.ts";
@@ -8,16 +7,13 @@ import { guideCatalogue } from "./cms.ts";
 import { cmsPages } from "./cms-pages.ts";
 import { markdownPageSlugs, type MenuCatalogue } from "../cms/menu-target.ts";
 import { presentMenu, type PresentedMenu, type StoredMenu } from "../cms/menu-view.ts";
-import { cmsEnabled } from "../../payload/enabled.ts";
+import { cmsReader } from "./cms-read.ts";
 import { tags } from "./tags.ts";
 
 // The published mega menu and footer (issue 533). A draft, a failed read, or an empty
 // section leaves that part of the shell on the generated menu.
 
-async function readMenu(): Promise<StoredMenu | null> {
-  const { getPayload } = await import("payload");
-  const { default: config } = await import("@payload-config");
-  const payload = await getPayload({ config });
+const readMenu = cmsReader<StoredMenu>(tags.cmsMenus, async (payload) => {
   const doc = await payload.findGlobal({
     slug: "menus",
     depth: 0,
@@ -26,20 +22,9 @@ async function readMenu(): Promise<StoredMenu | null> {
     locale: "all",
   });
   return doc ?? null;
-}
-
-const readCached = unstable_cache(readMenu, ["cms-menus"], {
-  tags: [tags.cmsMenus],
-  revalidate: 600,
 });
 
-export const cmsMenuDocument = cache(async (): Promise<StoredMenu | null> => {
-  if (!cmsEnabled()) return null;
-  return readCached().catch((err: unknown) => {
-    console.error("CMS menu read failed", err);
-    return null;
-  });
-});
+export const cmsMenuDocument = cache(() => readMenu().catch(() => null));
 
 function indexOf(input: {
   categories: readonly CategoryNode[];
@@ -89,7 +74,7 @@ export async function cmsNavigation(input: {
 }): Promise<PresentedMenu | null> {
   const doc = await cmsMenuDocument();
   if (!doc) return null;
-  const [pages, guides] = await Promise.all([cmsPages(), guideCatalogue()]);
+  const [pages, guides] = await Promise.all([cmsPages().catch(() => null), guideCatalogue()]);
   return presentMenu(doc, input.locale, indexOf({ ...input, pages, guides }), (path) =>
     href(path, input.locale),
   );

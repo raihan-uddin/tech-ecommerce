@@ -138,6 +138,7 @@ const PAYMENT_ICON: Record<PaymentCode, ReactNode> = {
   showroom: <IconHome size={16} />,
   sslcommerz: <IconCard size={16} />,
   bkash: <IconSmartphone size={16} />,
+  nagad: <IconSmartphone size={16} />,
 };
 /** The fields inside the first card, which phones can show as a "Deliver to" summary. */
 const FIRST_CARD_FIELDS: CheckoutField[] = ["name", "phone", "email", "note", ...ADDRESS_FIELDS];

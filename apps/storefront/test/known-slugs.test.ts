@@ -5,7 +5,7 @@ import { fixtureCatalogue } from "./fixtures/cms-catalogue.ts";
 // already make, so a made-up slug can go to the per-request twin.
 
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
-vi.mock("../src/payload/enabled.ts", () => ({ cmsEnabled: () => true }));
+vi.mock("../src/payload/enabled.ts", () => ({ cmsEnabled: () => true, shopReadsCms: () => false }));
 vi.mock("payload", () => ({
   getPayload: async () => ({ find: async () => ({ docs: [] }) }),
 }));
@@ -52,7 +52,7 @@ describe("knownGuidesOf", () => {
 });
 
 describe("guideCatalogue", () => {
-  it("sets the known guides from each successful read, keeps them when a read fails", async () => {
+  it("sets the known guides from each successful read, keeps them and the guides when a read fails", async () => {
     expect(knownGuides()).toBeNull();
     mapCatalogue.mockReturnValueOnce(fixtureCatalogue());
     await guideCatalogue();
@@ -61,7 +61,7 @@ describe("guideCatalogue", () => {
     mapCatalogue.mockImplementationOnce(() => {
       throw new Error("db down");
     });
-    expect(await guideCatalogue()).toBeNull();
+    expect(await guideCatalogue()).toEqual(fixtureCatalogue());
     expect(knownGuides()?.guides.has("night-vision")).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { internalWording } from "./internal-wording.ts";
 import { NAME_MAX } from "./overrides.ts";
-import { safetyProblem } from "./safety-wording.ts";
+import { safetyProblem } from "./safety-problem.ts";
 
 /**
  * One product's own approved text (`clients/<id>/import/copy.csv`), for a shop that sells another

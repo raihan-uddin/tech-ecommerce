@@ -271,6 +271,9 @@ medusaIntegrationTestRunner({
         expect([await logins("new-one"), await logins("before")]).toEqual([0, 1]);
         expect([await logins("salma"), await logins("karim")]).toEqual([1, 1]);
         googleAnswers("karim");
+        // The tries above used up this account's requests for now.
+        expect((await ask(karim, body)).status).toBe(429);
+        resetRateLimits();
         expect((await ask(karim, body)).status).toBe(201);
 
         // An account with a password uses that.

@@ -1,11 +1,9 @@
 import "server-only";
 import { formatPrice } from "@technova/ui";
-import { marked } from "marked";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import {
   fillMarkdown,
-  pageMarked,
   parseFaq,
   type ContentDoc,
   type ContentSet,
@@ -19,6 +17,7 @@ import {
   type BusinessSettings,
   type Weekday,
 } from "./data/settings.ts";
+import { pageMarked } from "./markdown.ts";
 import { routes } from "./routes.ts";
 import { site, siteUrl } from "./site.ts";
 
@@ -113,7 +112,7 @@ export async function contentValues(
 /** The FAQ page (#527): intro and, per topic, each question with its answer as HTML. */
 export function renderFaq(doc: ContentDoc, values: Placeholders) {
   const { intro, groups } = parseFaq(fillMarkdown(doc.body, values));
-  const html = (md: string) => marked.parse(md, { async: false });
+  const html = (md: string) => pageMarked.parse(md, { async: false });
   return {
     introHtml: html(intro),
     groups: groups.map((g) => ({
@@ -123,7 +122,7 @@ export function renderFaq(doc: ContentDoc, values: Placeholders) {
   };
 }
 
-/** HTML of the page body. The Markdown is ours (repo); setting values are escaped when filled. */
+/** HTML of the page body. Plain Markdown only (markdown.ts); setting values are escaped when filled. */
 export function renderContent(doc: ContentDoc, values: Placeholders): string {
   return pageMarked.parse(fillMarkdown(doc.body, values), { async: false });
 }

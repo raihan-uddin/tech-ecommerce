@@ -1,8 +1,9 @@
 // Post-deploy warm-up (issue 1455), run by deploy.sh inside the medusa-server container:
 //
-//   node --input-type=module - <base> <host> [categories] [products] < warm-up.mjs
+//   node --input-type=module - <base> <host> [categories] [products] [info: true] < warm-up.mjs
 //
-// GETs, one at a time: /, /bn, one made-up path (a 404), then the first <categories> category pages
+// GETs, one at a time: /, /bn, one made-up path (a 404), the info pages when the shop reads them from
+// the CMS (issue 586), then the first <categories> category pages
 // and <products> product pages listed in the sitemaps. The 404 (issue 1482): live, the first
 // not-found render after a deploy took about 20 s and later ones 0.5 s; requesting one here pays
 // that once, before a shopper or a crawler does. It is rendered per request and leaves no cache
@@ -32,8 +33,29 @@ export function childSitemaps(indexXml) {
 /** A path no shop has: warms the not-found render (issue 1482). */
 export const NOT_FOUND_PATH = "/deploy-warm-up-not-found";
 
+/** Every info page, EN and BN, also those the sitemap leaves out because staff unpublished them. */
+export const INFO_PATHS = [
+  "/about",
+  "/contact",
+  "/delivery",
+  "/how-to-buy",
+  "/warranty",
+  "/terms",
+  "/privacy",
+  "/returns",
+  "/refund",
+  "/payment-terms",
+  "/emi-terms",
+  "/reward-points",
+  "/cookie-policy",
+  "/corporate-sales",
+  "/track-order",
+  "/help",
+  "/faq",
+].flatMap((path) => [path, `/bn${path}`]);
+
 /** The paths to warm, from the two child sitemaps' XML. */
-export function warmPaths(categoriesXml, productsXml, nCategories, nProducts) {
+export function warmPaths(categoriesXml, productsXml, nCategories, nProducts, info = false) {
   const paths = (xml, n) =>
     locs(xml)
       .slice(0, n)
@@ -42,6 +64,7 @@ export function warmPaths(categoriesXml, productsXml, nCategories, nProducts) {
     "/",
     "/bn",
     NOT_FOUND_PATH,
+    ...(info ? INFO_PATHS : []),
     ...paths(categoriesXml, nCategories),
     ...paths(productsXml, nProducts),
   ];
@@ -91,7 +114,7 @@ function get(base, host, path, timeoutMs) {
   });
 }
 
-export async function warmUp(base, host, nCategories, nProducts, log = console.log) {
+export async function warmUp(base, host, nCategories, nProducts, log = console.log, info = false) {
   const sitemap = async (path) => {
     if (!path) return "";
     const r = await get(base, host, path, SITEMAP_TIMEOUT_MS);
@@ -105,6 +128,7 @@ export async function warmUp(base, host, nCategories, nProducts, log = console.l
     await sitemap(products),
     nCategories,
     nProducts,
+    info,
   );
   for (const path of list) {
     const r = await get(base, host, path, PAGE_TIMEOUT_MS);
@@ -115,6 +139,6 @@ export async function warmUp(base, host, nCategories, nProducts, log = console.l
 
 // Run from stdin (`node -`), as deploy.sh does; a test imports the functions instead.
 if (process.argv[1] === "-") {
-  const [base, host, nCategories = "10", nProducts = "20"] = process.argv.slice(2);
-  await warmUp(base, host, Number(nCategories), Number(nProducts));
+  const [base, host, nCategories = "10", nProducts = "20", info] = process.argv.slice(2);
+  await warmUp(base, host, Number(nCategories), Number(nProducts), console.log, info === "true");
 }
