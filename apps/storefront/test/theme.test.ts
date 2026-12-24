@@ -89,6 +89,7 @@ describe("siteTheme", () => {
       installation: !site.features.installation,
       shopper_dark_mode: true,
       package_builder: !site.features.packageBuilder,
+      security_builder: true,
       store_pickup: false,
       wishlist: false,
       compare: false,
