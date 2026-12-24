@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId } from "@medusajs/framework/utils";
-import { recordAuditInTransaction } from "../audit/record";
+import { recordAuditInTransaction, type AuditInput } from "../audit/record";
 import { MATRIX, type Matrix } from "./matrix";
 
 /**
@@ -9,8 +9,15 @@ import { MATRIX, type Matrix } from "./matrix";
  * step like this. Each step is a file in `src/migration-scripts`: `medusa db:migrate`, which every
  * deploy runs, runs each file once per installation and keeps the list in `script_migrations`.
  *
- * A step names only the rights that changed, so a right that was taken away in a shop is never
- * put back by a later step.
+ * A step names only the rights that changed, and touches no other right: what a shop took away
+ * from a role stays away, unless a step names that very right.
+ *
+ * Never change, rename or reuse a step file that has been released: always add a new one. Medusa
+ * remembers a finished step by its file name. A right added to an old file never reaches the
+ * shops that ran it, and a renamed file runs again.
+ *
+ * A new shop runs the steps before its store set-up: they find no roles and count as finished,
+ * and the set-up then writes today's rights.
  */
 export type DefaultRoleChange = {
   /** Shown in the deploy output and kept in the activity log. */
@@ -83,6 +90,7 @@ export async function applyDefaultRoleChange(
       [keys],
     );
     const out: DefaultRoleChangeResult[] = [];
+    const entries: AuditInput[] = [];
     for (const role of roles as { id: string; key: string }[]) {
       const { rows } = await trx.raw(
         `select permission_key from staff_role_permission
@@ -113,7 +121,7 @@ export async function applyDefaultRoleChange(
         );
       }
       const after = [...before.filter((k) => !plan.removed.includes(k)), ...plan.added].sort();
-      await recordAuditInTransaction(trx, {
+      entries.push({
         actor: { user_id: null, role: null },
         action: "role.defaults_update",
         entity_type: "role",
@@ -123,6 +131,9 @@ export async function applyDefaultRoleChange(
         source: "system",
       });
     }
+    // Last, after every role is written: an entry takes the activity log's shop-wide lock, and
+    // that is then held for the shortest time and always after the role locks.
+    for (const entry of entries) await recordAuditInTransaction(trx, entry);
     return out;
   });
 

@@ -30,7 +30,9 @@ describe("steps that bring a change of the default roles to installed shops (iss
     // Red here? A default role changed in packages/permissions/default-matrix.json without a
     // step. Add a file to src/migration-scripts (copy the newest `*-default-roles-*.ts`) that
     // names the rights the role gained (`add`) or lost (`remove`). Without it, shops that are
-    // already installed never get the change.
+    // already installed never get the change. Always a new file: never change, rename or reuse
+    // one that has been released. Medusa remembers a finished step by its file name, so a right
+    // added to an old file never reaches the shops that ran it, and a renamed file runs again.
     expect(roles).toEqual(today);
   });
 
