@@ -63,7 +63,7 @@ pnpm payload migrate        # creates the tables
 CLIENT=tmebd pnpm dev       # then open http://localhost:3000/cms and register with PAYLOAD_OWNER_EMAIL
 ```
 
-Changing a collection: edit it, then `pnpm payload migrate:create <name>` and commit the migration. Node runs these files with its own type stripping, so change the generated `import { MigrateUpArgs, MigrateDownArgs, sql }` to `import { type MigrateDownArgs, type MigrateUpArgs, sql }` and add `.ts` to the import in `migrations/index.ts`. Then `pnpm cms:types`. Dev never uses schema "push".
+Changing a collection: edit it, then `pnpm payload migrate:create <name>` and commit the migration. Node runs these files with its own type stripping, so change the generated `import { MigrateUpArgs, MigrateDownArgs, sql }` to `import { type MigrateDownArgs, type MigrateUpArgs, sql }` and add `.ts` to the import in `migrations/index.ts`. Then `pnpm cms:types`. Dev never uses schema "push". Every label, help text and message is written in English and Bangla with `bilingual()` (`src/lib/cms/admin-text.ts`, issue 1804); `test/cms-admin-text.test.ts` fails for one without Bangla.
 
 Smoke test of the Local API (first owner, roles, draft article in EN and বাংলা, publish and live-edit rules, owner protection, image limits) against an **empty** database: `PAYLOAD_SMOKE_DATABASE_URL=postgres://payload:payload@127.0.0.1:9532/payload pnpm vitest run test/cms-local-api.test.ts`. Without the variable it is skipped (CI).
 
