@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { recordAudit } from "../../../../../lib/audit/record";
+import { withConnectorLock } from "../../../../../lib/connector-lock";
 import { activeProvider } from "../../../../../lib/courier-api/booking";
 import { CourierError } from "../../../../../lib/courier-api/provider";
 import { INTEGRATIONS_MODULE } from "../../../../../modules/integrations";
@@ -30,7 +31,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     message = err.message;
   }
   const service = req.scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
-  await service.saveTest(slug, !message, message);
+  await withConnectorLock(req.scope, slug, () => service.saveTest(slug, !message, message));
   await recordAudit(req.scope, {
     actor: auditActor(req),
     action: "integration.test",

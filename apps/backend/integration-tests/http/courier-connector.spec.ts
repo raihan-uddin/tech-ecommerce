@@ -559,6 +559,15 @@ medusaIntegrationTestRunner({
         await configure(o.container, { api_key: "test-courier-value-0003" });
         const view = await api.get(`/admin/integrations/${FAKE_COURIER}`, opts(owner.headers));
         expect(view.data.integration.last_test_ok).toBeNull();
+        // The result is written in the connector's turn, like a save: 409 while it stays busy.
+        const locking = o.container.resolve(Modules.LOCKING);
+        const lockKey = `integration:${FAKE_COURIER}`;
+        await locking.acquire(lockKey, { ownerId: "test" });
+        const busy = await test(owner.headers);
+        await locking.release(lockKey, { ownerId: "test" });
+        expect(busy.status).toBe(409);
+        const after = await api.get(`/admin/integrations/${FAKE_COURIER}`, opts(owner.headers));
+        expect(after.data.integration.last_test_ok).toBeNull();
       });
     });
   },

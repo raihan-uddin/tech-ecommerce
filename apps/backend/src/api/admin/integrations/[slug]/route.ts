@@ -37,8 +37,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 /**
  * POST /admin/integrations/:slug {values} (`integrations.keys.edit`). A blank secret keeps the
  * stored value; a blank non-secret field clears it. Secrets are encrypted here, before the
- * workflow. One save of a connector at a time; 409 "try again" when another one keeps it busy.
- * Audited by the workflow with field names only (self-audited: core-writes skips it).
+ * workflow. Audited by the workflow with field names only (self-audited: core-writes skips it).
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateConnectorBody>>,
@@ -50,6 +49,7 @@ export async function POST(
   const { settings, secrets, errors } = prepareValues(slug, def, req.validatedBody.values);
   if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
 
+  // One change to a connector at a time; 409 "try again" when another one keeps it busy.
   await withConnectorLock(req.scope, slug, () =>
     updateConnectorWorkflow(req.scope).run({
       input: { slug, settings, secrets, actor: auditActor(req) },
