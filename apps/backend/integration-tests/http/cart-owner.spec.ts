@@ -7,7 +7,6 @@ import {
   createPromotionsWorkflow,
   deleteProductVariantsWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { forgetRenewals } from "../../src/lib/cart-owner";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
@@ -251,9 +250,12 @@ medusaIntegrationTestRunner({
 
         const own = await send("post", `/store/carts/${cartId}/renew`, a.headers);
         expect(own.data).toMatchObject({ cart_id: cartId, lines: {}, total_changed: false });
-        forgetRenewals(); // for a minute after a copy it cannot be ordered (issue 2156)
+        // For a minute after a copy it cannot be ordered (issue 2156).
+        const now = Date.now;
+        const later = jest.spyOn(Date, "now").mockImplementation(() => now() + 61_000);
         const done = await checkout(cartId, a.headers, A_ADDRESS);
         expect(done.data.type).toBe("order");
+        later.mockRestore();
         expect((await send("get", "/store/orders", a.headers)).data.orders).toHaveLength(1);
         expect((await send("get", "/store/orders", b.headers)).data.orders).toHaveLength(0);
         // An ordered cart holds the order: nothing for anyone else, not even its products.

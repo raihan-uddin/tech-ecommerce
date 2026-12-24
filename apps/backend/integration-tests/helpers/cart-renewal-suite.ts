@@ -6,7 +6,6 @@ import {
   ProductStatus,
 } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
-import { forgetRenewals } from "../../src/lib/cart-owner";
 import { GATEWAYS } from "../../src/lib/payments/gateways";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -161,9 +160,11 @@ export function cartRenewalSuite(
     const late = await cart.complete();
     expect([late.status, late.data.type]).toEqual([400, "not_allowed"]);
     expect(await counts()).toEqual([0, 2]);
-    // It is still the customer's cart: a minute later they can order it.
-    forgetRenewals();
+    // A customer who has only the old cart, on another device: a minute later they can order it.
+    const now = Date.now;
+    jest.spyOn(Date, "now").mockImplementation(() => now() + 61_000);
     expect((await cart.complete()).data.type).toBe("order");
+    expect((await counts())[0]).toBe(1);
   });
 
   describe("a gateway payment started 61 minutes ago: the renewal completes the cart itself", () => {

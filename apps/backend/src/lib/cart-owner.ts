@@ -269,8 +269,6 @@ const recent = new Map<string, { at: number; renewed: RenewedCart }>();
  */
 export const justCopied = (id: string, now = Date.now()) =>
   [...recent].some(([key, { at }]) => key.startsWith(`${id}|`) && at > now - RECENT_MS);
-/** For tests: as if that minute was over. */
-export const forgetRenewals = () => recent.clear();
 
 /** What the workflow engine tells about a cart's completion. */
 type Completed = {
