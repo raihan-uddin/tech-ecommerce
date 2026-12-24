@@ -32,14 +32,14 @@ const PARTS: Part[] = [
   part("terminal-dear", 12000, both),
   part("clock", 4000, { terminal_functions: ["attendance"], door_relay: false }),
   part("terminal-unknown-relay", 3000, { terminal_functions: ["access", "attendance"] }),
-  part("maglock", 2500, { lock_fail_mode: "fail_safe" }),
-  part("strike", 1800, { lock_fail_mode: "fail_secure" }),
-  part("mystery-lock", 1500),
-  part("u-bracket", 600, { bracket_type: "u" }),
-  part("zl-bracket", 700, { bracket_type: "zl" }),
-  part("exit", 300),
-  part("psu", 1100),
-  part("battery", 1400),
+  part("maglock", 2500, { door_part: "lock", lock_fail_mode: "fail_safe" }),
+  part("strike", 1800, { door_part: "lock", lock_fail_mode: "fail_secure" }),
+  part("mystery-lock", 1500, { door_part: "lock" }),
+  part("u-bracket", 600, { door_part: "bracket", bracket_type: "u" }),
+  part("zl-bracket", 700, { door_part: "bracket", bracket_type: "zl" }),
+  part("exit", 300, { door_part: "exit_button" }),
+  part("psu", 1100, { door_part: "power_supply" }),
+  part("battery", 1400, { door_part: "backup_battery" }),
   part("cat6", 25, {}, { available: 1000 }),
 ];
 /** The catalogue with some parts changed. */
@@ -106,7 +106,10 @@ describe("a complete package", () => {
     expect([r.status, r.installation.mode, r.totals.total]).toEqual(["ok", "phone", 3000]);
   });
 
-  it("a fail-safe lock always gets the backup power advice", () => {
+  it("a fail-safe lock always gets the backup power advice, never as a green tick", () => {
+    expect(says(run(access(door("metal"), { backup_power: true })), "backup_power")).toMatchObject([
+      { level: "warn", message: SAFETY_TEXTS.opens_in_power_cut_battery },
+    ]);
     expect(says(run(access(door("metal"))), "backup_power")).toMatchObject([
       { level: "warn", message: SAFETY_TEXTS.opens_in_power_cut },
     ]);
@@ -123,7 +126,12 @@ describe("glass always gets a U-bracket", () => {
   it.each([
     ["none chosen", null, {}],
     ["another shape", "zl-bracket", {}],
-    ["no shape known", "u-bracket", { "u-bracket": { attributes: {} } }],
+    ["no shape known", "u-bracket", { "u-bracket": { attributes: { door_part: "bracket" } } }],
+    [
+      "not known to be a bracket",
+      "u-bracket",
+      { "u-bracket": { attributes: { bracket_type: "u" } } },
+    ],
     ["no longer sold", "gone", {}],
     ["out of stock", "u-bracket", { "u-bracket": { stock: "out" as const } }],
   ])("%s: never a finished package, and no other bracket", (_n, bracket, changes) => {
@@ -201,11 +209,65 @@ describe("whatever could shut people in ends in Ask an engineer", () => {
     }
   });
 
+  it("a door without a bracket, other than glass, gets a notice", () => {
+    expect(says(run(access(door("metal"))), "bracket")).toMatchObject([{ level: "warn" }]);
+  });
+
   it("a door type without a lock in the settings, and more doors than the limit", () => {
     for (const doors of [door("shutter"), door("glass", 17), []]) {
       const r = run(access(doors));
       expect([r.status, r.actions]).toEqual(["incomplete", ["ask_engineer"]]);
     }
+  });
+});
+
+describe("a product counts only for what its data says it is", () => {
+  const parts = (over: Partial<Security["accessories"]>) =>
+    context({
+      accessories: {
+        exit_button: "exit",
+        power_supply: "psu",
+        backup_battery: "battery",
+        ...over,
+      },
+    });
+  const answers = access(door("metal"), { backup_power: true });
+
+  it("only a known exit button is one: not the lock, the supply, the terminal or an unknown product", () => {
+    for (const id of ["maglock", "psu", "u-bracket", "terminal", "cat6"]) {
+      const r = run(answers, PARTS, parts({ exit_button: id }));
+      expect([id, r.status, r.actions]).toEqual([id, "incomplete", ["ask_engineer"]]);
+      expect(r.lines.some((l) => l.role === "exit_button")).toBe(false);
+    }
+    const unknown = run(answers, stock({ exit: { attributes: {} } }));
+    expect(unknown.status).toBe("incomplete");
+    expect(says(unknown, "accessory")[0]!.missing_data).toEqual([
+      { key: "door_part", products: 1 },
+    ]);
+  });
+
+  it("only a known lock is one", () => {
+    const attributes = { lock_fail_mode: "fail_safe" };
+    for (const door_part of [undefined, "exit_button"]) {
+      const r = run(answers, stock({ maglock: { attributes: { ...attributes, door_part } } }));
+      expect([r.status, r.actions]).toEqual(["incomplete", ["ask_engineer"]]);
+      expect(r.requested).toEqual([]);
+    }
+  });
+
+  it("another product as power supply, battery or cable is not added, and the answer says so", () => {
+    const wrong = parts({ power_supply: "exit", backup_battery: "psu" });
+    wrong.settings.accessories.cat6_per_m = "terminal";
+    const r = run(answers, PARTS, wrong);
+    expect(r.lines.map((l) => l.role)).toEqual(["terminal", "lock", "exit_button"]);
+    expect(says(r, "accessory").map((c) => c.level)).toEqual(["warn", "warn"]);
+    expect(says(r, "cable")[0]!.level).toBe("warn");
+  });
+
+  it("a door part is never the terminal", () => {
+    const only = PARTS.filter((p) => !p.variant_id.startsWith("terminal"));
+    const odd = part("odd", 100, { ...both, door_part: "lock" });
+    expect(run(access(door("metal")), [...only, odd]).status).toBe("incomplete");
   });
 });
 
@@ -282,7 +344,118 @@ describe("terminals", () => {
     expect(r.swaps).toMatchObject([
       { role: "terminal", from: { variant_id: "terminal-dear" }, to: { variant_id: "terminal" } },
     ]);
+    // Deleted from the shop: replaced, and the customer is told.
+    const gone = pick("deleted");
+    expect(gone.swaps).toMatchObject([{ from: null, to: { variant_id: "terminal" } }]);
+    expect(gone.swaps[0]!.reason.en).toContain("no longer sold");
   });
+});
+
+describe("door counts", () => {
+  it.each([[3, -2], [1.5], [Number.NaN], [0], [Infinity], ["2"], [17], [16, 1]])(
+    "%s, %s: only whole numbers from 1, and 16 in all",
+    (...counts) => {
+      const types: DoorType[] = ["metal", "glass"];
+      const doors = counts.map((count, i) => ({ type: types[i]!, count: count as number }));
+      const r = run(access(doors));
+      expect([r.status, r.lines, r.requested]).toEqual(["incomplete", [], []]);
+      expect(says(r, "doors")).toHaveLength(1);
+      expect(r.totals).toEqual({ currency: "BDT", items: 0, installation: null, total: 0 });
+    },
+  );
+
+  it("an unknown door type is not a door", () => {
+    expect(run(access([{ type: "gate" as DoorType, count: 1 }])).status).toBe("incomplete");
+  });
+});
+
+/** 3,000 generated catalogues, settings and answers, the same ones on every run. */
+it("no generated package breaks a safety rule", () => {
+  let seed = 606;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0; // mulberry32
+    let v = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v;
+    return ((v ^ (v >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = <T>(of: readonly T[]) => of[Math.floor(rnd() * of.length)]!;
+  /** Mostly the right product, else any or none. */
+  const chosen = (right: string) =>
+    rnd() < 0.9 ? right : pick([null, "gone", ...PARTS.map((p) => p.variant_id)]);
+  const seen = { ok: 0, blocked: 0, incomplete: 0, requested: 0 };
+  for (let i = 0; i < 3000; i++) {
+    const parts = PARTS.map((p) => {
+      const attributes = { ...p.attributes };
+      for (const key of Object.keys(attributes)) if (rnd() < 0.03) delete attributes[key];
+      const out = rnd() < 0.08;
+      return { ...p, attributes, stock: out ? ("out" as const) : p.stock, available: out ? 0 : 50 };
+    });
+    const ctx = context({
+      doors: {
+        glass: { lock: chosen("maglock"), bracket: chosen("u-bracket") },
+        wooden: { lock: chosen("maglock"), bracket: chosen("zl-bracket") },
+        metal: { lock: chosen("maglock"), bracket: null },
+        shutter: { lock: rnd() < 0.5 ? "strike" : chosen("maglock"), bracket: null },
+      },
+      accessories: {
+        exit_button: chosen("exit"),
+        power_supply: chosen("psu"),
+        backup_battery: chosen("battery"),
+      },
+    });
+    const types = (["glass", "wooden", "metal", "shutter"] as const).filter(() => rnd() < 0.4);
+    const doors = types.map((type) => ({
+      type,
+      count: rnd() < 0.04 ? pick([-1, 0, 1.5]) : pick([1, 2, 3]),
+    }));
+    const escape_door = rnd() < 0.1;
+    const answers = access(doors, { escape_door, backup_power: rnd() < 0.5 });
+    const r = evaluateSecurity(
+      {
+        answers,
+        picks: rnd() < 0.3 ? { terminal: { variant_id: pick(PARTS).variant_id } } : undefined,
+      },
+      parts,
+      ctx,
+    );
+    seen[r.status]++;
+    if (r.requested.length) seen.requested++;
+    const byId = new Map(parts.map((p) => [p.variant_id, p]));
+    const total = r.lines.reduce((n, l) => n + l.unit_price * l.quantity, 0);
+    expect(r.totals.items).toBe(total);
+    expect(r.lines.every((l) => Number.isInteger(l.quantity) && l.quantity > 0)).toBe(true);
+    const requested = r.requested.map((q) => q.variant_id);
+    expect(r.lines.some((l) => requested.includes(l.variant_id))).toBe(false);
+    expect(new Set(r.lines.map((l) => l.product_id)).size).toBe(r.lines.length);
+    if (r.status !== "ok") continue;
+    const count = doors.reduce((n, d) => n + d.count, 0);
+    const of = (role: string) => r.lines.filter((l) => l.role === role);
+    const sum = (list: { quantity: number }[]) => list.reduce((n, l) => n + l.quantity, 0);
+    const locks = [...of("lock"), ...r.requested];
+    expect([escape_door, sum(of("exit_button")), sum(locks), sum(of("terminal"))]).toEqual([
+      false,
+      count,
+      count,
+      count,
+    ]);
+    for (const l of locks) {
+      expect(byId.get(l.variant_id)!.attributes).toMatchObject({
+        door_part: "lock",
+        lock_fail_mode: "fail_safe",
+      });
+    }
+    for (const l of of("exit_button")) {
+      expect(byId.get(l.variant_id)!.attributes.door_part).toBe("exit_button");
+    }
+    for (const l of of("terminal")) {
+      expect(byId.get(l.variant_id)!.attributes.door_relay).toBe(true);
+    }
+    const glass = doors.find((d) => d.type === "glass")?.count ?? 0;
+    const u = of("bracket").filter((l) => byId.get(l.variant_id)!.attributes.bracket_type === "u");
+    expect(sum(u)).toBeGreaterThanOrEqual(glass);
+  }
+  // The rules were really tried: every kind of answer came up often.
+  for (const n of Object.values(seen)) expect(n).toBeGreaterThan(50);
 });
 
 describe("installation and prices", () => {
@@ -313,7 +486,7 @@ describe("installation and prices", () => {
     expect(far.installation.quoted_separately).toHaveLength(1);
   });
 
-  it("the shared rules hold: margin, changed prices, one product used twice", () => {
+  it("the shared rules hold: margin and changed prices", () => {
     expect(run(access(door("metal")), stock({ terminal: { cost: 20000 } })).status).toBe("blocked");
     const r = evaluateSecurity(
       { answers: access(door("metal")), seen_prices: { maglock: 2000 } },
@@ -321,12 +494,6 @@ describe("installation and prices", () => {
       context(),
     );
     expect(says(r, "price_changed")).toMatchObject([{ price_change: { from: 2000, to: 2500 } }]);
-    const twice = context({
-      accessories: { exit_button: "exit", power_supply: "exit", backup_battery: null },
-    });
-    const short = run(access(door("metal")), stock({ exit: { available: 1 } }), twice);
-    expect(says(short, "stock")).toHaveLength(1);
-    expect(short.status).toBe("blocked");
   });
 
   it("a cost never appears in an answer", () => {
