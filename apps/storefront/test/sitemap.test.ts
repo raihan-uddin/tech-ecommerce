@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { contentUpdatedAt } from "../src/lib/content-doc.ts";
 import { pageAlternates } from "../src/i18n/alternates.ts";
 import { buildCategoryTree, categoriesWithProducts } from "../src/lib/catalog/categories.ts";
 import { toProductDetail } from "../src/lib/catalog/product-detail.ts";
 import { indexableLocales, productNoindex } from "../src/lib/catalog/products.ts";
 import {
+  brandLastmod,
   brandUrls,
   categoryUrls,
   pageUrls,
@@ -48,8 +50,61 @@ describe("pageUrls", () => {
     ]);
   });
 
+  it("lastmod is each language's own date of change, left out where none is known", () => {
+    const doc = (body: string, updatedAt?: string) => ({
+      title: "T",
+      status: "approved",
+      body,
+      ...(updatedAt ? { updatedAt } : {}),
+    });
+    const urls = pageUrls(origin, both, [
+      {
+        path: "/terms",
+        docs: {
+          en: doc("Text\n\nLast updated: 4 December 2026"),
+          bn: doc("লেখা\n\nসর্বশেষ আপডেট: 23 ডিসেম্বর 2026"),
+        },
+      },
+      { path: "/about", docs: { en: doc("Text") } },
+      { path: "/faq", docs: { en: doc("Text", "2026-12-19T08:00:00.000Z") } },
+    ]);
+    expect(urls.map((u) => [u.loc.slice(origin.length), u.lastmod])).toEqual([
+      ["", undefined],
+      ["/bn", undefined],
+      ["/terms", "2026-12-04"],
+      ["/bn/terms", "2026-12-23"],
+      ["/about", undefined],
+      ["/faq", "2026-12-19T08:00:00.000Z"],
+    ]);
+    expect("lastmod" in urls[0]!).toBe(false);
+  });
+
+  it("a date that does not exist or cannot be read is no date", () => {
+    for (const line of ["31 November 2026", "Dec 4, 2026", "4 Decembre 2026", "{{date}}"]) {
+      const body = `Last updated: ${line}`;
+      expect(contentUpdatedAt({ title: "T", status: "approved", body }), line).toBeUndefined();
+    }
+  });
+
   it("one locale: no hreflang", () => {
     expect(pageUrls(origin, ["en"])).toEqual([{ loc: origin }]);
+  });
+});
+
+describe("brandUrls lastmod", () => {
+  it("is the newest change of the brand's products; the index and an undated brand have none", () => {
+    const changed = brandLastmod([
+      { handle: "a", brand: { handle: "dahua" }, updated_at: "2026-12-01T00:00:00Z" },
+      { handle: "b", brand: { handle: "dahua" }, updated_at: "2026-12-10T00:00:00+06:00" },
+      { handle: "c", brand: { handle: "dahua" }, updated_at: "not a date" },
+      { handle: "d", brand: { handle: "lexar" }, updated_at: null },
+      { handle: "e", updated_at: "2026-12-22T00:00:00Z" },
+    ]);
+    expect(brandUrls(["dahua", "lexar"], origin, ["en"], (h) => changed.get(h))).toEqual([
+      { loc: `${origin}/brands` },
+      { loc: `${origin}/brand/dahua`, lastmod: "2026-12-09T18:00:00.000Z" },
+      { loc: `${origin}/brand/lexar` },
+    ]);
   });
 });
 

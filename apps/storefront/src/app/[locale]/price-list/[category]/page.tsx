@@ -30,6 +30,7 @@ import { priceListPath } from "../../../../lib/routes.ts";
 import { listCategory, listCategoryCards } from "../../../../lib/search.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
+import { fitDescription, fitTitle } from "../../../../lib/seo-fit.ts";
 import { seoTemplates } from "../../../../lib/seo-templates.ts";
 import { breadcrumbListJsonLd, itemListJsonLd } from "../../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../../lib/bangla-site.ts";
@@ -118,7 +119,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     store: site.name,
     count: formatNumber(all.length),
   };
-  const page1Title = template("title", vars) ?? t("title", { category: node.name, month });
+  const ownTitle = template("title", vars);
   const page1Description =
     template("description", vars) ??
     t("metaDescription", {
@@ -128,17 +129,24 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       count: tCategory("count", { count: all.length, n: formatNumber(all.length) }),
     });
   // Page 2+ get their own title and description (issue 547).
-  const { title, description } = pagedSeo(
-    { title: page1Title, description: page1Description },
+  const names = { category: node.name, month };
+  const { titles, descriptions } = pagedSeo(
+    {
+      // The built-in title gives up its less important parts until it fits (issue 1645).
+      titles: ownTitle ? [ownTitle] : [t("title", names), t("titleShort", names)],
+      descriptions: [page1Description],
+    },
     page,
     tCategory("page"),
   );
+  const { text: title, title: titleTag } = fitTitle(titles, site.name);
+  const description = fitDescription(descriptions);
   // Self-canonical, `?page=n` included (§3); a filter chip makes the page noindex,follow (§5).
   const noindex = hasFilters(filters);
   const canonicalQuery = page > 1 ? `page=${page}` : "";
   const origin = siteUrl();
   return {
-    title,
+    title: titleTag,
     description,
     alternates: await siteAlternates(
       path,

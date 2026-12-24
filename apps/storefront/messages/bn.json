@@ -1,6 +1,7 @@
 {
   "meta": {
     "homeTitle": "{store} | বাংলাদেশে সিসিটিভি, সিকিউরিটি ও আইটি পণ্য",
+    "titleShort": "{name}-এর দাম",
     "description": "{store}-এ বাংলাদেশে সিসিটিভি, সিকিউরিটি ও আইটি পণ্যের দাম।"
   },
   "common": {
@@ -406,6 +407,7 @@
   },
   "priceList": {
     "title": "বাংলাদেশে {category}-এর দামের তালিকা ({month})",
+    "titleShort": "{category}-এর দামের তালিকা ({month})",
     "metaDescription": "{store}-এ {month}-এর {category}-এর দামের তালিকা: {count}, প্রতিটির মডেল, মূল স্পেসিফিকেশন, দাম ও স্টকের অবস্থা।",
     "crumb": "{category}-এর দামের তালিকা",
     "quickAnswer": "সংক্ষেপে উত্তর",
@@ -468,6 +470,7 @@
   "pdp": {
     "title": "বাংলাদেশে {name}-এর দাম",
     "metaDescription": "{store}-এ বাংলাদেশে {name}-এর দাম। স্পেসিফিকেশন, স্টক ও ডেলিভারির তথ্য দেখুন।",
+    "metaDescriptionShort": "{store}-এ বাংলাদেশে {name}-এর দাম।",
     "breadcrumb": "আপনি এখানে আছেন",
     "englishNotice": "এই পণ্যের কিছু তথ্য আপাতত ইংরেজিতে দেখানো হচ্ছে।",
     "model": "মডেল: {model}",

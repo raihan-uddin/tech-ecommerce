@@ -138,13 +138,16 @@ const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
  * A known product's clean URL goes to its cached twin, All Brands with `?q=` to its per-request
  * twin (lib/query-route.ts, issue 1274), a guide, author or showroom path that is not a published
  * one to its per-request twin (issue 1484). Every method, so a server action re-renders the same
- * route the page came from. The locale redirects next-intl decided (e.g. /en/… to /…) are kept.
+ * route the page came from. The locale redirect next-intl decided (/en/… to /…) is kept, as a 308.
  */
 async function catalogueRoute(
   request: NextRequest,
   intlResponse: NextResponse,
 ): Promise<NextResponse> {
-  if (intlResponse.headers.has("location")) return intlResponse;
+  // English has no prefix for good, so the redirect is permanent (issue 1645); next-intl sends 307.
+  if (intlResponse.headers.has("location")) {
+    return new NextResponse(null, { status: 308, headers: intlResponse.headers });
+  }
   const { pathname, searchParams } = request.nextUrl;
   const catalogue = catalogueRoutePath(
     pathname,

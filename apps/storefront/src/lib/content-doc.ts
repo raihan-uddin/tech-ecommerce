@@ -15,6 +15,8 @@ export interface ContentDoc {
   ogImage?: string;
   /** Policy page only: a condition the return form repeats above its button (issue 230). */
   returnFormNote?: string;
+  /** A CMS page's last publish (ISO), for the sitemap. A file has its "Last updated" line. */
+  updatedAt?: string;
   /** Markdown after the front matter, still with {{placeholders}}. */
   body: string;
 }
@@ -147,6 +149,42 @@ export function parseFaq(body: string): { intro: string; groups: FaqGroup[] } {
 /** Headings the policy template lifts into the summary box (252:59683). */
 const SUMMARY_TITLES = new Set(["In short", "সংক্ষেপে"]);
 
+/** Month names as the pages write them. */
+const MONTHS = [
+  ["January", "জানুয়ারি", "জানুয়ারী"],
+  ["February", "ফেব্রুয়ারি", "ফেব্রুয়ারী"],
+  ["March", "মার্চ"],
+  ["April", "এপ্রিল"],
+  ["May", "মে"],
+  ["June", "জুন"],
+  ["July", "জুলাই"],
+  ["August", "আগস্ট"],
+  ["September", "সেপ্টেম্বর"],
+  ["October", "অক্টোবর"],
+  ["November", "নভেম্বর"],
+  ["December", "ডিসেম্বর"],
+].map((names) => names.map((name) => name.normalize("NFC")));
+
+const UPDATED_LINE = /^(?:Last updated|সর্বশেষ আপডেট):\s*\S/;
+
+/**
+ * When the page's text last changed, for the sitemap's `lastmod`: the CMS date, else the day in
+ * the text's "Last updated: 24 December 2026" line ("সর্বশেষ আপডেট: 24 ডিসেম্বর 2026").
+ * undefined when neither gives a real date: a date is never made up.
+ */
+export function contentUpdatedAt(doc: ContentDoc | undefined): string | undefined {
+  if (!doc) return undefined;
+  if (doc.updatedAt) return doc.updatedAt;
+  const line = doc.body.split("\n").find((l) => UPDATED_LINE.test(l));
+  const m = line && /:\s*(\d{1,2})\s+(\S+)\s+(\d{4})\s*$/.exec(line);
+  if (!m) return undefined;
+  const month = MONTHS.findIndex((names) => names.includes(m[2]!.normalize("NFC")));
+  if (month < 0) return undefined;
+  const date = new Date(Date.UTC(Number(m[3]), month, Number(m[1])));
+  // 31 November would roll over to December.
+  return date.getUTCMonth() === month ? date.toISOString().slice(0, 10) : undefined;
+}
+
 export interface PolicyParts {
   /** The full "Last updated" line, lifted under the title (252:59682). */
   updated?: string;
@@ -178,7 +216,7 @@ export function splitPolicy(body: string): PolicyParts {
       }
       inSummary = false;
     }
-    if (/^(?:Last updated|সর্বশেষ আপডেট):\s*\S/.test(line)) {
+    if (UPDATED_LINE.test(line)) {
       updated = line.trim();
       continue;
     }
