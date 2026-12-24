@@ -1,7 +1,15 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MAX_EMAIL_ATTEMPTS, retryDue } from "../order-emails";
 import { orderEmailOutdated } from "../outdated";
-import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../templates";
+import {
+  BACK_IN_STOCK,
+  PRICE_DROP,
+  REVIEW_REQUEST,
+  STAFF_BUILDER_LEAD,
+  STAFF_CONTACT_MESSAGE,
+  STAFF_PRODUCT_REQUESTS,
+  TEMPLATES,
+} from "../templates";
 
 const ask = (
   order: object | null,
@@ -61,6 +69,17 @@ describe("orderEmailOutdated", () => {
       // Cancelled at the courier, then brought by our own people (issue 483).
       const own = { courier: "own_delivery", courier_booking: { status: "cancelled" } };
       expect(await shipped({ metadata: own })).toBe(false);
+      // Or sent by hand: only a cancel after it left counts (issue 1882).
+      for (const [hour, outdated] of [
+        ["05", false],
+        ["07", true],
+      ] as const) {
+        const booking = { status: "cancelled", status_at: `2026-12-24T${hour}:00:00Z` };
+        const f = { shipped_at: "2026-12-24T06:00:00Z", metadata: { courier_booking: booking } };
+        expect(await shipped(f)).toBe(outdated);
+        const test = { ...f, metadata: { courier_booking: { ...booking, sandbox: true } } };
+        expect(await shipped(test)).toBe(outdated);
+      }
       expect(await ask(open, template, { fulfillment_id: "ful_1" })).toBe(true);
     },
   );
@@ -188,7 +207,15 @@ describe("retryDue", () => {
   it("no email with a link that expires can be stored, so none is retried", () => {
     // They are sent straight to Brevo (docs/runbooks/order-emails.md). One that is added here
     // would be retried for 12 hours: give it a limit of its own first.
-    for (const id of [...TEMPLATES, BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST])
+    for (const id of [
+      ...TEMPLATES,
+      BACK_IN_STOCK,
+      PRICE_DROP,
+      REVIEW_REQUEST,
+      STAFF_BUILDER_LEAD,
+      STAFF_CONTACT_MESSAGE,
+      STAFF_PRODUCT_REQUESTS,
+    ])
       expect(id).not.toMatch(/reset|password|confirm|invite|sign-?in|login|otp|code|link/);
   });
 });

@@ -4,7 +4,6 @@ import {
   ContainerRegistrationKeys,
   Modules,
   PaymentCollectionStatus,
-  PaymentSessionStatus,
 } from "@medusajs/framework/utils";
 import {
   createStep,
@@ -12,7 +11,8 @@ import {
   StepResponse,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../../lib/seed-store";
+import { BY_HAND, closeSession, openByHand } from "../../lib/cash-payment";
+import { JOB_ALERT } from "../../lib/job-alerts";
 
 type OpenPayment = {
   id: string;
@@ -24,14 +24,13 @@ type OpenPayment = {
   canceled_at: string | null;
   captures?: { id: string }[];
   payment_session?: { metadata?: Record<string, unknown> | null } | null;
+  /** Set when an earlier failure left it closed: the order may have changed since. */
+  owed?: number;
 };
 
 type Collection = { id: string; status: string; created_at: string; payments?: OpenPayment[] };
 
 type Undo = { order_id: string; display_id: number; open: OpenPayment[]; not_paid: string[] };
-
-/** Paid by hand: opening a payment again calls no gateway. */
-const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
 
 const TRIES = 3;
 
@@ -40,7 +39,8 @@ async function makePayable(container: MedusaContainer, undo: Undo) {
   if (order.status === "canceled") return;
   const module = container.resolve(Modules.PAYMENT);
   for (const p of undo.open) {
-    const { amount, currency_code } = p;
+    const { amount: closedAmount, currency_code } = p;
+    const amount = p.owed ?? closedAmount;
     const { payments = [], payment_sessions = [] } = await module.retrievePaymentCollection(
       p.payment_collection_id,
       { relations: ["payments.captures", "payment_sessions"] },
@@ -48,25 +48,23 @@ async function makePayable(container: MedusaContainer, undo: Undo) {
     const now = payments.find((x) => x.id === p.id);
     // Never closed, or its money arrived while the cancel ran: never ask for it twice.
     if (!now?.canceled_at || now.captures?.length) continue;
-    // The closed session would still count in the collection's authorised amount.
-    await module.updatePaymentSession({
-      id: p.payment_session_id,
-      data: {},
-      amount,
-      currency_code,
-      status: PaymentSessionStatus.CANCELED,
-    });
-    // On a second try, carry on with the session the first one opened.
-    const session =
-      payment_sessions.find((s) => s.metadata?.replaces === p.id) ??
-      (await module.createPaymentSession(p.payment_collection_id, {
+    await closeSession(module, p);
+    if (amount !== closedAmount) {
+      await module.updatePaymentCollections(p.payment_collection_id, { amount });
+    }
+    await openByHand(
+      module,
+      p.payment_collection_id,
+      {
         provider_id: p.provider_id,
         amount,
         currency_code,
-        data: {},
-        metadata: { replaces: p.id },
-      }));
-    await module.authorizePaymentSession(session.id, {});
+        // Keeps what a parcel left to collect (`cash_out`, issue 1845).
+        metadata: { ...p.payment_session?.metadata, replaces: p.id },
+      },
+      // On a second try, carry on with the session the first one opened.
+      payment_sessions.find((s) => s.metadata?.replaces === p.id && Number(s.amount) === amount),
+    );
   }
   if (!undo.not_paid.length) return;
   const due = await module.listPaymentCollections(
@@ -93,7 +91,7 @@ async function makePayable(container: MedusaContainer, undo: Undo) {
  * amount, and sets the collections still to be paid (an order staff edited) back to "not paid".
  * Cash on delivery and showroom payments only. A payment with money taken is left alone, also when
  * the money arrived during the cancel (Medusa closes that one too); this never captures or refunds.
- * What an earlier repair could not open again is tried again here.
+ * What an earlier failure left closed is tried again here, for what the order owes now.
  */
 const keepPayableStep = createStep(
   "keep-order-payable",
@@ -128,16 +126,20 @@ const keepPayableStep = createStep(
       (a, c) => (a && new Date(a.created_at) > new Date(c.created_at) ? a : c),
       undefined,
     );
-    const leftClosed = Number(row?.summary?.pending_difference ?? 0) > 0 ? newest?.id : undefined;
+    const owed = Number(row?.summary?.pending_difference ?? 0);
+    const leftClosed = owed > 0 ? newest?.id : undefined;
     return new StepResponse(undefined, {
       order_id,
       display_id: row?.display_id ?? 0,
-      open: payments.filter(
-        (p) =>
-          BY_HAND.includes(p.provider_id) &&
-          !p.captures?.length &&
-          (!p.canceled_at || (p.payment_collection_id === leftClosed && !replaced.includes(p.id))),
-      ),
+      open: payments
+        .filter(
+          (p) =>
+            BY_HAND.includes(p.provider_id) &&
+            !p.captures?.length &&
+            (!p.canceled_at ||
+              (p.payment_collection_id === leftClosed && !replaced.includes(p.id))),
+        )
+        .map((p) => (p.canceled_at ? { ...p, owed } : p)),
       not_paid: collections
         .filter(
           (c) =>
@@ -157,12 +159,15 @@ const keepPayableStep = createStep(
         return await makePayable(container, undo);
       } catch (err) {
         if (tried < TRIES) continue;
-        container
-          .resolve(ContainerRegistrationKeys.LOGGER)
-          .error(
-            `[order cancel] ORDER #${undo.display_id} CANNOT BE PAID: its cancel failed and was undone, ` +
-              `but its payment could not be opened again (${undo.order_id}): ${(err as Error).message}`,
-          );
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        // log-alerts.sh emails the first line: the record id only.
+        logger.error(
+          `${JOB_ALERT} order cannot be paid after an undone cancel: ids=${undo.order_id}`,
+        );
+        logger.error(
+          `[order cancel] ORDER #${undo.display_id} CANNOT BE PAID: its cancel failed and was undone, ` +
+            `but its payment could not be opened again (${undo.order_id}): ${(err as Error).message}`,
+        );
         return;
       }
     }

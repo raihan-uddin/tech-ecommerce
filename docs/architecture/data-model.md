@@ -94,7 +94,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 
 Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
 
-Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label.
+Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label. A courier booking (`metadata.courier_booking`) that was cancelled before the parcel left stays on it but no longer counts for its emails, tracking page and review request (`parcelBooking` in `lib/couriers.ts`, issue 1882).
 
 **Return reason keys (issue 348).** Medusa's `return_reason` has one `label`, so two `metadata` keys go with the four reasons the seed creates:
 
@@ -246,6 +246,8 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | locale | enum `en` \| `bn` | |
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
 | | staff_note | text, null | call-back notes |
+| `account_deletion_request` | customer_id | text, **unique** | an open request to delete the account (issue 223); plain id, no link. Open requests only: withdrawing, closing and the erase delete the row, the audit log keeps the history. No contact details |
+| | locale | enum `en` \| `bn` | language of the emails about it |
 
 Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.
 
@@ -557,6 +559,15 @@ A link not used for 12 months is deleted, except one a stored quotation points a
 **A quotation's own link (issue 1786, no new column).** A shopper's link has a `fingerprint` made from the package and its prices, so the same package gives the same code. A quotation's link has `quotation:{number}` instead, so it is never shared with another quotation or shopper. Withdrawing soft-deletes the row, sets its fingerprint to `withdrawn:{id}` and clears `quotation.share_code`; the next link of the same package or quotation is a new row with a new random code. Links of quotations made before this change stay one per package.
 
 `shop_setting` key `quotations {link_days}` (1 to 365, null = off, the default): a quotation's own link stops opening that many days after `quotation.expires_at`, or after the link was made when that is later. Worked out on each request, never stored.
+
+### 2.17 `return_notice`: what staff tell the customer about a return (issue 1835)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `return_notice` | return_id | text, **unique** | Medusa's return; plain id, no link and no foreign key (another module's table) |
+| | message | text, null, check 1 to 500 characters | why staff declined the customer's request or cancelled their return, for the customer to read |
+| | finished_at | timestamptz, null | staff marked their work on a received return as finished; says nothing about money |
+
+One row per return at most; no row, or a row with both null, means staff said nothing. The table exists because Medusa soft-deletes a declined request and then no longer updates it, so `return.metadata` cannot hold the message. The order, the customer and the state are read from the return and never copied. Who wrote it is in the audit log (`order.return_notice`), without the text. Rows are never soft-deleted: a removed or erased message is null. Written only by `lib/return-notice.ts`: under the order's lock, the message only on a declined or cancelled return the customer began (never an exchange or a claim), `finished_at` only on a return that is received, fully or partly.
 
 ## 3. Payload (CMS) collections
 Payload stores its data in the same Postgres server, in its **own database** `payload` (ADR 0003). It is not part of the Medusa model and never joins with it; it refers to Medusa records by id or handle only.

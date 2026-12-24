@@ -16,6 +16,8 @@ export interface WishlistLabels {
   save: string;
   full: string;
   error: string;
+  /** The session ended: "Sign in to change your wishlist." */
+  signIn: string;
   /** Link variant: its text ("Add to Wishlist"); saved shows as pressed with a filled heart. */
   text?: string;
 }
@@ -59,8 +61,9 @@ export function WishlistButton({
     setBusy(true);
     const outcome = await toggleWishlist(variantId, saved);
     setBusy(false);
-    if (outcome === "full" || outcome === "error") {
-      toast?.({ variant: "error", message: outcome === "full" ? labels.full : labels.error });
+    if (outcome === "full" || outcome === "error" || outcome === "signin") {
+      const message = { full: labels.full, error: labels.error, signin: labels.signIn }[outcome];
+      toast?.({ variant: "error", message });
     } else if (outcome === "removed" && onWishlistPage) {
       router.refresh();
     }

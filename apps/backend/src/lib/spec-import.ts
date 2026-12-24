@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { DOOR_FACTS_MESSAGE, isDoorAttribute } from "./builder/attribute-rules";
 import { ATTRIBUTE_MODULE } from "../modules/attribute";
 import type AttributeModuleService from "../modules/attribute/service";
 import { toTypedValue, type AttributeDef } from "../modules/attribute/typed-value";
@@ -205,13 +206,20 @@ const rawOf = (v: StoredValue): SpecRaw =>
   v.value_bool;
 
 /** Reads the file and works out every product's new values; writes nothing. */
-export async function planSpecImport(container: MedusaContainer, csv: string): Promise<SpecPlan> {
+export async function planSpecImport(
+  container: MedusaContainer,
+  csv: string,
+  mayEditDoorFacts: boolean,
+): Promise<SpecPlan> {
   const parsed = parseCsv(csv);
   if (parsed.length - 1 > MAX_SPEC_ROWS) fail(`At most ${MAX_SPEC_ROWS} rows per file`);
   const service = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
   const defs = await service.listAttributes({}, { select: ["id", "key", "type", "options"] });
   const attributes = new Map(defs.map((a) => [a.key, a as unknown as AttributeDef]));
   const { by, keys } = readHeader(parsed[0], attributes);
+  if (!mayEditDoorFacts && keys.some(isDoorAttribute)) {
+    throw new MedusaError(MedusaError.Types.FORBIDDEN, DOOR_FACTS_MESSAGE);
+  }
   const { rows, errors } = readRows(parsed.slice(1), keys, attributes);
 
   // Products by handle, or by any variant's SKU.

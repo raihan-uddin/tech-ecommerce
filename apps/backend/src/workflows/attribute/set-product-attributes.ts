@@ -8,6 +8,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { DOOR_FACTS_MESSAGE, doorFactsChanged } from "../../lib/builder/attribute-rules";
 import { ATTRIBUTE_MODULE } from "../../modules/attribute";
 import type AttributeModuleService from "../../modules/attribute/service";
 import { syncSearchStep } from "../search/sync-search-step";
@@ -18,7 +19,13 @@ import { syncSearchStep } from "../search/sync-search-step";
 export const ATTRIBUTE_PRODUCT_UPDATED = "attribute.product.updated";
 
 /** values keyed by attribute key, as setProductAttributeValues takes them. */
-type Input = { product_id: string; values: Record<string, unknown>; actor: AuditActor };
+type Input = {
+  product_id: string;
+  values: Record<string, unknown>;
+  actor: AuditActor;
+  /** The actor has `builder.edit`; without it a changed door fact is refused (issue 606). */
+  may_edit_door_facts: boolean;
+};
 
 type Row = {
   attribute: { key: string };
@@ -42,7 +49,7 @@ const snapshot = (rows: Row[]) =>
 
 const setValuesStep = createStep(
   "set-product-attribute-values",
-  async ({ product_id, values }: Input, { container }) => {
+  async ({ product_id, values, may_edit_door_facts }: Input, { container }) => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product",
       fields: ["id"],
@@ -51,15 +58,15 @@ const setValuesStep = createStep(
     if (!data.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product not found");
 
     const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
-    const previous = (await attributes.listProductAttributeValues(
-      { product_id },
-      { relations: ["attribute"] },
-    )) as unknown as Row[];
-    const before = snapshot(previous);
-    const rows = (await attributes.setProductAttributeValues(
-      product_id,
-      values,
-    )) as unknown as Row[];
+    let before: ReturnType<typeof snapshot> = {};
+    // Compared with the values this write replaces, in its transaction: a door fact somebody else
+    // saved a moment ago is not undone unnoticed.
+    const rows = (await attributes.setProductAttributeValues(product_id, values, (existing) => {
+      before = snapshot(existing as Row[]);
+      if (!may_edit_door_facts && doorFactsChanged(before, values)) {
+        throw new MedusaError(MedusaError.Types.FORBIDDEN, DOOR_FACTS_MESSAGE);
+      }
+    })) as unknown as Row[];
     return new StepResponse({ rows, before, after: snapshot(rows) }, { product_id, before });
   },
   async (undo, { container }) => {

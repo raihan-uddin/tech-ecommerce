@@ -3,6 +3,7 @@ import type {
   CollectionAfterDeleteHook,
   CollectionBeforeOperationHook,
   GlobalAfterChangeHook,
+  GlobalBeforeOperationHook,
   Payload,
 } from "payload";
 import { tags } from "../lib/data/tags.ts";
@@ -103,18 +104,16 @@ const statusOf = (d: unknown) =>
   d && typeof d === "object" && "_status" in d ? (d as { _status?: unknown })._status : undefined;
 
 /**
- * True when a save changes what visitors see: a publish (the new state is published) or an
- * unpublish (the old one was). A draft save or autosave changes nothing public (review M1).
+ * The menus' `beforeOperation`, as `noteDraftSave`. Only an update: restoring a version of a global
+ * always replaces the live one, also as a draft.
  */
-export function changesPublicState(doc: unknown, previousDoc?: unknown): boolean {
-  return statusOf(doc) === "published" || statusOf(previousDoc) === "published";
-}
+export const noteDraftMenus: GlobalBeforeOperationHook = ({ args, operation, req }) => {
+  if (operation === "update") req.context.draftSave = (args as { draft?: boolean }).draft === true;
+};
 
 /** The menu is on every page (issue 533). Same rules as the info pages. */
-export const revalidateMenus: GlobalAfterChangeHook = ({ context, doc, previousDoc, req }) => {
-  // Publish or unpublish only: a draft save or autosave changes nothing on the shop (review M1).
-  // One over a live menu passes here, but its text never becomes the live one: no signal.
-  if (disabled(context) || !changesPublicState(doc, previousDoc)) return;
+export const revalidateMenus: GlobalAfterChangeHook = ({ context, doc, req }) => {
+  if (disabled(context) || onlyDraft(context, doc)) return;
   refresh(
     req.payload,
     tags.cmsMenus,

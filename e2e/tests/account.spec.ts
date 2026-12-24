@@ -1050,7 +1050,7 @@ test("Google-only account with no password sees notices instead of password/emai
   const email = `google-${Date.now()}@example.com`;
   const created = (await (
     await request.post(`${MOCK}/__mock/google-customer`, {
-      data: { email, first_name: "Nadia", last_name: "Rahman" },
+      data: { email, phone: newPhone(), first_name: "Nadia", last_name: "Rahman" },
     })
   ).json()) as { token: string };
   await page.context().addCookies([
@@ -1063,6 +1063,9 @@ test("Google-only account with no password sees notices instead of password/emai
     main.getByText("You sign in with Google, so this account has no password."),
   ).toBeVisible();
   await expect(main.getByText(/Your email comes from your Google account/)).toBeVisible();
+  // The number is not this account's login, so staff can still change it (#2000).
+  await expect(main.getByText("Call or visit us to change this number.")).toBeVisible();
+  await expect(main.getByText(/Your mobile number is your login/)).toHaveCount(0);
   await expect(main.getByTestId("password-change-form")).toHaveCount(0);
   await expect(main.getByTestId("email-change-form")).toHaveCount(0);
 });
@@ -1308,6 +1311,7 @@ for (const bn of [false, true]) {
           declined: /এই রিটার্নের অনুরোধটি আমরা গ্রহণ করতে পারিনি/,
           stateClosed: /এই রিটার্নটি বন্ধ করা হয়েছে/,
           closed: /রিটার্নের সময় শেষ হয়ে গেছে/,
+          limit: /আপনার আগের রিটার্নের অনুরোধগুলো আমরা গ্রহণ করতে পারিনি/,
         }
       : {
           button: "Request return",
@@ -1330,6 +1334,7 @@ for (const bn of [false, true]) {
           declined: /We could not accept this return request/,
           stateClosed: /This return was closed/,
           closed: /The return period for this order has ended/,
+          limit: /We could not accept your earlier return requests for this order/,
         };
     const orderPath = (id: string) => `${prefix}/account/orders/${id}`;
     await signIn(page, phone, orderPath(delivered.id), bn);
@@ -1434,6 +1439,26 @@ for (const bn of [false, true]) {
       }
       await expect(main.getByText(words.sent)).toHaveCount(0);
       await expect(button).toBeVisible();
+    }
+
+    // Staff declined two requests: the last refusal shows only when it has the shop's message.
+    const why = "The lens is scratched";
+    for (const message of [why, undefined]) {
+      await staff(request, delivered.id, {
+        return_state: "declined",
+        return_limit: true,
+        return_message: message,
+      });
+      await page.goto(orderPath(delivered.id));
+      await expect(block).toContainText(words.limit);
+      await expect(button).toHaveCount(0);
+      if (message) {
+        await expect(block).toContainText(words.declined);
+        await expect(block).toContainText(why);
+      } else {
+        await expect(block).not.toContainText(words.declined);
+        await expect(block).not.toContainText(why);
+      }
     }
 
     // Not delivered yet: nothing about returns.

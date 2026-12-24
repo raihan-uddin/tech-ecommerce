@@ -13,4 +13,4 @@ One folder per client installation. Everything that differs between clients live
 - The schema and loader are in `packages/clients` (`loadClient()` reads `CLIENT=<id>`).
 - `seed` values are only the first values written into admin settings (#367). At runtime, admin settings are the source of business details.
 - An invalid `client.json` fails `pnpm build` with a readable error.
-- New client: copy a folder, change the values, run `pnpm build`.
+- New client: copy a folder, change the values, run `pnpm build`. The whole list, with accounts, server and separation checks: `docs/runbooks/new-client.md`.

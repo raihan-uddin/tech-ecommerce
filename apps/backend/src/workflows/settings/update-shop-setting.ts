@@ -17,17 +17,31 @@ import type ShopSettingsModuleService from "../../modules/shop-settings/service"
 // preference in sync for `tax`, then the audit entry (fail-closed: any failure undoes it all).
 
 type Value = Record<string, unknown>;
-type Input = { key: string; value: Value; actor: AuditActor };
+type Input = {
+  key: string;
+  value: Value;
+  actor: AuditActor;
+  /** The value the form was opened with (null = none was saved); left out = not checked. */
+  base?: Value | null;
+};
+
+/** 409: somebody saved this setting after the form was opened. */
+export const SETTING_CHANGED_MESSAGE =
+  "Someone else changed these settings after you opened them. Press Cancel to load the new ones, then make your change again.";
 
 export const saveSettingStep = createStep(
   "save-shop-setting",
-  async ({ key, value, actor }: Input, { container }) => {
+  async ({ key, value, actor, base }: Input, { container }) => {
     const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
     const [row] = await settings.listShopSettings({ key });
+    const changed = () => new MedusaError(MedusaError.Types.CONFLICT, SETTING_CHANGED_MESSAGE);
     if (row) {
       // Replace, not update: the module's update deep-merges, so a removed key would stay.
-      await replaceSettingValue(container, row.id, value, actor.user_id);
+      if (!(await replaceSettingValue(container, row.id, value, actor.user_id, base))) {
+        throw changed();
+      }
     } else {
+      if (base) throw changed();
       await settings.createShopSettings({ key, value, updated_by: actor.user_id });
     }
     const previous = row ? { value: row.value as Value, updated_by: row.updated_by } : null;

@@ -21,12 +21,16 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   it names the screen and the element that is too wide
 - `tests/a11y.spec.ts`: axe (WCAG 2 A/AA + best practice, contrast off) on every extension screen
   as the Owner, on a desktop and on a phone (390 px); serious and critical violations fail.
+- `tests/gateway-test-mode.spec.ts`: the test mode warning on a payment gateway's card follows the
+  saved values, not what is picked (issue 503); the server's answers are played in the browser.
 - `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search
   result preview (issue 304). `tests/changes/category-filters.spec.ts`: the category filters
   widget, the Store API facets, the audit entry and a role that may not save (issue 310).
   `tests/changes/product-content.spec.ts`: as the Writer, the product notes widget's Bangla name
   and description and the "whose text" mark, the warranty terms a Writer cannot change, the
   overview's "Distributor's copy" filter and count, and the Bangla labels (issue 303).
+  `tests/changes/safety-words.spec.ts`: the warning on safety promises in product and category
+  texts, which never stops a save (issue 1881).
   `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
   `tests/changes/shipments.spec.ts`: the Shipments screen (issues 492 and 856) with a parcel sent
   by hand, and booking, areas and price with couriers made up in the browser: none is contacted.

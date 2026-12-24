@@ -23,6 +23,8 @@ import {
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { OWNER_ROLE } from "../../lib/staff";
+import { DeletionRequestsTable } from "./deletion-requests";
 import { LeadsTable } from "./leads";
 import { QuotationsTable } from "./quotations";
 import { TicketsTable } from "./tickets";
@@ -440,6 +442,11 @@ const DemandPage = () => {
             {t({ en: "Builder requests", bn: "বিল্ডার অনুরোধ" })}
           </Tabs.Trigger>
           <Tabs.Trigger value="quotations">{t({ en: "Quotations", bn: "কোটেশন" })}</Tabs.Trigger>
+          {contacts && (
+            <Tabs.Trigger value="deletion">
+              {t({ en: "Account deletion", bn: "অ্যাকাউন্ট মোছার অনুরোধ" })}
+            </Tabs.Trigger>
+          )}
         </Tabs.List>
         <Tabs.Content value="requests">
           <RequestsTable contacts={contacts} canEdit={can("demand.edit")} />
@@ -456,6 +463,11 @@ const DemandPage = () => {
         <Tabs.Content value="quotations">
           <QuotationsTable contacts={contacts} canEdit={can("demand.edit")} />
         </Tabs.Content>
+        {contacts && (
+          <Tabs.Content value="deletion">
+            <DeletionRequestsTable owner={me?.role === OWNER_ROLE} />
+          </Tabs.Content>
+        )}
       </Tabs>
     </Container>
   );

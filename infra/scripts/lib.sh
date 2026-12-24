@@ -122,3 +122,128 @@ db_app_role() {
   [[ $role =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || { echo "✖ cannot read the app role from DATABASE_URL" >&2; return 1; }
   echo "$role"
 }
+
+# Docker itself (issue 1897). Compose 5.0.2: before it, `up --wait` ends with an error for a container
+# whose health check is switched off (medusa-worker), and a good release would count as failed.
+# Engine 25: the first that knows `start_interval`. Prints what is wrong and returns 1, else returns 0.
+docker_version_problem() { # <docker compose version --short> <docker version: the engine's>
+  local update="sudo apt-get update && sudo apt-get install" bad=""
+  _version_from "$1" 5 0 2 \
+    || bad="Docker Compose ${1:-(none found)}, needed is 5.0.2 or newer ($update docker-compose-plugin)"
+  _version_from "$2" 25 0 0 \
+    || bad="${bad:+$bad; }Docker Engine ${2:-(no answer)}, needed is 25 or newer ($update docker-ce docker-ce-cli)"
+  [ -z "$bad" ] && return 0
+  echo "this server has $bad. See docs/runbooks/deploy.md"
+  return 1
+}
+_version_from() { # <version> <major> <minor> <patch>
+  local v=${1#v} a b c
+  IFS=. read -r a b c _ <<< "${v%%[-+~]*}"
+  [[ "$a.${b:-0}.${c:-0}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [ $((10#$a * 1000000 + 10#${b:-0} * 1000 + 10#${c:-0})) -ge $(($2 * 1000000 + $3 * 1000 + $4)) ]
+}
+
+# --- The way in from the internet: Cloudflare -> cloudflared -> Caddy (issue 1846) ---
+
+_ip_int() {
+  local a b c d
+  IFS=. read -r a b c d <<< "$1"
+  echo $(((10#$a << 24) + (10#$b << 16) + (10#$c << 8) + 10#$d))
+}
+
+_nets_overlap() { # <a.b.c.d/len> <a.b.c.d/len>
+  local len=${1#*/} other=${2#*/} shift_by
+  [ "$other" -lt "$len" ] && len=$other
+  shift_by=$((32 - len))
+  [ $(($(_ip_int "${1%/*}") >> shift_by)) -eq $(($(_ip_int "${2%/*}") >> shift_by)) ]
+}
+
+# Why the network between cloudflared and Caddy cannot be created, and returns 1; else returns 0.
+# stdin: "<name> <IPv4 range>" for every Docker network and route of the server. <own>: the name
+# of this installation's own network, which may have the range already.
+tunnel_net_problem() { # <own>
+  local net=${TUNNEL_NET:-10.213.84} own=$1 name range used=""
+  local octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  if [[ ! $net =~ ^$octet\.$octet\.$octet$ ]]; then
+    echo "TUNNEL_NET=$net: use the first three numbers of a private network, e.g. 10.213.84 (production.env.example)"
+    return 1
+  fi
+  while read -r name range || [ -n "$name" ]; do
+    [[ $range =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ ]] || continue
+    [[ $range == */* ]] || range=$range/32
+    # A VPN's "all traffic" routes (0.0.0.0/1 and the like) take no range.
+    [ "${range#*/}" -ge 8 ] || continue
+    if [ "$name $range" = "$own $net.0/29" ]; then return 0; fi
+    if _nets_overlap "$net.0/29" "$range"; then used="$name ($range)"; fi
+  done
+  [ -z "$used" ] && return 0
+  echo "TUNNEL_NET=$net: $net.0/29 is already used on this server by $used. Set TUNNEL_NET in the env file to three other numbers, outside that range"
+  return 1
+}
+
+# Every public hostname of the tunnel must go to Caddy: cloudflared reaches nothing else.
+# stdin: cloudflared's log, which has the list each time Cloudflare sent it (the newest counts).
+# Prints the other targets and returns 1; returns 2 when the log does not show the whole list, or
+# the list has no hostname that goes to Caddy.
+tunnel_other_targets() {
+  local list services other
+  list=$(sed -n 's/\\//g; /Updated to new configuration/p' | tail -n 1)
+  services=$(grep -oE '"service": ?"[^"]*"' <<< "$list" | sed -E 's/^"service": ?"//; s/"$//' || true)
+  other=$(grep -vxE 'http://caddy:8080/?|http_status:404|' <<< "$services" | sort -u || true)
+  if [ -n "$other" ]; then echo "$other"; return 1; fi
+  grep -qxE 'http://caddy:8080/?' <<< "$services" || return 2
+  [ "$(grep -o '"service"' <<< "$list" | wc -l)" -eq "$(grep -c . <<< "$services")" ] || return 2
+}
+
+outside_status() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://api.$DOMAIN/health" 2>/dev/null || true
+}
+
+# After the switch: does the API answer from outside, through Cloudflare? <before> is what it
+# answered before. Returns 1 (roll back) only when it answered 200 then and, after a minute of
+# tries, 404 or 5xx now: what Cloudflare and the tunnel say when they cannot reach the shop. Any
+# other answer, or none (the server's own internet or DNS, Cloudflare refusing the server's
+# request), says nothing about the release and only warns, like no 200 before either (first
+# install, no DNS yet, a lock before the opening).
+# Uses the caller's log().
+check_outside() { # <before>
+  local got end=$((SECONDS + 60))
+  while :; do
+    got=$(outside_status)
+    if [ "$got" = 200 ]; then log "  ✔ https://api.$DOMAIN/health → 200 (from outside)"; return 0; fi
+    [ "$SECONDS" -lt "$end" ] || break
+    sleep 5
+  done
+  if [[ $1 = 200 && $got =~ ^(404|5[0-9][0-9])$ ]]; then
+    log "  ✖ https://api.$DOMAIN/health → $got from outside; it answered 200 before this release"
+    return 1
+  fi
+  log "  ⚠⚠⚠ MANUAL CHECK NEEDED: https://api.$DOMAIN/health → ${got:-no answer} from outside (${1:-no answer} before this release). The release stays."
+  log "  ⚠⚠⚠ Open it in a browser. No answer: infra/README.md §2, the tunnel's public hostnames."
+}
+
+# --- The databases' files and the images that open them (Dependabot PRs 1720 to 1724) ---
+
+# Why the release's Postgres or Meilisearch cannot open the installation's files, and returns 1;
+# else returns 0. Postgres opens files of its own major version only, Meilisearch of exactly its
+# own version. "" = no files yet (first install), or not known: nothing to say.
+data_version_problem() { # <Postgres of the files> <of the release> <Meilisearch of the files> <of the release>
+  if [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ]; then
+    echo "this shop's database files are from Postgres $1, but this release brings Postgres $2, which cannot open them. Nothing was changed and the shop keeps running. Deploy a release with Postgres $1 (docs/runbooks/deploy.md, \"Database versions\")"
+    return 1
+  fi
+  if [ -n "$3" ] && [ -n "$4" ] && [ "$3" != "$4" ]; then
+    echo "this shop's search files are from Meilisearch $3, but this release brings Meilisearch $4, which cannot open them. Nothing was changed and the shop keeps running. Deploy a release with Meilisearch $3 (docs/runbooks/deploy.md, \"Database versions\")"
+    return 1
+  fi
+}
+
+# A deploy that was stopped in the middle of the switch leaves new containers that were never started,
+# still under Compose's own passing name (<12 characters>_<name>). With them the next `up` removes the
+# new one, does not start the old one, and fails (seen with Compose 5.8.1). So before every `up` that
+# may follow such a stop, the way back too. Never a reason to stop.
+clear_half_made() {
+  docker ps -a --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter status=created \
+    --format '{{.ID}} {{.Names}}' | awk '$2 ~ /^[0-9a-f]+_/ { print $1 }' | xargs -r docker rm > /dev/null \
+    || log "  ⚠ could not remove half-made containers of an earlier deploy"
+}
