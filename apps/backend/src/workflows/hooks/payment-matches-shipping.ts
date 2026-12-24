@@ -1,6 +1,7 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
+import { assertCartStock, type StockLine } from "../../lib/cart-stock";
 import { assertSaleQuantities } from "../../lib/sale-unit";
 import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
@@ -40,13 +41,16 @@ const RULE_ERROR = {
  * pickup is switched off (issue 1434); and the admin
  * payment rules (#494): min and max items total, and delivery districts.
  * Also refuses a cart holding a call-for-price item (#719; this is the hook's one handler), or
- * a line whose quantity breaks its variant's sale unit (issue 840).
+ * a line whose quantity breaks its variant's sale unit (issue 840), or lines that together need
+ * more of a product than there is (issue 1775).
  */
 completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const { data: carts } = await query.graph({
     entity: "cart",
     fields: [
+      "completed_at",
+      "sales_channel_id",
       "items.variant_id",
       "items.quantity",
       "items.metadata",
@@ -63,6 +67,8 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   });
   const row = carts[0] as
     | {
+        completed_at?: Date | string | null;
+        sales_channel_id?: string | null;
         items?: {
           variant_id: string | null;
           quantity: unknown;
@@ -103,6 +109,13 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   const providers = (row?.payment_collection?.payment_sessions ?? [])
     .filter((s) => s.status !== "canceled" && s.status !== "error")
     .map((s) => s.provider_id);
+
+  // Medusa reserves line by line and would oversell. Not for a completed cart (sent twice, it
+  // answers with its order, whose stock is already reserved), and never for an online gateway: by
+  // now the shopper has paid, and refusing would leave money taken with no order.
+  if (!row?.completed_at && !providers.some(isGatewayProvider)) {
+    await assertCartStock(container, row?.sales_channel_id, row?.items ?? []);
+  }
 
   const error = paymentShippingError(providers, fulfillmentTypes);
   if (error) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, error);
@@ -168,13 +181,45 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   }
 });
 
-// The unit each line was sold in stays on the order (issue 840). Medusa declares `orderCreated`
-// in the workflow (it runs once the order exists) but leaves it out of the typed hook list.
-type OrderCreated = (
-  handler: (data: { order_id: string }, context: { container: MedusaContainer }) => Promise<void>,
+// Medusa declares these two hooks in the workflow but leaves them out of the typed hook list.
+type Hook<T> = (
+  handler: (data: T, context: { container: MedusaContainer }) => Promise<void>,
 ) => void;
-(completeCartWorkflow.hooks as unknown as { orderCreated: OrderCreated }).orderCreated(
-  async ({ order_id }, { container }) => {
-    await saveOrderSaleUnits(container, order_id);
-  },
-);
+const hooks = completeCartWorkflow.hooks as unknown as {
+  beforePaymentAuthorization: Hook<{ input: { id: string } }>;
+  orderCreated: Hook<{ order_id: string }>;
+};
+
+// Two checkouts at the same moment can both pass the check above and then reserve one after the
+// other, each line judged alone (issue 1775). This runs right after the reservation: of two that
+// together took too much, the later one always sees it, and Medusa takes its order and
+// reservations back. Same exception for a paid online gateway.
+hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "cart",
+    fields: [
+      "sales_channel_id",
+      "items.variant_id",
+      "items.quantity",
+      "payment_collection.payment_sessions.provider_id",
+      "payment_collection.payment_sessions.status",
+    ],
+    filters: { id: input.id },
+  });
+  const cart = data[0] as unknown as {
+    sales_channel_id?: string | null;
+    items?: StockLine[];
+    payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] };
+  };
+  const online = (cart.payment_collection?.payment_sessions ?? []).some(
+    (s) => s.status !== "canceled" && s.status !== "error" && isGatewayProvider(s.provider_id),
+  );
+  if (!online) {
+    await assertCartStock(container, cart.sales_channel_id, cart.items ?? [], { reserved: true });
+  }
+});
+
+// The unit each line was sold in stays on the order (issue 840); runs once the order exists.
+hooks.orderCreated(async ({ order_id }, { container }) => {
+  await saveOrderSaleUnits(container, order_id);
+});

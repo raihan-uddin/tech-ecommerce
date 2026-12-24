@@ -30,6 +30,8 @@ export interface QuickViewLabels {
   addToCart: string;
   buyNow: string;
   error: string;
+  /** Fewer in stock than the cart would then hold. */
+  stock: string;
   details: string;
   quantity: string;
   decrease: string;
@@ -318,7 +320,7 @@ export function QuickView({
                     {labels.buyNow}
                   </Button>
                   <p role="status" className="text-status-danger-text empty:hidden">
-                    {state.status === "error" ? labels.error : null}
+                    {state.status === "error" ? (state.stock ? labels.stock : labels.error) : null}
                   </p>
                 </form>
               ) : p.hasOptions ? (
