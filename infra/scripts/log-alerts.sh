@@ -35,7 +35,7 @@ OWN_SENT="$ENV_DIR/log-alerts.own-sent" # "<time> <failure>" of the last hour's 
 # The jobs that log their own error (apps/backend/src/jobs), as words of ours. A new line there
 # belongs here or in the expected ones of test-log-alerts.sh, which compares both.
 own_failures() {
-  sed -nE '
+  LC_ALL=C sed -nE '
     s/.*\[contact tickets\] retention erase failed.*/erase-old-contact-tickets: contact tickets/p
     s/.*\[builder leads\] retention erase failed.*/erase-old-contact-tickets: builder leads/p
     s/.*\[pickup hold\] expiry failed.*/expire-pickup-holds: the whole run/p
