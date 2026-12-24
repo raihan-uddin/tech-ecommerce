@@ -14,7 +14,7 @@ const pgOf = (container: MedusaContainer) =>
 
 /** Files one run of the job takes, the longest untried first. */
 const BATCH = 100;
-/** The storage is down: the rest of the list waits for the next run. */
+/** So many failures in a row end a run of the job: the storage is down. */
 const FAILURES_IN_A_ROW = 5;
 
 /** Only these files are ever deleted here (`private/` on R2, `private-` on a local disk). */
@@ -35,9 +35,14 @@ export async function listPrivateFiles(trx: unknown, keys: unknown[]): Promise<s
 
 /**
  * Deletes files that are on the list and takes each one off it when it is gone. Call it after the
- * commit. Never throws: what fails stays listed.
+ * commit. Never throws: what fails stays listed. Somebody may be waiting for the answer, so the
+ * first failure leaves the rest to the job.
  */
-export async function deletePrivateFiles(container: MedusaContainer, keys: string[]) {
+export async function deletePrivateFiles(
+  container: MedusaContainer,
+  keys: string[],
+  failuresInARow = 1,
+) {
   const pg = pgOf(container);
   const files = container.resolve(Modules.FILE);
   let deleted = 0;
@@ -45,7 +50,7 @@ export async function deletePrivateFiles(container: MedusaContainer, keys: strin
   let inARow = 0;
   let why = "";
   for (const key of keys) {
-    if (inARow >= FAILURES_IN_A_ROW) break;
+    if (inARow >= failuresInARow) break;
     try {
       if (!PRIVATE_FILE.test(key)) throw new Error("not a private file of a ticket or quotation");
       await files.deleteFiles(key);
@@ -69,7 +74,9 @@ export async function deletePrivateFiles(container: MedusaContainer, keys: strin
   if (failed) {
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
-      .warn(`[private files] ${failed} not deleted, tried again every hour. Last reason: ${why}`);
+      .warn(
+        `[private files] ${keys.length - deleted} not deleted yet, tried again every hour. Last reason: ${why}`,
+      );
   }
   return { deleted, failed };
 }
@@ -96,6 +103,7 @@ export async function retryPrivateFiles(container: MedusaContainer) {
   return deletePrivateFiles(
     container,
     rows.map((r) => String(r.file_key)),
+    FAILURES_IN_A_ROW,
   );
 }
 

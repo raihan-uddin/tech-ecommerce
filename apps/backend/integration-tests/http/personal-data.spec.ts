@@ -1137,6 +1137,8 @@ medusaIntegrationTestRunner({
         try {
           expect((await t.erase()).status).toBe(200);
           expect(await waiting()).toEqual([key(1), key(2)]);
+          // The Owner does not wait for a second one.
+          expect(deleteFiles).toHaveBeenCalledTimes(1);
           const status = async () =>
             (await api.get("/admin/system-status", { headers: t.owner.headers })).data
               .private_files;
