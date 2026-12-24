@@ -55,7 +55,7 @@ GA4 → Admin → Data display → **Custom definitions** → **Create custom di
 
 ### What the shop sends to GA4
 
-`view_item_list`, `select_item`, `view_item`, `add_to_cart`, `remove_from_cart`, `view_cart`, `begin_checkout`, `add_shipping_info`, `add_payment_info`, `purchase`, `search`, `sign_up`, `login`, `generate_lead`, `view_promotion`, `select_promotion`, `web_vitals`, `ai_referral`, and the Package Builder's own events. Items carry the product id (the same id as in the Merchant Center feed), name, brand, category and price in BDT.
+`view_item_list`, `select_item`, `view_item`, `add_to_cart`, `remove_from_cart`, `view_cart`, `begin_checkout`, `add_shipping_info`, `add_payment_info`, `purchase`, `search`, `sign_up`, `login`, `generate_lead`, `web_vitals`, `ai_referral`, and the Package Builder's own events. `view_promotion` and `select_promotion` (home hero) are not sent yet: they arrive with PR #1624. Items carry the product id (the same id as in the Merchant Center feed), name, brand, category and price in BDT.
 
 - **`purchase`** is built from the order the server returned, with `transaction_id` = the order number. It is sent once per order per browser, and GA4 itself drops a repeated `transaction_id`. `value` = the items after any coupon, without delivery (`shipping` is its own field).
 - `purchase` is a **key event** in GA4 by default. Check under Admin → Data display → **Events** (a star beside it).
@@ -112,7 +112,7 @@ Steps (account, business details, shipping, returns, adding the feed as a daily 
 
 Left out of the feed on purpose: products without a photo, "noindex" products, call-for-price products, products with several variants, cable sold by the metre, and any product staff switched off for Merchant Center on its SEO card. Price and stock in the feed are read the same way as on the product page, so they cannot differ.
 
-**Hold the submission until the stock count is loaded** (HANDOFF): before that every product is out of stock, and Google lists few of them.
+**Hold the submission until the stock count is loaded** (HANDOFF): before that the availability in the feed is wrong. A shop with stock tracking off shows every product in stock; one with it on shows every product out of stock. Do not submit the feed before the count.
 
 ## 4. After go-live
 
