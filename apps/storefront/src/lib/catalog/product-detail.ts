@@ -210,10 +210,10 @@ export function enumDisplay(value: string): string {
 }
 
 /**
- * Attributes kept off product pages: what a lock does in a power cut (issue 606) is shown only
- * once the shop's owner has approved the wording.
+ * Attributes kept off product pages (issue 606): what a lock does in a power cut, until the shop's
+ * owner has approved the wording, and `door_part`, which only the Security builder reads.
  */
-const NOT_SHOWN = new Set(["lock_fail_mode"]);
+const NOT_SHOWN = new Set(["lock_fail_mode", "door_part"]);
 
 function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   return (p.attribute_values ?? []).flatMap((v): SpecRow[] => {

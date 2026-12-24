@@ -8,6 +8,7 @@ import {
   queueReviewRequests,
   reviewRequestData,
   reviewRequestJob,
+  reviewRequestHour,
 } from "../../src/lib/email/review-request";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { replaceSettingValue } from "../../src/lib/shop-setting-value";
@@ -312,7 +313,12 @@ medusaIntegrationTestRunner({
         expect((await rows()).map((r) => r.status)).toEqual(["failure"]);
         expect(await run()).toBe(0);
         brevoDown = false;
-        await retryFailedEmails(container, NOON);
+        // Its first step is 10 minutes on, in the hours a review request may go out.
+        const soon = new Date(Date.now() + 10 * 60_000);
+        await retryFailedEmails(
+          container,
+          reviewRequestHour(soon) ? soon : new Date(NOON.getTime() + DAY_MS),
+        );
         expect((await rows()).map((r) => r.status)).toEqual(["success"]);
         expect(requests()).toHaveLength(1);
         expect(await run()).toBe(0);

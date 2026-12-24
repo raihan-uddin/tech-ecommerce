@@ -19,6 +19,13 @@ describe("errorText (server errors in the chosen language)", () => {
     expect(errorText(new FetchError("Boom", "Server Error", 502)).bn).toMatch(/সার্ভারে/);
   });
 
+  it("translates a message that names a product and what it must be (issue 606)", () => {
+    const en =
+      'Door button is not marked as "Exit button". Set its "Part of a door" value first, or choose another product.';
+    const { bn } = errorText(new FetchError(en, "Bad Request", 400));
+    expect(bn).toMatch(/^Door button-এর "দরজার অংশ" ঘরে "এক্সিট বাটন" দেওয়া নেই/);
+  });
+
   it("falls back to the server's English for anything else", () => {
     const err = new FetchError("SKU already exists", "Bad Request", 400);
     expect(errorText(err)).toEqual({ en: "SKU already exists", bn: "SKU already exists" });
