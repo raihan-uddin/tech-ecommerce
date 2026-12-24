@@ -187,7 +187,7 @@ It ends with `… is switched off and signed out everywhere.` After an error, ru
 3. Switch the false caller's helper account off with the two commands above, with **its** address as `H`. *Active Owners after this* now names the real Owner's new address.
 4. The real Owner signs in with the new address and switches their old account **on** again. Then go on with steps 3 and 4, and read the activity log as above.
 
-Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, and all of it on a server.
+Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, this part ("When it goes wrong"; its script has tests), and all of it on a server.
 
 ## Staff sign-in log
 
