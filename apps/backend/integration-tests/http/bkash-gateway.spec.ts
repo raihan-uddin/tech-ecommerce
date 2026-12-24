@@ -855,7 +855,15 @@ medusaIntegrationTestRunner({
             }
             // Staff find it in the panel, or send it from there.
             const seen = { sent: true, refund_reference: "RFDCUT" };
-            expect((await answerUnclear(payment.id, seen)).status).toBe(200);
+            const first = await answerUnclear(payment.id, seen);
+            expect(first.status).toBe(200);
+            if (!sent) {
+              // Not in bKash's list: nothing is saved until staff say it was sent all the same.
+              expect(first.data).toEqual({ ok: false, warning: "not_listed" });
+              expect(await offOrder(orderId)).toEqual([]);
+              const anyway = await answerUnclear(payment.id, { ...seen, unlisted: true });
+              expect(anyway.data).toEqual({ ok: true });
+            }
             expect(sentToBkash()).toHaveLength(0);
             expect(await offOrder(orderId)).toEqual(["-500.00"]);
           },

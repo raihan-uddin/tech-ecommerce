@@ -217,11 +217,7 @@ type Orders = {
     transaction: <T>(fn: (m: Context["transactionManager"]) => Promise<T>) => Promise<T>;
   };
   addOrderTransactions: (data: Record<string, unknown>, context: Context) => Promise<unknown>;
-  createOrderChange: (
-    data: Record<string, unknown>,
-    context: Context,
-  ) => Promise<{ id: string; version: number }>;
-  addOrderAction: (data: Record<string, unknown>, context: Context) => Promise<unknown>;
+  createOrderChange: (data: Record<string, unknown>, context: Context) => Promise<{ id: string }>;
   confirmOrderChange: (data: { id: string }[], context: Context) => Promise<unknown>;
 };
 export type Trx = Pick<Knex, "raw">;
@@ -422,23 +418,22 @@ async function addCreditLine(
   amount: number,
   actor: AuditActor,
 ) {
+  // The action goes in with the change: added on its own, it reaches the database only at the end
+  // of the transaction, and Medusa would confirm the change without it.
   const change = await orders.createOrderChange(
     {
       change_type: OrderChangeType.CREDIT_LINE,
       order_id,
       created_by: actor.user_id ?? undefined,
-    },
-    context,
-  );
-  await orders.addOrderAction(
-    {
-      order_change_id: change.id,
-      order_id,
-      version: change.version,
-      action: ChangeActionType.CREDIT_LINE_ADD,
-      reference: "payment_collection",
-      reference_id: collection_id,
-      amount,
+      actions: [
+        {
+          order_id,
+          action: ChangeActionType.CREDIT_LINE_ADD,
+          reference: "payment_collection",
+          reference_id: collection_id,
+          amount,
+        },
+      ],
     },
     context,
   );

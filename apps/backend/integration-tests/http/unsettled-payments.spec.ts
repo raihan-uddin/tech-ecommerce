@@ -529,11 +529,12 @@ medusaIntegrationTestRunner({
       });
 
       describe("a refund the gateway never confirmed", () => {
-        /** Refund 500 through the API; SSLCOMMERZ takes the request and its answer is lost. */
-        const unclear = async () => {
+        /** Refund 500, or all of it, through the API; SSLCOMMERZ takes it and its answer is lost. */
+        const unclear = async (all = false) => {
           const order = await paidOrder();
+          const amount = all ? order.total : 500;
           ssl.state.failNext.set(REFUND_API, "lost");
-          const res = await post(`/admin/payments/${order.id}/refund`, { amount: 500 });
+          const res = await post(`/admin/payments/${order.id}/refund`, { amount });
           expect(res.status).toBeGreaterThanOrEqual(400);
           expect(res.data.message).toContain("answer on the order queue page");
           const [open] = await unclearList();
@@ -541,7 +542,7 @@ medusaIntegrationTestRunner({
             payment_id: order.id,
             gateway: "SSLCOMMERZ",
             reference: order.ref,
-            amount: 500,
+            amount,
             order: { id: order.orderId },
           });
           return { ...order, refundId: open.id as string };
@@ -663,6 +664,64 @@ medusaIntegrationTestRunner({
           expect((await post(`/admin/payments/${p.id}/refund`, { amount: 300 })).status).toBe(200);
           expect(await booked(p.orderId)).toEqual([-500, -300]);
           expect(await due(p.orderId)).toBe(0);
+        });
+
+        it("sent, all of the payment: the order owes nothing, also after a second press", async () => {
+          const p = await unclear(true);
+          const yes = { sent: true, refund_reference: "RF-ALL" };
+          expect((await answer(p, yes)).status).toBe(200);
+          expect(await booked(p.orderId)).toEqual([-p.total]);
+          expect(await due(p.orderId)).toBe(0);
+          expect((await answer(p, yes)).data.code).toBe("gone");
+          expect(await booked(p.orderId)).toEqual([-p.total]);
+          expect(await due(p.orderId)).toBe(0);
+        });
+
+        it("sent, on an order with two payments: only the refunded one changes, and nothing is owed", async () => {
+          const p = await unclear();
+          // Two more are ordered and paid by hand.
+          const [item] = await sql(`select item_id as id from order_item where order_id = ?`, [
+            p.orderId,
+          ]);
+          for (const [path, body] of [
+            ["", { order_id: p.orderId }],
+            [`/${p.orderId}/items/item/${item!.id}`, { quantity: 3 }],
+            [`/${p.orderId}/request`, {}],
+            [`/${p.orderId}/confirm`, {}],
+          ] as const) {
+            expect([path, (await post(`/admin/order-edits${path}`, body)).status]).toEqual([
+              path,
+              200,
+            ]);
+          }
+          const more = await due(p.orderId);
+          expect(more).toBeGreaterThan(0);
+          const [open] = await sql(
+            `select pc.id from order_payment_collection opc
+               join payment_collection pc on pc.id = opc.payment_collection_id
+              where opc.order_id = ? and opc.deleted_at is null and pc.status = 'not_paid'`,
+            [p.orderId],
+          );
+          const paid = await post(`/admin/payment-collections/${open!.id}/mark-as-paid`, {
+            order_id: p.orderId,
+          });
+          expect(paid.status).toBe(200);
+          expect(await due(p.orderId)).toBe(0);
+
+          const yes = { sent: true, refund_reference: "RF-500" };
+          for (const status of [200, 409]) {
+            expect((await answer(p, yes)).status).toBe(status);
+            expect(await booked(p.orderId)).toEqual([-500]);
+            expect(await due(p.orderId)).toBe(0);
+          }
+          const returned = await sql(
+            `select pc.captured_amount::float as taken, coalesce(pc.refunded_amount, 0)::float as given_back,
+                    (select count(*)::int from payment y join refund r on r.payment_id = y.id
+                      where y.payment_collection_id = pc.id and r.deleted_at is null) as refunds
+               from payment_collection pc where pc.id = ?`,
+            [open!.id],
+          );
+          expect(returned).toEqual([{ taken: more, given_back: 0, refunds: 0 }]);
         });
 
         it.each([
