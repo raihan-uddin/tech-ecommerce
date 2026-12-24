@@ -27,24 +27,29 @@ type VariantRow = {
     | null;
 };
 
-/** A part (inventory item) there is too little of, the variants that use it, and how many short. */
-export type Shortage = { inventory_item_id: string; variant_ids: string[]; short: number };
+/** A line there is too little stock for: the units it asks for, and how many it can have. */
+export type Shortage<L extends StockLine = StockLine> = {
+  line: L;
+  wanted: number;
+  available: number;
+};
 
 type Options = { changed?: StockLine[]; reserved?: boolean };
 
 /**
- * The parts `lines`, all the lines the cart will have, need more of than its sales channel has. Only the parts of `changed` are judged:
- * a line that no longer fits must not stop the customer from adding something else. Stock that
- * is not tracked, or that may be sold on backorder, is never limited.
+ * The lines of a cart or order (`lines`: all of them) that its sales channel has too little stock
+ * for, once the lines before them have theirs. Empty when everything fits. Reads only. Only the
+ * parts of `changed` are judged: a line that no longer fits must not stop the customer from adding
+ * something else. Stock that is not tracked, or that may be sold on backorder, is never limited.
  *
- * `reserved`: the lines' own reservations already exist, so nothing may be below zero.
+ * `reserved`: the lines' own reservations already exist, and do not count against them.
  */
-export async function stockShortages(
+export async function stockShortages<L extends StockLine>(
   container: MedusaContainer,
   salesChannelId: string | null | undefined,
-  lines: StockLine[],
+  lines: L[],
   { changed = lines, reserved = false }: Options = {},
-): Promise<Shortage[]> {
+): Promise<Shortage<L>[]> {
   const products = lines.filter((l) => l.variant_id);
   // Without a channel Medusa counts no location either.
   if (!salesChannelId || !products.length || !changed.some((l) => l.variant_id)) return [];
@@ -86,32 +91,42 @@ export async function stockShortages(
       .flatMap((v) => (v!.inventory_items ?? []).map((p) => p.inventory_item_id)),
   );
   const left = new Map<string, number>();
-  const usedBy = new Map<string, Set<string>>();
-  for (const line of products) {
-    const variant = variantOf(line);
-    for (const part of variant?.inventory_items ?? []) {
-      const id = part.inventory_item_id;
-      if (!judged.has(id)) continue;
-      let available =
-        left.get(id) ??
+  for (const variant of byId.values()) {
+    for (const part of variant.inventory_items ?? []) {
+      left.set(
+        part.inventory_item_id,
         (part.inventory?.location_levels ?? [])
           .filter((l) => locations.has(l.location_id))
-          .reduce((n, l) => n + Number(l.stocked_quantity) - Number(l.reserved_quantity), 0);
-      const need = Number(line.quantity) * (part.required_quantity ?? 1);
-      if (!reserved && limited(variant)) available -= need;
-      // A backorder line takes nothing from the others: what it reserved does not count.
-      if (reserved && variant?.manage_inventory && variant.allow_backorder) available += need;
-      left.set(id, available);
-      if (limited(variant)) usedBy.set(id, (usedBy.get(id) ?? new Set()).add(variant!.id));
+          .reduce((n, l) => n + Number(l.stocked_quantity) - Number(l.reserved_quantity), 0),
+      );
     }
   }
-  return [...left]
-    .filter(([, n]) => n < 0)
-    .map(([id, n]) => ({
-      inventory_item_id: id,
-      variant_ids: [...(usedBy.get(id) ?? [])],
-      short: -n,
-    }));
+  const take = (line: StockLine, units: number) => {
+    for (const p of variantOf(line)?.inventory_items ?? []) {
+      const n = units * (p.required_quantity ?? 1);
+      left.set(p.inventory_item_id, left.get(p.inventory_item_id)! - n);
+    }
+  };
+  // Given back first, those of backorder lines too: they take nothing from the others.
+  if (reserved) {
+    for (const l of products) if (variantOf(l)?.manage_inventory) take(l, -Number(l.quantity));
+  }
+  const shortages: Shortage<L>[] = [];
+  for (const line of products) {
+    if (!limited(variantOf(line))) continue;
+    const parts = (variantOf(line)!.inventory_items ?? []).filter((p) =>
+      judged.has(p.inventory_item_id),
+    );
+    if (!parts.length) continue;
+    const wanted = Number(line.quantity);
+    const fits = parts.map((p) =>
+      Math.floor(left.get(p.inventory_item_id)! / (p.required_quantity ?? 1)),
+    );
+    const available = Math.max(0, Math.min(wanted, ...fits));
+    if (available < wanted) shortages.push({ line, wanted, available });
+    take(line, available);
+  }
+  return shortages;
 }
 
 /**
