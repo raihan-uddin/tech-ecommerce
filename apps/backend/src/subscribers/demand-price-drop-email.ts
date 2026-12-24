@@ -18,13 +18,18 @@ export default async function demandPriceDropEmail({
 }: SubscriberArgs<{ id: string }>) {
   // Checked again here: the customer can change a waiting alert's address (issue 1588) between
   // the hand-over's check and now, and an account's alert goes only to its confirmed address.
-  const [alert] = await sendableAlerts(
-    container,
-    await container
-      .resolve<DemandModuleService>(DEMAND_MODULE)
-      .listPriceAlerts({ id: data.id, status: "sending" }, { take: 1 }),
-  );
+  const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+  const [alert] = await demand.listPriceAlerts({ id: data.id, status: "sending" }, { take: 1 });
   if (!alert) return;
+  if (!(await sendableAlerts(container, [alert])).length) {
+    // It waits again, with the rows claimed with it (same product and address). No event here:
+    // the next price change or sweep hands over the ones that may be sent.
+    await demand.updatePriceAlerts({
+      selector: { variant_id: alert.variant_id, email: alert.email, status: "sending" },
+      data: { status: "active" },
+    });
+    return;
+  }
   await queueEmail(container, {
     to: alert.email,
     template: PRICE_DROP,

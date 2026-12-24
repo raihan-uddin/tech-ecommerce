@@ -1597,7 +1597,7 @@
     "unavailable": "We can't send the link right now. Please try again later.",
     "error": "We couldn't send the link. Please try again.",
     "done": "Your email address is confirmed. We can now email you quotations and alerts.",
-    "doneOther": "The email address for that account is confirmed.",
+    "doneOther": "This link was for another account. Its email address is now confirmed.",
     "doneAlready": "This link no longer works, but the email on your account, {email}, is already confirmed. If you were changing your email, ask for a new link from Profile & Security.",
     "invalid": "This link is not complete. Open it from the email again, or copy the whole link into your browser.",
     "resendTo": "The new link goes to {email}, the email on your account now. If you were changing your email, ask for the change again from Profile & Security."

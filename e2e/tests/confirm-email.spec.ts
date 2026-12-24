@@ -333,7 +333,7 @@ test("signed in as someone else: the link confirms its own account, without nami
   await page.getByRole("button", { name: TEXT.en.button }).click();
   const main = page.locator("main");
   await expect(main.getByRole("status")).toHaveText(
-    "The email address for that account is confirmed.",
+    "This link was for another account. Its email address is now confirmed.",
   );
   await expect(main).not.toContainText(owner.email);
   expect(await isConfirmed(request, owner.session)).toBe(true);
