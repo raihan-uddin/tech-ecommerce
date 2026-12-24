@@ -7,6 +7,8 @@ import {
   cmsEdgeCacheRules,
   contentRoutePath,
   edgeCacheRules,
+  edgePage,
+  edgeStalePages,
   hasPageQuery,
   isCleanQuery,
   isInternalPath,
@@ -404,6 +406,44 @@ describe("getTopCategoryHandles", () => {
     expect(slow).toHaveBeenCalledTimes(1);
     answer(Response.json({ product_categories: [{ handle: "network" }] }));
     await vi.waitFor(async () => expect([...(await getTopCategoryHandles())]).toEqual(["network"]));
+  });
+});
+
+describe("edgePage, edgeStalePages (issue 1098)", () => {
+  const categories = new Set([...top, "ip-camera"]);
+  const page = (path: string, all: ReadonlySet<string> | null = categories) =>
+    edgePage(path, locales, "en", top, all, products);
+
+  it("tells the page types apart, in every locale", () => {
+    for (const p of ["/", "/bn"]) expect([p, page(p)]).toEqual([p, "home"]);
+    for (const p of ["/cctv-camera", "/bn/cctv-camera", "/cctv-camera/ip-camera", "/network"])
+      expect([p, page(p)]).toEqual([p, "category"]);
+    expect(page("/hikvision-ipc2102-4mp")).toBe("product");
+    expect(page("/bn/brand/dahua")).toBe("brand");
+    expect(page("/price-list/ip-camera")).toBe("price-list");
+  });
+
+  it("is null for other pages and for a path not known to exist", () => {
+    for (const p of [
+      "/cart",
+      "/account/orders",
+      "/checkout",
+      "/search",
+      "/brands",
+      "/made-up",
+      "/cctv-camera/made-up",
+      "/cctv-camera/ip-camera/dahua",
+      "/price-list/made-up",
+      "/api/cart/summary",
+    ])
+      expect([p, page(p)]).toEqual([p, null]);
+    expect(page("/cctv-camera/ip-camera", null)).toBeNull();
+  });
+
+  it("reads the setting: unset, off and typos switch nothing on", () => {
+    for (const v of [undefined, "", "off", "hom"]) expect([...edgeStalePages(v)]).toEqual([]);
+    expect([...edgeStalePages("home, category")]).toEqual(["home", "category"]);
+    expect([...edgeStalePages("price-list,x")]).toEqual(["price-list"]);
   });
 });
 

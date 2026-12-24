@@ -2,7 +2,7 @@
 
 Use it when staff say a new price, stock state or setting does not show on the shop. Background: ADR 0006 and `infra/README.md` "Cloudflare cache purge".
 
-**Expected:** a price or stock change shows on the product page within 60 s (usually about 5 s). The storefront drops its own cache at once; Cloudflare's copy is purged a few seconds later, and in any case expires after the 60 s Edge TTL.
+**Expected:** a price or stock change shows on the product page within 60 s (usually about 5 s). The storefront drops its own cache at once; Cloudflare's copy is purged a few seconds later, and in any case expires after the 60 s Edge TTL. On the home and category pages Cloudflare may answer once with a copy up to about 6 minutes old if the purge did not reach it ("Old copy while refreshing" below).
 
 1. **Wait a minute and reload** with the cache bypassed (a private window). Prices in the cart and checkout are always current, whatever the page shows.
 2. **Is the change saved?** Open the product in the admin. If the admin shows the old value, it is not a cache problem.
@@ -14,6 +14,24 @@ Use it when staff say a new price, stock state or setting does not show on the s
 ## CMS pages and guides (issues 519, 530)
 
 Publishing, unpublishing or deleting a guide or an info/policy page in the CMS (`/cms`) refreshes the storefront's own cache (`cms:posts`, `cms:pages`), but **does not purge Cloudflare**. A visitor may see the old page for **up to 60 s** (the Edge TTL). Draft saves and autosaves refresh nothing. If it lasts longer than 2 minutes, purge the hostname (step 5).
+
+## Old copy while refreshing (issue 1098)
+
+On the page types in `EDGE_STALE_PAGES` (env file; empty = `home,category`, `off` = none; also possible: `product`, `brand`, `price-list`) Cloudflare keeps a page 60 s, and for 5 more minutes answers with the old copy at once while it fetches a new one. So the first visitor after a quiet minute does not wait for the server. The shop sends this in `Cloudflare-CDN-Cache-Control`; Caddy drops it from `no-store` pages, errors and redirects. A price on such a page can be about 6 minutes old, but only if the purge failed or nothing triggers one (a price list that starts or ends by its dates). An item added from such a page still goes into the cart at the current price.
+
+**Check that Cloudflare does it** (after the first deploy with it, and after a change to the cache rules). Use a quiet category page and wait between the two requests:
+
+```bash
+page=https://<DOMAIN>/<category>
+ask() { curl -s -o /dev/null -D - -H 'accept: text/html' -w 'first byte: %{time_starttransfer} s\n' "$page" | grep -iE '^(cf-cache-status|age|cache-control|first byte)'; }
+ask; sleep 90; ask; sleep 5; ask
+```
+
+- Second answer `cf-cache-status: UPDATING` (or `STALE`) with an `age` over 60 and a first byte like a `HIT` (under 0.1 s), third answer `HIT` with a small `age`: it works.
+- Second answer `EXPIRED`, `REVALIDATED` or `MISS`: Cloudflare still waits for the server, or somebody else's visit refreshed the page (`HIT` with an `age` under 60: try again). Check that the "Shop pages" cache rule uses the origin's cache headers and that its "Serve stale content while revalidating" is on. Nothing is broken meanwhile: pages behave as with 60 s only.
+- The browser never sees the header (Cloudflare removes it). To see what the shop sends, ask inside the Docker network.
+
+**Switch it off:** `EDGE_STALE_PAGES=off` in the env file, `up -d storefront`, then purge the hostname (step 5).
 
 ## Bangla site switched back on, /bn still goes to English (issue 1435)
 

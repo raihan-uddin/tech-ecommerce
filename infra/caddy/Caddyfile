@@ -60,6 +60,24 @@
 	header @not_next_router -X-Nextjs-*
 }
 
+# Cloudflare-CDN-Cache-Control lets Cloudflare serve a page's old copy while it fetches a new one
+# (issue 1098, EDGE_STALE_PAGES). Cloudflare reads it instead of Cache-Control, and the shop sets
+# it before the page is rendered, so it goes from every answer that turned out not shareable: a
+# no-store page (e.g. the home page while the backend cannot be read), anything but a 200, and
+# the Next.js router's own requests.
+(edge_stale) {
+	header {
+		-Cloudflare-CDN-Cache-Control
+		match header Cache-Control *no-store*
+	}
+	header {
+		-Cloudflare-CDN-Cache-Control
+		match status 201 202 204 206 3xx 4xx 5xx
+	}
+	@next_router_request header RSC *
+	header @next_router_request -Cloudflare-CDN-Cache-Control
+}
+
 # Security headers for the hosts that do not serve the storefront (the storefront sets its own
 # in next.config.ts, with its Content-Security-Policy). Deferred, so they replace anything the
 # upstream sent. {args[0]} = this host's Content-Security-Policy.
@@ -121,6 +139,7 @@ http://www.{$DOMAIN}:8080 {
 http://{$DOMAIN}:8080 {
 	import common
 	import next_internal
+	import edge_stale
 	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):
 	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
