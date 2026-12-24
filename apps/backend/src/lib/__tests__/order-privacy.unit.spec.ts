@@ -165,7 +165,7 @@ describe("store answers carry only customer-facing order fields", () => {
 
   it("a credit line keeps its amount, without its references, on an order and on a cart", () => {
     const line = { id: "cl1", amount: new BigNumber(100) };
-    const credit_lines = [{ ...line, reference: "x", reference_id: "x" }];
+    const credit_lines = [{ ...line, reference: "x", reference_id: "x", metadata: { note: "x" } }];
     const shown = { credit_lines: [{ ...line, amount: 100 }] };
     expect(
       customerFacing({

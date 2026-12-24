@@ -194,8 +194,8 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
           </Select>
         </div>
         <Help
-          en="Choose “Our own text” once you have rewritten the description. The same distributor text is on many shops' sites, so Google rarely shows our page for it. Products overview lists every product still on distributor's copy."
-          bn="বিবরণ নিজে নতুন করে লেখার পর “আমাদের নিজস্ব লেখা” বেছে নিন। ডিস্ট্রিবিউটরের একই লেখা অনেক দোকানের সাইটে থাকে, তাই Google সাধারণত আমাদের পেজ দেখায় না। পণ্যের সারসংক্ষেপে ডিস্ট্রিবিউটরের লেখায় থাকা সব পণ্যের তালিকা আছে।"
+          en="Choose “Our own text” once you have rewritten the description. The same distributor text is on many shops' sites, so Google rarely shows our page for it. Products overview lists every product still on distributor's copy. If the description changes, this mark is removed: choose it again."
+          bn="বিবরণ নিজে নতুন করে লেখার পর “আমাদের নিজস্ব লেখা” বেছে নিন। ডিস্ট্রিবিউটরের একই লেখা অনেক দোকানের সাইটে থাকে, তাই Google সাধারণত আমাদের পেজ দেখায় না। পণ্যের সারসংক্ষেপে ডিস্ট্রিবিউটরের লেখায় থাকা সব পণ্যের তালিকা আছে। বিবরণ বদলালে এই চিহ্নটি মুছে যায়: আবার বেছে নিন।"
         />
         <TextField
           id="product_content_title_bn"

@@ -18,6 +18,7 @@ import { publicStaffName } from "@technova/clients/staff-name";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { NoAccess, PageHeader } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -471,7 +472,7 @@ const ComparisonsPage = () => {
           <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Comparisons", bn: "তুলনা পেজ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Products", bn: "পণ্য" })}</Table.HeaderCell>
@@ -528,7 +529,7 @@ const ComparisonsPage = () => {
               </Table.Row>
             )}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
     </Container>
   );

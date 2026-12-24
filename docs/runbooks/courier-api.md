@@ -43,11 +43,17 @@ longer asked about until the courier is switched on again.
   anyway. The order page then shows the reference to look for on the courier portal and refuses
   to book again. If the parcel is there, enter its tracking number in the manual form. If it is
   not, click "I checked the courier portal: book again" (recorded in the activity log).
+- "This parcel is already booked with a courier" when marking it shipped by hand: the booking went
+  through but the server stopped before it marked the parcel shipped. Enter the number in the
+  message as the tracking number, or click **Book** again (it does not book twice).
 - Every 15 minutes the store asks the courier for the status of parcels booked by API. The status
   shows beside the tracking number. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.
 - Cash on Delivery: the unpaid amount goes on the first parcel of an order; later parcels of the
-  same order collect nothing.
+  same order collect nothing. If the parcel that collects it was cancelled, returned or got no
+  clear answer while money is due, the store refuses and asks you to book by hand with the right
+  amount.
+- In sandbox mode the buttons say "(test)" and the customer gets no email or tracking number.
 
 ## Limits (for now)
 
