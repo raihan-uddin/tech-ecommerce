@@ -344,7 +344,8 @@ SH
 
   it("a failure warns, and the deploy goes on", () => {
     expect(stop({ NO_PS: "1" })[0]).toMatch(/⚠⚠⚠ .* may still run/);
-    for (const fails of [{ NO_UPDATE: "1" }, { NO_STOP: "1" }]) {
+    const failures: Record<string, string>[] = [{ NO_UPDATE: "1" }, { NO_STOP: "1" }];
+    for (const fails of failures) {
       expect(stop({ RUNNING: "abc123\n", ...fails })[0]).toMatch(/⚠⚠⚠ .* may still run/);
     }
   });
