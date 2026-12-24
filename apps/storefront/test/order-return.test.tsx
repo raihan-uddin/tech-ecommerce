@@ -28,6 +28,7 @@ describe("returnResultOf", () => {
       "not_delivered",
       "request_pending",
       "window_closed",
+      "request_limit",
       "change_open",
       "nothing_left",
     ]) {
@@ -115,6 +116,7 @@ describe("ReturnRequestForm", () => {
             { id: "rr_1", label: locale === "bn" ? "ভুল পণ্য এসেছে" : "Wrong item received" },
           ],
           backHref: "/account/orders/order_1",
+          policyHref: locale === "bn" ? "/bn/warranty" : "/warranty",
           request: async () => ({ status: "idle" as const }),
         }),
       }),
@@ -140,6 +142,15 @@ describe("ReturnRequestForm", () => {
     expect(bangla).toContain("যে পণ্য রিটার্ন করবেন");
     expect(bangla).toContain(">রিটার্নের অনুরোধ পাঠান<");
     expect(bangla).toContain(`name="locale" value="bn"`);
+  });
+
+  it("links the shop's own policy page above the button, in English and Bangla", () => {
+    expect(render("en")).toMatch(
+      /Please read our <a href="\/warranty"[^>]*>return and warranty policy<\/a> before you send this\..*type="submit"/,
+    );
+    expect(render("bn")).toMatch(
+      /পাঠানোর আগে আমাদের <a href="\/bn\/warranty"[^>]*>রিটার্ন ও ওয়ারেন্টি নীতি<\/a> পড়ে নিন।.*type="submit"/,
+    );
   });
 
   it("ticks the only item of a one-line order", () => {

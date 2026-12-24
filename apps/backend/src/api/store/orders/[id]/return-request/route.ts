@@ -1,8 +1,8 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { orderAlertRecipients, queueEmail } from "../../../../../lib/email/order-emails";
+import { withOrderMetadataLock } from "../../../../../lib/order-metadata";
 import {
   ownOrderForReturn,
   RETURN_NOTE_MAX,
@@ -73,13 +73,14 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 /**
  * POST /store/orders/:id/return-request {items: [{id, quantity}], reason_id, note?} (issue 230):
  * the signed-in customer asks to return delivered items of their own order. Rate-limited in
- * middlewares.ts. Checked under a lock per order, so two requests cannot both take the same unit.
+ * middlewares.ts. Checked under the order's lock, which staff routes that begin a change also take
+ * (lib/order-route-guards.ts), so two requests, or a request and a staff change, never both open.
  * - 200 `{return: {id, status: "open"}}`: a native return, open and not confirmed: staff confirm
  *   or cancel it in the admin. No total, payment or stock changes, and staff are emailed.
  * - 404: not this customer's order.
  * - 409 `{code: "return_not_allowed", reason}`: `not_offered`, `not_delivered`, `window_closed`,
- *   `nothing_left`, `request_pending` (their own request is waiting) or `change_open` (staff
- *   have a change open on the order).
+ *   `nothing_left`, `request_pending` (their own request is waiting), `change_open` (staff have a
+ *   change open on the order) or `request_limit` (staff cancelled two requests: call the shop).
  * - 400: an item that is not on the order, more than can still be returned, or an unknown reason.
  */
 export async function POST(
@@ -93,44 +94,42 @@ export async function POST(
   const { items, reason_id } = req.validatedBody;
   const note = req.validatedBody.note?.trim() || null;
 
-  await req.scope.resolve(Modules.LOCKING).execute(
-    `order-return:${id}`,
-    async () => {
-      // Read inside the lock: another request may have taken the units since.
-      const order = (await ownOrderForReturn(req.scope, id, customerId))!;
-      const view = returnView(order, await returnWindowDays(req.scope));
-      if (view.block) {
-        res.status(409).json({
-          type: "not_allowed",
-          code: "return_not_allowed",
-          reason: view.block,
-          message: "A return cannot be requested for this order.",
-        });
-        return;
-      }
-      const left = new Map(view.items.map((i) => [i.id, i.returnable_quantity]));
-      if (new Set(items.map((i) => i.id)).size !== items.length) {
-        return void invalid(res, "An item is listed twice.");
-      }
-      if (items.some((i) => i.quantity > (left.get(i.id) ?? 0))) {
-        return void invalid(res, "An item cannot be returned in that quantity.");
-      }
-      if (!(await returnReasons(req.scope)).some((r) => r.id === reason_id)) {
-        return void invalid(res, "Unknown return reason.");
-      }
-      const { result } = await customerReturnRequestWorkflow(req.scope).run({
-        input: {
-          order_id: id,
-          customer_id: customerId,
-          location_id: view.location_id,
-          reason_id,
-          note,
-          items,
-        },
+  const returnId = await withOrderMetadataLock(req.scope, id, async () => {
+    // Read inside the lock: another request may have taken the units since.
+    const order = (await ownOrderForReturn(req.scope, id, customerId))!;
+    const view = returnView(order, await returnWindowDays(req.scope));
+    if (view.block) {
+      res.status(409).json({
+        type: "not_allowed",
+        code: "return_not_allowed",
+        reason: view.block,
+        message: "A return cannot be requested for this order.",
       });
-      await tellStaff(req.scope, id, result);
-      res.json({ return: { id: result, status: "open" } });
-    },
-    { timeout: 10 },
-  );
+      return;
+    }
+    const left = new Map(view.items.map((i) => [i.id, i.returnable_quantity]));
+    if (new Set(items.map((i) => i.id)).size !== items.length) {
+      return void invalid(res, "An item is listed twice.");
+    }
+    if (items.some((i) => i.quantity > (left.get(i.id) ?? 0))) {
+      return void invalid(res, "An item cannot be returned in that quantity.");
+    }
+    if (!(await returnReasons(req.scope)).some((r) => r.id === reason_id)) {
+      return void invalid(res, "Unknown return reason.");
+    }
+    const { result } = await customerReturnRequestWorkflow(req.scope).run({
+      input: {
+        order_id: id,
+        customer_id: customerId,
+        location_id: view.location_id,
+        reason_id,
+        note,
+        items,
+      },
+    });
+    return result;
+  });
+  if (!returnId) return; // refused above
+  await tellStaff(req.scope, id, returnId);
+  res.json({ return: { id: returnId, status: "open" } });
 }

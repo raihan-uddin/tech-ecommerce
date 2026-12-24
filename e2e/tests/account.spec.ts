@@ -1,11 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import {
-  accountGreeting,
-  axeViolations,
-  clientHasContent,
-  holdScripts,
-  typeArea,
-} from "./helpers.ts";
+import { accountGreeting, axeViolations, holdScripts, typeArea } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -1275,6 +1269,8 @@ for (const bn of [false, true]) {
           submit: "রিটার্নের অনুরোধ পাঠান",
           invalid: "অন্তত একটি পণ্য ও একটি কারণ বেছে নিন।",
           sent: /আপনার রিটার্নের অনুরোধ আমরা পেয়েছি/,
+          policyNote: "পাঠানোর আগে আমাদের রিটার্ন ও ওয়ারেন্টি নীতি পড়ে নিন।",
+          policyLink: "রিটার্ন ও ওয়ারেন্টি নীতি",
           changeOpen: /এই অর্ডারে একটি পরিবর্তনের কাজ আগে থেকেই চলছে/,
           pending: /এই অর্ডারের জন্য রিটার্নের অনুরোধ করা হয়েছে/,
           closed: /রিটার্নের সময় শেষ হয়ে গেছে/,
@@ -1290,6 +1286,8 @@ for (const bn of [false, true]) {
           submit: "Send return request",
           invalid: "Choose at least one item and a reason.",
           sent: /We have your return request/,
+          policyNote: "Please read our return and warranty policy before you send this.",
+          policyLink: "return and warranty policy",
           changeOpen: /We are already processing a change on this order\. Please call us\./,
           pending: /A return has been requested for this order/,
           closed: /The return period for this order has ended/,
@@ -1303,11 +1301,7 @@ for (const bn of [false, true]) {
     // Delivered yesterday: the button, the last day and the policy link.
     await expect(block).toContainText(words.until);
     const policy = block.getByRole("link", { name: words.policy, exact: true });
-    if (clientHasContent("returns", bn ? "bn" : "en") || clientHasContent("returns", "en")) {
-      await expect(policy).toHaveAttribute("href", `${prefix}/returns`);
-    } else {
-      await expect(policy).toHaveCount(0);
-    }
+    await expect(policy).toHaveAttribute("href", `${prefix}/warranty`);
     expect(await axeViolations(page)).toEqual([]);
 
     // The form: both lines, nothing ticked. Without an item the request is refused with a message.
@@ -1317,6 +1311,12 @@ for (const bn of [false, true]) {
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(words.title);
     const rows = main.getByTestId("return-item");
     await expect(rows).toHaveCount(2);
+    // The shop's own conditions are on its policy page: linked above the button, on both clients.
+    await expect(main.getByText(words.policyNote)).toBeVisible();
+    await expect(main.getByRole("link", { name: words.policyLink, exact: true })).toHaveAttribute(
+      "href",
+      `${prefix}/warranty`,
+    );
     const reason = main.getByLabel(words.reason, { exact: true });
     await reason.selectOption({ label: words.wrong });
     expect(await axeViolations(page)).toEqual([]);
@@ -1356,6 +1356,22 @@ for (const bn of [false, true]) {
     await page.goto(orderPath(placed.id));
     await expect(main.getByRole("heading", { level: 1 })).toContainText(`#${placed.display_id}`);
     await expect(block).toHaveCount(0);
+
+    // One parcel of two delivered: nothing about returns either.
+    await staff(request, placed.id, {
+      shipments: [1, 0].map((delivered) => ({
+        courier: "pathao",
+        tracking_number: `PA-PART-${delivered}`,
+        tracking_url: "",
+        shipped_at: new Date(Date.now() - 2 * DAY).toISOString(),
+        delivered_at: delivered ? new Date(Date.now() - DAY).toISOString() : null,
+      })),
+    });
+    await page.goto(orderPath(placed.id));
+    await expect(main.getByRole("heading", { level: 1 })).toContainText(`#${placed.display_id}`);
+    await expect(block).toHaveCount(0);
+    await page.goto(`${orderPath(placed.id)}/return`);
+    await page.waitForURL((u) => u.pathname === orderPath(placed.id));
 
     // Delivered eight days ago: the window is over; no button, and no form.
     await page.goto(orderPath(old.id));

@@ -20,9 +20,6 @@ import { routes } from "../../../../../../lib/routes.ts";
 
 type Props = PageProps<"/[locale]/account/orders/[id]/return">;
 
-const link =
-  "rounded-xs font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale: locale as Locale, namespace: "returnRequest" });
@@ -62,13 +59,6 @@ export default async function ReturnRequestPage({ params }: Props) {
       <header className="flex flex-col gap-1">
         <h1 className="text-h1 text-fg-primary">{t("title")}</h1>
         <p className="text-body text-fg-secondary">{t("intro", { number })}</p>
-        {hasContentPage("returns", locale) ? (
-          <p className="text-body">
-            <a href={href(routes.returns, locale)} className={link}>
-              {t("policy")}
-            </a>
-          </p>
-        ) : null}
       </header>
       <section className="rounded-card border border-line-default bg-surface-card p-6">
         <NextIntlClientProvider messages={{ returnRequest: messages.returnRequest }}>
@@ -80,6 +70,9 @@ export default async function ReturnRequestPage({ params }: Props) {
               label: (locale === "bn" && r.label.bn) || r.label.en,
             }))}
             backHref={orderHref}
+            policyHref={
+              hasContentPage("warranty", locale) ? href(routes.warranty, locale) : undefined
+            }
             request={requestReturn.bind(null, id)}
           />
         </NextIntlClientProvider>

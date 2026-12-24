@@ -11,8 +11,18 @@ const order = (over: Partial<ReturnOrderRow> = {}): ReturnOrderRow => ({
   customer_id: "cus_1",
   is_draft_order: false,
   items: [
-    { id: "a", title: "Camera", detail: { delivered_quantity: 2 } },
-    { id: "fee", title: "Payment fee", detail: { delivered_quantity: 0 } },
+    {
+      id: "a",
+      title: "Camera",
+      detail: { quantity: 2, fulfilled_quantity: 2, delivered_quantity: 2 },
+    },
+    // Never packed: it does not count as undelivered.
+    {
+      id: "fee",
+      title: "Payment fee",
+      metadata: { payment_fee: { code: "bkash", percent: 2 } },
+      detail: { quantity: 1, fulfilled_quantity: 0, delivered_quantity: 0 },
+    },
   ],
   fulfillments: [{ delivered_at: DELIVERED, canceled_at: null, location_id: "loc_1" }],
   ...over,
@@ -102,5 +112,35 @@ describe("returnView", () => {
       returnView(order({ open_change: { change_type: "edit" } }), 7, at("2026-12-30T00:00:00Z"))
         .block,
     ).toBe("window_closed");
+  });
+
+  it("a partly delivered order: not until every parcel is delivered and every unit is packed", () => {
+    const now = at("2026-12-11T00:00:00.000Z");
+    const first = { delivered_at: DELIVERED };
+    const line = (fulfilled: number, delivered: number) => [
+      {
+        id: "a",
+        detail: { quantity: 2, fulfilled_quantity: fulfilled, delivered_quantity: delivered },
+      },
+    ];
+    const block = (over: Partial<ReturnOrderRow>) => returnView(order(over), 7, now).block;
+    expect(block({ items: line(1, 1), fulfillments: [first] })).toBe("not_delivered");
+    expect(block({ items: line(2, 1), fulfillments: [first, { delivered_at: null }] })).toBe(
+      "not_delivered",
+    );
+    expect(block({ items: line(2, 2), fulfillments: [first, first] })).toBeNull();
+    // A cancelled second parcel gives its unit back to be packed.
+    const cancelled = { delivered_at: null, canceled_at: DELIVERED };
+    expect(block({ items: line(1, 1), fulfillments: [first, cancelled] })).toBe("not_delivered");
+    expect(block({ items: line(2, 2), fulfillments: [first, cancelled] })).toBeNull();
+  });
+
+  it("two requests cancelled by staff: the next one is by phone", () => {
+    const now = at("2026-12-11T00:00:00.000Z");
+    expect(returnView(order({ cancelled_requests: 1 }), 7, now).block).toBeNull();
+    expect(returnView(order({ cancelled_requests: 2 }), 7, now)).toMatchObject({
+      block: "request_limit",
+      items: [],
+    });
   });
 });

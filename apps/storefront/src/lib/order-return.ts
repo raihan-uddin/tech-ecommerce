@@ -12,6 +12,8 @@ const BLOCKS = [
   /** This customer's own request is waiting for staff. */
   "request_pending",
   "window_closed",
+  /** Staff cancelled two requests on this order: the next one is by phone. */
+  "request_limit",
   /** Staff have a change open on the order. */
   "change_open",
   "nothing_left",

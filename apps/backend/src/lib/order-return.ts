@@ -24,6 +24,9 @@ export const RETURN_FIELDS = [
   "items.title",
   "items.product_title",
   "items.thumbnail",
+  "items.metadata",
+  "items.detail.quantity",
+  "items.detail.fulfilled_quantity",
   "items.detail.delivered_quantity",
   "items.detail.return_requested_quantity",
   "items.detail.return_received_quantity",
@@ -46,7 +49,10 @@ export type ReturnOrderRow = {
         title?: string | null;
         product_title?: string | null;
         thumbnail?: string | null;
+        metadata?: Record<string, unknown> | null;
         detail?: {
+          quantity?: Quantity;
+          fulfilled_quantity?: Quantity;
           delivered_quantity?: Quantity;
           return_requested_quantity?: Quantity;
           return_received_quantity?: Quantity;
@@ -63,15 +69,19 @@ export type ReturnOrderRow = {
     | null;
   /** The order's open (pending or requested) change, if any: `ownOrderForReturn` fills it in. */
   open_change?: { change_type?: string | null; created_by?: string | null } | null;
+  /** How many of the customer's own requests staff cancelled: `ownOrderForReturn` fills it in. */
+  cancelled_requests?: number;
 };
 
 /**
  * Why a return cannot be requested, or null when it can.
  * - `not_offered`: the shop has no return window set.
- * - `not_delivered`: nothing was delivered yet, or the order is cancelled.
+ * - `not_delivered`: some of the order is not delivered yet (an open return would stop staff
+ *   packing, shipping and delivering the rest), or the order is cancelled.
  * - `window_closed`: the window after the (last) delivery has passed.
  * - `nothing_left`: every delivered unit is already in a return.
  * - `request_pending`: this customer's own request is waiting for staff.
+ * - `request_limit`: staff cancelled `MAX_CANCELLED_REQUESTS` of their requests: call the shop.
  * - `change_open`: staff have a change open on the order (an edit, return, exchange or claim).
  */
 export type ReturnBlock =
@@ -79,8 +89,12 @@ export type ReturnBlock =
   | "not_delivered"
   | "request_pending"
   | "window_closed"
+  | "request_limit"
   | "change_open"
   | "nothing_left";
+
+/** After staff cancelled this many online requests on an order, the next one is by phone. */
+const MAX_CANCELLED_REQUESTS = 2;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -101,12 +115,18 @@ export async function returnWindowDays(container: MedusaContainer): Promise<numb
  * another location.
  */
 export function returnView(order: ReturnOrderRow, windowDays: number | null, now = new Date()) {
-  const delivered = (order.fulfillments ?? []).filter((f) => f && !f.canceled_at && f.delivered_at);
+  const parcels = (order.fulfillments ?? []).filter((f) => f && !f.canceled_at);
+  const delivered = parcels.filter((f) => f!.delivered_at);
   const last = delivered.map((f) => new Date(f!.delivered_at!).getTime()).sort((a, b) => b - a)[0];
   const deadline =
     windowDays && last !== undefined ? new Date(last + windowDays * DAY_MS).toISOString() : null;
   const n = (v: Quantity) => Number(v ?? 0);
-  const lines = (order.items ?? []).flatMap((i) => (i ? [i] : []));
+  // The online-payment fee line (issue 494) is never packed or returned.
+  const lines = (order.items ?? []).flatMap((i) => (i && !i.metadata?.payment_fee ? [i] : []));
+  const allDelivered =
+    delivered.length > 0 &&
+    delivered.length === parcels.length &&
+    lines.every((i) => n(i.detail?.fulfilled_quantity) >= n(i.detail?.quantity));
   const items = lines.map((i) => ({
     id: i.id,
     title: i.product_title ?? i.title ?? "",
@@ -127,17 +147,19 @@ export function returnView(order: ReturnOrderRow, windowDays: number | null, now
     change.created_by === order.customer_id;
   const block: ReturnBlock | null = !windowDays
     ? "not_offered"
-    : order.status === "canceled" || last === undefined
+    : order.status === "canceled" || !allDelivered
       ? "not_delivered"
       : ownRequest
         ? "request_pending"
-        : now.getTime() > last + windowDays * DAY_MS
+        : now.getTime() > last! + windowDays * DAY_MS
           ? "window_closed"
-          : change
-            ? "change_open"
-            : items.every((i) => i.returnable_quantity === 0)
-              ? "nothing_left"
-              : null;
+          : (order.cancelled_requests ?? 0) >= MAX_CANCELLED_REQUESTS
+            ? "request_limit"
+            : change
+              ? "change_open"
+              : items.every((i) => i.returnable_quantity === 0)
+                ? "nothing_left"
+                : null;
   return {
     block,
     window_days: windowDays,
@@ -167,14 +189,32 @@ export async function ownOrderForReturn(
   if (!order || order.is_draft_order || !customerId || order.customer_id !== customerId) {
     return undefined;
   }
-  // Medusa allows one open change per order.
+  // A request staff cancel before confirming it is soft-deleted by core; one they confirmed and
+  // then cancelled keeps its row with `canceled_at`.
+  const returns = await container
+    .resolve(Modules.ORDER)
+    .listReturns(
+      { order_id: orderId } as object, // typed as an order filter in core
+      { select: ["id", "created_by", "canceled_at", "deleted_at"], withDeleted: true, take: null },
+    );
+  return {
+    ...order,
+    open_change: await openOrderChange(container, orderId),
+    cancelled_requests: returns.filter(
+      (r) => r.created_by === customerId && (r.deleted_at || r.canceled_at),
+    ).length,
+  };
+}
+
+/** The order's open change, or null: Medusa allows one at a time (edit, return, claim …). */
+export async function openOrderChange(container: MedusaContainer, orderId: string) {
   const [open] = await container
     .resolve(Modules.ORDER)
     .listOrderChanges(
       { order_id: orderId, status: ["pending", "requested"] },
       { select: ["id", "change_type", "created_by"], take: 1 },
     );
-  return { ...order, open_change: open ?? null };
+  return open ?? null;
 }
 
 /** The reasons a customer picks from, with the Bangla label the seed stores (issue 348). */

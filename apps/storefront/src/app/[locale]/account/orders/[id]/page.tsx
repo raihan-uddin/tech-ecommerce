@@ -125,7 +125,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
   // Only a delivered order can be returned; the backend says whether, and until when.
   const returns =
     tracking.status === "delivered" ? await getReturnInfo(id, await backendClientHeaders()) : null;
-  const policyHref = hasContentPage("returns", locale) ? href(routes.returns, locale) : null;
+  const policyHref = hasContentPage("warranty", locale) ? href(routes.warranty, locale) : null;
 
   return (
     <AccountShell
@@ -183,7 +183,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
       (returns.eligible ||
         returns.requested ||
         returns.block === "window_closed" ||
-        returns.block === "change_open") ? (
+        returns.block === "change_open" ||
+        returns.block === "request_limit") ? (
         <div
           data-testid="return-request"
           className={cx(card, "flex flex-wrap items-center justify-between gap-3 p-5")}
@@ -191,8 +192,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
           <p className="text-body text-fg-secondary">
             {returns.eligible && returns.deadline
               ? tReturn("until", { date: formatDate(returns.deadline, locale) })
-              : returns.block === "change_open"
-                ? tReturn("change_open")
+              : returns.block === "change_open" || returns.block === "request_limit"
+                ? tReturn(returns.block)
                 : returns.requested
                   ? tReturn("pending")
                   : tReturn("closed")}

@@ -18,6 +18,7 @@ export function ReturnRequestForm({
   items,
   reasons,
   backHref,
+  policyHref,
   request,
 }: {
   locale: "en" | "bn";
@@ -25,6 +26,8 @@ export function ReturnRequestForm({
   /** The reasons, already in the page's language. */
   reasons: { id: string; label: string }[];
   backHref: string;
+  /** The shop's own policy page (warranty and returns): its conditions are never in this template. */
+  policyHref?: string;
   /** A server action bound to the order. */
   request: (prev: ReturnRequestState, form: FormData) => Promise<ReturnRequestState>;
 }) {
@@ -110,6 +113,21 @@ export function ReturnRequestForm({
           className="w-full rounded-input border border-line-strong bg-surface-card px-3.5 py-3 text-body text-fg-primary outline-none placeholder:text-fg-muted focus-visible:border-brand-primary focus-visible:shadow-focus"
         />
       </div>
+
+      {policyHref ? (
+        <p className="text-body text-fg-secondary">
+          {t.rich("policyNote", {
+            link: (chunks) => (
+              <a
+                href={policyHref}
+                className="rounded-xs font-semibold text-brand-primary-text underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              >
+                {chunks}
+              </a>
+            ),
+          })}
+        </p>
+      ) : null}
 
       <div className="flex flex-col-reverse gap-3 md:flex-row md:justify-end">
         <ButtonLink href={backHref} variant="secondary">

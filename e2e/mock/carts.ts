@@ -354,7 +354,7 @@ function returnRequest(o: Order) {
   }));
   const block = !days
     ? "not_offered"
-    : o.status === "canceled" || !last
+    : o.status === "canceled" || !last || o._shipments.some((s) => !s.delivered_at)
       ? "not_delivered"
       : o._return_requested
         ? "request_pending"
