@@ -10,6 +10,7 @@ import { handleBuilderAccount } from "./builder-account.ts";
 import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleWishlist } from "./wishlist.ts";
+import { handleEmailOptOut } from "./email-opt-out.ts";
 import { handleReviews } from "./reviews.ts";
 import {
   brandBestSellers,
@@ -634,6 +635,8 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
+  // The "stop these emails" link (email-opt-out.ts, issue 1738).
+  if (handleEmailOptOut(req, res, url)) return;
   // The public waiting count of a sold-out product (issue 817): a number or null, nothing else.
   const waiting = /^\/store\/demand\/waiting\/([^/]+)$/.exec(url.pathname);
   if (waiting && req.method === "GET") {
