@@ -189,8 +189,8 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
         <div className="px-6 py-4">
           {readOnly.length > 0 ? (
             <Help
-              en="Door fields: only staff who may change the Builder rules can change them."
-              bn="দরজার ঘরগুলো: শুধু যাঁরা বিল্ডারের নিয়ম বদলাতে পারেন, তাঁরাই এগুলো বদলাতে পারেন।"
+              en="Door fields: your role can see them but not change them. Ask the Owner if something is wrong or missing."
+              bn="দরজার ঘরগুলো: আপনার রোলে এগুলো দেখা যায়, কিন্তু বদলানো যায় না। কিছু ভুল বা বাদ থাকলে মালিককে বলুন।"
             />
           ) : (
             <Help

@@ -31,7 +31,7 @@ export const isDoorAttribute = (key: string) =>
  * rules (`builder.edit`) may change them: 403 for a content writer.
  */
 export const DOOR_FACTS_MESSAGE =
-  "Only staff who may change the Builder rules can change the door fields of a product.";
+  "Your role cannot change the door fields of a product. Ask the Owner if you need it.";
 
 /** Whether a product's door facts differ between two sets of values (a list in any order). */
 export function doorFactsChanged(
