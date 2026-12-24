@@ -2,32 +2,35 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { promotionProblem, type PromotionSettings } from "./promotion-problem";
 
+type Settings = PromotionSettings & { status?: string | null };
+
 /**
  * Admin middleware on POST /admin/promotions and /admin/promotions/:id (issue 2051): refuses a
- * promotion that can never work in the shop. A change is refused only when it brings the problem:
- * an older promotion that has it can still be stopped or put right.
+ * promotion that can never work in the shop. A change is refused only when it brings the problem
+ * or starts the promotion: an older one that has it can still be stopped or put right.
  */
 export async function refuseDeadPromotion(
   req: MedusaRequest,
   _res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const body = (req.validatedBody ?? req.body ?? {}) as PromotionSettings;
+  const body = (req.validatedBody ?? req.body ?? {}) as Settings;
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
   const { data: regions } = await query.graph({ entity: "region", fields: ["currency_code"] });
   const currencies = regions.map((r) => r.currency_code);
-  let saved: PromotionSettings | undefined;
+  let saved: Settings | undefined;
   if (req.params.id) {
     const { data } = await query.graph({
       entity: "promotion",
       fields: [
+        "status",
         "is_automatic",
         "application_method.target_type",
         "application_method.currency_code",
       ],
       filters: { id: req.params.id },
     });
-    saved = data[0] as PromotionSettings | undefined;
+    saved = data[0] as Settings | undefined;
   }
   const after = promotionProblem(
     {
@@ -38,7 +41,8 @@ export async function refuseDeadPromotion(
     !!saved,
   );
   const before = saved && promotionProblem(saved, currencies, true);
-  if (after && after.en !== before?.en) {
+  const starts = body.status === "active" && saved?.status !== "active";
+  if (after && (starts || after.en !== before?.en)) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, after.en);
   }
   next();

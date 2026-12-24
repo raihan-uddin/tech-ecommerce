@@ -39,6 +39,8 @@ type AssignInput = {
   role: string;
   location_id?: string | null;
   actor: AuditActor;
+  /** For the activity log: "system" when no admin request asked for it (scripts/grant-owner.ts). */
+  source?: AuditInput["source"];
 };
 
 /**
@@ -137,6 +139,7 @@ export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (inpu
   recordAuditStep(
     transform({ input, result }, ({ input, result }) => ({
       actor: input.actor,
+      source: input.source,
       action: "role.change",
       entity_type: "user",
       entity_id: result.user_id,

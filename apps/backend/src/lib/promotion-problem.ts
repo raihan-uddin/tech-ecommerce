@@ -37,7 +37,8 @@ export function promotionProblem(
 ): Text | null {
   // `couponBlock` (coupon.ts) refuses a delivery discount with a code; an automatic one works.
   if (method?.target_type === "shipping_methods" && !is_automatic) return DELIVERY_CODE;
-  const currency = method?.currency_code?.toLowerCase();
+  // In the letters as saved: Medusa compares them exactly, so "BDT" never matches a "bdt" cart.
+  const currency = method?.currency_code;
   const shop = currencies[0];
   if (!shop || !currency || currencies.includes(currency)) return null;
   return saved ? wrongCurrencySaved(shop) : wrongCurrency(shop);
