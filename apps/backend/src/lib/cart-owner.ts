@@ -263,6 +263,15 @@ const RECENT_MS = 60_000;
 const RECENT_MAX = 1_000;
 const recent = new Map<string, { at: number; renewed: RenewedCart }>();
 
+/**
+ * A copy of this cart was just made (issue 2156). An order request sent before that, which reaches
+ * the cart only now, must not become a second order. Not for good: it is still its customer's cart.
+ */
+export const justCopied = (id: string, now = Date.now()) =>
+  [...recent].some(([key, { at }]) => key.startsWith(`${id}|`) && at > now - RECENT_MS);
+/** For tests: as if that minute was over. */
+export const forgetRenewals = () => recent.clear();
+
 /** What the workflow engine tells about a cart's completion. */
 type Completed = {
   transaction: { hasFinished(): boolean };

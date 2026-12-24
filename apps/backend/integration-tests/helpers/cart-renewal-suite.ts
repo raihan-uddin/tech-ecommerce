@@ -6,6 +6,7 @@ import {
   ProductStatus,
 } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { forgetRenewals } from "../../src/lib/cart-owner";
 import { GATEWAYS } from "../../src/lib/payments/gateways";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -152,6 +153,17 @@ export function cartRenewalSuite(
     order.release();
     expect((await placing).data.type).toBe("order");
     expect(await counts()).toEqual([1, 1]);
+  });
+
+  it("an order request that comes after the copy: refused, so there is no second order", async () => {
+    const cart = await readyCart();
+    expect((await cart.renew()).status).toBe(200);
+    const late = await cart.complete();
+    expect([late.status, late.data.type]).toEqual([400, "not_allowed"]);
+    expect(await counts()).toEqual([0, 2]);
+    // It is still the customer's cart: a minute later they can order it.
+    forgetRenewals();
+    expect((await cart.complete()).data.type).toBe("order");
   });
 
   describe("a gateway payment started 61 minutes ago: the renewal completes the cart itself", () => {
