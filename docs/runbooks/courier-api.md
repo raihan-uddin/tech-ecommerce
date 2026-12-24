@@ -6,7 +6,7 @@ Until then nothing changes: staff book on the courier's website and paste the tr
 
 ## Switch a courier on
 
-Who: a role with `integrations.keys.edit` (Owner, Developer). Where: Admin → Settings →
+Who: the Owner (booking parcels stays with the staff who fulfil orders). Where: Admin → Settings →
 Business & legal → Integrations.
 
 **Pathao Courier**

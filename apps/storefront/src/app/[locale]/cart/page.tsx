@@ -124,7 +124,7 @@ export default async function CartPage({ params, searchParams }: Props) {
         {showRecentRow(recent.length) && tProduct ? (
           <RecentlyViewed
             title={t("recentlyViewed")}
-            clearLabel={t("clearHistory")}
+            clear={{ text: t("clearHistory"), label: t("clearHistoryLabel") }}
             seeAll={{ href: href(routes.recentlyViewed, locale), label: t("seeAllRecent") }}
           >
             <ProductGrid products={recent} locale={locale} t={tProduct} headingLevel={3} />

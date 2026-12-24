@@ -28,7 +28,7 @@ the right amount to collect.
 
 ## Rules that hold for every courier
 
-- **Who:** keys need `integrations.keys.edit` (Owner, Developer). Booking and cancelling need
+- **Who:** only the Owner may change the keys. Booking and cancelling need
   `orders.fulfil` at the parcel's location. Every booking, cancel and connection test is in the
   audit log with ids only: no name, phone, address or key.
 - **Where:** Admin → Settings → Business & legal → Integrations. Keys are stored encrypted and

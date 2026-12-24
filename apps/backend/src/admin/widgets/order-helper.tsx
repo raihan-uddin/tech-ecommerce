@@ -765,7 +765,7 @@ function TimelineSection({
       {step("timeline-packed", { en: "Packed", bn: "প্যাক করা হয়েছে" }, m.packed_at, "packed")}
       {step(
         "timeline-out",
-        { en: "Out for delivery", bn: "ডেলিভারির পথে" },
+        { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
         m.out_for_delivery_at,
         "out_for_delivery",
       )}
