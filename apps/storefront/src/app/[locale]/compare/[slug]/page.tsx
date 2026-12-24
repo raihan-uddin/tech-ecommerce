@@ -30,7 +30,7 @@ import {
   type ComparisonBadge,
   type VsRow,
 } from "../../../../lib/catalog/comparisons.ts";
-import { toProductDetail } from "../../../../lib/catalog/product-detail.ts";
+import { seoName, toProductDetail } from "../../../../lib/catalog/product-detail.ts";
 import { productNoindex, toCardProduct } from "../../../../lib/catalog/products.ts";
 import { getComparisons } from "../../../../lib/data/comparisons.ts";
 import { getProduct } from "../../../../lib/data/products.ts";
@@ -39,6 +39,7 @@ import { tags } from "../../../../lib/data/tags.ts";
 import { routes } from "../../../../lib/routes.ts";
 import { themeFlags } from "../../../../lib/theme-preview.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
+import { excerpt, fitTitle } from "../../../../lib/seo-fit.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd, businessName } from "../../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../../lib/bangla-site.ts";
@@ -93,11 +94,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = raw as Locale;
   const { comparison, products, indexable } = await load(locale, slug);
   const t = await getTranslations({ locale, namespace: "comparison" });
-  const title = t("title", { a: products[0].detail.title, b: products[1].detail.title });
-  const description = comparison.verdict[locale].slice(0, 160);
+  const [a, b] = [products[0].detail, products[1].detail];
+  // The full names first; brand and model alone when that is too long (issue 1645).
+  const { text: title, title: titleTag } = fitTitle(
+    [
+      t("title", { a: a.title, b: b.title }),
+      t("short", { a: a.title, b: b.title }),
+      t("title", { a: seoName(a), b: seoName(b) }),
+      t("short", { a: seoName(a), b: seoName(b) }),
+    ],
+    site.name,
+  );
+  const description = excerpt(comparison.verdict[locale]);
   const origin = siteUrl();
   return {
-    title,
+    title: titleTag,
     description,
     // No hreflang set on a noindex page.
     alternates: await siteAlternates(

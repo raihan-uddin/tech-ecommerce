@@ -17,6 +17,13 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
       bn: "সিসিটিভি প্যাকেজ বিল্ডার, এর মেনু লিংক ও দাম দেখায়। বিল্ডারের নিয়ম ও পণ্যের তথ্য তৈরি হলে চালু করুন।",
     },
   },
+  security_builder: {
+    label: { en: "Security builder", bn: "সিকিউরিটি বিল্ডার" },
+    help: {
+      en: "The door access and attendance builder. Keep it off: its pages are not ready yet.",
+      bn: "অ্যাক্সেস কন্ট্রোল ও হাজিরার বিল্ডার। বন্ধ রাখুন: এর পেজগুলো এখনো তৈরি হয়নি।",
+    },
+  },
   installation: {
     label: { en: "Installation service", bn: "ইনস্টলেশন সার্ভিস" },
     help: {

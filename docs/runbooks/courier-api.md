@@ -45,9 +45,15 @@ longer asked about until the courier is switched on again.
   not, click "I checked the courier portal: book again" (recorded in the activity log).
 - "This parcel is already booked with a courier" when marking it shipped by hand: the booking went
   through but the server stopped before it marked the parcel shipped. Enter the number in the
-  message as the tracking number, or click **Book** again (it does not book twice).
+  message as the tracking number, or click **Book** again (it does not book twice). The parcel
+  keeps the courier it was booked with, whatever courier is typed.
+- While a parcel is being booked, and for about two minutes after an attempt without a clear
+  answer, it can be neither marked shipped by hand nor cancelled. Wait, open the order again, then
+  decide.
 - Every 15 minutes the store asks the courier for the status of parcels booked by API. The status
-  shows beside the tracking number. "Delivered" marks the parcel delivered, which starts the Cash
+  shows beside the tracking number. A courier status the store does not know keeps the parcel's
+  last status and leaves one log line, `[courier] unknown status`, with the courier, its parcel
+  id and its wording: send that to the lead. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.
 - Cash on Delivery: the unpaid amount goes on the first parcel of an order; later parcels of the
   same order collect nothing. If the parcel that collects it was cancelled, returned or got no

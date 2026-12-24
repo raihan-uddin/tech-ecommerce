@@ -78,6 +78,8 @@ An installation made before 24 Dec 2026 has only the first line. Add the second 
 
 **A lost activity log row (`log-alerts.sh`).** When a staff change was saved but its activity log row could not be written after every try, the backend logs `[audit] ALERT: entry lost after 5 attempts: action=… id=…` (the action and the record id only) and the same script emails it. At most one such email an hour, with up to 500 lines: the others wait in `/srv/<project>/log-alerts.audit-held` and go out after the hour. An older release of the script does not read that file: after going back to one, read it by hand (its lines go out when the newer script runs again). The line after it in the log (`[audit] lost entry: …`) names the staff member's id and the kind of error. Check the record in admin and the database's health; the row itself cannot be made afterwards.
 
+**Many email stops by one staff member (issue 1738).** `[audit] ALERT: more than 30 email stops in an hour by staff=…` means that one staff sign-in tried to stop alert emails for more than 30 addresses in an hour; the rest were refused. It is logged once an hour for each staff member and mailed as above. Find who it is by the id in the Activity log and ask them; if it was not them, switch the account off ([incident.md](incident.md)). Which addresses were stopped is not kept in readable form.
+
 What to do with an email about failed work:
 
 - Find the cause in the worker's log around that time: `docker logs --since 30m <project>-medusa-worker-1 2>&1 | grep -B3 -A3 "<event or job name>"` (each failed attempt is a warning with the error).
