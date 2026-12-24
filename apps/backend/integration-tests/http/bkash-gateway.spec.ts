@@ -17,6 +17,7 @@ import {
 import { customerCancelOrderWorkflow } from "../../src/workflows/orders/customer-cancel";
 import { expirePickupHoldWorkflow } from "../../src/workflows/orders/expire-pickup-hold";
 import { loadAllClients } from "../helpers/clients";
+import { recordAdvance } from "../helpers/checkout";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { staffUser } from "../helpers/staff";
 
@@ -948,7 +949,7 @@ medusaIntegrationTestRunner({
 
         it("cash that was collected: refused, then recorded as refunded by staff, then cancelled", async () => {
           const { orderId, payment } = await cashOrder();
-          expect((await post(`/admin/payments/${payment.id}/capture`)).status).toBe(200);
+          expect((await recordAdvance(api, orderId, { headers: owner })).status).toBe(200);
           const refused = await cancel(orderId);
           expect(refused.status).toBe(409);
           expect(refused.data.message).toContain("give it back and record the refund");

@@ -5,9 +5,11 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
+import { ActionNotices } from "../../components/ActionNotices.tsx";
 import { CartDrawerLazy } from "../../components/cart/CartDrawerLazy.tsx";
 import { EARLY_TAP_SCRIPT } from "../../lib/early-tap.ts";
 import { FontPreload } from "../../lib/font-preload.tsx";
+import { FORM_ONCE_SCRIPT } from "../../lib/form-once.ts";
 import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
@@ -18,6 +20,7 @@ import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx"
 import { routing } from "../../i18n/routing.ts";
 import { CART_DRAWER_KEYS } from "../../lib/cart-drawer-keys.ts";
 import { href } from "../../lib/catalog/categories.ts";
+import { linkablePages } from "../../lib/data/cms-pages.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import {
   addressLine,
@@ -127,6 +130,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     settings,
     theme,
   });
+  const linkable = await linkablePages(locale);
   const hotline = settings?.hotline;
   // Deals-first home layout (issue 362, Figma 140:4610): the sale bar above the header, on every
   // page while the shop has that layout and an offer runs. Imported only then.
@@ -222,11 +226,12 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               {/* First in the page (after the skip link), so the cookie banner paints with the first frame
                   instead of after the page content (issue 1098). It is fixed to the bottom of the screen. */}
               <FontPreload locale={locale} />
+              <script dangerouslySetInnerHTML={{ __html: FORM_ONCE_SCRIPT }} />
               <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}
-                privacyHref={href(routes.privacy, locale)}
+                privacyHref={linkable("privacy") ? href(routes.privacy, locale) : undefined}
                 labels={{
                   label: tConsent("label"),
                   text: tConsent("text"),
@@ -236,6 +241,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                   reject: tConsent("reject"),
                 }}
               />
+              <ActionNotices />
               <CartDrawerLazy freeOver={storefront?.delivery?.free_over ?? null} />
               {saleBar}
               <Header

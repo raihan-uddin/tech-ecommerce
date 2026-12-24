@@ -30,8 +30,11 @@ const timeout = () => ({ signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS) });
 
 export type GoogleOutcome = "failed" | "cancelled" | "unverified" | "off" | "in_use";
 
-/** "sign-in" from the sign-in pages; "connect" from Profile (a signed-in customer adds Google). */
-export type GoogleMode = "sign-in" | "connect";
+/**
+ * "sign-in" from the sign-in pages; from Profile, for a signed-in customer: "connect" adds Google,
+ * "delete" confirms a request to delete an account without a password (issue 223).
+ */
+export type GoogleMode = "sign-in" | "connect" | "delete";
 export type ConnectOutcome =
   | "connected"
   | "linked_elsewhere"
@@ -40,6 +43,10 @@ export type ConnectOutcome =
   | "cancelled"
   // The connect was not preceded by the password step (issue 1557).
   | "reauth";
+
+/** What Profile says about the request to delete the account (issue 223). */
+export type DeletionOutcome =
+  "sent" | "withdrawn" | "failed" | "cancelled" | "wrong_google" | "rate";
 
 /** The `state` of Google's sign-in address, only for Google's own host over https. */
 export function googleState(location: unknown): string | null {
@@ -68,7 +75,7 @@ export function readPending(
       ? {
           state: v.state,
           next: safeNext(v.next),
-          mode: v.mode === "connect" ? "connect" : "sign-in",
+          mode: v.mode === "connect" || v.mode === "delete" ? v.mode : "sign-in",
           ...(typeof v.grant === "string" && v.grant.length <= 512 ? { grant: v.grant } : {}),
         }
       : null;
@@ -91,6 +98,11 @@ export function profileWith(outcome: ConnectOutcome, next: string): string {
   return `${localePath(routes.accountProfile, localeOf(next))}?${new URLSearchParams({ google: outcome })}`;
 }
 
+/** Back to Profile's "Delete account" card with the result it shows. */
+export function deletionWith(outcome: DeletionOutcome, next: string): string {
+  return `${localePath(routes.accountProfile, localeOf(next))}?${new URLSearchParams({ deletion: outcome })}#delete-account`;
+}
+
 /** Where a signed-in shopper goes: `next`, or first the profile to add a mobile number. */
 export function afterSignIn(next: string, hasPhone: boolean): string {
   if (hasPhone) return next;
@@ -108,8 +120,8 @@ export async function startGoogle(
   grant?: string,
 ): Promise<string> {
   if (!googleSignInOn()) return loginWith("off", next);
-  // Connecting needs a signed-in customer: without a session it is a normal sign-in page.
-  if (mode === "connect" && !(await cookies()).has(AUTH_COOKIE)) return loginWith("failed", next);
+  // Connecting and deleting need a signed-in customer: without a session it is a normal sign-in page.
+  if (mode !== "sign-in" && !(await cookies()).has(AUTH_COOKIE)) return loginWith("failed", next);
   if (mode === "connect" && !grant) return profileWith("reauth", next);
   const env = serverEnv();
   let location: unknown;
@@ -125,7 +137,10 @@ export async function startGoogle(
     console.error("google sign-in start failed", err);
   }
   const state = googleState(location);
-  if (!state) return mode === "connect" ? profileWith("failed", next) : loginWith("failed", next);
+  if (!state) {
+    if (mode === "delete") return deletionWith("failed", next);
+    return mode === "connect" ? profileWith("failed", next) : loginWith("failed", next);
+  }
   const pending = { state, next, mode, ...(mode === "connect" ? { grant } : {}) };
   (await cookies()).set(PENDING_COOKIE, JSON.stringify(pending), {
     httpOnly: true,
@@ -147,12 +162,14 @@ export async function finishGoogle(query: URLSearchParams): Promise<string> {
   const connecting = pending?.mode === "connect";
   // The shopper pressed Cancel at Google (or Google refused): nothing to finish.
   if (query.get("error")) {
+    if (pending?.mode === "delete") return deletionWith("cancelled", next);
     return connecting ? profileWith("cancelled", next) : loginWith("cancelled", next);
   }
   const code = query.get("code");
   const state = query.get("state");
   if (!pending || !code || !state || state !== pending.state) return loginWith("failed", next);
   if (connecting) return connectGoogle(code, state, next, pending.grant);
+  if (pending.mode === "delete") return requestDeletion(code, state, next);
 
   try {
     const ip = await ipHeaders();
@@ -218,5 +235,25 @@ async function connectGoogle(
     }
     console.error("google connect failed", status ?? err);
     return profileWith("failed", next);
+  }
+}
+
+/** Profile's "Delete account" without a password: the backend checks it is the linked login (#223). */
+async function requestDeletion(code: string, state: string, next: string): Promise<string> {
+  try {
+    await post(
+      "/store/customers/me/deletion-request",
+      { google: { code, state }, locale: localeOf(next) },
+      await backendClientHeaders(),
+      timeout(),
+    );
+    return deletionWith("sent", next);
+  } catch (err) {
+    const { status, code: reason } = err instanceof BackendError ? err : {};
+    if (status === 403 && reason === "wrong_google") return deletionWith("wrong_google", next);
+    if (status === 429) return deletionWith("rate", next);
+    if (status === 401 && reason !== "not_google") return loginWith("failed", next);
+    console.error("deletion request failed", status ?? err);
+    return deletionWith("failed", next);
   }
 }
