@@ -33,19 +33,30 @@ const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
   },
 };
 
-/** Every `metadata` object, at any depth, reduced to the public keys. */
+/** Medusa's own "who did it" fields on fulfillments, captures, refunds and returns: staff ids. */
+const STAFF_ID_FIELDS = new Set([
+  "created_by",
+  "marked_shipped_by",
+  "requested_by",
+  "confirmed_by",
+  "declined_by",
+  "canceled_by",
+]);
+
+/** Every `metadata` object, at any depth, reduced to the public keys; staff ids left out. */
 export function publicOrderMetadata(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(publicOrderMetadata);
   if (!value || typeof value !== "object" || value instanceof Date) return value;
   return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => {
+    Object.entries(value).flatMap(([k, v]) => {
+      if (STAFF_ID_FIELDS.has(k)) return [];
       if (k !== "metadata" || !v || typeof v !== "object" || Array.isArray(v)) {
-        return [k, publicOrderMetadata(v)];
+        return [[k, publicOrderMetadata(v)]];
       }
       const kept = Object.entries(v)
         .filter(([mk]) => Object.hasOwn(PUBLIC_METADATA, mk)) // not `in`: no prototype keys
         .map(([mk, mv]) => [mk, PUBLIC_METADATA[mk]!(mv)]);
-      return [k, Object.fromEntries(kept)];
+      return [[k, Object.fromEntries(kept)]];
     }),
   );
 }

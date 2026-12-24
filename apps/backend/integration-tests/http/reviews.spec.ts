@@ -1093,6 +1093,95 @@ medusaIntegrationTestRunner({
         expect((await all()).count).toBe(1);
       });
 
+      it("a staff email or id is never the public name: refused when saved, hidden in old rows (issue 1736)", async () => {
+        const container = getContainer();
+        const sales = await staffUser(container, "sales_showroom");
+        const yes = { headers: sales.headers, ...ok };
+        const word = "staff.member";
+        const email = `${word}@example.test`;
+        const ask = (over: object) =>
+          reviews.createProductQuestions({
+            product_id: productId,
+            customer_id: "cus_test_public_name",
+            author_name: "Salma K.",
+            question: "Does it work with a Dahua NVR?",
+            ...over,
+          });
+        const waiting = await ask({});
+        const setName = (first_name: string | null, last_name: string | null) =>
+          container
+            .resolve("user")
+            .updateUsers({ id: sales.user.id, first_name, last_name } as { id: string });
+        const names = async () =>
+          (await api.get("/admin/questions?limit=1", yes)).data.answer_names as {
+            shop: { en: string; bn: string };
+            staff: string | null;
+          };
+        const answer = () =>
+          api.post(
+            `/admin/questions/${waiting.id}`,
+            { status: "published", answer: "Yes, over ONVIF.", answer_as: "staff" },
+            yes,
+          );
+
+        // The names staff see before they save: the shop's from Settings, and their own or none.
+        const business = (await api.get("/store/settings/business", { headers: store })).data
+          .business as { trading_name: { en: string; bn: string } };
+        expect((await names()).shop.en).toBe(business.trading_name.en);
+        expect((await names()).shop.bn).toBe(business.trading_name.bn || business.trading_name.en);
+        const refused: [string | null, string | null, RegExp][] = [
+          [null, null, /Add your name/],
+          ["  ", "", /Add your name/],
+          [email, null, /cannot be an email/],
+          ["Tania", `(${email})`, /cannot be an email/],
+          [word, "@example.test", /cannot be an email/],
+          [sales.user.id, null, /cannot be an email/],
+        ];
+        for (const [first, last, reason] of refused) {
+          await setName(first, last);
+          expect([first, last, (await names()).staff]).toEqual([first, last, null]);
+          const res = await answer();
+          expect([first, last, res.status]).toEqual([first, last, 400]);
+          expect(res.data.message).toMatch(reason);
+        }
+        expect((await reviews.retrieveProductQuestion(waiting.id)).status).toBe("pending");
+        await setName("Tania", "Rahman");
+        expect((await names()).staff).toBe("Tania Rahman");
+
+        // Rows saved before the rule: read as the shop on the page, in the FAQ and in admin.
+        const old: string[] = [];
+        for (const answered_by of [email, `Tania (${email})`, "", sales.user.id]) {
+          const row = await ask({
+            status: "published",
+            answer: "Yes.",
+            answered_at: new Date(),
+            answered_by,
+            show_in_faq: true,
+          });
+          old.push(row.id);
+        }
+        for (const query of ["", "?faq=1"]) {
+          const { data } = await api.get(`${questionsUrl()}${query}`, { headers: store });
+          expect(data.count).toBe(4);
+          expect(data.questions.map((q: { answered_by: string | null }) => q.answered_by)).toEqual([
+            null,
+            null,
+            null,
+            null,
+          ]);
+          expect(JSON.stringify(data)).not.toMatch(/@|staff\.member|user_/);
+        }
+        const listed = (await api.get("/admin/questions?status=published", yes)).data;
+        expect(listed.questions.map((q: { answered_by: string | null }) => q.answered_by)).toEqual([
+          null,
+          null,
+          null,
+          null,
+        ]);
+        // The stored data is not changed by reading it.
+        expect((await reviews.retrieveProductQuestion(old[0]!)).answered_by).toBe(email);
+      });
+
       it("admin: when the audit entry cannot be written, the moderation is undone", async () => {
         const container = getContainer();
         const review = await reviews.createProductReviews({

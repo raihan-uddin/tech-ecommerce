@@ -3,7 +3,8 @@ import { REVIEWS_MODULE } from "../../../modules/reviews";
 import { QUESTION_STATUSES } from "../../../modules/reviews/models/review";
 import type ReviewsModuleService from "../../../modules/reviews/service";
 import { likePattern, listParams, productIdsMatching } from "../demand/helpers";
-import { withAuthorBlocked, withProduct } from "../reviews/helpers";
+import { shopNames } from "../../../lib/staff-name";
+import { ownAnswerName, publicAnswerer, withAuthorBlocked, withProduct } from "../reviews/helpers";
 
 export const QUESTION_FIELDS = [
   "id",
@@ -22,7 +23,9 @@ export const QUESTION_FIELDS = [
  * GET /admin/questions?status&q&limit&offset (`reviews.moderate`, issue 903): newest first.
  * `status` may be a comma list. `q` matches the question, the answer or the product. Rows hold
  * the public name only, no customer id or contact details; `author_blocked` says whether the
- * author is on the block list (issue 326).
+ * author is on the block list (issue 326). `answered_by` is the name customers see (null = the
+ * shop), and `answer_names` the name an answer saved now would get (issue 1736): the shop's in both
+ * languages, and the signed-in staff member's, null when their profile has no name that can be shown.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { status, q, limit, offset } = listParams(req.query, QUESTION_STATUSES);
@@ -43,6 +46,16 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     take: limit,
     skip: offset,
   });
-  const questions = await withProduct(req.scope, await withAuthorBlocked(service, rows));
-  res.json({ questions, count, limit, offset });
+  const [questions, shop, staff] = await Promise.all([
+    withAuthorBlocked(service, rows).then((r) => withProduct(req.scope, r)),
+    shopNames(req.scope),
+    ownAnswerName(req),
+  ]);
+  res.json({
+    questions: questions.map(publicAnswerer),
+    count,
+    limit,
+    offset,
+    answer_names: { shop, staff: staff.name },
+  });
 }

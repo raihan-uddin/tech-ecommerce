@@ -28,6 +28,24 @@ describe("store order metadata allowlist", () => {
     });
   });
 
+  it("drops who packed, shipped, captured or refunded, and keeps how a line is sold (issue 1736)", () => {
+    expect(
+      publicOrderMetadata({
+        order: {
+          items: [{ sale_unit: { sold_by: "metre" } }],
+          fulfillments: [{ id: "f1", created_by: "user_a", marked_shipped_by: "user_b" }],
+          payments: [{ captures: [{ amount: 5, created_by: "user_a" }], refunds: [] }],
+        },
+      }),
+    ).toEqual({
+      order: {
+        items: [{ sale_unit: { sold_by: "metre" } }],
+        fulfillments: [{ id: "f1" }],
+        payments: [{ captures: [{ amount: 5 }], refunds: [] }],
+      },
+    });
+  });
+
   it("keeps the delivery milestones' times and ETA, never who set them (issue 789)", () => {
     const body = {
       order: {

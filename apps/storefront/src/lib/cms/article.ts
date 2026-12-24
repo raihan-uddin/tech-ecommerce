@@ -173,7 +173,7 @@ export function articleJsonLd(input: {
     mainEntityOfPage: page,
     url: page,
     author: {
-      "@type": "Person",
+      "@type": input.authorName ? "Person" : "Organization",
       name: input.authorName ?? input.publisher,
       ...(input.authorSlug
         ? { url: localeUrl(authorPath(input.authorSlug), input.locale, input.origin) }

@@ -1,5 +1,8 @@
+import type { AuthenticatedMedusaRequest, MedusaRequest } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { plainText } from "../../../lib/reviews";
+import { publicStaffName } from "../../../lib/staff-name";
 import type ReviewsModuleService from "../../../modules/reviews/service";
 
 // Shared by the review and question moderation lists (issue 903).
@@ -44,4 +47,51 @@ export async function withAuthorBlocked<T extends { customer_id: string }>(
     ...row,
     author_blocked: blocked.has(customer_id),
   }));
+}
+
+/** `answered_by` as customers see it: null (the shop) for a saved email or user id (issue 1736). */
+export function publicAnswerer<T extends { answered_by?: unknown }>(row: T) {
+  return { ...row, answered_by: publicStaffName(row.answered_by) };
+}
+
+const STAFF_NAME_MAX = 80;
+
+/**
+ * The name "Answer as: my name" shows: the signed-in staff member's first and last name from their
+ * profile. Null, with the reason, when there is none or it cannot be public (`publicStaffName`).
+ */
+export async function ownAnswerName(
+  req: MedusaRequest,
+): Promise<{ name: string; problem: null } | { name: null; problem: string }> {
+  const id = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
+  const [user] = id
+    ? await req.scope
+        .resolve(Modules.USER)
+        .listUsers({ id }, { select: ["first_name", "last_name"], take: 1 })
+    : [];
+  // Cleaned as any public text is (no control characters), since the product page prints it.
+  const typed = plainText(1, STAFF_NAME_MAX).safeParse(
+    [user?.first_name, user?.last_name].filter(Boolean).join(" ").replace(/\s+/g, " "),
+  );
+  if (!typed.success) {
+    return {
+      name: null,
+      problem:
+        "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.",
+    };
+  }
+  const name = publicStaffName(typed.data);
+  return name
+    ? { name, problem: null }
+    : {
+        name: null,
+        problem:
+          "The name in your profile cannot be an email address or a user id: the product page shows it with the answer.",
+      };
+}
+
+/** The name, or 400 with the reason: nothing else can stand in for it. */
+export function requireAnswerName(own: Awaited<ReturnType<typeof ownAnswerName>>): string {
+  if (own.name === null) throw new MedusaError(MedusaError.Types.INVALID_DATA, own.problem);
+  return own.name;
 }

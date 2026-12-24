@@ -269,6 +269,9 @@ export interface Post {
  */
 export interface Author {
   id: number;
+  /**
+   * Customers see this name. An email address is never shown.
+   */
   name: string;
   /**
    * URL: /author/{slug}. Made from the name if empty.

@@ -194,6 +194,19 @@ describe("product FAQ (issue 327)", () => {
     });
   });
 
+  it("an email or user id as the saved name reads as the shop, in the rows and in FAQPage (issue 1736)", () => {
+    const rows = productFaq(
+      ["staff@example.test", "Tania (staff@example.test)", "user_01JABCDEFGHJKMNPQRSTVWXYZ0"].map(
+        (answered_by, i) => question({ id: `q${i}`, answered_by }),
+      ),
+      "স্যাম্পল স্টোর",
+    );
+    expect(rows.map((r) => [r.answeredBy, r.byStaff])).toEqual(
+      Array(3).fill(["স্যাম্পল স্টোর", false]),
+    );
+    expect(JSON.stringify(productFaqJsonLd(rows))).not.toMatch(/@example|user_|Person/);
+  });
+
   it("leaves out a row without a question or an answer, and stops at 20", () => {
     const rows = productFaq(
       [

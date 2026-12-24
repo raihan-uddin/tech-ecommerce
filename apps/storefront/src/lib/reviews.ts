@@ -2,6 +2,8 @@
 // (apps/backend src/api/store/products/[id]). User text is plain text: it is printed as text,
 // never as HTML, and links in it are never made clickable.
 
+import { publicStaffName } from "@technova/clients/staff-name";
+
 export interface Review {
   id: string;
   rating: number;
@@ -178,7 +180,7 @@ export function productFaq(questions: Question[], store: string): FaqEntry[] {
     const question = q.question?.trim();
     const answer = q.answer?.trim();
     if (!question || !answer) return [];
-    const staff = q.answered_by?.trim();
+    const staff = publicStaffName(q.answered_by);
     return [{ id: q.id, question, answer, answeredBy: staff || store, byStaff: !!staff }];
   });
 }

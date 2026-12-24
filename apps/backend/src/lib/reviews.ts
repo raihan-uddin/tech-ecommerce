@@ -8,6 +8,7 @@ import {
 import { z } from "@medusajs/framework/zod";
 import { REVIEWS_MODULE } from "../modules/reviews";
 import type ReviewsModuleService from "../modules/reviews/service";
+import { publicStaffName } from "./staff-name";
 
 // Product reviews and questions, store side (issue 903). What leaves a store route is built here:
 // the public name and the text, never a customer id, email, phone or full name.
@@ -173,7 +174,7 @@ type QuestionRow = {
 
 /**
  * An answered question as the product page shows it. `answered_by` is the staff member's display
- * name, or null when the shop answered (issue 327): never an email or an id.
+ * name, or null when the shop answered (issue 327) or the saved name is an email or an id (issue 1736).
  */
 export function questionView(q: QuestionRow) {
   return {
@@ -183,7 +184,7 @@ export function questionView(q: QuestionRow) {
     created_at: q.created_at,
     answer: q.answer,
     answered_at: q.answered_at,
-    answered_by: q.answered_by ?? null,
+    answered_by: publicStaffName(q.answered_by),
   };
 }
 

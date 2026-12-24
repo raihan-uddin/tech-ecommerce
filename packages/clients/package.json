@@ -11,6 +11,7 @@
     "./content": "./src/content.ts",
     "./content-rules": "./src/content-rules.ts",
     "./canonical-target": "./src/canonical-target.ts",
+    "./staff-name": "./src/staff-name.ts",
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
     "./robots": "./src/robots.ts",
