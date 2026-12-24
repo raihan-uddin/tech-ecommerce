@@ -291,6 +291,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
         ...(req && { req }),
       });
     const tags = ["cms:posts"];
+    const { signalTimes } = await import("../src/payload/shop-signal.ts");
     try {
       const transactionID = (await payload.db.beginTransaction())!;
       await publish("Rolled back", { transactionID });
@@ -298,7 +299,6 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       await none();
       // The short limit was for the save that never comes. The others get the live one: a save that
       // a slow machine commits after more than half a second is not given up.
-      const { signalTimes } = await import("../src/payload/shop-signal.ts");
       signalTimes.checkLimit = 30_000;
 
       // A slow save: nothing is sent before its commit.
@@ -327,10 +327,13 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       // The menus: a publish does, a draft over the live menus does not.
       await payload.updateGlobal({ slug: "menus", data: { _status: "published" } });
       expect((await next())?.tags).toEqual(["cms:menus"]);
+      // The short limit again: this draft is never seen as saved, and under the long one its search
+      // would go on after this test and could signal in a later one.
+      signalTimes.checkLimit = 500;
       await payload.updateGlobal({ slug: "menus", draft: true, data: { _status: "draft" } });
       await none();
-      signalTimes.checkLimit = 500;
     } finally {
+      signalTimes.checkLimit = 500;
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
