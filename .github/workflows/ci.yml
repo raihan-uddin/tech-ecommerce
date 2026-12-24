@@ -319,8 +319,18 @@ jobs:
           for i in $(seq 90); do curl -fsS -o /dev/null http://localhost:9000/health && exit 0; sleep 1; done
           echo "backend did not start"; tail -80 "$GITHUB_WORKSPACE/backend.log"; exit 1
 
-      - name: Admin suite (sign-in per role, role smoke, axe)
-        run: pnpm --filter @technova/e2e test:admin
+      # Two commands, in this order: the first checks the shop as seeded, the second changes it. In
+      # one command a failure in the first would skip the second (Playwright project dependency).
+      - name: Admin suite, read only (sign-in per role, role smoke, axe)
+        id: read-only
+        run: pnpm --filter @technova/e2e test:admin --project=admin
+
+      # Uses the sessions the first command saved; its own folders keep both reports.
+      - name: Admin suite, cases that change the shop
+        if: ${{ !cancelled() && steps.read-only.outcome != 'skipped' }}
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/e2e/playwright-report/changes
+        run: pnpm --filter @technova/e2e test:admin --project=changes --no-deps --output=test-results/changes
 
       - name: Report on failure
         if: failure()
