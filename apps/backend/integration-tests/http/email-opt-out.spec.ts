@@ -34,7 +34,9 @@ medusaIntegrationTestRunner({
     describe("email opt-out (issues 1738, 1718)", () => {
       let store: Record<string, string>;
       let demand: DemandModuleService;
-      const cookieSecret = process.env.COOKIE_SECRET;
+      const secrets = ["COOKIE_SECRET", "COOKIE_SECRET_PREVIOUS"].map(
+        (name) => [name, process.env[name]] as const,
+      );
 
       beforeEach(async () => {
         resetRateLimits();
@@ -54,8 +56,11 @@ medusaIntegrationTestRunner({
         demand = getContainer().resolve(DEMAND_MODULE);
       });
       afterEach(() => {
-        if (cookieSecret === undefined) delete process.env.COOKIE_SECRET;
-        else process.env.COOKIE_SECRET = cookieSecret;
+        jest.restoreAllMocks();
+        for (const [name, value] of secrets) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
       });
 
       const pg = () => getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as Pg;
@@ -105,24 +110,64 @@ medusaIntegrationTestRunner({
         };
       }
 
-      it("stops alerts, twice without harm, and starts them again; only a hash is stored", async () => {
+      const UNDO = expect.stringMatching(/^emout_[A-Za-z0-9]+\.\d{10}\.[A-Za-z0-9_-]{43}$/);
+
+      it("stops alerts, twice with the same answer; only a hash is stored", async () => {
         const alert = await stockAlert();
         const token = stopToken("s", alert.id, "Guest@Example.test");
         // Neither the address nor its hash is in the link.
         expect(token).not.toMatch(/guest|example/i);
         expect(token).not.toContain(emailHash(EMAIL));
 
-        for (let i = 0; i < 2; i++) {
-          const res = await send(token);
-          expect([res.status, res.data]).toEqual([200, { ok: true, topic: "alerts" }]);
+        const answers = [await send(token), await send(token)];
+        for (const res of answers) {
+          expect([res.status, res.data]).toEqual([200, { ok: true, topic: "alerts", undo: UNDO }]);
         }
+        // Nothing but the token itself tells "stopped now" from "stopped before".
+        const [first, second] = answers.map((r) => r.data.undo as string);
+        expect(first!.length).toBe(second!.length);
         expect(await rows()).toEqual([{ email_hash: emailHash(EMAIL), topic: "alerts" }]);
+      });
 
-        for (let i = 0; i < 2; i++) {
-          const res = await send(token, "start");
-          expect([res.status, res.data]).toEqual([200, { ok: true, topic: "alerts" }]);
-        }
+      it("the link can only stop; undo takes back that very stop, for 15 minutes", async () => {
+        const token = stopToken("s", (await stockAlert()).id, EMAIL);
+        const first = (await send(token)).data.undo as string;
+        const second = (await send(token)).data.undo as string;
+        // The link itself starts nothing, in any role.
+        expect((await send(token, "start")).status).toBe(400);
+        expect((await send(token, "undo")).data).toEqual(INVALID);
+        expect((await send(first, "stop")).data).toEqual(INVALID);
+
+        // The second stop made no row: its undo answers the same and changes nothing.
+        const noop = await send(second, "undo");
+        expect([noop.status, noop.data]).toEqual([200, { ok: true }]);
+        expect(await rows()).toHaveLength(1);
+
+        // A changed row id, time or signature.
+        const [id, exp, sig] = first.split(".") as [string, string, string];
+        for (const bad of [
+          `${id}X.${exp}.${sig}`,
+          `${id}.${Number(exp) + 1}.${sig}`,
+          `${id}.${exp}.${"A".repeat(43)}`,
+        ])
+          expect((await send(bad, "undo")).data).toEqual(INVALID);
+
+        // Too late.
+        const now = Date.now();
+        const clock = jest.spyOn(Date, "now").mockReturnValue(now + 15 * 60_000 + 1000);
+        const late = await send(first, "undo");
+        clock.mockRestore();
+        expect(late.data).toEqual(INVALID);
+        expect(await rows()).toHaveLength(1);
+
+        const undone = await send(first, "undo");
+        expect([undone.status, undone.data]).toEqual([200, { ok: true }]);
         expect(await rows()).toEqual([]);
+
+        // Stopped again with the same link: the old undo does not reach the new stop.
+        await send(token);
+        expect((await send(first, "undo")).data).toEqual({ ok: true });
+        expect(await rows()).toHaveLength(1);
       });
 
       it("stopping alerts cancels the waiting guest alerts of that address only", async () => {
@@ -151,7 +196,7 @@ medusaIntegrationTestRunner({
         const { orderId, email } = await orderWithEmail();
         const alert = await priceAlert({ email });
         const res = await send(stopToken("o", orderId, email));
-        expect([res.status, res.data]).toEqual([200, { ok: true, topic: "reviews" }]);
+        expect([res.status, res.data]).toEqual([200, { ok: true, topic: "reviews", undo: UNDO }]);
         expect(await rows()).toEqual([{ email_hash: emailHash(email), topic: "reviews" }]);
         expect((await demand.retrievePriceAlert(alert.id)).status).toBe("active");
       });
@@ -195,16 +240,32 @@ medusaIntegrationTestRunner({
         expect((await send(good)).data).toEqual(INVALID);
       });
 
-      it("after a new COOKIE_SECRET an old link is refused, and what was stopped stays stopped", async () => {
-        const alert = await stockAlert();
-        const token = stopToken("s", alert.id, EMAIL);
-        await send(token);
+      it("after a new COOKIE_SECRET old links work only while the previous one is kept, for stopping", async () => {
+        const old = process.env.COOKIE_SECRET || "local-dev-only";
+        const token = stopToken("s", (await stockAlert()).id, EMAIL);
+        const undo = (await send(token)).data.undo as string;
+
         process.env.COOKIE_SECRET = `rotated-${Math.random()}`;
-        const res = await send(token, "start");
-        expect([res.status, res.data]).toEqual([400, INVALID]);
-        expect(await rows()).toHaveLength(1);
-        // Not keyed: known SHA-256 of the lower-case address.
+        delete process.env.COOKIE_SECRET_PREVIOUS;
+        expect((await send(token)).data).toEqual(INVALID);
+        process.env.COOKIE_SECRET_PREVIOUS = `other-${Math.random()}`;
+        expect((await send(token)).data).toEqual(INVALID);
+        process.env.COOKIE_SECRET_PREVIOUS = old;
+        expect((await send(token)).status).toBe(200);
+        expect((await send(undo, "undo")).data).toEqual(INVALID);
+
+        // What was stopped does not depend on a secret.
+        expect(await rows()).toEqual([{ email_hash: emailHash(EMAIL), topic: "alerts" }]);
         expect(emailHash(" A@B.C ")).toBe(emailHash("a@b.c"));
+      });
+
+      it("only refused tokens count towards the limit: valid stops always get through", async () => {
+        const token = stopToken("s", (await stockAlert()).id, EMAIL);
+        for (let i = 0; i < 70; i++) expect((await send(token)).status).toBe(200);
+        for (let i = 0; i < 60; i++) expect((await send("nonsense")).status).toBe(400);
+        const res = await send("nonsense");
+        expect(res.status).toBe(429);
+        expect(res.headers["retry-after"]).toBe("60");
       });
 
       it("opening the link changes nothing: there is no GET; a wrong body is 400", async () => {
@@ -237,6 +298,12 @@ medusaIntegrationTestRunner({
         expect(mine.headers["cache-control"]).toContain("no-store");
         const on = await api.post(MINE, { topic: "alerts", receive: true }, who.config);
         expect(on.data).toEqual({ confirmed: true, topics: { reviews: true, alerts: true } });
+        // Their own stop takes over one made by a link: that link's undo no longer reaches it.
+        const link = (await send(stopToken("s", (await stockAlert()).id, EMAIL))).data;
+        await api.post(MINE, { topic: "alerts", receive: false }, who.config);
+        await send(link.undo as string, "undo");
+        expect((await api.get(MINE, who.config)).data.topics.alerts).toBe(false);
+        await api.post(MINE, { topic: "alerts", receive: true }, who.config);
         const off = await api.post(MINE, { topic: "reviews", receive: false }, who.config);
         expect(off.data).toEqual({ confirmed: true, topics: { reviews: false, alerts: true } });
         expect(await rows()).toEqual([{ email_hash: emailHash(EMAIL), topic: "reviews" }]);

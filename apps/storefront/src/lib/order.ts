@@ -2,24 +2,37 @@ import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import { cookies } from "next/headers";
+import { currentCustomer } from "./account.ts";
 import { backendClientHeaders } from "./backend-headers.ts";
 import { onlinePaymentCode, type OnlinePaymentCode } from "./checkout.ts";
 import { medusa } from "./medusa.ts";
 
 // The order just placed, for the confirmation page (#233). Guests have no account at launch, so
 // the order id travels in an httpOnly cookie set by placeOrder, never in the URL: nobody can open
-// someone else's confirmation by changing a number. Value: "<order id>:<delivery|pickup>:<token>".
+// someone else's confirmation by changing a number. Value:
+// "<order id>:<delivery|pickup>:<token>", plus ":account" when it was placed signed in: that order
+// is shown only while a customer is signed in, however the session ended.
 // The backend shows a guest's order only with the token it handed out when the cart was
 // completed (security review L3, apps/backend src/lib/order-access.ts).
 
 export const ORDER_COOKIE = "tn_order";
 
-export const orderCookieValue = (orderId: string, pickup: boolean, token: string | null) =>
-  `${orderId}:${pickup ? "pickup" : "delivery"}${token ? `:${token}` : ""}`;
+/** "delivery" | "pickup" while the shopper is at a gateway, for the confirmation page. */
+export const PAY_COOKIE = "tn_pay";
+
+export const orderCookieValue = (
+  orderId: string,
+  pickup: boolean,
+  token: string | null,
+  account: boolean,
+) =>
+  `${orderId}:${pickup ? "pickup" : "delivery"}${token ? `:${token}` : ""}${account ? ":account" : ""}`;
 
 export function parseOrderCookie(raw: string | undefined) {
-  const m = raw ? /^([\w-]+):(delivery|pickup)(?::([0-9a-f]{32}))?$/.exec(raw) : null;
-  return m ? { orderId: m[1]!, pickup: m[2] === "pickup", token: m[3] ?? null } : null;
+  const m = raw ? /^([\w-]+):(delivery|pickup)(?::([0-9a-f]{32}))?(:account)?$/.exec(raw) : null;
+  return m
+    ? { orderId: m[1]!, pickup: m[2] === "pickup", token: m[3] ?? null, account: !!m[4] }
+    : null;
 }
 
 export interface PlacedOrder {
@@ -48,6 +61,8 @@ export const paidOnline = (order: HttpTypes.StoreOrder) => !!onlinePayment(order
 export async function getPlacedOrder(): Promise<PlacedOrder | null> {
   const placed = parseOrderCookie((await cookies()).get(ORDER_COOKIE)?.value);
   if (!placed) return null;
+  // Placed signed in and nobody is now. A failed lookup says nothing: the order is still shown.
+  if (placed.account && (await currentCustomer().catch(() => undefined)) === null) return null;
   try {
     const headers = {
       ...(await backendClientHeaders()),
