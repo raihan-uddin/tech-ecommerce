@@ -17,6 +17,7 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
 import type IntegrationsModuleService from "../../src/modules/integrations/service";
 import { loadAllClients } from "../helpers/clients";
+import { newCustomer } from "../helpers/customer";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -188,7 +189,11 @@ medusaIntegrationTestRunner({
       };
 
       /** A seeded store and a cart with one product and a shipping method, like the storefront. */
-      async function openCart(option = DELIVERY_DHAKA, client = clients[0]!) {
+      async function openCart(
+        option = DELIVERY_DHAKA,
+        client = clients[0]!,
+        signedIn: { authorization?: string } = {},
+      ) {
         const seeded = await seedStore(container, client);
         const {
           result: [product],
@@ -212,7 +217,8 @@ medusaIntegrationTestRunner({
             ],
           },
         });
-        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const store = { "x-publishable-api-key": seeded.publishableKey };
+        const headers = { ...store, ...signedIn };
         const created = await api.post(
           "/store/carts",
           {
@@ -274,6 +280,7 @@ medusaIntegrationTestRunner({
         };
         return {
           cartId,
+          store,
           total: Number(cart.total).toFixed(2),
           methods,
           startPayment,
@@ -740,6 +747,112 @@ medusaIntegrationTestRunner({
 
           gw.down = false;
           expect((await cart.complete()).type).toBe("order");
+        });
+      });
+
+      describe("the customer's session ended while they were paying", () => {
+        /** A signed-in customer's cart with a payment open at the gateway. */
+        async function paying(provider: string) {
+          const seeded = await seedStore(container, clients[0]!);
+          const pk = { "x-publishable-api-key": seeded.publishableKey };
+          const owner = await newCustomer(api, pk, "owner@example.test");
+          const cart = await openCart(DELIVERY_DHAKA, clients[0]!, {
+            authorization: owner.headers.authorization,
+          });
+          expect((await cart.startPayment(provider)).status).toBe(200);
+          const as =
+            (headers: Record<string, string>) =>
+            (method: "get" | "post", path = "", body: object = {}) =>
+              method === "get"
+                ? api.get(`/store/carts/${cart.cartId}${path}`, {
+                    headers,
+                    validateStatus: () => true,
+                  })
+                : api.post(`/store/carts/${cart.cartId}${path}`, body, {
+                    headers,
+                    validateStatus: () => true,
+                  });
+          const ownOrders = async () =>
+            (await api.get("/store/orders", { headers: owner.headers })).data.orders as {
+              id: string;
+            }[];
+          return { ...cart, pk, guest: as(pk), as, ownOrders };
+        }
+        const paid = async (cart: { session: () => Promise<{ data: Record<string, string> }> }) => {
+          const { ref, amount } = (await cart.session()).data;
+          gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
+        };
+
+        it("the cart is not swapped or changed, and the payment still becomes the customer's order", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await paying(SSL_PROVIDER);
+          for (const [method, path, body] of [
+            ["get", ""],
+            ["post", ""],
+            ["post", "/renew"],
+            ["post", "/line-items", { variant_id: "variant_x", quantity: 1 }],
+            ["get", "/payment-methods"],
+          ] as const) {
+            const res = await cart.guest(method, path, body);
+            expect([path, res.status, res.data.code]).toEqual([path, 409, "cart_paying"]);
+            expect(JSON.stringify(res.data)).not.toContain("example.test");
+          }
+          // Not paid yet: no order, and still the same cart.
+          const early = await cart.guest("post", "/complete");
+          expect(early.data.type).not.toBe("order");
+          expect(JSON.stringify(early.data)).not.toContain("example.test");
+          expect((await cart.guest("post", "/renew")).status).toBe(409);
+
+          await paid(cart);
+          const done = await cart.guest("post", "/complete");
+          expect(done.data).toMatchObject({
+            type: "order",
+            order_token: expect.any(String),
+            guest_return: true,
+          });
+          expect((await cart.ownOrders()).map((o) => o.id)).toEqual([done.data.order.id]);
+          // Reload of the return page: the same order.
+          const again = await cart.guest("post", "/complete");
+          expect(again.data.order.id).toBe(done.data.order.id);
+        });
+
+        it("another customer on the browser: it completes for the one who paid, and shows nothing", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const other = await paying(SSL_PROVIDER);
+          await paid(other);
+          const b = await newCustomer(api, other.pk, "other@example.test");
+          const refused = await other.as(b.headers)("post", "/complete");
+          expect([refused.status, JSON.stringify(refused.data)]).toEqual([
+            404,
+            expect.not.stringMatching(/example\.test|order_|Shopper/),
+          ]);
+          expect(await other.ownOrders()).toHaveLength(1);
+        });
+
+        it("an old payment completes for the customer; a guest is told nothing", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await paying(SSL_PROVIDER);
+          await paid(cart);
+          await container
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw("update payment_session set created_at = now() - interval '61 minutes'");
+          const late = await cart.guest("post", "/complete");
+          expect(late.status).toBe(404);
+          expect(JSON.stringify(late.data)).not.toMatch(/example\.test|order_|Shopper/);
+          expect(await cart.ownOrders()).toHaveLength(1);
+          expect((await cart.guest("get")).status).toBe(404);
+        });
+
+        it("the gateway said no: the products go on in a new cart", async () => {
+          await switchOn("bkash", BKASH_KEYS);
+          const cart = await paying(BKASH_PROVIDER);
+          expect((await cart.guest("post", "/renew")).status).toBe(409);
+          expect((await cart.guest("post", "/complete")).data.type).not.toBe("order");
+          expect((await cart.session()).status).toBe("error");
+          const renewed = await cart.guest("post", "/renew");
+          expect(renewed.status).toBe(200);
+          expect(renewed.data.cart_id).not.toBe(cart.cartId);
+          expect(await cart.ownOrders()).toHaveLength(0);
         });
       });
 

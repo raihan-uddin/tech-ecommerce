@@ -78,6 +78,7 @@ import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
+import { cartIdOwnerGuard, cartOwnerGuard, collectionOwnerGuard } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -1840,6 +1841,19 @@ export default defineMiddlewares({
       methods: ["POST"],
       additionalDataValidator: { courier: z.string().trim().max(60).optional() },
     },
+    // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
+    // route, and the payment and shipping-option routes that work on a cart.
+    { matcher: "/store/carts/:id", middlewares: [cartOwnerGuard] },
+    { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id/renew",
+      methods: ["POST"],
+      middlewares: [PUBLIC_LIMITS.cartCreate],
+    },
+    { matcher: "/store/payment-collections", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/payment-collections/:id/*", middlewares: [collectionOwnerGuard] },
+    { matcher: "/store/shipping-options", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/shipping-options/:id/calculate", middlewares: [cartIdOwnerGuard] },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
     // A coupon code reaches a cart only through the rate-limited coupon route (issue 912).

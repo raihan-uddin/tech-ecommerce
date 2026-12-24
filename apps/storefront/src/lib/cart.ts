@@ -2,17 +2,44 @@ import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { backendClientHeaders } from "./backend-headers.ts";
 import { medusa } from "./medusa.ts";
 
 // The shopper's cart: id in an httpOnly cookie, read uncached on every request (never through
-// storeGet's cache). Guest carts only at launch; merging into a customer cart comes with accounts.
+// storeGet's cache). The backend answers a customer's cart to that customer only (its
+// src/lib/cart-owner.ts): once their session has ended, this browser's cart is refused.
 
 export const CART_COOKIE = "tn_cart";
 
 /**
+ * Why the backend refuses this browser's cart, or null for any other error. "other": it is another
+ * customer's, and `renewCart` (lib/cart-session.ts) makes one of the shopper's own with the same
+ * products. "paying": the same, with a gateway payment open or taken: only the return page
+ * (confirmPayment) goes on with it. The SDK's error keeps the message, not the `code`.
+ */
+export function cartRefusal(err: unknown): "other" | "paying" | null {
+  if (!(err instanceof FetchError) || err.status !== 409) return null;
+  if (/belongs to another customer/i.test(err.message)) return "other";
+  return /payment for this cart is in progress/i.test(err.message) ? "paying" : null;
+}
+
+/**
+ * The cart for a page. A page cannot set cookies, so a refused cart goes through
+ * /api/cart/renew, which can, and comes back here.
+ */
+export async function pageCart(locale: string, page: "cart" | "checkout") {
+  try {
+    return await getCart();
+  } catch (err) {
+    if (!cartRefusal(err)) throw err;
+    redirect(`/api/cart/renew?page=${page}&locale=${locale}`);
+  }
+}
+
+/**
  * The open cart from the cookie, or null when there is none, it was deleted, or it is already
- * completed (an order was placed from it).
+ * completed (an order was placed from it). Throws when it is refused (`cartRefusal`).
  */
 export async function getCart(): Promise<HttpTypes.StoreCart | null> {
   const id = (await cookies()).get(CART_COOKIE)?.value;

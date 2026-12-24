@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The backend refuses a customer's cart to anyone without that customer's session (409): the
+// storefront renews it once, keeps the new cart's id and goes on, and never swaps a cart whose
+// payment is open.
+
+const jar = new Map<string, { value: string; options?: { maxAge?: number } }>();
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": "203.0.113.9" }),
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)!.value } : undefined),
+    has: (name: string) => jar.has(name),
+    set: (name: string, value: string, options?: { maxAge?: number }) =>
+      jar.set(name, { value, options }),
+    delete: (name: string) => jar.delete(name),
+  }),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw Object.assign(new Error("NEXT_REDIRECT"), { to });
+  },
+  unstable_rethrow: () => undefined,
+}));
+vi.mock("next/cache", () => ({ refresh: () => undefined, unstable_cache: <T>(fn: T) => fn }));
+
+let calls: string[] = [];
+/** What the backend says about cart_old; anything else is the shopper's own cart. */
+let old: "other" | "paying" | "gone";
+let renewal: { skipped: number; status: number };
+let completion: { status: number; body: unknown };
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const refusal = (paying: boolean) =>
+  json(
+    {
+      type: "not_allowed",
+      code: paying ? "cart_paying" : "cart_not_yours",
+      message: paying
+        ? "A payment for this cart is in progress."
+        : "This cart belongs to another customer.",
+    },
+    409,
+  );
+
+beforeEach(() => {
+  process.env.MEDUSA_BACKEND_URL = "http://backend.test";
+  process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
+  calls = [];
+  old = "other";
+  renewal = { skipped: 0, status: 200 };
+  completion = { status: 400, body: { type: "not_allowed", message: "not authorized" } };
+  jar.clear();
+  jar.set("tn_cart", { value: "cart_old" });
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const { pathname } = new URL(request ? request.url : String(input));
+    calls.push(`${request?.method ?? init?.method ?? "GET"} ${pathname}`);
+    if (pathname === "/store/carts/cart_old/renew") {
+      if (old === "paying") return refusal(true);
+      if (renewal.status !== 200) return json({ message: "down" }, renewal.status);
+      return json({
+        cart_id: "cart_new",
+        lines: { line_old: "line_new" },
+        skipped: renewal.skipped,
+        total_changed: false,
+      });
+    }
+    if (pathname === "/store/carts/cart_old/complete") {
+      return json(completion.body, completion.status);
+    }
+    if (pathname.startsWith("/store/carts/cart_old")) {
+      return old === "gone" ? json({ message: "not found" }, 404) : refusal(old === "paying");
+    }
+    return json({
+      cart: { id: "cart_new", items: [{ id: "line_new", quantity: 1 }], currency_code: "bdt" },
+    });
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const { addToCart, updateLine } = await import("../src/lib/actions/cart.ts");
+const { confirmPayment } = await import("../src/lib/actions/checkout.ts");
+const { GET } = await import("../src/app/api/cart/renew/route.ts");
+const { pageCart } = await import("../src/lib/cart.ts");
+
+const form = (fields: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const redirected = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: { to?: string }) => e.to ?? Promise.reject(e),
+  );
+const renew = (query: string) =>
+  redirected(
+    GET({ nextUrl: new URL(`http://shop.test/api/cart/renew?${query}`) } as Parameters<
+      typeof GET
+    >[0]),
+  );
+
+describe("another customer's cart", () => {
+  it("add to cart: renewed, then added to the new cart", async () => {
+    const state = await addToCart(
+      { status: "idle" },
+      form({ variant_id: "variant_1", quantity: "1" }),
+    );
+    expect(state.status).toBe("added");
+    expect(calls).toContain("POST /store/carts/cart_new/line-items");
+    expect(jar.get("tn_cart")?.value).toBe("cart_new");
+    expect(calls.filter((c) => c.endsWith("/renew"))).toHaveLength(1);
+  });
+
+  it("a quantity changed on a page opened before goes to the same product's new line", async () => {
+    await updateLine({ status: "idle" }, form({ line_id: "line_old", quantity: "3" }));
+    expect(calls).toContain("POST /store/carts/cart_new/line-items/line_new");
+  });
+
+  it("a page goes through the renew route and comes back; it cannot loop", async () => {
+    expect(await redirected(pageCart("bn", "checkout"))).toBe(
+      "/api/cart/renew?page=checkout&locale=bn",
+    );
+    expect(await renew("page=checkout&locale=bn")).toBe("/bn/checkout");
+    expect(jar.get("tn_cart")?.value).toBe("cart_new");
+
+    jar.set("tn_cart", { value: "cart_old" });
+    renewal.skipped = 2;
+    expect(await renew("page=checkout&locale=en")).toBe("/cart?skipped=2");
+
+    jar.set("tn_cart", { value: "cart_old" });
+    renewal.status = 500;
+    expect(await renew("page=cart&locale=en")).toBe("/");
+    expect(await renew("page=https://evil.test&locale=//evil.test")).toBe("/");
+  });
+});
+
+describe("the session ended while the shopper was paying", () => {
+  beforeEach(() => {
+    old = "paying";
+    jar.set("tn_pay", { value: "delivery" });
+  });
+
+  it("the cart is never swapped: the return page settles the payment", async () => {
+    expect(await renew("page=cart&locale=en")).toBe("/checkout/payment/return");
+    expect(
+      await redirected(
+        addToCart({ status: "idle" }, form({ variant_id: "variant_1", quantity: "1" })),
+      ),
+    ).toBe("/checkout/payment/return");
+    expect(jar.get("tn_cart")?.value).toBe("cart_old");
+  });
+
+  it("paid: the confirmation, for an hour only", async () => {
+    completion = {
+      status: 200,
+      body: {
+        type: "order",
+        order: { id: "order_1" },
+        order_token: "a1".repeat(16),
+        guest_return: true,
+      },
+    };
+    expect(await redirected(confirmPayment("en"))).toBe("/order-confirmed");
+    expect(jar.get("tn_order")?.options?.maxAge).toBe(3600);
+    expect(jar.has("tn_cart")).toBe(false);
+  });
+
+  it("an order without the backend's mark keeps its week", async () => {
+    completion = {
+      status: 200,
+      body: { type: "order", order: { id: "order_1" }, order_token: "a1".repeat(16) },
+    };
+    await redirected(confirmPayment("en"));
+    expect(jar.get("tn_order")?.options?.maxAge).toBe(604800);
+  });
+
+  it("the order may not be shown to this shopper: nothing to confirm", async () => {
+    completion = { status: 404, body: { type: "not_found", message: "not found" } };
+    expect(await confirmPayment("en")).toEqual({ status: "none" });
+    expect(jar.has("tn_order")).toBe(false);
+  });
+
+  it("the gateway said no: back to the checkout, which renews the cart", async () => {
+    old = "other";
+    expect(await redirected(confirmPayment("en"))).toMatch(/^\/checkout/);
+  });
+});

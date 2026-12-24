@@ -1,0 +1,59 @@
+import { cartAccess, RETURN_MS } from "../cart-owner";
+
+const now = Date.parse("2026-12-24T10:00:00Z");
+const session = (provider_id: string, status: string, age = 0) => ({
+  provider_id,
+  status,
+  created_at: new Date(now - age).toISOString(),
+});
+const cart = (sessions: ReturnType<typeof session>[] = [], extra = {}) => ({
+  id: "cart_1",
+  customer: { id: "cus_a", has_account: true },
+  payment_collection: { payment_sessions: sessions },
+  ...extra,
+});
+const access = (c: Parameters<typeof cartAccess>[0], actor?: string) => {
+  const r = cartAccess(c, actor, now);
+  return [r.access, r.showOrder];
+};
+
+describe("whose cart is it", () => {
+  it("a registered customer's cart is theirs alone; a guest's belongs to whoever has the id", () => {
+    expect(access(cart(), "cus_a")).toEqual(["own", true]);
+    expect(access(cart(), "cus_b")).toEqual(["other", false]);
+    expect(access(cart())).toEqual(["other", false]);
+    expect(access({ id: "cart_1", customer: null })).toEqual(["own", true]);
+    expect(
+      access({ id: "cart_1", customer: { id: "cus_g", has_account: false } }, "cus_b"),
+    ).toEqual(["own", true]);
+  });
+
+  it.each(["pending", "requires_more", "pending_authorization", "authorized", "captured"])(
+    "a gateway payment that is %s keeps the cart",
+    (status) => {
+      expect(access(cart([session("pp_bkash_default", status)]))).toEqual(["paying", true]);
+      expect(access(cart([session("pp_bkash_default", status)]), "cus_b")).toEqual([
+        "paying",
+        false,
+      ]);
+    },
+  );
+
+  it.each([
+    session("pp_bkash_default", "error"),
+    session("pp_sslcommerz_default", "canceled"),
+    session("pp_system_default", "pending"),
+    session("pp_showroom_default", "pending"),
+  ])("no money is in $provider_id $status", (s) => {
+    expect(access(cart([s]))).toEqual(["other", false]);
+  });
+
+  it("the order is shown for an hour after the payment started; the cart stays kept", () => {
+    const paid = (age: number) => [session("pp_sslcommerz_default", "authorized", age)];
+    expect(access(cart(paid(RETURN_MS)))).toEqual(["paying", false]);
+    const completed_at = new Date(now);
+    expect(access(cart(paid(RETURN_MS - 1), { completed_at }))).toEqual(["paying", true]);
+    expect(access(cart(paid(RETURN_MS), { completed_at }))).toEqual(["gone", false]);
+    expect(access(cart([], { completed_at }))).toEqual(["gone", false]);
+  });
+});
