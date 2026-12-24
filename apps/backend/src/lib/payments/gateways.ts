@@ -26,6 +26,14 @@ export const GATEWAYS = [
     marks: ["bkash"],
     card_gateway: null,
   },
+  {
+    slug: "nagad",
+    name: "Nagad",
+    provider_id: "pp_nagad_default",
+    code: "nagad",
+    marks: ["nagad"],
+    card_gateway: null,
+  },
 ] as const;
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
@@ -37,8 +45,9 @@ export const isGatewayProvider = (providerId: unknown) =>
   GATEWAYS.some((g) => g.provider_id === providerId);
 
 /** The order id this gateway's merchant panel shows for a payment: for the log and for staff. */
-export const panelReference = (_slug: GatewaySlug, data: Record<string, unknown>) =>
-  String(data.ref);
+export const panelReference = (slug: GatewaySlug, data: Record<string, unknown>) =>
+  // Nagad gets its own, shorter order id; the others get our reference.
+  String((slug === "nagad" && data.order_id) || data.ref);
 
 /** Gateways answer within 30 s by their own docs; the shopper is waiting, so we stop there. */
 export const GATEWAY_TIMEOUT_MS = 30_000;
@@ -54,7 +63,25 @@ export class GatewayError extends Error {}
  */
 export class GatewayNoAnswer extends GatewayError {}
 
-/** One HTTP call to a gateway; the JSON body whatever the HTTP status. */
+/** Far above any real answer (SSLCOMMERZ's list of banks is the longest). */
+const MAX_ANSWER_BYTES = 256 * 1024;
+
+async function shortBody(res: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body ?? []) {
+    size += chunk.length;
+    if (size > MAX_ANSWER_BYTES) throw new Error("too long");
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/**
+ * One HTTP call to a gateway; the JSON body whatever the HTTP status. A redirect is not followed
+ * (our keys go to the gateway's own address only) and an overlong answer is not read to its end:
+ * both are "no answer".
+ */
 export async function gatewayJson(
   gateway: string,
   url: string,
@@ -62,15 +89,19 @@ export async function gatewayJson(
 ): Promise<Record<string, unknown>> {
   let res: Response;
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) });
+    res = await fetch(url, {
+      ...init,
+      redirect: "error",
+      signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
+    });
   } catch {
     throw new GatewayNoAnswer(`${gateway} did not answer`);
   }
   try {
-    const body: unknown = await res.json();
+    const body: unknown = JSON.parse(await shortBody(res));
     if (body && typeof body === "object") return body as Record<string, unknown>;
   } catch {
-    // not JSON: handled below
+    // not JSON, or too long: handled below
   }
   throw new GatewayNoAnswer(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
 }

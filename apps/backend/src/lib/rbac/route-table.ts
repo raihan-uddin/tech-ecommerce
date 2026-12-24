@@ -569,6 +569,7 @@ export const ROUTE_TABLE: Rule[] = [
     },
   },
   { methods: ["POST"], path: "/admin/builder/cctv/run", need: BUILDER_READ },
+  { methods: ["POST"], path: "/admin/builder/security/run", need: BUILDER_READ },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
@@ -665,6 +666,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
   { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
+  // What the customer reads about the returns (issue 1835): the same key as declining one.
+  { methods: ["GET"], path: "/admin/orders/:id/return-notices", need: key("orders.view") },
+  { methods: ["POST"], path: "/admin/returns/:id/notice", need: key("refunds.create") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.
@@ -1168,6 +1172,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/payments/:id/refund", need: key("refunds.create") },
   // Capturing a payment is marking it received, the same as mark-as-paid: payments.mark_paid.
   { methods: ["POST"], path: "/admin/payments/:id/capture", need: key("payments.mark_paid") },
+  // Cash on Delivery money of delivered parcels, several orders at once (issue 499).
+  { methods: ["GET", "POST"], path: "/admin/cod-cash", need: key("payments.mark_paid") },
   ...resource("/admin/payments", key("orders.view"), key("orders.edit")),
   {
     methods: ["POST"],

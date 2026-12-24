@@ -105,6 +105,7 @@ medusaIntegrationTestRunner({
         const denied = MATRIX.custom_role_denied;
         expect(sorted(denied)).toEqual([
           "audit.export",
+          "builder.edit",
           "cost.edit",
           "customers.export",
           "refunds.create",
@@ -366,9 +367,16 @@ medusaIntegrationTestRunner({
         const { id } = (await stored(role.key))!;
         const person = as((await staffUser(container, role.key)).headers);
         const newer = "orders.newer_release";
-        await rbac.setRolePermissions(id, ["orders.view", "customers.export", newer]);
-        // Neither counts, also before the seed ran.
+        await rbac.setRolePermissions(id, [
+          "orders.view",
+          "customers.export",
+          "builder.edit",
+          newer,
+        ]);
+        // None of the three counts, also before the seed ran.
         expect((await person.post("/admin/orders/export")).status).toBe(403);
+        const rules = await person.post("/admin/settings/builder", {});
+        expect([rules.status, rules.data.required]).toEqual([403, ["builder.edit"]]);
         const shown = async () =>
           (await boss().get("/admin/roles")).data.roles.find(
             (r: { key: string }) => r.key === role.key,
@@ -383,7 +391,7 @@ medusaIntegrationTestRunner({
         expect(entries[0]).toMatchObject({
           actor_user_id: null,
           entity_id: role.key,
-          before: { permissions: ["customers.export", newer, "orders.view"] },
+          before: { permissions: ["builder.edit", "customers.export", newer, "orders.view"] },
           after: { permissions: [newer, "orders.view"] },
         });
 

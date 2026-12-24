@@ -143,6 +143,11 @@ export const sessionIdOf = (ref: string) => SESSION_PREFIX + ref;
  */
 export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   protected abstract readonly slug: GatewaySlug;
+  /**
+   * The shopper pays on the gateway's own page and the gateway sends no notification: a payment
+   * still open when its cart moves on can be paid later without the shop hearing of it.
+   */
+  protected readonly paidUnheard: boolean = false;
   protected readonly logger: Logger;
 
   constructor(container: Record<string, unknown>, options: Record<string, unknown> = {}) {
@@ -193,7 +198,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     }
   }
 
-  private async verify(data: SessionData = {}) {
+  /** `settle` false: only look, as in `check`. */
+  private async verify(data: SessionData = {}, settle = true) {
     // The keys are needed; the on/off switch is not: a payment already made is still honoured.
     const cfg = await gatewayConfig(this.slug);
     let verdict: Verdict = { state: "pending" };
@@ -203,7 +209,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       this.logger.error(`[payments] ${this.slug}: keys are missing, a payment cannot be checked`);
     } else {
       try {
-        verdict = await this.check(cfg, data, true);
+        verdict = await this.check(cfg, data, settle);
         no_answer = false;
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err;
@@ -239,8 +245,9 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return this.verify(input.data);
   }
 
+  /** Only a question (cart-owner.ts asks it for an order that cannot be placed). */
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
-    return this.verify(input.data);
+    return this.verify(input.data, false);
   }
 
   async capturePayment(input: CapturePaymentInput): Promise<CapturePaymentOutput> {
@@ -524,6 +531,11 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
           await this.refundNeeded(
             data,
             verdict.state === "paid" ? String(verdict.data.paid_amount) : "?",
+          );
+        } else if (verdict.state === "pending" && this.paidUnheard) {
+          this.logger.warn(
+            `[payments] ${this.slug}: PAYMENT PAGE LEFT OPEN for reference ${this.reference(data)} ` +
+              `(${data.amount} BDT): the cart changed while it could still be paid. Check the merchant panel later`,
           );
         }
       } catch (err) {

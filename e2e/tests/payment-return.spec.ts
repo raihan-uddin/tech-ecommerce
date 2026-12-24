@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage, areaField, axeViolations, typeArea } from "./helpers.ts";
+import { addFromProductPage, areaField, axeViolations, newCustomer, typeArea } from "./helpers.ts";
 
 // Where a payment gateway sends the shopper back to (issues 210 and 512), on the mock Store API,
 // which like every installation has no online gateway switched on. The page must never place an
@@ -119,7 +119,7 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
 
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-  const gateway = (state: "unpaid" | "paid" | "failed" | "problem" | "busy") =>
+  const gateway = (state: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received") =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
       data: { state, gateways: [provider] },
     });
@@ -401,6 +401,99 @@ test("the order cannot be placed after paying: the shopper is told and given the
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
   expect(await orders()).toBe(0);
+});
+
+// The two answers the shopper can get besides "failed" (its own test above), in বাংলা (issue 515).
+test.describe("/bn: the payment is not settled yet", () => {
+  test("waiting: no order, check again, and a warning before going back", async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await page.goto("/bn/checkout/payment/return?status=success");
+    await expect(page.getByRole("heading", { name: "পেমেন্ট নিশ্চিত করা হচ্ছে" })).toBeVisible();
+    await expect(page.getByText(/আমরা এখনো আপনার পেমেন্ট পাইনি।/)).toBeVisible({ timeout: 20_000 });
+    expect(await orders()).toBe(0);
+    await page.getByRole("button", { name: "চেকআউটে ফিরে যান" }).click();
+    await expect(page.getByText(/নইলে দুইবার টাকা কাটা হবে।/)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "আমি পেমেন্ট করিনি, চেকআউটে ফিরে যান" }),
+    ).toHaveAttribute("href", "/bn/checkout");
+    expect(await axeViolations(page)).toEqual([]);
+
+    await gateway("paid");
+    await page.getByRole("button", { name: "আবার যাচাই করুন" }).click();
+    await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
+    expect(await orders()).toBe(1);
+  });
+
+  test("paid, but the order could not be placed: the money is safe, with the phone number", async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("problem");
+    await page.goto("/bn/checkout/payment/return");
+    await expect(
+      page.getByText(/আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি।/),
+    ).toBeVisible();
+    await expect(page.getByText(/চাইলে আমাদের কল করুন: 01700-000000/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "আবার যাচাই করুন" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /চেকআউটে ফিরে যান/ })).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await orders()).toBe(0);
+  });
+});
+
+test("the session ended after paying: the shopper is told, and goes on with an empty cart", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  test.setTimeout(90_000);
+  const cart = async () =>
+    (await page.context().cookies()).find((c) => c.name === "tn_cart")?.value ?? null;
+  const { gateway } = await toGateway(page, isMobile);
+  // The cart is a customer's, and this browser has no session (any more).
+  const token = await newCustomer(
+    request,
+    `018${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`,
+  );
+  const paid = await cart();
+  await request.post(`${MOCK}/store/carts/${paid}/customer`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+  // Paid, but no order: adding a product leads to the message, not to a second cart.
+  await gateway("problem");
+  await page.goto(PRODUCT);
+  const add = page.getByRole("button", { name: "Add to Cart", exact: true });
+  await (isMobile ? add.last() : add.first()).click();
+  await page.waitForURL((u) => u.pathname === "/checkout/payment/return");
+  await expect(
+    page.getByText(/Your payment is safe, but we could not place your order/),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
+  expect(await cart()).toBe(paid);
+
+  // Paid, and the order is its customer's: the browser lets go of the cart once this is shown.
+  await gateway("received");
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByText(/The payment for this cart was received/)).toBeVisible();
+  await expect.poll(cart).toBeNull();
+
+  // Back to the first case, and on with a new cart by choice.
+  await gateway("problem");
+  await page
+    .context()
+    .addCookies([{ name: "tn_cart", value: paid!, url: new URL(page.url()).origin }]);
+  await page.goto("/checkout/payment/return");
+  await page.getByRole("button", { name: "View Cart" }).click();
+  await page.waitForURL((u) => u.pathname === "/cart");
+  await expect(page.getByText("Your cart is empty")).toBeVisible();
+  expect(await cart()).toBeNull();
 });
 
 test("ordering again while the first payment is being confirmed waits for it, no second payment", async ({

@@ -66,7 +66,14 @@ async function settle(page: Page) {
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 } },
-  mobile: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  // With a screen of its own: under the project's desktop screen (1920 wide) the browser starts a
+  // phone page as a wide one, fetches each banner's larger file too, and then draws either of the two.
+  mobile: {
+    viewport: { width: 390, height: 844 },
+    screen: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  },
 };
 
 for (const [device, options] of Object.entries(VIEWPORTS)) {

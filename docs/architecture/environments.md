@@ -58,6 +58,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `SETTINGS_ENCRYPTION_KEY` (64 hex), `SETTINGS_ENCRYPTION_KEY_VERSION` (+ `SETTINGS_ENCRYPTION_KEY_V<n>` during rotation) | medusa | AES-256-GCM for integration keys and secret settings (`src/lib/secrets/encryption.ts`, #432). **The owner keeps an encrypted offline copy**; if it is lost, every stored key must be re-entered |
 | `PAYLOAD_SECRET` | storefront | Payload session signing |
 | `REVALIDATE_SECRET` | worker, storefront | HMAC for `/api/revalidate` |
+| `CMS_SHOP_DB_PASSWORD` | storefront (inside `CMS_SHOP_DATABASE_URL`, built by Compose), deploy script | the shop's read-only role `payload_shop` in the CMS database (issue 586). Empty = the shop does not read the CMS |
 | `CMS_REVALIDATE_SECRET` | storefront-cms, storefront | the CMS container's own HMAC for `/api/revalidate`: CMS cache tags only, 4 a minute (issue 586). Its `STOREFRONT_INTERNAL_URL` is `http://caddy:8081`, set by Compose |
 | `STOREFRONT_URL` (public, `https://<DOMAIN>`), `STOREFRONT_INTERNAL_URL` (`http://storefront:3000`) | medusa | set by Compose, not in the env file: the public one goes into email and reset links, the internal one is where the backend calls `/api/revalidate` |
 | `MEDUSA_PUBLISHABLE_KEY` | storefront | created by the seed; not secret, but environment-specific |
@@ -68,6 +69,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `CF_ZONE_ID`, `CF_PURGE_TOKEN` | worker | API token with **Cache Purge** on this zone only |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | storefront (site key, public), medusa-server (secret) | Turnstile widget per client domain and environment; set both or neither (issue 34) |
 | `CLOUDFLARED_TOKEN` | cloudflared | tunnel for this environment only |
+| `TUNNEL_NET` (default `10.213.84`) | caddy, cloudflared | the small network these two share, so Caddy takes the visitor's address from the tunnel only; another value for a second installation on one host |
 | `BACKUP_R2_*`, `BACKUP_AGE_RECIPIENT` | backup cron | write-only token on `tmebd-backups`; the age **private** key is held by the owner off-server |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | first install only | used once by `medusa user` (§4.2), then removed from the file |
 | `SENTRY_DSN` (Sentry or GlitchTip; empty = off), `HEARTBEAT_URL` | apps, backup | free tiers (§6) |

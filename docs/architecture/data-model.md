@@ -94,7 +94,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 
 Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
 
-Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label.
+Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label. A courier booking (`metadata.courier_booking`) that was cancelled before the parcel left stays on it but no longer counts for its emails, tracking page and review request (`parcelBooking` in `lib/couriers.ts`, issue 1882).
 
 **Return reason keys (issue 348).** Medusa's `return_reason` has one `label`, so two `metadata` keys go with the four reasons the seed creates:
 
@@ -432,7 +432,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 
 `reviews.moderate` without `customers.view` (Content & SEO): in the reviews and questions lists, an author name that is an email address, a phone number or an account id is not returned; the screen shows "Customer" / "ক্রেতা". With `customers.view` it is returned as saved, with a note. Other names show to both (lead decision, 24 Dec 2026).
 
-**The shop's own roles (#287)** are copies of a default role (not of Owner or Developer) made and changed by the Owner only. They never get the keys in `custom_role_denied` of `default-matrix.json`: `audit.export`, `cost.edit`, `customers.export`, `refunds.create`, `staff.invite_limited`, `staff.manage`. The seed takes such a key away from an own role that has it (a later release can add to the list), audited `role.permissions`; a key this release does not know stays stored, gives nothing and goes at the next save. `needs` in the same file lists what a key must come with: a role that may change something may view it. A product or variant write that names `prices`, and every product import, needs `prices.edit` as well as `catalogue.edit`. A copy of Sales / Showroom or Warehouse / Stock is for one location, like the original. They give no content (Payload) account.
+**The shop's own roles (#287)** are copies of a default role (not of Owner or Developer) made and changed by the Owner only. They never get the keys in `custom_role_denied` of `default-matrix.json`: `audit.export`, `builder.edit` (it also covers the door facts of the Security builder), `cost.edit`, `customers.export`, `refunds.create`, `staff.invite_limited`, `staff.manage`. The seed takes such a key away from an own role that has it (a later release can add to the list), audited `role.permissions`; a key this release does not know stays stored, gives nothing and goes at the next save. `needs` in the same file lists what a key must come with: a role that may change something may view it. A product or variant write that names `prices`, and every product import, needs `prices.edit` as well as `catalogue.edit`. A copy of Sales / Showroom or Warehouse / Stock is for one location, like the original. They give no content (Payload) account.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
@@ -555,6 +555,15 @@ The module's tables are described in its models (`apps/backend/src/modules/build
 | `quotation` | share_code | text, null; indexed (where not deleted) | `shared_package.code` of the link the quotation's PDF opens; plain text, no foreign key; null = the PDF opens the builder. Quotations older than the column got theirs in the same migration where a link matched |
 
 A link not used for 12 months is deleted, except one a stored quotation points at (whatever its status) and one whose package a customer has saved.
+
+### 2.17 `return_notice`: what staff tell the customer about a return (issue 1835)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `return_notice` | return_id | text, **unique** | Medusa's return; plain id, no link and no foreign key (another module's table) |
+| | message | text, null, check 1 to 500 characters | why staff declined the customer's request or cancelled their return, for the customer to read |
+| | finished_at | timestamptz, null | staff marked their work on a received return as finished; says nothing about money |
+
+One row per return at most; no row, or a row with both null, means staff said nothing. The table exists because Medusa soft-deletes a declined request and then no longer updates it, so `return.metadata` cannot hold the message. The order, the customer and the state are read from the return and never copied. Who wrote it is in the audit log (`order.return_notice`), without the text. Rows are never soft-deleted: a removed or erased message is null. Written only by `lib/return-notice.ts`: under the order's lock, the message only on a declined or cancelled return the customer began (never an exchange or a claim), `finished_at` only on a return that is received, fully or partly.
 
 ## 3. Payload (CMS) collections
 Payload stores its data in the same Postgres server, in its **own database** `payload` (ADR 0003). It is not part of the Medusa model and never joins with it; it refers to Medusa records by id or handle only.

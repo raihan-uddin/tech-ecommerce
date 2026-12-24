@@ -42,6 +42,7 @@
   ],
   "custom_role_denied": [
     "audit.export",
+    "builder.edit",
     "cost.edit",
     "customers.export",
     "refunds.create",

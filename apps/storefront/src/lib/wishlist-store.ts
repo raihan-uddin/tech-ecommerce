@@ -101,7 +101,8 @@ export function refreshWishlistIfNeeded(): Promise<void> | void {
   if (!signedIn() || loadedSignedIn !== true || readGuest().length) return refreshWishlist();
 }
 
-export type ToggleOutcome = "added" | "removed" | "full" | "error";
+/** `signin`: the session ended, so the account keeps the product; the shopper must sign in. */
+export type ToggleOutcome = "added" | "removed" | "full" | "signin" | "error";
 
 /**
  * Saves or removes `variantId` for this shopper, and publishes the new list. `saved` is what the
@@ -126,9 +127,11 @@ export async function toggleWishlist(
     return "error";
   }
   if ("error" in res) {
-    // Signed out meanwhile: the flag cookie was stale; keep it as a guest item instead.
+    // Signed out meanwhile: the flag cookie was stale; keep it as a guest item instead. A removal
+    // cannot be kept: the account still has the product.
     if (res.error === "signin") {
       document.cookie = `${SIGNED_IN_COOKIE}=; Max-Age=0; Path=/`;
+      if (saved) return "signin";
       return toggleWishlist(variantId, saved);
     }
     return res.error === "full" ? "full" : "error";
@@ -148,6 +151,7 @@ export async function saveToWishlist(variantId: string): Promise<SaveOutcome> {
   if (current === null) await refreshWishlist();
   if (current?.includes(variantId)) return "saved";
   const outcome = await toggleWishlist(variantId);
-  // "removed" cannot follow a check that the product was not saved; never report it as saved.
-  return outcome === "added" ? "saved" : outcome === "removed" ? "error" : outcome;
+  // "removed" and "signin" cannot follow a check that the product was not saved; never report
+  // them as saved.
+  return outcome === "added" ? "saved" : outcome === "full" ? "full" : "error";
 }

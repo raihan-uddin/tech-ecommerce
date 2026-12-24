@@ -21,6 +21,14 @@ vi.mock("next/navigation", () => ({
   },
   unstable_rethrow: () => undefined,
 }));
+// "Add All to Cart" with one product that can be bought; the list itself is not the subject here.
+vi.mock("../src/lib/wishlist.ts", async (original) => ({
+  ...(await original<object>()),
+  wishlistCartPlan: () => ({
+    lines: [{ variant_id: "variant_1", quantity: 1, title: "Camera" }],
+    skipped: [],
+  }),
+}));
 vi.mock("next/cache", () => ({ refresh: () => undefined, unstable_cache: <T>(fn: T) => fn }));
 
 let calls: string[] = [];
@@ -67,6 +75,7 @@ beforeEach(() => {
         total_changed: false,
       });
     }
+    if (pathname === "/store/customers/me/wishlist") return json({ items: [], count: 0 });
     if (pathname === "/store/carts/cart_old/complete") {
       return json(completion.body, completion.status);
     }
@@ -83,8 +92,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { addToCart, updateLine } = await import("../src/lib/actions/cart.ts");
-const { confirmPayment } = await import("../src/lib/actions/checkout.ts");
+const { addBuilderPackage, addBundleToCart, addToCart, addWishlistToCart, buyAgain, updateLine } =
+  await import("../src/lib/actions/cart.ts");
+const { acceptQuotation } = await import("../src/lib/actions/builder-account.ts");
+const { confirmPayment, leavePaidCart } = await import("../src/lib/actions/checkout.ts");
 const { GET } = await import("../src/app/api/cart/renew/route.ts");
 const { GET: cartSummary } = await import("../src/app/api/cart/summary/route.ts");
 const { pageCart } = await import("../src/lib/cart.ts");
@@ -205,10 +216,34 @@ describe("the session ended while the shopper was paying", () => {
     // Paid after all: the order is its customer's, so there is nothing to pay again.
     completion = { status: 409, body: { type: "not_allowed", ...REFUSED.paid } };
     expect(await confirmPayment("en")).toEqual({ status: "received" });
-    expect(jar.has("tn_cart")).toBe(false);
   });
 
-  it("a renewal finds the payment received: said once, then this browser starts afresh", async () => {
+  it("paid, but the order cannot be placed: told, and free to go on with a new cart", async () => {
+    completion = { status: 409, body: { type: "conflict", message: "no inventory" } };
+    expect(await confirmPayment("en")).toEqual({ status: "problem", canLeave: true });
+    expect(jar.get("tn_cart")?.value).toBe("cart_old");
+    await leavePaidCart();
+    expect([jar.has("tn_cart"), jar.has("tn_pay")]).toEqual([false, false]);
+  });
+
+  it.each(["paying", "paid"] as const)("%s: every other way to fill the cart too", async (why) => {
+    old = why;
+    const to = "/bn/checkout/payment/return";
+    const bundle = form({ locale: "bn", variant_id: "variant_1" });
+    expect(await redirected(addBundleToCart({ status: "idle" }, bundle))).toBe(to);
+    expect(await redirected(addWishlistToCart({ status: "idle" }, form({ locale: "bn" })))).toBe(
+      to,
+    );
+    const again = form({ locale: "bn", variant_id: "variant_1", quantity: "1" });
+    expect(await redirected(buyAgain(again))).toBe(to);
+    expect(await redirected(acceptQuotation(form({ locale: "bn", id: "quote_1" })))).toBe(to);
+    const pkg = { answers: {}, picks: {} } as unknown as Parameters<typeof addBuilderPackage>[0];
+    expect(await redirected(addBuilderPackage(pkg, "bn"))).toBe(to);
+    expect(jar.get("tn_cart")?.value).toBe("cart_old");
+    expect(calls.some((c) => c.includes("cart_new"))).toBe(false);
+  });
+
+  it("a renewal finds the payment received: said until it was shown, then this browser starts afresh", async () => {
     const add = () =>
       addToCart({ status: "idle" }, form({ variant_id: "variant_1", quantity: "1" }));
     old = "other";
@@ -222,6 +257,9 @@ describe("the session ended while the shopper was paying", () => {
 
     expect(await confirmPayment("en")).toEqual({ status: "received" });
     expect(calls).not.toContain("POST /store/carts/cart_old/complete");
+    // The page was closed before the answer arrived: the next visit says it again.
+    expect(await confirmPayment("en")).toEqual({ status: "received" });
+    await leavePaidCart();
     expect(jar.has("tn_cart")).toBe(false);
     expect(jar.has("tn_order")).toBe(false);
     expect(await confirmPayment("en")).toEqual({ status: "none" });

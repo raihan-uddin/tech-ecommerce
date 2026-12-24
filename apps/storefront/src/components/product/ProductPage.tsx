@@ -1177,6 +1177,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 text: tProduct("wishlistAdd"),
                 full: tProduct("wishlistFull"),
                 error: tProduct("wishlistError"),
+                signIn: tProduct("wishlistSignIn"),
               }}
             />
           ) : null}

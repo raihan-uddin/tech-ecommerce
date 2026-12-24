@@ -4,7 +4,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { DEFAULT_STATE, decodeState, encodeState } from "../builder/state.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { usableCart } from "../cart-session.ts";
+import { settlePaymentFirst, usableCart } from "../cart-session.ts";
 import { serverEnv } from "../env.ts";
 import { routes } from "../routes.ts";
 import type { SavedPackage } from "../builder/account-view.ts";
@@ -147,7 +147,10 @@ export async function addSavedPackage(form: FormData): Promise<void> {
   if (answer.status !== 200) failed(locale, routes.accountPackages, answer);
   const pkg = answer.body.package as SavedPackage | undefined;
   if (!pkg?.request) back(locale, routes.accountPackages, { error: "unavailable" });
-  const added = await addBuilderPackage({ answers: pkg.request.answers, picks: pkg.request.picks });
+  const added = await addBuilderPackage(
+    { answers: pkg.request.answers, picks: pkg.request.picks },
+    locale,
+  );
   if (added.status !== "added") {
     // `partial`: a part changed or sold out since it was priced (409); else the cart failed.
     back(locale, routes.accountPackages, {
@@ -199,6 +202,7 @@ export async function acceptQuotation(form: FormData): Promise<void> {
     const headers = await backendClientHeaders();
     cartId = await usableCart(headers);
   } catch (err) {
+    settlePaymentFirst(err, locale);
     unstable_rethrow(err);
     console.error("account: no cart for accept", err);
     back(locale, routes.accountQuotations, { error: "unavailable" });

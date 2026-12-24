@@ -75,11 +75,15 @@ describe("default role matrix (#281)", () => {
     }
   });
 
-  it("keys the shop's own roles never get (#287) are known keys the Developer role lacks too", () => {
-    expect(matrix.custom_role_denied).toHaveLength(6);
+  it("keys the shop's own roles never get (#287) are known keys the Developer role lacks too, but for the door facts", () => {
+    expect(matrix.custom_role_denied).toHaveLength(7);
     for (const k of matrix.custom_role_denied) {
       expect(PERMISSION_KEYS).toContain(k);
-      expect(DEFAULT_ROLES.developer.permissions).not.toContain(k);
+      // `builder.edit` also changes what a door lock does in a power cut: Owner and our support.
+      expect([k, DEFAULT_ROLES.developer.permissions.includes(k)]).toEqual([
+        k,
+        k === "builder.edit",
+      ]);
     }
   });
 

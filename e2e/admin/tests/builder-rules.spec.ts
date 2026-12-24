@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { openScreen, staffState } from "../staff.ts";
 
 // Builder rules (issue 566, Figma B15): CCTV and Installation tabs, the Guards panel, the
-// installation preview and "Test a build", which runs the shop's engine on the rules on the
+// Security tab (issue 606), the installation preview and "Test a build", which runs the shop's engine on the rules on the
 // screen and saves nothing. The seeded shop has no builder products, so the engine answers
 // with an incomplete package and says why: the screen must show that answer.
 
@@ -76,6 +76,65 @@ test.describe("Builder rules", () => {
       ((await stored.json()) as { value: { bitrate_mbps: Record<string, number> } }).value
         .bitrate_mbps["2"],
     ).toBe(2);
+  });
+
+  test("Owner: the Security tab, its test, and a save that a colleague's save got ahead of", async ({
+    page,
+  }) => {
+    await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+    await openScreen(page, "/builder-rules");
+    const main = page.locator("main");
+    await main.getByRole("tab", { name: "Security" }).click();
+    await expect(main.getByText("Security builder: off")).toBeVisible();
+    // The seeded shop has no door products: the screen says where their values come from.
+    await expect(main.getByTestId("door-products-help")).toContainText("Show door fields");
+    await expect(main.getByLabel("Glass door: bracket")).toBeVisible();
+    await expect(main.getByLabel("Exit button")).toBeVisible();
+
+    // An empty field is "not decided", so it does not stop the save.
+    const cable = main.getByLabel("Cable per door (m)");
+    await cable.fill("20");
+    await cable.fill("");
+    await expect(main.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    await cable.fill("20");
+
+    await main.getByRole("button", { name: "Test a build" }).click();
+    const drawer = page.getByRole("dialog", { name: "Test a door package" });
+    // The question about a fire or escape door starts without an answer, and the test waits for it.
+    await expect(drawer.getByRole("button", { name: "Run the builder" })).toBeDisabled();
+    await drawer.getByLabel("Fire or escape door").click();
+    await page.getByRole("option", { name: "No", exact: true }).click();
+    const answer = page.waitForResponse((r) => r.url().endsWith("/admin/builder/security/run"));
+    await drawer.getByRole("button", { name: "Run the builder" }).click();
+    const res = await answer;
+    expect(res.status()).toBe(200);
+    const sent = res.request().postDataJSON() as {
+      settings: { security: { cable_m_per_door: number } };
+    };
+    expect(sent.settings.security.cable_m_per_door).toBe(20);
+    await expect(drawer.getByTestId("builder-test-result")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+
+    // The save says what the form was opened with. The answer is made up here, so the shared
+    // shop's rules stay as they are for the other tests.
+    const message =
+      "Someone else changed these settings after you opened them. Press Cancel to load the new ones, then make your change again.";
+    let base: unknown;
+    await page.route("**/admin/settings/builder", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      base = (route.request().postDataJSON() as { base: unknown }).base;
+      await route.fulfill({ status: 409, json: { type: "conflict", message } });
+    });
+    await main.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(cable).toHaveValue("20");
+    const stored = (await (await page.request.get("/admin/settings/builder")).json()) as {
+      value: unknown;
+    };
+    expect(base).toEqual(stored.value);
+    await main.getByRole("button", { name: "Cancel" }).click();
+    await expect(cable).toHaveValue("");
   });
 
   // Builder insights (issue 569): the panel reads the last 30 days from the shop's own counter
