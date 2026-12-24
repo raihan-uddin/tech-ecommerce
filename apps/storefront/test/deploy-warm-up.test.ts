@@ -153,7 +153,7 @@ describe("warm-up.mjs", () => {
     );
     expect(deploy).toContain('< "$SCRIPTS/warm-up.mjs"');
     expect(deploy).toMatch(
-      /smoke_test "\$VERSION" \|\| rollback "smoke test failed"\nwarm_up "\$VERSION"/,
+      /smoke_test "\$VERSION" \|\| rollback "smoke test failed"\ncheck_outside [^\n]*\nwarm_up "\$VERSION"/,
     );
   });
 });
