@@ -76,7 +76,8 @@ export function auditEntryFor<T extends { action: string; after?: unknown }>(
   entry: T,
 ): T {
   if (!entry.action.startsWith(SUPPORT_ACCESS_ACTIONS) || can(access, "staff.manage")) return entry;
-  const { reason: _reason, ...after } = (entry.after ?? {}) as Record<string, unknown>;
+  const after = { ...(entry.after as Record<string, unknown> | null) };
+  delete after.reason;
   return { ...entry, after };
 }
 

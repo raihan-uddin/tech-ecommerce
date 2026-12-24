@@ -55,7 +55,7 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 4. They enrol two-factor sign-in in their profile.
 5. Content writers also need a CMS account, made by the Owner in `/cms`. The two admins have separate accounts.
 
-Our own support account has the Developer role and stays switched off. The Owner switches it on for a support session and off afterwards.
+Our own support account has the Developer role and works only while the Owner gives it support access: a reason and 1, 24 or 72 hours. It ends by itself, or earlier when the Owner ends it.
 
 ## Password reset
 

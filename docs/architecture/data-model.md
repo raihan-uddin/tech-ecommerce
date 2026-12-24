@@ -21,7 +21,7 @@ The owner moved the TMEBD public launch to **10 Dec 2026** (HANDOFF §2, "Owner 
 | stock state (§2.5) | **LAUNCH**, no module | computed from Medusa inventory + `shop_settings.stock` thresholds: in stock / low / out of stock | `availability` module (`discontinued`, `expected_restock`): no "Expected" state at launch |
 | `demand` (§2.6) | **LAUNCH** | all | — |
 | `shop_settings` (§2.8) | **LAUNCH** | `setting` keys `business`, `stock`, `demand`, `accounts`, `checkout` (VAT is the Medusa tax rate, §1) | `notification_template` (launch emails use code templates) |
-| `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, `breakglass_grant` UI, custom-role editor, invite preview |
+| `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, custom-role editor, invite preview |
 | `audit` (§2.10) | **LAUNCH** | all | export screen polish |
 | `theme` (§2.11) | **LAUNCH** | `theme_version` (draft/publish) + flags | logo slots UI, versions list |
 | `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log` (`webhook_event` is built: courier callbacks, then online gateways) |
@@ -314,6 +314,10 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | `staff_security` | user_id | text | linked 1–1 to `user` |
 | | disabled | bool | offboarding (#290) |
 | | sessions_revoked_at | timestamptz, null | set on disable and again on re-enable (#1636); a session or token issued before it gets 401 (#290) |
+| | support_started_at, support_ends_at | timestamptz, null | the support access of a Developer account (#291); all five are set while it is stored and null after it ends (check constraint). History: `breakglass.start` / `breakglass.end` in `audit_entry` |
+| | support_reason | text, null | 10 to 500 characters; shown to `staff.manage` only, also in the activity log |
+| | support_granted_by | text, null | user id |
+| | support_extras | text[], null | keys added for this access only: `integrations.keys.edit`, `settings.edit`, `customers.export` |
 | `staff_login_lock` (#288) | account_key | text | keyed hash of the lower-cased sign-in email, never the email; rows exist for addresses with no account too |
 | | network | text | IPv4 /24 or IPv6 /64 of the client; `*` = all networks. Unique with account_key |
 | | failures | int | wrong passwords in the running window |
@@ -330,10 +334,6 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | user_id, email_hash | text, null | the staff user; for an address that is no staff account only the keyed hash |
 | | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused) |
 | | ip, user_agent | text, null | of whoever submitted the form |
-| `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
-| | grantee_user_id | text | |
-| | reason | text | |
-| | starts_at, ends_at, ended_at | timestamptz | |
 
 Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
 
@@ -343,7 +343,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 - a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)
 - cost and margin stripped from every response, export and search document for roles without `cost.view`
 - 10 roles seeded; one role per user
-- Developer accounts are created **disabled**. The Owner enables one when support is needed (audited). This manual step stands in for the break-glass flow until after launch.
+- Developer accounts are created **disabled** and work only while the Owner gives them **support access** (#291): a reason and 1, 24 or 72 hours, on the server. The end time is checked on every request; a job each minute switches off what has run out and ends its sessions. `enable` refuses a Developer account, and its role cannot change while support access is stored. Start, end and everything a Developer does have `audit_entry.breakglass = true`
 
 #### Default role matrix (owner-confirmed 3 Dec 2026)
 ✔ = granted. Keys follow #281. Launch-relevant keys only; post-launch keys (promotions, reviews, purchasing) are added with their features.
@@ -378,16 +378,16 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `media.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `media.edit` (upload, edit, delete media library files; issue 808) | ✔ | ✔ | | | | | ✔ | ✔ | | |
 | `settings.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
-| `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
+| `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | |
+| `builder.edit` (Package Builder rules, B15; issue 566) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `integrations.keys.edit` (all connectors except the admin access, email, payment and courier connectors, which are Owner only) | ✔ | | | | | | | | | ✔ |
+| `integrations.keys.edit` (all connectors except the admin access, email, payment and courier connectors, which are Owner only) | ✔ | | | | | | | | | |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `audit.export` | ✔ | | | | | ✔ | | | | |
 
-\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email, payment and courier connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
+\* **Developer / our support**: works only during support access given by the Owner (#291). The Owner can add `integrations.keys.edit`, `settings.edit` and `customers.export` to one support access; they are gone when it ends. It never gets `cost.edit`, `refunds.create`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email, payment and courier connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
@@ -396,7 +396,7 @@ Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund fea
 |---|---|---|
 | actor_user_id | text, null | null = system |
 | actor_role | text | role at the time |
-| breakglass | bool | |
+| breakglass | bool | support access (#291): its start and end, and every entry of a Developer account; filter `?breakglass=true` |
 | action | text | `price.update`, `stock.adjust`, `refund.create`, `role.change`, `login.failed` … |
 | entity_type, entity_id | text | |
 | before, after | json | secrets masked |
@@ -555,7 +555,6 @@ erDiagram
     ROLE ||--o{ USER_ROLE : assigned
     USER ||--o{ USER_LOCATION_SCOPE : ".."
     USER ||--o| STAFF_SECURITY : ".. 2FA, lockout"
-    USER ||--o{ BREAKGLASS_GRANT : ".."
     USER ||--o{ AUDIT_ENTRY : "acts in"
 
     INTEGRATION_CONNECTOR ||--o| PAYMENT_METHOD_CONFIG : "payment display"

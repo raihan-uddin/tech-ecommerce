@@ -721,7 +721,8 @@ describe("Notifications (issue 368)", () => {
     expect(await can("manager", "POST", "/admin/settings/notifications")).toBe(false);
     expect(await can("content_seo", "GET", "/admin/settings/notifications")).toBe(false);
     expect(await can("content_seo", "POST", "/admin/settings/notifications")).toBe(false);
-    expect(await can("developer", "POST", "/admin/settings/notifications")).toBe(true);
+    // Not part of the Developer role: the Owner can add it to one support access (issue 291).
+    expect(await can("developer", "POST", "/admin/settings/notifications")).toBe(false);
     expect(await can("warehouse_stock", "GET", "/admin/settings/notifications")).toBe(false);
     expect(await can("order_manager", "GET", "/admin/settings/notifications")).toBe(false);
     const scope = {} as MedusaContainer;

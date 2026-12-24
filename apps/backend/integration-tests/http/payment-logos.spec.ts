@@ -43,7 +43,7 @@ medusaIntegrationTestRunner({
       it("RBAC: upload needs settings.edit (no media.edit needed); others 403, anonymous 401", async () => {
         const manager = await staffUser(getContainer(), "manager"); // media.edit, no settings.edit
         const warehouse = await staffUser(getContainer(), "warehouse_stock");
-        const developer = await staffUser(getContainer(), "developer"); // settings.edit only
+        const developer = await staffUser(getContainer(), "developer", ["settings.edit"]);
         for (const who of [manager, warehouse]) {
           expect(
             (await api.post("/admin/settings/payments/logo", body(), opts(who.headers))).status,

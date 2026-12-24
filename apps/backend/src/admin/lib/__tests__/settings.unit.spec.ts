@@ -222,7 +222,7 @@ describe("form helpers", () => {
 });
 
 describe("settingsAccess", () => {
-  it("tax is Owner only; Developer can edit settings and keys but not tax", () => {
+  it("tax is Owner only; a Developer given settings and keys for a support access still cannot edit tax", () => {
     const dev = {
       role: "developer",
       permissions: [

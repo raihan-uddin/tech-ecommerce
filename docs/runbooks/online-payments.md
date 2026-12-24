@@ -34,7 +34,7 @@ Both are set in `infra/compose.prod.yaml`. If bKash asks for the site's address 
 
 ## Customer fee for online payment
 
-Who: a role with `settings.edit` (Owner, Developer). Each save is in the activity log.
+Who: a role with `settings.edit` (Owner, or our support when the Owner added it to the support access). Each save is in the activity log.
 
 1. Admin → Settings → Business & legal → **Payments**.
 2. On SSLCOMMERZ or bKash, fill in **Fee to the customer (%)**: 0 to 10, up to 2 decimals (for example 1.5). Empty or 0 = no fee. Cash on delivery and pay at showroom never carry a fee.

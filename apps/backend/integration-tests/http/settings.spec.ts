@@ -990,7 +990,7 @@ medusaIntegrationTestRunner({
       it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {
         const container = getContainer();
         expect(await settings.getSetting("couriers")).toEqual({ tracking_url_templates: {} });
-        const developer = await staffUser(container, "developer");
+        const developer = await staffUser(container, "developer", ["settings.edit"]);
         const orders = await staffUser(container, "order_manager");
         const value = {
           tracking_url_templates: { pathao: "https://track.example.test/p?id={tracking_number}" },
@@ -1020,7 +1020,7 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "manager");
         const orders = await staffUser(container, "order_manager");
         const seo = await staffUser(container, "content_seo");
-        const developer = await staffUser(container, "developer");
+        const developer = await staffUser(container, "developer", ["settings.edit"]);
         expect((await getSetting("notifications", orders.headers)).status).toBe(403);
         expect((await getSetting("notifications", manager.headers)).data.value).toEqual({
           templates: {},
@@ -1069,7 +1069,7 @@ medusaIntegrationTestRunner({
       it("notifications (issue 368 review): reset and invite templates are Owner only and must keep the link", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
-        const developer = await staffUser(container, "developer");
+        const developer = await staffUser(container, "developer", ["settings.edit"]);
         const reset = (body: string) => ({
           email: {
             enabled: true,
