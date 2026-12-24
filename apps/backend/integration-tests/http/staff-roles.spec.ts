@@ -550,6 +550,7 @@ medusaIntegrationTestRunner({
             }
             const kept = await boss().get(`/admin/variants/${variant}/sale-unit`);
             expect(kept.data.sale_unit.sold_by).toBe("piece");
+            expect((await variantOf(base)).title).toBe("From a file");
 
             // The Owner's own import is not held up (and none must be left waiting).
             for (const id of [other.data.transaction_id, transaction_id]) {
