@@ -9,10 +9,14 @@ Free, no sign-up. A GitHub Actions workflow (`.github/workflows/uptime.yml`) pro
 | Check        | URL                                 | Passes when                                                                                           |
 | ------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | home         | `https://<domain>/`                 | 200                                                                                                   |
-| cart-summary | `https://<domain>/api/cart/summary` | 200 (it answers 503 when the backend is down, so it also proves the storefront can reach the backend) |
-| api-health   | `https://api.<domain>/health`       | 200                                                                                                   |
+| shop-status  | `https://<domain>/api/status`       | 200 (see below)                                                                                       |
+| api-health   | `https://api.<domain>/health`       | 200 (the backend's process runs; says nothing about the database or Redis)                            |
 | sitemap      | `https://<domain>/sitemap.xml`      | 200                                                                                                   |
 | certificate  | the shop's TLS certificate          | ends in 14 days or more (`UPTIME_CERT_DAYS` changes that; issue 29)                                   |
+
+**`/api/status` (issue 1872) says whether the shop reaches its backend, database and Redis.** It answers 200 `ok` only when the shop reaches the backend and the backend reaches its database and Redis; else 503 `unavailable`, after about 4 seconds at most. It is never cached at Cloudflare or in a browser. The shop keeps one answer for 5 seconds for everybody, so calling it often costs the servers nothing. It does not say which part is down, because anyone can open it: look on the server ([incident.md](incident.md), "Admin and checkout fail, pages still show"). It does not cover the worker (emails and other background work), a full disk, search, payment providers or couriers, and it still answers `ok` while the maintenance page is on (then `home` fails). A short 503 during a deploy is normal.
+
+A shop on a release from before `/api/status` answers 404 there. `check.sh` then asks `/api/cart/summary` as it did before, and the line is named `cart-summary`; after 31 Jan 2027 a 404 is a failure (issue 1886). That older check only proves that the shop's own process runs: without a cart it answers 200 without asking the backend.
 
 ## Which shops are watched
 
@@ -37,9 +41,11 @@ GitHub runs scheduled workflows when it has capacity: on 13 Dec the 10-minute sc
    | Type    | URL                                 | Setting                                                               |
    | ------- | ----------------------------------- | --------------------------------------------------------------------- |
    | Keyword | `https://<domain>/`                 | keyword must **exist**: the shop's name as on the page (e.g. `Arvex`) |
-   | HTTP(s) | `https://api.<domain>/health`       |                                                                       |
-   | HTTP(s) | `https://<domain>/api/cart/summary` | (proves the storefront reaches the backend)                           |
+   | HTTP(s) | `https://api.<domain>/health`       | the backend's process runs                                            |
+   | HTTP(s) | `https://<domain>/api/status`       | see `/api/status` above; open it once first, it must say `ok`         |
    | HTTP(s) | `https://<domain>/sitemap.xml`      |                                                                       |
+
+   A monitor made earlier for `/api/cart/summary` is replaced by the `/api/status` one: it stays green while the backend is down.
 
    On the first monitor tick **SSL expiry reminder** (and, if offered, domain expiry).
 
@@ -85,12 +91,22 @@ What to do with an email about failed work:
 - Find the cause in the worker's log around that time: `docker logs --since 30m <project>-medusa-worker-1 2>&1 | grep -B3 -A3 "<event or job name>"` (each failed attempt is a warning with the error).
 - An order email is not lost by this: emails are stored and sent again by the `retry-failed-emails` job ([order-emails.md](order-emails.md)). Search is repaired by [search-reindex.md](search-reindex.md).
 - Failed events stay in Redis for 7 days (the newest 500 at most), finished ones are removed at once. To see them: `docker exec <project>-redis-1 redis-cli zrevrange RedisEventBusService:events-queue:failed 0 20`, then `hgetall RedisEventBusService:events-queue:<id>`.
+- **One failed run of a scheduled job needs no action** (issue 25). It is not tried again at once, but the next run does the work that was missed: emails, courier status and pickup holds within 15 minutes, the clean-ups, the search rebuild and the reports the next night. Two things wait longer: a pickup order whose cancel failed is tried again after a day, and a flash deal whose pages could not be refreshed at its start or end follows with the next price or stock change. If the same job is in the next email too, look for the cause.
+- Jobs that handle their own error are in the same email, under "logged an error of their own", each at most once an hour. The email names the job; the reason is in the worker's log: `zgrep -h "failed\|not cancelled" /srv/<project>/container-logs/medusa-worker.*`. Not emailed, because it is normal life: a pickup order that is skipped while staff change it, a stock alert that is put back in the queue, and one parcel whose courier did not answer (asked again after 15 minutes).
 - A scheduled job that fails every time emails on every run of the script until it is fixed.
 - `[jobs] ALERT stock: no stock location is linked to the shop's sales channel` (issue 1761): the cart refuses every tracked product, while the pages keep showing the stock. In the admin open Settings → Locations & Shipping → the shop's location → Sales channels and add the shop's channel (`web`). The email comes about once an hour until it is linked; pages and search then refresh by themselves.
 
 **Full disk (`disk-alert.sh`).** Checks the filesystems of `/`, Docker's data directory (the Postgres, Redis and Meilisearch volumes, images and container logs) and the installation folder. It emails once when one is over `ALERT_DISK_PERCENT` (default 80), once more if another filesystem goes over, and once when all are back under. It is silent in between: the state is in `/srv/<project>/disk-alert.state`. `ALERT_DISK_PATHS` (comma-separated) replaces the list, for a host with a separate data disk. Then follow "Disk full" in [incident.md](incident.md).
 
-The same script keeps the cron logs (`backup.log`, `log-alerts.log`, `disk-alert.log`, `backup-freshness.log`) to 7 days: once a day each is set aside as `<name>.log.<date>`, and dated copies older than 7 days are deleted. `deploy.log` is kept whole. Container logs are bounded by Docker (10 MB × 5 files per container).
+The same script keeps the cron logs (`backup.log`, `log-alerts.log`, `disk-alert.log`, `backup-freshness.log`) to 7 days: once a day each is set aside as `<name>.log.<date>`, and dated copies older than 7 days are deleted. `deploy.log` is kept whole.
+
+**Container logs, 7 days (`keep-logs.sh`, issue 31).** Docker keeps container logs by size (10 MB × 5 files per container) and drops them with the container, so with every release. `disk-alert.sh` therefore runs `keep-logs.sh` every 15 minutes, and `deploy.sh` runs it just before it replaces the containers and before it goes back to the previous release. It copies what is new to `/srv/<project>/container-logs/<service>.<date>.log`, compresses earlier days and deletes files older than 7 days. The folder stays under `KEEP_LOGS_MB` (default 1000 MB), and Caddy's logs under half of that: over it the oldest days go first. With less than 1 GB free on the disk nothing is added. Search all days of one service, for example the backend:
+
+```sh
+zgrep -h "<text>" /srv/<project>/container-logs/medusa-server.*
+```
+
+What an old container writes in its last seconds, while a release replaces it, is not kept. An installation without the `disk-alert.sh` cron line (above) saves its logs at a release only.
 
 **Test on the server (once per installation, not done yet):** add `ALERT_DISK_PERCENT=1` to the env file, run `<repo>/infra/scripts/disk-alert.sh /srv/<project>`, and check the email arrives; run it again (no second email); remove the line, run it again (one "back under" email). Note the date in issue 31.
 

@@ -476,6 +476,8 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // Staff sign-in rules (lockout, session limits, password length; issue 288): Owner only.
+    if (k === "staff_login") return OWNER;
     // The Package Builder rules have their own key (issue 566).
     if (k === "builder") return key("builder.edit");
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
@@ -555,6 +557,7 @@ export const ROUTE_TABLE: Rule[] = [
     },
   },
   { methods: ["POST"], path: "/admin/builder/cctv/run", need: BUILDER_READ },
+  { methods: ["POST"], path: "/admin/builder/security/run", need: BUILDER_READ },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
@@ -600,6 +603,8 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
+  // Clears a staff sign-in lock (issue 288).
+  { methods: ["POST"], path: "/admin/users/:id/unlock", need: key("staff.manage") },
   // Cost and margin are added only with cost.view (in the route and by the response filter).
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
@@ -683,6 +688,9 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
   { methods: ["GET"], path: "/admin/audit/export", need: key("audit.export") },
+  // The staff sign-in log (issue 288): client addresses and browsers, so Owner only, not
+  // everyone with audit.view. Its own table, kept 180 days.
+  { methods: ["GET"], path: "/admin/sign-in-log", need: key("staff.manage") },
   { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
   {
     methods: ["GET"],
@@ -1167,6 +1175,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/payments/:id/refund", need: key("refunds.create") },
   // Capturing a payment is marking it received, the same as mark-as-paid: payments.mark_paid.
   { methods: ["POST"], path: "/admin/payments/:id/capture", need: key("payments.mark_paid") },
+  // Cash on Delivery money of delivered parcels, several orders at once (issue 499).
+  { methods: ["GET", "POST"], path: "/admin/cod-cash", need: key("payments.mark_paid") },
   ...resource("/admin/payments", key("orders.view"), key("orders.edit")),
   {
     methods: ["POST"],
