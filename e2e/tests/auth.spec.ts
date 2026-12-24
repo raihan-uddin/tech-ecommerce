@@ -127,10 +127,69 @@ test("sign in by phone hands the guest cart to the customer", async ({
   await page.waitForURL((u) => u.pathname === "/cart");
   await expect(page.getByTestId("cart-line")).toHaveCount(1);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-  const cart = (await (await request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
-    cart: { customer_id: string | null };
-  };
+  // The customer's own cart answers only them (their session's token).
+  expect((await request.get(`${MOCK}/store/carts/${cartId}`)).status()).toBe(409);
+  const token = (await sessionCookie(page))!.value;
+  const res = await request.get(`${MOCK}/store/carts/${cartId}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  const cart = (await res.json()) as { cart: { customer_id: string | null } };
   expect(cart.cart.customer_id).toMatch(/^cus_/);
+});
+
+test("the session ended with a cart open: the products stay, in a cart of the next shopper's own", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const [first, second] = [newPhone(), newPhone()];
+  await customer(request, first);
+  await customer(request, second);
+  const cartId = async () =>
+    (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await page.goto("/account/login?next=/cart");
+  await signIn(page, first);
+  await page.waitForURL((u) => u.pathname === "/cart");
+  const theirs = await cartId();
+  const token = (await sessionCookie(page))!.value;
+  await request.post(`${MOCK}/store/carts/${theirs}`, {
+    headers: { authorization: `Bearer ${token}` },
+    data: {
+      email: "first@example.test",
+      shipping_address: {
+        first_name: "Anika",
+        address_1: "Shapla Villa 9",
+        phone: first,
+        city: "Dhaka",
+      },
+    },
+  });
+
+  // The session expires; the cart cookie stays. Straight to checkout: products, no address.
+  await page.context().clearCookies({ name: /^tn_(auth|signed_in)$/ });
+  await page.goto("/checkout");
+  await expect(page).toHaveURL(/\/checkout$/);
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+  await expect(page.getByLabel("Mobile number")).toHaveValue("");
+  expect(await page.content()).not.toMatch(/Anika|Shapla Villa|first@example/);
+  const guests = await cartId();
+  expect(guests).not.toBe(theirs);
+  await page.goto("/cart");
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  expect(await cartId()).toBe(guests);
+
+  // Another customer signs in on the browser that still holds the first one's cart.
+  await page.context().addCookies([{ name: "tn_cart", value: theirs, url: page.url() }]);
+  await page.goto("/account/login?next=/cart");
+  await signIn(page, second);
+  await page.waitForURL((u) => u.pathname === "/cart");
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  expect(await cartId()).not.toBe(theirs);
+  const own = await request.get(`${MOCK}/store/carts/${theirs}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(((await own.json()) as { cart: { email: string } }).cart.email).toBe("first@example.test");
 });
 
 test("sign in by email; a wrong password is generic; 5 failures ask to wait", async ({
@@ -305,11 +364,13 @@ test("/account: signed out goes to login and back; shows the customer; sign out"
   const entry = await accountEntry(page, isMobile);
   await expect(entry).toContainText("My Account");
   await expect(entry).toHaveAttribute("href", "/account");
+  await page.evaluate(() => localStorage.setItem("tn_recent_searches", '["ip camera"]'));
   await page.goto("/account");
   await page.getByRole("button", { name: "Log Out" }).click();
   await page.waitForURL((u) => u.pathname === "/");
   expect(await sessionCookie(page)).toBeUndefined();
   expect(await flagCookie(page)).toBeUndefined();
+  expect(await page.evaluate(() => localStorage.getItem("tn_recent_searches"))).toBeNull();
   await expect(await accountEntry(page, isMobile)).toContainText(
     isMobile ? "Login / Register" : "Sign in",
   );

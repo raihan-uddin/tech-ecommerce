@@ -133,14 +133,14 @@ function answerField(key: string, v: unknown): unknown {
   return customerFacing(v);
 }
 
-/** Credit lines with their amount; `reference` and `reference_id` are for staff. */
+const STAFF_CREDIT_FIELDS = new Set(["reference", "reference_id", "metadata"]);
+
+/** Credit lines with their amount; the reference and `metadata` are for staff. */
 function publicCreditLines(given: unknown): unknown {
   const v = asSent(given);
   if (Array.isArray(v)) return v.map(publicCreditLines);
   if (!v || typeof v !== "object") return v;
-  return Object.fromEntries(
-    Object.entries(v).filter(([k]) => k !== "reference" && k !== "reference_id"),
-  );
+  return Object.fromEntries(Object.entries(v).filter(([k]) => !STAFF_CREDIT_FIELDS.has(k)));
 }
 
 /** On every /store route: the last filter before an answer is sent. */

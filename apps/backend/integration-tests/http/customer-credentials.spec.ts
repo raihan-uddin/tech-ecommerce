@@ -192,12 +192,23 @@ medusaIntegrationTestRunner({
             { headers: bearer(sameSecond), ...ok },
           );
           expect(refreshed.status).toBe(401);
-          // A revoked token is a guest on the store, not an error: its cart still loads (M2).
-          const cartAgain = await api.get(`/store/carts/${cart.data.cart.id}`, {
-            headers: { ...store, ...bearer(sameSecond) },
+          // The customer's cart is theirs in the session that changed the password.
+          const cartPath = `/store/carts/${cart.data.cart.id}`;
+          const mine = await api.get(cartPath, {
+            headers: { ...store, ...bearer(res.data.token) },
             ...ok,
           });
-          expect(cartAgain.status).toBe(200);
+          expect(mine.status).toBe(200);
+          // A revoked token is a guest on the store, not an error (M2). The customer's cart is not
+          // a guest's; the signed-out device goes on with a cart of its own.
+          const signedOut = { headers: { ...store, ...bearer(sameSecond) }, ...ok };
+          const cartAgain = await api.get(cartPath, signedOut);
+          expect([cartAgain.status, cartAgain.data.code]).toEqual([409, "cart_not_yours"]);
+          const renewed = await api.post(`${cartPath}/renew`, {}, signedOut);
+          expect(renewed.status).toBe(200);
+          const own = await api.get(`/store/carts/${renewed.data.cart_id}`, signedOut);
+          expect(own.status).toBe(200);
+          expect(JSON.stringify(own.data)).not.toContain(c.id);
 
           // Returned fresh session keeps working.
           const freshCheck = await api.get("/store/customers/me", {
