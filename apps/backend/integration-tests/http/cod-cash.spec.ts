@@ -312,7 +312,7 @@ medusaIntegrationTestRunner({
         const capture = `/admin/payments/${open[0]!.id}/capture`;
         await post(capture, { amount: before[0]!.amount });
         expect((await list()).map((r) => r.order_id)).toEqual([edited.id]);
-        await post(capture);
+        await post(capture, { amount: 5000 });
         expect(await list()).toEqual([]);
       });
 

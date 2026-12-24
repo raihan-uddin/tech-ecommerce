@@ -187,6 +187,142 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(list)).toContain(`"amount":15080`);
       });
 
+      const collected = (id: string, amount: number, staff = owner) =>
+        api.post(
+          `/admin/orders/${id}/cash-collected`,
+          { amount },
+          { headers: staff.headers, validateStatus: () => true },
+        );
+      const cashRows = async () =>
+        (
+          (await api.get("/admin/cod-cash", opts())).data.orders as {
+            order_id: string;
+            amount: number | null;
+          }[]
+        ).map((r) => [r.order_id, r.amount]);
+      /** The parcel left to collect `(quantity × 5,000) + 80`, then the order went down to `to`. */
+      const lowered = async (quantity: number, to: number) => {
+        const id = await newOrder(quantity);
+        const parcel = await pack(id, quantity);
+        await parcel.ship();
+        await edit(id, to);
+        await parcel.deliver();
+        return id;
+      };
+
+      it("total down after the parcel left: staff record all of it, or only the new amount, once", async () => {
+        const full = await lowered(3, 1);
+        const lower = await lowered(3, 1);
+        const down = { owed: 5080, open: [15080], recorded: 0, waiting: 0 };
+        for (const id of [full, lower]) {
+          expect(await money(id)).toEqual(down);
+          expect((await api.get(`/admin/orders/${id}/cash-collected`, opts())).data).toEqual({
+            cash: { open: 15080, owed: 5080 },
+          });
+          // No other amount, here or with Medusa's own route: that would leave a rest open.
+          for (const amount of [0, 5079, 10080, 15081]) {
+            expect((await collected(id, amount)).status).toBe(409);
+          }
+          for (const amount of [5080, 15079]) {
+            const refused = await capture(id, amount);
+            expect([refused.status, refused.data.code]).toEqual([409, "collected_less"]);
+          }
+          expect(await money(id)).toEqual(down);
+        }
+        // Never a certain amount in the list.
+        expect(await cashRows()).toEqual([
+          [full, null],
+          [lower, null],
+        ]);
+
+        const refund = jest.spyOn(getContainer().resolve(Modules.PAYMENT), "refundPayment");
+        expect((await collected(full, 15080)).status).toBe(200);
+        // More than the order owes: the Owner refunds it, nothing does that by itself.
+        expect(await money(full)).toEqual({ owed: -10000, open: [], recorded: 15080, waiting: 0 });
+        expect((await collected(lower, 5080)).status).toBe(200);
+        expect(await money(lower)).toEqual({ owed: 0, open: [], recorded: 5080, waiting: 0 });
+        expect(refund).not.toHaveBeenCalled();
+        expect(await cashRows()).toEqual([]);
+        for (const [id, received] of [
+          [full, 15080],
+          [lower, 5080],
+        ] as const) {
+          for (const amount of [15080, 5080, 0]) {
+            expect((await collected(id, amount)).status).toBe(409); // a repeat records nothing
+          }
+          expect((await money(id)).recorded).toBe(received);
+          const entries = await getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "payment.cash_received", entity_id: id });
+          expect(entries.map((e) => [e.before, e.after, e.actor_user_id])).toEqual([
+            [{ owed: 5080, open: 15080 }, { received }, owner.user.id],
+          ]);
+        }
+      });
+
+      it("two staff at once, with the same or the other choice: one of them is recorded", async () => {
+        for (const amounts of [
+          [15080, 5080],
+          [5080, 5080],
+        ] as const) {
+          const id = await lowered(3, 1);
+          const answers = await Promise.all(amounts.map((amount) => collected(id, amount)));
+          expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+          const won = amounts[answers.findIndex((a) => a.status === 200)]!;
+          expect(await money(id)).toEqual({
+            owed: 5080 - won,
+            open: [],
+            recorded: won,
+            waiting: 0,
+          });
+        }
+      });
+
+      it("all of it returned and no money came in: nothing stays open and nothing is recorded", async () => {
+        const id = await newOrder(1, SHOWROOM_PROVIDER, STORE_PICKUP);
+        await (await pack(id, 1)).deliver();
+        const r = await beginReturn(id, 1);
+        await post(`/admin/returns/${r.id}/request`);
+        await receive(r);
+        expect(await money(id)).toEqual({ owed: 0, open: [5000], recorded: 0, waiting: 0 });
+        expect((await collected(id, 0)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 0, waiting: 0 });
+      });
+
+      it("recording the lower amount fails half way: nothing is recorded twice, and it can be done after", async () => {
+        const id = await lowered(3, 1);
+        const module = getContainer().resolve(Modules.PAYMENT);
+        const authorize = jest
+          .spyOn(module, "authorizePaymentSession")
+          .mockRejectedValueOnce(new Error("test failure"));
+        const take = jest
+          .spyOn(module, "capturePayment")
+          .mockRejectedValueOnce(new Error("test failure"));
+        expect((await collected(id, 5080)).status).toBe(500);
+        expect(authorize).toHaveBeenCalledTimes(2); // tried again
+        take.mockRestore();
+        // The new amount is open now, as on any order: its usual button records it.
+        expect(await money(id)).toEqual({ owed: 5080, open: [5080], recorded: 0, waiting: 0 });
+        expect((await capture(id, 5080)).status).toBe(200);
+        expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 5080, waiting: 0 });
+      });
+
+      it("what came in: only with payments.mark_paid, before a delivery not at all, and a whole amount", async () => {
+        const manager = await staffUser(getContainer(), "order_manager");
+        const id = await lowered(2, 1);
+        expect((await collected(id, 5080, manager)).status).toBe(403);
+        for (const body of [{}, { amount: -1 }, { amount: 5080.5 }, { amount: "5080" }]) {
+          expect((await send(`/admin/orders/${id}/cash-collected`, body)).status).toBe(400);
+        }
+        expect((await collected("order_unknown", 5080)).status).toBe(409);
+        const onItsWay = await newOrder(2);
+        await (await pack(onItsWay, 2)).ship();
+        await edit(onItsWay, 1);
+        expect((await collected(onItsWay, 5080)).status).toBe(409);
+        expect((await money(onItsWay)).open).toEqual([10080]);
+        expect((await money(id)).open).toEqual([10080]);
+      });
+
       it("a service handed over before the edit does not keep the old amount open", async () => {
         const id = await newOrder(3);
         const orders = getContainer().resolve(Modules.ORDER);
@@ -278,9 +414,14 @@ medusaIntegrationTestRunner({
         });
         await parcel.deliver();
         // Medusa's own button would record all of it.
-        const refused = await capture(id);
-        expect([refused.status, refused.data.code]).toEqual([409, "collected_less"]);
-        expect(refused.data.message).toContain("10080");
+        const [open] = (await money(id)).open;
+        for (const amount of [undefined, open, 10079]) {
+          const refused = await capture(id, amount);
+          expect([refused.status, refused.data.code]).toEqual([409, "collected_less"]);
+          expect(refused.data.message).toContain("records 10080 taka");
+        }
+        // The two amounts to choose from are only for a total that went down.
+        expect((await collected(id, 10080)).status).toBe(409);
         expect((await capture(id, 10080)).status).toBe(200);
         expect(await money(id)).toEqual({ owed: 5000, open: [5000], recorded: 10080, waiting: 0 });
         // The courier's money is in: a return now lowers the rest, down to nothing.

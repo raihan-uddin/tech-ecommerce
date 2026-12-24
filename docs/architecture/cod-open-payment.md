@@ -66,8 +66,16 @@ lists show 10,080 until the goods are received, then "Check", as owed and open d
 
 **Total up after the parcel left** (owed 15,080, courier collects 10,080): one open payment of 15,080.
 "Cash received" on the order page records the 10,080 first and then asks for the other 5,000. Medusa's
-own "Capture" sends no amount and would record all 15,080: refused (409) with a text that names the
-right button.
+own "Capture" asks for all 15,080: refused (409) with a text that names the right button. Any other
+amount is refused too.
+
+**Total down after the parcel left** (10,080 open, 5,080 owed): the courier was told 10,080, but whoever
+is at the door, above all our own people, may collect the new 5,080. Our records cannot know, so staff
+say which of the two came in: `POST /admin/orders/:id/cash-collected` (`payments.mark_paid`), under the
+order's lock, once. All 10,080: the order then shows −5,000 and the Owner refunds it. Only 5,080: the
+open payment is first replaced by one of 5,080, so no rest stays open, and nothing is refunded. When
+nothing is owed any more, that second amount is 0: no money came in, and nothing is recorded. Until
+then the lists say "Check".
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
@@ -119,8 +127,6 @@ customer "Cancel order".
 - A parcel sent by hand that comes back has no "returned" state here. If its order was changed after it
   left, its open payment stays at the old amount and the order at "Check"; the order page does not ask
   for the cash, as it was not delivered. A parcel booked by API has that state.
-- Marked delivered, but the cash was never collected, and then everything returned: "Cash received"
-  keeps asking. There is no "not collected" button.
 - A courier booking by API uses its own lock while it asks the courier. A booking in the same second as
   the change may tell the courier the old amount; that amount is saved with the parcel, so the lists say
   "Check".

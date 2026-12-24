@@ -6,7 +6,10 @@ import {
   PaymentCollectionStatus,
   PaymentSessionStatus,
 } from "@medusajs/framework/utils";
-import { createOrderPaymentCollectionWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  capturePaymentWorkflow,
+  createOrderPaymentCollectionWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { auditActor } from "./audit/actor";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { amountToRecord, cashOut, openAmount, type PaymentWithCash } from "./cash-out";
@@ -129,6 +132,9 @@ async function readCash(container: MedusaContainer, orderId: string) {
 type Cash = NonNullable<Awaited<ReturnType<typeof readCash>>>;
 
 const same = (a: number, b: number) => Math.round(a) === Math.round(b);
+
+/** More is open than the order owes: its total went down after a parcel left to collect more. */
+const wentDown = (cash: Cash) => Math.round(cash.openTotal) > Math.round(cash.owed);
 
 /**
  * The cash that parcels are out with, or have brought in, and that is not recorded yet. Read before
@@ -263,30 +269,93 @@ export async function keepCashOpenAfter(
   next();
 }
 
+const refuse = (res: MedusaResponse, code: string, message: string) =>
+  void res.status(409).json({ type: "not_allowed", code, message });
+
 /**
- * `POST /admin/payments/:id/capture` without an amount records the whole payment. When the order's
- * total went up after its parcel left, that is more than the courier collected: staff record the
- * cash that came in on the order page, which sends the amount.
+ * `POST /admin/payments/:id/capture` on an order whose total changed after its parcel left: only the
+ * amount that was to be collected then, all of it. Medusa's own button asks for the whole payment,
+ * which is more when the total went up. When it went down, another amount would leave a rest open
+ * that nobody owes (`recordCollected` takes the lower one).
  */
 export async function refuseMoreThanCollected(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  if ((req.body as { amount?: unknown } | undefined)?.amount !== undefined) return next();
-  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "payment",
-    fields: ["amount", "captures.amount", "payment_session.metadata"],
-    filters: { id: req.params.id! },
-  });
-  const payment = data[0] as unknown as PaymentWithCash | undefined;
-  if (!payment || same(amountToRecord(payment), openAmount(payment))) return next();
+  const orderId = res.locals.lockedOrderId as string | undefined;
+  const cash = orderId ? await readCash(req.scope, orderId) : null;
+  const payment = cash?.open.find((p) => p.id === req.params.id);
+  if (!cash || !payment || !(cashOut(payment) || wentDown(cash))) return next();
   const amount = Math.round(amountToRecord(payment));
-  res.status(409).json({
-    type: "not_allowed",
-    code: "collected_less",
-    message:
-      `The order's total changed after its parcel left: ${amount} taka was to be collected then, not the whole amount. Record it with the button under "Order handling" on this page. / ` +
-      `পার্সেল পাঠানোর পর অর্ডারের মোট টাকা বদলেছে: তখন পুরো টাকা নয়, ${amount} টাকা নেওয়ার কথা ছিল। এই পেজের "অর্ডার হ্যান্ডলিং"-এর বাটন দিয়ে রেকর্ড করুন।`,
+  const asked = (req.body as { amount?: unknown } | undefined)?.amount;
+  if (same(Number(asked ?? payment.amount), amount)) return next();
+  const up = !wentDown(cash);
+  refuse(
+    res,
+    "collected_less",
+    `Nothing was recorded. Use the button under “Order handling” on this page: it records ${amount} taka, the amount to collect when the parcel left.${up ? " The total went up later." : ""} / ` +
+      `কিছু রেকর্ড হয়নি। এই পেজের “অর্ডার হ্যান্ডলিং” অংশের বাটনটি ব্যবহার করুন: এতে ${amount} টাকা রেকর্ড হবে, পার্সেল পাঠানোর সময় যা নেওয়ার কথা ছিল।${up ? " মোট টাকা পরে বেড়েছে।" : ""}`,
+  );
+}
+
+/** What is open on an order paid by hand and what it owes now; null for any other order. */
+export async function openCash(container: MedusaContainer, orderId: string) {
+  const cash = await readCash(container, orderId);
+  return cash?.open.length
+    ? { open: Math.round(cash.openTotal), owed: Math.round(cash.owed) }
+    : null;
+}
+
+/**
+ * The order's total went down after its parcel left, and staff say what came in: all that was to be
+ * collected then, or only the new amount. For the new one the open payment is replaced first, so
+ * nothing nobody owes stays open; 0 = no money came in. The caller holds the order's lock. Any
+ * other amount, or a second time, is false: nothing is recorded. Never refunds.
+ */
+export async function recordCollected(
+  container: MedusaContainer,
+  orderId: string,
+  amount: number,
+  actor: AuditActor,
+): Promise<boolean> {
+  const before = await readCash(container, orderId);
+  const delivered = before?.order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at);
+  if (!before || !delivered || before.open.length !== 1 || !wentDown(before)) return false;
+  const full = same(amount, before.openTotal);
+  if (!full && !same(amount, before.owed)) return false;
+
+  let payment: Payment | undefined = before.open[0];
+  if (!full) {
+    for (let tried = 1; ; tried++) {
+      try {
+        payment = (await openExactly(container, orderId, 0))?.open[0];
+        break;
+      } catch (err) {
+        if (tried < TRIES) continue;
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(`${JOB_ALERT} cash payment not opened for the amount collected: ids=${orderId}`);
+        throw err;
+      }
+    }
+  }
+  if (payment && Math.round(amount) > 0) {
+    await capturePaymentWorkflow(container).run({
+      input: {
+        payment_id: payment.id,
+        amount: openAmount(payment),
+        ...(actor.user_id && { captured_by: actor.user_id }),
+      },
+    });
+  }
+  await recordAuditWithRetry(container, {
+    actor,
+    action: "payment.cash_received",
+    entity_type: "order",
+    entity_id: orderId,
+    before: { owed: before.owed, open: before.openTotal },
+    after: { received: Math.round(amount) },
   });
+  return true;
 }

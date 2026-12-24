@@ -1,4 +1,4 @@
-import { amountToRecord } from "../../lib/cash-out";
+import { amountToRecord, cashOut, openAmount } from "../../lib/cash-out";
 import type { Text } from "./i18n";
 
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
@@ -299,6 +299,31 @@ export function cashToRecord(
   return (delivered ? (payments ?? []) : [])
     .filter((p) => !p.captured_at && !p.canceled_at)
     .map((p) => ({ id: p.id, amount: amountToRecord(p) }));
+}
+
+/** `GET /admin/orders/:id/cash-collected`: whole taka. */
+export type OpenCash = { open: number; owed: number };
+
+/**
+ * How the order's total changed after its parcel left (issue 1845), or null when it did not:
+ * - `up`: first `amount`, what was to be collected then; `other` comes after.
+ * - `rest`: `other` was recorded; `amount` was added later and nobody has collected it.
+ * - `down`: staff say what came in: `amount` (then the Owner refunds `other`), or only `lower`.
+ */
+export type CashChange =
+  | { kind: "up"; amount: number; other: number }
+  | { kind: "rest"; amount: number; other: number }
+  | { kind: "down"; amount: number; other: number; lower: number };
+
+export function cashChange(p: Payment, cash: OpenCash | null): CashChange | null {
+  const amount = Math.round(amountToRecord(p));
+  const open = Math.round(openAmount(p));
+  if (cash && cash.open > cash.owed) {
+    return { kind: "down", amount, other: cash.open - cash.owed, lower: cash.owed };
+  }
+  if (open > amount) return { kind: "up", amount, other: open - amount };
+  const recorded = Math.round(p.amount - openAmount(p));
+  return cashOut(p) === 0 && recorded > 0 ? { kind: "rest", amount, other: recorded } : null;
 }
 
 const FULL_LINK: Text = {

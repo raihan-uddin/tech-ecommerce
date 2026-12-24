@@ -77,6 +77,7 @@ import {
 import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
+import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
@@ -1309,6 +1310,11 @@ export default defineMiddlewares({
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfPayment), refuseMoreThanCollected],
+    },
+    {
+      matcher: "/admin/orders/:id/cash-collected",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CashCollectedBody), holdOrderLock(orderInPath)],
     },
     {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
