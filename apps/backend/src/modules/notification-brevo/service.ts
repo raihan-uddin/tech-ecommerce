@@ -148,6 +148,9 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       if (state === "stopped") throw new EmailStopped("alerts");
       if (state === "moved") throw new AddressMoved();
     }
+    if (review && (await stoppedEmails(appContainer, [n.to], "reviews")).size) {
+      throw new EmailStopped("reviews");
+    }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
@@ -166,19 +169,14 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // Last, so that a stop made a moment ago still counts. An error here leaves the email failed
     // for the retry job: it is never sent unchecked or without its link. Only alerts and review
     // requests: every other template belongs to an order and always goes out.
-    if (review && (await stoppedEmails(appContainer, [n.to], "reviews")).size) {
-      throw new EmailStopped("reviews");
-    }
     const locale = (n.data as { locale?: string } | undefined)?.locale === "bn" ? "bn" : "en";
-    const stop = alert
-      ? await stopLink(appContainer, {
-          ref: alert.ref,
-          id: alertId,
-          to: n.to,
-          locale,
-        })
-      : null;
-    if (stop) message = withStopLink(message, locale, "alerts", stop.href);
+    const about = alert
+      ? { ref: alert.ref, id: alertId }
+      : review
+        ? { ref: "o" as const, id: (n.data as Partial<EmailRef> | null)?.order_id ?? "" }
+        : null;
+    const stop = about && (await stopLink(appContainer, { ...about, to: n.to, locale }));
+    if (stop) message = withStopLink(message, locale, alert ? "alerts" : "reviews", stop.href);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
       to: [{ email: n.to }],
       ...message,
