@@ -1,4 +1,5 @@
 import type { Logger } from "@medusajs/framework/types";
+import { inFlight } from "./in-flight";
 
 /**
  * Cloudflare edge purge after a storefront revalidation (#23, ADR 0006 §2–3). The storefront's
@@ -80,11 +81,19 @@ export function queuePurge(
   timer = setTimeout(() => void flushPurge(), Math.max(0, at - now));
 }
 
+const purges = inFlight();
+/** Resolves when the purges already under way, with their retry, have ended. */
+export const purgesSettled = purges.settled;
+
 /** Sends what is queued now (also used by tests). Returns the number of purges (a retry is not counted). */
-export async function flushPurge(
+export function flushPurge(
   env: NodeJS.ProcessEnv = process.env,
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
+  return purges.track(sendQueued(env, fetchFn));
+}
+
+async function sendQueued(env: NodeJS.ProcessEnv, fetchFn: typeof fetch): Promise<number> {
   if (timer) clearTimeout(timer);
   timer = null;
   const list = [...urls];
