@@ -8,6 +8,7 @@ import {
 import { z } from "@medusajs/framework/zod";
 import { REVIEWS_MODULE } from "../modules/reviews";
 import type ReviewsModuleService from "../modules/reviews/service";
+import { publicCustomerName } from "./customer-name";
 import { publicStaffName } from "./staff-name";
 
 // Product reviews and questions, store side (issue 903). What leaves a store route is built here:
@@ -147,14 +148,14 @@ type ReviewRow = {
   updated_at: Date | string;
 };
 
-/** A review as the product page shows it. */
+/** A review as the product page shows it. `author` null = a neutral "Customer" (lib/customer-name). */
 export function reviewView(r: ReviewRow) {
   return {
     id: r.id,
     rating: r.rating,
     title: r.title,
     text: r.text,
-    author: r.author_name,
+    author: publicCustomerName(r.author_name),
     verified_purchase: true, // only buyers can write one
     created_at: r.created_at,
     updated_at: r.updated_at,
@@ -180,7 +181,7 @@ export function questionView(q: QuestionRow) {
   return {
     id: q.id,
     question: q.question,
-    author: q.author_name,
+    author: publicCustomerName(q.author_name),
     created_at: q.created_at,
     answer: q.answer,
     answered_at: q.answered_at,

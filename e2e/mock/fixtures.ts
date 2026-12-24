@@ -695,5 +695,12 @@ export const comparisons = [
     "Pick the first for a sharper picture; the second costs less.",
     written,
   ),
-  vs(products[2]!, products[3]!, "The second has no photo yet, so this page stays out of search."),
+  {
+    ...vs(
+      products[2]!,
+      products[3]!,
+      "The second has no photo yet, so this page stays out of search.",
+    ),
+    author_name: "editor@example.test", // saved before issue 1736: the page names the shop instead
+  },
 ];

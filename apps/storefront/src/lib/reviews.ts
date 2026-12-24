@@ -2,6 +2,7 @@
 // (apps/backend src/api/store/products/[id]). User text is plain text: it is printed as text,
 // never as HTML, and links in it are never made clickable.
 
+import { publicCustomerName } from "@technova/clients/customer-name";
 import { publicStaffName } from "@technova/clients/staff-name";
 
 export interface Review {
@@ -9,7 +10,7 @@ export interface Review {
   rating: number;
   title: string | null;
   text: string;
-  /** Public name ("Rahim U."); null when the account has no first name. */
+  /** Public name ("Rahim U."); null when there is none that can be shown (`withPublicNames`). */
   author: string | null;
   verified_purchase: boolean;
   created_at: string;
@@ -80,6 +81,21 @@ export function barPercent(summary: RatingSummary, star: number): number {
   return summary.count > 0 ? Math.round((n / summary.count) * 100) : 0;
 }
 
+/**
+ * The rows with only names that can be public (issue 1736): run on everything read from the
+ * backend, before it reaches the page's HTML, its data or the JSON-LD, so a cached answer from
+ * before the rule is covered too.
+ */
+export function withPublicNames<T extends { author: string | null; answered_by?: string | null }>(
+  rows: T[],
+): T[] {
+  return rows.map((r) => ({
+    ...r,
+    author: publicCustomerName(r.author),
+    ...("answered_by" in r ? { answered_by: publicStaffName(r.answered_by) } : {}),
+  }));
+}
+
 /** First letter of the public name for the avatar; "?" when there is no name. */
 export function initial(author: string | null): string {
   return [...(author?.trim() ?? "")][0]?.toUpperCase() ?? "?";
@@ -126,9 +142,13 @@ export function parseQuestion(form: FormData): Parsed<{ question: string }> {
 
 /**
  * schema.org `aggregateRating` and `review` for the Product JSON-LD, or nothing when the product
- * has no approved review (never a rating without reviews behind it).
+ * has no approved review (never a rating without reviews behind it). `customer` is the word for a
+ * reviewer without a public name, in the page's language.
  */
-export function reviewJsonLd({ reviews, summary }: ReviewPage): {
+export function reviewJsonLd(
+  { reviews, summary }: ReviewPage,
+  customer = "Customer",
+): {
   aggregateRating?: Record<string, unknown>;
   review?: Record<string, unknown>[];
 } {
@@ -151,7 +171,7 @@ export function reviewJsonLd({ reviews, summary }: ReviewPage): {
               bestRating: 5,
               worstRating: 1,
             },
-            author: { "@type": "Person", name: r.author ?? "Customer" },
+            author: { "@type": "Person", name: r.author ?? customer },
             datePublished: r.created_at.slice(0, 10),
             ...(r.title ? { name: r.title } : {}),
             reviewBody: r.text,

@@ -264,6 +264,53 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("store: a first name that is an email or a phone is never shown; staff still see it (issue 1736 follow-up)", async () => {
+        const names = ["buyer@example.test", "01711000120", "+880 1711 000121", "০১৭১১০০০১২২"];
+        for (const [i, first] of names.entries()) {
+          const buyer = await signUp(`0171100012${i}`, first, "Uddin");
+          await buy(buyer);
+          // Never a reason to refuse what they wrote.
+          expect((await api.post(reviewsUrl(), good, { headers: buyer, ...ok })).status).toBe(201);
+          const ask = { question: `Does it work outdoors, number ${i}?` };
+          expect((await api.post(questionsUrl(), ask, { headers: buyer, ...ok })).status).toBe(201);
+          const mine = await api.get(`${reviewsUrl()}/mine`, { headers: buyer });
+          expect(mine.data.review.author).toBeNull();
+        }
+        const as = { headers: owner.headers };
+        const waiting = {
+          reviews: (await api.get("/admin/reviews", as)).data.reviews,
+          questions: (await api.get("/admin/questions", as)).data.questions,
+        };
+        const saved = [
+          "buyer@example.test U.",
+          "01711000120 U.",
+          "+880 U.",
+          "০১৭১১০০০১২২ U.",
+        ].sort();
+        const authors = (rows: { author_name: string | null }[]) =>
+          rows.map((r) => r.author_name).sort();
+        expect(authors(waiting.reviews)).toEqual(saved);
+        expect(authors(waiting.questions)).toEqual(saved);
+        for (const r of waiting.reviews) {
+          await api.post(`/admin/reviews/${r.id}`, { status: "approved" }, as);
+        }
+        for (const q of waiting.questions) {
+          await api.post(
+            `/admin/questions/${q.id}`,
+            { status: "published", answer: "Yes.", show_in_faq: true },
+            as,
+          );
+        }
+        for (const url of [reviewsUrl(), questionsUrl(), `${questionsUrl()}?faq=1`]) {
+          const { data } = await api.get(url, { headers: store });
+          const rows = (data.reviews ?? data.questions) as { author: unknown }[];
+          expect(rows.map((r) => r.author)).toEqual([null, null, null, null]);
+          expect(JSON.stringify(data)).not.toMatch(/@|0171|880|০১৭/);
+        }
+        // The rows keep what was saved.
+        expect(authors(await reviews.listProductReviews({}))).toEqual(saved);
+      });
+
       it("store: reviews are paged, newest first, and the summary counts every approved one", async () => {
         const ratings = [5, 4, 4, 1];
         for (const [i, rating] of ratings.entries()) {

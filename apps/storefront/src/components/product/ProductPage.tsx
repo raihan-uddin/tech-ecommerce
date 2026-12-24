@@ -585,6 +585,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     imageBase: origin,
     seller: site.name,
     reviews,
+    customer: tReviews("customer"),
     delivery: fees,
     returnDays: business?.support?.return_period_days ?? null,
   });

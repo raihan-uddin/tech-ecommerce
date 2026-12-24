@@ -11,6 +11,7 @@ import {
   type Question,
   ratedSummary,
   reviewJsonLd,
+  withPublicNames,
   type ReviewPage,
 } from "../src/lib/reviews.ts";
 
@@ -145,6 +146,25 @@ describe("reviewJsonLd (schema.org AggregateRating and Review)", () => {
         datePublished: "2026-11-03",
         reviewBody: "<b>Clear</b> video, see https://example.test",
       },
+    ]);
+  });
+});
+
+describe("withPublicNames (issue 1736 follow-up)", () => {
+  const named = (author: string | null) => ({ ...page.reviews[0]!, author });
+
+  it("hides an email, a phone or an id, keeps a name, and changes nothing else", () => {
+    const rows = ["buyer@example.test", "+880 1711 000100", "০১৭১১০০০১০০", "Tanvir A."].map(named);
+    expect(withPublicNames(rows)).toEqual([null, null, null, "Tanvir A."].map(named));
+    expect(withPublicNames([named(null)])[0]).not.toHaveProperty("answered_by");
+    const question = { author: "01711000100", answered_by: "staff@example.test" };
+    expect(withPublicNames([question])).toEqual([{ author: null, answered_by: null }]);
+  });
+
+  it("JSON-LD then names a neutral customer in the page's language", () => {
+    const reviews = withPublicNames([named("buyer@example.test")]);
+    expect(reviewJsonLd({ ...page, reviews }, "ক্রেতা").review).toMatchObject([
+      { author: { "@type": "Person", name: "ক্রেতা" } },
     ]);
   });
 });

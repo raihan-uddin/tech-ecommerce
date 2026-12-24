@@ -15,6 +15,7 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui";
+import { publicCustomerName } from "@technova/clients/customer-name";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -184,6 +185,14 @@ function Row(props: {
           {row.author_name ?? t({ en: "Customer", bn: "গ্রাহক" })} ·{" "}
           {shortDate(row.created_at, lang)}
         </Text>
+        {row.author_name && !publicCustomerName(row.author_name) ? (
+          <Text size="small" className="text-ui-fg-muted" data-testid="author-hidden">
+            {t({
+              en: "Name hidden on the site: customers will see “Customer”",
+              bn: "সাইটে নামটি দেখানো হয় না: গ্রাহকরা দেখবেন “ক্রেতা”",
+            })}
+          </Text>
+        ) : null}
         <Badge size="2xsmall" color={status.color}>
           {t(status.label)}
         </Badge>
