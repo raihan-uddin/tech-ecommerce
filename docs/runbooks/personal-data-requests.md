@@ -32,6 +32,7 @@ All of the following happens in one database transaction (all or nothing). Runni
 | Courier deliveries | The delivery address copied onto each shipment emptied the same way | Tracking numbers, courier, dates |
 | Carts | Email and addresses removed | Cart lines (stock and sales reports) |
 | Emails sent | The recipient address on each sent-email record replaced | Template, the order or alert id and the send status |
+| Emails the person stopped (review requests, price and stock alerts) | Nothing | A hash of the address and the topic, only so that no such email is sent to them again. The export lists the topics and dates |
 | Reviews and questions | The public name ("Rahim U.") removed: they show without a name ("Customer" in admin). Ones staff had deleted, and a block on the account, are removed completely | The text, rating and staff answers: product content other shoppers rely on, no longer linked to a name |
 | Stock alerts, price alerts | Email and phone replaced with `erased@erased.invalid`, waiting alerts cancelled | The rows, so the Demand board still counts how many people asked for a product |
 | Product requests | Name, phone, email, the customer's note and staff call notes removed | Product, quantity, date and status (demand counts) |
