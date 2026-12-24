@@ -332,7 +332,10 @@ medusaIntegrationTestRunner({
         });
         expect((await get("?tab=no_category")).data.count).toBe(4);
         // Staff decided on it: call for price is not a forgotten price.
-        await post(`/admin/variants/${charlie.variant}/pricing`, { call_for_price: true });
+        await post(`/admin/variants/${charlie.variant}/pricing`, {
+          card_amount: null,
+          call_for_price: true,
+        });
         expect((await get("?tab=no_price")).data.count).toBe(0);
       });
 
