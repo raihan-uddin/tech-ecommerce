@@ -58,17 +58,19 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 
 1. It starts `storefront-cms` and waits up to 120 s for its newest migration.
 2. It sets up `payload_shop`, the shop's own database role (`infra/postgres/payload-shop.sql`): it can read the published content and nothing else, with at most 8 connections. A table added later stays closed until it is in that file's list.
-3. It starts the rest, sends the shop one signal to drop the info pages that came with the image, and opens every info page once.
+3. It logs in as that role, up to 5 times. If that keeps failing, the shop starts with CMS reading off: it shows the info pages and menus of the release, **also pages unpublished in the CMS**. The last lines of the deploy then name those pages and the command to run after the cause is fixed. The env file is not changed, so the next deploy tries again.
+4. It starts the rest, sends the shop one signal to drop CMS pages from before, and opens every info page once.
 
 | Message | What to do |
 |---|---|
 | `CMS database is not ready` | `dc logs storefront-cms`; when it runs, deploy the same version again |
 | `CMS role could NOT be set up` | read the `ERROR` line above it. The rights stay as they were. `would have more rights than it should` names what is open: `REVOKE` it from `PUBLIC`, then deploy again |
 | `WARNING: role payload_shop can also connect to database …` | somebody made a database by hand and it is open to every role: `REVOKE ALL ON DATABASE <name> FROM PUBLIC;` |
-| `signal did not reach the shop` | nothing, or publish anything in the CMS: after 10 minutes the shop refreshes by itself |
+| `THE SHOP DOES NOT SHOW THE CMS` (last lines) | the messages further up say why. Fix that, then run the command it names |
+| `signal did not reach the shop` | nothing: after 10 minutes the shop refreshes by itself |
 
 - The role setup also closes the databases `postgres` and `template1` to every role but the superuser. A new login for monitoring needs its own `GRANT CONNECT`. Install extensions such as `pg_stat_statements` in another database than `payload`.
-- **CMS database down:** the shop keeps the last guides, pages and menus it has read. A page it has not read since its start keeps its last copy, or shows an error page if there is none; it never shows the release's text in place of a page that staff unpublished.
+- **CMS database down:** the shop keeps the last guides, pages and menus it has read. A page it has not read since its start keeps its last copy, or answers with an error if there is none (after a restart of the shop); it never shows the release's text in place of a page that staff unpublished.
 - **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again, **also the ones unpublished in the CMS**.
 
 ## AVIF photos (issue 22)

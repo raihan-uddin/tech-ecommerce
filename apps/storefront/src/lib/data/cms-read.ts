@@ -26,7 +26,6 @@ export function cmsReader<T extends object>(
   tag: string,
   read: (payload: Payload) => Promise<T | null>,
 ): () => Promise<T | null> {
-  const options = { tags: [tag], revalidate: 600 };
   const cached = unstable_cache(
     async () => {
       const { getPayload } = await import("payload");
@@ -34,14 +33,10 @@ export function cmsReader<T extends object>(
       return read(await getPayload({ config }));
     },
     [tag],
-    options,
+    { tags: [tag], revalidate: 600 },
   );
-  // A release is built without the CMS. Its pages carry the tag all the same, so the first signal
-  // after a deploy (infra/scripts/deploy.sh) drops the ones made from the release's files.
-  const builtWithout = unstable_cache(async () => null, [tag, "off"], options);
   return async () => {
-    if (!cmsEnabled() && !shopReadsCms())
-      return process.env.NEXT_PHASE === "phase-production-build" ? builtWithout() : null;
+    if (!cmsEnabled() && !shopReadsCms()) return null;
     try {
       const answer = await cached();
       lastGood.set(tag, answer);

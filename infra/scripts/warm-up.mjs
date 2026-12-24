@@ -3,7 +3,7 @@
 //   node --input-type=module - <base> <host> [categories] [products] [info: true] < warm-up.mjs
 //
 // GETs, one at a time: /, /bn, one made-up path (a 404), the info pages when the shop reads them from
-// the CMS (issue 586: deploy.sh has just dropped the ones of the release), then the first <categories> category pages
+// the CMS (issue 586), then the first <categories> category pages
 // and <products> product pages listed in the sitemaps. The 404 (issue 1482): live, the first
 // not-found render after a deploy took about 20 s and later ones 0.5 s; requesting one here pays
 // that once, before a shopper or a crawler does. It is rendered per request and leaves no cache

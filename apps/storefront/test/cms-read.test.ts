@@ -4,8 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The shop reads the CMS with its own read-only access (issue 586): "off" and "cannot be read" are
 // different answers, and an outage never brings an unpublished page back from the release's files.
 
-const unstable_cache = vi.fn((fn: () => unknown) => fn);
-vi.mock("next/cache", () => ({ unstable_cache }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   cache: (fn: unknown) => fn,
@@ -54,25 +53,6 @@ describe("the shop's switch", () => {
     expect((await resolveContentPage("privacy", "en")).outcome).toBe("markdown");
     expect(await cmsMenuDocument()).toBeNull();
     expect(getPayload).not.toHaveBeenCalled();
-  });
-
-  it("a release's pages carry the CMS tags, so the first signal after a deploy drops them", async () => {
-    vi.stubEnv("CMS_SHOP_DATABASE_URL", "");
-    vi.stubEnv("NEXT_PHASE", "phase-production-build");
-    vi.resetModules();
-    unstable_cache.mockClear();
-    const read = vi.fn(async () => null);
-    unstable_cache.mockImplementation(() => read);
-    const { cmsReader } = await import("../src/lib/data/cms-read.ts");
-    expect(await cmsReader("cms:pages", async () => null)()).toBeNull();
-    expect(read).toHaveBeenCalledTimes(1);
-    for (const [, , options] of unstable_cache.mock.calls as unknown as [
-      unknown,
-      unknown,
-      object,
-    ][])
-      expect(options).toMatchObject({ tags: ["cms:pages"] });
-    unstable_cache.mockImplementation((fn) => fn);
   });
 });
 

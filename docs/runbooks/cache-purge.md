@@ -40,7 +40,7 @@ To show it sooner, purge the hostname (step 5) after the shop has the new text.
 
 **While the shop does not read the CMS** (`CMS_SHOP_DB_PASSWORD` is empty, or the `cms` profile is off: [deploy.md](deploy.md) "The shop reads the CMS") it shows the info pages and menus that come with the release, whatever is published in the CMS, and the signal changes nothing a visitor can see.
 
-**After a deploy** `deploy.sh` sends the same signal once, because a new image brings the release's own info pages. Cloudflare can keep one of those for up to 60 s.
+**After a deploy** `deploy.sh` sends the same signal once, for a shop container that was not made new (the same version again, or after a restore of the CMS database).
 
 ## Does the purge work? (issue 1098)
 

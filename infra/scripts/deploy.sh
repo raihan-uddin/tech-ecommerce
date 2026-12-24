@@ -276,19 +276,12 @@ rollback() {
       < /dev/null 2>/dev/null || true)
     note=$(cms_switched_off_note "$off" "$PREVIOUS")
     if [ -n "$note" ]; then log "$note"; fi
+    cms_shop_note "$PREVIOUS"
   fi
   exit 1
 }
 
-# The shop reads the CMS (issue 586). Without the CMS nothing of this runs, and the shop shows the
-# info pages and menus of its release.
-CMS_SHOP=false
-if cms_on; then
-  log "the shop's access to the CMS (issue 586)"
-  if cms_before_shop "$VERSION"; then CMS_SHOP=true; fi
-else
-  export CMS_SHOP_DB_PASSWORD=
-fi
+cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
@@ -323,3 +316,4 @@ if [ "$FIRST_INSTALL" = true ]; then
 fi
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
+cms_shop_note "$VERSION"

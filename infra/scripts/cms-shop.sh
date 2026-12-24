@@ -35,7 +35,7 @@ cms_shop_role() { # <version>
 }
 
 # Before the shop starts: the CMS's container first (it runs its migrations when it starts), then
-# the shop's database role. Succeeds when the shop can read the CMS of this release.
+# the shop's database role.
 cms_before_shop() { # <version>
   local v=$1 newest found='' end
   newest=$(cms_newest_migration "$v") || newest=
@@ -57,19 +57,66 @@ cms_before_shop() { # <version>
   # Twice: Postgres refuses it ("tuple concurrently updated") when something else changes the
   # same roles at that moment.
   cms_shop_role "$v" || cms_shop_role "$v" || {
-    log "  ⚠⚠⚠ the shop's CMS role could NOT be set up: CMS content may be missing in the shop (docs/runbooks/deploy.md, \"The shop reads the CMS\")."
+    log "  ⚠⚠⚠ the shop's CMS role could NOT be set up: its rights are the ones from before (docs/runbooks/deploy.md, \"The shop reads the CMS\")."
     return 1
   }
-  if [ -z "${CMS_SHOP_DB_PASSWORD:-}" ]; then
-    log "  CMS_SHOP_DB_PASSWORD is empty: the shop does not read the CMS, and its role cannot log in"
-    return 1
-  fi
   log "  ✔ the shop's CMS role is set up"
 }
 
-# Right after the shop started: its image brings info pages made from the release's own files. The
-# CMS's signal (cms-signal.mjs) drops them, so a page that staff changed or unpublished does not
-# come back for 10 minutes.
+# Whether the shop's login works and reads, as the shop will use it: 5 tries, so that one timeout
+# does not count. (Over the network: Postgres asks for no password on its own container's
+# localhost.) The password goes in on stdin.
+cms_shop_reads() { # <version>
+  local try
+  for try in 1 2 3 4 5; do
+    [ "$try" = 1 ] || sleep "${CMS_WAIT_STEP:-3}"
+    # shellcheck disable=SC2016
+    if printf '%s\n' "$CMS_SHOP_DB_PASSWORD" | compose "$1" exec -T postgres sh -c \
+      'IFS= read -r PGPASSWORD; export PGPASSWORD PGCONNECT_TIMEOUT=5; exec psql -w -h postgres -U payload_shop -d payload -q -v ON_ERROR_STOP=1 \
+        -c "select 1 from public.pages, public._pages_v, public.posts, public.authors, public.media, public.menus limit 0"' \
+      > /dev/null 2>&1; then return 0; fi
+  done
+  return 1
+}
+
+# The whole step. Sets CMS_SHOP to true when the shop will read the CMS, or to "failed" when it
+# should but cannot. Reading is then off for this start only (the env file stays as it is): the
+# info pages would all fail otherwise, because they never show the release's text while the CMS
+# counts as on. cms_shop_note says so at the end of the deploy.
+cms_for_shop() { # <version>
+  CMS_SHOP=false
+  # Without the CMS nothing of this runs.
+  if ! cms_on; then export CMS_SHOP_DB_PASSWORD=; return 0; fi
+  log "the shop's access to the CMS (issue 586)"
+  cms_before_shop "$1" || true
+  if [ -z "${CMS_SHOP_DB_PASSWORD:-}" ]; then
+    log "  CMS_SHOP_DB_PASSWORD is empty: the shop does not read the CMS"
+  elif cms_shop_reads "$1"; then
+    CMS_SHOP=true
+  else
+    CMS_SHOP=failed
+    log "  ⚠⚠⚠ the shop's login to the CMS database failed 5 times: the shop starts without the CMS"
+    export CMS_SHOP_DB_PASSWORD=
+  fi
+}
+
+# The last lines of a deploy whose shop could not read the CMS: what customers see instead, and
+# the command that switches reading on again.
+cms_shop_note() { # <version>
+  [ "${CMS_SHOP:-}" = failed ] || return 0
+  local pages
+  # Every page that was ever published in the CMS; the others show the release's text anyway.
+  pages=$(compose "$1" exec -T -e PGOPTIONS="-c search_path=pg_catalog -c statement_timeout=5000" postgres \
+    psql -U postgres -d payload -Atqc "select coalesce(string_agg('/' || p.slug || case when p._status = 'published' then '' else ' (UNPUBLISHED in the CMS, now visible again)' end, ', ' order by p.slug), 'none') from public.pages p where p._status = 'published' or exists (select 1 from public._pages_v v where v.parent_id = p.id and v.version__status = 'published')" \
+    < /dev/null 2>/dev/null) || pages="could not be listed"
+  log "⚠⚠⚠ THE SHOP DOES NOT SHOW THE CMS. It shows the texts and menus of the release, and no guides."
+  log "⚠⚠⚠ Info pages with another state in the CMS: ${pages:-could not be listed}"
+  log "⚠⚠⚠ Fix the cause (docs/runbooks/deploy.md, \"The shop reads the CMS\"), then: $SCRIPTS/deploy.sh $ENV_DIR $1"
+}
+
+# After the shop started. A new container has no pages yet, but one that was not made new (the
+# same version again, a restored CMS database) still has its old ones: the CMS's signal
+# (cms-signal.mjs) drops them.
 cms_signal_shop() { # <version>
   # compose() spelled out: `timeout` cannot run a shell function.
   if RELEASE="$1" timeout "${CMS_SIGNAL_TIMEOUT:-60}" docker compose -p "$COMPOSE_PROJECT_NAME" \
@@ -77,6 +124,6 @@ cms_signal_shop() { # <version>
     exec -T storefront-cms node --input-type=module - < "$SCRIPTS/cms-signal.mjs" 2>&1 | tee -a "$LOG"; then
     log "  ✔ the shop dropped its copies of CMS pages"
   else
-    log "  ⚠⚠⚠ the CMS's signal did not reach the shop: for up to 10 minutes it shows the info pages that came with the release, also an unpublished one (docs/runbooks/cache-purge.md)"
+    log "  ⚠⚠⚠ the CMS's signal did not reach the shop: CMS pages it already had can be up to 10 minutes old (docs/runbooks/cache-purge.md)"
   fi
 }

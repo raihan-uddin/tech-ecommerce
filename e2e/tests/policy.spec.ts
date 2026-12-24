@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { expectNoPlaceholders } from "./helpers.ts";
 
@@ -60,30 +59,4 @@ test("/about has no last-updated caption and no summary box", async ({ page }) =
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByTestId("last-updated")).toHaveCount(0);
   await expect(page.getByTestId("in-short")).toHaveCount(0);
-});
-
-// Issue 586: an image brings its info pages prerendered from the release's files. The signal that
-// deploy.sh sends after the start must drop them, else a page unpublished in the CMS is back.
-test("the CMS's signal drops an info page that came with the release", async ({ request }) => {
-  const secret = process.env.REVALIDATE_SECRET;
-  test.skip(!secret, "needs REVALIDATE_SECRET");
-  const copy = async () =>
-    (await request.get("/bn/cookie-policy")).headers()["x-nextjs-cache"] ?? "none";
-  // Again when another test's visit rendered the page in between.
-  await expect(async () => {
-    await expect.poll(copy).toBe("HIT");
-    const body = JSON.stringify({ tags: ["cms:pages"] });
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    const mac = createHmac("sha256", secret!).update(`${timestamp}.${body}`).digest("hex");
-    const res = await request.post("/api/revalidate", {
-      headers: {
-        "content-type": "application/json",
-        "x-revalidate-timestamp": timestamp,
-        "x-revalidate-signature": `sha256=${mac}`,
-      },
-      data: body,
-    });
-    expect(res.status()).toBe(200);
-    expect(await copy()).not.toBe("HIT");
-  }).toPass();
 });
