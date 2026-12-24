@@ -19,6 +19,10 @@ export function missingProducts(
   return [...short].map(([title, n]) => ({ title, short: n }));
 }
 
+/** Did the checkout look? Then `stockShortOf` is its answer, also when that is empty. */
+export const stockWasChecked = (metadata: Record<string, unknown> | null | undefined) =>
+  Array.isArray(metadata?.[STOCK_SHORT]);
+
 /** From an order's metadata; empty when nothing was missing. */
 export function stockShortOf(metadata: Record<string, unknown> | null | undefined) {
   const v = metadata?.[STOCK_SHORT];

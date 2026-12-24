@@ -6,7 +6,7 @@ import { GATEWAYS, panelReference } from "../lib/payments/gateways";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
 import { recordAudit } from "../lib/audit/record";
-import { missingProducts, stockShortOf } from "../lib/stock-short";
+import { missingProducts, stockShortOf, stockWasChecked } from "../lib/stock-short";
 
 const ACTION = "order.paid_without_stock";
 
@@ -56,7 +56,7 @@ export default async function orderPaidWithoutStock({
   if (!order || !payment) return;
   // As the checkout saw it. Not written there (it could not look): counted now.
   let products = stockShortOf(order.metadata);
-  if (!products.length) {
+  if (!stockWasChecked(order.metadata)) {
     const lines = (order.items ?? []).filter((i) => !!i);
     products = missingProducts(
       await stockShortages(container, order.sales_channel_id, lines, { reserved: true }),

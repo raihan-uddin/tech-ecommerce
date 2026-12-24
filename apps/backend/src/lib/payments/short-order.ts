@@ -1,26 +1,33 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { askGateway } from "./ask-gateway";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { notEnoughStock } from "../cart-stock";
+import { gatewayStatus } from "./ask-gateway";
 import { executeMayBeSent } from "./execute-note";
 import { GATEWAYS, isGatewayProvider } from "./gateways";
 
-const BKASH = GATEWAYS.find((g) => g.slug === "bkash")!.provider_id;
+const slugOf = (providerId: string) => GATEWAYS.find((g) => g.provider_id === providerId)?.slug;
+
+/** The storefront knows this text (its lib/actions/checkout.ts SOLD_OUT): the SDK drops the code. */
+export const SOLD_OUT_NOT_CHARGED =
+  "Sold out before the payment was confirmed. No money was taken.";
 
 /**
- * There is too little stock for a cart that is becoming an order (issue 1820). True: it becomes one
- * all the same, and staff hear what is missing, because its money is taken, or may be. False: no
- * money is taken yet, so the order is refused before it is.
+ * There is too little stock for a cart that is becoming an order (issue 1820). Undefined: it
+ * becomes one all the same, and staff hear what is missing, because its money is taken, or may be.
+ * Else the error that refuses it, without Medusa's internal ids.
  *
- * - Paid later (cash on delivery, showroom): never.
- * - SSLCOMMERZ takes the money on its own page, and the order is made only when it says "paid"
- *   (`authorizePayment`): always. An unpaid one ends there, as with enough stock.
- * - bKash takes it when we send "execute", the next step of the checkout. Paid: yes. Not paid: no.
- *   No answer: yes, unless we know that no execute was ever sent.
+ * - Paid later (cash on delivery, showroom): refused.
+ * - SSLCOMMERZ takes the money on its own page. Refused only when it says "not paid", with the
+ *   answer an unpaid payment always gets; nothing is reserved for it.
+ * - bKash takes it when we send "execute", the next step of the checkout. Never sent: refused, and
+ *   the shopper is told that no money was taken. Sent, and bKash says "not paid": refused. Paid, or
+ *   no answer: it becomes an order.
+ * - Any other gateway: refused until somebody has decided when it takes the money.
  */
-export async function shortOrderAllowed(
+export async function refuseShortOrder(
   container: MedusaContainer,
   cartId: string,
-): Promise<boolean> {
+): Promise<MedusaError | undefined> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "cart",
     fields: [
@@ -34,14 +41,30 @@ export async function shortOrderAllowed(
   const sessions = (
     (data[0] as unknown as Cart | undefined)?.payment_collection?.payment_sessions ?? []
   ).filter((s): s is Session => !!s && s.status !== "canceled" && s.status !== "error");
-  if (!sessions.length || !sessions.every((s) => isGatewayProvider(s.provider_id))) return false;
-  for (const session of sessions) {
-    if (session.provider_id !== BKASH || session.status !== "pending") continue;
-    const said = await askGateway(container, session);
-    if (said === "not_paid") return false;
-    if (said === "unknown" && !(await executeMayBeSent(session.id))) return false;
+  if (!sessions.length || !sessions.every((s) => isGatewayProvider(s.provider_id))) {
+    return notEnoughStock();
   }
-  return true;
+  for (const session of sessions) {
+    const gateway = slugOf(session.provider_id);
+    if (gateway !== "sslcommerz" && gateway !== "bkash") return notEnoughStock();
+    if (session.status !== "pending") continue;
+    if (gateway === "bkash" && !(await executeMayBeSent(session.id))) {
+      return new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        SOLD_OUT_NOT_CHARGED,
+        "sold_out_not_charged",
+      );
+    }
+    // Another amount than ours ("error") goes on to the checkout, which refuses it and tells staff.
+    if ((await gatewayStatus(container, session)) !== "pending") continue;
+    if (gateway === "bkash") return notEnoughStock();
+    // Worded as Medusa does for a payment that is not paid: the shop then asks again.
+    return new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `Session: ${session.id} was not authorized with the provider.`,
+    );
+  }
+  return undefined;
 }
 
 type Session = {

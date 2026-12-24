@@ -2,11 +2,11 @@ import { completeCartWorkflowId, reserveInventoryStepId } from "@medusajs/medusa
 import { WorkflowManager } from "@medusajs/framework/orchestration";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
-import { shortOrderAllowed } from "../../lib/payments/short-order";
+import { refuseShortOrder } from "../../lib/payments/short-order";
 
 // A cart whose money is taken becomes an order also when the stock ran out meanwhile (issue 1820).
 // Medusa's checkout refuses it when it reserves the stock, and has no hook there, so this wraps
-// that one step: refused for stock, and `shortOrderAllowed`, it reserves once more without the
+// that one step: refused for stock, and `refuseShortOrder` has no objection, it reserves once more without the
 // limit. The product's free stock is then below zero, so nobody else can buy the missing pieces.
 // Staff hear of it from the order (`stock_short`, payment-matches-shipping.ts). The step's undo
 // stays Medusa's own. If a Medusa upgrade moves or renames the step, boot throws.
@@ -60,7 +60,9 @@ step.invoke = async (args) => {
   } catch (err) {
     const cartId = (args.payload as { id?: string } | undefined)?.id;
     const short = (err as MedusaError).type === MedusaError.Types.NOT_ALLOWED;
-    if (!short || !cartId || !(await shortOrderAllowed(args.container, cartId))) throw err;
+    if (!short || !cartId) throw err;
+    const refused = await refuseShortOrder(args.container, cartId);
+    if (refused) throw refused;
     return reserve({ ...args, container: beyondStock(args.container) });
   }
 };

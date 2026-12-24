@@ -1,15 +1,10 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
-import {
-  assertCartStock,
-  notEnoughStock,
-  settleReservations,
-  type StockLine,
-} from "../../lib/cart-stock";
+import { assertCartStock, settleReservations, type StockLine } from "../../lib/cart-stock";
 import { writeOrderMetadataKey } from "../../lib/order-metadata";
 import { missingProducts, STOCK_SHORT } from "../../lib/stock-short";
-import { shortOrderAllowed } from "../../lib/payments/short-order";
+import { refuseShortOrder } from "../../lib/payments/short-order";
 import { assertSaleQuantities } from "../../lib/sale-unit";
 import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
@@ -239,11 +234,15 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
       .warn(`[stock] the lines of cart ${input.id} stay where Medusa put them: ${err.message}`);
-    return [];
+    return null;
   });
-  if (!short.length) return;
-  if (!online || !(await shortOrderAllowed(container, input.id))) throw notEnoughStock();
-  // Nobody else has this order yet, so no lock.
+  // Not known: the subscriber counts (order-paid-without-stock.ts).
+  if (!short) return;
+  if (!online && !short.length) return;
+  const refused = short.length ? await refuseShortOrder(container, input.id) : undefined;
+  if (refused) throw refused;
+  // Also when nothing is missing (an empty list): staff are told what the checkout saw, not what a
+  // later count finds. Nobody else has this order yet, so no lock.
   await writeOrderMetadataKey(container, cart.order!.id, STOCK_SHORT, () => missingProducts(short));
 });
 

@@ -39,7 +39,7 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
+  gateway?: "unpaid" | "paid" | "failed" | "problem" | "sold_out" | "busy" | "received";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
@@ -563,6 +563,7 @@ export function handleCarts(
   // "paid" | "failed"} = what the gateway answers when the backend asks about this cart's
   // payment ("failed" = declined or cancelled on the gateway's page);
   // "problem" = the cart cannot be completed for a reason that is not the payment;
+  // "sold_out" = refused for stock before bKash took the money (issue 1820);
   // "received" = paid long ago, seen by somebody who is not its customer.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
@@ -571,7 +572,7 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy", "received"] as const).find(
+        (["paid", "failed", "problem", "sold_out", "busy", "received"] as const).find(
           (s) => s === body.state,
         ) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
@@ -1212,9 +1213,11 @@ export function handleCarts(
                   ? "Cash on delivery is only available with home delivery."
                   : isGateway(c.provider_id) && c.gateway === "problem"
                     ? "The payment does not match the cart total. Please start the payment again."
-                    : isGateway(c.provider_id) && c.gateway !== "paid"
-                      ? "Session was not authorized with the provider."
-                      : null;
+                    : isGateway(c.provider_id) && c.gateway === "sold_out"
+                      ? "Sold out before the payment was confirmed. No money was taken."
+                      : isGateway(c.provider_id) && c.gateway !== "paid"
+                        ? "Session was not authorized with the provider."
+                        : null;
       if (error) return json(res, 400, { type: "not_allowed", message: error });
       // Like the backend: the rules are checked again for the methods paid later, never for a
       // gateway the shopper has already paid.

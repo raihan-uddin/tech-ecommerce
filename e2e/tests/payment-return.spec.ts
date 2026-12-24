@@ -119,7 +119,9 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
 
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-  const gateway = (state: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received") =>
+  const gateway = (
+    state: "unpaid" | "paid" | "failed" | "problem" | "sold_out" | "busy" | "received",
+  ) =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
       data: { state, gateways: [provider] },
     });
@@ -459,6 +461,25 @@ test("the order cannot be placed after paying: the shopper is told and given the
   await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
   expect(await orders()).toBe(0);
 });
+
+for (const [base, text, link] of [
+  ["", /No money was taken, and no order was placed\./, "View Cart"],
+  ["/bn", /কোনো টাকা কাটা হয়নি এবং অর্ডারও হয়নি।/, "কার্ট দেখুন"],
+] as const) {
+  test(`sold out before the money was taken (${base || "/en"}): said so, and on to the cart`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("sold_out");
+    await page.goto(`${base}/checkout/payment/return`);
+    await expect(page.getByText(text)).toBeVisible();
+    await expect(page.getByText(/Your payment is safe|আপনার টাকা নিরাপদ/)).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("link", { name: link })).toBeVisible();
+    expect(await orders()).toBe(0);
+  });
+}
 
 test("the session ended after paying: the shopper is told, and goes on with an empty cart", async ({
   page,

@@ -19,12 +19,14 @@ type Status = ConfirmPaymentState["status"] | "checking";
 const VARIANT = {
   pending: "warning",
   problem: "warning",
+  soldOut: "warning",
   none: "info",
   received: "success",
 } as const;
 const TEXT = {
   pending: "payPending",
   problem: "payProblem",
+  soldOut: "paySoldOut",
   none: "payNone",
   received: "payReceived",
 } as const;
@@ -91,7 +93,13 @@ export function PaymentReturn({
         />
       ) : null}
       <h1 id="pay-title" className="text-center text-h2 text-fg-primary">
-        {t(status === "received" ? "payReceivedTitle" : "payTitle")}
+        {t(
+          status === "received"
+            ? "payReceivedTitle"
+            : status === "soldOut"
+              ? "payFailedTitle"
+              : "payTitle",
+        )}
       </h1>
       {status === "checking" ? (
         <p role="status" className="text-center text-body text-fg-secondary">
@@ -128,7 +136,7 @@ export function PaymentReturn({
             </Button>
           ) : null}
         </div>
-      ) : status === "none" || status === "received" ? (
+      ) : status === "none" || status === "received" || status === "soldOut" ? (
         <ButtonLink href={cart} size="lg" variant="secondary" className="self-stretch">
           {t("payCart")}
         </ButtonLink>

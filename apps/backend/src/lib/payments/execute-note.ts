@@ -5,7 +5,8 @@ import { sessionIdOf } from "./gateway-provider";
 /**
  * bKash takes the money when we send "execute". Before each one the payment session gets a note in
  * its own `data`: "an execute may have been sent" (issue 1820). Without it nobody could tell, after
- * a server stop or a lost answer, whether a customer without an order may have paid.
+ * a lost answer, whether a customer without an order may have paid. A server that stops while it
+ * waits for bKash leaves an order without its payment: issue 2119, which reads this note too.
  *
  * `null` (written when the payment starts) means never sent. A session without the key was started
  * by a version before this note, so one may have been sent.
