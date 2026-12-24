@@ -1,5 +1,7 @@
 # 7. Reviews, questions and demand (রিভিউ ও প্রশ্ন)
 
+[এই পেজটি বাংলায় পড়ুন](bn/07-reviews-demand.md)
+
 ## Reviews and questions
 
 Where: **Reviews** (the page called **Reviews & questions**). Needs the reviews permission.
@@ -23,13 +25,24 @@ More actions on each card:
 - The number on the **Questions** tab and beside **Reviews & questions** in the menu is how many questions wait for an answer.
 - **Block customer** stops that customer from writing reviews and questions. They are not told why. What they already sent stays in the list. To undo, open the **Blocked customers** tab and press **Unblock**. Needs the customers permission as well. **Block first, then delete:** the block is made from one of the customer's reviews or questions, so once all of them are deleted there is nothing left to block from.
 
-## Demand: Notify me and product requests
+## Demand: who is waiting for an answer
 
-Where: **Demand**.
+Where: **Demand**. It has five tabs. Look at **Product requests**, **Tickets** and **Builder requests** every day: customers there wait for your call. Owner, Manager, Order manager and Sales / Showroom can change the status.
+
+**Can't find a request?** The lists open with only the **New** or **Open** ones. When you change the status, the request leaves that list. To see it again, choose another status at the top, such as **Called back** or **In progress**. Save your note before you change the status.
+
+**Emails about new requests** go to the addresses under **Settings → Business & legal → Order alerts**:
+
+- Each new ticket and each new builder request sends its own email at once, with the customer's name, contact and message.
+- New product requests come together: at most one email every 30 minutes, with the number of requests and the products. The name and mobile are only in the admin.
+
+**The five tabs:**
 
 - **Notify me** sign-ups: customers waiting for an out of stock product. The page shows how many people are waiting for each product. Use it to decide what to reorder.
-- **Requests** ("Request this product" and quote requests): customers asking for something you do not list. Phone them, then change the **Status** to *Called back*, and so on. A request whose note starts with "Door access package" comes from the Security builder: the customer may have that package in the cart, but the lock is out of stock and not charged.
-- **Account deletion**: customers who asked for their account to be deleted. Only the Owner can do it: see [Customers and privacy requests](08-customers-privacy.md).
+- **Product requests** ("Request this product" and quote requests): customers asking for something you do not list. Phone them, then change the **Status** to *Called back*, and to *Done* when it is finished. A request whose note starts with "Door access package" comes from the Security builder: the customer may have that package in the cart, but the lock is out of stock and not charged.
+- **Tickets**: messages from the contact form, with a ticket number, a topic and sometimes a file. Answer the customer by phone or email. Write what you did in **Staff note** and press **Save note**. Then change the status from **Open** to **In progress** or **Closed**. Customers do not see your note.
+- **Builder requests**: customers who made a package in the package builder and want a site survey or a talk with an engineer. You see the package and the day they prefer. Call them, write a staff note, and change the status from **New** to **In progress** or **Done**. "Has a problem" or "Incomplete" beside the package means that parts do not fit together or are missing: let an engineer look before you give a price.
+- **Account deletion**: customers who asked for their account to be deleted. You see this tab only if your role can open Customers. Only the Owner can do it: see [chapter 8](08-customers-privacy.md).
 
 Price alerts (a customer waiting for a lower price) are sent by email automatically. They do not show in this board yet.
 

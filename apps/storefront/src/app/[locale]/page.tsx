@@ -1,4 +1,4 @@
-import { formatNumber, logoSetFrom, SectionTitle } from "@technova/ui";
+import { formatNumber, logoSetFrom } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
 import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
+import { FeaturedSection } from "../../components/home/FeaturedSection.tsx";
 import { HomeGuides } from "../../components/home/HomeGuides.tsx";
 import { HomeTabPanel } from "../../components/home/HomeTabPanel.tsx";
 import { HomeTabs, type HomeTabItem } from "../../components/home/HomeTabs.tsx";
@@ -61,7 +62,7 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
-import { resolveContentPage } from "../../lib/data/cms-pages.ts";
+import { quotedContentPage } from "../../lib/data/cms-pages.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
@@ -609,12 +610,12 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   });
   // Client-written About summary and first 4 FAQ items (198:369). A CMS draft is omitted
   // (the page 404s). No CMS document keeps the Markdown file (issue 530).
-  const aboutResolved = await resolveContentPage("about", locale);
+  const aboutResolved = await quotedContentPage("about", locale);
   const aboutDoc = asContentDoc(aboutResolved);
   const aboutFromDoc = aboutDoc ? extractAboutSummary(aboutDoc.body, placeholders) : [];
   const aboutFallback = ownL10n(settings?.about, locale);
   const aboutParagraphs = aboutFromDoc.length ? aboutFromDoc : aboutFallback ? [aboutFallback] : [];
-  const faqResolved = await resolveContentPage("faq", locale);
+  const faqResolved = await quotedContentPage("faq", locale);
   const faqDoc = asContentDoc(faqResolved);
   const faqItems = faqDoc
     ? renderFaq(faqDoc, placeholders)
@@ -743,24 +744,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
       <ShopByNeed title={t("shopByNeed")} items={needTiles} />
 
-      {/* Phone (TM-01 198:10630): four featured cards, no category chips. */}
-      <section
-        aria-labelledby="home-featured"
-        className="flex flex-col gap-5 max-md:[&_[data-testid=product-grid]>li:nth-child(n+5)]:hidden max-md:[&_[role=tablist]]:hidden"
+      <FeaturedSection
+        title={t("featured")}
+        {...(subtitle ? { subtitle } : {})}
+        {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
+        {...(data === null ? { unavailable: t("unavailable") } : {})}
       >
-        <SectionTitle
-          id="home-featured"
-          title={t("featured")}
-          {...(subtitle ? { subtitle } : {})}
-          {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
-        />
-        {data === null ? (
-          <p role="status" className="text-fg-secondary">
-            {t("unavailable")}
-          </p>
-        ) : tabs.length === 0 ? (
-          <p className="text-fg-secondary">{t("empty")}</p>
-        ) : (
+        {tabs.length ? (
           <HomeTabs
             items={tabs}
             load={loadHomeTabs.bind(null, locale)}
@@ -771,8 +761,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
               retry: t("tabRetry"),
             }}
           />
-        )}
-      </section>
+        ) : null}
+      </FeaturedSection>
 
       {plan.promos ? <PromoBanners label={t("promos")} banners={promos} /> : null}
 

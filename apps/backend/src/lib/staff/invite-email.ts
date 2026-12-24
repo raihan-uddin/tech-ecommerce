@@ -19,7 +19,7 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
 /**
  * A page of the admin app: the admin host (`admin.<shop domain>`, the Caddy and Cloudflare
- * Access layout) under `/app`, with `?token=` when given. Locally (a localhost shop) the backend serves the
+ * Access layout) under `/app`, with `?token=` when there is one. Locally (a localhost shop) the backend serves the
  * admin itself. Null without a shop address.
  */
 export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token?: string): string | null {
