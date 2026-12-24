@@ -447,7 +447,11 @@ export const staffResetLimit = rateLimit({
   identifiers: bodyKey("identifier"),
 });
 /** Setting the new password from the emailed link, as for customers: room for a few mistakes. */
-const staffResetUpdateLimit = rateLimit({ name: "staff-reset-update", windowSec: 900, perIp: 10 });
+export const staffResetUpdateLimit = rateLimit({
+  name: "staff-reset-update",
+  windowSec: 900,
+  perIp: 10,
+});
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
