@@ -130,7 +130,7 @@ The Owner does this, not we. First, in every case: sign in at `https://admin.<do
 
 So that it is not needed again: a second Owner at the client, and the recovery codes in the vault.
 
-Run from start to finish on a local shop with made-up accounts on 24 Dec 2026 (phone and codes lost). On a server: **unverified**.
+The steps in the admin were run on a local shop with made-up accounts on 24 Dec 2026 (phone and codes lost). **Unverified**: the whole path with `grant-owner`, and all of it on a server.
 
 ## Staff sign-in log
 
