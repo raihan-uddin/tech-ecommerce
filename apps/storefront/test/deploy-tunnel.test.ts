@@ -65,7 +65,7 @@ describe("tunnel_net_problem", () => {
   });
 });
 
-// The line as cloudflared 2026.11.2 prints it (orchestrator.go).
+// The line as cloudflared 2026.12.2 prints it (orchestrator.go).
 const line = (services: string[], version = 1) => {
   const config = JSON.stringify({
     ingress: [
@@ -156,10 +156,10 @@ describe("check_tunnel (deploy.sh)", () => {
     };
     const order = [
       '\ncheck_tunnel "$VERSION"\n',
-      '"predeploy-$VERSION"',
+      "\n  take_backup\n",
       "medusa db:migrate\n",
       "\noutside_before=$(outside_status)\n",
-      '\ncompose "$VERSION" up -d --wait --wait-timeout 300',
+      '\ncompose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans',
       '\nsmoke_test "$VERSION" || rollback',
       '\ncheck_outside "$outside_before" || rollback',
       '\nwarm_up "$VERSION"\n',
