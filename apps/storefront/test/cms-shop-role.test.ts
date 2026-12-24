@@ -135,6 +135,9 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
           throw new Error("PAYLOAD_ROLE_DATABASE_URL is a server with a medusa database");
         await client.query(`CREATE ROLE ${cms} LOGIN PASSWORD '${words[cms]}'`);
         await client.query(`CREATE DATABASE ${cms} OWNER ${cms}`);
+        // Closed as the setup wants it; one test opens it.
+        await client.query(`CREATE DATABASE ${other}`);
+        await client.query(`REVOKE ALL ON DATABASE ${other} FROM PUBLIC`);
         await client.query(`REVOKE ALL ON DATABASE ${cms} FROM PUBLIC`);
       },
       "postgres",
@@ -162,6 +165,7 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
       null,
       async (client) => {
         await client.query(`DROP DATABASE IF EXISTS ${cms} WITH (FORCE)`);
+        await client.query(`DROP DATABASE IF EXISTS ${other} WITH (FORCE)`);
         for (const role of [shop, cms, other]) await client.query(`DROP ROLE IF EXISTS ${role}`);
       },
       "postgres",
@@ -320,20 +324,21 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
   });
 
   it("stops for a way into the shop's database, only warns for any other one", async () => {
-    for (const [database, stops] of [
-      ["medusa", true],
-      [other, false],
-    ] as const) {
-      await root(`CREATE DATABASE ${database}`, "postgres");
-      try {
-        if (stops) await expect(runSetup()).rejects.toThrow(/TEMPORARY on database medusa/);
-        else {
-          await runSetup();
-          expect(notices.join()).toContain(`can also connect to database ${database}`);
-        }
-      } finally {
-        await root(`DROP DATABASE ${database}`, "postgres");
-      }
+    // The database itself is made and dropped outside the tests: a drop waits for a checkpoint.
+    let name = other;
+    const rename = async (to: string) => {
+      await root(`ALTER DATABASE ${name} RENAME TO ${to}`, "postgres");
+      name = to;
+    };
+    await root(`GRANT CONNECT, TEMPORARY ON DATABASE ${other} TO PUBLIC`, "postgres");
+    try {
+      await runSetup();
+      expect(notices.join()).toContain(`can also connect to database ${other}`);
+      await rename("medusa");
+      await expect(runSetup()).rejects.toThrow(/TEMPORARY on database medusa/);
+    } finally {
+      if (name !== other) await rename(other);
+      await root(`REVOKE ALL ON DATABASE ${other} FROM PUBLIC`, "postgres");
     }
   });
 
