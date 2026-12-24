@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
 import { errorText } from "../sdk";
 
+/** The source of the courier messages: a text we translate must be one it sends. */
+const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
+
 describe("errorText (server errors in the chosen language)", () => {
   it("translates a known server message", () => {
     const err = new FetchError("Only the Owner can do this.", "Forbidden", 403);
@@ -21,12 +24,18 @@ describe("errorText (server errors in the chosen language)", () => {
   });
 
   it.each([
-    "SteadFast did not answer. The parcel may still have been booked: check the courier portal for reference TM-1042-P2 before booking again.",
-    "An earlier booking got no clear answer. Check the courier portal for reference TM-1042-P2 before booking again.",
-  ])("keeps the parcel's reference in বাংলা: %s", (en) => {
+    [
+      "SteadFast did not answer.",
+      " The parcel may still have been booked: check the courier portal for reference ",
+    ],
+    ["", "An earlier booking got no clear answer. Check the courier portal for reference "],
+  ])("keeps the parcel's reference in বাংলা: %s%s", (reason, fixed) => {
+    // The fixed part is what booking.ts sends, with the reference in the middle.
+    expect(booking.split(fixed)[1]).toMatch(/^\$\{\w+\.reference\} before booking again\.`/);
+    const en = `${reason}${fixed}1042-2 before booking again.`;
     const text = errorText(new FetchError(en, "Bad Request", 400));
     expect(text.en).toBe(en);
-    expect(text.bn).toContain("কুরিয়ার পোর্টালে TM-1042-P2 রেফারেন্সটি");
+    expect(text.bn).toContain("কুরিয়ার পোর্টালে 1042-2 রেফারেন্সটি");
   });
 
   it.each([
@@ -41,7 +50,6 @@ describe("errorText (server errors in the chosen language)", () => {
       "বাতিল করা যায় না",
     ],
   ])("translates a courier message the server really sends: %s", (en, bn) => {
-    const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
     expect(booking).toContain(`"${en}"`);
     expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toContain(bn);
   });
