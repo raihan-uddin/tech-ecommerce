@@ -154,7 +154,10 @@ export default async function ProfilePage({ params, searchParams }: Props) {
             {t("emails")}
           </h2>
           {emails?.confirmed ? (
-            <EmailSwitch receive={emails.topics.alerts} />
+            <>
+              <EmailSwitch topic="alerts" receive={emails.topics.alerts} />
+              <EmailSwitch topic="reviews" receive={emails.topics.reviews} />
+            </>
           ) : (
             <p className="text-body text-fg-secondary">
               {t(emails ? "emails_confirm" : "emailsUnavailable")}
