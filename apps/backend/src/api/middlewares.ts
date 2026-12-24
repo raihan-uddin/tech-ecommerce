@@ -89,6 +89,7 @@ import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { freeCartOfDeadLinks } from "../lib/unfinished-orders";
 import {
   dropServerParcelKeys,
   holdOrderLock,
@@ -2296,6 +2297,11 @@ export default defineMiddlewares({
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [freeCartOfDeadLinks],
+    },
     {
       matcher: "/store/carts/:id",
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],

@@ -14,7 +14,7 @@ import {
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { configureEmail, mockBrevo } from "../helpers/email";
-import { gatewayCart } from "../helpers/gateway-cart";
+import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -205,7 +205,6 @@ medusaIntegrationTestRunner({
       ])("%s that points to no order can be ordered again", async (_name, alsoGone) => {
         const cart = await broken("link");
         if (alsoGone) await rows(alsoGone);
-        expect((await cart.complete()).order).toBeUndefined();
         expect(await tidyUpUnfinished(container)).toEqual(NOTHING);
         const both = await Promise.all([
           tidyUpUnfinished(container, later()),
@@ -225,9 +224,54 @@ medusaIntegrationTestRunner({
         expect(await tidyUpUnfinished(container, later())).toEqual(NOTHING);
       });
 
+      it.each([["order_cart"], ["order_payment_collection"]])(
+        "the database refused to write %s: the next press places one order, with its payment (issue 2119)",
+        async (table) => {
+          const cart = await cartWithStock();
+          await rows(
+            `create function refuse_link() returns trigger language plpgsql as
+             $$ begin raise exception 'refused by the test'; end $$`,
+          );
+          try {
+            await rows(
+              `create trigger refuse_link before insert on ${table}
+               for each row execute function refuse_link()`,
+            );
+            expect((await cart.complete()).type).toBe("refused");
+          } finally {
+            await rows(`drop function refuse_link() cascade`);
+          }
+          const { order } = await cart.complete();
+          expect(order?.id).toEqual(expect.any(String));
+          expect(await cart.orders()).toBe(1);
+          expect(await orderPayments(container, order!.id)).toHaveLength(1);
+          expect(await cart.held()).toBe(1);
+          expect(await asked(cart)).toMatchObject(PLACED);
+          expect(await audited()).toEqual([
+            {
+              action: "cart.order_link_removed",
+              entity_id: cart.cartId,
+              before: { order_id: expect.any(String) },
+              actor_user_id: null,
+            },
+          ]);
+          // Pressed once more: the same order, and nothing is repaired again.
+          expect((await cart.complete()).order?.id).toBe(order!.id);
+          expect(await audited()).toHaveLength(1);
+        },
+      );
+
       it("such a cart is left alone while somebody may be paying, or while it is in use", async () => {
         const cart = await broken("link");
         await rows(`update payment_session set provider_id = 'pp_sslcommerz_default'`);
+        // The shopper is never told "order" without one (issue 2119).
+        const { data } = await api.post(
+          `/store/carts/${cart.cartId}/complete`,
+          {},
+          { headers: cart.headers, validateStatus: () => true },
+        );
+        expect(data).toEqual({ type: "order", order_progress: "unfinished" });
+        expect(await audited()).toEqual([]);
         expect(await tidyUpUnfinished(container, later())).toEqual(NOTHING);
         await rows(`update payment_session set created_at = now() - interval '25 hours'`);
         const locking = container.resolve(Modules.LOCKING);

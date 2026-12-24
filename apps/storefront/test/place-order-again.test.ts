@@ -166,6 +166,12 @@ describe("Place Order", () => {
     expect(jar.has("tn_order")).toBe(false);
   });
 
+  it('an answer "order" without an order number is no order (issue 2119)', async () => {
+    answers[`POST ${CART}/complete`] = () => json({ type: "order" });
+    expect(await press("idle")).toBe("unfinished");
+    expect(jar.has("tn_order")).toBe(false);
+  });
+
   it("Medusa answers with the cart instead of an order: failed, unless something is left of it", async () => {
     answers[`POST ${CART}/complete`] = () =>
       json({ type: "cart", cart: {}, error: { message: "Payment authorization failed" } });
