@@ -1,12 +1,10 @@
 import { container as appContainer } from "@medusajs/framework";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import {
-  ChangeActionType,
   ContainerRegistrationKeys,
   generateEntityId,
   MedusaError,
   Modules,
-  OrderChangeType,
 } from "@medusajs/framework/utils";
 import { actorEmail, recordAuditInTransaction, type AuditActor } from "../audit/record";
 import { bookingOf, pendingOf, type FulfilmentRow } from "../courier-api/booking";
@@ -15,6 +13,7 @@ import { withOrderMetadataLock } from "../order-metadata";
 import { openRefundReason, openRefundsOf } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
 import { refundListed } from "./listed-refunds";
+import { addRefundToOrder, creditFor, together, type Trx } from "./order-refund";
 
 // Money a gateway took that no order counts (issue 518): the cart never became an order, or it
 // became one with another payment (paid online, that failed, then cash on delivery: the customer
@@ -210,30 +209,6 @@ export const settleFirst = (amount: number) => ({
   bn: `${formatPriceExact(amount)} অনলাইন পেমেন্ট এই অর্ডারে ধরা হয়নি। পার্সেল পাঠানোর আগে অর্ডার কিউ পেজে ঠিক করুন।`,
 });
 
-type Context = { transactionManager: { getTransactionContext: () => Trx } };
-/** Medusa's order module, with the shared context its own methods pass on. */
-type Orders = {
-  baseRepository_: {
-    transaction: <T>(fn: (m: Context["transactionManager"]) => Promise<T>) => Promise<T>;
-  };
-  addOrderTransactions: (data: Record<string, unknown>, context: Context) => Promise<unknown>;
-  createOrderChange: (data: Record<string, unknown>, context: Context) => Promise<{ id: string }>;
-  confirmOrderChange: (data: { id: string }[], context: Context) => Promise<unknown>;
-};
-export type Trx = Pick<Knex, "raw">;
-
-/**
- * One database transaction for a decision about money: the order's books (Medusa's order module
- * joins it through `context`), the refund rows and the audit entry (`trx`) are all saved, or none
- * is. A try that failed halfway leaves nothing, so staff simply try again.
- */
-function together<T>(fn: (orders: Orders, context: Context, trx: Trx) => Promise<T>): Promise<T> {
-  const orders = appContainer.resolve(Modules.ORDER) as unknown as Orders;
-  return orders.baseRepository_.transaction((transactionManager) =>
-    fn(orders, { transactionManager }, transactionManager.getTransactionContext()),
-  );
-}
-
 /**
  * Runs `fn` with what is left of the payment, or null when nothing is (any more; with `settled`,
  * only when there is no such captured payment). It holds the
@@ -331,17 +306,6 @@ export async function refundSentByHand(
   return result ?? "gone";
 }
 
-/** What the order was paid beyond its total, in taka: giving that back leaves nothing to pay. */
-async function overpaid(orderId: string): Promise<number> {
-  const { data } = await appContainer.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "order",
-    fields: ["summary.*"],
-    filters: { id: orderId },
-  });
-  const { summary } = data[0] as unknown as { summary?: { pending_difference?: unknown } };
-  return Math.max(-Number(money(Number(summary?.pending_difference ?? 0))), 0);
-}
-
 export async function referenceUsed(paymentId: string, reference: string): Promise<boolean> {
   const { rows: same } = await pg().raw(
     `select 1 from refund where payment_id = ? and lower(note) = lower(?) and deleted_at is null`,
@@ -357,7 +321,7 @@ export async function referenceUsed(paymentId: string, reference: string): Promi
  * The order's own books get the part of it that the order counted, 0 when it counted none: a
  * refund without an entry there would be written by the payment's next refund, with that one's
  * amount. That part also gets a credit line, as in Medusa's own flow: without it the order would
- * owe the refunded money again, and its courier would ask for it. A cancelled order owes nothing.
+ * owe the refunded money again, and its courier would ask for it.
  *
  * One transaction (`together`), with `close` in it: what the caller changes on the unclear refund
  * that this one answers.
@@ -372,8 +336,7 @@ export async function recordRefund(
 ): Promise<void> {
   const taka = Number(money(amount));
   const counted = Math.max(Number(money(taka - Number(row.uncounted))), 0);
-  const credit =
-    !row.order_id || row.order_status === "canceled" ? 0 : counted - (await overpaid(row.order_id));
+  const credit = row.order_id ? await creditFor(row.order_id, counted) : 0;
   const staff = await staffOf(actor);
   const id = generateEntityId(undefined, "ref");
   await together(async (orders, context, trx) => {
@@ -390,17 +353,15 @@ export async function recordRefund(
       ],
     );
     if (row.order_id) {
-      await orders.addOrderTransactions(
-        {
-          order_id: row.order_id,
-          amount: counted ? -counted : 0,
-          currency_code: row.currency_code!,
-          reference: "refund",
-          reference_id: id,
-        },
-        context,
-      );
-      if (credit > 0) await addCreditLine(orders, context, row, credit, actor);
+      await addRefundToOrder(orders, context, {
+        order_id: row.order_id,
+        refund_id: id,
+        amount: counted,
+        credit,
+        currency_code: row.currency_code!,
+        reference: "payment_collection",
+        reference_id: row.collection_id,
+      });
     }
     await close?.(trx, id);
     await auditPayment(trx, action, row, staff, {
@@ -408,36 +369,6 @@ export async function recordRefund(
       refund_reference: reference,
     });
   });
-}
-
-/** What Medusa's own refund ends with (its "create-order-refund-credit-lines" workflow). */
-async function addCreditLine(
-  orders: Orders,
-  context: Context,
-  { order_id, collection_id }: Row,
-  amount: number,
-  actor: AuditActor,
-) {
-  // The action goes in with the change: added on its own, it reaches the database only at the end
-  // of the transaction, and Medusa would confirm the change without it.
-  const change = await orders.createOrderChange(
-    {
-      change_type: OrderChangeType.CREDIT_LINE,
-      order_id,
-      created_by: actor.user_id ?? undefined,
-      actions: [
-        {
-          order_id,
-          action: ChangeActionType.CREDIT_LINE_ADD,
-          reference: "payment_collection",
-          reference_id: collection_id,
-          amount,
-        },
-      ],
-    },
-    context,
-  );
-  await orders.confirmOrderChange([{ id: change.id }], context);
 }
 
 export type CountResult =
