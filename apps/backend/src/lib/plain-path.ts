@@ -54,9 +54,11 @@ const UNSTORABLE =
   /invalid byte sequence for encoding|unsupported Unicode escape sequence|invalid message format|Unicode (low|high) surrogate/i;
 
 /** A database error starts with the statement, its names quoted: `select "p"."id" from … - why`. */
-const isStatement = (message: string) =>
+const isStatement = (message: string, code = "") =>
   /^\s*(select|insert into|update|delete from|with)\s/i.test(message) &&
-  /\s(from|into|set)\s+"/i.test(message) &&
+  // Our own SQL has no quoted names; the database's error code tells it from a normal message.
+  // Core has its own answers for 23… (a duplicate, a missing row) and 40….
+  (/\s(from|into|set)\s+"/i.test(message) || /^(?!23|40)[0-9A-Z]{5}$/.test(code)) &&
   message.includes(" - ");
 
 /**
@@ -66,7 +68,12 @@ const isStatement = (message: string) =>
 function reasonOf(message: string): string {
   const text = message.replace(/'(?:[^']|'')*'/g, "''").replace(/\s- (detail|hint):[^]*$/i, "");
   const start = text.lastIndexOf(" - ");
-  return start < 0 ? "" : text.slice(start + 3).slice(0, 200);
+  if (start < 0) return "";
+  // `invalid input syntax for type uuid: "…"` ends with the value that was sent.
+  return text
+    .slice(start + 3)
+    .replace(/: "[^]*$/, ': "…"')
+    .slice(0, 200);
 }
 
 /**
@@ -82,7 +89,7 @@ function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaRespon
   } = (err ?? {}) as { message?: string; code?: string; detail?: string };
   const unstorable =
     code === "22021" || code === "22P05" || UNSTORABLE.test(`${message} ${detail}`);
-  if (!unstorable && !isStatement(message)) return false;
+  if (!unstorable && !isStatement(message, code)) return false;
   const logger = req.scope?.resolve(ContainerRegistrationKeys.LOGGER) ?? console;
   const route = `${req.method} ${(req.originalUrl ?? req.url).split("?")[0]}`;
   if (unstorable) {

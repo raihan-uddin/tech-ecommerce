@@ -113,6 +113,20 @@ describe("database errors in an answer", () => {
     }
   });
 
+  it("our own SQL without quoted names is a plain 500; a value at the end is not logged", () => {
+    const why = 'invalid input syntax for type uuid: "who@shop.test"';
+    const err = new Error(`select * from cart where id = $1 - ${why}`);
+    const r = answer(Object.assign(err, { code: "22P02" }));
+    expect(r.status).toBe(500);
+    expect(r.body!.message).toBe("An unknown error occurred.");
+    expect(r.logs).toContain("invalid input syntax for type uuid");
+    expect(r.logs).not.toMatch(/who@shop|select/);
+    // A duplicate keeps core's answer.
+    const twice = { code: "23505", table: "cart", detail: "Key (id)=(1) already exists." };
+    const dup = Object.assign(new Error("insert into cart (id) values ($1) - duplicate"), twice);
+    expect(answer(dup).status).toBe(422);
+  });
+
   it("other errors keep Medusa's answer", () => {
     const text = "Select a date from the list - it is needed";
     const stock = 'Update "Main" stock - location not found';
