@@ -62,6 +62,8 @@ export type ShipmentRow = {
   raw_status: string | null;
   /** It left and no courier API reports on it: staff keep its status. */
   by_hand: boolean;
+  /** The shop's own people bring it (issue 483): no courier has it, and it has no number. */
+  own_delivery: boolean;
   /** Booked on the courier's test server: no real parcel. */
   sandbox: boolean;
   /** A booking got no clear answer: the courier may have the parcel already. */
@@ -158,6 +160,7 @@ export function toShipment(
     status,
     raw_status: raw,
     by_hand: !booking && !!f.shipped_at,
+    own_delivery: !booking && view.own_delivery,
     sandbox: !!booking?.sandbox,
     booking_unclear: !booking && !f.shipped_at && !!pendingOf(f),
     bookable: !f.shipped_at && !f.delivered_at && (!booking || group === "booked"),
@@ -181,20 +184,25 @@ export function groupCounts(rows: ShipmentRow[]): Record<ShipmentTab, number> {
   return counts;
 }
 
-/** Real parcels a courier has and may still deliver. */
+/** Parcels that are out and may still be delivered. */
 const OUT: readonly ShipmentGroup[] = ["booked", "on_the_way", "on_hold", "failed"];
 
 /**
- * The cash the couriers still have to collect for these parcels. `unsure`: parcels whose amount is
- * not certain; `tests`: test bookings, which are no real parcels. Neither is in `total`.
+ * The cash still to collect for these parcels: by the couriers, and apart from it (`own`) by the
+ * shop's own people. `unsure`: parcels whose amount is not certain; `tests`: test bookings, which
+ * are no real parcels. Neither is in a `total`.
  */
 export function codToCollect(rows: ShipmentRow[]) {
   const all = rows.filter((r) => OUT.includes(r.group));
-  const out = all.filter((r) => !r.sandbox);
-  return {
+  const real = all.filter((r) => !r.sandbox);
+  const cash = (out: ShipmentRow[]) => ({
     total: out.reduce((sum, r) => sum + (r.cod_amount ?? 0), 0),
     unsure: out.filter((r) => r.cod_amount === null).length,
-    tests: all.length - out.length,
+  });
+  return {
+    ...cash(real.filter((r) => !r.own_delivery)),
+    tests: all.length - real.length,
+    own: cash(real.filter((r) => r.own_delivery)),
   };
 }
 

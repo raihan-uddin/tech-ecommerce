@@ -66,7 +66,16 @@ test("shows parcels sent by hand and offers no booking while no courier is conne
   browser,
 }) => {
   const owner = await staffApi("owner");
-  const [hand, waiting] = (await packed(owner, 2)) as [Parcel, Parcel];
+  const [hand, waiting, own] = (await packed(owner, 3)) as [Parcel, Parcel, Parcel];
+  await ok(
+    await owner.post(`/admin/orders/${own.orderId}/fulfillments/${own.id}/shipments`, {
+      data: {
+        items: await lines(owner, own.orderId),
+        labels: [],
+        additional_data: { courier: "own_delivery" },
+      },
+    }),
+  );
   await ok(
     await owner.post(`/admin/orders/${hand.orderId}/fulfillments/${hand.id}/shipments`, {
       data: {
@@ -91,6 +100,10 @@ test("shows parcels sent by hand and offers no booking while no courier is conne
     "https://courier.example/E2E-HAND-1",
   );
   await expect(row(page, waiting)).toContainText("Waiting for a courier");
+  await expect(row(page, own)).toContainText("Own delivery");
+  await expect(row(page, own)).toContainText("On the way");
+  await expect(row(page, own)).not.toContainText("Sent by hand");
+  await expect(page.getByText(/^Cash your own team still has to collect: ৳/)).toBeVisible();
   await expect(page.getByText("No courier is connected.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Book selected/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Courier price and areas" })).toHaveCount(0);
@@ -103,7 +116,11 @@ test("shows parcels sent by hand and offers no booking while no courier is conne
   await choose(page, "Courier", "Sundarban Courier");
   await expect(row(page, hand)).toBeVisible();
   await expect(row(page, waiting)).toHaveCount(0);
+  await expect(row(page, own)).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Waiting for a courier (0)" })).toBeVisible();
+  await choose(page, "Courier", "Own delivery");
+  await expect(row(page, own)).toBeVisible();
+  await expect(row(page, hand)).toHaveCount(0);
 
   // The parcel leads to its order.
   await page.getByRole("link", { name: `#${hand.displayId}` }).click();

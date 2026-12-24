@@ -20,10 +20,10 @@ import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { PrintLabels } from "../../components/print-labels";
 import { ScrollTable } from "../../components/scroll-table";
 import { shortDate, shortDay } from "../../lib/dates";
-import { useLang } from "../../lib/i18n";
+import { useLang, type Text as Pair } from "../../lib/i18n";
 import { formatTaka } from "../../lib/money";
 import { dateBounds, NO_COURIER, pagerCount, RANGE_DAYS, ROW_CAP } from "../../lib/order-queue";
-import { safeTrackingHref, type Courier } from "../../lib/orders";
+import { courierText, safeTrackingHref, type Courier } from "../../lib/orders";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, errorText } from "../../lib/sdk";
 import {
@@ -79,7 +79,7 @@ function Filters({
             </Select.Item>
             {couriers.map((c) => (
               <Select.Item key={c} value={c}>
-                {c}
+                {t(courierText(c))}
               </Select.Item>
             ))}
           </Select.Content>
@@ -113,12 +113,21 @@ function Filters({
   );
 }
 
+/** After an amount of cash: how many parcels are not in it. */
+const unsureText = (parcels: number): Pair =>
+  parcels > 0
+    ? {
+        en: ` (without ${parcels} parcels whose amount is not certain)`,
+        bn: ` (${parcels}টি পার্সেল বাদে, যেগুলোর টাকার অঙ্ক নিশ্চিত নয়)`,
+      }
+    : { en: "", bn: "" };
+
 function CourierCell({ s }: { s: Shipment }) {
   const { t } = useLang();
   const href = s.sandbox ? null : safeTrackingHref(s.tracking_url);
   return (
     <div className="flex flex-col items-start">
-      <Text size="small">{s.courier ?? "—"}</Text>
+      <Text size="small">{s.courier ? t(courierText(s.courier)) : "—"}</Text>
       {s.tracking_number &&
         (href ? (
           <a href={href} target="_blank" rel="noreferrer" className={`${LINK} text-xs`}>
@@ -129,7 +138,7 @@ function CourierCell({ s }: { s: Shipment }) {
             {s.tracking_number}
           </Text>
         ))}
-      {s.by_hand && (
+      {s.by_hand && !s.own_delivery && (
         <Text size="xsmall" className="text-ui-fg-subtle">
           {t({ en: "Sent by hand", bn: "হাতে বুক করা" })}
         </Text>
@@ -259,17 +268,24 @@ const ShipmentsPage = () => {
               })}
               {": "}
               <span className="font-medium">{formatTaka(cod.total)}</span>
-              {cod.unsure > 0 &&
-                t({
-                  en: ` (without ${cod.unsure} parcels whose amount is not certain)`,
-                  bn: ` (${cod.unsure}টি পার্সেল বাদে, যেগুলোর টাকার অঙ্ক নিশ্চিত নয়)`,
-                })}
+              {t(unsureText(cod.unsure))}
               {cod.tests > 0 &&
                 t({
                   en: ` (without ${cod.tests} test bookings)`,
                   bn: ` (${cod.tests}টি টেস্ট বুকিং বাদে)`,
                 })}
             </Text>
+            {(cod.own.total > 0 || cod.own.unsure > 0) && (
+              <Text size="small">
+                {t({
+                  en: "Cash your own team still has to collect",
+                  bn: "গ্রাহকদের কাছ থেকে নিজেদের টিমের এখনো যত ক্যাশ নেওয়া বাকি",
+                })}
+                {": "}
+                <span className="font-medium">{formatTaka(cod.own.total)}</span>
+                {t(unsureText(cod.own.unsure))}
+              </Text>
+            )}
           </div>
         )}
         {q.data?.own_location && (
