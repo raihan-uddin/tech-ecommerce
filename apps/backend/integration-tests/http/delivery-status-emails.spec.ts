@@ -330,7 +330,7 @@ medusaIntegrationTestRunner({
         brevoDown = false;
         courier.state.pathaoStatus = "Delivered";
         expect(await syncCourierStatuses(o.container)).toBe(1);
-        await retryFailedEmails(o.container);
+        await retryFailedEmails(o.container, new Date(Date.now() + 10 * 60_000));
         await settle();
         expect(subjects("out for delivery")).toEqual([]);
         expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
@@ -386,7 +386,7 @@ medusaIntegrationTestRunner({
         await report("Assigned_for_Delivery");
         brevoDown = false;
         await report("Delivery_Failed");
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, new Date(Date.now() + 10 * 60_000));
         await settle();
         expect(words()).toEqual(["could not be delivered"]);
         expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
@@ -401,7 +401,7 @@ medusaIntegrationTestRunner({
         await report("Delivery_Failed");
         brevoDown = false;
         await report("Assigned_for_Delivery");
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, new Date(Date.now() + 10 * 60_000));
         await settle();
         expect(words()).toEqual(["out for delivery"]);
         expect((await rows("order-delivery-failed")).map((r) => r.status)).toEqual([
