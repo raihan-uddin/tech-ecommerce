@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { asValue } from "@medusajs/framework/awilix";
 import { Modules } from "@medusajs/framework/utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
+import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import {
   COD_PROVIDER,
@@ -56,6 +57,9 @@ async function waitForNotifications(container: MedusaContainer, n: number, timeo
   }
   return (await service.listNotifications({})) as unknown as Row[];
 }
+
+/** The retry job as it runs `min` minutes from now. */
+const inMinutes = (min: number) => new Date(Date.now() + min * 60_000);
 
 medusaIntegrationTestRunner({
   env: {},
@@ -191,18 +195,45 @@ medusaIntegrationTestRunner({
         expect(row!.status).toBe("failure"); // not configured yet
 
         await configureEmail(container);
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(5)); // too early: not tried
+        expect((await waitForNotifications(container, 1))[0]!.data).not.toHaveProperty("_attempts");
+        await retryFailedEmails(container, inMinutes(10));
         [row] = await waitForNotifications(container, 1);
         expect(row!.status).toBe("failure"); // configured, but Brevo is down
 
         brevoDown = false;
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(20)); // the next step is 30 minutes
+        expect(sent).toHaveLength(0);
+        await retryFailedEmails(container, inMinutes(30));
         [row] = await waitForNotifications(container, 1);
         expect(row!.status).toBe("success");
         expect(sent).toHaveLength(1);
 
-        await retryFailedEmails(container); // nothing left to retry
+        await retryFailedEmails(container, inMinutes(60)); // nothing left to retry
         expect(sent).toHaveLength(1);
+      });
+
+      it("cancelled during an outage: only the cancellation goes out, the rest is skipped", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        alertEmails = ["staff@example.test"];
+        brevoDown = true;
+        const { order } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        await waitForNotifications(container, 2);
+        await cancelOrderWorkflow(container).run({ input: { order_id: order.id } });
+        const failed = await waitForNotifications(container, 3);
+        expect(failed.map((r) => r.status)).toEqual(["failure", "failure", "failure"]);
+
+        brevoDown = false;
+        await retryFailedEmails(container, inMinutes(30));
+        const rows = await waitForNotifications(container, 3);
+        expect(rows.map((r) => r.status)).toEqual(["success", "success", "success"]);
+        expect(sent.map((s) => s.subject)).toEqual([
+          `Order #${order.display_id} has been cancelled`,
+        ]);
       });
     });
   },

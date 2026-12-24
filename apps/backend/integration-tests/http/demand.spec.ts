@@ -23,6 +23,9 @@ jest.setTimeout(180 * 1000);
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 
+/** The retry job as it runs `min` minutes from now. */
+const inMinutes = (min: number) => new Date(Date.now() + min * 60_000);
+
 medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
@@ -513,14 +516,17 @@ medusaIntegrationTestRunner({
         await restock(5);
         expect((await notifications("failure"))[0]!.status).toBe("failure");
 
-        for (let i = 0; i < 4; i++) await retryFailedEmails(container);
+        for (const min of [10, 30, 60, 240]) await retryFailedEmails(container, inMinutes(min));
         expect(await statuses()).toEqual({ "one@example.com": "sending" }); // 5 of 6 tries used
 
-        await retryFailedEmails(container); // the last try
+        await retryFailedEmails(container, inMinutes(719)); // too early for the last try
+        await sweepStockAlerts(container); // and its email is queued: not handed over again
+        expect(await statuses()).toEqual({ "one@example.com": "sending" });
+        await retryFailedEmails(container, inMinutes(720)); // the last try
         expect(await statuses()).toEqual({ "one@example.com": "failed" });
 
         brevo.down = false;
-        await retryFailedEmails(container); // nothing left to retry
+        await retryFailedEmails(container, inMinutes(1400)); // nothing left to retry
         await sweepStockAlerts(container); // a failed alert is not picked up again
         expect(brevo.sent).toHaveLength(0);
         expect(await statuses()).toEqual({ "one@example.com": "failed" });
@@ -535,9 +541,58 @@ medusaIntegrationTestRunner({
         await notifications("failure");
 
         brevo.down = false;
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(10));
         expect(await statuses()).toEqual({ "one@example.com": "notified" });
         expect(brevo.sent).toHaveLength(1);
+      });
+
+      it("back-in-stock email: sold out again while it waited: sent only once stock is back", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevo.down = true;
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        await notifications("failure");
+        brevo.down = false;
+
+        await restock(0);
+        await retryFailedEmails(container, inMinutes(10));
+        expect(brevo.sent).toHaveLength(0);
+        expect(await statuses()).toEqual({ "one@example.com": "sending" });
+
+        await restock(5);
+        await retryFailedEmails(container, inMinutes(20)); // no try was used up
+        expect(brevo.sent).toHaveLength(1);
+        expect(await statuses()).toEqual({ "one@example.com": "notified" });
+      });
+
+      it("back-in-stock email: asked again during an outage: still one email", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevo.down = true;
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        await notifications("failure");
+        await demand.createStockAlerts({
+          variant_id: variantId,
+          product_id: (await demand.listStockAlerts({}))[0]!.product_id,
+          email: "one@example.com",
+          locale: "en",
+        });
+        await sweepStockAlerts(container);
+        for (let i = 0; i < 100 && (await notifications("failure")).length < 2; i++)
+          await new Promise((r) => setTimeout(r, 50));
+        expect(await notifications("failure")).toHaveLength(2);
+
+        brevo.down = false;
+        for (const min of [10, 30, 60, 240, 720])
+          await retryFailedEmails(container, inMinutes(min));
+        await sweepStockAlerts(container);
+        expect(brevo.sent).toHaveLength(1);
+        expect((await demand.listStockAlerts({})).map((a) => a.status)).toEqual([
+          "notified",
+          "notified",
+        ]);
       });
 
       it("back-in-stock email: without the email connector the alert waits for the next run", async () => {
@@ -960,7 +1015,7 @@ medusaIntegrationTestRunner({
         brevo.down = false;
         await sweepStockAlerts(container);
         expect(await statuses()).toEqual({ "one@example.com": "sending" }); // not re-queued
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(40));
         expect(await statuses()).toEqual({ "one@example.com": "notified" });
         expect(brevo.sent).toHaveLength(1);
       });

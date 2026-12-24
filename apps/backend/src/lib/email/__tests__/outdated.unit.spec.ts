@@ -1,0 +1,78 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { MAX_EMAIL_ATTEMPTS, retryDue } from "../order-emails";
+import { orderEmailOutdated } from "../outdated";
+import { BACK_IN_STOCK, PRICE_DROP, TEMPLATES } from "../templates";
+
+const ask = (order: object | null, template: string, ref: object = {}) => {
+  const container = {
+    resolve: () => ({ graph: async () => ({ data: order ? [order] : [] }) }),
+  } as unknown as MedusaContainer;
+  return orderEmailOutdated(container, template, { order_id: "order_1", ...ref });
+};
+const cancelled = { status: "canceled", fulfillments: [] };
+const open = { status: "pending", fulfillments: [] };
+
+describe("orderEmailOutdated", () => {
+  it("placed and staff alert: only for a cancelled order; cancelled is always true", async () => {
+    for (const t of ["order-placed", "staff-new-order"]) {
+      expect(await ask(cancelled, t)).toBe(true);
+      expect(await ask(open, t)).toBe(false);
+    }
+    expect(await ask(cancelled, "order-canceled")).toBe(false);
+    expect(await ask(null, "order-placed")).toBe(false); // the send itself reports the error
+    expect(await ask(cancelled, BACK_IN_STOCK)).toBe(false);
+  });
+
+  it("shipped: not for a parcel that is delivered, cancelled, on its way back or gone", async () => {
+    const shipped = (f: object, status = "pending") =>
+      ask({ status, fulfillments: [{ id: "ful_1", ...f }, { id: "ful_2" }] }, "order-shipped", {
+        fulfillment_id: "ful_1",
+      });
+    expect(await shipped({})).toBe(false);
+    expect(await shipped({ metadata: { courier_booking: { status: "in_transit" } } })).toBe(false);
+    expect(await shipped({ delivered_at: "2026-12-24" })).toBe(true);
+    expect(await shipped({ canceled_at: "2026-12-24" })).toBe(true);
+    expect(await shipped({}, "canceled")).toBe(true);
+    for (const status of ["delivered", "cancelled", "returning", "returned"])
+      expect(await shipped({ metadata: { courier_booking: { status } } })).toBe(true);
+    expect(await ask(open, "order-shipped", { fulfillment_id: "ful_1" })).toBe(true);
+  });
+
+  it("ready for pickup: not once collected, cancelled or no longer ready", async () => {
+    const ready = { ...open, metadata: { pickup_ready: true } };
+    expect(await ask(ready, "order-ready-for-pickup")).toBe(false);
+    expect(await ask(open, "order-ready-for-pickup")).toBe(true);
+    expect(await ask({ ...ready, status: "canceled" }, "order-ready-for-pickup")).toBe(true);
+    const collected = { ...ready, fulfillments: [{ id: "f", delivered_at: "2026-12-24" }] };
+    expect(await ask(collected, "order-ready-for-pickup")).toBe(true);
+  });
+
+  it("customer cancel alert: a request is old news once the order is cancelled", async () => {
+    const by = (outcome: string) => ({ customer_cancel: { at: "2026-12-24", outcome } });
+    const t = "staff-customer-cancel";
+    expect(await ask({ ...open, metadata: by("requested") }, t)).toBe(false);
+    expect(await ask({ ...cancelled, metadata: by("requested") }, t)).toBe(true);
+    expect(await ask({ ...cancelled, metadata: by("cancelled") }, t)).toBe(false);
+  });
+});
+
+describe("retryDue", () => {
+  it("tries again at 10 min, 30 min, 1 h, 4 h and 12 h, then never", () => {
+    const at = new Date("2026-12-24T00:00:00Z");
+    const due = (attempts: number, min: number) =>
+      retryDue(at, attempts, new Date(at.getTime() + min * 60_000));
+    [10, 30, 60, 240, 720].forEach((min, i) => {
+      expect(due(i + 1, min - 1)).toBe(false);
+      expect(due(i + 1, min)).toBe(true);
+    });
+    expect(MAX_EMAIL_ATTEMPTS).toBe(6);
+    expect(due(MAX_EMAIL_ATTEMPTS, 23 * 60)).toBe(false);
+  });
+
+  it("no email with a link that expires can be stored, so none is retried", () => {
+    // They are sent straight to Brevo (docs/runbooks/order-emails.md). One that is added here
+    // would be retried for 12 hours: give it a limit of its own first.
+    for (const id of [...TEMPLATES, BACK_IN_STOCK, PRICE_DROP])
+      expect(id).not.toMatch(/reset|password|confirm|invite|sign-?in|login|otp|code|link/);
+  });
+});

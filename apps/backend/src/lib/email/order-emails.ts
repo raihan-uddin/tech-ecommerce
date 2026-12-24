@@ -15,8 +15,20 @@ import type { BACK_IN_STOCK, Locale, OrderEmailData, PRICE_DROP, TemplateId } fr
  * is never sent again; a failed one is retried by the `retry-failed-emails` job.
  */
 
-/** A failed email is sent at most this many times (`retry-failed-emails`, every 10 minutes). */
-export const MAX_EMAIL_ATTEMPTS = 6;
+/**
+ * A failed email is tried again once it is this many minutes old: 10 min, 30 min, 1 h, 4 h, 12 h
+ * (`retry-failed-emails` looks every 10 minutes). Short outages are covered quickly, a daily
+ * sending limit or a long outage by the late tries, all within the job's 24-hour window.
+ */
+const RETRY_AFTER_MIN = [10, 30, 60, 4 * 60, 12 * 60];
+/** The first try and the retries. */
+export const MAX_EMAIL_ATTEMPTS = RETRY_AFTER_MIN.length + 1;
+
+/** Whether an email that failed `attempts` times is to be tried again now. */
+export function retryDue(createdAt: string | Date, attempts: number, now: Date): boolean {
+  const step = RETRY_AFTER_MIN[attempts - 1];
+  return step !== undefined && !(now.getTime() - new Date(createdAt).getTime() < step * 60_000);
+}
 
 const ORDER_FIELDS = [
   "id",

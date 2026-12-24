@@ -13,6 +13,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
+import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import {
   BACK_IN_STOCK,
@@ -75,6 +76,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // switched off after the email was queued sends nothing and is not retried.
     const data = (n.data ?? {}) as AlertData & { _attempts?: number };
     const alertId = alert?.id(data);
+    // The order moved on while the email waited (cancelled, delivered, collected): done, not sent.
+    if (await orderEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
+      return { id: "skipped" };
+    }
     try {
       const result = await this.sendEmail(n);
       if (alert && alertId) await alert.settle(appContainer, alertId, "notified");

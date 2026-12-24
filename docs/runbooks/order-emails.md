@@ -7,8 +7,25 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 ## How it works
 - The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email. They are not in the env file.
-- A failed email is retried every 10 minutes, at most 6 times, for one day. After that it stays failed. An email that was sent is never sent twice.
-- Password-reset emails go straight to Brevo and are **not** retried: the customer asks for a new link.
+- A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed. An email that was sent is never sent twice.
+- An order email that is no longer true when its turn comes is skipped and marked as done (Brevo gets nothing). A back-in-stock email waits while the product is sold out again, and ends as failed after a day.
+- Emails with a **link or code that expires** go straight to Brevo, are not stored and are **never** retried by this job: the person asks again, which makes a new link.
+
+| Email | Tried again | Skipped when |
+| --- | --- | --- |
+| `order-placed`, `staff-new-order` | up to 12 hours | the order is cancelled |
+| `order-shipped` | up to 12 hours | the parcel is delivered, cancelled, returning or returned |
+| `order-ready-for-pickup` | up to 12 hours | collected, cancelled, or no longer marked ready |
+| `order-canceled` | up to 12 hours | never |
+| `staff-customer-cancel` | up to 12 hours | a request to cancel, once the order is cancelled |
+| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled |
+| Customer password reset (link, 30 minutes) | never | |
+| Staff password reset (link, 15 minutes) | never | |
+| Confirm a changed email (link, 30 minutes) | never | |
+| Confirm your email (link, 60 minutes) | never | |
+| Security notices (email changed, Google sign-in connected) | never | |
+| Staff invite (link, until the invite ends) | never | |
+| Quotation, contact form and builder lead | never | |
 
 ## Checks, in order
 1. **Is it one customer or everyone?** One: ask them to look in spam, and check the address on the order. Everyone: go on.
@@ -26,8 +43,8 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 8. **Links in the email point to the wrong place?** They are built from `STOREFRONT_URL` in the backend's environment, which Compose sets to `https://<DOMAIN>`: check `DOMAIN` in the env file. (`STOREFRONT_INTERNAL_URL` is a different thing: the Docker-network address the backend calls for cache revalidation.)
 
 ## After it is fixed
-- Emails that failed in the last day and have attempts left go out by themselves within 10 minutes.
-- Emails past 6 attempts or older than a day are **not** sent again and there is no resend button. List the orders placed during the outage in the admin and have staff call or message those customers.
+- Emails that failed in the last day and have tries left go out by themselves, each at its next step: at most 8 hours after the fix (the gap between 4 and 12 hours).
+- Emails past their last try (12 hours) or older than a day are **not** sent again and there is no resend button. List the orders placed during the outage in the admin and have staff call or message those customers.
 - If the cause was the daily limit, the owner decides whether the client needs a bigger plan (a cost for the client's business, HANDOFF §2).
 
 ## Unverified
