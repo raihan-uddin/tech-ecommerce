@@ -8,6 +8,7 @@ import {
   queueReviewRequests,
   reviewRequestData,
   reviewRequestJob,
+  reviewRequestHour,
 } from "../../src/lib/email/review-request";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { replaceSettingValue } from "../../src/lib/shop-setting-value";
@@ -85,6 +86,11 @@ medusaIntegrationTestRunner({
       NOON.setUTCHours(6, 0, 0, 0);
       if (NOON > new Date()) NOON.setTime(NOON.getTime() - DAY_MS);
       const run = () => queueReviewRequests(getContainer(), NOON);
+      /** So many minutes on (the retry job's steps), in the hours a review request may go out. */
+      const inMinutes = (min: number) => {
+        const soon = new Date(Date.now() + min * 60_000);
+        return reviewRequestHour(soon) ? soon : new Date(NOON.getTime() + DAY_MS);
+      };
       const blank = { en: "", bn: "" };
       /** The email is off until staff switch it on; here that was long before the orders. */
       const switchedOn = (extra: object = {}) => ({
@@ -313,7 +319,7 @@ medusaIntegrationTestRunner({
         expect((await rows()).map((r) => r.status)).toEqual(["failure"]);
         expect(await run()).toBe(0);
         brevoDown = false;
-        await retryFailedEmails(container, NOON);
+        await retryFailedEmails(container, inMinutes(10));
         expect((await rows()).map((r) => r.status)).toEqual(["success"]);
         expect(requests()).toHaveLength(1);
         expect(await run()).toBe(0);
@@ -333,13 +339,13 @@ medusaIntegrationTestRunner({
 
         await pg.raw(`alter table email_opt_out rename to email_opt_out_away`);
         try {
-          await retryFailedEmails(container, NOON);
+          await retryFailedEmails(container, inMinutes(10));
           expect((await rows()).map((r) => r.status)).toEqual(["failure"]);
         } finally {
           await pg.raw(`alter table email_opt_out_away rename to email_opt_out`);
         }
         await stopEmails(container, "buyer@example.test", ["reviews"]);
-        await retryFailedEmails(container, NOON);
+        await retryFailedEmails(container, inMinutes(30));
         expect(requests()).toEqual([]);
         expect((await rows()).map((r) => r.status)).toEqual(["success"]); // settled, not retried
       });

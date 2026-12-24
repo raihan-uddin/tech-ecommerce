@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 
 import {
@@ -24,6 +24,8 @@ const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 const EMAIL = "someone@example.test";
 const DAY_MS = 86_400_000;
+/** The retry job as it runs `min` minutes from now. */
+const inMinutes = (min: number) => new Date(Date.now() + min * 60_000);
 
 type Pg = { raw: (sql: string, bindings?: unknown[]) => Promise<unknown> };
 
@@ -98,6 +100,12 @@ medusaIntegrationTestRunner({
         [...(await demand.listStockAlerts({})), ...(await demand.listPriceAlerts({}))]
           .map((a) => `${a.customer_id ? "account" : "guest"} ${a.status}`)
           .sort();
+
+      const emailRows = async () =>
+        (await getContainer().resolve(Modules.NOTIFICATION).listNotifications({})) as unknown as {
+          status: string;
+          data?: { _attempts?: number };
+        }[];
 
       /** The scheduled sweeps, then waits until every email they queued was tried. */
       async function sweep() {
@@ -174,7 +182,7 @@ medusaIntegrationTestRunner({
           data: { target_amount: 2850 },
         });
         await sweep();
-        await retryFailedEmails(getContainer());
+        await retryFailedEmails(getContainer(), inMinutes(10));
         expect(brevo.sent).toEqual([]);
         expect(await statuses()).toEqual([...before, "account active", "account active"].sort());
 
@@ -206,10 +214,38 @@ medusaIntegrationTestRunner({
         );
         expect(off.data.topics).toEqual({ reviews: true, alerts: false });
         brevo.down = false;
-        await retryFailedEmails(getContainer());
-        await retryFailedEmails(getContainer());
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        // Settled: not one of the job's later steps tries again.
+        const settled = await emailRows();
+        expect(settled.map((n) => n.status)).toEqual(["success", "success"]);
+        for (const min of [30, 720]) await retryFailedEmails(getContainer(), inMinutes(min));
+        expect(await emailRows()).toEqual(settled);
         expect(alertMails()).toEqual([]);
         expect(await statuses()).toEqual(["account cancelled", "guest cancelled"]);
+      });
+
+      it("the account's email changed after the alert was queued: nothing goes to the old address", async () => {
+        const me = await member("01711171804");
+        brevo.down = true;
+        expect((await stockAlert(0, me)).status).toBe(201);
+        await duePrice(1, { customer_id: (await demand.listStockAlerts({}))[0]!.customer_id });
+        await duePrice(2); // a guest's, for the same address
+        await sweep();
+        expect(await statuses()).toEqual(["account sending", "account sending", "guest sending"]);
+
+        const next = "moved@example.test";
+        await pg().raw(`update customer set email = ? where email = ?`, [next, EMAIL]);
+        await confirmEmail(getContainer(), next);
+        brevo.down = false;
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        expect(alertMails().map((m) => [m.to, m.subject.split(":")[0]])).toEqual([
+          [EMAIL, expect.stringMatching(/^Price drop/)],
+        ]);
+        expect(await statuses()).toEqual([
+          "account cancelled",
+          "account cancelled",
+          "guest notified",
+        ]);
       });
 
       it("nothing is sent while the stop list cannot be read: alerts wait, a queued email is tried again", async () => {
@@ -223,7 +259,10 @@ medusaIntegrationTestRunner({
         await pg().raw(`alter table email_opt_out rename to email_opt_out_gone`);
         try {
           await sweep();
-          await retryFailedEmails(container);
+          await retryFailedEmails(container, inMinutes(10));
+          expect((await emailRows()).map((n) => [n.status, n.data?._attempts])).toEqual([
+            ["failure", 2],
+          ]);
           expect(brevo.sent).toEqual([]);
           expect(await statuses()).toEqual(["guest active", "guest sending"]);
         } finally {
@@ -233,7 +272,9 @@ medusaIntegrationTestRunner({
         expect(lines).toContain("alert(s) wait: Could not read whether");
         expect(lines).not.toMatch(/someone@|[0-9a-f]{64}/);
 
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, inMinutes(20)); // its next step is at 30 minutes
+        expect(brevo.sent).toEqual([]);
+        await retryFailedEmails(container, inMinutes(30));
         await sweep();
         expect(brevo.sent).toHaveLength(2);
         expect(await statuses()).toEqual(["guest notified", "guest notified"]);
@@ -242,11 +283,14 @@ medusaIntegrationTestRunner({
       it("at most three alert emails per address a day, oldest first; the rest wait and are checked again", async () => {
         for (const n of [0, 1, 2, 3, 4]) await duePrice(n);
         await stockAlert(5);
+        await duePrice(1, { email: "someone+tag@example.test" }); // the same inbox: waits too
         await duePrice(0, { email: "other@example.test" }); // has its own limit
         await sweep();
         await sweep(); // waiting costs nothing and sends nothing
         const to = (email: string) => brevo.sent.filter((m) => m.to === email).length;
         expect([to(EMAIL), to("other@example.test")]).toEqual([ALERT_EMAILS_PER_DAY, 1]);
+        expect(to("someone+tag@example.test")).toBe(0);
+        await demand.deletePriceAlerts({ email: "someone+tag@example.test" });
         const active = await demand.listPriceAlerts({ status: "active" });
         expect(active).toHaveLength(3);
 
@@ -269,11 +313,13 @@ medusaIntegrationTestRunner({
         }
         const over = await stockAlert(1);
         expect([over.status, over.data]).toEqual([201, { ok: true }]);
-        expect((await stockAlert(1, store, "other@example.test")).status).toBe(201);
+        // A "+tag" is the same inbox: counted together, but only counted.
+        expect((await stockAlert(1, store, "someone+1@example.test")).status).toBe(201);
+        expect((await stockAlert(1, store, "other+1@example.test")).status).toBe(201);
         expect((await stockAlert(2, me)).status).toBe(201);
         expect((await demand.listPriceAlerts({})).length).toBe(NEW_GUEST_ALERTS_PER_DAY);
         expect((await demand.listStockAlerts({})).map((a) => a.email).sort()).toEqual([
-          "other@example.test",
+          "other+1@example.test",
           EMAIL,
         ]);
       });

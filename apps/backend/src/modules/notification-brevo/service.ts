@@ -13,8 +13,9 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
+import { stillWanted } from "../../lib/alert-emails";
 import { EmailStopped, stoppedEmails } from "../../lib/email-opt-out";
-import { parcelEmailOutdated } from "../../lib/email/delivery-status-emails";
+import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import { stopLink } from "../../lib/email/stop-link";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
@@ -67,6 +68,7 @@ type Settle = (
 const ALERT_EMAILS: Record<
   string,
   {
+    kind: "stock" | "price";
     ref: "s" | "p";
     id: (d: AlertData) => string | undefined;
     message: (d: AlertData) => Promise<Pick<EmailMessage, "subject" | "html" | "text">>;
@@ -74,12 +76,14 @@ const ALERT_EMAILS: Record<
   }
 > = {
   [BACK_IN_STOCK]: {
+    kind: "stock",
     ref: "s",
     id: (d) => d.stock_alert_id,
     message: async (d) => renderBackInStock(await backInStockData(appContainer, d)),
     settle: settleStockAlert,
   },
   [PRICE_DROP]: {
+    kind: "price",
     ref: "p",
     id: (d) => d.price_alert_id,
     message: async (d) => renderPriceDrop(await priceDropData(appContainer, d)),
@@ -97,6 +101,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // switched off after the email was queued sends nothing and is not retried.
     const data = (n.data ?? {}) as AlertData & { _attempts?: number };
     const alertId = alert?.id(data);
+    // The order moved on while the email waited (cancelled, delivered, collected): done, not sent.
+    if (await orderEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
+      return { id: "skipped" };
+    }
     try {
       const result = await this.sendEmail(n);
       if (alert && alertId) await alert.settle(appContainer, alertId, "notified");
@@ -104,7 +112,8 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     } catch (err) {
       // Nothing left to review (issue 559): cancelled, returned or reviewed since it was queued.
       if (err instanceof ChannelOff || err instanceof NothingToReview) return { id: "skipped" };
-      // Stopped since it was queued, or before this retry (issue 1718): never sent, never retried.
+      // Stopped, or the account's email changed, since it was queued (issue 1718): never sent and
+      // never retried. Not `active` again: its idempotency key is used up.
       if (err instanceof EmailStopped) {
         if (alert && alertId) await alert.settle(appContainer, alertId, "cancelled");
         return { id: "skipped" };
@@ -124,9 +133,11 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     if (!alert && !review && !(TEMPLATES as readonly string[]).includes(n.template)) {
       throw new Error(`Unknown email template: ${n.template}`);
     }
-    // "Out for delivery" for a parcel that was delivered meanwhile (issue 508): done, not failed.
-    if (await parcelEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
-      return { id: "skipped" };
+    // On every try, before anything that can fail for another reason, so that an email nobody
+    // wants any more ends here and is not retried for hours.
+    const alertId = alert?.id((n.data ?? {}) as AlertData) ?? "";
+    if (alert && !(await stillWanted(appContainer, alert.kind, alertId, n.to))) {
+      throw new EmailStopped("alerts");
     }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
@@ -153,7 +164,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     const stop = alert
       ? await stopLink(appContainer, {
           ref: alert.ref,
-          id: alert.id((n.data ?? {}) as AlertData) ?? "",
+          id: alertId,
           to: n.to,
           locale,
         })

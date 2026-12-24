@@ -40,4 +40,4 @@ Copy the **exact values Brevo shows** in step 1.2. The table shows what they loo
 | Ready for pickup | staff mark a pickup order ready (#624) | customer |
 | Cancelled | order cancelled | customer |
 
-Sending never blocks checkout. A failed email (Brevo down, or the key not set yet) is retried every 10 minutes, at most 6 times; after that it stays marked as failed.
+Sending never blocks checkout. A failed email (Brevo down, or the key not set yet) is tried again when it is 10 minutes, 30 minutes, 1, 4 and 12 hours old; after that it stays marked as failed.

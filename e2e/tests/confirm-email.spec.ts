@@ -327,6 +327,21 @@ for (const locale of ["en", "bn"] as const) {
   });
 }
 
+test("the alert email switch works without JavaScript", async ({ browser, request, baseURL }) => {
+  const c = await customer(request);
+  await request.post(`${MOCK}/__mock/confirm-email?email=${c.email}`);
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  const page = await context.newPage();
+  await signedIn(page, c.session, baseURL!);
+  await page.goto("/account/profile");
+  const section = page.getByRole("region", { name: en.account.emails });
+  await section.getByRole("button", { name: en.account.alertEmailsTurnOff }).click();
+  await expect(section).toContainText(en.account.alertEmailsOff);
+  await page.goto("/account/profile"); // kept
+  await expect(section).toContainText(en.account.alertEmailsOff);
+  await context.close();
+});
+
 test("Skip to content keeps the link before confirming, and the answer after", async ({
   page,
   request,

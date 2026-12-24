@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
-import { confirmedEmails, emailConfirmation } from "./email-confirmation";
+import { confirmedEmails, emailConfirmation, sendableAlerts } from "./email-confirmation";
 import { stoppedEmails } from "./email-opt-out";
 import { digest, hit, unhit } from "./rate-limit";
 
@@ -15,6 +15,11 @@ import { digest, hit, unhit } from "./rate-limit";
 export const NEW_GUEST_ALERTS_PER_DAY = 10;
 export const ALERT_EMAILS_PER_DAY = 3;
 const DAY_SECONDS = 86_400;
+/**
+ * The address in a counter's key, without a "+tag": name+1@ and name@ are usually one inbox. Only
+ * for counting; the stop list and the emails use the address as typed.
+ */
+const inbox = (email: string) => digest(email.replace(/^([^@+]+)\+[^@]*@/, "$1@"));
 
 /**
  * Whether a guest's new alert is kept. The caller answers the shopper the same either way: not
@@ -22,7 +27,7 @@ const DAY_SECONDS = 86_400;
  */
 export async function guestAlertAllowed(scope: MedusaContainer, email: string): Promise<boolean> {
   if ((await stoppedEmails(scope, [email], "alerts")).has(email)) return false;
-  const n = await hit(`rl:alert-new:to:${digest(email)}`, DAY_SECONDS);
+  const n = await hit(`rl:alert-new:to:${inbox(email)}`, DAY_SECONDS);
   return n <= NEW_GUEST_ALERTS_PER_DAY;
 }
 
@@ -79,10 +84,32 @@ export async function alertsToSend<T extends Alert>(
   return allowed;
 }
 
+/**
+ * Asked by every try to send the queued email of alert `id` to `to`: false once the address
+ * stopped alert emails, or is no longer the confirmed one of the account the alert belongs to.
+ * Throws when that cannot be read: the email is then tried again at its next step.
+ */
+export async function stillWanted(
+  scope: MedusaContainer,
+  kind: "stock" | "price",
+  id: string,
+  to: string,
+): Promise<boolean> {
+  if ((await stoppedEmails(scope, [to], "alerts")).size) return false;
+  const demand = scope.resolve<DemandModuleService>(DEMAND_MODULE);
+  const only = { select: ["id", "customer_id"], take: 1 };
+  const [alert] = await (kind === "stock"
+    ? demand.listStockAlerts({ id }, only)
+    : demand.listPriceAlerts({ id }, only));
+  // A deleted alert is for the message to refuse, as before.
+  if (!alert) return true;
+  return (await sendableAlerts(scope, [{ customer_id: alert.customer_id, email: to }])).length > 0;
+}
+
 type Grouped = { variant_id: string; email: string };
 /** Alerts of one address on one product go out as one email (issue 1095). */
 const groupOf = (a: Grouped) => `${a.variant_id}\u0000${a.email}`;
-const sentKey = (email: string) => `rl:alert-email:to:${digest(email)}`;
+const sentKey = (email: string) => `rl:alert-email:to:${inbox(email)}`;
 
 /**
  * The alerts whose email still fits in their address's day, counted here: call it only for

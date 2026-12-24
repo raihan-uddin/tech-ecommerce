@@ -133,9 +133,9 @@ export async function confirmedEmails(
 }
 
 /**
- * The alert send gate, asked again after the hand-over (lib/alert-emails.ts). A guest's alert (no `customer_id`) is not held. An account's alert may be
- * sent only to that account's confirmed address; any other waits (it stays `active`), and a later
- * sweep sends it once the customer has confirmed that address.
+ * The alert send gate, asked again after the hand-over (lib/alert-emails.ts) and right before the
+ * email goes out. A guest's alert (no `customer_id`) is not held. An account's alert may be sent
+ * only to that account's confirmed address.
  */
 export async function sendableAlerts<T extends { customer_id?: string | null; email: string }>(
   scope: MedusaContainer,
