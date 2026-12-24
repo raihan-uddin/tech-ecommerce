@@ -851,6 +851,23 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/reorder-points",
     need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
   },
+  // Stock transfer (issue 317). Lead's decision of 24 Dec 2026, recorded on the issue (the owner
+  // may overrule): staff limited to one location may transfer FROM their own location TO any
+  // other. Only the source (`from_location_id`) is checked here, on purpose: a transfer moves
+  // stock and never creates it, sending to another branch is the normal flow, and a destination
+  // check would leave single-location staff unable to transfer at all. A source that cannot be
+  // read (missing, not a string) is unknown, so they are refused. Every transfer is audited with
+  // both locations (`stock.transfer`), and a refusal as `stock.location_denied`.
+  {
+    methods: ["POST"],
+    path: "/admin/stock-transfers",
+    need: stockAt(key("stock.edit"), ({ body }) => {
+      const from = (body as { from_location_id?: unknown } | null)?.from_location_id;
+      return typeof from === "string" && from
+        ? { ids: [from], unknown: false }
+        : { ids: [], unknown: true };
+    }),
+  },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },

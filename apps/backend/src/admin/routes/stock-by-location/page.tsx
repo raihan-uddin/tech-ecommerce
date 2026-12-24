@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { ReorderAt, ReorderBadge } from "../../components/reorder-points";
+import { TransferStock } from "../../components/stock-transfer";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -230,6 +231,9 @@ const StockByLocationPage = () => {
                 ))}
                 <Table.HeaderCell>{t({ en: "Reorder at", bn: "রিঅর্ডার সীমা" })}</Table.HeaderCell>
                 <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
+                <Table.HeaderCell>
+                  <span className="sr-only">{t({ en: "Transfer", bn: "স্থানান্তর" })}</span>
+                </Table.HeaderCell>
               </Table.Row>
             </Table.Header>
             <Table.Body>
@@ -278,6 +282,9 @@ const StockByLocationPage = () => {
                     <Badge size="2xsmall" color={STATUS[r.status].color}>
                       {t(STATUS[r.status].label)}
                     </Badge>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <TransferStock row={r} locations={locations} />
                   </Table.Cell>
                 </Table.Row>
               ))}
