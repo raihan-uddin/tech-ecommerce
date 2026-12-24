@@ -154,7 +154,7 @@ jobs:
         run: git diff --exit-code -- clients/client.schema.json
 
   backend-integration:
-    # Medusa integration tests against real Postgres 17 + Redis 7 + Meilisearch (#9, #12, #161).
+    # Medusa integration tests against real Postgres 18 + Redis 7 + Meilisearch (#9, #12, #161).
     # Pull requests only, to keep inside the free Actions minutes.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
@@ -170,7 +170,7 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        image: postgres:17.12-alpine
+        image: postgres:18.7-alpine
         env:
           POSTGRES_USER: technova
           POSTGRES_PASSWORD: technova
@@ -291,10 +291,10 @@ jobs:
             echo "$name=$value" >> "$GITHUB_ENV"
           done
 
-      - name: Throwaway Postgres 17
+      - name: Throwaway Postgres 18
         run: |
           docker run -d --name pg -p 127.0.0.1:5432:5432 -e POSTGRES_USER=e2e \
-            -e POSTGRES_PASSWORD="$DB_PASSWORD" -e POSTGRES_DB=medusa_e2e postgres:17.12-alpine
+            -e POSTGRES_PASSWORD="$DB_PASSWORD" -e POSTGRES_DB=medusa_e2e postgres:18.7-alpine
           for i in $(seq 30); do docker exec pg pg_isready -U e2e -d medusa_e2e && break; sleep 1; done
           echo "DATABASE_URL=postgres://e2e:$DB_PASSWORD@localhost:5432/medusa_e2e" >> "$GITHUB_ENV"
 
@@ -369,7 +369,7 @@ jobs:
           retention-days: 3
 
   cms-smoke:
-    # Payload CMS against a real, empty Postgres 17 (issue 1303): migrations, first owner, roles,
+    # Payload CMS against a real, empty Postgres 18 (issue 1303): migrations, first owner, roles,
     # writers draft-only, last owner kept, password length, image limits. Pull requests only.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
@@ -378,7 +378,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17.12-alpine
+        image: postgres:18.7-alpine
         env:
           POSTGRES_USER: payload
           POSTGRES_PASSWORD: payload

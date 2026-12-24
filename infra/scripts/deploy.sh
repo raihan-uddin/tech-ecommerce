@@ -29,6 +29,10 @@ ENV_FILE="$ENV_DIR/.env"
 REPO_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 SCRIPTS="$REPO_DIR/infra/scripts"
 LOG="$ENV_DIR/deploy.log"
+# yes = started by upgrade-postgres.sh, which has just made the backup: everything but the tunnel is
+# started and tested, so no visitor and no webhook reaches the new database before the script has
+# decided to keep it. It opens the shop, or goes back, itself.
+CLOSED=${DEPLOY_CLOSED:-no}
 load_env "$ENV_FILE"
 : "${COMPOSE_PROJECT_NAME:?set in $ENV_FILE}" "${DOMAIN:?set in $ENV_FILE}"
 # Without it `medusa db:migrate` tries TLS to any host but localhost, Postgres (no TLS, never
@@ -243,21 +247,19 @@ check_tunnel() { # <version>
 # changes: the containers are replaced before the backup, so a wrong version would stop the shop
 # without one. Files are read with the release's own Postgres image, read only.
 check_data_versions() { # <version>
-  local v=$1 file pg meili pg_files meili_files problem
+  local v=$1 file image meili live meili_files problem
   file="$(release_dir "$v")/infra/compose.prod.yaml"
-  pg=$(sed -nE 's/^ +image: (postgres:[^ ]+).*/\1/p' "$file")
+  image=$(compose_postgres_image "$file")
   meili=$(sed -nE 's/^ +image: getmeili\/meilisearch:v([0-9.]+).*/\1/p' "$file")
-  # A volume that does not exist yet must not be made by looking at it.
-  read_volume() { # <volume> <file>
-    [ -n "$(docker volume ls -q -f "name=^${COMPOSE_PROJECT_NAME}_$1\$")" ] || return 0
-    docker run --rm --network none -v "${COMPOSE_PROJECT_NAME}_$1:/files:ro" --entrypoint sh "$pg" \
-      -c 'if [ -e "/files/$1" ]; then cat "/files/$1"; fi' sh "$2"
-  }
-  pg_files=$(read_volume postgres-data PG_VERSION) \
-    && meili_files=$(read_volume meili-data data.ms/VERSION) \
+  live=$(live_postgres "$image") \
+    && meili_files=$(read_volume "$image" meili-data data.ms/VERSION version) \
     || die "could not read which versions the database files are from. Nothing was changed"
-  pg=${pg#postgres:}
-  problem=$(data_version_problem "$pg_files" "${pg%%[!0-9]*}" "$meili_files" "$meili") || die "$problem"
+  # upgrade-postgres.sh runs this deploy on the copy it has just compared.
+  if [ "$CLOSED" = yes ] && [ "$(read_volume "$image" "postgres-data-$(postgres_major "$image")" upgrade-state)" = ready ]; then
+    live=$(postgres_major "$image")
+  fi
+  problem=$(data_version_problem "${live%% *}" "$(postgres_major "$image")" "$meili_files" "$meili" \
+    "$SCRIPTS/upgrade-postgres.sh $ENV_DIR $v") || die "$problem"
 }
 
 fetch_release "$VERSION"
@@ -283,7 +285,7 @@ if ! admin_access_on; then
   if [ -n "$problem" ]; then log "$problem"; fi
 fi
 
-if [ "$FIRST_INSTALL" = false ]; then
+if [ "$FIRST_INSTALL" = false ] && [ "$CLOSED" = no ]; then
   log "pre-deploy backup"
   "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION"
 fi
@@ -311,6 +313,7 @@ fi
 
 rollback() {
   log "✖ $VERSION failed: $1"
+  [ "$CLOSED" = no ] || exit 1
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
@@ -332,12 +335,16 @@ rollback() {
 cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 
 outside_before=$(outside_status)
-compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
+tunnel=()
+[ "$CLOSED" = no ] || tunnel=(--scale cloudflared=0)
+compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans "${tunnel[@]}" || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
-check_outside "$outside_before" || rollback "not reachable from outside any more"
-warm_up "$VERSION"
+if [ "$CLOSED" = no ]; then
+  check_outside "$outside_before" || rollback "not reachable from outside any more"
+  warm_up "$VERSION"
+fi
 
 echo "$VERSION" > "$ENV_DIR/current-release"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"

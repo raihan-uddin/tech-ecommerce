@@ -86,7 +86,7 @@ Hosting is decided later (owner, 3 Dec 2026). The stack is one Docker Compose pr
 
 | Service | 8 GB host (`mem_limit`) | 24 GB host (`mem_limit`) | Notes |
 |---|---|---|---|
-| PostgreSQL 17 (Medusa + Payload DBs) | 1.5 GB | 4 GB | `shared_buffers` 512 MB / 1 GB; `effective_cache_size` 2 GB / 8 GB; `max_connections` 60 |
+| PostgreSQL 18 (Medusa + Payload DBs) | 1.5 GB | 4 GB | `shared_buffers` 512 MB / 1 GB; `effective_cache_size` 2 GB / 8 GB; `max_connections` 60 |
 | Medusa **server** | 1.0 GB | 1.5 GB | `--max-old-space-size` 768 / 1024 |
 | Medusa **worker** | 768 MB | 1.5 GB | subscribers, jobs, imports (#25) |
 | Storefront (Next.js + Payload) | 1.5 GB | 3 GB | `--max-old-space-size` 1024 / 2048 |
@@ -146,7 +146,7 @@ If Arvex later shares the host (#128 option), the 8 GB column does not fit twice
 | Purge types on all plans; Free 5/min tag/prefix/everything; URL purge 800/s | https://developers.cloudflare.com/cache/how-to/purge-cache/ | 29 Sep 2026 |
 | Image Transformations 5,000/month free | https://developers.cloudflare.com/images/pricing/ | 19 Oct 2026 |
 | Meilisearch minimum 256 MB RAM | https://www.meilisearch.com/docs/resources/self_hosting/overview | v1.59 docs |
-| PostgreSQL 17 supported (19 is newest) | https://www.postgresql.org/support/versioning/ | Dec 2026 |
+| PostgreSQL 17 supported (19 is newest); 18 since 24 Dec 2026 | https://www.postgresql.org/support/versioning/ | Dec 2026 |
 | Medusa worker mode | see ADR 0002 sources | |
 
 **Unverified:** the memory limits and the k6 targets are starting estimates, not vendor figures. They are confirmed by the performance-engineer's S0 load test on the staging VPS. There is no official Meilisearch RAM figure for ~2k documents.

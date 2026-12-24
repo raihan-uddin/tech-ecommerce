@@ -50,7 +50,7 @@ Local setup (a throwaway Postgres, or the `payload` database of the root `compos
 
 ```bash
 docker run -d --name payload-dev -e POSTGRES_USER=payload -e POSTGRES_PASSWORD=payload \
-  -e POSTGRES_DB=payload -p 127.0.0.1:9532:5432 postgres:17.12-alpine
+  -e POSTGRES_DB=payload -p 127.0.0.1:9532:5432 postgres:18.7-alpine
 # apps/storefront/.env.local
 PAYLOAD_ENABLED=on
 PAYLOAD_ADMIN=on

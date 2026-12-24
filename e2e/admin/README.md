@@ -38,7 +38,7 @@ CI runs it in the `admin e2e` job (`.github/workflows/ci.yml`), with generated c
 ```bash
 export PATH=/opt/homebrew/bin:$PATH
 docker run -d --name pg-admin-e2e -e POSTGRES_USER=e2e -e POSTGRES_PASSWORD=e2e-local \
-  -e POSTGRES_DB=medusa_e2e -p 127.0.0.1:55432:5432 postgres:17.12-alpine
+  -e POSTGRES_DB=medusa_e2e -p 127.0.0.1:55432:5432 postgres:18.7-alpine
 export DATABASE_URL=postgres://e2e:e2e-local@localhost:55432/medusa_e2e CLIENT=<id>
 export E2E_ADMIN_PASSWORD=$(openssl rand -hex 16) JWT_SECRET=$(openssl rand -hex 32) \
   COOKIE_SECRET=$(openssl rand -hex 32) AUTH_MFA_ENCRYPTION_KEY=$(openssl rand -hex 32)

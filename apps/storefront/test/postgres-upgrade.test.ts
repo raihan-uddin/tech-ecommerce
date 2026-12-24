@@ -1,0 +1,205 @@
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// upgrade-postgres.sh: what it refuses, and that it changes nothing until the person has confirmed.
+// `docker` is a stand-in that answers from files and notes every call. The move itself, the ways it
+// can fail and the way back were run on real databases (docs/runbooks/postgres-upgrade.md).
+const infra = join(import.meta.dirname, "../../../infra");
+const script = join(infra, "scripts/upgrade-postgres.sh");
+const text = readFileSync(script, "utf8");
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "pg-upgrade-"));
+  writeFileSync(
+    join(dir, ".env"),
+    "COMPOSE_PROJECT_NAME=shop\nDOMAIN=shop.test\nPOSTGRES_PASSWORD=x\n",
+    { mode: 0o600 },
+  );
+  writeFileSync(join(dir, "current-release"), "v1\n");
+  release("v1", "17", "postgres-data:/var/lib/postgresql/data");
+  release("v2", "18", "postgres-data-18:/var/lib/postgresql");
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+function release(version: string, major: string, volume: string) {
+  const at = join(dir, "releases", version, "infra");
+  mkdirSync(at, { recursive: true });
+  writeFileSync(
+    join(at, "compose.prod.yaml"),
+    `services:\n  postgres:\n    image: postgres:${major}.1-alpine\n    volumes:\n      - ${volume}\n`,
+  );
+}
+
+type Shop = {
+  /** Volume name without the project → [Postgres major, state]. */
+  volumes?: Record<string, [string, string?]>;
+  /** The volume the running Postgres uses. */
+  mounted?: string;
+  freeKb?: number;
+  services?: string;
+  tables?: string;
+};
+
+function run(argument: string, answer: string, shop: Shop = {}) {
+  const {
+    volumes = { "postgres-data": ["17"] },
+    mounted = "postgres-data",
+    freeKb = 50_000_000,
+    services = "postgres running healthy",
+    tables = "0",
+  } = shop;
+  const bin = join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  const files = Object.entries(volumes).flatMap(([name, [major, state]]) => [
+    `"shop_${name} ${name === "postgres-data" ? "" : `${name.split("-").pop()}/docker/`}PG_VERSION") echo ${major} ;;`,
+    ...(state ? [`"shop_${name} upgrade-state") echo ${state} ;;`] : []),
+  ]);
+  writeFileSync(
+    join(bin, "docker"),
+    `#!/usr/bin/env bash
+all="$*"
+echo "$all" >> "${dir}/calls"
+case "$all" in
+  "volume ls"*) printf '%s\\n' ${Object.keys(volumes)
+    .map((v) => `shop_${v}`)
+    .join(" ")} | grep -E "\${all##*name=}" || true ;;
+  "run --rm --network none -v "*:/files:ro*)
+    volume=\${6%%:*}
+    case "$volume \${13}" in
+      ${files.join("\n      ")}
+      *) ;;
+    esac ;;
+  "ps -qf"*) echo pg ;;
+  inspect*Health*) echo healthy ;;
+  inspect*Mounts*) echo "shop_${mounted} " ;;
+  compose*" ps "*) echo "${services}" ;;
+  compose*" config "*) ;;
+  exec*df*) printf 'Filesystem 1024-blocks Used Available\\nx 1 1 ${freeKb}\\n' ;;
+  exec*pg_file_settings*) ;;
+  exec*"from pg_class"*) echo ${tables} ;;
+  exec*pg_tablespace*) echo 2 ;;
+  exec*"select datname"*) printf 'medusa\\npayload\\n' ;;
+  exec*pg_database_size*) echo 100000 ;;
+  exec*"count(*) from public"*) echo 7 ;;
+  *) echo "unexpected: $all" >&2; exit 9 ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "docker"), 0o755);
+  writeFileSync(join(dir, "calls"), "");
+  const res = spawnSync("bash", [script, dir, argument], {
+    encoding: "utf8",
+    input: `${answer}\n`,
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+  const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+  return { code: res.status, out: res.stdout, err: res.stderr, calls };
+}
+
+/** The calls that change something on a server. */
+const changes = (calls: string[]) =>
+  calls.filter((call) =>
+    /^(volume (create|rm)|rm |stop |run (?!--rm --network none -v \S+:\/files:ro )|compose .*(up|stop|pull|exec|run) )/.test(
+      call,
+    ),
+  );
+
+describe("upgrade-postgres.sh", () => {
+  it("changes nothing until the project name is typed", () => {
+    for (const answer of ["", "yes", "other-shop"]) {
+      const res = run("v2", answer);
+      expect(res.err).toContain("Cancelled. Nothing was changed.");
+      expect(res.code).toBe(1);
+      expect(res.out).toContain("Postgres 17 to 18 on shop: v1 to v2");
+      expect(changes(res.calls)).toEqual([]);
+    }
+  });
+
+  it.each<[string, string, Shop, string]>([
+    ["the release has the same Postgres", "v1", {}, "nothing to move. Use deploy.sh"],
+    ["the disk is too small", "v2", { freeKb: 1_100_000 }, "not enough free disk space"],
+    [
+      "a container is not running",
+      "v2",
+      { services: "medusa-worker exited " },
+      "not everything runs: medusa-worker exited",
+    ],
+    ["there are tables it does not carry over", "v2", { tables: "3" }, "holds tables"],
+    [
+      "the running Postgres uses another volume",
+      "v2",
+      { mounted: "something" },
+      "does not use shop_postgres-data",
+    ],
+    [
+      "the new volume was the shop's before",
+      "v2",
+      { volumes: { "postgres-data": ["17"], "postgres-data-18": ["18", "left"] } },
+      "holds data the shop once used",
+    ],
+    [
+      "nothing says which volume is the shop's",
+      "v2",
+      { volumes: { "postgres-data": ["17"], "postgres-data-18": ["18"] } },
+      "cannot tell which Postgres volume",
+    ],
+  ])("stops when %s", (_, version, shop, message) => {
+    const res = run(version, "shop", shop);
+    expect(res.err).toContain(message);
+    expect(res.code).toBe(1);
+    expect(changes(res.calls)).toEqual([]);
+  });
+
+  it("says before going back how many orders are lost, and asks", () => {
+    writeFileSync(join(dir, "postgres-upgrade"), "v1 v2 2026-12-24T10:00:00Z\n");
+    writeFileSync(join(dir, "current-release"), "v2\n");
+    const res = run("--back", "no", {
+      volumes: { "postgres-data": ["17"], "postgres-data-18": ["18", "live"] },
+      mounted: "postgres-data-18",
+    });
+    expect(res.out).toContain("LOST for the shop: everything since then. 7 orders");
+    expect(res.err).toContain("Cancelled. Nothing was changed.");
+    expect(changes(res.calls)).toEqual([]);
+    // Without a recorded upgrade there is nothing to go back to.
+    rmSync(join(dir, "postgres-upgrade"));
+    expect(run("--back", "shop").err).toContain("no upgrade is recorded");
+  });
+
+  it("deletes only a volume the shop does not use, by its full name", () => {
+    const shop: Shop = {
+      volumes: { "postgres-data": ["17"], "postgres-data-18": ["18", "live"] },
+      mounted: "postgres-data-18",
+    };
+    writeFileSync(join(dir, "current-release"), "v2\n");
+    for (const answer of ["", "yes", "postgres-data", "shop_postgres-data-18"]) {
+      const res = run("--remove-unused", answer, shop);
+      expect(res.err).toContain("Cancelled. Nothing was changed.");
+      expect(changes(res.calls)).toEqual([]);
+    }
+  });
+
+  it("goes back by itself on every way out, and never deletes the old data", () => {
+    const upgrade = text.slice(text.indexOf("# --- The upgrade ---"));
+    expect(upgrade.indexOf("trap on_exit EXIT")).toBeLessThan(upgrade.indexOf("pull --quiet"));
+    expect(upgrade).toContain("trap 'exit 130' INT TERM HUP");
+    // The only volume it removes is an unfinished copy; the old one is not even stopped before the
+    // comparison has passed.
+    expect(upgrade.match(/volume rm "[^"]+"/g)).toEqual(['volume rm "${P}_$TO_VOLUME"']);
+    expect(upgrade.indexOf("is not the same on both sides")).toBeLessThan(
+      upgrade.indexOf('stop_postgres "$OLD"'),
+    );
+    expect(existsSync(join(infra, "postgres/fingerprint.sql"))).toBe(true);
+  });
+});

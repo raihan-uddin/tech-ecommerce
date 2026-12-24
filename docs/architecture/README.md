@@ -53,7 +53,7 @@ flowchart TB
       SF["storefront<br/>Next.js 16 + Payload 3<br/>pages, /api/revalidate, /cms"]
       MS["medusa-server<br/>Store API, Admin API, /hooks, admin UI"]
       MW["medusa-worker<br/>subscribers, workflows, jobs"]
-      PG[("PostgreSQL 17<br/>DBs: medusa, payload")]
+      PG[("PostgreSQL 18<br/>DBs: medusa, payload")]
       RD[("Redis<br/>events, workflows, locks, sessions")]
       MEI[("Meilisearch<br/>index: products")]
       BK["backup cron<br/>pg_dump → age → R2"]
@@ -91,7 +91,7 @@ flowchart TB
 | storefront (Next.js + Payload) | host, 1 instance | medusa-server (Store API over the internal network), PostgreSQL `payload` DB, Meilisearch, R2, Cloudflare API (purge) | `www.<domain>` (+ `/bn`); the same image as `storefront-cms` serves `admin.<domain>/cms` (Payload admin, behind Access) |
 | medusa-server | host | PostgreSQL `medusa`, Redis, R2, payment/courier APIs | `api.<domain>` (Store API, `/hooks/*`, payment callbacks), `admin.<domain>` (admin UI + Admin API, behind Access) |
 | medusa-worker | host, same image, `workerMode: worker` | PostgreSQL, Redis, Meilisearch (admin key), storefront `/api/revalidate`, Cloudflare API, provider APIs, email/WhatsApp | not exposed |
-| PostgreSQL 17 | host | — | internal only |
+| PostgreSQL 18 | host | — | internal only |
 | Redis | host | — | internal only |
 | Meilisearch | host | — | only two search paths via Caddy, search-only key |
 | R2 | Cloudflare | — | `media.<domain>` (public bucket via custom domain); backups bucket private |

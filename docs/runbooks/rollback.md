@@ -19,6 +19,8 @@ Then check the shop and the admin by hand, and tell the team which version is li
 
 **The shop answers on the server but not from outside** (Cloudflare error 502 or 1033): look at the tunnel first. In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, every hostname must go to `http://caddy:8080`, the only container the tunnel reaches (issue 1846). `dc logs cloudflared` says whether it is connected. A roll back to a release from before that network needs nothing extra: `TUNNEL_NET` in the env file is then not used, and the empty network that stays behind does no harm.
 
+**The older release has an older Postgres** (`deploy.sh` stops and says so): it would start with the data from before the move. Take a release that has the same Postgres, or read "Going back" in [postgres-upgrade.md](postgres-upgrade.md): that loses orders.
+
 ## If the bad release changed the database schema
 The older code now runs against a newer schema. Often that works (new columns are ignored). If it does not:
 1. Stay on the old version.

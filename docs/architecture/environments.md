@@ -26,7 +26,7 @@ flowchart LR
       CADDY --> MS[medusa-server]
       CADDY --> MEI[meilisearch<br/>2 search paths only]
       MW[medusa-worker]
-      PG[(postgres 17)]
+      PG[(postgres 18)]
       RD[(redis 8 / valkey)]
       BK[backup cron]
     end

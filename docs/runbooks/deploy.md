@@ -76,7 +76,7 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 
 ## Database versions
 
-A Postgres of one major version (17) cannot open the files of another (18, 19), and Meilisearch opens only files of exactly its own version. `deploy.sh` compares the files on the server with the images of the release **before it changes anything** and stops with one sentence when they do not fit; the shop keeps running. A new version of Postgres (first number) or Meilisearch (any number) is therefore never just a new tag in `infra/compose.prod.yaml`: the files have to be moved too. The check is in the `deploy.sh` that you run, so do not go back to an older clone in `~/tech-ecommerce` to deploy an older release.
+A Postgres of one major version (17) cannot open the files of another (18, 19), and Meilisearch opens only files of exactly its own version. `deploy.sh` compares the files on the server with the images of the release **before it changes anything** and stops with one sentence when they do not fit; the shop keeps running. A new version of Postgres (first number) or Meilisearch (any number) is therefore never just a new tag in `infra/compose.prod.yaml`: the files have to be moved too. For Postgres that is `upgrade-postgres.sh`, run once per installation: [postgres-upgrade.md](postgres-upgrade.md). The check is in the `deploy.sh` that you run, so do not go back to an older clone in `~/tech-ecommerce` to deploy an older release.
 
 ## AVIF photos (issue 22)
 

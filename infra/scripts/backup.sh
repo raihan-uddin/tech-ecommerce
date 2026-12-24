@@ -39,11 +39,27 @@ mkdir -p "$WORK/db" "$WORK/env"
 PG=$(docker ps -qf "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
   -f "label=com.docker.compose.service=postgres")
 [ -n "$PG" ] || die "postgres of $COMPOSE_PROJECT_NAME is not running"
+# BACKUP_VERIFY=yes (upgrade-postgres.sh): the encrypted files are also locked for a key that exists
+# only during this run, opened with it and read to the end. The owner's key opens them as always.
+RECIPIENTS=(-r "$BACKUP_AGE_RECIPIENT")
+if [ "${BACKUP_VERIFY:-}" = yes ]; then
+  age-keygen -o "$WORK/verify.key" 2> /dev/null
+  RECIPIENTS+=(-r "$(age-keygen -y "$WORK/verify.key")")
+fi
 for db in medusa payload; do
   # The dump streams straight into age, so plaintext never touches the disk.
   docker exec -i "$PG" pg_dump -U postgres -Fc "$db" \
-    | age -r "$BACKUP_AGE_RECIPIENT" > "$WORK/db/$db.dump.age"
+    | age "${RECIPIENTS[@]}" > "$WORK/db/$db.dump.age"
   [ -s "$WORK/db/$db.dump.age" ] || die "empty dump for $db"
+  if [ "${BACKUP_VERIFY:-}" = yes ]; then
+    # As SQL: every table must be in it, to its last row ("\\." ends the rows of a table).
+    tables=$(docker exec "$PG" psql -U postgres -d "$db" -Atqc \
+      "select count(*) from pg_catalog.pg_class c where c.relkind = 'r' and c.relnamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)")
+    found=$(age -d -i "$WORK/verify.key" "$WORK/db/$db.dump.age" | docker exec -i "$PG" pg_restore -f - \
+      | awk '/^COPY .* FROM stdin;$/ { open = 1 } /^\\\.$/ && open { open = 0; n++ } END { print n + 0 }')
+    [ "$found" = "$tables" ] || die "the backup of $db holds $found of $tables tables"
+    echo "  ✔ backup of $db opened and read to the end: $found tables"
+  fi
 done
 age -r "$BACKUP_AGE_RECIPIENT" < "$ENV_FILE" > "$WORK/env/$STAMP.env.age"
 

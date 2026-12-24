@@ -79,7 +79,7 @@ x-backend-env: &backend-env
 services:
   postgres:
     <<: *service
-    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -94,7 +94,9 @@ services:
       - -c
       - max_connections=60
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # One volume per major version: Postgres opens files of its own version only. Moving to
+      # another: a new volume here, filled by scripts/upgrade-postgres.sh (docs/runbooks/postgres-upgrade.md).
+      - postgres-data-18:/var/lib/postgresql
       - ./postgres/init-users.sh:/docker-entrypoint-initdb.d/init-users.sh:ro
     # default: every app; cms: the CMS container only (issue 1303).
     networks: [default, cms]
@@ -400,6 +402,6 @@ networks:
           gateway: ${TUNNEL_NET:-10.213.84}.1
 
 volumes:
-  postgres-data:
+  postgres-data-18:
   redis-data:
   meili-data:

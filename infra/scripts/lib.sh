@@ -203,17 +203,74 @@ check_outside() { # <before>
 }
 
 # --- The databases' files and the images that open them (Dependabot PRs 1720 to 1724) ---
+# Postgres 17 and older: volume postgres-data. From 18: postgres-data-<major>, filled by
+# upgrade-postgres.sh, with its state in the file upgrade-state:
+#   copying  being filled, or a copy that failed: never used by the shop
+#   ready    complete and compared, not in use yet
+#   live     the shop's data
+#   left     was live, then the shop went back to the older version
+# No such file: that Postgres was installed new.
+
+# Prints a file of a volume of this installation; nothing when the volume or the file is not there.
+# With `version`, "unknown" when the volume holds other files but not that one.
+# A volume that does not exist yet must not be made by looking at it.
+read_volume() { # <Postgres image> <volume, without the project> <file> [version]
+  local v="${COMPOSE_PROJECT_NAME}_$2" found
+  found=$(docker volume ls -q -f "name=^$v\$") || return 1
+  [ -n "$found" ] || return 0
+  docker run --rm --network none -v "$v:/files:ro" --entrypoint sh "$1" \
+    -c 'if [ -e "/files/$1" ]; then cat "/files/$1"
+      elif [ -n "$2" ] && [ -n "$(find /files -type f ! -name upgrade-state | head -n 1)" ]; then echo unknown; fi' sh "$3" "${4:-}"
+}
+
+# "<major> <volume>" of the files that are the shop's data now; nothing when there are none yet;
+# "unclear" when two volumes hold a database and nothing says which one the shop uses; "unknown"
+# when its volume holds files without a version.
+live_postgres() { # <Postgres image>
+  local old new n state volumes
+  old=$(read_volume "$1" postgres-data PG_VERSION version) || return 1
+  volumes=$(docker volume ls -q -f "name=^${COMPOSE_PROJECT_NAME}_postgres-data-[0-9]+\$") || return 1
+  for n in $(sed 's/.*-//' <<< "$volumes" | sort -rn); do
+    new=$(read_volume "$1" "postgres-data-$n" "$n/docker/PG_VERSION" version) || return 1
+    [ -n "$new" ] || continue
+    state=$(read_volume "$1" "postgres-data-$n" upgrade-state) || return 1
+    case "$state" in
+      live) ;;
+      "") if [ -n "$old" ]; then echo unclear; return 0; fi ;;
+      *) continue ;;
+    esac
+    echo "$new postgres-data-$n"
+    return 0
+  done
+  [ -z "$old" ] || echo "$old postgres-data"
+}
+
+compose_postgres_image() { sed -nE 's/^ +image: (postgres:[^ ]+).*/\1/p' "$1"; } # <compose file>
+postgres_major() { local v=${1#postgres:}; echo "${v%%[!0-9]*}"; } # <image>
 
 # Why the release's Postgres or Meilisearch cannot open the installation's files, and returns 1;
 # else returns 0. Postgres opens files of its own major version only, Meilisearch of exactly its
 # own version. "" = no files yet (first install), or not known: nothing to say.
-data_version_problem() { # <Postgres of the files> <of the release> <Meilisearch of the files> <of the release>
-  if [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ]; then
-    echo "this shop's database files are from Postgres $1, but this release brings Postgres $2, which cannot open them. Nothing was changed and the shop keeps running. Deploy a release with Postgres $1 (docs/runbooks/deploy.md, \"Database versions\")"
+data_version_problem() { # <Postgres of the files> <of the release> <Meilisearch of the files> <of the release> <upgrade command>
+  local safe="Nothing was changed and the shop keeps running."
+  if [ "$1" = unclear ]; then
+    echo "this server has two Postgres volumes with a database and nothing says which one the shop uses. $safe See docs/runbooks/postgres-upgrade.md"
+    return 1
+  fi
+  if [ "$1" = unknown ] || [ "$3" = unknown ]; then
+    echo "the volume of $([ "$1" = unknown ] && echo Postgres || echo Meilisearch) holds files, but not the one that says which version they are from. $safe Look into the volume first"
+    return 1
+  fi
+  if [ -n "$1" ] && [ -n "$2" ] && [ "$1" -lt "$2" ]; then
+    echo "this shop's database files are from Postgres $1, but this release brings Postgres $2, which cannot open them. $safe Move the data first (docs/runbooks/postgres-upgrade.md), with: $5"
+    return 1
+  fi
+  if [ -n "$1" ] && [ -n "$2" ] && [ "$1" -gt "$2" ]; then
+    echo "this shop's data is in Postgres $1, but this release brings Postgres $2: it would start with the old data from before the upgrade, without the orders since then. $safe Deploy a release with Postgres $1, or read \"Going back\" in docs/runbooks/postgres-upgrade.md"
     return 1
   fi
   if [ -n "$3" ] && [ -n "$4" ] && [ "$3" != "$4" ]; then
-    echo "this shop's search files are from Meilisearch $3, but this release brings Meilisearch $4, which cannot open them. Nothing was changed and the shop keeps running. Deploy a release with Meilisearch $3 (docs/runbooks/deploy.md, \"Database versions\")"
+    echo "this shop's search files are from Meilisearch $3, but this release brings Meilisearch $4, which cannot open them. $safe Deploy a release with Meilisearch $3 (docs/runbooks/deploy.md, \"Database versions\")"
     return 1
   fi
 }

@@ -1,0 +1,103 @@
+# Move a shop to a newer Postgres
+
+Source: `infra/scripts/upgrade-postgres.sh`, `infra/postgres/fingerprint.sql`. For whoever deploys the shop, once per installation. Production needs the owner's approval first.
+
+Postgres 18 cannot open the files of Postgres 17. A release that brings a new major version of Postgres is therefore installed with `upgrade-postgres.sh` instead of `deploy.sh`. `deploy.sh` notices this before it changes anything, stops, and prints the command. After the upgrade, releases are deployed with `deploy.sh` as before.
+
+**Why 18 and not 19 (Dec 2026):** 19.0 is five weeks old and has had no bugfix release yet, and our database driver is not tested against it. Version 18 is supported until November 2030.
+
+## What the shop notices
+
+- **Closed for @@CLOSED@@.** Visitors see the "back in a few minutes" page, and for the last part of it Cloudflare's own error page. `api.` and `admin.` answer with an error. Payment companies and couriers send their messages again later.
+- Do it at a quiet hour, but **not between 01:45 and 02:30 Asia/Dhaka**: the nightly backup runs at 02:00.
+- Nobody should work in the admin or the CMS while it runs. What was typed but not saved is lost.
+
+@@TABLE@@
+
+## Before you start
+
+- The shop runs normally and the last `deploy.sh` ended with ✔.
+- `age-keygen` is on the server (`command -v age-keygen`; it comes with the `age` package). The script uses it to open its own backup again.
+- Free disk: the script needs twice the size of the databases plus 1 GB, and checks this itself. The new images come on top, as with any release.
+- `~/tech-ecommerce` is on the newest `main`. **Never deploy from an older clone after this:** the older `deploy.sh` does not know the check.
+
+## The upgrade
+
+Run it in `tmux`, so that a lost SSH connection does not stop it:
+
+```sh
+tmux new -s postgres
+cd ~/tech-ecommerce && git fetch --tags && git checkout main && git pull
+infra/scripts/upgrade-postgres.sh /srv/<client>-prod <version>
+```
+
+What it does:
+
+1. **Shop open:** checks the versions, the free disk space, that everything runs, and that nothing is in the database which it would not carry over. Then it asks for the project name.
+2. **Shop open:** makes a backup as before every deploy, opens it again and reads it to the end. Starts the new Postgres beside the old one, on a **new volume** (`<project>_postgres-data-18`).
+3. **Shop closed:** stops everything that writes, copies the data, and compares both sides: the rows of every table (number and content), sequences, extensions, roles and their rights (the CMS role and the audit owner too), settings and collation.
+4. **Shop closed:** starts the release on the new Postgres and runs the smoke test, with the tunnel off.
+5. Opens the shop and checks it from outside.
+
+It ends with `✔ <project> runs <version> on Postgres 18; the shop was closed for … s`.
+
+**If anything fails, it goes back by itself** and says so: the old version starts again on the old volume, which was only read. Nothing is lost, because nobody could order in between. Read the line with ✖ in `/srv/<client>-prod/deploy.log`, repair the cause, run it again. One exception: when the very last check fails after new orders came in, it does not go back, because that would lose them. It says so and leaves the decision to you.
+
+If the server itself went down in the middle, run `deploy.sh /srv/<client>-prod "$(cat /srv/<client>-prod/current-release)"`: it starts the version that has the shop's data.
+
+## Afterwards
+
+- Open the shop, search for a product, place a test order, log in to the admin and the CMS.
+- Look at the "background jobs" and order emails of the last hour: a job that was running when the shop closed runs again.
+- The first nightly backup after it: check that it arrived ([backups.md](backups.md)).
+
+## Going back
+
+**Within the script** nothing is lost. **Later, after the shop was open on the new version**, going back means the data from before the upgrade:
+
+> **Lost for the shop:** every order, payment, customer account, stock and price change, setting, review and CMS text made since the upgrade. A backup of them is made, but they do not come back into the shop by themselves.
+
+So first ask whether it is needed at all. A fault in the shop's code is repaired by an older release that also has Postgres 18, without losing anything ([rollback.md](rollback.md)). Going back to Postgres 17 is for a fault in the database itself, and it is the owner's decision.
+
+```sh
+infra/scripts/upgrade-postgres.sh /srv/<client>-prod --back
+```
+
+It says how many orders would be lost and asks for the project name. Then it closes the shop, writes the numbers of those orders to `orders-since-postgres-upgrade-<time>.txt`, makes a backup and starts the old release on the old volume. Then:
+
+1. Rebuild search ([search-reindex.md](search-reindex.md)): it still has the newer products and prices.
+2. Enter the orders again by hand from the list and the staff order emails. Compare the payments with the bKash, Nagad and SSLCOMMERZ accounts, and the parcels with the couriers: those companies still have them. New orders get the same numbers a second time, so tell customers which number counts.
+3. The audit log's chain ends earlier than the last backup noted ([audit-db-role.md](audit-db-role.md)). That is expected here; write down the date and the reason.
+
+To try the upgrade again later, first delete the volume that was left (next section).
+
+## Deleting the old data
+
+Keep it for about two weeks. It needs the space of the old database. Then:
+
+```sh
+infra/scripts/upgrade-postgres.sh /srv/<client>-prod --remove-unused
+```
+
+It shows which volumes the shop does not use and deletes one only after you typed its full name. After that there is no `--back` any more, only the backups. The old volume also holds customer data, so do not keep it for longer than needed.
+
+## "Two Postgres volumes … nothing says which one the shop uses"
+
+A volume of the new version exists that this script did not make, for example because a release was started by hand with `docker compose up`. Do not guess and do not delete anything. Look into both (`docker volume ls`, the newest orders in each) and ask the lead.
+
+## Developers: the local database
+
+`compose.yaml` has Postgres 18 with a volume of its own (`postgres-data-18`), so `docker compose up -d` starts an **empty** database, and the old one stays in `postgres-data`. Either seed again (README), or bring your data along. Before you pull this change, with the old container still running:
+
+```sh
+docker compose exec -T postgres pg_dumpall -U technova > ~/technova-17.sql   # a private file, not in the repo
+```
+
+After pulling:
+
+```sh
+docker compose up -d postgres
+docker compose exec -T postgres psql -U technova -d postgres < ~/technova-17.sql
+```
+
+"already exists" for the role `technova` and the databases the first start made is fine. The old volume can go when you no longer need it: `docker volume rm technova_postgres-data`.

@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+# Move one installation's databases to the Postgres version of a release, on the server, as the
+# deploy user. Runbook, with times and what can be lost: docs/runbooks/postgres-upgrade.md.
+#
+#   infra/scripts/upgrade-postgres.sh <env-dir> <version>         move the data and deploy <version>
+#   infra/scripts/upgrade-postgres.sh <env-dir> --back            later: back to the old version
+#   infra/scripts/upgrade-postgres.sh <env-dir> --remove-unused   delete a volume the shop left
+#
+# The data is copied (pg_dump | pg_restore) into a new volume. The old volume is only read and
+# stays as it is: it is the way back. Until the new version is compared, started and tested the
+# shop stays closed, so going back then loses nothing, and the script does that by itself.
+# Production needs the owner's approval before this runs.
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+
+usage() { echo "usage: $0 <env-dir> <version> | --back | --remove-unused" >&2; exit 2; }
+[ $# -eq 2 ] || usage
+ENV_DIR=$(cd "$1" && pwd)
+ENV_FILE="$ENV_DIR/.env"
+REPO_DIR=$(cd "$(dirname "$0")/../.." && pwd)
+SCRIPTS="$REPO_DIR/infra/scripts"
+LOG="$ENV_DIR/deploy.log"
+RECORD="$ENV_DIR/postgres-upgrade" # "<from release> <to release> <time the shop opened on it>"
+load_env "$ENV_FILE"
+P=${COMPOSE_PROJECT_NAME:?set in $ENV_FILE}
+: "${DOMAIN:?set in $ENV_FILE}" "${POSTGRES_PASSWORD:?set in $ENV_FILE}"
+
+log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
+
+# As in deploy.sh.
+release_dir() { echo "$ENV_DIR/releases/$1"; }
+fetch_release() {
+  local dir
+  dir=$(release_dir "$1")
+  [ -d "$dir/infra" ] && return 0
+  git -C "$REPO_DIR" fetch --quiet --tags origin
+  git -C "$REPO_DIR" rev-parse --verify --quiet "refs/tags/$1" > /dev/null || die "tag $1 not found"
+  mkdir -p "$dir"
+  git -C "$REPO_DIR" archive "refs/tags/$1" infra | tar -x -C "$dir"
+}
+compose() {
+  local v=$1; shift
+  RELEASE="$v" docker compose -p "$P" -f "$(release_dir "$v")/infra/compose.prod.yaml" --env-file "$ENV_FILE" "$@"
+}
+
+container() { docker ps -qf "label=com.docker.compose.project=$P" -f "label=com.docker.compose.service=postgres"; }
+sql() { # <container> <database> <query>
+  docker exec -e PGOPTIONS="-c search_path=pg_catalog" "$1" psql -U postgres -d "$2" -v ON_ERROR_STOP=1 -AtqX -c "$3"
+}
+set_state() { # <volume, without the project> <state>
+  docker run --rm --network none -v "${P}_$1:/files" --entrypoint sh "$IMAGE" -c 'echo "$1" > /files/upgrade-state' sh "$2"
+}
+confirm() { # <what is asked for> <the answer that goes on>
+  local answer
+  read -r -p "$1: " answer || true
+  [ "$answer" = "$2" ] || die "Cancelled. Nothing was changed."
+}
+
+# The shop's pages answer "back in a few minutes" (Caddy); everything that writes is stopped. api.
+# and admin. answer an error meanwhile: payment companies and couriers send their messages again.
+close_shop() { # <version>
+  MAINTENANCE=on compose "$1" up -d --no-deps --wait caddy
+  compose "$1" --profile storefront --profile cms stop -t 60 storefront storefront-cms medusa-worker medusa-server
+}
+stop_postgres() { # <container>: time for a clean shutdown (Docker's own 10 s may be too short)
+  docker stop -t 300 "$1" > /dev/null
+  [ "$(docker inspect -f '{{.State.ExitCode}}' "$1")" = 0 ] || die "Postgres did not shut down cleanly"
+}
+
+VERSION=$2
+CURRENT=$(cat "$ENV_DIR/current-release" 2> /dev/null) || die "no $ENV_DIR/current-release: nothing is installed here"
+IMAGE=$(compose_postgres_image "$(release_dir "$CURRENT")/infra/compose.prod.yaml")
+[ -n "$IMAGE" ] || die "cannot read the Postgres image of $CURRENT"
+exec 9> "$ENV_DIR/postgres-upgrade.lock"
+flock -n 9 || die "an upgrade of this installation is already running"
+LIVE=$(live_postgres "$IMAGE") || die "could not read the database files' versions"
+[[ $LIVE =~ ^[0-9]+\ postgres-data ]] || die "cannot tell which Postgres volume the shop uses (${LIVE:-none found}): docs/runbooks/postgres-upgrade.md"
+FROM_MAJOR=${LIVE%% *}
+FROM_VOLUME=${LIVE#* }
+
+# --- Delete a volume the shop no longer uses ---
+if [ "$VERSION" = --remove-unused ]; then
+  mapfile -t unused < <(docker volume ls -q -f "name=^${P}_postgres-data" | grep -vxF "${P}_$FROM_VOLUME" || true)
+  echo "The shop's data is in ${P}_$FROM_VOLUME (Postgres $FROM_MAJOR), since $(cut -d' ' -f3 "$RECORD" 2> /dev/null || echo "the installation")."
+  [ "${#unused[@]}" -gt 0 ] || { echo "There is no other Postgres volume."; exit 0; }
+  [ -n "$(container)" ] || die "Postgres is not running: check the shop first"
+  docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$(container)" | grep -qF "${P}_$FROM_VOLUME " \
+    || die "the running Postgres does not use ${P}_$FROM_VOLUME: check the shop first"
+  printf 'Not used: %s\n' "${unused[@]}"
+  echo "Deleting one cannot be undone. Without the volume of the older version there is no --back any more, only the backups."
+  read -r -p "Type the full name of the volume to delete: " answer || true
+  printf '%s\n' "${unused[@]}" | grep -qxF "${answer:-}" || die "Cancelled. Nothing was changed."
+  docker volume rm "$answer" > /dev/null
+  log "deleted the unused Postgres volume $answer"
+  exit 0
+fi
+
+# --- Back to the older version, after the shop has been open on the new one ---
+if [ "$VERSION" = --back ]; then
+  read -r BACK_TO MOVED_TO SINCE < "$RECORD" 2> /dev/null || die "no upgrade is recorded in $RECORD"
+  old_image=$(compose_postgres_image "$(release_dir "$BACK_TO")/infra/compose.prod.yaml")
+  [ "$(postgres_major "$old_image")" -lt "$FROM_MAJOR" ] || die "the shop's data is in Postgres $FROM_MAJOR already"
+  PG=$(container)
+  [ -n "$PG" ] || die "Postgres is not running: start the shop first, so that a backup can be made"
+  LOST="$ENV_DIR/orders-since-postgres-upgrade-$(date -u +%Y%m%dT%H%M%SZ).txt"
+  orders="from public.\"order\" where created_at >= '$SINCE'::timestamptz"
+  cat << EOF
+This starts $BACK_TO again with the data from before the upgrade ($SINCE).
+LOST for the shop: everything since then. $(sql "$PG" medusa "select count(*) $orders") orders, and every payment, customer account,
+stock and price change, setting, review and CMS text made since. A backup of it is made first, and
+the volume ${P}_$FROM_VOLUME stays, but nothing of it comes back into the shop by itself.
+The numbers of those orders go to $LOST
+EOF
+  confirm "Type the project name ($P) to continue" "$P"
+  log "going back from $CURRENT (Postgres $FROM_MAJOR) to $BACK_TO"
+  STAGE=before
+  on_exit_back() {
+    [ "$STAGE" != done ] || return 0
+    trap '' INT TERM HUP
+    set +e
+    if [ "$STAGE" = before ]; then
+      log "✖ stopped before anything was changed: opening $CURRENT again"
+      compose "$CURRENT" up -d --wait --wait-timeout 300 || log "✖ it did not start: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT"
+    else
+      log "✖ $BACK_TO is not running yet. Its data is untouched. Next: $SCRIPTS/deploy.sh $ENV_DIR $BACK_TO"
+    fi
+    exit 1
+  }
+  trap on_exit_back EXIT
+  trap 'exit 130' INT TERM HUP
+  close_shop "$CURRENT"
+  (umask 077; sql "$PG" medusa "select 'order ' || coalesce(display_id::text, '-') || ' ' || id || ' ' || to_char(created_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC' $orders order by created_at" > "$LOST")
+  BACKUP_VERIFY=yes "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-back-to-$BACK_TO" | tee -a "$LOG"
+  stop_postgres "$PG"
+  STAGE=after
+  set_state "$FROM_VOLUME" left
+  echo "$BACK_TO" > "$ENV_DIR/current-release"
+  echo "$CURRENT" > "$ENV_DIR/previous-release"
+  mv "$RECORD" "$RECORD.undone"
+  compose "$BACK_TO" up -d --wait --wait-timeout 300 --remove-orphans
+  STAGE=done
+  check_outside 200 || log "  ✖ the shop does not answer from outside: check the tunnel"
+  log "✔ $BACK_TO is live again with the data of $SINCE. Rebuild search now (docs/runbooks/search-reindex.md); orders to enter again: $LOST"
+  exit 0
+fi
+
+# --- The upgrade ---
+case "$VERSION" in -*) usage ;; esac
+fetch_release "$VERSION"
+compose "$VERSION" config --quiet
+IMAGE=$(compose_postgres_image "$(release_dir "$VERSION")/infra/compose.prod.yaml")
+TO_MAJOR=$(postgres_major "$IMAGE")
+TO_VOLUME="postgres-data-$TO_MAJOR"
+NEW="$P-postgres-upgrade" # the container that fills the new volume; the shop never reaches it
+[ "$TO_MAJOR" -gt "$FROM_MAJOR" ] || die "the shop's data is in Postgres $FROM_MAJOR and $VERSION brings $TO_MAJOR: nothing to move. Use deploy.sh"
+grep -qE "^ +- $TO_VOLUME:/var/lib/postgresql\$" "$(release_dir "$VERSION")/infra/compose.prod.yaml" \
+  || die "$VERSION does not keep its data in $TO_VOLUME"
+
+log "Postgres $FROM_MAJOR to $TO_MAJOR on $P: $CURRENT to $VERSION. Checks first, the shop stays open"
+OLD=$(container)
+[ -n "$OLD" ] && [ "$(docker inspect -f '{{.State.Health.Status}}' "$OLD")" = healthy ] || die "Postgres is not running and healthy"
+docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$OLD" | grep -qF "${P}_$FROM_VOLUME " || die "the running Postgres does not use ${P}_$FROM_VOLUME"
+stopped=$(compose "$CURRENT" ps -a --format '{{.Service}} {{.State}} {{.Health}}' | grep -vE ' running (healthy)?$' || true)
+[ -z "$stopped" ] || die "not everything runs: $stopped. Repair the shop first"
+case "$(read_volume "$IMAGE" "$TO_VOLUME" upgrade-state)" in
+  "" | copying | ready) ;; # nothing there, or a copy that never was the shop's
+  *) die "${P}_$TO_VOLUME holds data the shop once used: look at it, then delete it with $0 $ENV_DIR --remove-unused" ;;
+esac
+# What this script does not carry over: none of our installations has any of it.
+[ -z "$(sql "$OLD" postgres "select name from pg_file_settings where sourcefile like '%postgresql.auto.conf'")" ] || die "settings made with ALTER SYSTEM: put them in the compose file first"
+[ "$(sql "$OLD" postgres "select count(*) from pg_class where oid >= 16384")" = 0 ] || die "the database \"postgres\" holds tables: move them first"
+[ "$(sql "$OLD" postgres "select count(*) from pg_tablespace")" = 2 ] || die "there are extra tablespaces"
+DBS=$(sql "$OLD" postgres "select datname from pg_database where not datistemplate and datname <> 'postgres' order by datname")
+while read -r db; do [[ $db =~ ^[a-z_][a-z0-9_]*$ ]] || die "a database has an unusual name: $db"; done <<< "$DBS"
+# The new files, once more the same for its log, and 1 GB to spare. Images come on top.
+need=$(($(sql "$OLD" postgres "select sum(pg_database_size(datname)) / 1024 from pg_database" | cut -d. -f1) * 2 + 1024 * 1024))
+free=$(docker exec "$OLD" sh -c 'df -Pk "$PGDATA"' | awk 'NR == 2 { print $4 }')
+log "  disk: $((free / 1024)) MB free, $((need / 1024)) MB needed"
+[ "$free" -gt "$need" ] || die "not enough free disk space"
+echo "The shop will be closed for a few minutes (docs/runbooks/postgres-upgrade.md)."
+confirm "Type the project name ($P) to continue" "$P"
+
+PHASE=open
+previous=$(cat "$ENV_DIR/previous-release" 2> /dev/null || true)
+# Every way out of this script before the end comes through here, a lost connection too.
+on_exit() {
+  local code=$?
+  [ "$PHASE" != done ] || return 0
+  trap '' INT TERM HUP
+  set +e
+  docker rm -f "$NEW" > /dev/null 2>&1
+  if [ "$PHASE" = open ]; then
+    log "✖ stopped before the shop was closed (exit $code): nothing was changed, $CURRENT keeps running"
+    exit 1
+  fi
+  # Never away from new orders by itself: they are only in the new volume.
+  if [ "$PHASE" = opened ]; then
+    local since orders
+    since=$(cut -d' ' -f3 "$RECORD")
+    orders=$(sql "$(container)" medusa "select count(*) from public.\"order\" where created_at >= '$since'::timestamptz" 2> /dev/null)
+    if [ "${orders:-0}" -gt 0 ]; then
+      log "✖ the last check failed (exit $code), but $orders new orders came in: the shop stays on $VERSION. Check it now. Back without those orders: $0 $ENV_DIR --back"
+      exit 1
+    fi
+    mv "$RECORD" "$RECORD.undone"
+  fi
+  log "✖ the upgrade failed (exit $code): starting $CURRENT again on Postgres $FROM_MAJOR"
+  # Only once it was opened can the new volume hold anything the old one does not have.
+  if [ "$PHASE" = opened ]; then set_state "$TO_VOLUME" left; fi
+  if [ "$PHASE" = closed ]; then set_state "$TO_VOLUME" copying; fi
+  echo "$CURRENT" > "$ENV_DIR/current-release"
+  if [ -n "$previous" ]; then echo "$previous" > "$ENV_DIR/previous-release"; fi
+  if compose "$CURRENT" up -d --wait --wait-timeout 300 --remove-orphans; then
+    log "✔ back on $CURRENT with Postgres $FROM_MAJOR and all data as it was when the shop closed. Nothing was deleted; the shop was closed for $((SECONDS - closed_at)) s"
+  else
+    log "✖ $CURRENT did not start either. The data is untouched in ${P}_$FROM_VOLUME. Next: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT"
+  fi
+  exit 1
+}
+trap on_exit EXIT
+trap 'exit 130' INT TERM HUP
+
+compose "$VERSION" pull --quiet
+log "backup, read back to the end"
+BACKUP_VERIFY=yes "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION" | tee -a "$LOG"
+
+# The new Postgres, beside the old one and unknown to the shop, with an empty data folder.
+docker rm -f "$NEW" > /dev/null 2>&1 || true
+if [ -n "$(docker volume ls -q -f "name=^${P}_$TO_VOLUME\$")" ]; then
+  docker volume rm "${P}_$TO_VOLUME" > /dev/null # a copy that never was the shop's (checked above)
+fi
+# Nothing is forced to the disk while it fills (a busy disk needs minutes for the thousands of small
+# files one by one): that happens once, below, before the copy counts as ready.
+# The labels Compose gives its volumes, so that it takes this one as its own.
+docker volume create --label "com.docker.compose.project=$P" --label "com.docker.compose.volume=$TO_VOLUME" "${P}_$TO_VOLUME" > /dev/null
+set_state "$TO_VOLUME" copying
+export POSTGRES_PASSWORD
+docker run -d --name "$NEW" --network "${P}_default" -e POSTGRES_PASSWORD -v "${P}_$TO_VOLUME:/var/lib/postgresql" "$IMAGE" \
+  postgres -c fsync=off -c full_page_writes=off -c maintenance_work_mem=128MB > /dev/null
+in_new() { docker exec -e PGOPTIONS="-c search_path=pg_catalog" "$NEW" sh -c "set -eo pipefail; export PGPASSWORD=\"\$POSTGRES_PASSWORD\"; $1"; }
+# Over TCP: the image's first start answers on the socket before it is ready.
+for _ in $(seq 60); do in_new 'pg_isready -q -h 127.0.0.1 -U postgres' 2> /dev/null && break; sleep 1; done
+in_new 'psql -h postgres -U postgres -Atqc "select 1" > /dev/null' || die "POSTGRES_PASSWORD in $ENV_FILE does not open the running Postgres"
+
+outside_before=$(outside_status)
+closed_at=$SECONDS
+PHASE=closed
+log "closing the shop"
+close_shop "$CURRENT"
+others="select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()"
+for _ in $(seq 15); do [ "$(sql "$OLD" postgres "$others")" = 0 ] && break; sleep 1; done
+[ "$(sql "$OLD" postgres "$others")" = 0 ] || die "something is still connected to the database"
+
+log "copying the data"
+in_new "pg_dumpall -h postgres -U postgres --globals-only | grep -v '^CREATE ROLE postgres;\$' | psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qX > /dev/null"
+for db in $DBS; do
+  in_new "pg_dump -h postgres -U postgres -Fc --create $db | pg_restore -U postgres -d postgres --create --exit-on-error"
+done
+# Rights on Postgres's own two databases, which a dump leaves out (payload-shop.sql closes them).
+sql "$OLD" postgres "select format('REVOKE ALL ON DATABASE %I FROM PUBLIC;', datname) from pg_database where datname in ('postgres', 'template1')
+  union all select format('GRANT %s ON DATABASE %I TO %s;', a.privilege_type, d.datname, coalesce(quote_ident(r.rolname), 'PUBLIC'))
+  from pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a left join pg_roles r on r.oid = a.grantee
+  where d.datname in ('postgres', 'template1') and a.grantee <> d.datdba" \
+  | docker exec -i "$NEW" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qX
+in_new 'vacuumdb -U postgres --all --analyze-only --quiet'
+
+log "comparing old and new"
+WORK=$(mktemp -d)
+for db in $DBS; do
+  for side in "old $OLD" "new $NEW"; do
+    docker exec -i -e PGOPTIONS="-c search_path=pg_catalog -c default_transaction_read_only=on" "${side#* }" \
+      psql -U postgres -d "$db" -v ON_ERROR_STOP=1 -AtqX -f - < "$(release_dir "$VERSION")/infra/postgres/fingerprint.sql" > "$WORK/${side%% *}"
+  done
+  # Names and numbers only: neither side holds a value of a row or a password.
+  diff "$WORK/old" "$WORK/new" > "$WORK/diff" || { head -20 "$WORK/diff" | cut -c1-300 | tee -a "$LOG"; rm -r "$WORK"; die "$db is not the same on both sides"; }
+  log "  ✔ $db: $(grep -c '^rows|' "$WORK/new") tables with $(awk -F'|' '/^rows\|/ { n += $3 } END { print n + 0 }' "$WORK/new") rows, $(grep -c '^sequence|' "$WORK/new" || true) sequences, extensions, roles, rights, settings and collation are the same"
+done
+rm -r "$WORK"
+
+stop_postgres "$NEW"
+docker rm "$NEW" > /dev/null
+docker run --rm --network none -u postgres -v "${P}_$TO_VOLUME:/var/lib/postgresql" --entrypoint sh "$IMAGE" \
+  -c 'initdb --sync-only --sync-method=syncfs -D "$PGDATA"' > /dev/null || die "the copy could not be written to the disk"
+stop_postgres "$OLD"
+set_state "$TO_VOLUME" ready
+
+log "starting $VERSION, still closed to visitors"
+DEPLOY_CLOSED=yes "$SCRIPTS/deploy.sh" "$ENV_DIR" "$VERSION"
+
+PHASE=opened
+set_state "$TO_VOLUME" live
+echo "$CURRENT $VERSION $(date -u +%FT%TZ)" > "$RECORD"
+log "opening the shop"
+compose "$VERSION" up -d --wait --wait-timeout 300
+check_outside "$outside_before" || die "not reachable from outside any more"
+PHASE=done
+log "✔ $P runs $VERSION on Postgres $TO_MAJOR; the shop was closed for $((SECONDS - closed_at)) s"
+log "  The old data stays in ${P}_$FROM_VOLUME. Back to it: $0 $ENV_DIR --back (loses what is new since now)."
+log "  After about two weeks without trouble: $0 $ENV_DIR --remove-unused"
