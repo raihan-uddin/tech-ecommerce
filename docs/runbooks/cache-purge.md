@@ -22,6 +22,7 @@ Publishing, unpublishing or deleting a guide, an info/policy page or the menus i
 | Normally | up to 60 s (Cloudflare's Edge TTL) |
 | Several saves in a row | up to 20 s more: signals go at most every 20 s, and the last save is always sent |
 | Header and footer menus on page types in `EDGE_STALE_PAGES` | up to about 6 minutes ("Old copy while refreshing" below) |
+| More than about 20 minutes of publishing without a break | up to 10 minutes: the CMS sends up to 3 signals a minute, but the shop takes 60 an hour and then refuses them for a while |
 | The signal fails | up to 10 minutes, when the shop refreshes by itself, plus the time at Cloudflare |
 
 To show it sooner, purge the hostname (step 5) after the shop has the new text.
