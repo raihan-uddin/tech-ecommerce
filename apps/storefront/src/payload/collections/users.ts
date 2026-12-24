@@ -184,7 +184,7 @@ export const Users: CollectionConfig = {
         description: {
           en: "Tick to stop this person signing in. They are signed out at once; nothing they wrote is deleted. Untick to let them in again.",
           "bn-BD":
-            "টিক দিলে এই ব্যক্তি আর সাইন ইন করতে পারবেন না। সঙ্গে সঙ্গে সাইন আউট হয়ে যাবেন; তাঁর লেখা কিছুই মুছবে না। আবার ঢুকতে দিতে টিক তুলে দিন।",
+            "টিক দিলে এই ব্যক্তি আর লগইন করতে পারবেন না। সঙ্গে সঙ্গে লগআউট হয়ে যাবেন; তাঁর লেখা কিছুই মুছবে না। আবার ঢুকতে দিতে টিক তুলে দিন।",
         },
       },
     },
