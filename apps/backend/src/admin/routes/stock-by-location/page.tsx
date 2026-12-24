@@ -11,6 +11,7 @@ import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import {
+  inStockText,
   NOT_SOLD,
   quantityText,
   type LocationQty,
@@ -181,8 +182,7 @@ const StockByLocationPage = () => {
                 {l.name}
               </Text>
               <Text size="small" className="text-ui-fg-subtle">
-                {l.skus_in_stock}
-                {t({ en: " products in stock", bn: "টি পণ্য স্টকে আছে" })}
+                {t(inStockText(l.skus_in_stock))}
               </Text>
               {!l.sells && (
                 <Badge size="2xsmall" color="orange">

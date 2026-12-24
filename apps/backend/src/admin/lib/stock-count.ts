@@ -14,6 +14,8 @@ export type CountChange = {
 export type CountIssue = { line: number; sku: string; problem: string; value: string };
 export type CountPreview = {
   locations: string[];
+  /** The names of the locations the shop does not sell from. */
+  not_sold: string[];
   counted: number;
   changes: CountChange[];
   unchanged: number;
@@ -115,6 +117,27 @@ export const APPLY_FAILED: Text = {
 
 /** The change would put more in stock than the system has now. */
 export const raisesStock = (c: Pick<CountChange, "from" | "to">) => c.to > c.from;
+
+/** When customers see the counted stock: never at a location the shop does not sell from. */
+export function websiteText(p: Pick<CountPreview, "changes" | "not_sold">): Text {
+  const hidden = p.changes.filter((c) => p.not_sold.includes(c.location)).length;
+  if (!hidden) {
+    return {
+      en: "The website shows the new stock right away.",
+      bn: "ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে।",
+    };
+  }
+  if (hidden === p.changes.length) {
+    return {
+      en: "The website does not change: the shop does not sell from this stock.",
+      bn: "ওয়েবসাইটে কিছু বদলাবে না: দোকান এই স্টক থেকে বিক্রি করে না।",
+    };
+  }
+  return {
+    en: "The website shows the new stock right away, except at locations marked “Not sold in the shop”.",
+    bn: "ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে, তবে “দোকানে বিক্রি হয় না” লেখা লোকেশনের স্টক দেখাবে না।",
+  };
+}
 
 /** The stock moved, or may have been written: the counted number cannot be used again. */
 export const countAgain = (r: NotApplied) =>

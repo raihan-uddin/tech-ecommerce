@@ -38,7 +38,14 @@ const SHOP_SETTINGS = [
   HERO_RULES,
 ];
 
-export default defineConfig({
+// CI runs two halves side by side, each on its own storefront and mock: "pages" (the desktop and
+// mobile projects) and "settings" (the projects that change the whole shop, one after the other).
+// Unset, everything runs in order on one storefront.
+const PART = process.env.E2E_PART;
+if (PART && PART !== "pages" && PART !== "settings") throw new Error(`E2E_PART: ${PART}?`);
+const PAGES = ["desktop", "mobile"];
+
+const config = defineConfig({
   testDir: "./tests",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -73,7 +80,7 @@ export default defineConfig({
     {
       name: "theme",
       testMatch: THEME,
-      dependencies: ["desktop", "mobile"],
+      dependencies: PART ? [] : PAGES,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Free-delivery off mutates shop-wide delivery settings, so it runs alone after theme.
@@ -190,3 +197,9 @@ export default defineConfig({
     },
   ],
 });
+
+// PART leaves out the other half (a new project belongs to "settings").
+export default {
+  ...config,
+  projects: config.projects!.filter((p) => !PART || PAGES.includes(p.name!) === (PART === "pages")),
+};

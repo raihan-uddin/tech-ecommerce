@@ -1,5 +1,7 @@
 // Small text helpers for CMS documents (issue 1303). Pure, so they are unit tested.
 
+import { publicStaffName } from "@technova/clients/staff-name";
+
 /** A URL slug: lower-case Latin letters and digits joined by single hyphens. */
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -19,6 +21,17 @@ export function slugify(title: string): string {
 export function validateSlug(value: unknown): true | string {
   if (typeof value !== "string" || value === "") return "Required";
   return SLUG.test(value) ? true : "Use a-z, 0-9 and single hyphens only";
+}
+
+/** A person's name customers read (an author): never empty, an email address or a user id. */
+export function validatePublicName(
+  value: unknown,
+  { req }: { req?: { i18n?: { language?: string } } } = {},
+): true | string {
+  if (publicStaffName(value)) return true;
+  return req?.i18n?.language?.startsWith("bn")
+    ? "ব্যক্তির নাম লিখুন, ইমেইল ঠিকানা নয়: গ্রাহকরা এটি দেখেন"
+    : "Enter the person's name, not an email address: customers see it";
 }
 
 /** `page` and `type` are listing routes under /guides, so a post cannot use them. */
