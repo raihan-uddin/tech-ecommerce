@@ -510,7 +510,13 @@ test("lost answer, online payment: pressing again shows the open payment, and on
   expect(await orders(page, phone)).toBe(0);
   await placeOrder(page);
   // The first press opened a payment: that one goes on, no second one (issue 1887).
-  await page.getByRole("link", { name: "I have not paid yet: continue to payment" }).click();
+  const pay = page.getByRole("link", { name: "I have not paid yet: continue to payment" });
+  // Who approved a bKash payment may think that it is paid: the way to check it is right there.
+  const check = page.getByRole("link", { name: "I have paid: check my payment" });
+  const [a, b] = [(await pay.boundingBox())!, (await check.boundingBox())!];
+  expect(b.height).toBe(a.height);
+  if (!isMobile) expect(b.y).toBe(a.y);
+  await pay.click();
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
   expect(await orders(page, phone)).toBe(0);
   await gateway("paid");
@@ -550,7 +556,7 @@ for (const said of ["paid", "silent"] as const) {
 
     const payLink = page.getByRole("link", { name: /continue to payment/ });
     if (said === "silent") {
-      const unknown = page.getByText(/We could not find out whether your payment went through/);
+      const unknown = page.getByText(/We could not find out yet whether your payment went through/);
       for (const path of [null, "/cart", "/checkout"]) {
         if (path) await page.goto(path);
         await expect(unknown).toBeVisible();

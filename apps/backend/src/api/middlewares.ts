@@ -542,6 +542,14 @@ const gatewaySessionLimit = rateLimit({
   perIdentifier: 5,
   identifiers: (req) => [req.params.id],
 });
+/** Each answer asks the gateway (issue 1887): a page load per call, so roomy for a real shopper. */
+const openPaymentLimit = rateLimit({
+  name: "open-payment",
+  windowSec: 900,
+  perIp: 120,
+  perIdentifier: 30,
+  identifiers: (req) => [req.params.id],
+});
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
   const gateway = GATEWAYS.find((g) => g.provider_id === provider);
@@ -2311,6 +2319,7 @@ export default defineMiddlewares({
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
     { matcher: "/store/carts/:id/cancel-payment", middlewares: [markCartCancelPayment] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    { matcher: "/store/carts/:id/open-payment", methods: ["GET"], middlewares: [openPaymentLimit] },
     {
       matcher: "/store/carts/:id",
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],

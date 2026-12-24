@@ -57,21 +57,22 @@ export function OpenPayment({
             {t("openContinue")}
           </ButtonLink>
         ) : null}
+        {/* Beside the link: who approved a bKash payment may think that it is paid. */}
+        <ButtonLink href={localePath(routes.paymentReturn, locale)} size="lg" variant="secondary">
+          {t("openCheck")}
+        </ButtonLink>
         <form action={cancel} className="contents">
           <input type="hidden" name="locale" value={locale} />
-          <Button type="submit" size="lg" variant="secondary" loading={cancelling}>
+          <Button type="submit" size="lg" variant="ghost" loading={cancelling}>
             {t("openCancel")}
           </Button>
         </form>
-        <ButtonLink href={localePath(routes.paymentReturn, locale)} size="lg" variant="ghost">
-          {t("openCheck")}
-        </ButtonLink>
       </div>
       {unknown && !cancelling ? (
         <Alert variant="warning" live>
           <span className="flex flex-col items-start gap-3">
             <span>
-              {t("openUnknown")}
+              {t(state.status === "unknown" ? "openUnknown" : "openUnsure")}
               {phone ? <> {t("payProblemCall", { phone })}</> : null}
             </span>
             <Button

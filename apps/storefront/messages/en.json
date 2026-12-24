@@ -992,6 +992,7 @@
     "openContinue": "I have not paid yet: continue to payment",
     "openCancel": "Cancel payment and change the cart",
     "openCheck": "I have paid: check my payment",
+    "openUnsure": "We could not find out yet whether your payment went through. If money was taken, do not pay again: keep this cart and check your payment again in a minute. If you are sure that you did not pay, you can also leave this cart and start a new one.",
     "openUnknown": "We could not find out whether your payment went through. It may not be cancelled. If money was taken, do not pay again. Please try again in a minute. If you are sure that you did not pay, you can also leave this cart and start a new one. If you have paid, keep this cart and check your payment again.",
     "openCancelled": "The payment is cancelled. You can change your cart again. If the payment page is still open, do not pay there.",
     "openNew": "Start a new cart",

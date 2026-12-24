@@ -689,7 +689,6 @@ test("checking a payment that is being confirmed waits for it, no second payment
   // The gateway's notification is completing the cart at this moment.
   await gateway("busy");
   await page.goto("/checkout");
-  await page.getByRole("link", { name: "I have paid: check my payment" }).click();
   await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
   await expect(page.getByText(/We have not received your payment yet/)).toBeVisible({
     timeout: 20_000,

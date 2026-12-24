@@ -1143,6 +1143,32 @@ medusaIntegrationTestRunner({
           expect(await cart.ask()).toBe("open");
         });
 
+        it("asked before the link to pay: for whoever may read the cart, only the status, limited", async () => {
+          const cart = await paying("sslcommerz", "account");
+          const ask = async (headers: Record<string, string>) => {
+            const path = `/store/carts/${cart.cartId}/open-payment`;
+            const res = await api.get(path, { headers, validateStatus: () => true });
+            return [res.status, res.data] as const;
+          };
+          const own = cart.headers as Record<string, string>;
+          expect(await ask(own)).toEqual([200, { status: "open" }]);
+          const guest = { "x-publishable-api-key": own["x-publishable-api-key"]! };
+          expect(await ask(guest)).toEqual([
+            409,
+            {
+              type: "not_allowed",
+              code: "cart_paying",
+              message: "A payment for this cart is in progress.",
+            },
+          ]);
+          let last = 200;
+          for (let i = 0; i < 30 && last === 200; i++) [last] = await ask(own);
+          expect(last).toBe(429);
+          // Only the question is limited: the payment still becomes the order.
+          await cart.pay();
+          expect((await cart.complete()).type).toBe("order");
+        });
+
         it("asked before the link to pay: refused, or paid with another amount, is not open", async () => {
           for (const row of [
             { status: "FAILED", amount: "0.00" },
