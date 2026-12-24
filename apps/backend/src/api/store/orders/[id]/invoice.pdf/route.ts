@@ -9,7 +9,8 @@ import { renderInvoices } from "../../../../../lib/invoice/pdf";
  * signed-in customer's **own** order (anyone else gets 404, so order ids reveal nothing).
  */
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
-  const locale = invoiceLocale(req.query.locale);
+  // On /store, Medusa's locale middleware moves `?locale=` to `req.locale`.
+  const locale = invoiceLocale((req as { locale?: string }).locale);
   const invoices = await buildInvoices(
     req.scope,
     [req.params.id!],
