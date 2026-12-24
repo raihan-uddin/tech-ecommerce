@@ -188,17 +188,21 @@ test("no good page: the visitor reads that the shop is unavailable, with an erro
 test("in a longer outage a page made from old answers stays stored until the return", async ({
   request,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   // The server's own log, where the run has it: one line at the return.
   const log = process.env.E2E_SERVER_LOG;
-  const returns = () => (log ? readFileSync(log, "utf8").split("backend back after").length : 1);
+  const lines = (text: string) => (log ? readFileSync(log, "utf8").split(text).length : 1);
+  const returns = () => lines("backend back after");
   const cached = async (path: string) => {
     const res = await request.get(path);
     expect(res.status(), path).toBe(200);
     return res.headers()["x-nextjs-cache"];
   };
   await away(request, "off");
-  await wait(12);
+  // The outage of the tests before must be over for the server too: a look that began while the
+  // backend hung ends after 15 s, and the return is two looks later.
+  await wait(30);
+  expect(returns()).toBe(lines("backend away: "));
   await drop(request);
   for (const path of [PRODUCT, "/about"]) await cached(path);
   await drop(request);
