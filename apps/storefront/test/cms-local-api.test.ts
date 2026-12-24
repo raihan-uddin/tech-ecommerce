@@ -274,7 +274,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       return new Response("{}");
     });
     const next = async () => {
-      await vi.waitFor(() => expect(signals).toHaveLength(1));
+      await vi.waitFor(() => expect(signals).toHaveLength(1), 10_000);
       return signals.pop();
     };
     const none = async () => {
@@ -295,11 +295,15 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       await publish("Rolled back", { transactionID });
       await payload.db.rollbackTransaction(transactionID);
       await none();
+      // The short limit was for the save that never comes. The others get the live one: a save that
+      // a slow machine commits after more than half a second is not given up.
+      const { signalTimes } = await import("../src/payload/shop-signal.ts");
+      signalTimes.checkLimit = 30_000;
 
       // A slow save: nothing is sent before its commit.
       const slow = (await payload.db.beginTransaction())!;
       await publish("Read by the shop at once", { transactionID: slow });
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 700));
       expect(signals).toEqual([]);
       await payload.db.commitTransaction(slow);
       expect(await next()).toEqual({ tags, title: "Read by the shop at once" });
@@ -324,6 +328,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       expect((await next())?.tags).toEqual(["cms:menus"]);
       await payload.updateGlobal({ slug: "menus", draft: true, data: { _status: "draft" } });
       await none();
+      signalTimes.checkLimit = 500;
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();

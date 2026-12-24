@@ -70,7 +70,8 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 | `signal did not reach the shop` | nothing: after 10 minutes the shop refreshes by itself |
 
 - The role setup also closes the databases `postgres` and `template1` to every role but the superuser. A new login for monitoring needs its own `GRANT CONNECT`. Install extensions such as `pg_stat_statements` in another database than `payload`.
-- **CMS database down:** the shop keeps the last guides, pages and menus it has read. A page it has not read since its start keeps its last copy, or answers with an error if there is none (after a restart of the shop); it never shows the release's text in place of a page that staff unpublished.
+- **CMS database down:** the shop keeps the last guides, pages and menus it has read. It never shows the release's text in place of a page that staff unpublished.
+- **The shop restarts while the CMS database is down:** it has nothing in memory, so the info pages and `/sitemaps/pages.xml` answer 500 until the database is back. Then they work again by themselves. The home page, header and footer work, with the release's menus.
 - **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again, **also the ones unpublished in the CMS**.
 
 ## AVIF photos (issue 22)
