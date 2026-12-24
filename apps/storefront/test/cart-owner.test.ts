@@ -36,6 +36,8 @@ let calls: string[] = [];
 let old: "other" | "paying" | "paid" | "open" | "gone";
 /** What the backend answers to "Cancel payment" of the shopper's own cart. */
 let cancelled: string;
+/** The shopper's own cart still has its payment. */
+let open: boolean;
 /** The backend finds out on a renewal that the old payment arrived. */
 let renewal: { skipped: number; status: number; paid?: boolean };
 let completion: { status: number; body: unknown };
@@ -55,6 +57,7 @@ beforeEach(() => {
   process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
   calls = [];
   old = "other";
+  open = true;
   renewal = { skipped: 0, status: 200 };
   completion = {
     status: 400,
@@ -93,7 +96,7 @@ beforeEach(() => {
           items: [],
           currency_code: "bdt",
           payment_collection: {
-            payment_sessions: [{ provider_id: "pp_bkash_default", status: "pending" }],
+            payment_sessions: open ? [{ provider_id: "pp_bkash_default", status: "pending" }] : [],
           },
         },
       });
@@ -318,6 +321,17 @@ describe("the shopper's own cart while its payment is open (issue 1887)", () => 
     expect(await redirected(cancel())).toBe("/bn/cart?payment=cancelled");
     expect([jar.get("tn_cart")?.value, jar.has("tn_pay")]).toEqual(["cart_old", false]);
     expect(calls).not.toContain("POST /store/carts/cart_old/complete");
+  });
+
+  it("cancelled in another tab while this one comes back: nothing to confirm", async () => {
+    completion = { status: 400, body: { message: "Payment sessions are required" } };
+    const { fetch } = globalThis;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      const res = await fetch(...args);
+      if (calls.at(-1)!.endsWith("/complete")) open = false;
+      return res;
+    });
+    expect(await confirmPayment("en")).toEqual({ status: "none" });
   });
 
   it("paid after all: the order, with the reason; or the return page while it is not placed", async () => {

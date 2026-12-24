@@ -357,6 +357,8 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   if ("gone" in completion) return { status: "none" };
   if ("received" in completion) return { status: "received" };
   if ("problem" in completion) {
+    // Cancelled in another tab at this moment: there is no payment any more.
+    if (!(await waiting())) return { status: "none" };
     // Not "the gateway has not confirmed": the shopper may have paid and still has no order.
     // Staff find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
     console.error(
