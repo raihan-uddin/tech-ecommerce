@@ -110,7 +110,8 @@ medusaIntegrationTestRunner({
         const empty = (await buildInvoices(container, [order.id], "en"))[0]!;
         expect(empty.number).toBe(order.display_id);
         expect(empty.vat).toBeNull(); // the seeded VAT rate is 0
-        expect(empty.seller.legal[0]!.id).toBe("trade_licence");
+        // Not entered yet: the id is left off the invoice (no "Trade licence: —").
+        expect(empty.seller.legal.map((l) => l.id)).not.toContain("trade_licence");
 
         const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
         const [row] = await settings.listShopSettings({ key: "business" });

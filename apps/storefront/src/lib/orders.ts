@@ -196,6 +196,38 @@ export interface Shipment {
   tracking_url: string | null;
   shipped_at: string | null;
   delivered_at: string | null;
+  /** Last status from the courier's API and when it changed; null for a parcel booked by hand. */
+  courier_status?: string | null;
+  courier_status_at?: string | null;
+}
+
+/** The backend's closed status list (apps/backend src/lib/courier-api/provider.ts). */
+export const COURIER_STATUSES = [
+  "packed",
+  "handed_to_courier",
+  "in_transit",
+  "at_hub",
+  "out_for_delivery",
+  "delivered",
+  "failed_attempt",
+  "returning",
+  "returned",
+  "cancelled",
+] as const;
+export type CourierStatus = (typeof COURIER_STATUSES)[number];
+
+/**
+ * What the courier last reported for a parcel (issue 1619): the status as a message key under
+ * `account.courierStatus`, and its time when readable. Null when there is none (booked by hand)
+ * or the status is one this storefront has no wording for: the page then shows nothing extra.
+ */
+export function courierStatusOf(
+  s: Pick<Shipment, "courier_status" | "courier_status_at">,
+): { status: CourierStatus; at: string | null } | null {
+  const status = COURIER_STATUSES.find((k) => k === s.courier_status);
+  if (!status) return null;
+  const at = s.courier_status_at;
+  return { status, at: at && !Number.isNaN(Date.parse(at)) ? at : null };
 }
 
 /** `order` in the answer of GET /store/orders/:id/tracking (#624). */
@@ -368,6 +400,9 @@ export const TRACKING_MESSAGE_KEYS = [
   "courier",
   "trackingNumber",
   "trackOnCourier",
+  "courierStatusLine",
+  "courierStatusAt",
+  "courierStatus",
   "newTab",
   "noShipmentYet",
   "pickupNote",
@@ -380,23 +415,48 @@ export function parseOrderNumber(v: string): string | null {
   return /^\d{1,9}$/.test(s) && Number(s) > 0 ? String(Number(s)) : null;
 }
 
-export type LookupErrors = Partial<Record<"display_id" | "phone", "required" | "invalid">>;
+/** How the guest looks the order up: its number, or a parcel's courier tracking number. */
+export type LookupBy = "order" | "tracking";
 
-/** The guest lookup form: order number + the mobile number given at checkout. */
-export function parseLookup(
-  form: FormData,
-):
-  { ok: true; value: { display_id: string; phone: string } } | { ok: false; errors: LookupErrors } {
-  const text = (k: string) => {
+/** Same limits as the backend's lookup (apps/backend src/lib/order-tracking.ts). */
+export const TRACKING_NUMBER_MIN = 6;
+export const TRACKING_NUMBER_MAX = 64;
+
+export type LookupErrors = Partial<
+  Record<"display_id" | "tracking_number" | "phone", "required" | "invalid">
+>;
+
+/**
+ * The guest lookup form: the mobile number given at checkout + the order number, or the
+ * courier's tracking number when the form's `by` field says "tracking" (issue 1619). The
+ * tracking number goes as typed, trimmed: the backend matches it exactly.
+ */
+export function parseLookup(form: FormData):
+  | {
+      ok: true;
+      value: { display_id: string; phone: string } | { tracking_number: string; phone: string };
+    }
+  | { ok: false; errors: LookupErrors } {
+  const text = (k: string, max = 40) => {
     const v = form.get(k);
-    return typeof v === "string" ? v.trim().slice(0, 40) : "";
+    return typeof v === "string" ? v.trim().slice(0, max) : "";
   };
   const errors: LookupErrors = {};
-  const display_id = parseOrderNumber(text("display_id"));
   const phone = normalizeBdMobile(text("phone"));
-  if (!text("display_id")) errors.display_id = "required";
-  else if (!display_id) errors.display_id = "invalid";
+  let number: { display_id: string } | { tracking_number: string } | null = null;
+  if (form.get("by") === "tracking") {
+    const typed = text("tracking_number", TRACKING_NUMBER_MAX + 1);
+    if (!typed) errors.tracking_number = "required";
+    else if (typed.length < TRACKING_NUMBER_MIN || typed.length > TRACKING_NUMBER_MAX)
+      errors.tracking_number = "invalid";
+    else number = { tracking_number: typed };
+  } else {
+    const display_id = parseOrderNumber(text("display_id"));
+    if (!text("display_id")) errors.display_id = "required";
+    else if (!display_id) errors.display_id = "invalid";
+    else number = { display_id };
+  }
   if (!text("phone")) errors.phone = "required";
   else if (!phone) errors.phone = "invalid";
-  return display_id && phone ? { ok: true, value: { display_id, phone } } : { ok: false, errors };
+  return number && phone ? { ok: true, value: { ...number, phone } } : { ok: false, errors };
 }

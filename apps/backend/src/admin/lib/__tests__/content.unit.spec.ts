@@ -8,7 +8,8 @@ import {
   contentErrors,
   emptyFaq,
   emptySeries,
-  lengthTone,
+  lengthCheck,
+  lengthNote,
   linesOf,
   noindexFromMetadata,
   productContentFormFrom,
@@ -471,15 +472,49 @@ describe("product SEO: canonical, GTIN, MPN, Merchant Center, SERP preview", () 
     const title = SEO_LENGTHS.title;
     expect(title).toEqual({ shown: 60, max: CONTENT_LIMITS.seo_title });
     expect(SEO_LENGTHS.description).toEqual({ shown: 155, max: CONTENT_LIMITS.seo_description });
-    expect(lengthTone(0, title)).toBe("ok");
-    expect(lengthTone(60, title)).toBe("ok");
-    expect(lengthTone(61, title)).toBe("warn");
-    expect(lengthTone(title.max, title)).toBe("warn");
-    expect(lengthTone(title.max + 1, title)).toBe("error");
+    const tone = (n: number, limits: { shown?: number; max?: number }) =>
+      lengthCheck("x".repeat(n), limits).tone;
+    expect(tone(0, title)).toBe("ok");
+    expect(tone(60, title)).toBe("ok");
+    expect(tone(61, title)).toBe("warn");
+    expect(tone(title.max, title)).toBe("warn");
+    expect(tone(title.max + 1, title)).toBe("error");
     // A field with a hard limit only, and one with none.
-    expect(lengthTone(120, { max: 120 })).toBe("ok");
-    expect(lengthTone(121, { max: 120 })).toBe("error");
-    expect(lengthTone(9999, {})).toBe("ok");
+    expect(tone(120, { max: 120 })).toBe("ok");
+    expect(tone(121, { max: 120 })).toBe("error");
+    expect(tone(9999, {})).toBe("ok");
+  });
+
+  it("the counter is an error whenever the save says too long, at the stored-size ceiling too (issue 1648)", () => {
+    const title = SEO_LENGTHS.title;
+    // 120 characters by count, more stored than 120 characters may need.
+    const conjuncts = "ন্ত্র".repeat(120);
+    expect(contentErrors("product_seo", { seo_title_bn: conjuncts }).seo_title_bn!.en).toContain(
+      "Too long",
+    );
+    expect(lengthCheck(conjuncts, title)).toEqual({ count: 120, tone: "error", over: "stored" });
+    // 20 family emoji and 30 letters at a limit of 60: 50 characters, refused all the same.
+    const families = "👨‍👩‍👧‍👦".repeat(20) + "x".repeat(30);
+    expect(lengthCheck(families, { max: 60 })).toEqual({
+      count: 50,
+      tone: "error",
+      over: "stored",
+    });
+    // What the counter adds beside the number, in both languages.
+    expect(lengthNote(lengthCheck(conjuncts, title), title)!.en).toBe(
+      "too much to save: shorten it",
+    );
+    expect(lengthNote(lengthCheck("x".repeat(121), title), title)).toEqual({
+      en: "limit 120",
+      bn: "সীমা 120",
+    });
+    // Nothing to add when the counter already shows the limit, or when the text is fine.
+    expect(lengthNote(lengthCheck("x".repeat(121), { max: 120 }), { max: 120 })).toBeUndefined();
+    expect(lengthNote(lengthCheck("x".repeat(61), title), title)).toBeUndefined();
+    for (const text of [conjuncts, "x".repeat(121), "ক্যা".repeat(120), "x".repeat(61)]) {
+      const refused = "seo_title" in contentErrors("product_seo", { seo_title: text });
+      expect(lengthCheck(text, title).tone === "error").toBe(refused);
+    }
   });
 
   it("the save check counts as the counter does, and says so in staff words", () => {

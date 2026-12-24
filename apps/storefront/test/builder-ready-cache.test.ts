@@ -35,8 +35,36 @@ describe("shared ready-made package read", () => {
   });
 });
 
+describe("the hub's ready-made packages (issue 1582)", () => {
+  it("are priced with one backend call per render, not one per package", async () => {
+    backendFetch.mockReset();
+    const result = { status: "ok" };
+    backendFetch.mockResolvedValue({ results: [result, result, result] });
+    preview.headers = {};
+    const { readyPackagesPriced } = await import("../src/lib/builder/server.ts");
+    const { READY_PACKAGES } = await import("../src/lib/builder/packages.ts");
+    const priced = await readyPackagesPriced();
+    expect(backendFetch).toHaveBeenCalledTimes(1);
+    const [path, init] = backendFetch.mock.calls[0]!;
+    expect(path).toBe("/store/builder/cctv/quick-quotes");
+    expect(init.body.requests).toEqual(
+      READY_PACKAGES.map((p) => ({ place: p.answers.place, ...p.answers.cameras })),
+    );
+    expect(priced).toEqual(READY_PACKAGES.map(() => result));
+  });
+
+  it("are all unpriced when the backend does not answer", async () => {
+    backendFetch.mockReset();
+    backendFetch.mockRejectedValue(new TypeError("fetch failed"));
+    const { readyPackagesPriced } = await import("../src/lib/builder/server.ts");
+    const { READY_PACKAGES } = await import("../src/lib/builder/packages.ts");
+    expect(await readyPackagesPriced()).toEqual(READY_PACKAGES.map(() => null));
+  });
+});
+
 describe("ready-made packages in an admin's draft preview (issue 1423)", () => {
   it("are asked with the preview token and never from the shared cache", async () => {
+    backendFetch.mockReset();
     backendFetch.mockResolvedValue(null);
     preview.headers = { "x-theme-preview-token": "t.k" };
     const { readyPackagesPriced } = await import("../src/lib/builder/server.ts");

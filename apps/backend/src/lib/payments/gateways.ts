@@ -46,6 +46,11 @@ export const GATEWAY_TIMEOUT_MS = 30_000;
  * response body (SSLCOMMERZ takes the store password in the query string).
  */
 export class GatewayError extends Error {}
+/**
+ * The gateway did not answer, or not readably: what was asked may or may not have happened.
+ * For a call that moves money this is "outcome unknown", never "not done".
+ */
+export class GatewayNoAnswer extends GatewayError {}
 
 /** One HTTP call to a gateway; the JSON body whatever the HTTP status. */
 export async function gatewayJson(
@@ -57,7 +62,7 @@ export async function gatewayJson(
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) });
   } catch {
-    throw new GatewayError(`${gateway} did not answer`);
+    throw new GatewayNoAnswer(`${gateway} did not answer`);
   }
   try {
     const body: unknown = await res.json();
@@ -65,7 +70,7 @@ export async function gatewayJson(
   } catch {
     // not JSON: handled below
   }
-  throw new GatewayError(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
+  throw new GatewayNoAnswer(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
 }
 
 /** The session amount as the gateways want it: "5120.00". */

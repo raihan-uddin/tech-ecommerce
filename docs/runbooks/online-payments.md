@@ -65,6 +65,8 @@ Search the backend log for `[payments]`.
 | `payment check failed` | The gateway did not answer when we asked | Nothing. The shopper can press **Check again**; SSLCOMMERZ's notification also retries. |
 | `PAID WITH A DIFFERENT AMOUNT OR CURRENCY` | The gateway reports a payment that does not match the order | No order was placed. Look up the reference in the merchant panel and refund or call the customer. |
 | `REFUND NEEDED BY HAND` | A paid order was cancelled or could not be created, or a shopper paid and then chose another method or changed the cart | Send the money back from the merchant panel. Nothing is refunded automatically. |
+| `REFUND NOT SENT` | A refund through the gateway's API was refused (only with "Send refunds through …" on) | Nothing was sent and nothing is recorded. Admin shows the gateway's reason; fix it and refund again. |
+| `REFUND OUTCOME UNKNOWN` | The gateway did not answer a refund request: the money may or may not have gone | Nothing is recorded and no other refund of that payment is sent. Look in the merchant panel, then refund the same amount again: `docs/runbooks/payments-go-live.md`. |
 | `session closed without an order, reference X: check the merchant panel` | A started payment was dropped (another method chosen, cart changed) while the gateway did not answer, so we do not know whether it was paid | Look up the reference in the merchant panel. Refund it if it was paid. |
 | `cart <id>: paid at gateway? completion failed: <message>` (storefront log) | The shopper came back from the gateway and the order could not be placed for a reason other than "not paid yet" (out of stock, changed cart, server error). They were told the payment is safe and that we will contact them | Find the cart's payment in the merchant panel. If it was paid, call the customer: place the order by hand or refund. |
 | `RISKY PAYMENT, check before shipping, reference X` | SSLCOMMERZ flagged the payment (`risk_level` 1). The order was placed | Call the customer before shipping. |
@@ -75,7 +77,7 @@ Search the backend log for `[payments]`.
 
 ## Limits at launch
 
-- **Refunds are manual.** A refund in admin only records it. Send the money from the gateway's merchant panel. (A refund is given only when a faulty product cannot be replaced, the owner's 18 Dec policy; the refund APIs are a follow-up.)
+- **Refunds are manual by default.** A refund in admin only records it. Send the money from the gateway's merchant panel. (A refund is given only when a faulty product cannot be replaced, the owner's 18 Dec policy.) A gateway whose card under Integrations has a "Send refunds through …" switch sends them itself once that is switched on: `docs/runbooks/payments-go-live.md`.
 - Order, names (EN and বাংলা), minimum and maximum order, districts and the customer fee per method are set under Admin → Settings → Business & legal → Payments (#494). No saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment, so a maximum above that has no effect.
 - Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
 - SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.

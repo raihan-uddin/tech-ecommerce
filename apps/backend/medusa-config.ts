@@ -69,14 +69,43 @@ const googleAuth =
       }
     : null;
 
+// Failed queue jobs kept in Redis: 7 days, the newest 500 per queue at most.
+const FAILED_JOBS_KEPT = { age: 7 * 24 * 60 * 60, count: 500 };
+
 // Redis-backed infrastructure modules (ADR 0002 §2). Without REDIS_URL (integration
 // tests) Medusa falls back to its in-memory event bus, workflow engine and locking.
 const redisModules = redisUrl
   ? [
-      { resolve: "@medusajs/medusa/event-bus-redis", options: { redisUrl } },
+      {
+        // Medusa's Redis event bus with our failure report on top (src/modules/event-bus-redis).
+        key: Modules.EVENT_BUS,
+        resolve: "./src/modules/event-bus-redis",
+        options: {
+          redisUrl,
+          // Subscribers (issue 25): an event whose subscriber throws is tried 5 times in all,
+          // 5, 10, 20 and 40 seconds apart (75 s: a database or worker restart), and only the
+          // subscribers that failed run again. After the last attempt it is reported once.
+          // Redis stays small: a finished event is removed at once; a failed one is kept for
+          // diagnosis for 7 days, the newest 500 at most (a payload is a few ids).
+          jobOptions: {
+            attempts: 5,
+            backoff: { type: "exponential", delay: 5000 },
+            removeOnComplete: true,
+            removeOnFail: FAILED_JOBS_KEPT,
+          },
+        },
+      },
       {
         resolve: "@medusajs/medusa/workflow-engine-redis",
-        options: { redis: { redisUrl } },
+        options: {
+          redis: {
+            redisUrl,
+            // Medusa sets its own limits on scheduled-job runs (finished: 1 day or 1,000; failed:
+            // 7 days or 5,000) and removes finished retry and timeout jobs at once. This bounds
+            // what is left: failed jobs of the workflow queues.
+            queueOptions: { defaultJobOptions: { removeOnFail: FAILED_JOBS_KEPT } },
+          },
+        },
       },
       {
         key: Modules.LOCKING,
@@ -193,6 +222,14 @@ export default defineConfig({
             resolve: "./src/modules/notification-brevo",
             id: "brevo",
             options: { channels: ["email"] },
+          },
+          // The bell in the admin (`feed` channel, issue 1628): core's import and export workflows
+          // end with a notice there. Medusa registers this provider only while the module is not
+          // configured by hand; it stores the notice and sends nothing, so it needs no key.
+          {
+            resolve: "@medusajs/medusa/notification-local",
+            id: "local",
+            options: { channels: ["feed"] },
           },
         ],
       },

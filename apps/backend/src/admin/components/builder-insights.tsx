@@ -34,7 +34,8 @@ type Insights = {
     engineer_requests: number;
     packages_in_carts: number;
   };
-  orders: {
+  /** Only for a role that may see orders (`orders.view`, issue 1637). */
+  orders?: {
     total: number;
     with_package: number;
     with_installation: number;
@@ -63,7 +64,7 @@ const share = (part: number, whole: number) => (whole > 0 ? part / whole : null)
 /** Whether the range has anything to show. */
 export function hasInsights(d: Insights): boolean {
   return (
-    [d.cctv.quote_pdfs, d.quick_quote.started, d.quick_quote.completed, d.orders.total]
+    [d.cctv.quote_pdfs, d.quick_quote.started, d.quick_quote.completed, d.orders?.total ?? 0]
       .concat(d.cctv.steps.map((s) => s.reached))
       .concat(Object.values(d.records))
       .concat(Object.values(d.notify_me)) as number[]
@@ -104,6 +105,7 @@ export function BuilderInsights() {
   const stepName = (n: number) => `${n} · ${t(STEP_NAMES[n - 1] ?? { en: "", bn: "" })}`;
   const worst = d?.cctv.steps.find((s) => s.step === d.cctv.drop_off_step);
   const most = Math.max(1, ...(d?.cctv.steps.map((s) => s.reached) ?? []));
+  const orders = d?.orders;
 
   return (
     <section
@@ -282,30 +284,34 @@ export function BuilderInsights() {
                     bn: `${d.records.engineer_requests} জন ইঞ্জিনিয়ারের সাথে কথা বলতে চেয়েছেন`,
                   },
                 },
-                {
-                  label: { en: "Orders with a package", bn: "প্যাকেজসহ অর্ডার" },
-                  value: `${d.orders.with_package} (${percent(share(d.orders.with_package, d.orders.total))})`,
-                  note: {
-                    en: `of ${d.orders.total} orders`,
-                    bn: `মোট ${d.orders.total}টি অর্ডারের মধ্যে`,
-                  },
-                },
-                {
-                  label: { en: "Average order: package", bn: "গড় অর্ডার: প্যাকেজ" },
-                  value: formatTaka(d.orders.package_aov),
-                  note: {
-                    en: `Other orders: ${formatTaka(d.orders.other_aov)}`,
-                    bn: `অন্য অর্ডার: ${formatTaka(d.orders.other_aov)}`,
-                  },
-                },
-                {
-                  label: { en: "Orders with installation", bn: "ইনস্টলেশনসহ অর্ডার" },
-                  value: `${d.orders.with_installation} (${percent(share(d.orders.with_installation, d.orders.total))})`,
-                  note: {
-                    en: "Share of all orders; installation is ordered with a package",
-                    bn: "সব অর্ডারের অংশ; ইনস্টলেশন প্যাকেজের সাথে অর্ডার হয়",
-                  },
-                },
+                ...(orders
+                  ? [
+                      {
+                        label: { en: "Orders with a package", bn: "প্যাকেজসহ অর্ডার" },
+                        value: `${orders.with_package} (${percent(share(orders.with_package, orders.total))})`,
+                        note: {
+                          en: `of ${orders.total} orders`,
+                          bn: `মোট ${orders.total}টি অর্ডারের মধ্যে`,
+                        },
+                      },
+                      {
+                        label: { en: "Average order: package", bn: "গড় অর্ডার: প্যাকেজ" },
+                        value: formatTaka(orders.package_aov),
+                        note: {
+                          en: `Other orders: ${formatTaka(orders.other_aov)}`,
+                          bn: `অন্য অর্ডার: ${formatTaka(orders.other_aov)}`,
+                        },
+                      },
+                      {
+                        label: { en: "Orders with installation", bn: "ইনস্টলেশনসহ অর্ডার" },
+                        value: `${orders.with_installation} (${percent(share(orders.with_installation, orders.total))})`,
+                        note: {
+                          en: "Share of all orders; installation is ordered with a package",
+                          bn: "সব অর্ডারের অংশ; ইনস্টলেশন প্যাকেজের সাথে অর্ডার হয়",
+                        },
+                      },
+                    ]
+                  : []),
                 {
                   label: { en: "Quote → order within 7 days", bn: "কোটেশন → 7 দিনে অর্ডার" },
                   value: `${d.quote_to_order.ordered_within_7_days} (${percent(share(d.quote_to_order.ordered_within_7_days, d.quote_to_order.quotations))})`,
