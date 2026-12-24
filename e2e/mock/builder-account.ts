@@ -385,7 +385,11 @@ export function handleBuilderAccount(
       if (refused) return json(res, 409, { type: "not_allowed", code: refused, message: refused });
       const cartId = typeof b.cart_id === "string" ? b.cart_id : "";
       const base = `http://${req.headers.host}`;
-      const cart = await fetch(`${base}/store/carts/${encodeURIComponent(cartId)}`).then((r) =>
+      // The cart is the customer's: only their own session opens it.
+      const session = { authorization: req.headers.authorization ?? "" };
+      const cart = await fetch(`${base}/store/carts/${encodeURIComponent(cartId)}`, {
+        headers: session,
+      }).then((r) =>
         r.ok
           ? (r.json() as Promise<{
               cart: { customer_id: string | null; completed_at?: string | null };
@@ -418,7 +422,7 @@ export function handleBuilderAccount(
       if (q._request) {
         const added = await fetch(`${base}/store/carts/${encodeURIComponent(cartId)}/packages`, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { ...session, "content-type": "application/json" },
           body: JSON.stringify({ source: { kind: "evaluate", request: q._request } }),
         });
         if (!added.ok) {
@@ -435,7 +439,7 @@ export function handleBuilderAccount(
             `${base}/store/carts/${encodeURIComponent(cartId)}/line-items`,
             {
               method: "POST",
-              headers: { "content-type": "application/json" },
+              headers: { ...session, "content-type": "application/json" },
               body: JSON.stringify({ variant_id: l.variant_id, quantity: l.quantity }),
             },
           );

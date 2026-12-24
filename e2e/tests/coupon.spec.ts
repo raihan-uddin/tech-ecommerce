@@ -72,7 +72,9 @@ async function expectOrderLines(
 /** A COD order placed straight on the mock as that customer, with a coupon if given. */
 async function placeOrderApi(request: APIRequestContext, token: string, code?: string) {
   const post = async (path: string, data: object = {}) =>
-    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Record<string, unknown>;
+    (await (
+      await request.post(`${MOCK}${path}`, { data, headers: { authorization: `Bearer ${token}` } })
+    ).json()) as Record<string, unknown>;
   const { cart } = (await post("/store/carts")) as { cart: { id: string } };
   await post(`/store/carts/${cart.id}/line-items`, { variant_id: "variant_2", quantity: 1 });
   await request.post(`${MOCK}/store/carts/${cart.id}/customer`, {
@@ -80,7 +82,12 @@ async function placeOrderApi(request: APIRequestContext, token: string, code?: s
   });
   if (code)
     expect(
-      (await request.post(`${MOCK}/store/carts/${cart.id}/coupon`, { data: { code } })).ok(),
+      (
+        await request.post(`${MOCK}/store/carts/${cart.id}/coupon`, {
+          data: { code },
+          headers: { authorization: `Bearer ${token}` },
+        })
+      ).ok(),
     ).toBe(true);
   await post(`/store/carts/${cart.id}`, {
     shipping_address: {
