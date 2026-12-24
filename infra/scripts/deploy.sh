@@ -37,7 +37,8 @@ load_env "$ENV_FILE"
 [[ ${DATABASE_URL:-} == *[?\&]sslmode=disable* ]] \
   || die "DATABASE_URL in $ENV_FILE must end in ?sslmode=disable (see production.env.example)"
 
-log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
+# A full disk must not end the script here: a rollback still has to start the previous release.
+log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
 
 # The infra/ folder of the release itself, so compose files always match the images.
 release_dir() { echo "$ENV_DIR/releases/$1"; }
@@ -287,8 +288,16 @@ if [ "$FIRST_INSTALL" = true ] && [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
     medusa user -e "${BOOTSTRAP_ADMIN_EMAIL,,}" -p "$BOOTSTRAP_ADMIN_PASSWORD"
 fi
 
+# Container logs are gone with the container: save them first (#31). Never stops a deploy.
+keep_logs() { # <seconds it may take>
+  timeout -k 5 "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
+    || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
+}
+
 rollback() {
   log "✖ $VERSION failed: $1"
+  # The shop may be down: nothing about the logs may stop or hold up the way back.
+  keep_logs 20 2>/dev/null || true
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
@@ -309,6 +318,7 @@ rollback() {
 
 cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 
+keep_logs 120
 outside_before=$(outside_status)
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
