@@ -846,6 +846,7 @@ medusaIntegrationTestRunner({
               }),
             ),
             newRow("e", { "Product Title": "???????? 1" }),
+            newRow("f", { "Product Description": "\u00E0\u00A6\u2022\u00E0\u00A7\u20AC" }),
           ];
           const damaged = (row: number, column: string, what: string, value: string) =>
             expect.objectContaining({ kind: "damaged", row, column, what, value });
@@ -859,6 +860,7 @@ medusaIntegrationTestRunner({
               damaged(5, "Product Title", "text", "???????? 1"),
               damaged(5, "Product Description", "text", `${"x".repeat(20)}\uFFFD\uFFFD`),
               damaged(7, "Product Title", "text", "???????? 1"),
+              damaged(8, "Product Description", "text", "\u00E0\u00A6\u2022\u00E0\u00A7\u20AC"),
             ],
             route,
           );
@@ -885,6 +887,61 @@ medusaIntegrationTestRunner({
             ["007", "0070"],
             ["12", "120"],
           ]);
+        });
+
+        it("refuses a column that is there twice, and two prices in one currency", async () => {
+          const rows = domeRows();
+          const withLast = (column: string) =>
+            [
+              [...Object.keys(rows[0]!), column].join(","),
+              ...rows.map((r) => [...Object.values(r), "4000"].join(",")),
+            ].join("\n");
+          const same = { kind: "columns", columns: ["Variant Price BDT"] };
+          await refused(withLast("Variant Price BDT"), [same], route);
+          // Medusa reads the last word as the currency.
+          await refused(
+            withLast("Variant Price old BDT"),
+            [{ ...same, columns: ["Variant Price BDT", "Variant Price old BDT"], currency: "bdt" }],
+            route,
+          );
+
+          // The price of a region would replace the normal one: only when the shop has it already.
+          const container = getContainer();
+          const [region] = await container.resolve(Modules.REGION).listRegions({}, { take: 1 });
+          const column = `Variant Price ${region!.name} [BDT]`;
+          const both = { ...same, columns: ["Variant Price BDT", column], currency: "bdt" };
+          await refused(domeRows({ [column]: 4000 }), [both], route);
+          expect((await upload(domeRows({ [column]: "" }), route)).status).toBe(202);
+          const owner = (await staffUser(container, "owner")).headers;
+          const saved = await admin(
+            `/admin/products/${dome.id}/variants/${dome.variants[0]!.id}`,
+            {
+              prices: [
+                { currency_code: "bdt", amount: 5000 },
+                { currency_code: "usd", amount: 50 },
+                { currency_code: "bdt", amount: 4000, rules: { region_id: region!.id } },
+              ],
+            },
+            owner,
+          );
+          expect([saved.status, saved.data.message]).toEqual([200, undefined]);
+          expect((await upload(domeRows({ [column]: 4000 }), route)).status).toBe(202);
+        });
+
+        it("takes only TRUE or FALSE where Medusa does", async () => {
+          const rows = ["yes", "1", "TRUE", "false", ""].map((value, i) =>
+            newRow(`p${i}`, { "Variant Manage Inventory": value }),
+          );
+          const wrong = (row: number, value: string) => ({
+            kind: "true_false",
+            row,
+            product: `New p${row - 2}`,
+            sku: `NEW-p${row - 2}`,
+            column: "Variant Manage Inventory",
+            value,
+          });
+          await refused(rows, [wrong(2, "yes"), wrong(3, "1")], route);
+          expect((await upload(rows.slice(2), route)).status).toBe(202);
         });
 
         it("refuses a Variant Id that the product does not have, or that is there twice", async () => {

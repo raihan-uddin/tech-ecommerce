@@ -36,6 +36,9 @@ export type ImportProblem =
       what: "number" | "text";
       value: string;
     } & VariantName)
+  | ({ kind: "true_false"; row: number; column: string; value: string } & VariantName)
+  /** One name: that column is there twice. More: they all have prices in `currency`. */
+  | { kind: "columns"; columns: string[]; currency?: string }
   | { kind: "variants"; variants: VariantName[]; more: number }
   | ({ kind: "price"; row?: number; prices: LostPrice[] } & VariantName)
   | { kind: "price_column"; column: string; products: PricedProduct[]; count: number }
@@ -147,6 +150,25 @@ export function importProblemText(p: ImportProblem): Pair {
             en: `${rowEn(p)}${nameOf(p)}: letters under "${p.column}" are damaged: "${p.value}". The file was probably not opened or saved as UTF-8. Start again from the copy of your file, open it as the staff guide describes and save it as "CSV UTF-8". Is the text damaged in the copy too? Then type it again. Did you type "???" yourself? Use one question mark.`,
             bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের লেখা নষ্ট হয়ে গেছে: "${p.value}"। ফাইলটি সম্ভবত UTF-8 হিসেবে খোলা বা সেভ করা হয়নি। ফাইলের কপিটি থেকে আবার শুরু করুন, স্টাফ গাইডের নিয়মে খুলুন এবং "CSV UTF-8" হিসেবে সেভ করুন। কপিতেও কি লেখাটি নষ্ট? তাহলে লেখাটি আবার টাইপ করুন। "???" কি আপনি নিজে লিখেছেন? তাহলে একটি প্রশ্নচিহ্ন দিন।`,
           };
+    case "true_false":
+      return {
+        en: `${rowEn(p)}${nameOf(p)}: the shop can't use "${p.value}" under "${p.column}". Type TRUE for yes or FALSE for no.`,
+        bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের "${p.value}" দোকান নিতে পারছে না। হ্যাঁ হলে TRUE, না হলে FALSE লিখুন।`,
+      };
+    case "columns": {
+      const names = p.columns.map((name) => `"${name}"`).join(", ");
+      if (!p.currency) {
+        return {
+          en: `The column ${names} is in the file more than once, and the shop would use only the last one. Keep the right one and delete the other.`,
+          bn: `ফাইলে ${names} কলামটি একাধিকবার আছে, আর দোকান শুধু শেষেরটি ব্যবহার করত। ঠিক কলামটি রেখে অন্যটি মুছে দিন।`,
+        };
+      }
+      const currency = p.currency.toUpperCase();
+      return {
+        en: `The file has more than one column with prices in ${currency}: ${names}. Then it is not clear which price customers pay. Type the prices only under "Variant Price ${currency}" and delete the other column.`,
+        bn: `ফাইলে ${currency}-এর দামের জন্য একাধিক কলাম আছে: ${names}। তাই গ্রাহক কোন দাম দেবেন, তা স্পষ্ট নয়। দাম শুধু "Variant Price ${currency}" কলামে লিখুন এবং অন্য কলামটি মুছে দিন।`,
+      };
+    }
     case "variants": {
       const names = list(p.variants.map(nameOf), p.more);
       return {
