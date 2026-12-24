@@ -51,6 +51,8 @@ function mockGateways() {
   const realFetch = global.fetch;
   const gw = {
     down: false,
+    /** Goes down when it is asked to take the money. */
+    downAtExecute: false,
     /** SSLCOMMERZ's transaction query answers only after this. */
     slow: null as Promise<void> | null,
     requests: [] as { url: string; body: string; headers: Record<string, string> }[],
@@ -65,6 +67,7 @@ function mockGateways() {
   jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     if (!url.startsWith(SSL) && !url.startsWith(BKASH)) return realFetch(input, init);
+    if (gw.downAtExecute && url.endsWith("/payment/execute")) gw.down = true;
     if (gw.down) throw new TypeError("fetch failed");
     const body = String(init?.body ?? "");
     gw.requests.push({ url, body, headers: (init?.headers ?? {}) as Record<string, string> });
@@ -1176,7 +1179,7 @@ medusaIntegrationTestRunner({
             {},
             { headers: cart.headers },
           )) as { data: { order_token: string } };
-          const seen = await api.get(`/store/orders/${order!.id}`, {
+          const seen = await api.get(`/store/orders/${order!.id}?fields=+metadata`, {
             headers: { ...cart.headers, "x-order-token": token.data.order_token },
           });
           expect(seen.data.order.metadata).toEqual({ stock_short: true });
@@ -1330,11 +1333,7 @@ medusaIntegrationTestRunner({
         it("the note is still there after a check without an answer and an updated session", async () => {
           const cart = await startBkash();
           await cart.setStock(1);
-          const realFetch = global.fetch;
-          jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
-            if (String(url).includes("/payment/execute")) gw.down = true;
-            return realFetch(url, init);
-          });
+          gw.downAtExecute = true;
           expect((await cart.complete()).type).toBe("refused");
           const first = await note();
           expect(first).toBeTruthy();
@@ -1347,8 +1346,7 @@ medusaIntegrationTestRunner({
             amount: Number(cart.total),
           });
           expect(await note()).toBe(first);
-          gw.down = false;
-          jest.spyOn(global, "fetch").mockImplementation(realFetch);
+          gw.down = gw.downAtExecute = false;
           expect((await cart.complete()).type).toBe("order");
           // The time of the first one.
           expect(await note()).toBe(first);
