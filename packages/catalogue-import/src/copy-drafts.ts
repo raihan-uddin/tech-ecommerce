@@ -1,10 +1,12 @@
+import { DEFAULT_ROLES } from "@technova/permissions";
 import { parseFeatures, parseKeySpecs } from "./copy.ts";
 import { internalWording } from "./internal-wording.ts";
 
 /**
  * Draft product copy awaiting staff approval (`clients/<id>/import/copy-drafts.csv`, #76, #77).
- * Nothing reads this file into a shop: the import and the loader ignore it. These checks only keep
- * the review sheet honest (sourced, unapproved, no prices or promises) and its text the shop's own.
+ * The import and the loader ignore this file. Only `copy-approve` (copy-approve.ts) reads it, and
+ * only the rows staff marked approved. These checks keep the sheet honest (sourced, no prices or
+ * promises, an approval that says when and by whom) and its text the shop's own.
  */
 export const DRAFT_COLUMNS = [
   "erp_id",
@@ -21,14 +23,18 @@ export const DRAFT_COLUMNS = [
   "retrieved_on",
   "status",
   "approved",
+  "approved_by",
 ] as const;
 
 /** The Bangla summary's limit on the product page (`summary_bn`, packages/clients content.ts). */
 export const SUMMARY_BN_MAX = 600;
 
-/** Prices, warranty promises and claims nobody can check have no place in a draft. */
+/**
+ * Prices, price claims (cheap, low-cost, affordable, budget; a "PoE budget" is a spec), warranty
+ * promises and claims nobody can check have no place in a draft.
+ */
 const UNBACKED =
-  /৳|\bTk\.?\b|\bBDT\b|\btaka\b|\bprice[sd]?\b|দাম|warrant|guarantee|ওয়ারেন্টি|গ্যারান্টি|\bbest\b|\bcheapest\b|\bunbeatable\b|\bworld[- ]class\b|\bperfect\b|\bultimate\b|\bamazing\b|\bnumber one\b|সেরা/i;
+  /৳|\bTk\.?\b|\bBDT\b|\btaka\b|\bprice[sd]?\b|দাম|warrant|guarantee|ওয়ারেন্টি|গ্যারান্টি|\bbest\b|\bcheap\w*|\blow[- ]cost\b|\baffordab\w*|(?<!\b(?:PoE|power) )\bbudget\b|\bunbeatable\b|\bworld[- ]class\b|\bperfect\b|\bultimate\b|\bamazing\b|\bnumber one\b|সেরা/i;
 
 const hostOf = (url: string) => {
   try {
@@ -39,7 +45,23 @@ const hostOf = (url: string) => {
   }
 };
 
-/** Everything wrong with one draft row; an empty list means it may go to the reviewer. */
+const isDate = (s: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+
+/**
+ * Staff role keys (packages/permissions). An approver is given by role only: the sheet is in git,
+ * and initials cannot be told from a short name (ALI, RAJU).
+ */
+const ROLES = Object.keys(DEFAULT_ROLES);
+const isApprover = (s: string) => ROLES.includes(s);
+
+/**
+ * Everything wrong with one row; an empty list means a `draft` row may go to the reviewer and an
+ * `approved` row may go to the shop.
+ */
 export function draftRowProblems(
   row: Record<string, string>,
   erpIds: Set<number>,
@@ -48,9 +70,19 @@ export function draftRowProblems(
   const problems: string[] = [];
   const id = Number(row.erp_id);
   if (!Number.isInteger(id) || !erpIds.has(id)) problems.push(`ERP id "${row.erp_id}" is unknown`);
-  if (row.status !== "draft") problems.push(`status must be "draft"`);
-  if ((row.approved ?? "") !== "") problems.push(`"approved" must be empty in a draft`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.retrieved_on ?? "")) problems.push("retrieved_on is no date");
+  const approved = row.approved ?? "";
+  const by = row.approved_by ?? "";
+  if (row.status === "draft") {
+    if (approved !== "") problems.push(`"approved" must be empty in a draft`);
+    if (by !== "") problems.push(`"approved_by" must be empty in a draft`);
+  } else if (row.status === "approved") {
+    if (!isDate(approved)) problems.push(`"approved" must be the approval date (YYYY-MM-DD)`);
+    if (!isApprover(by))
+      problems.push(
+        `"approved_by" must be the approver's staff role (${ROLES.join(", ")}), never a name or initials`,
+      );
+  } else problems.push(`status must be "draft" or "approved"`);
+  if (!isDate(row.retrieved_on ?? "")) problems.push("retrieved_on is no date");
   const host = hostOf(row.source_url ?? "");
   if (!host) problems.push("source_url must be an https URL");
   else if (neverFetchHosts.some((h) => host === h || host.endsWith(`.${h}`)))
@@ -128,3 +160,21 @@ export function textOverlap(
 
 /** Above this share of repeated five-word sequences a draft is not the shop's own text (owner, 24 Dec 2026). */
 export const MAX_FIVE_GRAM_SHARE = 0.3;
+
+/**
+ * Why a description is not the shop's own text: what it repeats of each other shop's `copy.csv`
+ * row for the same ERP id (`others`). Empty when it shares no sentence and stays under the limit.
+ */
+export function wordingProblems(
+  row: Record<string, string>,
+  others: Record<string, string>[],
+): string[] {
+  return others
+    .filter((o) => o.erp_id === row.erp_id)
+    .map((o) => textOverlap(row.short_description ?? "", o.short_description ?? ""))
+    .filter((o) => o.sharedSentences > 0 || o.fiveGramShare > MAX_FIVE_GRAM_SHARE)
+    .map(
+      (o) =>
+        `short_description repeats another shop's text for this product (${o.sharedSentences} shared sentence(s), ${Math.round(o.fiveGramShare * 100)}% of its five-word sequences; limit 0 and ${MAX_FIVE_GRAM_SHARE * 100}%)`,
+    );
+}

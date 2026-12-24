@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { emailHash } from "../../src/lib/email-opt-out";
 import { ERASED_EMAIL } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -211,6 +212,10 @@ medusaIntegrationTestRunner({
           expires_at: new Date(Date.now() + 86_400_000),
           pdf_file_id: quoteFile!.id,
         });
+        // No more alert emails to this address (issue 1738).
+        await container
+          .resolve<EmailChangeModuleService>(EMAIL_CHANGE_MODULE)
+          .createEmailOptOuts({ email_hash: emailHash(EMAIL), topic: "alerts" });
         // A pending email change (issue 789).
         await container
           .resolve<EmailChangeModuleService>(EMAIL_CHANGE_MODULE)
@@ -366,6 +371,7 @@ medusaIntegrationTestRunner({
             token_expires_at: null,
           },
         ]);
+        expect(data.email_opt_outs).toEqual([{ topic: "alerts", created_at: expect.any(String) }]);
         expect(JSON.stringify(data)).not.toContain("other@example.test");
 
         const [entry] = await audit("customer.data_export");
@@ -513,6 +519,12 @@ medusaIntegrationTestRunner({
         await expect(
           getContainer().resolve(Modules.FILE).retrieveFile(quoteFileId),
         ).rejects.toThrow();
+
+        // The wish not to be emailed outlives the account: a hash and a topic (issue 1738).
+        const optOuts = container.resolve<EmailChangeModuleService>(EMAIL_CHANGE_MODULE);
+        expect(await optOuts.listEmailOptOuts({})).toEqual([
+          expect.objectContaining({ email_hash: emailHash(EMAIL), topic: "alerts" }),
+        ]);
 
         // No sign-in any more; the audit entry names who erased whom, and no personal data.
         expect((await login()).status).toBe(401);

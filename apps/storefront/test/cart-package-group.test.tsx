@@ -83,7 +83,12 @@ describe("cart package group: installation priced by bands (issue 592)", () => {
       "Paid at installation. Not part of this order.",
       "Package with installation",
     ],
-    ["bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পরিশোধ করবেন। এই অর্ডারের অংশ নয়।", "ইনস্টলেশনসহ প্যাকেজ"],
+    [
+      "bn",
+      "ইনস্টলেশন",
+      "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।",
+      "ইনস্টলেশনসহ প্যাকেজ",
+    ],
   ] as const)(
     "%s: the amount, that it is not part of the order, and the package with installation",
     async (locale, label, note, withLabel) => {

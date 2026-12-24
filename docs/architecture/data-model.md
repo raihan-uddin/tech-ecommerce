@@ -24,7 +24,7 @@ The owner moved the TMEBD public launch to **10 Dec 2026** (HANDOFF §2, "Owner 
 | `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, `breakglass_grant` UI, custom-role editor, invite preview |
 | `audit` (§2.10) | **LAUNCH** | all | export screen polish |
 | `theme` (§2.11) | **LAUNCH** | `theme_version` (draft/publish) + flags | logo slots UI, versions list |
-| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log`, `webhook_event` (online gateways) |
+| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log` (`webhook_event` is built: courier callbacks, then online gateways) |
 | `identity` (§2.14) | **LAUNCH** | `customer_phone` (unique) + `phonepass` auth provider | OTP (`verified_at`) |
 | `seo` (§2.4) | POST-LAUNCH | SEO basics at launch come from code templates + product/category fields | overrides, category content, redirects manager |
 | `installation` (§2.7) | POST-LAUNCH | — | bands |
@@ -354,13 +354,13 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
 | `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `integrations.keys.edit` | ✔ | | | | | | | | | ✔ |
+| `integrations.keys.edit` (all connectors except the admin access, email and payment connectors, which are Owner only) | ✔ | | | | | | | | | ✔ |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `audit.export` | ✔ | | | | | ✔ | | | | |
 
-\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
+\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email and payment connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
@@ -414,11 +414,13 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | type | enum `request` \| `webhook` \| `test` \| `poll` | |
 | | status_code, summary | | |
 | | payload | json | redacted; 90-day retention |
-| `webhook_event` | provider | text | idempotency (#438) |
-| | external_id | text | unique `(provider, external_id)` |
-| | payload_hash | text | |
-| | status | enum `received` \| `processed` \| `failed` \| `dead` | |
-| | attempts | int | |
+| `webhook_event` | source | text | **built (#438, 24 Dec 2026)**: who sent the event, namespaced: `courier:<id>`, `payment:<id>` |
+| | event_hash | text | sha-256 of source and body; unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
+| | reference | text, null | what it is about on our side (order number); indexed |
+| | payload | json | only the fields the source's code allows (no name, phone or address), text cut to 200 characters |
+| | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
+| | deliveries | int, default 1 | how often the same event arrived |
+| | | | written only through `storeInboundEvent` (one `insert … on conflict … do update` that also counts a repeat); rows not touched for 90 days are deleted daily (`jobs/webhook-events-prune.ts`). No retry queue: the status job re-asks |
 
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |
@@ -458,7 +460,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 
 Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforced here because we cannot add a unique index to a core table. The `phonepass` auth provider looks up the customer by this table.
 
-### 2.15 `email_change`: email-change links and the confirmed email (issues 789, 1588)
+### 2.15 `email_change`: email-change links, the confirmed email and stopped emails (issues 789, 1588, 1738)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `email_change_token` | customer_id | text | plain id, no link; indexed |
@@ -469,6 +471,7 @@ Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforce
 | `customer_email_confirmation` | customer_id | text, **unique** | one row per customer; plain id, no link |
 | | email, confirmed_at, source | text / timestamptz / enum `google` \| `email_change` \| `link` \| `order`, null | the confirmed address (lower case), when and how; all three set or none (check constraint) |
 | | token_hash, token_email, token_expires_at | text (**unique**) / text / timestamptz, null | the pending confirm-your-email link: SHA-256 only, the address it went to, 60 minutes; all three set or none (check constraint); cleared when used and nightly once expired |
+| `email_opt_out` | email_hash, topic | text / enum `reviews` \| `alerts`, **unique together** | an address that asked for no more emails of that topic (issues 1738, 1718): plain SHA-256 of the lower-case address, no customer id (guests too); no row = may be sent; kept when the customer is erased; no route returns the hash |
 
 A customer's email is confirmed only while `customer.email` (lower case) equals `customer_email_confirmation.email`, so the flag is read, never stored a second time, and any email change resets it. Quote emails and an account's price and stock alerts go only to a confirmed address.
 

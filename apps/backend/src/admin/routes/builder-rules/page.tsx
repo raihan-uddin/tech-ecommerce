@@ -96,7 +96,7 @@ const ACCESSORIES: { key: AccessoryKey; label: Pair; help: Pair }[] = [
   },
   {
     key: "power_adapter_12v",
-    label: { en: "12 V power adapter", bn: "১২ ভোল্ট পাওয়ার অ্যাডাপ্টার" },
+    label: { en: "12 V power adapter", bn: "12 ভোল্ট পাওয়ার অ্যাডাপ্টার" },
     help: {
       en: "One per camera that is not powered over the network cable.",
       bn: "নেটওয়ার্ক ক্যাবলে পাওয়ার না পাওয়া প্রতিটি ক্যামেরার জন্য একটি।",
@@ -421,7 +421,7 @@ const BuilderRulesPage = () => {
           title={{ en: "Builder rules", bn: "বিল্ডারের নিয়ম" }}
           help={{
             en: "Everything the CCTV Package Builder calculates comes from here: recording, power, cable and installation. A save applies to new builds at once; quotations already sent keep their prices. You can set this up before the customer builder is switched on.",
-            bn: "CCTV প্যাকেজ বিল্ডারের সব হিসাব এখান থেকে আসে: রেকর্ডিং, পাওয়ার, ক্যাবল ও ইনস্টলেশন। সেভ করলে সঙ্গে সঙ্গে নতুন বিল্ডে কার্যকর হয়; আগে পাঠানো কোটেশনের দাম বদলায় না। গ্রাহকের বিল্ডার চালুর আগেই এটি ঠিক করে রাখা যায়।",
+            bn: "CCTV প্যাকেজ বিল্ডারের সব হিসাব এখান থেকে আসে: রেকর্ডিং, পাওয়ার, ক্যাবল ও ইনস্টলেশন। সেভ করলে সাথে সাথে নতুন বিল্ডে কার্যকর হয়; আগে পাঠানো কোটেশনের দাম বদলায় না। গ্রাহকের বিল্ডার চালুর আগেই এটি ঠিক করে রাখা যায়।",
           }}
           actions={
             <>
@@ -529,7 +529,7 @@ const BuilderRulesPage = () => {
                     {t({ en: "Bitrate (Mbps)", bn: "বিটরেট (Mbps)" })}
                   </Table.HeaderCell>
                   <Table.HeaderCell>
-                    {t({ en: "GB per day (24/7)", bn: "দিনে GB (২৪/৭)" })}
+                    {t({ en: "GB per day (24/7)", bn: "দিনে GB (24/7)" })}
                   </Table.HeaderCell>
                   <Table.HeaderCell>
                     <span className="sr-only">{t({ en: "Remove", bn: "সরান" })}</span>
@@ -604,7 +604,7 @@ const BuilderRulesPage = () => {
                 }}
                 help={{
                   en: "Recording only on motion lasts about this many times longer than 24/7.",
-                  bn: "শুধু মোশনে রেকর্ড করলে ২৪/৭ রেকর্ডিংয়ের চেয়ে প্রায় এত গুণ বেশি চলে।",
+                  bn: "শুধু মোশনে রেকর্ড করলে 24/7 রেকর্ডিংয়ের চেয়ে প্রায় এত গুণ বেশি চলে।",
                 }}
                 value={value.motion_multiplier}
                 step={0.5}
@@ -676,7 +676,7 @@ const BuilderRulesPage = () => {
             </div>
             <Help
               en="Power: one 12 V adapter per HD analog camera (IP cameras take power over the network cable). The adapter product is chosen under Accessories."
-              bn="পাওয়ার: প্রতিটি HD অ্যানালগ ক্যামেরায় একটি ১২ ভোল্ট অ্যাডাপ্টার (IP ক্যামেরা নেটওয়ার্ক ক্যাবলে পাওয়ার পায়)। অ্যাডাপ্টার পণ্যটি অ্যাকসেসরিতে বাছা হয়।"
+              bn="পাওয়ার: প্রতিটি HD অ্যানালগ ক্যামেরায় একটি 12 ভোল্ট অ্যাডাপ্টার (IP ক্যামেরা নেটওয়ার্ক ক্যাবলে পাওয়ার পায়)। অ্যাডাপ্টার পণ্যটি অ্যাক্সেসরিজে বাছা হয়।"
             />
           </Section>
 
@@ -705,12 +705,12 @@ const BuilderRulesPage = () => {
                   { en: "Suggest the next channel size", bn: "পরের চ্যানেল সাইজ সাজেস্ট করুন" },
                   {
                     en: "When every channel is used (for example 4 cameras on a 4-channel recorder), offer the next size up.",
-                    bn: "সব চ্যানেল ব্যবহার হয়ে গেলে (যেমন ৪ চ্যানেলে ৪ ক্যামেরা) পরের বড় সাইজ দেখান।",
+                    bn: "সব চ্যানেল ব্যবহার হয়ে গেলে (যেমন 4 চ্যানেলে 4 ক্যামেরা) পরের বড় সাইজ দেখান।",
                   },
                 ],
                 [
                   "prefer_same_brand",
-                  { en: "Prefer the same brand", bn: "একই ব্র্যান্ড পছন্দ করুন" },
+                  { en: "Prefer the same brand", bn: "একই ব্র্যান্ডকে আগে রাখুন" },
                   {
                     en: "Choose a recorder of the cameras' brand when one fits.",
                     bn: "মিলে গেলে ক্যামেরার ব্র্যান্ডের রেকর্ডার বাছুন।",
@@ -736,7 +736,7 @@ const BuilderRulesPage = () => {
           </Section>
 
           <Section
-            title={{ en: "Accessories the builder adds", bn: "বিল্ডার যে অ্যাকসেসরি যোগ করে" }}
+            title={{ en: "Accessories the builder adds", bn: "বিল্ডার যে অ্যাক্সেসরিজ যোগ করে" }}
             help={{
               en: "Pick the product for each. If one is not set, the package shows a warning instead of adding it.",
               bn: "প্রতিটির জন্য পণ্য বাছুন। ঠিক করা না থাকলে প্যাকেজে সেটি যোগ না হয়ে সতর্কতা দেখায়।",
@@ -773,10 +773,10 @@ const BuilderRulesPage = () => {
                   </Select.Trigger>
                   <Select.Content>
                     <Select.Item value="2">
-                      {t({ en: "One unit (2 per camera)", bn: "একটি করে (প্রতি ক্যামেরায় ২টি)" })}
+                      {t({ en: "One unit (2 per camera)", bn: "একটি করে (প্রতি ক্যামেরায় 2টি)" })}
                     </Select.Item>
                     <Select.Item value="1">
-                      {t({ en: "A pair (1 per camera)", bn: "জোড়া (প্রতি ক্যামেরায় ১টি)" })}
+                      {t({ en: "A pair (1 per camera)", bn: "জোড়া (প্রতি ক্যামেরায় 1টি)" })}
                     </Select.Item>
                   </Select.Content>
                 </Select>
@@ -796,7 +796,7 @@ const BuilderRulesPage = () => {
             title={{ en: "Installation prices", bn: "ইনস্টলেশনের দাম" }}
             help={{
               en: "The installation price depends on the value of the parts. Customers see it at once; above the last band they get a quote after a site survey.",
-              bn: "যন্ত্রাংশের মূল্য অনুযায়ী ইনস্টলেশনের দাম ঠিক হয়। গ্রাহক সঙ্গে সঙ্গে দেখেন; শেষ ধাপের ওপরে সাইট সার্ভের পর কোট পান।",
+              bn: "যন্ত্রাংশের মূল্য অনুযায়ী ইনস্টলেশনের দাম ঠিক হয়। গ্রাহক সাথে সাথে দেখেন; শেষ ধাপের ওপরে সাইট সার্ভের পর কোট পান।",
             }}
           >
             <RadioGroup
@@ -901,11 +901,11 @@ const BuilderRulesPage = () => {
               id="above-15ft"
               label={{
                 en: "Extra per camera above 15 ft (৳)",
-                bn: "১৫ ফুটের ওপরে প্রতি ক্যামেরায় বাড়তি (৳)",
+                bn: "15 ফুটের ওপরে প্রতি ক্যামেরায় বাড়তি (৳)",
               }}
               help={{
                 en: "Added for each camera the customer says is mounted above 15 ft. 0 = no extra.",
-                bn: "গ্রাহক ১৫ ফুটের ওপরে লাগানোর কথা বললে প্রতি ক্যামেরায় যোগ হয়। ০ = বাড়তি নেই।",
+                bn: "গ্রাহক 15 ফুটের ওপরে লাগানোর কথা বললে প্রতি ক্যামেরায় যোগ হয়। 0 = বাড়তি নেই।",
               }}
               value={value.installation.above_15ft_per_camera}
               disabled={!canEdit || byPhone}
@@ -915,7 +915,7 @@ const BuilderRulesPage = () => {
             />
             <Help
               en="Outside Dhaka: travel is not priced here; the quote says it is quoted separately. Conduit and extra cable: priced per metre from the products chosen under CCTV → Accessories."
-              bn="ঢাকার বাইরে: যাতায়াত খরচ এখানে ধরা হয় না; কোটে আলাদাভাবে জানানো হবে বলা থাকে। কনডুইট ও বাড়তি ক্যাবল: CCTV → অ্যাকসেসরিতে বাছা পণ্যের দাম প্রতি মিটারে ধরা হয়।"
+              bn="ঢাকার বাইরে: যাতায়াত খরচ এখানে ধরা হয় না; কোটে আলাদাভাবে জানানো হবে বলা থাকে। কনডুইট ও বাড়তি ক্যাবল: CCTV → অ্যাক্সেসরিজে বাছা পণ্যের দাম প্রতি মিটারে ধরা হয়।"
             />
             <div
               className="bg-ui-bg-subtle flex flex-col gap-y-1 rounded-md px-4 py-3"
@@ -1021,7 +1021,7 @@ const BuilderRulesPage = () => {
                 label={{ en: "Survey fee (৳)", bn: "সার্ভে ফি (৳)" }}
                 help={{
                   en: "A whole amount above 0. Shown to the customer.",
-                  bn: "০-র বেশি পূর্ণসংখ্যা। গ্রাহককে দেখানো হয়।",
+                  bn: "0-র বেশি পূর্ণসংখ্যা। গ্রাহককে দেখানো হয়।",
                 }}
                 value={survey.fee ?? Number.NaN}
                 disabled={!canEdit}

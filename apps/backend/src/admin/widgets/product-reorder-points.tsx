@@ -132,7 +132,7 @@ const ProductReorderPointsWidget = ({ data: product }: DetailWidgetProps<AdminPr
             <Text size="xsmall" className="text-ui-fg-error" role="alert">
               {t({
                 en: "Enter a whole number from 0 to 1,000,000, or leave the box empty.",
-                bn: "০ থেকে ১০,০০,০০০ এর মধ্যে একটি পূর্ণ সংখ্যা লিখুন, অথবা ঘরটি খালি রাখুন।",
+                bn: "0 থেকে 10,00,000 এর মধ্যে একটি পূর্ণ সংখ্যা লিখুন, অথবা ঘরটি খালি রাখুন।",
               })}
             </Text>
           )}

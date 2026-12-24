@@ -179,7 +179,7 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
           <div className="flex flex-col gap-y-3 px-6 py-4">
             <Help
               en="Deal quantity: how many units you sell at the deal price. The home page shows how much is claimed, counted from real orders since the start date (units returned later still count). When a product's quantity is reached, its deal price stops by itself and the normal price applies; this card keeps those deal prices and puts them back when you raise the quantity (no need to add the product to the list again). A cart opened just before the last unit sold may still complete at the deal price. Leave empty for no limit and no bar. The home page shows the first 100 products of the list."
-              bn="ডিলের পরিমাণ: ডিলের দামে কতটি ইউনিট বিক্রি করবেন। হোম পেজ দেখায় কতটা বিক্রি হয়েছে, শুরুর তারিখ থেকে আসল অর্ডার গুনে (পরে ফেরত আসা ইউনিটও গোনা হয়)। কোনো পণ্যের পরিমাণ পূর্ণ হলে তার ডিলের দাম নিজে থেকেই বন্ধ হয় এবং সাধারণ দাম চালু হয়; এই কার্ড সেই ডিলের দাম রেখে দেয় এবং পরিমাণ বাড়ালে ফিরিয়ে আনে (পণ্যটি লিস্টে আবার যোগ করতে হয় না)। শেষ ইউনিট বিক্রির ঠিক আগে খোলা কার্ট তবু ডিলের দামে অর্ডার শেষ করতে পারে। ফাঁকা রাখলে কোনো সীমা নেই, বারও নেই। হোম পেজ লিস্টের প্রথম ১০০টি পণ্য দেখায়।"
+              bn="ডিলের পরিমাণ: ডিলের দামে কতটি ইউনিট বিক্রি করবেন। হোম পেজ দেখায় কতটা বিক্রি হয়েছে, শুরুর তারিখ থেকে আসল অর্ডার গুনে (পরে ফেরত আসা ইউনিটও গোনা হয়)। কোনো পণ্যের পরিমাণ পূর্ণ হলে তার ডিলের দাম নিজে থেকেই বন্ধ হয় এবং সাধারণ দাম চালু হয়; এই কার্ড সেই ডিলের দাম রেখে দেয় এবং পরিমাণ বাড়ালে ফিরিয়ে আনে (পণ্যটি লিস্টে আবার যোগ করতে হয় না)। শেষ ইউনিট বিক্রির ঠিক আগে খোলা কার্ট তবু ডিলের দামে অর্ডার শেষ করতে পারে। ফাঁকা রাখলে কোনো সীমা নেই, বারও নেই। হোম পেজ লিস্টের প্রথম 100টি পণ্য দেখায়।"
             />
             {deal.products.length === 0 ? (
               <Help
@@ -221,7 +221,7 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
                       <Text size="xsmall" className="text-ui-fg-error">
                         {t({
                           en: "A whole number from 1, or empty",
-                          bn: "১ বা তার বেশি পূর্ণ সংখ্যা, অথবা ফাঁকা",
+                          bn: "1 বা তার বেশি পূর্ণ সংখ্যা, অথবা ফাঁকা",
                         })}
                       </Text>
                     ) : null}
