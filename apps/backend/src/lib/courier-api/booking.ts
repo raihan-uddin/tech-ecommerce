@@ -521,8 +521,7 @@ export function uncollectedCod(order: CodOrder): number | null {
  * The cash a delivered parcel brought in that is not recorded on its order yet (issue 499), or
  * null when there is nothing to record: no parcel is delivered, or the one with the cash is still
  * on its way. `amount` null = our records do not say how much: staff check the order. Test bookings
- * collect no real money and are left out. A part handed over without delivery never has the cash,
- * unless it was sent out with an amount: an order with only such parts is for staff to check.
+ * collect no real money and are left out. Which parcels can have the cash: `canHoldCash`.
  */
 export function deliveredCod(
   order: CodOrder,
@@ -532,12 +531,12 @@ export function deliveredCod(
   const parcels = parcelsOf(order).filter((f) => !bookingOf(f)?.sandbox);
   const delivered = parcels.filter((f) => f.delivered_at && !f.canceled_at).sort(oldestFirst);
   if (!delivered.length) return null;
-  const collects = (f: FulfilmentRow) => (delivers(f) ? sentCod(f) !== 0 : !!sentCod(f));
+  const collects = (f: FulfilmentRow) => sentCod(f) !== 0 && canHoldCash(f);
   const parcel = delivered.find(collects);
   if (!parcel) {
     // These parcels collected nothing: another one that is still to be delivered has it.
     const waiting = parcels.some(
-      (f) => (delivers(f) || collects(f)) && !f.delivered_at && !f.canceled_at && !comingBack(f),
+      (f) => collects(f) && !f.delivered_at && !f.canceled_at && !comingBack(f),
     );
     return waiting || deliveryToCome(order) ? null : { parcel: delivered[0]!, amount: null };
   }

@@ -181,9 +181,15 @@ describe("deliveredCod (issue 499)", () => {
       order([parcel("1", handed), parcel("2", { ...sent(), ...done })]),
       ["2", null],
     ],
-    ["only a part without delivery", order([parcel("1", handed)]), ["1", null]],
+    // No part needs delivery (a product may just miss its shipping profile): like any parcel.
+    ["one part, no delivery in the order", order([parcel("1", handed)]), ["1", 2000]],
     [
-      "only parts without delivery, one not handed over yet",
+      "two parts handed over, no delivery in the order",
+      order([parcel("1", handed), parcel("2", handed)]),
+      ["1", null],
+    ],
+    [
+      "no delivery in the order, one part not handed over yet",
       order([parcel("1", handed), parcel("2", { requires_shipping: false })]),
       ["1", null],
     ],
