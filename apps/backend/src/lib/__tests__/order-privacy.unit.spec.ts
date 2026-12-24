@@ -274,6 +274,25 @@ describe("store answers carry only customer-facing order fields", () => {
     expect(publicOrderMetadata({ order: new Entity(order) })).toEqual({ order: publicOrder });
   });
 
+  it("a public answer carries only the stock state, at any depth", () => {
+    const variant = {
+      id: "v1",
+      inventory_quantity: 7,
+      inventory_items: [{ inventory: { location_levels: [{ stocked_quantity: 7 }] } }],
+      location_levels: [],
+    };
+    const shown = { id: "v1", stock_state: "in" };
+    expect(
+      customerFacing({
+        products: [{ stock_state: "low", low_stock_qty: 2, variants: [{ ...variant, ...shown }] }],
+        order: { items: [{ quantity: 2, variant }] },
+      }),
+    ).toEqual({
+      products: [{ stock_state: "low", low_stock_qty: 2, variants: [shown] }],
+      order: { items: [{ quantity: 2, variant: { id: "v1" } }] },
+    });
+  });
+
   it("filters the JSON answer only: a file or an empty answer is not touched", () => {
     const sent: unknown[] = [];
     const res = { json: (b: unknown) => sent.push(b), send: jest.fn(), end: jest.fn() };
