@@ -9,7 +9,7 @@ import { CartDrawer } from "../cart/CartDrawer.tsx";
  * The product card's Add to Cart (the least the product sells, usually 1; 2:256, "Add" on phones 198:10605). A plain form
  * posting to the server action, so it works by tap, click and keyboard; the cart drawer opens
  * after the add. Cards from the search index have no variant id: the action finds the product's
- * variant from `productId`. Needs the "cart" messages in a NextIntlClientProvider.
+ * variant from `productId`. The texts come in as props.
  */
 export function CardAdd({
   productId,
