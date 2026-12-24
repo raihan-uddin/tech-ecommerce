@@ -14,10 +14,28 @@ export function publicSessionData(session: Record<string, unknown>): { redirect_
   return typeof data.redirect_url === "string" ? { redirect_url: data.redirect_url } : {};
 }
 
-/** What the storefront may send when a payment starts: text for the gateway's own page. */
-const START_KEYS = ["locale", "shopper"];
+/** What the checkout sends about the shopper, and its longest text (MAX_TEXT in the storefront). */
+const SHOPPER_KEYS = ["name", "email", "phone", "address", "city"];
+const SHOPPER_TEXT_MAX = 200;
 
-/** Store middleware on POST …/payment-sessions: every other key of `data` is dropped. */
+/** The `data` a payment may start with: text for an online gateway's own page, else nothing. */
+export function allowedStartData(provider: unknown, data: unknown): Record<string, unknown> {
+  if (!isGatewayProvider(provider) || !isRecord(data)) return {};
+  const { locale, shopper } = data;
+  return {
+    ...((locale === "en" || locale === "bn") && { locale }),
+    ...(isRecord(shopper) && {
+      shopper: Object.fromEntries(
+        SHOPPER_KEYS.filter((k) => typeof shopper[k] === "string").map((k) => [
+          k,
+          (shopper[k] as string).slice(0, SHOPPER_TEXT_MAX),
+        ]),
+      ),
+    }),
+  };
+}
+
+/** Store middleware on POST …/payment-sessions: `data` reduced to allowedStartData. */
 export function sessionStartData(
   req: MedusaRequest,
   _res: MedusaResponse,
@@ -26,9 +44,7 @@ export function sessionStartData(
   // Before or after Medusa's own body validation: clean whichever body the handler reads.
   for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
     if (isRecord(body) && isRecord(body.data)) {
-      body.data = Object.fromEntries(
-        Object.entries(body.data).filter(([k]) => START_KEYS.includes(k)),
-      );
+      body.data = allowedStartData(body.provider_id, body.data);
     }
   }
   next();

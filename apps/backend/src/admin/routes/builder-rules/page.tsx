@@ -501,7 +501,7 @@ const BuilderRulesPage = () => {
           </div>
         )}
         <div className="px-6 py-3">
-          <Tabs.List>
+          <Tabs.List className="flex-wrap">
             <Tabs.Trigger value="cctv">CCTV</Tabs.Trigger>
             <Tabs.Trigger value="installation">
               {t({ en: "Installation prices", bn: "ইনস্টলেশনের দাম" })}

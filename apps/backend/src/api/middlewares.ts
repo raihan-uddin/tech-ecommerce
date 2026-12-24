@@ -76,7 +76,7 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
-import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
+import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import {
   holdOrderLock,
@@ -242,7 +242,8 @@ export function guardServerOrderMetadata(
 /**
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
  * accepts a shipment without labels, so it is refused here with a clear message. At least
- * TRACKING_NUMBER_MIN characters (issue 1619): the guest lookup matches on this number.
+ * TRACKING_NUMBER_MIN characters (issue 1619) and nothing the guest lookup refuses (issue 1710):
+ * it matches on this number. Spaces at the ends are taken off before it is saved.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
@@ -266,6 +267,14 @@ export function requireTrackingNumber(
     });
     return;
   }
+  if (!labels.every((l) => TRACKING_NUMBER.test((l.tracking_number as string).trim()))) {
+    res.status(400).json({
+      type: "invalid_data",
+      message:
+        "A tracking number has only English letters, digits and signs, no spaces, and at most 64 characters.",
+    });
+    return;
+  }
   // Only http(s) tracking links are stored (they end up in emails and the account page).
   const unsafe = labels.some(
     (l) =>
@@ -279,6 +288,10 @@ export function requireTrackingNumber(
       message: "The tracking URL must start with http:// or https://.",
     });
     return;
+  }
+  // Core has checked and copied the body by now: the copy is what its route saves.
+  for (const l of (req.validatedBody as { labels?: Label[] } | undefined)?.labels ?? []) {
+    l.tracking_number = (l.tracking_number as string).trim();
   }
   next();
 }
@@ -672,31 +685,6 @@ export async function clearOutdatedContentStatus(
   }
 }
 
-/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
-export function hideLoaderMetadata(
-  _req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const strip = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(strip);
-    if (!v || typeof v !== "object" || v instanceof Date) return v;
-    return Object.fromEntries(
-      Object.entries(v).map(([k, x]) => {
-        if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
-          const rest = { ...(x as Record<string, unknown>) };
-          delete rest.seo_noindex_auto;
-          return [k, rest];
-        }
-        return [k, strip(x)];
-      }),
-    );
-  };
-  const json = res.json.bind(res);
-  res.json = (body: unknown) => json(strip(body));
-  next();
-}
-
 /** Invoice PDFs: 30 per staff member and 120 per IP in 15 minutes. */
 const invoiceLimit = (name: string) =>
   rateLimit({
@@ -771,7 +759,8 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    // customerFacingAnswers: store answers carry only customer-facing order fields and product
+    // metadata.
     {
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
@@ -1397,6 +1386,12 @@ export default defineMiddlewares({
         sessionStartData,
         paymentFeeOnSession,
       ],
+    },
+    // Core's update of one payment session: the storefront does not use it, closed.
+    {
+      matcher: "/store/payment-collections/:id/payment-sessions/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
     },
     // Store pickup switch (issue 1434, Theme & layout `store_pickup`): while it is off the pickup
     // options are not listed and cannot be chosen, and "Pay at showroom" (above) is refused.
@@ -2145,17 +2140,16 @@ export default defineMiddlewares({
     // How each cart line is sold (issue 840): `sale_unit` on every line.
     { matcher: "/store/carts", middlewares: [addStoreSaleUnits] },
     { matcher: "/store/carts/*", middlewares: [addStoreSaleUnits] },
-    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65); how
-    // each variant is sold (issue 840).
+    // Stock state instead of the exact quantity (#182); how each variant is sold (issue 840).
     {
       matcher: "/store/products",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
     {
       matcher: "/store/products/:id",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
   ],
 });
