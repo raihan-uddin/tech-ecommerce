@@ -175,14 +175,19 @@ describe("order email templates (#487)", () => {
     expect(noHotline.text).not.toContain("Hotline");
   });
 
-  it("parcel status emails with more than one parcel name the parcel and no amount to pay", () => {
+  it("parcel status emails with more than one parcel name the parcel; only the one with the cash asks for it", () => {
     const first = { ...base, parcel: { n: 1, count: 2, cod_amount: 125060 } };
     const second = { ...base, parcel: { n: 2, count: 2, cod_amount: 0 } };
     const out = renderEmail("order-out-for-delivery", first);
     expect(out.subject).toBe("Parcel 1 of 2 of order #1042 is out for delivery");
     expect(out.text).toContain("Parcel 1 of 2 of your order is out for delivery");
-    for (const parcel of [first, second])
-      expect(renderEmail("order-out-for-delivery", parcel).text).not.toMatch(/cash/i);
+    expect(out.text).toContain("Pay cash when it is delivered.");
+    // 0 = nothing to collect, null = not certain: no cash line, and never "৳0".
+    const unsure = { ...base, parcel: { n: 1, count: 2, cod_amount: null } };
+    for (const parcel of [second, unsure]) {
+      expect(renderEmail("order-out-for-delivery", parcel).text).not.toMatch(/cash|৳0/i);
+      expect(renderEmail("order-out-for-delivery", bn(parcel)).text).not.toMatch(/ক্যাশে|৳0/);
+    }
     const delivered = renderEmail("order-delivered", second);
     expect(delivered.subject).toBe("Parcel 2 of 2 of order #1042 has been delivered");
     expect(delivered.text).toContain("Parcel 2 of 2 of your order has been delivered");
@@ -195,7 +200,7 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-out-for-delivery", bn(first)).subject).toBe(
       "অর্ডার #1042-এর পার্সেল 1 / 2 ডেলিভারি দিতে বের হয়েছে",
     );
-    expect(renderEmail("order-out-for-delivery", bn(first)).text).not.toContain("ক্যাশে");
+    expect(renderEmail("order-out-for-delivery", bn(first)).text).toContain("ক্যাশে");
     expect(renderEmail("order-delivered", bn(second)).text).toContain(
       "আপনার অর্ডারের পার্সেল 2 / 2 ডেলিভারি হয়েছে",
     );
@@ -211,12 +216,10 @@ describe("order email templates (#487)", () => {
       "order-delivery-failed",
     ] as const)
       expect(renderEmail(id, only)).toEqual(renderEmail(id, base));
-    expect(
-      renderEmail("order-out-for-delivery", {
-        ...only,
-        parcel: { n: 1, count: 1, cod_amount: 0 },
-      }).text,
-    ).not.toContain("Pay cash");
+    for (const cod_amount of [0, null]) {
+      const mail = { ...only, parcel: { n: 1, count: 1, cod_amount } };
+      expect(renderEmail("order-out-for-delivery", mail).text).not.toContain("Pay cash");
+    }
   });
 
   it("one parcel while other units are not packed: 'part of' the order, in all three emails", () => {

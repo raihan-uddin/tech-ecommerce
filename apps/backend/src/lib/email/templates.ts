@@ -47,10 +47,10 @@ export type OrderEmailData = {
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
   /**
-   * Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects. `partial`:
-   * it is the only parcel so far and other units of the order are not packed yet.
+   * Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects (0 =
+   * nothing, null = not certain: neither is ever written). `partial`: it is the only parcel so far and other units of the order are not packed yet.
    */
-  parcel?: PartOf & { cod_amount: number };
+  parcel?: PartOf & { cod_amount: number | null };
 };
 type PartOf = { n: number; count: number; partial?: boolean };
 
@@ -415,12 +415,12 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
 }
 
 /**
- * The cash sentence of "out for delivery": left out when nothing is left to collect, and when the
- * order has several parcels, as what each one collects is not known for parcels sent by hand.
+ * The cash sentence of "out for delivery": only for the parcel that collects it. Left out when this
+ * parcel collects nothing (0) and when the store is not certain (null).
  */
 function parcelCash(t: Strings, data: OrderEmailData): string | null {
   const p = data.parcel;
-  if (data.order.payment !== "cod" || (p && (p.count > 1 || p.cod_amount === 0))) return null;
+  if (data.order.payment !== "cod" || (p && !p.cod_amount)) return null;
   return t.payCod;
 }
 

@@ -2,7 +2,12 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
-import { syncCourierStatuses } from "../../src/lib/courier-api/booking";
+import {
+  PARCEL_COD_FIELDS,
+  parcelCod,
+  syncCourierStatuses,
+  type OrderRow,
+} from "../../src/lib/courier-api/booking";
 import {
   FAKE_COURIER,
   FAKE_VALUES,
@@ -406,23 +411,30 @@ medusaIntegrationTestRunner({
         ]);
       });
 
-      it("an order in two parcels: each email names its parcel and none asks for an amount", async () => {
+      it("an order in two parcels: each email names its parcel; only the one with the cash asks for it", async () => {
         const o = await placed({ quantity: 2 });
         const n = o.order.display_id;
         const first = await o.pack(1);
         const second = await o.pack(1);
-        const book = (id: string) =>
-          o.container.resolve(Modules.FULFILLMENT).updateFulfillment(id, {
-            metadata: { courier_booking: { courier: "pathao", consignment_id: "T1" } },
-          });
-        await book(first);
+        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: PARCEL_COD_FIELDS,
+          filters: { id: o.order.id },
+        });
+        const cod_amount = parcelCod(data[0] as unknown as OrderRow, { id: first });
+        expect(cod_amount).toBeGreaterThan(0);
+        await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(first, {
+          metadata: { courier_booking: { courier: "pathao", consignment_id: "T1" }, cod_amount },
+        });
         await queueParcelStatusEmail(o.container, first, "out_for_delivery", "test");
         await queueParcelStatusEmail(o.container, second, "out_for_delivery", "test");
         expect(subjects("out for delivery").map((s) => s.subject)).toEqual([
           `Parcel 1 of 2 of order #${n} is out for delivery`,
           `Parcel 2 of 2 of order #${n} is out for delivery`,
         ]);
-        for (const s of subjects("out for delivery")) expect(s.text).not.toMatch(/cash/i);
+        const [one, two] = subjects("out for delivery");
+        expect(one!.text).toContain("Pay cash when it is delivered.");
+        expect(two!.text).not.toMatch(/cash|৳0/i);
 
         expect((await o.markDelivered(first)).status).toBe(200);
         const delivered = await waitFor(() => subjects("has been delivered")[0]);
