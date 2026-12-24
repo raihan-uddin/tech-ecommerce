@@ -91,6 +91,11 @@ test("every page stays as it was, on the first visit and the next", async ({ req
   await away(request, "on");
   expect(await all(request)).toEqual(before);
   expect(await all(request)).toEqual(before);
+  // The edge gives up such a copy soon: nothing purges it at the return.
+  for (const path of ["/cctv-camera", PRODUCT, "/brand/hikvision"]) {
+    const res = await request.get(path, { headers: { accept: "text/html" } });
+    expect(res.headers()["cache-control"], path).toBe("public, s-maxage=10");
+  }
 });
 
 test("no good page: the visitor reads that the shop is unavailable, with an error status", async ({
