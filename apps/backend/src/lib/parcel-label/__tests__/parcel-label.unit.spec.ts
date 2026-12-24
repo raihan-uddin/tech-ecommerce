@@ -155,7 +155,6 @@ describe("parcel label data (issue 495)", () => {
         detail: { fulfilled_quantity },
       })),
     });
-    const fee = { payment_fee: { code: "sslcommerz", percent: 2 } };
     const check = null; // "Check with the office"
 
     it.each<[string, LabelOrder, (number | null)[]]>([
@@ -203,7 +202,7 @@ describe("parcel label data (issue 495)", () => {
       ["two parcels, nothing saved", order([sent(one), sent(two)]), [check, check]],
       ["one left, nothing saved, one packed", order([sent(one), two]), [check, check]],
 
-      // The cash goes with a parcel that is delivered; one packed without delivery never has it.
+      // The cash goes with a parcel that is delivered; a part without delivery next to it never has it.
       [
         "handed over, the delivered one still to pack",
         lines(order([delivered(handed(one))]), [1, 1, false], [1, 0, true]),
@@ -228,10 +227,19 @@ describe("parcel label data (issue 495)", () => {
       ],
       ["handed over, the other left", order([delivered(handed(one)), sent(two, DUE)]), [0, DUE]],
       ["delivery still to pack", lines(order([handed(one)]), [1, 1, false], [2, 1, true]), [0]],
-      ["delivery all packed", lines(order([handed(one)]), [1, 1, false], [1, 1, true]), [check]],
-      ["no delivery in the order", lines(order([handed(one)]), [2, 1, false]), [check]],
-      ["no delivery, two parcels", order([handed(one), handed(two)]), [check, check]],
-      ["the delivered one cancelled", order([handed(one), cancelled(two)]), [check]],
+      ["delivery all packed", lines(order([handed(one)]), [1, 1, false], [1, 1, true]), [0]],
+      // Nothing to deliver by Medusa's flag: the first parcel in the order, as for any other order.
+      ["no delivery in the order", lines(order([handed(one)]), [2, 1, false]), [DUE]],
+      ["no delivery, two parcels", order([handed(one), handed(two)]), [DUE, 0]],
+      ["no delivery, both left", order([sent(handed(one), DUE), sent(handed(two), 0)]), [DUE, 0]],
+      ["no delivery, the first cancelled", order([cancelled(handed(one)), handed(two)]), [DUE]],
+      ["no delivery, booked", order([booked(handed(one), DUE), handed(two)]), [DUE, 0]],
+      ["the delivered one cancelled", order([handed(one), cancelled(two)]), [DUE]],
+      [
+        "the same, its products are to be packed again",
+        lines(order([handed(one), cancelled(two)]), [1, 1, false], [1, 0, true]),
+        [0],
+      ],
       ["without delivery cancelled", order([cancelled(handed(one)), two]), [DUE]],
       ["the first delivered one cancelled", order([cancelled(one), handed(two), three]), [0, DUE]],
       [
@@ -240,7 +248,7 @@ describe("parcel label data (issue 495)", () => {
         [0, DUE],
       ],
       ["the delivered one without an answer", order([handed(one), pending(two)]), [0, DUE]],
-      ["cancelled, maybe at the courier", order([handed(one), cancelled(pending(two))]), [check]],
+      ["cancelled, maybe at the courier", order([handed(one), cancelled(pending(two))]), [0]],
       ["it left with the cash before this rule", order([sent(handed(one), DUE), two]), [DUE, 0]],
       ["it left, nothing saved", order([sent(handed(one)), two]), [check, check]],
       ["the delivered one left, nothing saved", order([handed(one), sent(two)]), [0, check]],
@@ -312,8 +320,8 @@ describe("parcel label data (issue 495)", () => {
         lines(order([delivered(handed(one))]), [1, 1, false], [1, 0, true]),
         0,
       ],
-      ["no delivery in the order: check", order([handed(one)]), null],
-      ["the same, handed over", order([delivered(handed(one))]), null],
+      ["no delivery in the order", order([handed(one)]), 0],
+      ["no delivery, it left with less", order([sent(handed(one), 0)]), DUE],
       ["it left with the cash before this rule", order([sent(handed(one), DUE), sent(two, 0)]), 0],
       ["the cash was recorded meanwhile", order([cancelled(one), sent(two, 0)], [paid]), 0],
       ["a parcel left with nothing saved", order([cancelled(one), sent(two)]), null],
@@ -323,11 +331,11 @@ describe("parcel label data (issue 495)", () => {
       expect(uncollectedCod(o)).toBe(amount);
     });
 
-    it("the payment fee and written-off units are never still to pack", () => {
-      const o = lines(order([handed(one)]), [1, 1, false], [1, 0, true], [1, 0, true]);
-      o.items![1]!.metadata = fee;
+    it("the payment fee and written-off units are nothing to deliver", () => {
+      const o = lines(order([handed(one)]), [1, 1, false], [1, 0, false], [1, 0, true]);
+      o.items![1]!.metadata = { payment_fee: { code: "sslcommerz", percent: 2 } };
       o.items![2]!.detail = { fulfilled_quantity: 0, written_off_quantity: 1 };
-      expect(labelsOf(o, business, "en")[0]!.cod_amount).toBeNull();
+      expect(labelsOf(o, business, "en")[0]!.cod_amount).toBe(DUE);
     });
   });
 

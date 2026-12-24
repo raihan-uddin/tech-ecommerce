@@ -23,8 +23,8 @@ packed parcels, "Book selected" (issues 492 and 856; it uses `POST /admin/courie
 takes up to 50 parcels and answers with one result per parcel). "Price" and "Areas" are the button
 "Courier price and areas" on the same screen. None of the two shows while no courier is on. Cash on Delivery money still unpaid goes
 on the first parcel of an order that is delivered, whether it is booked here or by hand; the
-others collect nothing. Something packed without delivery (a service, a licence) never
-collects it: an order with nothing to deliver says "Check". The amount is saved when the parcel leaves and the order page shows it. A courier not listed here is booked by hand.
+others collect nothing. A service or licence packed without delivery in the same order
+collects nothing. The amount is saved when the parcel leaves and the order page shows it. A courier not listed here is booked by hand.
 
 While that money is due, a parcel is **refused** when the parcel that collects it was cancelled
 (or its cancel got no clear answer), is coming back or was returned, got

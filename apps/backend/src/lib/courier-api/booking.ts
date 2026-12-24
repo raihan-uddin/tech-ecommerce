@@ -438,10 +438,23 @@ function openCod(order: CodOrder): { due: number | null; advance: boolean } {
 }
 
 /**
- * Whether this parcel can hold the order's cash. One packed without delivery (a service, a
- * licence) never does, unless it left with an amount before this rule: a saved amount stays.
+ * Whether anything in the order is to be delivered, packed or not. Medusa's flag is also off for a
+ * product without a shipping profile, so an order without any flag may still be sent.
  */
-export const canHoldCash = (f: FulfilmentRow) => delivers(f) || !!sentCod(f);
+const hasDelivery = (order: CodOrder) =>
+  (order.items ?? []).some(
+    (i) =>
+      i.requires_shipping === true &&
+      Number(i.quantity) > Number(i.detail?.written_off_quantity ?? 0),
+  ) || parcelsOf(order).some(delivers);
+
+/**
+ * Whether this parcel can hold the order's cash. In an order with something to deliver, a part
+ * packed without delivery (a service, a licence) never does, unless it left with an amount before
+ * this rule: a saved amount stays. In any other order every parcel can.
+ */
+export const canHoldCash = (order: CodOrder, f: FulfilmentRow) =>
+  delivers(f) || !!sentCod(f) || !hasDelivery(order);
 
 /**
  * The one rule for "the cash this parcel's courier must collect" (read `PARCEL_COD_FIELDS`): the
@@ -452,8 +465,8 @@ export const canHoldCash = (f: FulfilmentRow) => delivers(f) || !!sentCod(f);
  *   is still in the order. That is known before anything is printed and does not depend on which
  *   label is printed, or which parcel leaves, first. If it is cancelled before it left, the next
  *   one that has not left takes over.
- * - A parcel packed without delivery never collects it (`canHoldCash`): 0 when the order has a
- *   parcel to deliver, packed or still to come, else null.
+ * - A part packed without delivery never collects it when the order has something to deliver
+ *   (`canHoldCash`).
  * - What a parcel was sent out with stays with it (`sentCod`). Asked later it says the same, 0
  *   once the money is recorded, or null if the money changed on the way.
  *
@@ -468,13 +481,8 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
   const { due, advance } = openCod(order);
   if (!due) return due;
 
-  if (!canHoldCash(own)) {
-    const held =
-      deliveryToCome(order) ||
-      (order.fulfillments ?? []).some((x) => !x.canceled_at && canHoldCash(x));
-    // One that left without a saved amount may have collected something.
-    return held && !left(own) ? 0 : null;
-  }
+  // One that left without a saved amount may have collected something.
+  if (!canHoldCash(order, own)) return left(own) ? null : 0;
 
   // Delivered but not recorded: the courier or the shop may have the cash already.
   if (own.delivered_at || bookingOf(own)?.status === "delivered") return null;
@@ -490,7 +498,9 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
   if (others.some(doubtful)) return null;
   const gone = others.filter(left);
   if (gone.length) return gone.length === 1 && sentCod(gone[0]!) === due ? 0 : null;
-  return [own, ...others.filter(canHoldCash)].sort(oldestFirst)[0]!.id === own.id ? due : 0;
+  return [own, ...others.filter((x) => canHoldCash(order, x))].sort(oldestFirst)[0]!.id === own.id
+    ? due
+    : 0;
 }
 
 /**
@@ -505,8 +515,8 @@ export function uncollectedCod(order: CodOrder): number | null {
   const parcels = parcelsOf(order);
   if (parcels.some((f) => f.canceled_at || pendingOf(f) || cancelUnclear(f))) return null;
   // Its parcel is not packed yet, or has not left: that one takes the money.
-  const holders = parcels.filter(canHoldCash);
-  if (!holders.length) return !parcels.length || deliveryToCome(order) ? 0 : null;
+  const holders = parcels.filter((f) => canHoldCash(order, f));
+  if (!parcels.length || (!holders.length && deliveryToCome(order))) return 0;
   if (holders.some((f) => !left(f))) return 0;
   let carried = 0;
   for (const f of parcels.filter(left).filter((x) => !comingBack(x) && !bookingOf(x)?.sandbox)) {
