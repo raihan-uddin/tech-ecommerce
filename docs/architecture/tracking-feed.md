@@ -16,10 +16,23 @@ return the same tracking object, built by `trackingView` in
 Guest lookup rules:
 
 - One 404 for every miss: unknown number, wrong phone, unusable input, a draft order, an order
-  older than 60 days, a cancelled parcel's tracking number. It never says which part was wrong.
+  older than 60 days, a cancelled parcel's tracking number, a tracking number shorter than 6
+  characters. It never says which part was wrong.
+- The same queries for every miss (issue 1619), so the response time does not show that a number
+  belongs to this shop: the parcel is looked up by tracking number, then the phone is checked on
+  a small order query (id and phone only) that also runs when no parcel matched, with an id no
+  order has. The full order is read only after the phone matched.
 - `display_id` accepts `12`, `"#12"`, `" 012"` and Bangla digits. `tracking_number` is matched
-  exactly as the courier gave it (trimmed, 64 characters at most) and is only used when no
-  usable `display_id` is sent.
+  exactly as the courier gave it (trimmed, 6 to 64 characters) and is only used when no usable
+  `display_id` is sent.
+- Staff cannot save a parcel with a tracking number shorter than 6 characters
+  (`requireTrackingNumber` in `api/middlewares.ts`; the admin form says so), so a placeholder
+  like "-" or "NA" cannot stand for many parcels. Pathao and Steadfast numbers are 8 characters
+  or more. A shorter number saved before this rule still shows on its order and the order can
+  still be marked delivered; it just cannot be looked up.
+- Index: `IDX_technova_fulfillment_label_tracking_number` on core's `fulfillment_label`
+  (`tracking_number`, rows not deleted), added by this project's own migration
+  `modules/integrations/migrations/Migration20261224101619.ts` (core does not index the column).
 - Limits (failed tries only, 400 and 404): 30 per IP and 5 per order number or tracking number
   in 15 minutes; 5 per phone in 24 hours. 120 requests of any kind per IP in 15 minutes.
   `429` carries `Retry-After`. Turnstile applies when it is switched on.
@@ -61,6 +74,16 @@ Each shipment:
 `courier_status` is only filled for parcels booked through a courier API (Pathao, Steadfast),
 which are off until the owner saves merchant keys; the status job asks the courier every 15
 minutes. Hide the field when it is null.
+
+## Storefront (`/track-order`)
+
+One form: "Find your order by" Order ID or Tracking number (radio buttons), then that number and
+the mobile number (`TrackOrderForm`, `parseLookup` in `apps/storefront/src/lib/orders.ts`). Under
+each parcel the page shows "Courier status: In transit · updated Dec 5, 9:05 AM" when
+`courier_status` is set (`courierStatusOf`, labels in `account.courierStatus` of
+`messages/{en,bn}.json`); nothing extra when it is null or a status the storefront has no
+wording for. The account order page does not show the courier status yet. Tests:
+`apps/storefront/test/track-order.test.tsx`, `e2e/tests/track-order.spec.ts`.
 
 The progress steps (Ordered, Packed, Handed to courier, Out for delivery, Delivered) are drawn
 by the storefront from the times above; the feed sends no step list.

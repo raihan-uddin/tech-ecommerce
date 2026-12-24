@@ -8,7 +8,12 @@ import {
 } from "../access.ts";
 import { banglaStatusField } from "../bangla-status.ts";
 import { indexNowContent } from "../indexnow.ts";
-import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
+import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
+import {
+  noteDraftSave,
+  revalidateContent,
+  revalidateContentDelete,
+} from "../revalidate-content.ts";
 import { SLUG, readingMinutes, richTextPlain, slugify, validateGuideSlug } from "../text.ts";
 
 // Articles: buying guides, comparisons, reviews, … (#516; pages /guides and /guides/{slug} in
@@ -35,6 +40,8 @@ export const Posts: CollectionConfig = {
     useAsTitle: "title",
     defaultColumns: ["title", "type", "author", "_status", "bangla", "updatedAt"],
     group: "Content",
+    // "Preview": the draft on the shop, for this staff member only (issue 580).
+    preview: previewUrl("posts"),
   },
   access: {
     read: readPublished,
@@ -43,11 +50,12 @@ export const Posts: CollectionConfig = {
     update: contentWrite,
     delete: contentPublish,
   },
+  endpoints: [previewLinkEndpoint("posts")],
   // "Schedule publish" (issue 580): a queued job publishes or unpublishes at the chosen time, as
   // the person who scheduled it (so it needs content.publish then and when it runs).
   versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
-    beforeOperation: [draftsOnlyWithoutPublish],
+    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave],
     beforeChange: [
       // The first publish stamps the date shown as "Published"; editors may change it.
       ({ data }) =>

@@ -3,12 +3,15 @@ import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../lib/audit/actor";
 import { plainText, STAFF_TEXT_MAX } from "../../../../lib/reviews";
 import { revalidateProducts } from "../../../../lib/storefront-revalidate";
-import { moderateReviewWorkflow } from "../../../../workflows/reviews/moderate";
+import {
+  deleteReviewWorkflow,
+  moderateReviewWorkflow,
+} from "../../../../workflows/reviews/moderate";
 import { REVIEW_FIELDS } from "../route";
 
 export const ModerateReviewBody = z
   .object({
-    status: z.enum(["approved", "rejected"]).optional(),
+    status: z.enum(["approved", "rejected", "hidden"]).optional(),
     reply: plainText(1, STAFF_TEXT_MAX).nullable().optional(), // null removes the reply
   })
   .strict()
@@ -18,7 +21,8 @@ export const ModerateReviewBody = z
 
 /**
  * POST /admin/reviews/:id {status?, reply?} (`reviews.moderate`, issue 903): approve or reject a
- * review and write the shop's public reply. The customer's text is never changed. Audited
+ * review and write the shop's public reply. `hidden` (issue 326) takes it off the page and keeps
+ * it; `approved` shows it again. The customer's text is never changed. Audited
  * (`review.moderate`); the product page is refreshed.
  */
 export async function POST(
@@ -31,4 +35,17 @@ export async function POST(
   const r = result as unknown as Record<string, unknown>;
   await revalidateProducts(req.scope, [r.product_id as string]);
   res.json({ review: Object.fromEntries(REVIEW_FIELDS.map((f) => [f, r[f] ?? null])) });
+}
+
+/**
+ * DELETE /admin/reviews/:id (`reviews.moderate` + `content.publish`, issue 326): removes the
+ * review for good. No screen brings it back. Audited (`review.delete`).
+ */
+export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
+  const id = req.params.id!;
+  const { result } = await deleteReviewWorkflow(req.scope).run({
+    input: { id, actor: auditActor(req) },
+  });
+  await revalidateProducts(req.scope, [result.product_id]);
+  res.json({ id, deleted: true });
 }

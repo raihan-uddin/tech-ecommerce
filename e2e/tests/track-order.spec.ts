@@ -268,3 +268,124 @@ for (const prefix of ["", "/bn"] as const) {
     await expect(button).toHaveCount(0);
   });
 }
+
+// Lookup by the courier's tracking number, and what the courier last reported (issue 1619).
+for (const prefix of ["", "/bn"] as const) {
+  test(`${prefix || "/en"}: a guest finds an order by tracking number + phone; the courier's status shows`, async ({
+    page,
+    request,
+  }) => {
+    const bn = prefix === "/bn";
+    const phone = newPhone();
+    const order = await guestOrder(request, phone);
+    const tracking = `DT${phone.slice(3)}AB`;
+    const shipment = {
+      courier: "Pathao",
+      tracking_number: tracking,
+      tracking_url: null,
+      shipped_at: "2026-12-04T06:00:00.000Z",
+      delivered_at: null,
+    };
+    await request.post(`${MOCK}/__mock/orders/${order.id}`, {
+      data: {
+        shipments: [
+          {
+            ...shipment,
+            courier_status: "in_transit",
+            courier_status_at: "2026-12-05T03:05:00.000Z",
+          },
+        ],
+      },
+    });
+    await page.goto(`${prefix}/track-order`);
+    const main = page.locator("main");
+    const choice = main.getByRole("group", {
+      name: bn ? "যা দিয়ে অর্ডার খুঁজবেন" : "Find your order by",
+    });
+    const byOrder = choice.getByRole("radio", { name: bn ? "অর্ডার নম্বর" : "Order ID" });
+    const byTracking = choice.getByRole("radio", { name: bn ? "ট্র্যাকিং নম্বর" : "Tracking number" });
+    await expect(byOrder).toBeChecked();
+    // Keyboard: the arrow key moves the choice, and the field follows it.
+    await byOrder.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(byTracking).toBeChecked();
+    await expect(byTracking).toBeFocused();
+    await expect(main.getByRole("textbox", { name: bn ? "অর্ডার নম্বর" : "Order ID" })).toHaveCount(
+      0,
+    );
+    const number = main.getByRole("textbox", { name: bn ? "ট্র্যাকিং নম্বর" : "Tracking number" });
+    const mobile = main.getByRole("textbox", { name: bn ? "মোবাইল নম্বর" : "Phone number" });
+    const submit = main.locator('form button[type="submit"]');
+    expect(await axeViolations(page)).toEqual([]);
+
+    // Empty, then too short: errors in the browser, nothing sent.
+    await submit.click();
+    await expect(main.getByText(bn ? "এই ঘরটি পূরণ করুন।" : "This field is required.")).toHaveCount(
+      2,
+    );
+    await expect(number).toBeFocused();
+    await number.fill("NA");
+    await mobile.fill(phone);
+    await submit.click();
+    await expect(
+      main.getByText(
+        bn
+          ? "পুরো ট্র্যাকিং নম্বর লিখুন (কমপক্ষে 6 অক্ষর)।"
+          : "Please enter the full tracking number (at least 6 characters).",
+      ),
+    ).toBeVisible();
+
+    // A wrong phone and an unknown number: one message.
+    const notFound = main.getByText(
+      bn
+        ? "এই ট্র্যাকিং নম্বর ও মোবাইল নম্বর দিয়ে কোনো অর্ডার পাওয়া যায়নি।"
+        : "We could not find an order with this tracking number and mobile number.",
+      { exact: false },
+    );
+    await number.fill(tracking);
+    await mobile.fill("01811111111");
+    await submit.click();
+    await expect(notFound).toBeVisible();
+    await expect(main.getByTestId("track-result")).toHaveCount(0);
+    await number.fill(`${tracking}X`);
+    await mobile.fill(phone);
+    await submit.click();
+    await expect(notFound).toBeVisible();
+
+    // The right pair: the order, its parcel and the courier's last status with its time.
+    await number.fill(` ${tracking} `);
+    await submit.click();
+    const result = main.getByTestId("track-result");
+    await expect(result.getByRole("heading", { level: 2 })).toContainText(`#${order.display_id}`);
+    await expect(notFound).toHaveCount(0);
+    const parcel = result.getByTestId("shipment");
+    await expect(parcel).toContainText(tracking);
+    await expect(parcel.getByTestId("courier-status")).toHaveText(
+      bn
+        ? /^কুরিয়ারের স্ট্যাটাস: পথে আছে · আপডেট .*9:05/
+        : /^Courier status: In transit · updated .*9:05/,
+    );
+    expect(await result.innerText()).not.toMatch(/[০-৯]/);
+    await expect(result).not.toContainText("Rahima");
+    expect(await axeViolations(page)).toEqual([]);
+
+    // A parcel booked by hand has no courier status: nothing extra is shown.
+    await request.post(`${MOCK}/__mock/orders/${order.id}`, { data: { shipments: [shipment] } });
+    await submit.click();
+    await expect(parcel).toContainText(tracking);
+    await expect(result.getByTestId("courier-status")).toHaveCount(0);
+
+    // Five misses for one tracking number, then the same "wait" message as for an order number.
+    await mobile.fill("01811111111");
+    for (let i = 0; i < 4; i++) {
+      await submit.click();
+      await expect(submit).not.toHaveAttribute("aria-busy", "true");
+    }
+    await submit.click();
+    await expect(
+      main.getByText(
+        bn ? /অনেকবার চেষ্টা করা হয়েছে। 15 মিনিট পর/ : /Too many attempts. Please wait 15 minutes/,
+      ),
+    ).toBeVisible();
+  });
+}

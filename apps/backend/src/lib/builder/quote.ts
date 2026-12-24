@@ -486,7 +486,7 @@ export function loadLogo(clientsDir: string, clientId: string, option: string): 
   }
 }
 
-function drawQr(doc: Doc, link: string, x: number, y: number, size: number) {
+export function drawQr(doc: Doc, link: string, x: number, y: number, size: number) {
   const qr = qrcode(0, "M");
   qr.addData(link, "Byte");
   qr.make();

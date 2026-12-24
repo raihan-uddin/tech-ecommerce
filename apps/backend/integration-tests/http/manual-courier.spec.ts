@@ -159,8 +159,14 @@ medusaIntegrationTestRunner({
         expect(missing.status).toBe(400);
         expect(missing.data.message).toMatch(/tracking number/);
         expect((await ship([])).status).toBe(400);
+        // Issue 1619: at least 6 characters, so a placeholder cannot stand for many parcels.
+        for (const tracking_number of ["-", "NA", " PA123 "]) {
+          const short = await ship([{ tracking_number, tracking_url: "", label_url: "" }]);
+          expect(short.status).toBe(400);
+          expect(short.data.message).toMatch(/at least 6 characters/);
+        }
         const evil = await ship([
-          { tracking_number: "PA123", tracking_url: "javascript:alert(1)", label_url: "" },
+          { tracking_number: "PA1234", tracking_url: "javascript:alert(1)", label_url: "" },
         ]);
         expect(evil.status).toBe(400);
         expect(evil.data.message).toMatch(/http/);
@@ -211,7 +217,7 @@ medusaIntegrationTestRunner({
           `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
           {
             items: lines,
-            labels: [{ tracking_number: "PA123", tracking_url: "", label_url: "" }],
+            labels: [{ tracking_number: "PA1234", tracking_url: "", label_url: "" }],
             // The admin sends the courier here; backend's shipment hook stores it on the fulfilment.
             additional_data: { courier: "pathao" },
           },
@@ -222,8 +228,8 @@ medusaIntegrationTestRunner({
         const email = await waitFor(() => sent.find((s) => s.subject.includes("on its way")));
         expect(email!.to).toBe("shopper@example.test"); // the checkout email
         expect(email!.text).toContain("Courier: Pathao");
-        expect(email!.text).toContain("Tracking number: PA123");
-        expect(email!.text).toContain("https://track.example.test/pathao?id=PA123");
+        expect(email!.text).toContain("Tracking number: PA1234");
+        expect(email!.text).toContain("https://track.example.test/pathao?id=PA1234");
         // The notification row keeps ids only; courier and tracking are read at send time.
         const [row] = await container
           .resolve(Modules.NOTIFICATION)
@@ -239,8 +245,8 @@ medusaIntegrationTestRunner({
           shipments: [
             {
               courier: "Pathao",
-              tracking_number: "PA123",
-              tracking_url: "https://track.example.test/pathao?id=PA123",
+              tracking_number: "PA1234",
+              tracking_url: "https://track.example.test/pathao?id=PA1234",
             },
           ],
         });

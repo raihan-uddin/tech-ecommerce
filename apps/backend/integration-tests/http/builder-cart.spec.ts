@@ -73,8 +73,19 @@ medusaIntegrationTestRunner({
           { headers, ...ok },
         );
       const pkg = (l: Line) => l.metadata?.package as Record<string, unknown> | undefined;
+      /** How installation is priced, whichever preset the first client seeds. */
+      const setPricing = async (pricing: "bands" | "phone") => {
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const [row] = await settings.listShopSettings({ key: "builder" });
+        const value = row!.value as { installation: Record<string, unknown> };
+        await settings.updateShopSettings({
+          id: row!.id,
+          value: { ...value, installation: { ...value.installation, pricing } },
+        });
+      };
 
       it("adds the parts as one group at Medusa's prices, with no installation line", async () => {
+        await setPricing("bands");
         const cartId = await newCart();
         const res = await addQuick(cartId);
         expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
@@ -115,13 +126,7 @@ medusaIntegrationTestRunner({
       it.each(["bands", "phone"] as const)(
         "installation priced by %s: the stored edit state, priced again, gives the cart's parts",
         async (pricing) => {
-          const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
-          const [row] = await settings.listShopSettings({ key: "builder" });
-          const value = row!.value as { installation: Record<string, unknown> };
-          await settings.updateShopSettings({
-            id: row!.id,
-            value: { ...value, installation: { ...value.installation, pricing } },
-          });
+          await setPricing(pricing);
 
           const cartId = await newCart();
           expect((await addQuick(cartId)).status).toBe(200);

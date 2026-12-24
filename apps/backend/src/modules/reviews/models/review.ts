@@ -5,9 +5,11 @@ import { model } from "@medusajs/framework/utils";
 // public name ("Rahim U."), fixed when the row is written; the customer's contact details stay in
 // the customer module.
 
-export const REVIEW_STATUSES = ["pending", "approved", "rejected"] as const;
+// `hidden` (issue 326): staff took a published item off the page. It is kept and can be shown
+// again; a store route never returns it and never names the status.
+export const REVIEW_STATUSES = ["pending", "approved", "rejected", "hidden"] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
-export const QUESTION_STATUSES = ["pending", "published", "rejected"] as const;
+export const QUESTION_STATUSES = ["pending", "published", "rejected", "hidden"] as const;
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 
 /**
@@ -47,3 +49,14 @@ export const ProductQuestion = model
     answered_at: model.dateTime().nullable(),
   })
   .indexes([{ on: ["product_id", "status"] }, { on: ["status"] }]);
+
+/**
+ * A customer staff stopped from writing reviews and asking questions (issue 326). What they wrote
+ * before stays for staff to moderate. Unblocking deletes the row; the audit log keeps the history.
+ */
+export const ReviewBlock = model
+  .define("review_block", {
+    id: model.id({ prefix: "rblk" }).primaryKey(),
+    customer_id: model.text(),
+  })
+  .indexes([{ on: ["customer_id"], unique: true }]);

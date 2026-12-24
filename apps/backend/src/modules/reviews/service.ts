@@ -1,7 +1,7 @@
 import type { Context } from "@medusajs/framework/types";
 import { InjectManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
-import { ProductQuestion, ProductReview } from "./models/review";
+import { ProductQuestion, ProductReview, ReviewBlock } from "./models/review";
 
 export type RatingSummary = {
   /** Mean of the approved ratings, one decimal; null when there are none. */
@@ -11,7 +11,11 @@ export type RatingSummary = {
   distribution: Record<string, number>;
 };
 
-class ReviewsModuleService extends MedusaService({ ProductReview, ProductQuestion }) {
+class ReviewsModuleService extends MedusaService({
+  ProductReview,
+  ProductQuestion,
+  ReviewBlock,
+}) {
   /** Average, count and reviews per star of a product's approved reviews. */
   @InjectManager()
   async ratingSummary(
