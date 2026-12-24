@@ -73,7 +73,13 @@ const ProductImportCheckWidget = () => {
           </FocusModal.Description>
         </div>
         {lines.length ? (
-          <FocusModal.Body className="overflow-y-auto px-6 py-4">
+          <FocusModal.Body
+            // Reachable with the keyboard, so that a long list can be scrolled.
+            tabIndex={0}
+            role="group"
+            aria-label={t(TITLE)}
+            className="overflow-y-auto px-6 py-4"
+          >
             <ul className="flex list-disc flex-col gap-y-3 pl-4">
               {lines.map((line, i) => (
                 <li key={i}>

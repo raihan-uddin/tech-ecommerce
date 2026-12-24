@@ -197,8 +197,10 @@ medusaIntegrationTestRunner({
           size: csv.length,
           mime_type: "text/csv",
         });
-        expect(upload.status).toBe(202);
-        await admin(`/admin/products/imports/${upload.data.transaction_id}/confirm`, {});
+        if (upload.status === 202) {
+          await admin(`/admin/products/imports/${upload.data.transaction_id}/confirm`, {});
+        }
+        return upload;
       };
       const until = async (done: () => Promise<boolean>) => {
         for (let i = 0; i < 100 && !(await done()); i++) {
@@ -505,11 +507,14 @@ medusaIntegrationTestRunner({
         expect(answers.batchNew.data.message).toContain('of "By hand new"');
         expect(answers.page.data.message).toContain("of this product");
         expect(answers.form.data.message).toContain("এই পণ্যের “Shipping profile” হিসেবে");
-        await csvImport([
+        const file = await csvImport([
           `,by-csv,By CSV,published,,One,TRUE,2500,Size,One`,
           `,by-csv-wrong,By CSV wrong,published,${heavy},One,TRUE,2500,Size,One`,
         ]);
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        expect([file.status, file.data.problems]).toEqual([
+          400,
+          [{ kind: "profile", product: "By CSV wrong", profile: "Heavy" }],
+        ]);
         for (const handle of ["new", "new-in-batch", "by-csv", "by-csv-wrong"]) {
           expect([handle, await find(handle)]).toEqual([handle, undefined]);
         }
@@ -638,16 +643,11 @@ medusaIntegrationTestRunner({
 
         const row = (p: Found, handle: string, profile: string) =>
           `${p.id},${handle},By hand ${handle},published,${profile},Default variant,TRUE,2700,Default option,Default option value,${p.variants[0]!.id}`;
-        const batches = jest.spyOn(getContainer().resolve(Modules.PRICING), "upsertPriceSets");
-        try {
-          await csvImport([row(one, "one", ""), row(two, "two", heavy)], ",Variant Id");
-          // It runs after the answer: the new prices are written, then the old ones again.
-          await until(async () => batches.mock.calls.length >= 2);
-          expect(batches.mock.calls.length).toBeGreaterThanOrEqual(2);
-        } finally {
-          batches.mockRestore();
-        }
-        await until(async () => (await prices()).every((p) => p?.[0] === 2500));
+        const file = await csvImport([row(one, "one", ""), row(two, "two", heavy)], ",Variant Id");
+        expect([file.status, file.data.problems]).toEqual([
+          400,
+          [{ kind: "profile", product: "By hand two", profile: "Heavy" }],
+        ]);
         expect(await prices()).toEqual([[2500], [2500]]);
         expect(await profileOf("two")).toBe(shopProfile);
       });

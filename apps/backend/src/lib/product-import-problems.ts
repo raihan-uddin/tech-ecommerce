@@ -45,6 +45,15 @@ export type ImportProblem =
     }
   | { kind: "tag"; row?: number; product: string; tag: string }
   | {
+      kind: "value";
+      product: string;
+      option: string;
+      value: string;
+      /** The values the option has. */
+      known: string[];
+      more: number;
+    }
+  | {
       kind: "unknown";
       what: UnknownId;
       id: string;
@@ -187,6 +196,16 @@ export function importProblemText(p: ImportProblem): Pair {
           (p.columnsCanGo
             ? `সবচেয়ে সহজ উপায়: "Variant Option" দিয়ে শুরু হওয়া সব কলাম ফাইল থেকে মুছে দিন। তাহলে অপশনগুলো আগের মতোই থাকবে। অথবা ${add.bn}`
             : add.bn),
+      };
+    }
+    case "value": {
+      const known = list(
+        p.known.map((v) => `"${v}"`),
+        p.more,
+      );
+      return {
+        en: `"${p.product}": the option "${p.option}" of this product has no value "${p.value}". Write one of its values exactly as it is in the shop: ${known.en}. Or add the value first: open the product, press the three dots beside "Options", then "Manage". Then choose the file again.`,
+        bn: `"${p.product}": এই পণ্যের "${p.option}" অপশনে "${p.value}" মানটি নেই। দোকানে যে মানগুলো আছে, তার একটি ঠিক সেভাবে লিখুন: ${known.bn}। অথবা আগে মানটি যোগ করুন: পণ্যটি খুলে "Options"-এর পাশের তিন ডট চাপুন, তারপর "Manage"। এরপর ফাইলটি আবার বেছে নিন।`,
       };
     }
     case "tag":

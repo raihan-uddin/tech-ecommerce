@@ -201,6 +201,7 @@ The shop refuses a file that:
 - has new products and products of the shop together
 - has a price with a comma, letters or a currency sign
 - would remove a price, a variant or an option of a product
+- uses an option value that the product does not have, for example "a" instead of "A"
 - would remove all photos, categories, tags or sales channels of a product
 - would take a product off the website
 - has a SKU, barcode or **Handle** twice, or one that another product already has

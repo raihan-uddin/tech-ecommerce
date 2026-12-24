@@ -59,6 +59,10 @@ const cases: [ImportProblem, string[]][] = [
     { kind: "option", product: "Dome", option: "Colour", free: 2, columnsCanGo: true },
     ["Dome", "Colour", "Variant Option 2 Name", "Variant Option 2 Value"],
   ],
+  [
+    { kind: "value", product: "Dome", option: "Size", value: "C", known: ["A", "B"], more: 5 },
+    ["Dome", "Size", '"C"', '"A", "B"', "5"],
+  ],
   [unknown("category", "pcat_1"), ["3", "pcat_1", "Product Category 1"]],
   [unknown("collection", "pcol_1"), ["3", "pcol_1", "Product Collection Id"]],
   [unknown("type", "ptyp_1"), ["3", "ptyp_1", "Product Type Id"]],

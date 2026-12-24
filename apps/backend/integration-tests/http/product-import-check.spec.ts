@@ -383,7 +383,19 @@ medusaIntegrationTestRunner({
         await refused(domeRows().slice(0, 1), [gone]);
         // Without its id a variant is a new one, and the old one would go.
         const [a, b] = domeRows();
-        await refused([a!, { ...b!, "Variant Id": "" }], [gone]);
+        await refused(
+          [a!, { ...b!, "Variant Id": "" }],
+          [
+            gone,
+            {
+              kind: "option",
+              product: "Dome / camera",
+              option: "Size",
+              free: 1,
+              columnsCanGo: false,
+            },
+          ],
+        );
         await refused(
           [...domeRows(), newRow("extra")].map((r) => ({
             ...r,
@@ -536,7 +548,7 @@ medusaIntegrationTestRunner({
               ],
               filters: { id: full.id },
             });
-          // Order and times do not matter.
+          // Order, times and the ids of the price rows do not matter: Medusa writes prices new.
           const sorted = (v: unknown): unknown => {
             if (Array.isArray(v)) {
               return v.map(sorted).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
@@ -544,7 +556,7 @@ medusaIntegrationTestRunner({
             if (!v || typeof v !== "object" || v instanceof Date) return v;
             return Object.fromEntries(
               Object.entries(v)
-                .filter(([k]) => k !== "updated_at")
+                .filter(([k]) => k !== "updated_at" && !(k === "id" && "amount" in v))
                 .map(([k, x]) => [k, sorted(x)]),
             );
           };
@@ -691,18 +703,48 @@ medusaIntegrationTestRunner({
           "Variant Option 1 Name": "Size",
           "Variant Option 1 Value": r["Variant Title"]!,
         }));
-        const { data } = await upload(withOptions);
+        await refused(withOptions, [
+          {
+            kind: "value",
+            product: "Dome / camera",
+            option: "Size",
+            value: "C",
+            known: expect.arrayContaining(["A", "B"]),
+            more: 0,
+          },
+        ]);
+        const products = getContainer().resolve(Modules.PRODUCT);
+        const [size] = await products.listProductOptions({ title: "Size" });
+        // As the "Options" box on the product page does it.
+        const added = await admin(`/admin/products/${dome.id}/options/batch`, {
+          update: [{ product_option_id: size!.id, add: [{ value: "C" }] }],
+        });
+        expect([added.status, added.data.message]).toEqual([200, undefined]);
+        const { status, data } = await upload(withOptions);
+        expect([status, data.message]).toEqual([202, undefined]);
         expect((await confirm(data.transaction_id)).status).toBe(202);
         await ended(data.transaction_id);
         expect((await find("dome"))?.variants.length).toBe(3);
-        const without = await upload(
-          rows.map((r) => ({
-            ...r,
-            "Variant Id": r["Variant Id"] || "",
-            "Variant Sku": `${r["Variant Sku"]}-2`,
-          })),
-        );
-        process.stdout.write(`\n@@ new variant, no options: ${JSON.stringify(without.data)}\n`);
+        // Without the option columns.
+        const three = (await find("dome"))!.variants.map((v) => ({
+          ...domeRows()[0]!,
+          "Variant Id": v!.id,
+          "Variant Title": v!.title!,
+          "Variant Sku": v!.sku!,
+        }));
+        const bare = [
+          ...three,
+          { ...three[0]!, "Variant Id": "", "Variant Title": "D", "Variant Sku": "CAM-D" },
+        ];
+        const problem = { kind: "option", product: "Dome / camera", option: "Size" };
+        await refused(bare, [{ ...problem, free: 1, columnsCanGo: false }]);
+        // Only the new row has none.
+        const some = bare.map((r) => ({
+          ...r,
+          "Variant Option 1 Name": r["Variant Id"] ? "Size" : "",
+          "Variant Option 1 Value": r["Variant Id"] ? r["Variant Title"] : "",
+        }));
+        await refused(some, [{ ...problem, free: 2, columnsCanGo: false }]);
       });
 
       it("a new product without a price is saved; the shop has no price for it", async () => {
@@ -774,7 +816,11 @@ medusaIntegrationTestRunner({
         const [a, b] = domeRows();
         await refused(
           [a!, { ...b!, "Product Id": "" }],
-          expect.arrayContaining([{ kind: "mixed" }, used("Product Handle", "dome")]),
+          expect.arrayContaining([
+            { kind: "mixed" },
+            { kind: "twice", column: "Product Handle", value: "dome" },
+            skus[1],
+          ]),
         );
       });
 

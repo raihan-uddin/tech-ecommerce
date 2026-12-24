@@ -60,6 +60,8 @@ CSVNormalizer.preProcess = function (this: unknown, raw, rowNumber) {
   const row = rowNumber + 1;
   const cells = preProcess.call(CSVNormalizer, raw, row) as Record<string, string | undefined>;
   read.count++;
+  // Medusa stops at the id of a variant without its product, before the problems can be listed.
+  if (!cells["product id"]) cells["variant id"] = "";
   if (read.count === 1) read.columns = Object.keys(cells);
   if (read.count <= MAX_IMPORT_ROWS) {
     read.rows.push({

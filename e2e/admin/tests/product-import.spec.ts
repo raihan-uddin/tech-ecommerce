@@ -19,6 +19,11 @@ const refused = {
   more: 0,
 };
 
+// Medusa's product list draws the drawer twice, one over the other, and each hides the other from
+// the roles: found by its text, the last one is on top.
+const drawer = (page: Page) =>
+  page.locator('[role="dialog"]').filter({ hasText: "Import Product List" }).last();
+
 /** Medusa's import drawer, with an upload the server is never asked for. */
 async function openImport(page: Page) {
   await page.route("**/admin/uploads/presigned-urls", (r) =>
@@ -28,9 +33,9 @@ async function openImport(page: Page) {
   await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
   await openScreen(page, "/products");
   await page.locator('a[href="/app/products/import"]').click();
-  await expect(page.getByRole("heading", { name: "Import Products" })).toBeVisible();
+  await expect(drawer(page)).toBeVisible();
 }
-const choose = (page: Page) => page.locator('input[type="file"]').setInputFiles(FILE);
+const choose = (page: Page) => drawer(page).locator('input[type="file"]').setInputFiles(FILE);
 
 test("lists every problem until it is closed, and the drawer is still there", async ({
   page,
@@ -50,6 +55,11 @@ test("lists every problem until it is closed, and the drawer is still there", as
   await expect(page.getByText("Nothing was imported.", { exact: true })).toBeVisible();
   await expect(page.getByText("The first one:")).toHaveCount(0);
 
+  // The list can be reached, and so scrolled, with the keyboard.
+  await dialog.getByRole("button", { name: "Copy list" }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.getByRole("group")).toBeFocused();
+
   await dialog.getByRole("button", { name: "Copy list" }).click();
   await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -58,7 +68,7 @@ test("lists every problem until it is closed, and the drawer is still there", as
 
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Import Products" })).toBeVisible();
+  await expect(drawer(page)).toBeVisible();
 });
 
 test("on a phone in বাংলা, with the keyboard, also when another import is running", async ({
@@ -82,7 +92,7 @@ test("on a phone in বাংলা, with the keyboard, also when another import
   );
   await openImport(page);
   await choose(page);
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await drawer(page).locator("button").getByText("Import", { exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "কিছুই ইমপোর্ট করা হয়নি" });
   await expect(dialog).toContainText("আরেকটি ইমপোর্ট এখনো চলছে");
@@ -93,5 +103,5 @@ test("on a phone in বাংলা, with the keyboard, also when another import
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   // The file is still there, so staff can try again.
-  await expect(page.getByText("p.csv")).toBeVisible();
+  await expect(drawer(page).getByText("p.csv", { exact: true })).toBeVisible();
 });

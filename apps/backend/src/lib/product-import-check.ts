@@ -25,6 +25,8 @@ type FileVariant = {
   sku?: string;
   barcode?: string;
   prices?: FilePrice[];
+  /** Option name to value. */
+  options?: Record<string, string>;
 };
 type Ref = { id: string };
 
@@ -120,10 +122,7 @@ export async function fillImportIds(container: MedusaContainer, file: FileProduc
         // Only the exact name: "size" is not taken for "Size". The reader trims the file's names.
         option.id ? o.id === option.id : o.title.trim() === option.title,
       );
-      if (!known) continue;
-      option.id = known.id;
-      // A value that no variant in the file has stays an option value all the same.
-      option.values = unique([...known.values.map((v) => v.value), ...(option.values ?? [])]);
+      if (known) option.id = known.id;
     }
   }
   const tags = unique(all.flatMap((p) => p.tags ?? []).map((t) => t.id));
@@ -303,7 +302,9 @@ async function lost(
     const now = shop.get(p.id!);
     if (!now || !p.variants) continue;
     const inFile = new Map(p.variants.map((v) => [v.id, v]));
-    for (const v of now.variants ?? []) {
+    // In the order of the file.
+    const place = (v: { id: string }) => rowOf.get(v.id) ?? 0;
+    for (const v of [...(now.variants ?? [])].sort((x, y) => place(x) - place(y))) {
       const kept = inFile.get(v.id);
       const name = { product: now.title, ...(v.sku ? { sku: v.sku } : { variant: v.title }) };
       if (!kept) {
@@ -311,7 +312,9 @@ async function lost(
         continue;
       }
       const given = new Set(kept.prices?.map((x) => priceKey(x.currency_code, x.rules?.region_id)));
-      const missing = (priced.get(v.id) ?? []).filter((x) => !given.has(x.key));
+      const missing = (priced.get(v.id) ?? [])
+        .filter((x) => !given.has(x.key))
+        .sort((x, y) => x.column.localeCompare(y.column));
       const empty: LostPrice[] = [];
       for (const { column, currency, amount } of missing) {
         if (read?.noNumbers.some((x) => x.row === rowOf.get(v.id) && x.column === column)) continue;
@@ -387,10 +390,29 @@ async function unknownAndOptions(
 
     const wrong = (p.categories ?? []).filter((c) => !categories.has(c.id));
     // An empty cell would take the categories of the product away.
-    const canBeEmpty = !now?.categories?.length || wrong.length < p.categories!.length;
-    const left = p.options?.length
-      ? (now?.options ?? []).filter((o) => !p.options!.some((inFile) => inFile.id === o.id))
-      : [];
+    const canBeEmpty = !now?.categories?.length || wrong.length < (p.categories?.length ?? 0);
+    // A new variant needs a value for every option: without it customers can't choose it.
+    const added = p.variants?.filter((v) => !v.id) ?? [];
+    const left = (now?.options ?? []).filter((o) => {
+      const inFile = p.options?.find((x) => x.id === o.id);
+      if (!inFile) return !!p.options?.length || added.length > 0;
+      return added.some((v) => !v.options?.[inFile.title!]);
+    });
+    // Medusa keeps the option of the shop as it is, so it does not add a value.
+    const values = (p.options ?? []).flatMap((option) => {
+      const known = now?.options?.find((o) => o.id === option.id);
+      const inShop = known?.values.map((v) => v.value) ?? [];
+      return (known ? (option.values ?? []) : [])
+        .filter((value) => !inShop.includes(value))
+        .map((value) => ({
+          kind: "value" as const,
+          product: place.product,
+          option: known!.title,
+          value,
+          known: inShop.slice(0, MAX_COLUMN_NAMES),
+          more: Math.max(0, inShop.length - MAX_COLUMN_NAMES),
+        }));
+    });
     const numbers = new Set(
       rows ? rows.flatMap((r) => r.options) : p.options?.map((_, i) => i + 1),
     );
@@ -405,12 +427,13 @@ async function unknownAndOptions(
       ...(p.tags ?? [])
         .filter((t) => !tags.has(t.id))
         .map((t) => ({ kind: "tag" as const, ...place, tag: t.id })),
+      ...values,
       ...left.map((o) => ({
         kind: "option" as const,
         product: place.product,
         option: o.title,
         free,
-        columnsCanGo: p.variants!.every((v) => v.id),
+        columnsCanGo: !added.length,
       })),
     ];
   });
