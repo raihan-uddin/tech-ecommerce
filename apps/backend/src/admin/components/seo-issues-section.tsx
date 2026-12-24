@@ -67,7 +67,7 @@ const TYPE_LABEL: Record<IssueType, Pair> = {
   featured_intro: { en: "Featured product, short intro", bn: "ফিচার্ড পণ্য, ছোট ভূমিকা" },
   discontinued: { en: "Discontinued, no successor", bn: "বন্ধ, বিকল্প নেই" },
   missing_meta: { en: "Missing meta description", bn: "মেটা বর্ণনা নেই" },
-  out_of_stock: { en: "Out of stock over 60 days", bn: "৬০ দিনের বেশি স্টক নেই" },
+  out_of_stock: { en: "Out of stock over 60 days", bn: "60 দিনের বেশি স্টক নেই" },
   missing_alt: { en: "Image without alt text", bn: "ছবির অল্ট টেক্সট নেই" },
 };
 
@@ -158,7 +158,7 @@ export function SeoIssuesSection() {
         title={{ en: "Issues", bn: "সমস্যা" }}
         help={{
           en: "Pages that need a fix. The report runs every night. Out of stock over 60 days stays at zero until stock tracking is on.",
-          bn: "যে পেজগুলো ঠিক করতে হবে। রিপোর্ট প্রতি রাতে চলে। স্টক ট্র্যাকিং চালু না হওয়া পর্যন্ত ৬০ দিনের বেশি স্টক নেই শূন্য থাকে।",
+          bn: "যে পেজগুলো ঠিক করতে হবে। রিপোর্ট প্রতি রাতে চলে। স্টক ট্র্যাকিং চালু না হওয়া পর্যন্ত 60 দিনের বেশি স্টক নেই শূন্য থাকে।",
         }}
         actions={
           can("content.publish") ? (

@@ -53,6 +53,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `MEILI_ADMIN_KEY` | medusa-worker | server only |
 | `MEILI_SEARCH_KEY` | storefront (Compose hands it over as `MEILISEARCH_SEARCH_KEY`, the name the app reads) | public by design; limited to index `products` |
 | `JWT_SECRET`, `COOKIE_SECRET` | medusa | rotate before launch (#124) |
+| `COOKIE_SECRET_PREVIOUS` | medusa | optional, only after a rotation: "stop these emails" links already sent keep working (issue 1738) |
 | `AUTH_MFA_ENCRYPTION_KEY` | medusa | core MFA |
 | `SETTINGS_ENCRYPTION_KEY` (64 hex), `SETTINGS_ENCRYPTION_KEY_VERSION` (+ `SETTINGS_ENCRYPTION_KEY_V<n>` during rotation) | medusa | AES-256-GCM for integration keys and secret settings (`src/lib/secrets/encryption.ts`, #432). **The owner keeps an encrypted offline copy**; if it is lost, every stored key must be re-entered |
 | `PAYLOAD_SECRET` | storefront | Payload session signing |

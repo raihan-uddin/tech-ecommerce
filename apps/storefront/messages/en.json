@@ -779,6 +779,7 @@
     "startShopping": "Start Shopping",
     "recentlyViewed": "Recently Viewed",
     "clearHistory": "Clear history",
+    "clearHistoryLabel": "Clear history of viewed products",
     "seeAllRecent": "See all",
     "goesWell": "Goes well with your cart",
     "error": "Could not update your cart. Please try again.",
@@ -824,6 +825,7 @@
     "title": "Continue where you left off",
     "subtitle": "Products you viewed recently on this device",
     "clear": "Clear history",
+    "clearLabel": "Clear history of viewed products",
     "emptyTitle": "No recently viewed products",
     "emptyText": "Products you open are listed here, on this device only, once you accept cookies.",
     "startShopping": "Start Shopping"
@@ -1205,7 +1207,7 @@
   },
   "track": {
     "title": "Track your order",
-    "description": "See the status and courier tracking number of your order with your order number and mobile number.",
+    "description": "See the status of your order with your order number or tracking number and your mobile number.",
     "intro": "No account needed — enter your order ID or tracking number, and the phone number used at checkout.",
     "orderNumber": "Order ID",
     "orderIdPlaceholder": "1024",
