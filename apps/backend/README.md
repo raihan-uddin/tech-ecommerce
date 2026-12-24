@@ -106,6 +106,7 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - A save of a storefront-visible key calls the storefront's `/api/revalidate` with tag `settings` (needs `REVALIDATE_SECRET` and `STOREFRONT_INTERNAL_URL`, or `STOREFRONT_URL` when that is unset; skipped with a warning otherwise).
 
 - A new `stock.in_stock_min` (#314) also re-indexes search and revalidates every published product page and the listings, because the stock state of any product can change (`src/lib/stock-refresh.ts`, best effort).
+- Only stock at locations linked to the shop's own sales channel counts (issue 1761, `sellableLocations` and `variantQty` in `src/lib/stock-state.ts`), as in Medusa's cart. Linking, unlinking or deleting a location refreshes the index and the pages the same way (`src/subscribers/stock-location-links.ts`). With no linked location nothing is shown as sold out: an alert is logged ([monitoring.md](../../docs/runbooks/monitoring.md)) and no "back in stock" email goes out.
 - Admin screen: Settings → Business & legal → **Stock** tab (threshold, and the `demand` switches for Notify me and Request this product, #323).
 
 ## Stock count upload (#318)
