@@ -181,6 +181,7 @@ medusaIntegrationTestRunner({
         expect((await api.get("/admin/settings/delivery", opts(owner.headers))).data).toEqual({
           key: "delivery",
           value: { free_over: null },
+          unequal_prices: [],
         });
         expect(await storeFreeOver()).toBeNull();
         const cart = await cartOf(50000);
@@ -362,6 +363,86 @@ medusaIntegrationTestRunner({
         expect((await setFreeOver(5000)).status).toBe(200);
         expect(await storeFreeOver()).toBe(5000);
         expect((await offered((await cartOf(5000)).id))["delivery-express"]).toBe(0);
+      });
+
+      /** Fills an option's two columns in the admin, "Price BDT" and "Price Bangladesh"; null = empty. */
+      const setColumns = async (code: string, plain: number | null, region: number | null) => {
+        const res = await api.post(
+          `/admin/shipping-options/${await optionId(code)}`,
+          {
+            prices: [
+              ...(plain === null ? [] : [{ currency_code: "bdt", amount: plain }]),
+              ...(region === null ? [] : [{ region_id: regionId, amount: region }]),
+            ],
+          },
+          opts(owner.headers),
+        );
+        expect(res.status).toBe(200);
+      };
+      const website = async () =>
+        (await api.get("/store/settings/storefront", { headers: store })).data.storefront.delivery;
+
+      it("the website states what checkout charges, also when the two price columns differ", async () => {
+        const cases: [string, number | null, number | null, number][] = [
+          ["both", 500, 70, 70],
+          ["the region's is higher", 70, 500, 500],
+          ["only Price BDT", 90, null, 90],
+          ["only Price Bangladesh", null, 110, 110],
+        ];
+        for (const [name, plain, region, charged] of cases) {
+          await setColumns(DELIVERY_DHAKA, plain, region);
+          const cart = await cartOf(1000);
+          expect([name, (await website()).inside_dhaka]).toEqual([name, charged]);
+          expect([name, (await offered(cart.id))[DELIVERY_DHAKA]]).toEqual([name, charged]);
+          expect([name, await choose(cart.id, DELIVERY_DHAKA)]).toEqual([name, charged]);
+          const {
+            data: { payment_collection },
+          } = await api.post(
+            "/store/payment-collections",
+            { cart_id: cart.id },
+            { headers: store },
+          );
+          await api.post(
+            `/store/payment-collections/${payment_collection.id}/payment-sessions`,
+            { provider_id: COD_PROVIDER },
+            { headers: store },
+          );
+          const done = await api.post(`/store/carts/${cart.id}/complete`, {}, { headers: store });
+          expect([name, done.data.order]).toMatchObject([
+            name,
+            { shipping_total: charged, total: 1000 + charged },
+          ]);
+        }
+        // The other options are as they were.
+        expect(await website()).toMatchObject({ outside_dhaka: fees.outsideDhaka, pickup: 0 });
+      });
+
+      it("free delivery stays right when the two price columns differ", async () => {
+        await setColumns(DELIVERY_DHAKA, 500, 70);
+        await setColumns(DELIVERY_OUTSIDE, null, 130);
+        expect((await setFreeOver(5000)).status).toBe(200);
+        expect(await website()).toMatchObject({
+          inside_dhaka: 70,
+          outside_dhaka: 130,
+          free_over: 5000,
+        });
+        expect(await offered((await cartOf(5000)).id)).toMatchObject({
+          [DELIVERY_DHAKA]: 0,
+          [DELIVERY_OUTSIDE]: 0,
+        });
+        expect(await offered((await cartOf(4999)).id)).toMatchObject({
+          [DELIVERY_DHAKA]: 70,
+          [DELIVERY_OUTSIDE]: 130,
+        });
+      });
+
+      it("admin: names the options whose two price columns differ", async () => {
+        await setColumns(DELIVERY_DHAKA, 500, 70);
+        await setColumns(DELIVERY_OUTSIDE, null, 130);
+        const { data } = await api.get("/admin/settings/delivery", opts(owner.headers));
+        expect(data.unequal_prices).toEqual([
+          { name: "Delivery inside Dhaka", plain: 500, region: 70 },
+        ]);
       });
 
       it("admin: settings.edit only, a positive whole amount or null, audited", async () => {
