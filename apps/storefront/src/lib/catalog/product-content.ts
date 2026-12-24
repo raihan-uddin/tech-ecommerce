@@ -9,6 +9,7 @@ import {
   VIEW_360_MIN,
   type ProductVideo,
 } from "@technova/clients/content-rules";
+import { publicStaffName } from "@technova/clients/staff-name";
 import { site } from "../site.ts";
 import { whatsappHref } from "../home-sections.ts";
 import type { ProductDetail, SpecRow } from "./product-detail.ts";
@@ -35,7 +36,7 @@ export interface ProductContent {
    */
   takeNote: string | null;
   takeNoteLang: "en" | "bn";
-  /** `metadata.reviewed_by`: who reviewed the product (shown publicly). */
+  /** `metadata.reviewed_by`: who reviewed the product; null for an email or an id (issue 1736). */
   reviewedBy: string | null;
   /** `metadata.reviewed_at`: a real `YYYY-MM-DD` date, or null. */
   reviewedAt: string | null;
@@ -156,7 +157,7 @@ export function productContent(
     summaryBn: locale === undefined || locale === "bn" ? text(meta.summary_bn) : null,
     takeNote: noteBn ?? text(meta.take_note),
     takeNoteLang: noteBn ? "bn" : "en",
-    reviewedBy: text(meta.reviewed_by),
+    reviewedBy: publicStaffName(meta.reviewed_by),
     reviewedAt: isoDate(meta.reviewed_at),
     compareHandles: [...new Set(list(meta.compare_with))].slice(0, COMPARE_LIMIT),
     specPdf: specPdfUrl(meta.spec_pdf),

@@ -5,7 +5,7 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
-import { CartDrawerHost } from "../../components/cart/CartDrawer.tsx";
+import { CartDrawerLazy } from "../../components/cart/CartDrawerLazy.tsx";
 import { FontPreload } from "../../lib/font-preload.tsx";
 import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
@@ -234,7 +234,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                   reject: tConsent("reject"),
                 }}
               />
-              <CartDrawerHost freeOver={storefront?.delivery?.free_over ?? null} />
+              <CartDrawerLazy freeOver={storefront?.delivery?.free_over ?? null} />
               {saleBar}
               <Header
                 locale={locale}

@@ -993,19 +993,31 @@ medusaIntegrationTestRunner({
         ).toHaveLength(2);
       });
 
-      it("#759: attributes created before their Bangla label get it; staff labels are kept", async () => {
+      it("#759: attributes created before their Bangla label get it; staff labels, and labels staff removed, are kept", async () => {
         const container = getContainer();
-        await importCatalogue(container, { categories, products: [] });
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
-        const [lens] = await attrs.listAttributes({ key: "lens" });
+        await attrs.createAttributes({ key: "lens", label: { en: "Lens" }, type: "enum" });
+        await importCatalogue(container, { categories, products: [] });
         const [channels] = await attrs.listAttributes({ key: "channels" });
+        const [resolution] = await attrs.listAttributes({ key: "resolution_mp" });
+        expect(resolution!.label.bn).toBeTruthy();
         await attrs.updateAttributes([
-          { id: lens!.id, label: { en: "Lens", bn: "" } },
           { id: channels!.id, label: { en: "Channels", bn: "স্টাফের লেবেল" } },
         ]);
+        await updateAttributeWorkflow(container).run({
+          input: {
+            id: resolution!.id,
+            label: { en: "Resolution" },
+            actor: { user_id: "user_1", role: "manager", ip: null },
+          },
+        });
         expect(
           (await importCatalogue(container, { categories, products: [] })).counts.attributes_bn,
-        ).toBe(1);
+        ).toBe(0);
+        expect((await attrs.listAttributes({ key: "resolution_mp" }))[0]!.label).toEqual({
+          en: "Resolution",
+          bn: "",
+        });
         expect((await attrs.listAttributes({ key: "lens" }))[0]!.label).toEqual({
           en: "Lens",
           bn: "লেন্স",

@@ -215,14 +215,12 @@ medusaIntegrationTestRunner({
         [openPaymentPath, { provider_id: COD_PROVIDER }],
       ];
       for (const [path, body] of routes) {
-        // Cart routes are asked as a guest, the others as the customer.
-        const as = path.startsWith("/store/carts/") ? key : headers;
         for (const field of FIELDS) {
           for (const mark of ["*", "+"]) {
             const url = `${path}?fields=${encodeURIComponent(mark + field)}`;
             const res = body
-              ? await api.post(url, body, { headers: as, ...ok })
-              : await api.get(url, { headers: as, ...ok });
+              ? await api.post(url, body, { headers, ...ok })
+              : await api.get(url, { headers, ...ok });
             if (res.status === 200) answered.add(`${body ? "post" : "get"} ${path}`);
             if (res.status !== 200) refused.add(`${path} ${res.status} ${res.data.message}`);
             const text = JSON.stringify(res.data);

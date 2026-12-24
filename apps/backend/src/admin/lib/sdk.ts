@@ -99,6 +99,13 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // The public staff name (issue 1736): api/admin/reviews/helpers.ts, lib/comparisons.ts
+  "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.":
+    "আগে আপনার প্রোফাইলে নাম দিন (সর্বোচ্চ 80 অক্ষর): পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
+  "The name in your profile cannot be an email address or a user id: the product page shows it with the answer.":
+    "আপনার প্রোফাইলের নাম ইমেইল ঠিকানা বা ইউজার আইডি হতে পারবে না: পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
+  "The author name cannot be an email address or a user id: customers see it.":
+    "লেখকের নাম ইমেইল ঠিকানা বা ইউজার আইডি হতে পারবে না: গ্রাহকরা এটি দেখেন।",
   // src/lib/connector-lock.ts
   "Someone else is changing this integration right now. Nothing was saved. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই ইন্টিগ্রেশন পরিবর্তন করছেন। কিছু সেভ হয়নি। একটু পরে আবার চেষ্টা করুন।",

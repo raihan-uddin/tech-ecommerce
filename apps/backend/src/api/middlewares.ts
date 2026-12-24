@@ -93,6 +93,13 @@ import {
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
+import {
+  cartIdOwnerGuard,
+  cartOwnerGuard,
+  collectionOwnerGuard,
+  markCartComplete,
+  markCartRenew,
+} from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -687,31 +694,6 @@ export async function clearOutdatedContentStatus(
   }
 }
 
-/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
-export function hideLoaderMetadata(
-  _req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const strip = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(strip);
-    if (!v || typeof v !== "object" || v instanceof Date) return v;
-    return Object.fromEntries(
-      Object.entries(v).map(([k, x]) => {
-        if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
-          const rest = { ...(x as Record<string, unknown>) };
-          delete rest.seo_noindex_auto;
-          return [k, rest];
-        }
-        return [k, strip(x)];
-      }),
-    );
-  };
-  const json = res.json.bind(res);
-  res.json = (body: unknown) => json(strip(body));
-  next();
-}
-
 /** Invoice PDFs: 30 per staff member and 120 per IP in 15 minutes. */
 const invoiceLimit = (name: string) =>
   rateLimit({
@@ -786,7 +768,8 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    // customerFacingAnswers: store answers carry only customer-facing order fields and product
+    // metadata.
     {
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
@@ -2079,6 +2062,27 @@ export default defineMiddlewares({
       methods: ["POST"],
       additionalDataValidator: { courier: z.string().trim().max(60).optional() },
     },
+    // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
+    // route, and the payment and shipping-option routes that work on a cart.
+    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // `methods`: without them it would also match, and run before, everything below it.
+    { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
+    { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id",
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      middlewares: [cartOwnerGuard],
+    },
+    {
+      matcher: "/store/carts/:id/renew",
+      methods: ["POST"],
+      middlewares: [PUBLIC_LIMITS.cartCreate],
+    },
+    { matcher: "/store/payment-collections", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/payment-collections/:id/*", middlewares: [collectionOwnerGuard] },
+    { matcher: "/store/shipping-options", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/shipping-options/:id/calculate", middlewares: [cartIdOwnerGuard] },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
     // A coupon code reaches a cart only through the rate-limited coupon route (issue 912).
@@ -2171,17 +2175,16 @@ export default defineMiddlewares({
     // How each cart line is sold (issue 840): `sale_unit` on every line.
     { matcher: "/store/carts", middlewares: [addStoreSaleUnits] },
     { matcher: "/store/carts/*", middlewares: [addStoreSaleUnits] },
-    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65); how
-    // each variant is sold (issue 840).
+    // Stock state instead of the exact quantity (#182); how each variant is sold (issue 840).
     {
       matcher: "/store/products",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
     {
       matcher: "/store/products/:id",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
   ],
 });

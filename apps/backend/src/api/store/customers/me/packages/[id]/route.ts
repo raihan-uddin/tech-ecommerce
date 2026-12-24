@@ -34,6 +34,7 @@ export async function POST(
   const priced = request ? savedFields(request, await price(req.scope, request)) : {};
   const updated = await accountService(req.scope).replaceSavedPackage({
     id: row.id,
+    customer_id: row.customer_id,
     ...(name !== undefined ? { name } : {}),
     ...priced,
   });

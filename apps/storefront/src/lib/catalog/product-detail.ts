@@ -607,6 +607,7 @@ export function productJsonLd(
     imageBase,
     seller,
     reviews,
+    customer,
     delivery,
     returnDays,
   }: {
@@ -619,6 +620,8 @@ export function productJsonLd(
     returnDays?: number | null;
     /** The approved reviews (issue 903): adds `aggregateRating` and `review` when there are any. */
     reviews?: ReviewPage;
+    /** The word for a reviewer without a public name, in the page's language. */
+    customer?: string;
   },
 ) {
   // Several variants: one Offer each with its own price, stock and SKU (issue 849). Call-for-price
@@ -657,7 +660,7 @@ export function productJsonLd(
     ...(p.gtin ? { [`gtin${p.gtin.length}`]: p.gtin } : {}),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
     offers: variants.length ? variants.map((v) => offer(v, true)) : offer(p, false),
-    ...(reviews ? reviewJsonLd(reviews) : {}),
+    ...(reviews ? reviewJsonLd(reviews, customer) : {}),
   };
 }
 

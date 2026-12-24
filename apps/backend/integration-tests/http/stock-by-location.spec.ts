@@ -195,6 +195,28 @@ medusaIntegrationTestRunner({
         expect(rows[1]!.levels[other]).toEqual({ stocked: 6, reserved: 0 });
       });
 
+      it("a reservation (an order waiting to be packed) shows at once, and so does its release", async () => {
+        const row = async () => (await get("?q=SBL-C")).data.rows[0]!;
+        expect(await row()).toMatchObject({ available: 2, status: "low" });
+        const inventory = getContainer().resolve(Modules.INVENTORY);
+        const reservation = await inventory.createReservationItems({
+          inventory_item_id: items["SBL-C"]!,
+          location_id: own,
+          quantity: 2,
+        });
+        expect(await row()).toMatchObject({
+          levels: { [own]: { stocked: 2, reserved: 2 } },
+          available: 0,
+          status: "out",
+        });
+        await inventory.deleteReservationItems(reservation.id);
+        expect(await row()).toMatchObject({
+          levels: { [own]: { stocked: 2, reserved: 0 } },
+          available: 2,
+          status: "low",
+        });
+      });
+
       it("low stock only, search and pages are worked out on the server", async () => {
         const low = await get("?low=true");
         expect(low.data.count).toBe(2);

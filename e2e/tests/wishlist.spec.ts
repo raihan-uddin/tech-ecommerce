@@ -67,7 +67,8 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   await expect(card).toHaveCount(1);
   await expect(card.getByRole("heading", { name: product.title })).toBeVisible();
   await expect(card.getByRole("button", { name: /Add to Cart/ })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("tn_wishlist"))).toBeNull();
+  // Cleared once the merge is done (the header count, on desktop, does not wait for that).
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("tn_wishlist"))).toBeNull();
   expect(await axeViolations(page)).toEqual([]);
 
   // The price-drop switch: on, and still on after a reload (kept in the account).
@@ -94,6 +95,70 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   // The heart removes it, and the page shows the empty state.
   await card.getByRole("button", { name: `Save ${product.title} to wishlist` }).click();
   await expect(page.getByText("Your wishlist is empty")).toBeVisible();
+});
+
+// A tap does what the shopper saw, also before the account's list has arrived, and the late (older)
+// list never undoes it.
+test("a heart tapped while the account's list is still loading removes or saves, and stays so", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const saved = await productOf(request, IN_STOCK);
+  const other = await productOf(request, SOLD_OUT);
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  const headers = { authorization: `Bearer ${token}` };
+  await request.post(`${MOCK}/store/customers/me/wishlist`, {
+    headers,
+    data: { variant_ids: [saved.variantId] },
+  });
+  await signIn(page, phone, "/account/wishlist");
+
+  /** Opens `path`; the list as it was then arrives only after `tap`. */
+  const tapFirst = async (path: string, tap: () => Promise<void>) => {
+    let arrive!: () => void;
+    const tapped = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route("**/api/wishlist", async (route) => {
+      const response = await route.fetch();
+      await tapped;
+      await route.fulfill({ response });
+    });
+    const asked = page.waitForRequest("**/api/wishlist");
+    const late = page.waitForResponse("**/api/wishlist");
+    await page.goto(path);
+    await asked;
+    await tap();
+    arrive();
+    await (await late).finished();
+    await page.unroute("**/api/wishlist");
+  };
+  const onAccount = async () => {
+    const res = await request.get(`${MOCK}/store/customers/me/wishlist`, { headers });
+    const { items } = (await res.json()) as { items: { variant_id: string }[] };
+    return items.map((i) => i.variant_id);
+  };
+
+  // The wishlist page: the heart shows "saved" at once, and one tap removes the product.
+  await tapFirst("/account/wishlist", async () => {
+    const heart = page.getByRole("button", { name: `Save ${saved.title} to wishlist` });
+    await expect(heart).toHaveAttribute("aria-pressed", "true");
+    await heart.click();
+    await expect(page.getByText("Your wishlist is empty")).toBeVisible();
+  });
+  expect(await onAccount()).toEqual([]);
+
+  // A product page: saved, and the older, empty list does not switch the heart off again.
+  const heart = page.getByRole("button", { name: "Add to Wishlist" });
+  await tapFirst(SOLD_OUT, async () => {
+    await heart.click();
+    await expect(heart).toHaveAttribute("aria-pressed", "true");
+  });
+  if (!isMobile) {
+    await expect(page.getByRole("link", { name: "Wishlist, 1 item" })).toBeVisible();
+  }
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  expect(await onAccount()).toEqual([other.variantId]);
 });
 
 // F-29 (issue 196): Add All to Cart adds what can be bought now and names the rest; Share List

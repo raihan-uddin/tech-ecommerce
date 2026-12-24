@@ -428,7 +428,7 @@ const DemandPage = () => {
       />
       <Kpis />
       <Tabs defaultValue="requests">
-        <Tabs.List className="px-6 pt-3">
+        <Tabs.List className="flex-wrap px-6 pt-3">
           <Tabs.Trigger value="requests">
             {t({ en: "Product requests", bn: "পণ্যের অনুরোধ" })}
           </Tabs.Trigger>
