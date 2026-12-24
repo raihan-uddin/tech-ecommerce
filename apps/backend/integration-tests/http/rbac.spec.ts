@@ -904,10 +904,15 @@ medusaIntegrationTestRunner({
             (await api.get("/admin/feature-flags", { validateStatus: () => true })).status,
           ).toBe(200);
           // The login page's shop name and logos (light and dark: public storefront files), read
-          // before sign-in: only those three fields.
+          // before sign-in, and the shortest password of the invite page: only those four fields.
           const brand = await api.get("/admin/login-brand", { validateStatus: () => true });
           expect(brand.status).toBe(200);
-          expect(Object.keys(brand.data).sort()).toEqual(["logo_dark_url", "logo_url", "name"]);
+          expect(Object.keys(brand.data).sort()).toEqual([
+            "logo_dark_url",
+            "logo_url",
+            "name",
+            "password_min_length",
+          ]);
           // Anything else under /admin still needs a sign-in.
           expect(
             (await api.get("/admin/login-brands", { validateStatus: () => true })).status,
