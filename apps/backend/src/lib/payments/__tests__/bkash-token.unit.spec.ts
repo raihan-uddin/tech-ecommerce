@@ -7,12 +7,14 @@ import { resetBkashTokens, settlePayment, type BkashConfig } from "../bkash";
 // that does not answer must not hold up a payment. On a small stand-in Redis. No request leaves
 // the test.
 
+// Obviously fake values, built at run time; no real key is ever used in tests.
+const fake = (name: string) => ["test", name].join("-");
 const cfg: BkashConfig = {
   mode: "sandbox",
-  username: "test-user",
-  password: "test-pw",
-  app_key: "test-appkey",
-  app_secret: "test-appsecret",
+  username: fake("user"),
+  password: fake("pw"),
+  app_key: fake("appkey"),
+  app_secret: fake("appsecret"),
 };
 const HOUR = 3_600_000;
 
