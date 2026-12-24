@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { notEnoughStock } from "../cart-stock";
-import { gatewayStatus } from "./ask-gateway";
+import { askGateway, gatewayStatus } from "./ask-gateway";
 import { executeMayBeSent } from "./execute-note";
 import { GATEWAYS, isGatewayProvider } from "./gateways";
 
@@ -55,9 +55,13 @@ export async function refuseShortOrder(
         "sold_out_not_charged",
       );
     }
+    if (gateway === "bkash") {
+      // Going on would send the next execute, and take the money for what is sold out.
+      if ((await askGateway(container, session)) === "not_paid") return notEnoughStock();
+      continue;
+    }
     // Another amount than ours ("error") goes on to the checkout, which refuses it and tells staff.
     if ((await gatewayStatus(container, session)) !== "pending") continue;
-    if (gateway === "bkash") return notEnoughStock();
     // Worded as Medusa does for a payment that is not paid: the shop then asks again.
     return new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
