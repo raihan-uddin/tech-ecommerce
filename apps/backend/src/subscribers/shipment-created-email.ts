@@ -15,7 +15,7 @@ export default async function shipmentCreatedEmail({
   const found = await readShipment(container, data.id);
   if (!found?.shipment.tracking_number && !found?.shipment.own_delivery) return;
   const email = await buildOrderEmailData(container, found.orderId);
-  if (!email) return;
+  if (!email?.order.email) return;
   await queueEmail(container, {
     to: email.order.email,
     template: "order-shipped",
