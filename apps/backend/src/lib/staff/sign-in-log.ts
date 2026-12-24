@@ -53,7 +53,10 @@ function counterOf(action: SignInAction, userId: string | null): string | null {
   return CAPPED.includes(action) ? action : null;
 }
 
-/** Rows waiting to be written; from here on a row with a counter is only counted as left out. */
+/**
+ * Rows with a counter that wait to be written; from here on such a row is only counted as left
+ * out. The rows that are always written neither count here nor are left out.
+ */
 export const SIGN_IN_LOG_MAX_WAITING = 1000;
 /** How often the numbers of left-out rows are written. */
 const LEFT_OUT_EVERY_MS = 10_000;
@@ -67,16 +70,39 @@ let waiting = 0;
 let full = false;
 let lastWrite: Promise<void> = Promise.resolve();
 
-/** Resolves when every row and number asked for so far is written (tests read the log after it). */
+/** Resolves when every row and number asked for so far is written. */
 export async function signInLogWritten() {
   await lastWrite;
   for (const entry of leftOut.values()) enqueue(entry.scope, LEFT_OUT, () => writeLeftOut(entry));
   await lastWrite;
 }
 
-/** Runs `work` after the work asked for before it. One that fails is logged; the next ones run. */
-function enqueue(scope: MedusaContainer, what: string, work: () => Promise<unknown>) {
-  waiting++;
+/** How long a stopping server waits for the log (Docker ends it 10 s after asking it to stop). */
+const STOP_WAIT_MS = 5000;
+
+/**
+ * Writes the waiting rows and numbers before the server stops (`staff_rbac` module hook; the
+ * server has answered its last request by then). A database that does not answer cannot hold the
+ * stop up for long.
+ */
+export async function signInLogBeforeStop(waitMs = STOP_WAIT_MS) {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<void>((done) => (timer = setTimeout(done, waitMs)));
+  await Promise.race([signInLogWritten(), late]);
+  clearTimeout(timer);
+}
+
+/**
+ * Runs `work` after the work asked for before it. One that fails is logged; the next ones run.
+ * `counted`: it counts towards `SIGN_IN_LOG_MAX_WAITING`.
+ */
+function enqueue(
+  scope: MedusaContainer,
+  what: string,
+  work: () => Promise<unknown>,
+  counted = false,
+) {
+  if (counted) waiting++;
   lastWrite = lastWrite
     .then(work)
     .catch((err: Error & { code?: unknown }) =>
@@ -85,7 +111,7 @@ function enqueue(scope: MedusaContainer, what: string, work: () => Promise<unkno
     // Whatever fails above, the next rows are written.
     .catch(() => undefined)
     .then(() => {
-      if (--waiting === 0) full = false;
+      if (counted && --waiting === 0) full = false;
     });
 }
 
@@ -171,7 +197,7 @@ export function recordSignIn(
     }
     return;
   }
-  enqueue(scope, action, async () => {
+  const write = async () => {
     if (counter) {
       const n = await hit(`rl:staff-sign-in-log:${counter}:${hourOf(at)}`, 3600);
       if (n > SIGN_IN_LOG_HOURLY_CAP) return leaveOut(scope, counter, at);
@@ -182,7 +208,8 @@ export function recordSignIn(
        values (?, ?, ?, ?, ?, ?, ?, ?)`,
       row,
     );
-  });
+  };
+  enqueue(scope, action, write, !!counter);
 }
 
 /**

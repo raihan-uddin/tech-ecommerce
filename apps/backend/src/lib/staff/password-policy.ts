@@ -7,7 +7,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import common from "./common-passwords.json";
-import { accountKey, pgOf, removeLocks, userIdOf } from "./login-lockout";
+import { accountKey, pgOf, removeLocks, staffUserOf } from "./login-lockout";
 import { beforeAnswer, staffLoginSettings } from "./login-settings";
 import { recordSignIn } from "./sign-in-log";
 
@@ -150,8 +150,8 @@ function resetLinkEmail(req: MedusaRequest): string | null {
 
 /**
  * POST /auth/user/emailpass/reset-password ("Forgot password"): written to the sign-in log
- * for any address, without waiting for the row, so the answer and its timing stay the same whether
- * or not the address is a staff account. The user id, else the keyed hash; never the link.
+ * for any address, without waiting for the row; the answer says nothing about the address. The
+ * user id, else the keyed hash; never the link.
  */
 export async function staffResetRequested(
   req: MedusaRequest,
@@ -160,7 +160,7 @@ export async function staffResetRequested(
 ) {
   const email = (req.body as { identifier?: unknown } | undefined)?.identifier;
   if (typeof email === "string" && email) {
-    const userId = await userIdOf(req.scope, email);
+    const userId = (await staffUserOf(req.scope, email))?.id ?? null;
     recordSignIn(req, "auth.password_reset_requested", {
       userId,
       emailHash: accountKey(email),
@@ -175,7 +175,7 @@ export async function staffResetRequested(
  */
 async function passwordWasReset(req: MedusaRequest, email: string) {
   await removeLocks(pgOf(req.scope), accountKey(email));
-  const userId = await userIdOf(req.scope, email);
+  const userId = (await staffUserOf(req.scope, email))?.id ?? null;
   if (userId) {
     await req.scope.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).revokeSessions(userId);
   }

@@ -276,12 +276,44 @@ export const equaliser = {
   },
 };
 
-/** The staff user with this sign-in email (as typed), if any. */
-export async function userIdOf(scope: MedusaContainer, email: string) {
-  const [user] = await scope
-    .resolve(Modules.USER)
-    .listUsers({ email: email.trim().toLowerCase() }, { select: ["id"], take: 1 });
-  return user?.id ?? null;
+type StaffUser = { id: string; email: string };
+
+/**
+ * Every staff user an address belongs to: the one its login signs in, and those whose email is
+ * the same apart from case. Core stores an email, and looks a login up, exactly as given, so an
+ * account can have capitals in its address and two accounts can differ only in case.
+ */
+export async function staffUsersOf(scope: MedusaContainer, email: string) {
+  const { rows } = await pgOf(scope).raw(
+    `with login as (
+       select a.app_metadata->>'user_id' as user_id
+         from provider_identity p join auth_identity a on a.id = p.auth_identity_id
+        where p.provider = 'emailpass' and p.entity_id = ?
+          and p.deleted_at is null and a.deleted_at is null)
+     select u.id, u.email, u.id in (select user_id from login where user_id is not null) as own_login
+       from "user" u
+      where u.deleted_at is null
+        and (lower(u.email) = lower(?) or u.id in (select user_id from login))`,
+    [email, email.trim()],
+  );
+  return rows as (StaffUser & { own_login: boolean })[];
+}
+
+/**
+ * The staff user of a sign-in email, as typed: the one its login signs in, else the one with
+ * exactly this email, else the only one with it in another case. Null when several are left:
+ * never a guess.
+ */
+export async function staffUserOf(
+  scope: MedusaContainer,
+  email: string,
+): Promise<StaffUser | null> {
+  const users = await staffUsersOf(scope, email);
+  return (
+    users.find((u) => u.own_login) ??
+    users.find((u) => u.email === email.trim()) ??
+    (users.length === 1 ? users[0]! : null)
+  );
 }
 
 /**
@@ -316,7 +348,7 @@ export async function staffLoginLockout(
 
   /** The sign-in log: who (user id, else the keyed hash of the address), never what was typed. */
   const log = async (action: SignInAction, detail?: string) => {
-    const userId = await userIdOf(scope, email);
+    const userId = (await staffUserOf(scope, email))?.id ?? null;
     recordSignIn(req, action, { userId, emailHash: account, detail });
   };
 

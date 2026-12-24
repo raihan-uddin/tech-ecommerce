@@ -6,12 +6,14 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { accountKey, equaliser, pgOf } from "../../src/lib/staff/login-lockout";
 import { staffClock } from "../../src/lib/staff/login-settings";
+import { sendStaffPasswordReset } from "../../src/lib/staff/password-reset-email";
 import {
   LEFT_OUT,
   pruneSignInLog,
   recordSignIn,
   SIGN_IN_LOG_HOURLY_CAP,
   SIGN_IN_LOG_MAX_WAITING,
+  signInLogBeforeStop,
   signInLogWritten,
   type SignInAction,
 } from "../../src/lib/staff/sign-in-log";
@@ -903,6 +905,174 @@ medusaIntegrationTestRunner({
         broken = false;
         recordSignIn(req, "auth.login", { userId: "user_3" });
         expect(await signIns("auth.login")).toMatchObject([{ user_id: "user_3" }]);
+      });
+
+      it("an address saved with capitals is a staff account like any other: log, reset link, old sessions", async () => {
+        const container = getContainer();
+        const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+          .projectConfig.http as { jwtSecret: string };
+        const email = "Shop.Owner@Shop.test";
+        const user = await staffLogin(email);
+        const hour = Date.parse("2026-12-24T17:10:00Z");
+        const now = staffClock.now;
+
+        // Outsiders have used up their rows of this hour.
+        staffClock.now = () => hour;
+        const outside = { scope: container, ip: "198.51.100.7", get: () => "TestBrowser/1.0" };
+        for (let i = 0; i <= SIGN_IN_LOG_HOURLY_CAP; i++) {
+          recordSignIn(outside as never, "auth.login", { userId: null, emailHash: "0".repeat(32) });
+        }
+        expect((await login(email, WRONG)).status).toBe(401);
+        // The login is found only as it is stored; the row still names the account.
+        expect((await login(email.toLowerCase(), RIGHT)).status).toBe(401);
+        const asked = await api.post(
+          "/auth/user/emailpass/reset-password",
+          { identifier: email },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+        expect(asked.status).toBe(201);
+        await signInLogWritten();
+        staffClock.now = now;
+        expect(await signIns("auth.login_failed")).toMatchObject([
+          { user_id: user.id, email_hash: null },
+          { user_id: user.id, email_hash: null },
+        ]);
+        expect(await signIns("auth.password_reset_requested")).toMatchObject([
+          { user_id: user.id, email_hash: null },
+        ]);
+
+        const before = bearerOf(await login(email, RIGHT));
+        expect((await me(before)).status).toBe(200);
+        expect((await signIns("auth.login")).filter((r) => r.user_id === user.id)).toHaveLength(1);
+
+        const { result } = await generateResetPasswordTokenWorkflow(container).run({
+          input: { entityId: email, actorType: "user", provider: "emailpass", secret: jwtSecret },
+        });
+        // Found: it stops only at the email connector, which this shop has not set up.
+        const event = { entity_id: email, actor_type: "user", token: result };
+        const env = { STOREFRONT_URL: "https://shop.example" };
+        expect(await sendStaffPasswordReset(container, event, env)).toBe("no_connector");
+        const next = "next-pw-" + randomUUID();
+        const done = await api.post(
+          "/auth/user/emailpass/update",
+          { password: next },
+          {
+            headers: { authorization: `Bearer ${result}`, "x-forwarded-for": from("192.0.2") },
+            ...ok,
+          },
+        );
+        expect(done.status).toBe(200);
+        expect((await me(before)).status).toBe(401);
+        expect(await signIns("auth.password_reset_completed")).toMatchObject([
+          { user_id: user.id, email_hash: null },
+        ]);
+        await nextSecond();
+        expect((await login(email, next)).status).toBe(200);
+
+        // No second account for the same address in another case.
+        const owner = await staffUser(container, "owner");
+        const invite = await api.post(
+          "/admin/staff/invites",
+          { email, role: "support_readonly" },
+          { headers: owner.headers, ...ok },
+        );
+        expect(invite.status).toBe(400);
+        expect(invite.data.message).toBe("This email already has a staff account.");
+      });
+
+      it("two accounts that differ only in case are never mixed up", async () => {
+        const container = getContainer();
+        const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+          .projectConfig.http as { jwtSecret: string };
+        const upper = await staffLogin("Twin@shop.test");
+        const lower = await staffLogin("twin@shop.test");
+        const sessions = {
+          upper: bearerOf(await login("Twin@shop.test", RIGHT)),
+          lower: bearerOf(await login("twin@shop.test", RIGHT)),
+        };
+        expect((await signIns("auth.login")).map((r) => r.user_id)).toEqual([upper.id, lower.id]);
+
+        // Neither of them: the row says so instead of naming one.
+        expect((await login("TWIN@shop.test", RIGHT)).status).toBe(401);
+        expect(await signIns("auth.login_failed")).toMatchObject([
+          { user_id: null, email_hash: accountKey("twin@shop.test") },
+        ]);
+        const event = { entity_id: "TWIN@shop.test", actor_type: "user", token: "t" };
+        expect(await sendStaffPasswordReset(container, event)).toBe("skipped");
+
+        const { result } = await generateResetPasswordTokenWorkflow(container).run({
+          input: {
+            entityId: "Twin@shop.test",
+            actorType: "user",
+            provider: "emailpass",
+            secret: jwtSecret,
+          },
+        });
+        const done = await api.post(
+          "/auth/user/emailpass/update",
+          { password: "next-pw-" + randomUUID() },
+          {
+            headers: { authorization: `Bearer ${result}`, "x-forwarded-for": from("192.0.2") },
+            ...ok,
+          },
+        );
+        expect(done.status).toBe(200);
+        expect((await me(sessions.upper)).status).toBe(401);
+        expect((await me(sessions.lower)).status).toBe(200);
+      });
+
+      it("rows that are always written do not use up the waiting room of the others", async () => {
+        const errors: string[] = [];
+        const container = getContainer();
+        const scope = {
+          resolve: (key: string) =>
+            key === ContainerRegistrationKeys.LOGGER
+              ? { error: (m: string) => errors.push(m) }
+              : container.resolve(key),
+        };
+        const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        const trx = await pg().transaction();
+        try {
+          await trx.raw("lock table staff_sign_in_log in access exclusive mode");
+          for (let i = 0; i < SIGN_IN_LOG_MAX_WAITING + 1; i++) {
+            recordSignIn(req, "auth.login", { userId: "user_busy" });
+          }
+          recordSignIn(req, "auth.login_failed", { userId: "user_busy" });
+        } finally {
+          await trx.rollback();
+        }
+        expect(await signIns("auth.login")).toHaveLength(SIGN_IN_LOG_MAX_WAITING + 1);
+        expect(await signIns("auth.login_failed")).toHaveLength(1);
+        expect(await signIns(LEFT_OUT)).toEqual([]);
+        expect(errors).toEqual([]);
+      });
+
+      it("a server that stops writes the waiting rows and numbers first, but does not wait for ever", async () => {
+        const container = getContainer();
+        const at = Date.parse("2026-12-24T19:10:00Z");
+        staffClock.now = () => at;
+        const req = { scope: container, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        for (let i = 0; i < SIGN_IN_LOG_HOURLY_CAP + 4; i++) {
+          recordSignIn(req, "auth.login_failed", { userId: null, emailHash: "0".repeat(32) });
+        }
+        recordSignIn(req, "auth.login", { userId: "user_last" });
+        // What core calls on every module when the server is asked to stop.
+        const { __hooks } = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        await __hooks.onApplicationPrepareShutdown();
+        const rows = await pg()("staff_sign_in_log").select("action", "detail");
+        expect(rows).toHaveLength(SIGN_IN_LOG_HOURLY_CAP + 2);
+        expect(rows).toContainEqual({ action: "auth.login", detail: null });
+        expect(rows).toContainEqual({ action: LEFT_OUT, detail: "no_staff_user 4" });
+
+        const trx = await pg().transaction();
+        try {
+          await trx.raw("lock table staff_sign_in_log in access exclusive mode");
+          recordSignIn(req, "auth.login", { userId: "user_last" });
+          await signInLogBeforeStop(50); // resolves although the row cannot be written
+        } finally {
+          await trx.rollback();
+        }
+        expect(await signIns("auth.login")).toHaveLength(2);
       });
 
       it("old sign-in log rows are deleted in batches; a prune that fails does not stop the others", async () => {

@@ -5,6 +5,7 @@ import {
   MedusaError,
   MedusaService,
 } from "@medusajs/framework/utils";
+import { signInLogBeforeStop } from "../../lib/staff/sign-in-log";
 import {
   Role,
   RolePermission,
@@ -56,6 +57,11 @@ class StaffRbacModuleService extends MedusaService({
   StaffSession,
   StaffSignInLog,
 }) {
+  __hooks = {
+    /** A normal stop (deploy, restart): the sign-in log is written first (issue 288). */
+    onApplicationPrepareShutdown: () => signInLogBeforeStop(),
+  };
+
   /** The user's role, its permission keys and whether the account is disabled. */
   async getAccess(userId: string): Promise<StaffAccess> {
     const [[userRole], [security]] = await Promise.all([

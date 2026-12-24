@@ -34,7 +34,7 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 ## First login: the Owner of a new installation
 
 1. Before the first deploy, the person installing sets `BOOTSTRAP_ADMIN_EMAIL` (the client owner's own address) and `BOOTSTRAP_ADMIN_PASSWORD` (a one-time password, `openssl rand -hex 16`) in `/srv/<project>/.env`. The password goes to the owner through the vault, never by chat or email.
-2. The first deploy creates that user (`deploy.log`: `first admin user`). The seed, run after it, gives the first admin user the **Owner** role ([catalogue-first-import.md](catalogue-first-import.md)).
+2. The first deploy creates that user (`deploy.log`: `first admin user`), with the address in lower case: the owner types it in lower case to sign in. The seed, run after it, gives the first admin user the **Owner** role ([catalogue-first-import.md](catalogue-first-import.md)).
 3. **Delete both `BOOTSTRAP_*` lines from the env file** after that deploy. They are only read on a first install.
 4. The owner's email must be allowed through Access before they can reach the login page (`ADMIN_ACCESS=on`): it is the one address typed into the Access group by hand ([cloudflare-access.md](cloudflare-access.md) "One-time setup").
 5. The owner opens `https://admin.<domain>/app`, passes Access (code by email) and signs in with the one-time password.
@@ -75,7 +75,7 @@ Staff never see or set another person's password. A reset link issued before an 
 Sign-ins, wrong passwords, locks, reset links and ended sessions, kept for 180 days. The Owner reads it (`GET /admin/sign-in-log`).
 
 - During a flood of attempts it stops at 100 rows an hour for addresses that are not staff, and at 100 failed sign-ins and 100 reset requests for staff accounts. A row "entries left out" says how many more there were. Staff sign-ins, locks, used reset links and ended sessions are always written.
-- Rows are written just after the answer, so that nobody waits for the log. **When the server stops, rows still waiting are lost, and up to 10 seconds of the "left out" number.** After a restart or a crash, do not read a gap of a few seconds as "nothing happened".
+- Rows are written just after the answer, so that nobody waits for the log. A normal stop or restart (a deploy) writes the waiting rows and the "left out" numbers first, for at most 5 seconds. **Only a hard stop (a crash, a kill, a power cut) loses them**: after one, do not read a gap of a few seconds as "nothing happened".
 - `[staff login]` errors in the backend log: `rows are waiting` = the database is too slow to keep up; `sign-in log write failed` = that row is missing, with the error code. Sign-in itself keeps working in both cases.
 
 ## When someone leaves

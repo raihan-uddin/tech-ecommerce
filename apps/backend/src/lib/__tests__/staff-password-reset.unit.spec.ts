@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import { adminAppUrl, adminInviteUrl } from "../staff/invite-email";
@@ -26,11 +26,9 @@ function container(over: { user?: boolean; disabled?: boolean; connector?: boole
       if (key === ContainerRegistrationKeys.LOGGER) {
         return { warn: (m: string) => logs.push(m), error: (m: string) => logs.push(m) };
       }
-      if (key === Modules.USER) {
-        return {
-          listUsers: async () =>
-            over.user === false ? [] : [{ id: "user_1", email: "staff@shop.example" }],
-        };
+      if (key === ContainerRegistrationKeys.PG_CONNECTION) {
+        const rows = over.user === false ? [] : [{ id: "user_1", email: "Staff@Shop.example" }];
+        return { raw: async () => ({ rows }) };
       }
       if (key === STAFF_RBAC_MODULE) {
         return {
@@ -63,7 +61,7 @@ describe("staff password reset email", () => {
     const { c, logs } = container();
     await expect(sendStaffPasswordReset(c, event, env)).resolves.toBe("sent");
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.to).toEqual([{ email: "staff@shop.example" }]);
+    expect(sent[0]!.to).toEqual([{ email: "Staff@Shop.example" }]);
     expect(sent[0]!.tags).toEqual(["staff-password-reset"]);
     expect(sent[0]!.text).toContain(`/app/reset-password?token=${TOKEN}`);
     expect(sent[0]!.text).toContain("15 minutes");

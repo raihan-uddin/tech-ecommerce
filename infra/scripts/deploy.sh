@@ -253,8 +253,9 @@ fi
 
 if [ "$FIRST_INSTALL" = true ] && [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
   log "first admin user (then delete BOOTSTRAP_* from $ENV_FILE)"
+  # Lower case, as the admin's invites store an address: the login finds it only as it is stored.
   compose "$VERSION" run --rm --no-deps medusa-server \
-    medusa user -e "$BOOTSTRAP_ADMIN_EMAIL" -p "$BOOTSTRAP_ADMIN_PASSWORD"
+    medusa user -e "${BOOTSTRAP_ADMIN_EMAIL,,}" -p "$BOOTSTRAP_ADMIN_PASSWORD"
 fi
 
 rollback() {
