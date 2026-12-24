@@ -576,7 +576,7 @@ export function renderEmail(
             rows: [
               ["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")],
               ...(o.missing_locks ?? []).map(({ quantity, title }): [string, string] => [
-                "Lock not in stock, call the customer",
+                "Lock missing (not enough in stock), call the customer",
                 `${quantity} × ${title}`,
               ]),
             ],

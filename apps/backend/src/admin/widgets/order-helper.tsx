@@ -1100,8 +1100,8 @@ function MissingLocksSection({ locks }: { locks: ReturnType<typeof missingLocks>
     <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="missing-locks">
       <Text weight="plus">
         {t({
-          en: "Call the customer: a lock is missing from this order",
-          bn: "গ্রাহককে কল করুন: এই অর্ডারে একটি লক নেই",
+          en: "Call the customer: not enough locks in stock",
+          bn: "গ্রাহককে কল করুন: লক যথেষ্ট স্টকে ছিল না",
         })}
       </Text>
       <ul>
@@ -1114,8 +1114,8 @@ function MissingLocksSection({ locks }: { locks: ReturnType<typeof missingLocks>
         ))}
       </ul>
       <Help
-        en="The customer asked for this lock, but there was not enough in stock. It is not in the order and not paid for. Call the customer about it before you send the order. If they gave another number for this call, it is under Demand, Product requests."
-        bn="গ্রাহক এই লক চেয়েছিলেন, কিন্তু স্টকে যথেষ্ট ছিল না। এটি অর্ডারে নেই এবং এর দাম নেওয়া হয়নি। অর্ডার পাঠানোর আগে এটি নিয়ে গ্রাহককে কল করুন। এই কলের জন্য অন্য নম্বর দিয়ে থাকলে তা Demand পেজের “পণ্যের অনুরোধ” অংশে আছে।"
+        en="The customer also wanted what is listed above, but there was not enough in stock. It is not in the order and not paid for. Call the customer about it before you send the order. The number they gave for this call is under Demand, Product requests. It can differ from the number on the order."
+        bn="গ্রাহক ওপরের তালিকার লকও চেয়েছিলেন, কিন্তু স্টকে যথেষ্ট ছিল না। এটি অর্ডারে নেই এবং এর দাম নেওয়া হয়নি। অর্ডার পাঠানোর আগে এটি নিয়ে গ্রাহককে কল করুন। এই কলের জন্য গ্রাহক যে নম্বর দিয়েছেন, তা Demand পেজের “পণ্যের অনুরোধ” ট্যাবে আছে। সেটি অর্ডারের নম্বর থেকে আলাদা হতে পারে।"
       />
     </div>
   );
