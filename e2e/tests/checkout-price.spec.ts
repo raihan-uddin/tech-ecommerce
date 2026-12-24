@@ -184,19 +184,32 @@ test("the coupon's last use goes to somebody else, store pickup, in Bangla: aske
 }) => {
   const c = await filledCheckout(page, isMobile, "bn", "SAVE10");
   await page.locator("input[name='method']:not([value='delivery'])").first().check();
-  await expect(page.locator("dl").filter({ hasText: "৳২,৮৮০" }).first()).toBeVisible();
+  await expect(page.locator("dl").filter({ hasText: "৳2,880" }).first()).toBeVisible();
   await c.prices({ coupon_ends: "order" });
-  // Pressed three times in a row: still one question, and no order.
-  await page
-    .getByRole("button", { name: LABELS.bn.place, exact: true })
-    .evaluate((b: HTMLButtonElement) => [1, 2, 3].forEach(() => b.click()));
+  await c.place();
   const n = notice(page);
   await expect(n).toContainText("কুপন SAVE10 এই অর্ডারে আর প্রযোজ্য নয়।");
   expect(await c.orders()).toEqual([]);
   await noSideScroll(page);
-  await n.getByRole("button", { name: "৳৩,২০০-এ অর্ডার করুন" }).click();
+  await n.getByRole("button", { name: "৳3,200-এ অর্ডার করুন" }).click();
   await expect(page.getByRole("heading", { name: LABELS.bn.confirmed })).toBeVisible();
   expect(await c.orders()).toMatchObject([{ item_total: 3200, total: 3200 }]);
+});
+
+test("the coupon's last use is gone, pressed three times in a row: one question, no order", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile, "en", "SAVE10");
+  await expect(page.locator("dl").filter({ hasText: "Total payable" })).toContainText("৳2,940");
+  await c.prices({ coupon_ends: "order" });
+  await page
+    .getByRole("button", { name: LABELS.en.place, exact: true })
+    .evaluate((b: HTMLButtonElement) => [1, 2, 3].forEach(() => b.click()));
+  await expect(notice(page)).toContainText("was ৳2,940, now ৳3,260");
+  await page.waitForLoadState("networkidle");
+  await expect(notice(page)).toContainText("was ৳2,940, now ৳3,260");
+  expect(await c.orders()).toEqual([]);
 });
 
 test("another tab still shows the old price: it is asked too", async ({ page, isMobile }) => {
