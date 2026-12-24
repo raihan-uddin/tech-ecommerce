@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { IEventBusModuleService } from "@medusajs/framework/types";
@@ -12,7 +13,13 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import Redis from "ioredis";
 import searchFlushJob, { config as flushJobConfig } from "../../src/jobs/search-flush";
 import { redisDirtyProducts } from "../../src/lib/search/dirty";
-import { flushSearch, markSearchDirty, resetSearchGathering } from "../../src/lib/search/gather";
+import {
+  flushSearch,
+  markSearchDirty,
+  resetSearchGathering,
+  searchGathered,
+} from "../../src/lib/search/gather";
+import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
 
@@ -37,9 +44,12 @@ const LOAD = Number(process.env.EVENT_LOAD ?? 300);
 const QUEUE = "RedisEventBusService:events-queue";
 
 // The stand-in search server. A task succeeds at once, never ends (`hang`), or fails when its
-// documents hold a product of `refused`.
+// documents hold a product of `refused`; `down` answers everything with 503. It also stands in
+// for the storefront: the tags of every page refresh are recorded.
 const server = {
   hang: false,
+  down: false,
+  refreshed: [] as string[],
   refused: new Set<string>(),
   written: [] as string[],
   removed: [] as string[],
@@ -49,11 +59,24 @@ const server = {
   tasks: new Map<number, { ok: boolean; ids: string[]; removal: boolean; counted?: boolean }>(),
 };
 const fake: Server = createServer((req, res) => {
-  server.requests++;
+  if (req.url !== "/api/revalidate") server.requests++; // requests to the search server
   let text = "";
   req.on("data", (chunk) => (text += chunk));
   req.on("end", () => {
     res.setHeader("content-type", "application/json");
+    if (req.url === "/api/revalidate") {
+      server.refreshed.push(...(JSON.parse(text) as { tags: string[] }).tags);
+      res.end("{}");
+      return;
+    }
+    if (server.down) {
+      res.writeHead(503).end(JSON.stringify({ code: "down" }));
+      return;
+    }
+    if (req.url === "/health") {
+      res.end(JSON.stringify({ status: "available" }));
+      return;
+    }
     const task = /^\/tasks\/(\d+)/.exec(req.url ?? "");
     if (task) {
       const t = server.tasks.get(Number(task[1]));
@@ -110,6 +133,8 @@ if (!url) {
         await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
         process.env.MEILISEARCH_HOST = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
         process.env.MEILISEARCH_INDEX = "search_gather_spec";
+        process.env.STOREFRONT_URL = process.env.MEILISEARCH_HOST;
+        process.env.REVALIDATE_SECRET = randomUUID();
       },
     },
     testSuite: ({ getContainer }) => {
@@ -127,10 +152,15 @@ if (!url) {
         // Waiting or being written (a product marked again while it is written is in both).
         const marked = async () =>
           (await redis.sunion("search:dirty", "search:dirty:working")).length;
+        // Every event has run and the gatherer has written what they marked. It only waits:
+        // a gatherer that does not run by itself fails here.
         const settle = async () => {
-          await until(async () => (await queued()) === 0, 20 * 60_000);
-          resetSearchGathering();
-          await flushSearch(getContainer(), { force: true });
+          await until(async () => (await queued()) === 0 && (await searchGathered()), 60_000);
+        };
+        /** The pages refreshed since the last call. */
+        const refreshed = async () => {
+          await flushRevalidation();
+          return server.refreshed.splice(0);
         };
 
         beforeAll(() => {
@@ -162,8 +192,11 @@ if (!url) {
           });
           productIds = result.map((p) => p.id);
           server.hang = false;
+          server.down = false;
           server.refused.clear();
+          resetSearchGathering();
           await settle();
+          await refreshed();
           server.written.length = 0;
           server.removed.length = 0;
         });
@@ -196,7 +229,8 @@ if (!url) {
           // Every product event takes a while, as another subscriber's work would.
           const slow = () => new Promise<void>((r) => setTimeout(r, LOAD > 1000 ? 0 : 20));
           const stock = "inventory.inventory-level.updated";
-          const names = ["order.updated", "order.canceled", "delivery.created", stock];
+          const sale = "inventory.reservation-item.created";
+          const names = ["order.updated", "order.canceled", "delivery.created", stock, sale];
           for (const name of names)
             bus().subscribe(name, probe as never, { subscriberId: "probe" });
           bus().subscribe("product.updated", slow, { subscriberId: "probe-slow" });
@@ -229,6 +263,21 @@ if (!url) {
           await until(() => seen.length === order.length + 1);
           const orderWait = firstAt - emitted;
           expect(seen).toEqual([...order, stock].map((name, step) => `${name}#${step}`));
+          // A sale reserves stock. The inventory module sends that event as "internal", which
+          // Medusa puts behind everything: it must not wait for the import either.
+          const inventory = container.resolve(Modules.INVENTORY);
+          const location = await container
+            .resolve(Modules.STOCK_LOCATION)
+            .createStockLocations({ name: `Gather ${Date.now()}` });
+          const item = await inventory.createInventoryItems({ sku: `gather-${Date.now()}` });
+          await inventory.createInventoryLevels([
+            { inventory_item_id: item.id, location_id: location.id, stocked_quantity: 5 },
+          ]);
+          await inventory.createReservationItems([
+            { inventory_item_id: item.id, location_id: location.id, quantity: 1 },
+          ]);
+          await until(() => seen.at(-1) === `${sale}#undefined`);
+          if (LOAD <= 1000) expect(await queued()).toBeGreaterThan(LOAD / 3);
           // They did not wait for the import: most of it was still in the queue.
           if (LOAD <= 1000) expect(behind).toBeGreaterThan(LOAD / 2);
           expect(orderWait).toBeLessThan(10_000);
@@ -260,10 +309,10 @@ if (!url) {
           );
         });
 
-        it("a deleted product leaves the index; a product the server refuses does not hold back the others and is not asked again at once", async () => {
+        it("a deleted product leaves the index; a product the server refuses waits on its own and never pauses the others", async () => {
           const container = getContainer();
           const errors = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "error");
-          const [gone, bad, ...rest] = productIds;
+          const [gone, bad, healthy, ...rest] = productIds;
           await deleteProductsWorkflow(container).run({ input: { ids: [gone!] } });
           await until(() => server.removed.includes(gone!));
           await settle();
@@ -271,32 +320,91 @@ if (!url) {
 
           server.refused.add(bad!);
           server.written.length = 0;
-          resetSearchGathering();
+          await refreshed();
           await markSearchDirty(container, [bad!, ...rest.slice(0, 6)]);
-          await flushSearch(container, { force: true });
+          await settle();
           expect([...new Set(server.written)].sort()).toEqual(rest.slice(0, 6).sort());
-          expect(await redis.smembers("search:dirty")).toEqual([bad]);
+          expect(await marked()).toBe(0);
+          expect(await redis.zrange("search:dirty:refused", 0, -1)).toEqual([bad]);
           expect(errors.mock.calls.map((c) => String(c[0])).join("\n")).toContain(bad!);
+          // Its page is refreshed although the search has not taken it.
+          expect(await refreshed()).toContain("product:load-1");
 
-          // The minute job right after: the gatherer is pausing, the server is not asked.
+          // No pause: a healthy product changed right afterwards is written by the gatherer's
+          // own next run, and its page refreshed.
+          server.written.length = 0;
+          await markSearchDirty(container, [healthy!]);
+          await settle();
+          expect(server.written).toEqual([healthy]);
+          expect(await refreshed()).toContain("product:load-2");
+
+          // The minute job right after: the refused product is not asked again before its time.
           const asked = server.requests;
           await searchFlushJob(container);
           expect(server.requests).toBe(asked);
           expect(flushJobConfig.schedule).toBe("* * * * *");
+          // A new change of it is tried at once (and refused again, with a longer wait).
+          const [, firstTry] = await redis.zrange("search:dirty:refused", 0, -1, "WITHSCORES");
+          await markSearchDirty(container, [bad!]);
+          await settle();
+          expect(server.requests).toBeGreaterThan(asked);
+          const [, secondTry] = await redis.zrange("search:dirty:refused", 0, -1, "WITHSCORES");
+          expect(Number(secondTry)).toBeGreaterThan(Number(firstTry) + 30_000);
+          expect(await refreshed()).toContain("product:load-1");
 
-          // Repaired: the next run after the pause writes it.
+          // Repaired: when its time has come, the next run writes it and forgets the refusals.
           server.refused.clear();
-          resetSearchGathering();
+          await redisDirtyProducts(redis).due(Date.now() + 2 * 3_600_000);
           await searchFlushJob(container);
           expect(server.written).toContain(bad);
           expect(await marked()).toBe(0);
+          expect(await redis.zcard("search:dirty:refused")).toBe(0);
+          expect(await redis.hlen("search:dirty:refusals")).toBe(0);
           errors.mockRestore();
         });
 
-        it("two workers (a deploy): only the holder of the lock takes; a stopped run's part is found again", async () => {
+        it("the search server is down: the runs pause, and the pages are refreshed all the same", async () => {
+          const container = getContainer();
+          const [a, b] = productIds;
+          await refreshed();
+          server.down = true;
+          server.written.length = 0;
+
+          // A's first change: the run finds the server down. Its page is refreshed anyway.
+          await markSearchDirty(container, [a!]);
+          await until(async () => !(await searchGathered()) && (await marked()) === 1);
+          await flushSearch(container); // the run the change started, or nothing while it pauses
+          expect(await refreshed()).toContain("product:load-0");
+          expect(await marked()).toBe(1);
+
+          // The runs pause now: the minute job does not ask the server.
+          const asked = server.requests;
+          await searchFlushJob(container);
+          expect(server.requests).toBe(asked);
+
+          // A's second change and B's first, during the pause: both pages at once.
+          await markSearchDirty(container, [a!]);
+          expect(await refreshed()).toContain("product:load-0");
+          await markSearchDirty(container, [b!]);
+          expect(await refreshed()).toContain("product:load-1");
+          expect(server.requests).toBe(asked);
+          expect(await marked()).toBe(2);
+
+          // The server is back: the next run after the pause writes both, nothing was lost.
+          server.down = false;
+          resetSearchGathering();
+          await searchFlushJob(container);
+          expect([...new Set(server.written)].sort()).toEqual([a, b].sort());
+          expect(await marked()).toBe(0);
+          expect(await redis.zcard("search:dirty:refused")).toBe(0);
+        });
+
+        it("two workers (a deploy): only the holder of the lock takes; a killed worker's lock ends soon and its part is found again", async () => {
           const other = new Redis(redisUrl);
-          const a = redisDirtyProducts(redis, 2000);
-          const b = redisDirtyProducts(other, 2000);
+          const killed = new Redis(redisUrl);
+          killed.on("error", () => {});
+          const a = redisDirtyProducts(killed, 600);
+          const b = redisDirtyProducts(other, 600);
           await a.add(["p1", "p2", "p3"]);
           const release = await a.lock();
           expect(release).not.toBeNull();
@@ -305,18 +413,28 @@ if (!url) {
           expect((await a.take(2)).length).toBe(2);
           await b.add(["p1", "p2", "p3"]); // an event on the other worker meanwhile
           expect(await a.waiting()).toBe(3);
-          // The holder stops without a word: its lock runs out, the other takes over and finds
-          // the part it had taken.
-          await new Promise((r) => setTimeout(r, 2200));
-          expect(await a.take(10)).toEqual([]); // too late for the old holder
+          // A run that takes longer than the lock's time keeps it: a timer renews it.
+          await new Promise((r) => setTimeout(r, 1500));
+          expect(await b.lock()).toBeNull();
+          // The holder is killed: nothing renews the lock, it ends by itself, the other takes
+          // over and finds the part the killed one had taken.
+          killed.disconnect();
+          await new Promise((r) => setTimeout(r, 800));
           const mine = await b.lock();
           expect(mine).not.toBeNull();
           await b.recover();
           expect((await b.take(10)).sort()).toEqual(["p1", "p2", "p3"]);
           await b.done(["p1", "p2", "p3"]);
-          await release!(); // the old holder's release does not free the new holder's lock
-          expect(await a.lock()).toBeNull();
+          await release!().catch(() => {}); // the old holder's release does not free the new lock
+          expect(await redisDirtyProducts(redis, 600).lock()).toBeNull();
+
+          // A holder whose lock is gone (taken away here) notices and takes nothing more.
+          await b.add(["p4"]);
+          await redis.del("search:dirty:lock");
+          await new Promise((r) => setTimeout(r, 500));
+          expect(await b.take(10)).toEqual([]);
           await mine!();
+          await redis.del("search:dirty");
           expect(await marked()).toBe(0);
           other.disconnect();
         });

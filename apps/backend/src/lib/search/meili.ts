@@ -47,6 +47,29 @@ export async function meili<T = unknown>(
   return json as T;
 }
 
+/** Whether the server answers at all (issue 2105): `GET /health` within five seconds. */
+export async function searchHealthy(cfg: MeiliConfig): Promise<boolean> {
+  try {
+    const health = await meili<{ status?: string }>(
+      cfg,
+      "GET",
+      "/health",
+      undefined,
+      AbortSignal.timeout(5000),
+    );
+    return health?.status === "available";
+  } catch {
+    return false;
+  }
+}
+
+/** An error that is no answer about the documents: no connection, a time limit, a 5xx. */
+export function noAnswer(err: unknown): boolean {
+  if (err instanceof MeiliError) return /timed out|→ 5\d\d/.test(err.message);
+  const name = (err as Error | undefined)?.name;
+  return name === "TimeoutError" || name === "AbortError" || name === "TypeError";
+}
+
 type Task = { taskUid: number };
 type TaskStatus = { status: string; error?: { code?: string; message?: string } | null };
 

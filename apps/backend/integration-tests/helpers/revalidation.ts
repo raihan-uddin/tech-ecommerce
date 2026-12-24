@@ -1,7 +1,7 @@
 import type { EventEmitter } from "node:events";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import { flushSearch } from "../../src/lib/search/gather";
+import { searchGathered } from "../../src/lib/search/gather";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 
 /**
@@ -42,8 +42,9 @@ export function trackRevalidations(container: MedusaContainer, timeoutMs = 15_00
       await new Promise((r) => setImmediate(r)); // the bus emits a released event on the next tick
       waitingFor = () => `the subscribers of ${[...new Set(running.values())].join(", ")}`;
       while (running.size) await Promise.all(running.keys());
-      waitingFor = () => "the search index";
-      await flushSearch(container, { force: true });
+      // Only waits: the gatherer has to run by itself, as in the shop.
+      waitingFor = () => "the search gatherer (products are still marked)";
+      while (!(await searchGathered())) await new Promise((r) => setTimeout(r, 20));
       waitingFor = () => "the flush of the queued revalidations";
       await flushRevalidation();
       waitingFor = () => "the answers to calls already sent";
