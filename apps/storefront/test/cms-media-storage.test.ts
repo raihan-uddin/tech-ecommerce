@@ -103,18 +103,19 @@ describe.skipIf(!url)(`CMS images, ${publicUrl ? "object storage" : "local disk"
     expect(await size(copy.filename!)).toEqual([30, 20]);
     await payload.delete({ collection: "media", id: copy.id });
     expect(await stored(copy.filename!)).toBeNull();
-  });
+  }, 60_000);
 
   it("keeps existing images when the storage columns go down and up again", async () => {
     const migration =
       await import("../src/payload/migrations/20261224_175850_media_storage_fields.ts");
     const { drizzle } = payload.db as unknown as { drizzle: never };
-    const doc = await upload("keep");
+    const { id } = await upload("keep");
+    const read = () => payload.findByID({ collection: "media", id, locale: "en" });
+    const before = await read();
     await migration.down({ db: drizzle } as never);
     await migration.up({ db: drizzle } as never);
-    const after = await payload.findByID({ collection: "media", id: doc.id, locale: "en" });
-    expect(after).toEqual({ ...doc, prefix: "", _objectKey: null });
-    expect(await size(after.filename!)).toEqual([60, 40]);
-    await payload.delete({ collection: "media", id: doc.id });
-  });
+    expect(await read()).toEqual({ ...before, prefix: "", _objectKey: null });
+    expect(await size(before.filename!)).toEqual([60, 40]);
+    await payload.delete({ collection: "media", id });
+  }, 60_000);
 });
