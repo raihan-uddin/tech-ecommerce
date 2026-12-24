@@ -167,6 +167,15 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 `stock_state` is **computed** on read, never stored: sum of `inventory_level.available_quantity` over locations in the `web` sales channel, then
 `discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `shop_settings` (`stock.*`); a product can override `in_stock_min` with its own `metadata.in_stock_min` (issue 817, set only through `POST /admin/products/:id/stock-threshold`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
 
+**Which low-stock threshold a screen uses (issue 1676).** Three exist. The first two make the stock state above (low = units that can be sold are *below* the level); the third is staff-only purchasing data (reached *at or below* the point).
+
+| Screen | Threshold |
+|---|---|
+| Shop pages, Store API, search index, Package Builder | the product's `metadata.in_stock_min`, else `stock.in_stock_min` |
+| Admin → Products overview (badge, "Low stock" tab), per product (its variants added up) | the same |
+| Admin → Stock by location (Status, "Low stock only"), per variant | the same; once reorder points (issue 316) are merged, a variant that has a point uses its points instead |
+| Daily reorder list (issue 316) | reorder points only |
+
 ### 2.6 `demand`: notify me and product requests (#321, #324) · LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
