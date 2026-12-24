@@ -10,7 +10,9 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { missingBangla } from "../../lib/home-banners";
 import { useLang, type Text as Pair } from "../../lib/i18n";
+import { formatBytes } from "../../lib/media";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
 
@@ -23,7 +25,8 @@ import { apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
 type L10n = { en: string; bn?: string };
 type Item = Record<string, unknown> & { category: string; title: L10n; cta: L10n };
 type ListKey = "heroSlides" | "heroBanners" | "promoBanners";
-type Defaults = Record<ListKey, Item[]> & { site_url: string | null };
+type Defaults = Record<ListKey, Item[]> & { site_url: string | null; bangla_site?: boolean };
+type ImageSize = { bytes: number | null; warn_bytes: number; heavy: boolean };
 
 const MAX_UPLOAD = 2 * 1024 * 1024;
 const ACCEPT = "image/webp,image/avif,image/jpeg,image/png";
@@ -34,7 +37,7 @@ const LISTS: { key: ListKey; title: Pair; help: Pair; shown: number }[] = [
     title: { en: "Hero slides", bn: "হিরো স্লাইড" },
     help: {
       en: "The big slider at the top. Up to 4 are shown, in this order.",
-      bn: "উপরের বড় স্লাইডার। এই ক্রমে সর্বোচ্চ ৪টি দেখায়।",
+      bn: "উপরের বড় স্লাইডার। এই ক্রমে সর্বোচ্চ 4টি দেখায়।",
     },
     shown: 4,
   },
@@ -132,6 +135,13 @@ function ImageField({
     onError: (e) => toast.error(t(errorText(e))),
   });
   const url = typeof value === "string" ? value : undefined;
+  // A warning only (issue 329): the server reads the file's size with a HEAD request.
+  const size = useQuery({
+    queryKey: ["home-banners-image-size", url],
+    queryFn: () => apiGet<ImageSize>("/admin/home-banners/image-size", { url }),
+    enabled: !!url,
+    staleTime: Infinity,
+  });
   const preview = url?.startsWith("/") ? (siteUrl ? siteUrl + url : undefined) : url;
   return (
     <div className="flex flex-col gap-y-1">
@@ -140,6 +150,17 @@ function ImageField({
       </Label>
       {preview && (
         <img src={preview} alt="" className="h-20 w-auto max-w-full rounded object-contain" />
+      )}
+      {size.data?.heavy && (
+        <Text size="xsmall" role="status" data-testid={`${id}-heavy`}>
+          <Badge size="2xsmall" color="orange">
+            {t({ en: "Heavy photo", bn: "ভারী ছবি" })}
+          </Badge>{" "}
+          {t({
+            en: `This photo is ${formatBytes(size.data.bytes)}. Over ${formatBytes(size.data.warn_bytes)} the home page opens slowly on phones: save it smaller, as WebP. You can still save.`,
+            bn: `এই ছবিটি ${formatBytes(size.data.bytes)}। ${formatBytes(size.data.warn_bytes)}-এর বেশি হলে ফোনে হোম পেজ ধীরে খোলে: ছবিটি WebP করে ছোট করুন। তবুও সেভ করা যাবে।`,
+          })}
+        </Text>
       )}
       <div className="flex items-center gap-x-2">
         <input
@@ -153,7 +174,7 @@ function ImageField({
             e.target.value = "";
             if (!file) return;
             if (file.size > MAX_UPLOAD) {
-              toast.error(t({ en: "The photo is larger than 2 MB", bn: "ছবিটি ২ MB-এর বড়" }));
+              toast.error(t({ en: "The photo is larger than 2 MB", bn: "ছবিটি 2 MB-এর বড়" }));
               return;
             }
             upload.mutate(file);
@@ -173,7 +194,7 @@ function ImageField({
       <Text size="xsmall" className="text-ui-fg-subtle">
         {t({
           en: "WebP, AVIF, JPEG or PNG, up to 2 MB. Without a photo the category's product photo is shown.",
-          bn: "WebP, AVIF, JPEG বা PNG, সর্বোচ্চ ২ MB। ছবি না দিলে ক্যাটাগরির পণ্যের ছবি দেখায়।",
+          bn: "WebP, AVIF, JPEG বা PNG, সর্বোচ্চ 2 MB। ছবি না দিলে ক্যাটাগরির পণ্যের ছবি দেখায়।",
         })}
       </Text>
     </div>
@@ -187,6 +208,7 @@ function ItemCard({
   count,
   canEdit,
   siteUrl,
+  bangla,
   categories,
   onChange,
   onMove,
@@ -198,6 +220,8 @@ function ItemCard({
   count: number;
   canEdit: boolean;
   siteUrl: string | null;
+  /** The Bangla site is on: a text with no Bangla gets a warning (issue 329). */
+  bangla: boolean;
   categories: string[];
   onChange: (item: Item) => void;
   onMove: (to: number) => void;
@@ -208,6 +232,7 @@ function ItemCard({
   const set = (k: string, v: unknown) => onChange({ ...item, [k]: v });
   const text = (k: string) => (item[k] as L10n | undefined) ?? { en: "" };
   const on = item.enabled !== false;
+  const noBangla = bangla ? missingBangla(item, TEXTS[list]) : [];
   return (
     <fieldset className="border-ui-border-base flex flex-col gap-y-3 rounded-lg border p-4">
       <legend className="flex flex-wrap items-center gap-2 px-1">
@@ -306,6 +331,17 @@ function ItemCard({
           )),
         )}
       </div>
+      {noBangla.length > 0 && (
+        <Text size="small" role="status" data-testid={`${id}-no-bangla`}>
+          <Badge size="2xsmall" color="orange">
+            {t({ en: "No Bangla", bn: "বাংলা নেই" })}
+          </Badge>{" "}
+          {t({
+            en: `No Bangla text for: ${noBangla.map((l) => l.en).join(", ")}. The Bangla site (/bn) shows the English text there. You can still save.`,
+            bn: `বাংলা লেখা নেই: ${noBangla.map((l) => l.bn).join(", ")}। বাংলা সাইটে (/bn) সেখানে ইংরেজি লেখা দেখাবে। তবুও সেভ করা যাবে।`,
+          })}
+        </Text>
+      )}
       <div className="grid gap-3 md:grid-cols-2">
         <ImageField
           id={`${id}-image`}
@@ -380,8 +416,8 @@ function ItemCard({
                 }
                 bn={
                   list === "heroSlides"
-                    ? "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা বা দাম নেই। সাইজ: ১৬০০ × ৮০০ px, ফোনের ছবি ১০৮০ × ৬০৮ px (দুটোই লাগবে; বাংলা ছবি দিলে বাংলা ফোনের ছবিও লাগবে)। পুরো ব্যানারটিই বাটন। সব স্লাইড আর্টওয়ার্ক হবে, নয়তো একটিও নয় (বাকিগুলো বন্ধ রাখুন)।"
-                    : "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা নেই। সাইজ: ৮০০ × ৬৪০ px। পুরো ব্যানারটিই বাটন। দুটি সাইড ব্যানারই আর্টওয়ার্ক হবে, নয়তো একটিও নয় (বাকিগুলো বন্ধ রাখুন)।"
+                    ? "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা বা দাম নেই। সাইজ: 1600 × 800 px, ফোনের ছবি 1080 × 608 px (দুটোই লাগবে; বাংলা ছবি দিলে বাংলা ফোনের ছবিও লাগবে)। পুরো ব্যানারটিই বাটন। সব স্লাইড আর্টওয়ার্ক হবে, নয়তো একটিও নয় (বাকিগুলো বন্ধ রাখুন)।"
+                    : "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা নেই। সাইজ: 800 × 640 px। পুরো ব্যানারটিই বাটন। দুটি সাইড ব্যানারই আর্টওয়ার্ক হবে, নয়তো একটিও নয় (বাকিগুলো বন্ধ রাখুন)।"
                 }
               />
             </div>
@@ -495,7 +531,7 @@ const HomeBannersPage = () => {
       toast.success(
         t({
           en: "Banners saved: on the shop within a minute. Start and end dates take effect within about 11 minutes of their time.",
-          bn: "ব্যানার সেভ হয়েছে: এক মিনিটের মধ্যে শপে দেখাবে। শুরু ও শেষের তারিখ সেই সময়ের প্রায় ১১ মিনিটের মধ্যে কার্যকর হয়।",
+          bn: "ব্যানার সেভ হয়েছে: এক মিনিটের মধ্যে শপে দেখাবে। শুরু ও শেষের তারিখ সেই সময়ের প্রায় 11 মিনিটের মধ্যে কার্যকর হয়।",
         }),
       );
       setDraft(null);
@@ -527,7 +563,7 @@ const HomeBannersPage = () => {
         title={{ en: "Home banners", bn: "হোম ব্যানার" }}
         help={{
           en: "Change the home page's slides and banners without a new release. Each banner links to a category; its photo and starting price come from there unless you upload a photo. A save shows on the shop within a minute; a banner's start or end date takes effect within about 11 minutes of that time (the shop refreshes its banners every 10 minutes). To name a delivery charge, write {{delivery.insideDhaka}} or {{delivery.outsideDhaka}}: the shop fills in the current charge, and leaves that sentence out when it has none.",
-          bn: "নতুন রিলিজ ছাড়াই হোম পেজের স্লাইড ও ব্যানার বদলান। প্রতিটি ব্যানার একটি ক্যাটাগরিতে নিয়ে যায়; ছবি আপলোড না করলে ছবি ও শুরুর দাম সেখান থেকে আসে। সেভ করলে এক মিনিটের মধ্যে শপে দেখায়; ব্যানারের শুরু বা শেষের তারিখ সেই সময়ের প্রায় ১১ মিনিটের মধ্যে কার্যকর হয় (শপ প্রতি ১০ মিনিটে ব্যানার হালনাগাদ করে)। ডেলিভারি চার্জ লিখতে {{delivery.insideDhaka}} বা {{delivery.outsideDhaka}} লিখুন: শপ বর্তমান চার্জ বসিয়ে দেবে, চার্জ না থাকলে সেই বাক্যটি দেখাবে না।",
+          bn: "নতুন রিলিজ ছাড়াই হোম পেজের স্লাইড ও ব্যানার বদলান। প্রতিটি ব্যানার একটি ক্যাটাগরিতে নিয়ে যায়; ছবি আপলোড না করলে ছবি ও শুরুর দাম সেখান থেকে আসে। সেভ করলে এক মিনিটের মধ্যে শপে দেখায়; ব্যানারের শুরু বা শেষের তারিখ সেই সময়ের প্রায় 11 মিনিটের মধ্যে কার্যকর হয় (শপ প্রতি 10 মিনিটে ব্যানার হালনাগাদ করে)। ডেলিভারি চার্জ লিখতে {{delivery.insideDhaka}} বা {{delivery.outsideDhaka}} লিখুন: শপ বর্তমান চার্জ বসিয়ে দেবে, চার্জ না থাকলে সেই বাক্যটি দেখাবে না।",
         }}
       />
       {(stored.isError || defaults.isError) && (
@@ -594,6 +630,7 @@ const HomeBannersPage = () => {
                     count={own.length}
                     canEdit={canEdit}
                     siteUrl={siteUrl}
+                    bangla={defaults.data?.bangla_site === true}
                     categories={handles}
                     onChange={(next) =>
                       setList(
