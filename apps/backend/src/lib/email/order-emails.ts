@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
 import {
   varsForBackInStock,
@@ -323,6 +323,14 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
             : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
       });
     } catch (err) {
+      // Two runs queued the same email at once: the other one has it, and its SMS and push too.
+      const { type, message } = err as MedusaError;
+      if (type === MedusaError.Types.INVALID_DATA && /already exists/.test(message)) {
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .info(`[email] ${email.idempotency_key}: another run already has it`);
+        return;
+      }
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
         .warn(
