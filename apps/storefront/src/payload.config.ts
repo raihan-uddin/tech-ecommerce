@@ -13,6 +13,7 @@ import { Media } from "./payload/collections/media.ts";
 import { Pages } from "./payload/collections/pages.ts";
 import { Posts } from "./payload/collections/posts.ts";
 import { Users } from "./payload/collections/users.ts";
+import { editorBangla } from "./payload/editor-bangla.ts";
 import { Menus } from "./payload/globals/menus.ts";
 import { migrations } from "./payload/migrations/index.ts";
 import { releaseStuckJobs } from "./payload/scheduled-jobs.ts";
@@ -151,7 +152,11 @@ export default buildConfig({
     defaultLocale: "en",
     fallback: false,
   },
-  i18n: { supportedLanguages: { en, "bn-BD": bnBd }, fallbackLanguage: "en" },
+  i18n: {
+    supportedLanguages: { en, "bn-BD": bnBd },
+    fallbackLanguage: "en",
+    translations: { "bn-BD": { lexical: editorBangla } },
+  },
   db: postgresAdapter({
     pool: { connectionString: env.PAYLOAD_DATABASE_URL ?? "", max: 5 },
     // One way to change the schema everywhere: committed migrations (no dev push), so a local

@@ -8,6 +8,8 @@ import { batches, GUEST_KEY, parseGuestList, toggleGuest } from "./wishlist.ts";
 export const WISHLIST_CHANGED = "tn-wishlist";
 
 let current: readonly string[] | null = null;
+/** Goes up with every heart tap published, so a list asked for before it is not used after it. */
+let taps = 0;
 
 export const getWishlist = () => current;
 
@@ -70,11 +72,13 @@ export function refreshWishlist(): Promise<void> {
         }
         if (!unanswered) writeGuest([]);
       }
+      const before = taps;
       const res = await fetch("/api/wishlist", { cache: "no-store" });
       if (!res.ok) return;
       const data = (await res.json()) as { variant_ids?: unknown };
       if (Array.isArray(data.variant_ids)) {
-        apply(data.variant_ids.map(String));
+        // A heart was tapped while this was on its way: that answer is the newer list.
+        if (taps === before) apply(data.variant_ids.map(String));
         loadedSignedIn = true;
       }
     } catch {
@@ -99,11 +103,17 @@ export function refreshWishlistIfNeeded(): Promise<void> | void {
 
 export type ToggleOutcome = "added" | "removed" | "full" | "error";
 
-/** Saves or removes `variantId` for this shopper, and publishes the new list. */
-export async function toggleWishlist(variantId: string): Promise<ToggleOutcome> {
-  const saved = current?.includes(variantId) ?? false;
+/**
+ * Saves or removes `variantId` for this shopper, and publishes the new list. `saved` is what the
+ * heart showed when it was tapped: a tap does what the shopper saw, also before the list is loaded.
+ */
+export async function toggleWishlist(
+  variantId: string,
+  saved = current?.includes(variantId) ?? false,
+): Promise<ToggleOutcome> {
   if (!signedIn()) {
-    const next = toggleGuest(readGuest(), variantId);
+    const list = readGuest();
+    const next = list.includes(variantId) === saved ? toggleGuest(list, variantId) : list;
     if (!next) return "full";
     writeGuest(next);
     apply(next);
@@ -119,10 +129,11 @@ export async function toggleWishlist(variantId: string): Promise<ToggleOutcome> 
     // Signed out meanwhile: the flag cookie was stale; keep it as a guest item instead.
     if (res.error === "signin") {
       document.cookie = `${SIGNED_IN_COOKIE}=; Max-Age=0; Path=/`;
-      return toggleWishlist(variantId);
+      return toggleWishlist(variantId, saved);
     }
     return res.error === "full" ? "full" : "error";
   }
+  taps++;
   apply(res.variant_ids);
   return saved ? "removed" : "added";
 }

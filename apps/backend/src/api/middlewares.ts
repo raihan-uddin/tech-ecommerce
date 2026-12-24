@@ -93,6 +93,13 @@ import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
+import {
+  cartIdOwnerGuard,
+  cartOwnerGuard,
+  collectionOwnerGuard,
+  markCartComplete,
+  markCartRenew,
+} from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -140,7 +147,7 @@ import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/rout
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
-import { plainPathOnly } from "../lib/plain-path";
+import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
@@ -151,9 +158,8 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
-import { checkProductText, descriptionOutdatesStatus } from "../lib/product-text-guard";
+import { checkProductText } from "../lib/product-text-guard";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
 /**
@@ -648,45 +654,6 @@ export function guardProductText(
   next();
 }
 
-/**
- * `content_status` says whose text the description is, so a core product update, single or batch,
- * that changes the description clears the mark unless it sets one itself (issue 303). Medusa's
- * edit form resends the description unchanged, hence the comparison with the stored one.
- */
-export async function clearOutdatedContentStatus(
-  req: MedusaRequest,
-  _res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  try {
-    type Write = { id?: unknown; description?: unknown; metadata?: Record<string, unknown> | null };
-    const writes = [req.body, req.validatedBody]
-      .flatMap<{ id: unknown; write: Write | undefined }>((b) => {
-        const body = b as (Write & { update?: unknown }) | undefined;
-        return Array.isArray(body?.update)
-          ? (body.update as Write[]).map((write) => ({ id: write?.id, write }))
-          : [{ id: req.params.id as unknown, write: body }];
-      })
-      .filter(({ write }) => write && typeof write === "object" && "description" in write);
-    const ids = [...new Set(writes.map((w) => w.id))].filter((id) => typeof id === "string");
-    if (ids.length) {
-      const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-        entity: "product",
-        fields: ["id", "description", "metadata"],
-        filters: { id: ids },
-      });
-      const stored = new Map<unknown, (typeof data)[number]>(data.map((p) => [p.id, p]));
-      for (const { id, write } of writes) {
-        if (write && descriptionOutdatesStatus(stored.get(id), write))
-          write.metadata = { ...write.metadata, content_status: "" };
-      }
-    }
-    next();
-  } catch (e) {
-    next(e as Error);
-  }
-}
-
 /** Invoice PDFs: 30 per staff member and 120 per IP in 15 minutes. */
 const invoiceLimit = (name: string) =>
   rateLimit({
@@ -758,7 +725,10 @@ const leadDayLimit = rateLimit({
 });
 
 export default defineMiddlewares({
+  errorHandler: handleError,
   routes: [
+    // Stays first: request paths must be valid, on every route.
+    { matcher: "/", middlewares: [validPathOnly] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     // customerFacingAnswers: store answers carry only customer-facing order fields and product
@@ -954,17 +924,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch, guardProductText, clearOutdatedContentStatus],
+      middlewares: [guardSuccessorMetadataBatch, guardProductText],
     },
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      middlewares: [
-        staffOwnsNoindex,
-        guardSuccessorMetadata,
-        guardProductText,
-        clearOutdatedContentStatus,
-      ],
+      middlewares: [staffOwnsNoindex, guardSuccessorMetadata, guardProductText],
     },
     // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
     { matcher: "/admin/products/import", methods: ["POST"], middlewares: [auditImportStrips] },
@@ -2063,6 +2028,27 @@ export default defineMiddlewares({
       methods: ["POST"],
       additionalDataValidator: { courier: z.string().trim().max(60).optional() },
     },
+    // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
+    // route, and the payment and shipping-option routes that work on a cart.
+    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // `methods`: without them it would also match, and run before, everything below it.
+    { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
+    { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
+    {
+      matcher: "/store/carts/:id",
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      middlewares: [cartOwnerGuard],
+    },
+    {
+      matcher: "/store/carts/:id/renew",
+      methods: ["POST"],
+      middlewares: [PUBLIC_LIMITS.cartCreate],
+    },
+    { matcher: "/store/payment-collections", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/payment-collections/:id/*", middlewares: [collectionOwnerGuard] },
+    { matcher: "/store/shipping-options", middlewares: [cartIdOwnerGuard] },
+    { matcher: "/store/shipping-options/:id/calculate", middlewares: [cartIdOwnerGuard] },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
     // A coupon code reaches a cart only through the rate-limited coupon route (issue 912).

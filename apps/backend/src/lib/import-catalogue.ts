@@ -114,7 +114,8 @@ export type ImportReportRow = {
  * Product `metadata` is returned by the Store API, so it holds storefront keys only (lead
  * decision on #654). ERP name, review flags and research confidence go to the import report;
  * the ERP id is `external_id`. `import_status` is the status the loader last set, so a re-import
- * can tell whether staff changed it.
+ * can tell whether staff changed it; the store filter hides it and `import_copy` from shoppers
+ * (product-privacy.ts).
  */
 export const PUBLIC_METADATA_KEYS = [
   "model_number",
@@ -772,7 +773,13 @@ export async function importCatalogue(
       }
       if (!dryRun && Object.keys(productUpdate).length) {
         await updateProductsWorkflow(container).run({
-          input: { selector: { id }, update: productUpdate },
+          input: {
+            selector: { id },
+            update: productUpdate,
+            // Approved text replacing text already marked "unique" is still the shop's own: the
+            // hook would take the unchanged mark for a leftover of the old text (issue 1739).
+            additional_data: { description_approved: ownText(p, copyRule) },
+          },
         });
       }
 
