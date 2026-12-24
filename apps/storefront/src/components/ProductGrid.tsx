@@ -103,7 +103,7 @@ function ProductItem({
   return (
     <ProductCard
       href={href(p.path, locale)}
-      // Product text stays English on /bn at launch (HANDOFF §2).
+      // English on /bn too (HANDOFF §2), except search results with a Bangla name (`inLocale`).
       title={p.title}
       image={
         p.image ? (
@@ -303,6 +303,7 @@ function ProductItem({
                 locale={locale}
                 product={{
                   title: p.title,
+                  titleLang: p.titleEn ? "bn" : "en",
                   href: href(p.path, locale),
                   handle: p.path.slice(1),
                   image: p.image ? (
