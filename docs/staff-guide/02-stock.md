@@ -1,10 +1,12 @@
 # 2. The stock routine (স্টক)
 
-The shop shows three stock states: **In stock**, **Low stock** and **Out of stock**. Customers can press **Notify me** on an out of stock product, and **Request this product** if you do not carry it. There is no "expected" date at launch.
+[এই পেজটি বাংলায় পড়ুন](bn/02-stock.md)
+
+The shop shows three stock states: **In stock**, **Low stock** and **Out of stock**. Customers can press **Notify me** on an out of stock product, and **Request this product** if you do not carry it. If you know when a sold out product comes back, the shop can show the date (see "Goods on the way" below).
 
 ## Weekly (or after any delivery of goods): the stock count
 
-Where: **Inventory → Stock count**. You need the permission to edit stock.
+Where: **Inventory → Stock count**. Owner, Manager and Warehouse / Stock can change stock. Other roles can look.
 
 1. Press the button to **download the count sheet**. It is a CSV file with every product, its SKU and the stock the system believes. `[screenshot]`
 2. Open it in Excel. Type the number you really count on the shelf in the count column. Change only the count column and only rows you counted.
@@ -18,18 +20,54 @@ When a product goes from 0 to more than 0, customers who pressed **Notify me** g
 
 ## One product
 
-Open **Products**, open the product, then its variant. Change the stock level there. For a few products this is quicker than a CSV.
+Where: **Inventory → Stock by location**. It shows how many of each product are at each showroom or warehouse. For a few products this is quicker than a CSV.
+
+1. Search the product by name or SKU.
+2. Press the number under the right location.
+3. Type the number that is really on the shelf and press **Save**.
+
+- "Reserved" under a number means: these units belong to orders that are not packed yet. Count them too, they are still on your shelf.
+- Tick **Low, out or to reorder** to see only the products that need attention.
+- Does it say "The stock changed meanwhile"? Somebody sold or changed it just now. Check your number and save again.
+- A location marked "Not sold in the shop" does not count for the shop.
+
+## Move stock to another location
+
+1. Open **Inventory → Stock by location** and find the product.
+2. Press **Transfer**.
+3. Choose **From** and **To**, type the **Quantity** and press **Transfer stock**.
+
+You can move only units that are not reserved for orders. Staff who belong to one location can send from their own location only. Do it in the system when the goods really leave.
+
+## Goods on the way
+
+Where: on the product page, the card **Expected restocks**.
+
+1. Press **Add expected restock**.
+2. Fill in the quantity and the expected date. Supplier and note are optional. Press **Save**.
+3. While the product is sold out, the shop shows "Expected around" with this date. Customers see only the date.
+4. The goods are here: press **Receive**, choose the location, type how many really came and press **Receive**, then **Add to stock**.
+5. The date changes: press **Edit**. They do not come: press **Cancel**.
+
+Do not count these goods in by hand as well. **Receive** already adds them to the stock.
+
+## When to order again
+
+On the product page, the card **Reorder points**: type a number for a location, or for all locations together. When only that many are left to sell, the product shows **Reorder** on the page **Stock by location**. Customers do not see this.
 
 ## Settings that affect stock states
 
 Under **Settings → Business & legal → Stock**:
 
-- The **low stock threshold**: below this number the shop says "Low stock".
+- **Low stock**: the number from which the shop says "In stock". Below it, customers see "Only 3 left". One product needs another number? Set it on the product page, in the card **Low stock level**.
 - The **Notify me** and **Request this product** switches. If you turn Notify me off, price alerts stop too.
+- What the shop does with sold out products: show them last, in the normal order, or hide them from the category and brand pages.
+
+Only the Owner can change these settings.
 
 ## Products you no longer get
 
-On the product page, the card **Discontinued by the maker** marks a product the maker no longer makes. The shop then says so and stops selling it.
+On the product page, the card **Discontinued by the maker** marks a product the maker no longer makes. You keep selling it while you have stock. The shop says that it is a discontinued model, and **Notify me** disappears when it is sold out. You can choose the newer model as **Successor product**.
 
 ## Things to know
 
