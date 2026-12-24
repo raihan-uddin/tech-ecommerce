@@ -95,6 +95,8 @@ describe("list events", () => {
     const products = Array.from({ length: LIST_MAX + 5 }, (_, i) => card({ id: `p${i}` }));
     const params = viewItemListParams(products, { id: "search", name: "Search results" });
     expect(params.item_list_id).toBe("search");
+    // Item prices are read in the event's currency (GA4 reference: view_item_list).
+    expect(params.currency).toBe("BDT");
     expect(params.items).toHaveLength(LIST_MAX);
     expect(params.items[4]).toMatchObject({ item_id: "p4", index: 4, item_list_id: "search" });
   });
@@ -102,6 +104,7 @@ describe("list events", () => {
   it("select_item is the one card with the list", () => {
     const item = itemFromCard(card(), { id: "deals", name: "Flash deals" }, 0);
     expect(selectItemParams(item, { id: "deals", name: "Flash deals" })).toEqual({
+      currency: "BDT",
       item_list_id: "deals",
       item_list_name: "Flash deals",
       items: [item],

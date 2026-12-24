@@ -606,6 +606,8 @@ medusaIntegrationTestRunner({
         const failed = await api.post(url, { ids: [late!.id] }, yes);
         jest.restoreAllMocks();
         expect(failed.data).toMatchObject({ approved: 0, results: [{ id: late!.id, ok: false }] });
+        // An error that is not one of our own refusals reaches the screen as a fixed text.
+        expect(failed.data.results[0].message).toBe("Not approved");
         expect((await reviews.retrieveProductReview(late!.id)).status).toBe("pending");
       });
 
@@ -882,6 +884,213 @@ medusaIntegrationTestRunner({
           actor_role: "sales_showroom",
           after: { customer_id: review!.customer_id },
         });
+
+        // Two staff block the same customer at the same moment: one block, the other is told
+        // "already blocked" (never a 500).
+        const both = await Promise.all([
+          api.post(blocksUrl, { review_id: review!.id }, yes),
+          api.post(blocksUrl, { question_id: question!.id }, yes),
+        ]);
+        expect(both.map((r) => r.status).sort()).toEqual([201, 400]);
+        expect(both.find((r) => r.status === 400)!.data.message).toBe(
+          "This customer is already blocked.",
+        );
+        expect(await reviews.listReviewBlocks({ customer_id: review!.customer_id })).toHaveLength(
+          1,
+        );
+      });
+
+      it("admin + store (issue 327): Answer as, Show in product FAQ and the unanswered count", async () => {
+        const container = getContainer();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const [question, other] = await reviews.createProductQuestions([
+          {
+            product_id: productId,
+            customer_id: "cus_test_faq_a",
+            author_name: "Salma K.",
+            question: "Does it work with a Dahua NVR?",
+          },
+          {
+            product_id: productId,
+            customer_id: "cus_test_faq_b",
+            author_name: "Nadia I.",
+            question: "Is the power adapter in the box?",
+          },
+        ]);
+        const sales = await staffUser(container, "sales_showroom");
+        const yes = { headers: sales.headers, ...ok };
+        const post = (body: object, id = question!.id) =>
+          api.post(`/admin/questions/${id}`, body, yes);
+        const unanswered = async () =>
+          (await api.get("/admin/questions?status=pending&limit=1", yes)).data.count as number;
+        const faq = async () => (await api.get(`${questionsUrl()}?faq=1`, { headers: store })).data;
+        const all = async () => (await api.get(questionsUrl(), { headers: store })).data;
+        expect(await unanswered()).toBe(2);
+
+        // No permission, bad values.
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const denied = await api.post(
+          `/admin/questions/${question!.id}`,
+          { show_in_faq: true },
+          { headers: warehouse.headers, ...ok },
+        );
+        expect(denied.status).toBe(403);
+        for (const bad of [
+          { answer_as: "someone" },
+          { show_in_faq: "yes" },
+          { answered_by: "X" },
+        ]) {
+          expect((await post(bad)).status).toBe(400);
+        }
+        // The table itself refuses a FAQ mark on a question that is not published with an answer,
+        // whatever writes the row (check product_question_faq_published_check).
+        for (const bad of [
+          { show_in_faq: true },
+          { show_in_faq: true, status: "rejected" as const, answer: "No." },
+          { show_in_faq: true, status: "hidden" as const, answer: "No." },
+          { show_in_faq: true, status: "published" as const },
+        ]) {
+          await expect(
+            reviews.updateProductQuestions({ id: question!.id, ...bad }),
+          ).rejects.toThrow();
+          await expect(
+            reviews.createProductQuestions({
+              product_id: productId,
+              customer_id: "cus_test_faq_c",
+              question: "Is there a wall bracket?",
+              ...bad,
+            }),
+          ).rejects.toThrow();
+        }
+        expect(await reviews.retrieveProductQuestion(question!.id)).toMatchObject({
+          status: "pending",
+          show_in_faq: false,
+        });
+        expect(await reviews.listProductQuestions({})).toHaveLength(2);
+        // Only an answered, published question can be in the FAQ.
+        expect((await post({ show_in_faq: true })).status).toBe(400);
+        expect((await post({ status: "rejected", show_in_faq: true })).status).toBe(400);
+        // "Answer as me" needs a name in the profile: the email never stands in for it.
+        const nameless = await post({
+          status: "published",
+          answer: "Yes, over ONVIF.",
+          answer_as: "staff",
+        });
+        expect(nameless.status).toBe(400);
+        expect((await reviews.retrieveProductQuestion(question!.id)).status).toBe("pending");
+
+        await container
+          .resolve("user")
+          // Cleaned as public text is: the control character and the extra spaces go.
+          .updateUsers({ id: sales.user.id, first_name: "\u0007Tania ", last_name: " Rahman" });
+        const answered = await post({
+          status: "published",
+          answer: "Yes, over ONVIF.",
+          answer_as: "staff",
+        });
+        expect(answered.status).toBe(200);
+        expect(answered.data.question).toMatchObject({
+          status: "published",
+          answered_by: "Tania Rahman",
+          show_in_faq: false,
+        });
+        expect(await unanswered()).toBe(1);
+
+        // On the product page with the staff name; not in the FAQ until staff say so.
+        expect((await all()).questions[0]).toMatchObject({
+          answer: "Yes, over ONVIF.",
+          answered_by: "Tania Rahman",
+        });
+        expect(await faq()).toMatchObject({ questions: [], count: 0 });
+        expect((await post({ show_in_faq: true })).status).toBe(200);
+        const shown = await faq();
+        expect(shown.count).toBe(1);
+        expect(shown.questions[0]).toEqual({
+          id: question!.id,
+          question: "Does it work with a Dahua NVR?",
+          author: "Salma K.",
+          created_at: expect.any(String),
+          answer: "Yes, over ONVIF.",
+          answered_at: expect.any(String),
+          answered_by: "Tania Rahman",
+        });
+        // Nothing about the staff account, and no internal field, in any store answer.
+        const publicJson = JSON.stringify([shown, await all()]);
+        expect(publicJson).not.toContain(sales.user.id);
+        expect(publicJson).not.toContain(sales.user.email);
+        expect(publicJson).not.toMatch(/example\.test|show_in_faq|customer_id|status|user_/);
+        expect((await audit.listAuditEntries({ entity_id: question!.id })).at(-1)).toMatchObject({
+          action: "question.answer",
+          actor_user_id: sales.user.id,
+          before: { show_in_faq: false },
+          after: { show_in_faq: true, answered_by: "Tania Rahman" },
+        });
+
+        // A name goes on with the answer its owner sends, never onto an answer as it stands:
+        // "staff" alone is refused, for the answerer and for a colleague alike.
+        const ownerYes = { headers: owner.headers, ...ok };
+        await container
+          .resolve("user")
+          .updateUsers({ id: owner.user.id, first_name: "Karim", last_name: "Owner" });
+        for (const who of [yes, ownerYes]) {
+          const alone = await api.post(
+            `/admin/questions/${question!.id}`,
+            { answer_as: "staff" },
+            who,
+          );
+          expect(alone.status).toBe(400);
+        }
+        expect((await faq()).questions[0].answered_by).toBe("Tania Rahman");
+        // A colleague who changes the text without a name: it goes out as the shop, not as Tania.
+        const edited = await api.post(
+          `/admin/questions/${question!.id}`,
+          { answer: "Yes, over ONVIF (checked)." },
+          ownerYes,
+        );
+        expect(edited.data.question).toMatchObject({
+          answer: "Yes, over ONVIF (checked).",
+          answered_by: null,
+        });
+        // With the text they send, their own name.
+        const signed = await api.post(
+          `/admin/questions/${question!.id}`,
+          { answer: "Yes, over ONVIF.", answer_as: "staff" },
+          ownerYes,
+        );
+        expect(signed.data.question.answered_by).toBe("Karim Owner");
+        expect((await faq()).questions[0]).toMatchObject({
+          answer: "Yes, over ONVIF.",
+          answered_by: "Karim Owner",
+        });
+        // Staff find the answers shown under a name (to take it off when someone leaves).
+        const byName = (await api.get("/admin/questions?q=karim%20owner", yes)).data;
+        expect(byName.questions.map((q: { id: string }) => q.id)).toEqual([question!.id]);
+
+        // Answered as the shop: no name in the store answer.
+        expect((await post({ answer_as: "shop" })).status).toBe(200);
+        expect((await faq()).questions[0].answered_by).toBeNull();
+
+        // A waiting or answered-but-unmarked question is never in the FAQ.
+        expect(
+          (await post({ status: "published", answer: "Yes, a 12 V adapter." }, other!.id)).status,
+        ).toBe(200);
+        expect((await all()).count).toBe(2);
+        expect((await faq()).count).toBe(1);
+        expect(await unanswered()).toBe(0);
+
+        // Hidden: off the page and out of the FAQ; shown again, it is not back in the FAQ by itself.
+        expect((await post({ status: "hidden" })).status).toBe(200);
+        expect(await faq()).toMatchObject({ questions: [], count: 0 });
+        expect((await reviews.retrieveProductQuestion(question!.id)).show_in_faq).toBe(false);
+        expect((await post({ status: "published" })).status).toBe(200);
+        expect((await faq()).count).toBe(0);
+        expect((await post({ show_in_faq: true })).status).toBe(200);
+        expect((await faq()).count).toBe(1);
+        // Deleted: gone from both.
+        const owner2 = { headers: owner.headers, ...ok };
+        expect((await api.delete(`/admin/questions/${question!.id}`, owner2)).status).toBe(200);
+        expect((await faq()).count).toBe(0);
+        expect((await all()).count).toBe(1);
       });
 
       it("admin: when the audit entry cannot be written, the moderation is undone", async () => {

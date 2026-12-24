@@ -10,8 +10,8 @@ import { DEFAULT_STATE, SORTS, type Sort } from "../src/lib/catalog/listing.ts";
 import {
   facetQueries,
   hitToCard,
-  lowestPrice,
-  lowestPriceQueries,
+  heroPickQueries,
+  indexHeroPick,
   NO_FILTERS,
   priceBounds,
   quote,
@@ -406,31 +406,59 @@ describe("facetGroups", () => {
   });
 });
 
-describe("lowestPriceQueries (home hero, issue 879)", () => {
-  it("one query per category: buyable now, cheapest first, one hit", () => {
-    expect(lowestPriceQueries(["ip-camera", 'we"ird'], "products")).toEqual([
+describe("heroPickQueries (home page picks, issues 879, 1582)", () => {
+  it("two queries per category: buyable now, cheapest first; then any product", () => {
+    const queries = heroPickQueries(["ip-camera", 'we"ird'], "products");
+    expect(queries).toHaveLength(4);
+    expect(queries.slice(0, 2)).toEqual([
       {
         indexUid: "products",
         q: "",
-        filter: 'category_handles = "ip-camera" AND in_stock = true AND call_for_price = false',
+        filter: ['category_handles = "ip-camera"', "in_stock = true", "call_for_price = false"],
         sort: ["price:asc"],
         hitsPerPage: 10,
-        attributesToRetrieve: ["price", "per_metre"],
+        attributesToRetrieve: ["price", "per_metre", "thumbnail", "needs_photo"],
       },
-      expect.objectContaining({
-        filter: 'category_handles = "we\\"ird" AND in_stock = true AND call_for_price = false',
-      }),
+      {
+        indexUid: "products",
+        q: "",
+        filter: ['category_handles = "ip-camera"'],
+        hitsPerPage: 10,
+        attributesToRetrieve: ["thumbnail", "needs_photo"],
+      },
     ]);
+    expect(queries[2]!.filter[0]).toBe('category_handles = "we\\"ird"');
   });
 });
 
-// Review of PR 948: a per-metre cheapest hit is skipped.
-describe("lowestPrice (home hero, issue 879)", () => {
-  it("skips products sold by the metre; null when none qualifies", () => {
-    expect(lowestPrice([{ price: 23, per_metre: true }, { price: 1180 }, { price: 1500 }])).toBe(
-      1180,
-    );
-    expect(lowestPrice([{ price: 23, per_metre: true }])).toBeNull();
-    expect(lowestPrice([])).toBeNull();
+describe("indexHeroPick (home page picks, issues 879, 1582)", () => {
+  // Review of PR 948: a per-metre cheapest hit is skipped.
+  it("lowest price without per-metre products; photo of the cheapest that has one", () => {
+    expect(
+      indexHeroPick(
+        [
+          { price: 23, per_metre: true, thumbnail: "/cable.webp" },
+          { price: 1180, thumbnail: "/placeholder.webp", needs_photo: true },
+          { price: 1400, thumbnail: "/c.webp" },
+        ],
+        [{ thumbnail: "/any.webp" }],
+      ),
+    ).toEqual({ from: 1180, photo: "/c.webp" });
+  });
+
+  it("falls back to any product's photo, never one flagged needs_photo", () => {
+    const any = [{ thumbnail: "/x.webp", needs_photo: true }, { thumbnail: "/sold-out.webp" }];
+    expect(indexHeroPick([{ price: 900, thumbnail: null }], any)).toEqual({
+      from: 900,
+      photo: "/sold-out.webp",
+    });
+    expect(indexHeroPick([{ price: 23, per_metre: true }], any)).toEqual({
+      from: null,
+      photo: "/sold-out.webp",
+    });
+  });
+
+  it("nothing in the category: no price, no photo", () => {
+    expect(indexHeroPick([], [])).toEqual({ from: null, photo: null });
   });
 });
