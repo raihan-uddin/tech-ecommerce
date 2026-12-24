@@ -811,6 +811,54 @@ medusaIntegrationTestRunner({
         expect((await demand.listBuilderLeads({}))[0]).toMatchObject({ phone: "", area: "" });
       });
 
+      it("an account and a guest record of one person: nothing is left when both are erased", async () => {
+        const container = getContainer();
+        const staff = { headers: (await staffUser(container, "owner")).headers, ...ok };
+        const customers = container.resolve(Modules.CUSTOMER);
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        const same = { email: "both@example.test", phone: "01712345082" };
+        const alert = { variant_id: "variant_x", product_id: "prod_x", email: same.email };
+        const account = await customers.createCustomers({ ...same, has_account: true });
+        const guest = await customers.createCustomers({ ...same, has_account: false });
+        await demand.createContactTickets({
+          ...same,
+          ticket_number: await demand.nextTicketNumber(),
+          name: "Tahmina",
+          topic: "order",
+          message: "Tahmina asks",
+        });
+        await demand.createBuilderLeads({
+          lead_number: await demand.nextLeadNumber(),
+          kind: "engineer",
+          name: "Tahmina",
+          phone: same.phone,
+          area: "Uttara",
+        });
+        await demand.createProductRequests({ ...same, name: "Tahmina" });
+        await demand.createStockAlerts(alert);
+        await demand.createPriceAlerts({ ...alert, target_amount: 100 });
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(
+          `insert into notification (id, "to", channel, status, created_at)
+           values ('noti_both', ?, 'email', 'success', now() - interval '1 day')`,
+          [same.email],
+        );
+        await pg.raw(
+          `insert into cart_address (id, phone, first_name) values ('caaddr_both', ?, 'Tahmina')`,
+          [same.phone],
+        );
+        const all = { tickets: 1, leads: 1, requests: 1, alerts: 2, emails: 1, addresses: 1 };
+        for (const [id, kept] of [
+          [account.id, all],
+          [guest.id, { tickets: 0, leads: 0, requests: 0, alerts: 0, emails: 0, addresses: 0 }],
+        ] as const) {
+          const points = await api.get(`/admin/customers/${id}/open-points`, staff);
+          expect(points.data.open_points.kept).toEqual(kept);
+          expect((await eraseCustomer(api, id, staff.headers)).status).toBe(200);
+        }
+        expect(await columnsWith(["Tahmina", same.email, same.phone, "Uttara"])).toEqual([]);
+      });
+
       // Also when the record was deleted before (issue 2010): that hides rows, but keeps their texts.
       it.each([
         ["a customer", false],

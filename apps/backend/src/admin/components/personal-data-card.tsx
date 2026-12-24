@@ -17,7 +17,7 @@ const KEPT = {
   leads: { en: "builder requests", bn: "বিল্ডারের অনুরোধ" },
   requests: { en: "product requests", bn: "পণ্যের অনুরোধ" },
   alerts: { en: "alerts", bn: "অ্যালার্ট" },
-  emails: { en: "records of sent emails", bn: "পাঠানো ইমেইলের রেকর্ড" },
+  emails: { en: "log of sent emails", bn: "পাঠানো ইমেইলের তালিকা" },
   addresses: { en: "old checkout addresses", bn: "চেকআউটের পুরোনো ঠিকানা" },
 } satisfies Record<string, Pair>;
 
@@ -129,15 +129,15 @@ export function PersonalDataCard({
             en: "This customer's email address is not confirmed, so no email will be sent. Tell them before you erase: their contact details are gone afterwards.",
             bn: "এই গ্রাহকের ইমেইল ঠিকানা নিশ্চিত করা হয়নি, তাই কোনো ইমেইল যাবে না। তথ্য মোছার আগেই গ্রাহককে নিজে জানিয়ে দিন: পরে তাঁর যোগাযোগের তথ্য আর থাকবে না।",
           }),
-        kept &&
-          t({
-            en: `These stay, because another customer has the same email or mobile: ${kept}. Erase only when that is settled.`,
-            bn: `অন্য একজন গ্রাহকের একই ইমেইল বা মোবাইল আছে বলে এগুলো থেকে যাবে: ${kept}। এগুলোর কী হবে তা ঠিক করার পরেই মুছুন।`,
-          }),
         t({
           en: "Name, phone, email and addresses are removed from the account, orders, deliveries, reviews, questions, alerts and requests, and the customer can no longer sign in. Orders and amounts stay. This cannot be undone.",
           bn: "অ্যাকাউন্ট, অর্ডার, ডেলিভারি, রিভিউ, প্রশ্ন, অ্যালার্ট ও অনুরোধ থেকে নাম, ফোন, ইমেইল ও ঠিকানা মুছে যাবে, আর গ্রাহক আর লগইন করতে পারবেন না। অর্ডার ও টাকার হিসাব থাকবে। এটি আর ফেরানো যাবে না।",
         }),
+        kept &&
+          t({
+            en: `But these stay, because another record has the same email or mobile: ${kept}.`,
+            bn: `তবে এগুলো থেকে যাবে, কারণ অন্য একটি রেকর্ডে একই ইমেইল বা মোবাইল আছে: ${kept}।`,
+          }),
       ]
         .filter(Boolean)
         .join(" "),
@@ -315,8 +315,8 @@ export function PersonalDataCard({
           {points?.other_records.length ? (
             <div className="txt-small text-ui-fg-subtle">
               {t({
-                en: "Other records with the same email or mobile. Does one belong to the same person? Erase it too, on its own page:",
-                bn: "একই ইমেইল বা মোবাইলের অন্য রেকর্ড। কোনোটি কি একই গ্রাহকের? তাহলে তার নিজের পেজ থেকে সেটিও মুছুন:",
+                en: "Other records with the same email or mobile. They may be someone else's, such as a family member's. Only if you know for certain that one belongs to the same person, erase it too, on its own page:",
+                bn: "একই ইমেইল বা মোবাইলের অন্য রেকর্ড। এগুলো অন্য কারও হতে পারে, যেমন পরিবারের কোনো সদস্যের। শুধু যদি নিশ্চিত জানেন যে কোনোটি একই গ্রাহকের, তাহলে তার নিজের পেজ থেকে সেটিও মুছুন:",
               })}{" "}
               {points.other_records.map((r, i) => (
                 <span key={r.id}>
@@ -348,8 +348,8 @@ export function PersonalDataCard({
           {kept ? (
             <Text size="small">
               {t({
-                en: `The erase leaves these, because another customer has the same email or mobile: ${kept}. Is the other record the same person's? Erase it too, then these are gone as well. If not, tell our support before you erase.`,
-                bn: `অন্য একজন গ্রাহকের একই ইমেইল বা মোবাইল আছে বলে এগুলো মুছবে না: ${kept}। অন্য রেকর্ডটি কি একই গ্রাহকের? তাহলে সেটিও মুছুন, তখন এগুলোও মুছে যাবে। তা না হলে মোছার আগে আমাদের সাপোর্টকে জানান।`,
+                en: `These stay after the erase: ${kept}. Another record has the same email or mobile, and it may be someone else's, such as a family member's. Tell our support before you erase. Only if you know for certain that both records belong to the same person, erase the other one too: then these are deleted as well.`,
+                bn: `তথ্য মোছার পরেও এগুলো থেকে যাবে: ${kept}। অন্য একটি রেকর্ডে একই ইমেইল বা মোবাইল আছে, আর সেটি অন্য কারও হতে পারে, যেমন পরিবারের কোনো সদস্যের। মোছার আগে আমাদের সাপোর্টকে জানান। শুধু যদি নিশ্চিত জানেন যে দুটি রেকর্ডই একই গ্রাহকের, তাহলে অন্যটিও মুছুন: তখন এগুলোও মুছে যাবে।`,
               })}
             </Text>
           ) : null}
