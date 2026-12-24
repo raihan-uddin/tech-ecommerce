@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { Modules } from "@medusajs/framework/utils";
+import { BOOKING_UNDER_WAY, bookingUnderWay } from "./courier-api/booking";
 import { orderMetadataLockKey } from "./order-metadata";
 
 // Order route guards from the issue 1554 security review.
@@ -64,6 +65,25 @@ export async function holdOrderLockForFulfilment(
     return out;
   }) as typeof res.end;
   res.on("close", release);
+  next();
+}
+
+/**
+ * Marking a parcel shipped by hand, after `holdOrderLockForFulfilment`: refused while a courier is
+ * being asked to book it, or two parcels with the same cash could be on their way (#495).
+ */
+export async function refuseWhileBooking(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const [f] = await req.scope
+    .resolve(Modules.FULFILLMENT)
+    .listFulfillments({ id: req.params.fulfillment_id! }, { select: ["id", "metadata"] });
+  if (f && bookingUnderWay(f)) {
+    res.status(400).json({ type: "invalid_data", message: BOOKING_UNDER_WAY });
+    return;
+  }
   next();
 }
 

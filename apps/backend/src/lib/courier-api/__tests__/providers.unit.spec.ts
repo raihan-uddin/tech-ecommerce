@@ -1,5 +1,5 @@
 import { errorText } from "../../../admin/lib/sdk";
-import { bookingOf, COD_UNSURE, COURIER_PROVIDERS, parcelFor } from "../booking";
+import { BOOKING_UNDER_WAY, bookingOf, COD_UNSURE, COURIER_PROVIDERS, parcelFor } from "../booking";
 import { clearPathaoTokens, PATHAO_BASE, pathaoStatus } from "../pathao";
 import { COURIER_STATUSES, CourierError, MAX_RAW_STATUS, retry, type Parcel } from "../provider";
 import { STEADFAST_BASE, steadfastStatus } from "../steadfast";
@@ -385,7 +385,7 @@ describe("parcelFor: the parcel sent to a courier", () => {
     expect(parcelFor(order([f("ful_1"), second]), second).cod_amount).toBe(0);
   });
 
-  it("is refused, in both languages, when the amount is not certain", () => {
+  it("is refused when the amount is not certain", () => {
     const second = f("ful_2");
     const cancelled = {
       courier_booking: { courier: "pathao", consignment_id: "C1", status: "cancelled" },
@@ -393,8 +393,11 @@ describe("parcelFor: the parcel sent to a courier", () => {
     };
     const o = order([f("ful_1", { metadata: cancelled }), second]);
     expect(() => parcelFor(o, second)).toThrow(COD_UNSURE);
-    const text = errorText(new Error(COD_UNSURE));
-    expect(text.en).toBe(COD_UNSURE);
+  });
+
+  it.each([COD_UNSURE, BOOKING_UNDER_WAY])("has a Bangla text: %s", (message) => {
+    const text = errorText(new Error(message));
+    expect(text.en).toBe(message);
     expect(text.bn).toMatch(/[\u0980-\u09ff]/);
   });
 

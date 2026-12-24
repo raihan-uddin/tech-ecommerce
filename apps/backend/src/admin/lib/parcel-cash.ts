@@ -11,6 +11,13 @@ export type ParcelCash = {
 export function parcelCashText(cash: ParcelCash | undefined, id: string): Text | null {
   const p = cash?.parcels.find((x) => x.id === id);
   if (!p) return null;
+  if (p.cod_amount === 0 && p.sent) {
+    const amount = formatTaka(p.sent);
+    return {
+      en: `Paid. This parcel was sent out with ${amount}: if it is not delivered yet, tell the courier to collect nothing.`,
+      bn: `টাকা পরিশোধ হয়েছে। এই পার্সেলটি ${amount} নেওয়ার নির্দেশসহ পাঠানো হয়েছিল: এখনো ডেলিভারি না হলে কুরিয়ারকে কোনো টাকা না নিতে বলুন।`,
+    };
+  }
   if (p.cod_amount === 0) return { en: "Collect no cash", bn: "কোনো ক্যাশ নিতে হবে না" };
   if (p.cod_amount !== null) {
     const amount = formatTaka(p.cod_amount);

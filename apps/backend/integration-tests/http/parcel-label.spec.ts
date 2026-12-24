@@ -4,6 +4,7 @@ import { MAX_LABEL_ORDERS } from "../../src/api/admin/parcel-labels/route";
 import { formatPrice } from "../../src/lib/email/format";
 import { sellerOf, type BusinessSetting } from "../../src/lib/invoice/data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { BOOKING_UNDER_WAY } from "../../src/lib/courier-api/booking";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
@@ -205,7 +206,7 @@ medusaIntegrationTestRunner({
               labels: [{ tracking_number: "PA10001", tracking_url: "", label_url: "" }],
               additional_data: { courier: "Pathao" },
             },
-            { headers },
+            { headers, validateStatus: () => true },
           );
         const cancel = (id: string) => api.post(`${base}/${id}/cancel`, {}, { headers });
         const saved = async (id: string) => {
@@ -292,6 +293,31 @@ medusaIntegrationTestRunner({
         await Promise.all([o.ship(b), o.ship(a)]);
         expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
         expect(await o.saved(b)).toMatchObject({ cod_amount: 0 });
+      });
+
+      it("cash: shipping by hand waits for a booking under way, and settles an old one", async () => {
+        const o = await parcels(2);
+        const a = await o.pack();
+        const b = await o.pack();
+        const marker = (at: Date) =>
+          o.container.resolve(Modules.FULFILLMENT).updateFulfillment(a, {
+            metadata: {
+              courier_booking_pending: { courier: "pathao", reference: "1", at: at.toISOString() },
+            },
+          });
+        await marker(new Date());
+        const refused = await o.ship(a);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toBe(BOOKING_UNDER_WAY);
+        expect(await o.amount(a)).toMatchObject({ sent: null });
+
+        // A minute later the answer is lost: staff looked at the courier and ship it by hand.
+        await marker(new Date(Date.now() - 61_000));
+        expect(await o.amount(b)).toMatchObject({ cod_amount: null });
+        expect((await o.ship(a)).status).toBe(200);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
+        expect(await o.saved(a)).not.toHaveProperty("courier_booking_pending");
+        expect(await o.amount(b)).toMatchObject({ cod_amount: 0 });
       });
 
       it("cash: a parcel that left before the amount was kept is never shown as 0", async () => {
