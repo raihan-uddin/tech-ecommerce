@@ -1226,7 +1226,7 @@
     "byOrder": "Order ID",
     "byTracking": "Tracking number",
     "trackingNumber": "Tracking number",
-    "trackingNumberHelp": "The courier's number for your parcel. It is in the message we sent when your order shipped.",
+    "trackingNumberHelp": "The courier's number for your parcel. It is in the message we sent when your order shipped. If our own team delivers, there is no number: use your order number.",
     "trackingNumberInvalid": "Please enter the full tracking number (at least 6 characters).",
     "phone": "Phone number",
     "phonePlaceholder": "01XXXXXXXXX",
@@ -1385,6 +1385,12 @@
       "returning": "Being returned to the shop",
       "returned": "Returned to the shop",
       "cancelled": "Cancelled"
+    },
+    "teamUpdates": "Updates from our team",
+    "parcelEvent": {
+      "at_hub": "At the delivery branch",
+      "out_for_delivery": "Out for delivery",
+      "failed_attempt": "Delivery attempt failed"
     },
     "newTab": "opens in a new tab",
     "noShipmentYet": "Delivery details appear here when your order is sent. If it goes by courier, the tracking number is shown too.",

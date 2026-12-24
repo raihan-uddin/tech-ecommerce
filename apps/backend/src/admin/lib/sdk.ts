@@ -72,6 +72,21 @@ const KNOWN_BN: Record<string, string> = {
     "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
   "This parcel is being booked with a courier right now. Wait two minutes, open the order again, and mark it shipped by hand only if it was not booked.":
     "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। দুই মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই ট্র্যাকিং নম্বর লিখে “কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন” বাটনে ক্লিক করুন।",
+  // Parcel events: lib/parcel-events.ts and the events route (issue 483)
+  "This parcel is cancelled.": "এই পার্সেলটি বাতিল হয়েছে।",
+  "This is a test booking: only a note for staff can be added.":
+    "এটি টেস্ট বুকিং: শুধু স্টাফের জন্য নোট লেখা যাবে।",
+  "This parcel is already delivered: only a note can be added.":
+    "এই পার্সেলটি ডেলিভারি হয়ে গেছে: এখন শুধু নোট লেখা যাবে।",
+  "The courier reports the status of this parcel: only a note can be added.":
+    "এই পার্সেলের স্ট্যাটাস কুরিয়ার থেকে নিজে থেকেই আসে: এখানে শুধু নোট লেখা যাবে।",
+  "Mark the parcel as sent first. Until then only a note can be added.":
+    "আগে পার্সেলটি পাঠানো হয়েছে বলে মার্ক করুন। তার আগে শুধু নোট লেখা যাবে।",
+  "This was already entered for about the same time.": "প্রায় একই সময়ের জন্য এটি আগেই লেখা হয়েছে।",
+  "This form was already saved. Look at the parcel's updates above; if something is missing, enter it again.":
+    "এই ফর্মটি আগেই একবার সেভ হয়েছে। ওপরে পার্সেলের আপডেটগুলো দেখুন; কিছু বাদ পড়ে থাকলে আবার লিখুন।",
+  "The time cannot be in the future.": "ভবিষ্যতের সময় দেওয়া যাবে না।",
+  "The time cannot be before the parcel was packed.": "পার্সেল প্যাক করার আগের সময় দেওয়া যাবে না।",
   "This parcel is already shipped or cancelled.":
     "এই পার্সেলটি আগেই কুরিয়ারে দেওয়া হয়েছে বা বাতিল হয়েছে।",
   "The delivery address has no valid mobile number. Book this parcel by hand.":
@@ -160,6 +175,11 @@ export function stockNow(err: unknown): number | null {
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // acceptedTooLate in lib/courier-api/booking.ts
+  [
+    /^The courier accepted booking (.+)\. Cancel it there\.$/,
+    (n) => `কুরিয়ার বুকিং ${n} গ্রহণ করেছে। কুরিয়ারের কাছে এটি বাতিল করুন।`,
+  ],
   // The courier's own error comes first, then what to do about it (lib/courier-api/booking.ts).
   [
     /^[\s\S]*The parcel may still have been booked: check the courier portal for reference (.+) before booking again\.$/,
@@ -234,6 +254,9 @@ function knownBn(en: string): string | undefined {
   }
   return undefined;
 }
+
+/** A server message shown as it is, with its বাংলা when we know it. */
+export const knownText = (en: string): Text => ({ en, bn: knownBn(en) ?? en });
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;

@@ -175,15 +175,19 @@ const ORDER_FIELDS = [
 
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
 
+/** The booking saved on the parcel, whoever brings it now. */
+const savedBooking = (f: { metadata?: Record<string, unknown> | null }): CourierBooking | null => {
+  const b = f.metadata?.courier_booking as CourierBooking | undefined;
+  return b && typeof b === "object" && typeof b.consignment_id === "string" ? b : null;
+};
+
 /**
  * The parcel's booking with a courier's API, or null. A booking left on an own delivery was
  * cancelled at the courier before the shop's own people took the parcel: it no longer counts, for
  * the cash either.
  */
 export function bookingOf(f: { metadata?: Record<string, unknown> | null }): CourierBooking | null {
-  if (isOwnDelivery(f.metadata?.courier)) return null;
-  const b = f.metadata?.courier_booking as CourierBooking | undefined;
-  return b && typeof b === "object" && typeof b.consignment_id === "string" ? b : null;
+  return isOwnDelivery(f.metadata?.courier) ? null : savedBooking(f);
 }
 
 /**
@@ -276,6 +280,9 @@ export const BOOKING_UNDER_WAY =
 export const CANCEL_WHILE_BOOKING =
   "This parcel is being booked with a courier right now. Wait two minutes, open the order again and look whether it was booked before you cancel it. / এই পার্সেলটি এই মুহূর্তে কুরিয়ারে বুক করা হচ্ছে। দুই মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন, বুক হয়েছে কি না দেখে তারপর বাতিল করুন।";
 const ALREADY_GONE = "This parcel is already shipped or cancelled.";
+/** The parcel left another way while the courier took its time to say yes. */
+export const acceptedTooLate = (tracking: string) =>
+  `The courier accepted booking ${tracking}. Cancel it there.`;
 /** Longer than the slowest booking: Pathao with every token request timed out and tried again. */
 const BOOKING_MS = 130_000;
 
@@ -569,6 +576,16 @@ export async function bookFulfilment(
     });
     if (now.shipped_at || now.canceled_at) throw invalid(ALREADY_GONE);
   };
+  /** The same after a new booking: unless it left with this very number, the booking is one too many. */
+  const refuseLate = async (tracking: string) => {
+    const now = await fulfillments.retrieveFulfillment(f.id, {
+      select: ["id", "shipped_at", "canceled_at"],
+      relations: ["labels"],
+    });
+    if (!now.shipped_at && !now.canceled_at) return;
+    const used = !now.canceled_at && now.labels.some((l) => l.tracking_number === tracking);
+    throw invalid(used ? ALREADY_GONE : acceptedTooLate(tracking));
+  };
 
   let booking = bookingOf(f);
   if (booking && booking.courier !== input.courier) {
@@ -671,7 +688,7 @@ export async function bookFulfilment(
   // order's shipped quantity wrong. The locks of `withBookingLock` are other keys, and nothing in
   // the workflow takes this one, so it is taken once.
   await withOrderMetadataLock(container, order.id, async () => {
-    await refuseGone();
+    await (isNew && real ? refuseLate(tracking_number) : refuseGone());
     if (!isNew) await audit();
     await createOrderShipmentWorkflow(container).run({
       input: {
@@ -892,7 +909,8 @@ export async function cancelBooking(
         { id: string; fulfillments?: FulfilmentRow[] } | undefined;
       const f = order?.fulfillments?.find((x) => x.id === input.fulfillmentId);
       if (!order || !f) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
-      const booking = bookingOf(f);
+      // Also a booking the courier accepted after the parcel became an own delivery.
+      const booking = savedBooking(f);
       if (!booking)
         throw invalid("This parcel was not booked from here. Cancel it with the courier.");
       if (FINAL_STATUSES.includes(booking.status)) {

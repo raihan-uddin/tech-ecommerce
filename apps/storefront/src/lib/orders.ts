@@ -201,6 +201,19 @@ export interface Shipment {
   /** Last status from the courier's API and when it changed; null for a parcel booked by hand. */
   courier_status?: string | null;
   courier_status_at?: string | null;
+  /** What our own team entered for the customer, oldest first (issue 483). */
+  events?: { status: string | null; at: string; branch: string | null; note: string | null }[];
+}
+
+/** What staff can enter about a parcel (apps/backend src/modules/shipping). */
+export const PARCEL_EVENT_STATUSES = ["at_hub", "out_for_delivery", "failed_attempt"] as const;
+
+/** A parcel's events to show, newest first; one the page has no words for is left out. */
+export function parcelEventsOf(s: Pick<Shipment, "events">) {
+  return (s.events ?? [])
+    .map((e) => ({ ...e, status: PARCEL_EVENT_STATUSES.find((k) => k === e.status) ?? null }))
+    .filter((e) => (e.status || e.note) && !Number.isNaN(Date.parse(e.at)))
+    .reverse();
 }
 
 /** The backend's closed status list (apps/backend src/lib/courier-api/provider.ts). */
@@ -249,9 +262,9 @@ export interface Tracking {
   delivered_at: string | null;
   shipments: Shipment[];
   /**
-   * Delivery milestones staff set (issue 789): when the order was packed and sent out for
-   * delivery, and the estimated delivery day (YYYY-MM-DD, Dhaka). Null (or missing) on an order
-   * without them, which then reads exactly as before.
+   * When the order was packed and the estimated delivery day (YYYY-MM-DD, Dhaka), as staff set
+   * them (issue 789), and since when it is out for delivery, which the backend works out from its
+   * parcels (issue 483). Null (or missing) on an order without them.
    */
   packed_at?: string | null;
   out_for_delivery_at?: string | null;
@@ -415,6 +428,8 @@ export const TRACKING_MESSAGE_KEYS = [
   "courierStatusLine",
   "courierStatusAt",
   "courierStatus",
+  "teamUpdates",
+  "parcelEvent",
   "newTab",
   "noShipmentYet",
   "pickupNote",

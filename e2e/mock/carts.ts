@@ -85,6 +85,7 @@ type Shipment = {
   /** From the courier's API; absent or null for a parcel booked by hand (issue 505). */
   courier_status?: string | null;
   courier_status_at?: string | null;
+  events?: { status: string | null; at: string; branch: string | null; note: string | null }[];
 };
 type Order = Json & {
   id: string;
@@ -274,7 +275,9 @@ const orderToken = (orderId: string) =>
 
 /** The tracking route's answer (apps/backend src/api/store/orders/[id]/tracking). */
 function tracking(o: Order) {
-  const shipments = o._shipments.filter((s) => s.shipped_at);
+  const shipments = o._shipments
+    .filter((s) => s.shipped_at)
+    .map((s) => ({ ...s, events: s.events ?? [] }));
   // Any fulfilment counts: a collected pickup is delivered but never shipped.
   const delivered_at =
     o._shipments
@@ -282,11 +285,15 @@ function tracking(o: Order) {
       .filter((d): d is string => !!d)
       .sort()
       .at(-1) ?? null;
-  // Delivery milestones staff set (issue 789), in `metadata.tracking`; null on older orders.
+  // Delivery milestones staff set (issue 789), in `metadata.tracking`; null on older orders. Out
+  // for delivery: a parcel's newest status event (issue 483), or an older order's own mark.
+  const out = shipments
+    .map((s) => s.events.filter((e) => e.status).at(-1))
+    .find((e) => e?.status === "out_for_delivery")?.at;
   const m = (o.metadata?.tracking ?? {}) as Record<string, string | null | undefined>;
   const milestones = {
     packed_at: m.packed_at ?? null,
-    out_for_delivery_at: m.out_for_delivery_at ?? null,
+    out_for_delivery_at: out ?? m.out_for_delivery_at ?? null,
     eta: m.eta ?? null,
   };
   const status =
@@ -666,7 +673,7 @@ export function handleCarts(
 
   // Test hook: what staff do in admin (#624). Body: {canceled?, pickup_ready?, created_at?,
   // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at,
-  // courier_status?, courier_status_at?}],
+  // courier_status?, courier_status_at?, events?}],
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {

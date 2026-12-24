@@ -895,6 +895,37 @@ medusaIntegrationTestRunner({
         expect(await audit.listAuditEntries({ action: "courier.book" })).toEqual([]);
       });
 
+      it("the courier says yes after the parcel left with our own people: staff are told and can cancel it", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const parcels = o.container.resolve(Modules.FULFILLMENT);
+        courier.state.bookMs = 1500;
+        const booking = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
+        await new Promise((r) => setTimeout(r, 700));
+        await parcels.updateFulfillment(o.id, {
+          shipped_at: new Date(),
+          metadata: { courier: "own_delivery", courier_booking_pending: null },
+        });
+        const late = await booking;
+        const number = `TC1-${o.order.display_id}`;
+        expect([late.status, late.data.message]).toEqual([
+          400,
+          `The courier accepted booking ${number}. Cancel it there.`,
+        ]);
+        // It stays our own delivery for every reader, and the booking can be cancelled from here.
+        expect((await o.fulfilment()).metadata).toMatchObject({ courier: "own_delivery" });
+        const cancelled = await api.post(
+          `${o.base}/cancel`,
+          { reason: "late" },
+          opts(o.manager.headers),
+        );
+        expect(cancelled.status).toBe(200);
+        expect(courier.calls).toContain(`cancel ${number} late`);
+        expect((await o.fulfilment()).metadata?.courier_booking).toMatchObject({
+          status: "cancelled",
+        });
+      });
+
       it("a test booking that never finished is not shipped by hand with any number", async () => {
         const o = await twoParcels();
         await configure(o.container, { ...FAKE_VALUES, mode: "sandbox" });

@@ -3,6 +3,11 @@ import { Modules } from "@medusajs/framework/utils";
 import { orderParcels, refuseEvent } from "../../../../../lib/parcel-events";
 import { currentEventsOf, parcelStatus } from "../../../../../lib/parcel-status";
 import { SHIPPING_MODULE } from "../../../../../modules/shipping";
+import {
+  MAX_BRANCH,
+  MAX_NOTE,
+  STAFF_EVENT_STATUSES,
+} from "../../../../../modules/shipping/models/shipment-event";
 import type ShippingModuleService from "../../../../../modules/shipping/service";
 
 /**
@@ -33,6 +38,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     users.map((u) => [u.id, [u.first_name, u.last_name].filter(Boolean).join(" ") || null]),
   );
   res.json({
+    // For the form, so it offers what the server takes.
+    statuses: STAFF_EVENT_STATUSES,
+    max: { branch: MAX_BRANCH, note: MAX_NOTE },
     parcels: parcels.map((f) => ({
       id: f.id,
       canceled: !!f.canceled_at,

@@ -38,6 +38,7 @@ type Parcel = {
 type Order = {
   id: string;
   status: string;
+  metadata?: Record<string, unknown> | null;
   fulfillments?: (Parcel | null)[];
   shipping_methods?: { shipping_option_id?: string | null }[];
 };
@@ -126,7 +127,10 @@ export async function addParcelEvent(
       e.note === input.note &&
       e.note_public === input.note_public &&
       (!input.happened_at || +new Date(e.happened_at) === +new Date(input.happened_at));
-    if (!same) throw conflict("This form was already used. Open a new one.");
+    if (!same)
+      throw conflict(
+        "This form was already saved. Look at the parcel's updates above; if something is missing, enter it again.",
+      );
     return { event: e, added: false };
   };
 

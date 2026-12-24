@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
@@ -121,6 +122,7 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "order_manager");
         const query = container.resolve(ContainerRegistrationKeys.QUERY);
         const packed: string[] = [];
+        const lines: { id: string; quantity: number }[] = [];
         /** Packs one parcel: everything, or `quantity` of the order's line. Returns its id. */
         const pack = async (quantity?: number) => {
           const { data } = await query.graph({
@@ -131,6 +133,7 @@ medusaIntegrationTestRunner({
           const items = (
             data[0] as unknown as { items: { id: string; quantity: number }[] }
           ).items.map((i) => ({ id: i.id, quantity: quantity ?? Number(i.quantity) }));
+          lines.splice(0, lines.length, ...items);
           const res = await api.post(
             `/admin/orders/${order.id}/fulfillments`,
             { items },
@@ -148,19 +151,37 @@ medusaIntegrationTestRunner({
           packed.push(id);
           return id;
         };
-        const outForDelivery = (value: boolean) =>
-          api.post(
-            `/admin/orders/${order.id}/tracking`,
-            { out_for_delivery: value },
+        const path = (parcelId: string) => `/admin/orders/${order.id}/fulfillments/${parcelId}`;
+        /** The shop's own people take the parcel. */
+        const send = async (parcelId: string) => {
+          const res = await api.post(
+            `${path(parcelId)}/shipments`,
+            { items: lines, labels: [], additional_data: { courier: "own_delivery" } },
             opts(manager.headers),
           );
+          expect(res.status).toBe(200);
+        };
+        /** Staff enter what happened to the parcel (issue 483). */
+        const enter = (parcelId: string, status: string) =>
+          api.post(
+            `${path(parcelId)}/events`,
+            { key: randomUUID(), status },
+            opts(manager.headers),
+          );
+        const withdraw = async (parcelId: string, eventId: string) => {
+          const res = await api.delete(
+            `${path(parcelId)}/events/${eventId}`,
+            opts(manager.headers),
+          );
+          expect(res.status).toBe(200);
+        };
         const markDelivered = (parcelId: string) =>
           api.post(
             `/admin/orders/${order.id}/fulfillments/${parcelId}/mark-as-delivered`,
             {},
             opts(manager.headers),
           );
-        return { container, order, manager, pack, outForDelivery, markDelivered };
+        return { container, order, manager, pack, send, enter, withdraw, markDelivered };
       }
 
       it("courier statuses on a Bangla order: one email per parcel and status, also on a re-run and with two workers", async () => {
@@ -181,12 +202,11 @@ medusaIntegrationTestRunner({
         await settle();
         expect(await rows("order-out-for-delivery")).toHaveLength(0);
 
-        // Staff tick "out for delivery" first, then the courier reports it for the same parcel:
-        // both use the parcel's key, so there is exactly one email.
-        expect((await o.outForDelivery(true)).status).toBe(200);
-        const out = await waitFor(() => subjects("ডেলিভারি দিতে বের হয়েছে")[0]);
+        // The courier reports this parcel, so staff cannot; its news sends the one email.
+        expect((await o.enter(parcel, "out_for_delivery")).status).toBe(400);
         courier.state.pathaoStatus = "Assigned_for_Delivery";
         expect(await syncCourierStatuses(o.container)).toBe(1);
+        const out = await waitFor(() => subjects("ডেলিভারি দিতে বের হয়েছে")[0]);
         expect(out).toMatchObject({
           to: "shopper@example.test",
           subject: `অর্ডার #${n} ডেলিভারি দিতে বের হয়েছে`,
@@ -195,10 +215,8 @@ medusaIntegrationTestRunner({
         expect(out!.text).toContain("পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।");
         expect(out!.text).toContain("কুরিয়ার: Pathao");
 
-        // The job again, and staff unticking and ticking it again: nothing more.
+        // The job again: nothing more.
         expect(await syncCourierStatuses(o.container)).toBe(0);
-        expect((await o.outForDelivery(false)).status).toBe(200);
-        expect((await o.outForDelivery(true)).status).toBe(200);
         await settle();
         expect(subjects("ডেলিভারি দিতে বের হয়েছে")).toHaveLength(1);
         const stored = await rows("order-out-for-delivery");
@@ -259,15 +277,16 @@ medusaIntegrationTestRunner({
         const n = o.order.display_id;
         // They stopped review and alert emails: emails about their order still come (issue 1738).
         await stopEmails(getContainer(), email, ["reviews", "alerts"]);
-        // No parcel yet: there is no parcel key to send it under, so nothing is sent.
-        expect((await o.outForDelivery(true)).status).toBe(200);
+        // Packed but still in the shop: refused, and nothing is sent.
+        const parcel = await o.pack();
+        expect((await o.enter(parcel, "out_for_delivery")).status).toBe(400);
         await settle();
         expect(await rows("order-out-for-delivery")).toEqual([]);
 
-        // Packed (the shop's own delivery, no courier): sent once, under the parcel's key.
-        const parcel = await o.pack();
-        expect((await o.outForDelivery(false)).status).toBe(200);
-        expect((await o.outForDelivery(true)).status).toBe(200);
+        // With the shop's own people: sent once, under the parcel's key.
+        await o.send(parcel);
+        const entered = await o.enter(parcel, "out_for_delivery");
+        expect(entered.status).toBe(200);
         const out = await waitFor(() => subjects("out for delivery")[0]);
         expect(out!.subject).toBe(`Order #${n} is out for delivery`);
         expect(out!.text).toContain("Pay cash when it is delivered.");
@@ -275,9 +294,9 @@ medusaIntegrationTestRunner({
           idempotency_key: `order-out-for-delivery:${parcel}`,
           data: { order_id: o.order.id, locale: "en" },
         });
-        // Unticked and ticked again: no second email.
-        expect((await o.outForDelivery(false)).status).toBe(200);
-        expect((await o.outForDelivery(true)).status).toBe(200);
+        // Withdrawn and entered again: no second email.
+        await o.withdraw(parcel, entered.data.event.id);
+        expect((await o.enter(parcel, "out_for_delivery")).status).toBe(200);
         await settle();
         expect(subjects("out for delivery")).toHaveLength(1);
 
@@ -295,7 +314,8 @@ medusaIntegrationTestRunner({
         sent = [];
         const guest = await placed({ email: null });
         const guestParcel = await guest.pack();
-        expect((await guest.outForDelivery(true)).status).toBe(200);
+        await guest.send(guestParcel);
+        expect((await guest.enter(guestParcel, "out_for_delivery")).status).toBe(200);
         expect((await guest.markDelivered(guestParcel)).status).toBe(200);
         // A store pickup handed over at the counter: no "delivered" email.
         const pickup = await placed({ pickup: true });
@@ -306,6 +326,26 @@ medusaIntegrationTestRunner({
         );
         expect(await rows("order-out-for-delivery")).toHaveLength(1);
         expect(await rows("order-delivered")).toHaveLength(1);
+      });
+
+      it("staff by hand while Brevo is down: a withdrawn or overtaken event is not sent later", async () => {
+        const o = await placed({});
+        const parcel = await o.pack();
+        await o.send(parcel);
+        await settle(); // the "order sent" email
+        brevoDown = true;
+        const out = await o.enter(parcel, "out_for_delivery");
+        expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["failure"]);
+        await o.withdraw(parcel, out.data.event.id);
+        const failed = await o.enter(parcel, "failed_attempt");
+        expect(failed.status).toBe(200);
+        expect((await rows("order-delivery-failed")).map((r) => r.status)).toEqual(["failure"]);
+        brevoDown = false;
+        await retryFailedEmails(o.container, new Date(Date.now() + 10 * 60_000));
+        await settle();
+        expect(subjects("out for delivery")).toEqual([]);
+        // The attempt is still the parcel's status, so its email does go out.
+        expect(subjects("could not be delivered")).toHaveLength(1);
       });
 
       it("a hold is not a failed attempt; old news is not sent, also by the retry job", async () => {
@@ -433,7 +473,8 @@ medusaIntegrationTestRunner({
           metadata: { courier_booking: { courier: "pathao", consignment_id: "T1" }, cod_amount },
         });
         await queueParcelStatusEmail(o.container, first, "out_for_delivery", "test");
-        await queueParcelStatusEmail(o.container, second, "out_for_delivery", "test");
+        await o.send(second);
+        expect((await o.enter(second, "out_for_delivery")).status).toBe(200);
         expect(subjects("out for delivery").map((s) => s.subject)).toEqual([
           `Parcel 1 of 2 of order #${n} is out for delivery`,
           `Parcel 2 of 2 of order #${n} is out for delivery`,
@@ -452,7 +493,8 @@ medusaIntegrationTestRunner({
         const o = await placed({ quantity: 2 });
         const n = o.order.display_id;
         const parcel = await o.pack(1);
-        expect((await o.outForDelivery(true)).status).toBe(200);
+        await o.send(parcel);
+        expect((await o.enter(parcel, "out_for_delivery")).status).toBe(200);
         const out = await waitFor(() => subjects("out for delivery")[0]);
         expect(out!.subject).toBe(`Part of order #${n} is out for delivery`);
         expect(out!.text).toContain("Part of your order is out for delivery");
@@ -542,8 +584,10 @@ medusaIntegrationTestRunner({
         const o = await placed({});
         const parcel = await o.pack();
         brevoDown = true;
-        for (const status of ["out_for_delivery", "delivered"])
-          await queueParcelStatusEmail(o.container, parcel, status, "test");
+        await o.send(parcel);
+        await waitFor(async () => (await rows("order-shipped")).length); // before Brevo is up again
+        expect((await o.enter(parcel, "out_for_delivery")).status).toBe(200);
+        await queueParcelStatusEmail(o.container, parcel, "delivered", "test");
         brevoDown = false;
         const statuses = async () =>
           [...(await rows("order-out-for-delivery")), ...(await rows("order-delivered"))].map(
@@ -575,7 +619,8 @@ medusaIntegrationTestRunner({
             },
           });
         const parcel = await o.pack();
-        expect((await o.outForDelivery(true)).status).toBe(200);
+        await o.send(parcel);
+        expect((await o.enter(parcel, "out_for_delivery")).status).toBe(200);
         await settle();
         expect(await rows("order-out-for-delivery")).toEqual([]);
         expect(subjects("out for delivery")).toEqual([]);

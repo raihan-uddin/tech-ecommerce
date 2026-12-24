@@ -94,7 +94,7 @@ medusaIntegrationTestRunner({
         };
       }
 
-      it("orders.fulfil sets packed, out for delivery and the ETA; the customer sees times, never who", async () => {
+      it("orders.fulfil sets packed and the ETA, and clears an older order's mark; the customer sees times, never who", async () => {
         const container = getContainer();
         const { order, set, track, storeOrder, lookup, saved } = await setup();
 
@@ -137,8 +137,20 @@ medusaIntegrationTestRunner({
           eta,
         });
 
+        // "Out for delivery" is entered on the parcel now (issue 483); an order marked before that
+        // has it here.
         const out = await set(warehouse.headers, { out_for_delivery: true });
-        expect(out.status).toBe(200);
+        expect(out.status).toBe(400);
+        expect(out.data.message).toContain("on the parcel itself");
+        await container.resolve(Modules.ORDER).updateOrders(order.id, {
+          metadata: {
+            tracking: {
+              ...((await saved())!.tracking as object),
+              out_for_delivery_at: new Date().toISOString(),
+              out_for_delivery_by: warehouse.user.id,
+            },
+          },
+        });
         const looked = await lookup();
         expect(looked.status).toBe(200);
         expect(looked.data.order).toMatchObject({
@@ -148,12 +160,12 @@ medusaIntegrationTestRunner({
           eta,
         });
 
-        // The store order keeps the milestone times and ETA; who set them never leaves the API.
+        // The store order keeps when it was packed and the ETA; who set them never leaves the API,
+        // and "out for delivery" is only in the tracking answer.
         const one = await storeOrder();
         expect(one.status).toBe(200);
         expect(one.order.metadata.tracking).toEqual({
           packed_at: packedAt,
-          out_for_delivery_at: out.data.tracking.out_for_delivery_at,
           eta,
         });
         for (const body of [one.order, (await track()).data, looked.data]) {
@@ -175,7 +187,7 @@ medusaIntegrationTestRunner({
         const entries = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "order.tracking", entity_id: order.id });
-        expect(entries).toHaveLength(4);
+        expect(entries).toHaveLength(3);
         for (const e of entries) {
           expect(e.actor_user_id).toBe(warehouse.user.id);
           for (const side of [e.before, e.after]) {

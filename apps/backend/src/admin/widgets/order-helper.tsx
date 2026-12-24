@@ -18,6 +18,7 @@ import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
+import { ParcelEvents } from "../components/parcel-events";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
@@ -393,7 +394,11 @@ function CourierForm({
           : shipmentBody(f, name, tracking, url),
       ),
     onSuccess: done,
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e) => {
+      toast.error(t(errorText(e)));
+      // The parcel may have changed since the page was opened: show what is asked for now.
+      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+    },
   });
   // Courier API (#468, #471): the server books the parcel and fills in the tracking number.
   const book = useMutation({
@@ -909,8 +914,9 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
 }
 
 /**
- * Delivery timeline (issue 789): packed, out for delivery and the estimated delivery day, which the
- * customer sees on their order and on the tracking page. The server sets the times and refuses
+ * Delivery timeline (issue 789): packed and the estimated delivery day, which the customer sees on
+ * their order and on the tracking page. "Out for delivery" is entered on the parcel (issue 483); an
+ * older order's own mark is still shown and can be cleared. The server sets the times and refuses
  * changes once the order is cancelled or delivered; `orders.fulfil`, like shipping.
  */
 function TimelineSection({
@@ -930,11 +936,12 @@ function TimelineSection({
   useEffect(() => setEta(m.eta ?? ""), [m.eta]);
   const qc = useQueryClient();
   const save = useMutation({
-    mutationFn: (body: { packed?: boolean; out_for_delivery?: boolean; eta?: string | null }) =>
+    mutationFn: (body: { packed?: boolean; out_for_delivery?: false; eta?: string | null }) =>
       apiPost(`/admin/orders/${order.id}/tracking`, body),
     onSuccess: () => {
       toast.success(t({ en: "Delivery timeline saved", bn: "ডেলিভারি টাইমলাইন সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: ["orders", "detail", order.id, "parcel-events"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -952,7 +959,9 @@ function TimelineSection({
           id={id}
           checked={!!at}
           disabled={disabled}
-          onCheckedChange={(on) => save.mutate({ [flag]: on })}
+          onCheckedChange={(on) =>
+            save.mutate(flag === "packed" ? { packed: on } : { [flag]: false })
+          }
         />
       </div>
       {at && (
@@ -966,12 +975,13 @@ function TimelineSection({
     <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
       <Text weight="plus">{t({ en: "Delivery timeline", bn: "ডেলিভারি টাইমলাইন" })}</Text>
       {step("timeline-packed", { en: "Packed", bn: "প্যাক করা হয়েছে" }, m.packed_at, "packed")}
-      {step(
-        "timeline-out",
-        { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
-        m.out_for_delivery_at,
-        "out_for_delivery",
-      )}
+      {m.out_for_delivery_at &&
+        step(
+          "timeline-out",
+          { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
+          m.out_for_delivery_at,
+          "out_for_delivery",
+        )}
       <div className="flex flex-col gap-y-1">
         <Label htmlFor="timeline-eta">
           {t({ en: "Estimated delivery date", bn: "আনুমানিক ডেলিভারির তারিখ" })}
@@ -1203,6 +1213,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         ) : (
           <>
             <CourierSection data={d} canFulfil={can("orders.fulfil")} />
+            <ParcelEvents orderId={order.id} canFulfil={can("orders.fulfil")} />
             <TimelineSection data={d} status={order.status} canFulfil={can("orders.fulfil")} />
           </>
         ))}

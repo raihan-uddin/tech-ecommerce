@@ -47,15 +47,15 @@ describe("store order metadata allowlist", () => {
     });
   });
 
-  it("keeps the delivery milestones' times and ETA, never who set them (issue 789)", () => {
+  it("keeps when the order was packed and the ETA, never who set them nor the old mark", () => {
     const body = {
       order: {
         metadata: {
           tracking: {
             packed_at: "2026-12-22T04:00:00.000Z",
             packed_by: "user_staff",
-            out_for_delivery_at: null,
-            out_for_delivery_by: null,
+            out_for_delivery_at: "2026-12-23T04:00:00.000Z",
+            out_for_delivery_by: "user_staff",
             eta: "2026-12-24",
             extra: "x",
           },
@@ -67,7 +67,6 @@ describe("store order metadata allowlist", () => {
         metadata: {
           tracking: {
             packed_at: "2026-12-22T04:00:00.000Z",
-            out_for_delivery_at: null,
             eta: "2026-12-24",
           },
         },
