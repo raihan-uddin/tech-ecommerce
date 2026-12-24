@@ -38,6 +38,8 @@ describe("payment methods", () => {
       "http://pay.example.test/x",
       "http://sandbox.mynagad.com.evil.test/x",
       "http://api.mynagad.com/x",
+      "http://sandbox.mynagad.com:10060@evil.test/",
+      "https://",
       "javascript:alert(1)",
       undefined,
     ]) {

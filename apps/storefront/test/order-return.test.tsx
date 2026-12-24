@@ -178,7 +178,7 @@ describe("ReturnRequestForm", () => {
 });
 
 describe("ReturnStates", () => {
-  const STATES = ["asked", "accepted", "received", "declined", "closed"] as const;
+  const STATES = ["asked", "accepted", "received", "finished", "declined", "closed"] as const;
   const render = (locale: "en" | "bn", returns: OrderReturn[]) =>
     renderToStaticMarkup(
       createElement(NextIntlClientProvider, {
@@ -207,6 +207,21 @@ describe("ReturnStates", () => {
     expect(STATES.filter((s) => /accepted/.test(text[s]))).toEqual(["accepted"]);
     expect(text.asked).toMatch(/does not confirm a return or a refund/);
     expect(text.accepted).toMatch(/does not confirm a refund/);
+  });
+
+  it("finished says nothing about money (issue 1835)", () => {
+    expect(en.returnRequest.state.finished).not.toMatch(/refund|money|paid/i);
+    expect(bn.returnRequest.state.finished).not.toMatch(/রিফান্ড|টাকা/);
+  });
+
+  it("shows the shop's message as plain text, and no heading without one", () => {
+    const one = { state: "declined", begun_at: "2026-12-13T20:00:00.000Z" } as const;
+    for (const [locale, m] of [["en", en] as const, ["bn", bn] as const]) {
+      expect(render(locale, [one])).not.toContain(m.returnRequest.message);
+      const html = render(locale, [{ ...one, message: "<b>Lens</b> scratched" }]);
+      expect(html).toContain(m.returnRequest.message);
+      expect(html).toContain("&lt;b&gt;Lens&lt;/b&gt; scratched");
+    }
   });
 
   it("leaves out a state it has no text for, and copes with an answer without returns", () => {
