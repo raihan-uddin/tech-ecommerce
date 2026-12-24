@@ -119,10 +119,10 @@ describe.each([
   it("own delivery: our own team brings it, no courier, number or link (issue 483)", () => {
     const own = shipment({ courier: "Own delivery", tracking_number: null, own_delivery: true });
     const html = stepper("en", [own]);
-    expect(html).toContain("Our own team brings it");
+    expect(html).toContain("Delivery by our own team");
     expect(html).not.toMatch(/Own delivery|Courier:|Tracking number|<a /);
     const bangla = stepper("bn", [own]);
-    expect(bangla).toContain("আমাদের নিজস্ব টিম পৌঁছে দেবে");
+    expect(bangla).toContain("ডেলিভারির দায়িত্বে: আমাদের নিজস্ব টিম");
     expect(bangla).not.toMatch(/Own delivery|কুরিয়ার:|ট্র্যাকিং নম্বর/);
   });
 

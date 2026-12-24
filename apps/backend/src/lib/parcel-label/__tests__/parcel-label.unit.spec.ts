@@ -69,12 +69,24 @@ describe("parcel label data (issue 495)", () => {
       parcel: { n: 1, count: 1 },
       cod_amount: 25060,
       courier: null,
+      own_delivery: false,
       tracking_number: null,
       code: "42",
     });
     expect(labelsOf(order([parcel("ful_1", "2026-12-04")]), business, "bn")[0]!.sender.name).toBe(
       "উদাহরণ শপ",
     );
+  });
+
+  it("own delivery (issue 483): says so, and never who carries it", () => {
+    const own = {
+      ...parcel("ful_1", "2026-12-04"),
+      shipped_at: "2026-12-06",
+      metadata: { courier: "own_delivery", carried_by: "Test Carrier", cod_amount: cod.amount },
+    };
+    const [label] = labelsOf(order([own]), business, "bn");
+    expect(label).toMatchObject({ courier: null, own_delivery: true, cod_amount: cod.amount });
+    expect(JSON.stringify(label)).not.toContain("Test Carrier");
   });
 
   describe("the cash to collect: one parcel has it all, a number only when it is certain", () => {

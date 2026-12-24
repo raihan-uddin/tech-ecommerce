@@ -84,7 +84,8 @@ const T = {
     ownShippedSubject: (n: number) => `Order #${n} is on its way`,
     shippedHeading: "Your order has been handed to the courier",
     ownShippedHeading: "Your order is on its way",
-    ownShippedBody: "Our own team brings it to you. There is no tracking number for this delivery.",
+    ownShippedBody:
+      'Our own team brings it to you, so there is no tracking number. You can see the status on the "Track order" page of our website with your order number and mobile number. Please keep your phone on so the delivery person can reach you.',
     ownDelivery: "Our own team",
     // Parcel status emails: `p` only when the parcel is not the whole order.
     partSubject: (n: number, p?: PartOf) =>
@@ -205,7 +206,7 @@ const T = {
     ownShippedSubject: (n: number) => `অর্ডার #${n} পাঠানো হয়েছে`,
     ownShippedHeading: "আপনার অর্ডারটি পাঠানো হয়েছে",
     ownShippedBody:
-      "আমাদের নিজস্ব টিম অর্ডারটি আপনার কাছে পৌঁছে দেবে। এই ডেলিভারির কোনো ট্র্যাকিং নম্বর নেই।",
+      'আমাদের নিজস্ব টিম অর্ডারটি আপনার কাছে পৌঁছে দেবে, তাই এর কোনো ট্র্যাকিং নম্বর নেই। আমাদের ওয়েবসাইটের "অর্ডার ট্র্যাক করুন" পেজে অর্ডার নম্বর ও মোবাইল নম্বর দিয়ে স্ট্যাটাস দেখতে পারবেন। ডেলিভারি কর্মী যেন আপনার সাথে যোগাযোগ করতে পারেন, সে জন্য ফোন চালু রাখুন।',
     ownDelivery: "আমাদের নিজস্ব টিম",
     partSubject: (n: number, p?: PartOf) =>
       p ? `অর্ডার #${n}-এর ${p.partial ? "একটি অংশ" : `পার্সেল ${p.n} / ${p.count}`}` : `অর্ডার #${n}`,
@@ -246,7 +247,7 @@ const T = {
     cod: "ক্যাশ অন ডেলিভারি",
     showroom: "শোরুমে পেমেন্ট",
     courier: "কুরিয়ার",
-    deliveredBy: "ডেলিভারি দিচ্ছে",
+    deliveredBy: "ডেলিভারির দায়িত্বে",
     trackingNumber: "ট্র্যাকিং নম্বর",
     trackOrder: "অর্ডার ট্র্যাক করুন",
     hotline: "হটলাইন",

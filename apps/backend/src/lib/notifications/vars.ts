@@ -14,6 +14,8 @@ export function varsForOrder(data: OrderEmailData): Record<string, string> {
     total: formatPrice(data.order.total),
     store_name: data.store.name,
     tracking_url: data.shipment?.tracking_url ?? "",
+    // Own delivery has no number: before an SMS or push sender is switched on, its "shipped" text
+    // needs a wording that is right without {tracking_number} and {tracking_url} (issue 483).
     courier: data.own_delivery
       ? data.locale === "bn"
         ? "আমাদের নিজস্ব টিম"

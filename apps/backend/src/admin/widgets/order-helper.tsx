@@ -335,7 +335,7 @@ function CourierForm({
       </Text>
       <Help
         en="This is saved when the parcel is shipped. If the order or its parcels changed after you printed the label, print it again."
-        bn="পার্সেল কুরিয়ারে দেওয়ার সময় এটি সেভ হয়। লেবেল প্রিন্টের পর অর্ডার বা পার্সেল বদলালে লেবেলটি আবার প্রিন্ট করুন।"
+        bn="পার্সেল পাঠানোর সময় এটি সেভ হয়। লেবেল প্রিন্টের পর অর্ডার বা পার্সেল বদলালে লেবেলটি আবার প্রিন্ট করুন।"
       />
     </div>
   );
@@ -346,7 +346,13 @@ function CourierForm({
   const earlier = earlierParcel(data.order.fulfillments);
   const mustCheck = !!pending || earlier !== null;
   const done = () => {
-    toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
+    toast.success(
+      t(
+        own
+          ? { en: "Marked as sent", bn: "পাঠানো হয়েছে বলে মার্ক হয়েছে" }
+          : { en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" },
+      ),
+    );
     qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
     qc.invalidateQueries({ queryKey: ["orders"] });
   };

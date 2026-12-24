@@ -342,7 +342,9 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(steps.nth(1)).toHaveAttribute("data-done", "false");
   // An order without delivery milestones (issue 789) reads exactly as before: no ETA either.
   await expect(main.getByTestId("eta")).toHaveCount(0);
-  await expect(main.getByText(/tracking number appear here when your order ships/)).toBeVisible();
+  await expect(
+    main.getByText(/Delivery details appear here when your order is sent/),
+  ).toBeVisible();
   await expect(main.getByTestId("order-item")).toHaveCount(2);
   await expect(main.getByTestId("order-item").first()).toContainText("12 months warranty");
   await expect(main.getByTestId("order-total")).toHaveText(
