@@ -487,52 +487,74 @@ medusaIntegrationTestRunner({
           }
         });
 
-        it("showroom: staff add an email to a phone-only account, audited; then the link works", async () => {
+        it("the email of a customer with an account stays as it is in the admin; the refusal is audited", async () => {
           const container = getContainer();
-          await configureEmail(container);
           await seedRoles(container);
-          const customer = await signUp("01712345678");
+          const customers = container.resolve(Modules.CUSTOMER);
+          const phoneOnly = await signUp("01712345678");
+          const withEmail = await signUp("01812345678", "rahim@example.test");
+          const edit = (id: string, body: object, headers: object) =>
+            api.post(`/admin/customers/${id}`, body, { headers, ...ok });
 
-          // Deny by default: a role without orders.create cannot edit customers.
           const warehouse = await staffUser(container, "warehouse_stock");
-          const denied = await api.post(
-            `/admin/customers/${customer.id}`,
-            { email: "rahim@example.test" },
-            { headers: warehouse.headers, ...ok },
-          );
-          expect(denied.status).toBe(403);
+          expect(
+            (await edit(phoneOnly.id, { email: "new@example.test" }, warehouse.headers)).status,
+          ).toBe(403);
 
-          const showroom = await staffUser(container, "sales_showroom");
-          const edit = await api.post(
-            `/admin/customers/${customer.id}`,
-            { email: "rahim@example.test" },
-            { headers: showroom.headers, ...ok },
-          );
-          expect(edit.status).toBe(200);
+          const refused: [string, unknown][] = [
+            [phoneOnly.id, "new@example.test"],
+            [withEmail.id, "new@example.test"],
+            [withEmail.id, "Rahim@example.test"],
+            [withEmail.id, null],
+          ];
+          for (const role of ["owner", "manager", "order_manager", "sales_showroom"]) {
+            const { headers } = await staffUser(container, role);
+            for (const [id, email] of refused) {
+              // Another field in the same request does not carry it through, or get saved.
+              const res = await edit(id, { first_name: "Karim", email }, headers);
+              expect([role, email, res.status, res.data.code]).toEqual([
+                role,
+                email,
+                400,
+                "account_email",
+              ]);
+            }
+            // Other fields, and the email as it is, go through.
+            expect((await edit(phoneOnly.id, { last_name: role }, headers)).status).toBe(200);
+            const same = { email: "rahim@example.test", last_name: role };
+            expect((await edit(withEmail.id, same, headers)).status).toBe(200);
+          }
+          expect(await customers.retrieveCustomer(phoneOnly.id)).toMatchObject({ email: null });
+          const kept = await customers.retrieveCustomer(withEmail.id);
+          expect(kept).toMatchObject({ email: "rahim@example.test", last_name: "sales_showroom" });
+          expect(kept.first_name).not.toBe("Karim");
 
           const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-          let entries: { after: unknown }[] = [];
-          for (const end = Date.now() + 5000; !entries.length && Date.now() < end;) {
-            entries = (await audit.listAuditEntries({ entity_id: customer.id })) as typeof entries;
-            await new Promise((r) => setTimeout(r, 100));
-          }
-          expect(entries).toHaveLength(1);
-          expect(JSON.stringify(entries[0]!.after)).not.toContain("rahim@example.test");
+          const entries = await audit.listAuditEntries({ action: "customer.email_edit_refused" });
+          expect(entries).toHaveLength(16);
+          expect(JSON.stringify(entries)).not.toMatch(/(new|rahim)@example\.test/i);
+        });
 
-          await api.post(
-            "/auth/customer/phonepass/reset-password",
-            { identifier: "rahim@example.test" },
-            ok,
+        it("a guest customer's email stays editable, also when an account has the same address", async () => {
+          const container = getContainer();
+          await seedRoles(container);
+          await signUp("01712345678", "rahim@example.test");
+          const { headers } = await staffUser(container, "sales_showroom");
+          const made = await api.post(
+            "/admin/customers",
+            { email: "guest@example.test" },
+            { headers, ...ok },
           );
-          const [email] = await waitForEmails(1);
-          expect(email!.to).toBe("rahim@example.test");
-          const update = await api.post(
-            "/auth/customer/phonepass/update",
-            { token: tokenIn(email!.text), password: "new-password-42" },
-            ok,
-          );
-          expect(update.status).toBe(200);
-          expect((await login("01712345678", "new-password-42")).status).toBe(200);
+          expect(made.status).toBe(200);
+          const guest = `/admin/customers/${made.data.customer.id}`;
+          for (const email of ["other@example.test", "rahim@example.test"]) {
+            const res = await api.post(guest, { email }, { headers, ...ok });
+            expect([res.status, res.data.customer.email]).toEqual([200, email]);
+          }
+          expect(made.data.customer.has_account).toBe(false);
+
+          // The account is still the one that signs in with the address.
+          expect((await login("rahim@example.test")).status).toBe(200);
         });
 
         it("staff cannot change or clear a phonepass customer's phone; refusal is audited, login intact (issue 778)", async () => {
