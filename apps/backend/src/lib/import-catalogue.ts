@@ -11,6 +11,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { ATTRIBUTE_MODULE } from "../modules/attribute";
 import type AttributeModuleService from "../modules/attribute/service";
+import { toTypedValue, type AttributeDef } from "../modules/attribute/typed-value";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
 import { BRAND_MODULE } from "../modules/brand";
@@ -244,6 +245,8 @@ export type ImportResult = {
     brands: number;
     /** Bangla labels given to existing attributes and options that never had one. */
     attributes_bn: number;
+    /** Values the shop refused (e.g. not one of the options): in the report, not on the product. */
+    attribute_values_refused: number;
     /** Options added to existing enum / enum_multi attributes (never removed or renamed). */
     attribute_options: number;
     /** New category → facet attribute links (#759). */
@@ -365,6 +368,7 @@ export async function importCatalogue(
     categories_icon: 0,
     brands: 0,
     attributes_bn: 0,
+    attribute_values_refused: 0,
     attribute_options: 0,
     category_facets: 0,
     filter_pages: 0,
@@ -899,13 +903,27 @@ export async function importCatalogue(
     }
   }
 
-  // 8. Typed attribute values (an invalid value is reported; the product is still imported).
+  // 8. Typed attribute values. A refused value is reported and left out; the product and its other
+  //    values are still imported.
+  const attrDefs = new Map(
+    (await attributes.listAttributes({}, { take: null })).map((a) => [a.key, a as AttributeDef]),
+  );
   for (const { p, id } of all) {
     const unknown = Object.keys(p.attributes).filter(
       (k) => !CATALOGUE_ATTRIBUTES.some((a) => a.key === k),
     );
+    const values = toAttributeInput(p.attributes);
+    for (const [key, value] of Object.entries(values)) {
+      try {
+        toTypedValue(attrDefs.get(key)!, value);
+      } catch (err) {
+        delete values[key];
+        counts.attribute_values_refused++;
+        appendNote(rows, p, `attribute refused: ${(err as Error).message}`);
+      }
+    }
     try {
-      await attributes.setProductAttributeValues(id, toAttributeInput(p.attributes));
+      await attributes.setProductAttributeValues(id, values);
       if (unknown.length) appendNote(rows, p, `unknown attributes skipped: ${unknown.join(" ")}`);
     } catch (err) {
       appendNote(rows, p, `attributes not set: ${(err as Error).message}`);

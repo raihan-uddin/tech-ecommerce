@@ -1084,6 +1084,35 @@ medusaIntegrationTestRunner({
         expect(await bangla()).toEqual([["solar", "সোলার"]]);
       });
 
+      it("#1818: a value that is not an option never stops the import: it is reported and left out, the product keeps its other values", async () => {
+        const container = getContainer();
+        const attributes = { signal: "ip", resolution_mp: 4 };
+        const run = await importCatalogue(container, {
+          categories,
+          products: [
+            product(31, { attributes: { ...attributes, indoor_outdoor: "semi-outdoor" } }),
+            product(32, { attributes: { ...attributes, indoor_outdoor: "both" } }),
+          ],
+        });
+        expect(run.counts).toMatchObject({ create: 2, attribute_values_refused: 1 });
+        const note = (id: number) => run.rows.find((r) => r.erp_id === id)!.notes;
+        expect(note(31)).toContain('attribute refused: Attribute "indoor_outdoor"');
+        expect(note(31)).toContain("is not one of indoor, outdoor, both");
+        expect(note(32)).not.toContain("refused");
+        const keys = Object.fromEntries(
+          [...(await productRows(container))].map(([id, p]) => [
+            id,
+            (p as unknown as { attribute_values: { attribute: { key: string } }[] }).attribute_values
+              .map((v) => v.attribute.key)
+              .sort(),
+          ]),
+        );
+        expect(keys).toEqual({
+          "31": ["resolution_mp", "signal"],
+          "32": ["indoor_outdoor", "resolution_mp", "signal"],
+        });
+      });
+
       it("existing enum attributes get the options they lack (power: solar, battery, usb_5v); a re-run adds nothing", async () => {
         const container = getContainer();
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);

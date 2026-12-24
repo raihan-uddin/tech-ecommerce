@@ -35,6 +35,13 @@ describe("typed attribute values", () => {
     });
     expect(fieldError(def("number"), "4")).toBeNull();
   });
+  it("a stored value that is not in the list is named, so staff can choose another (issue 1818)", () => {
+    const listed = { ...def("enum"), options: [{ value: "both", label: { en: "Both", bn: "" } }] };
+    expect(fieldError(listed, "semi-outdoor")?.en).toContain("“semi-outdoor” is not in the list");
+    expect(fieldError(listed, "both")).toBeNull();
+    expect(fieldError(listed, null)).toBeNull();
+    expect(fieldError(def("enum"), "IP67")).toBeNull(); // no list: any text
+  });
   it("yes/no and text", () => {
     expect(toValue(def("boolean"), false)).toEqual({ attribute_id: "boolean", value: false });
     expect(toValue(def("boolean"), null)).toBeNull();

@@ -67,6 +67,14 @@ export function fieldError(def: AttributeDef, field: FieldValue): Text | null {
       ? null
       : { en: "Enter a number", bn: "একটি সংখ্যা লিখুন" };
   }
+  // A value stored before the attribute had its list of options (issue 1818).
+  if (def.type === "enum" && typeof field === "string" && def.options?.length) {
+    if (!def.options.some((o) => o.value === field))
+      return {
+        en: `“${field}” is not in the list. Choose another option.`,
+        bn: `“${field}” তালিকায় নেই। অন্য একটি অপশন বেছে নিন।`,
+      };
+  }
   return null;
 }
 
