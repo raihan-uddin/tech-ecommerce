@@ -13,6 +13,7 @@ export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 export const NOTIFICATION_EVENTS = [
   "order_placed",
+  "order_edited",
   "order_shipped",
   "order_out_for_delivery",
   "order_delivered",
@@ -31,6 +32,7 @@ export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 /** Events a sender already emits. An event without one is stored only and shown as "Not sent yet". */
 export const EVENT_HAS_SENDER: Record<NotificationEvent, boolean> = {
   order_placed: true,
+  order_edited: true,
   order_shipped: true,
   order_out_for_delivery: true,
   order_delivered: true,
@@ -47,6 +49,7 @@ export const EVENT_HAS_SENDER: Record<NotificationEvent, boolean> = {
 
 export const EVENT_LABELS: Record<NotificationEvent, { en: string; bn: string }> = {
   order_placed: { en: "Order placed", bn: "অর্ডার গ্রহণ" },
+  order_edited: { en: "Order changed", bn: "অর্ডারে পরিবর্তন" },
   order_shipped: { en: "Order shipped", bn: "অর্ডার পাঠানো হয়েছে" },
   order_out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
   order_delivered: { en: "Order delivered", bn: "অর্ডার ডেলিভারি" },
@@ -73,6 +76,7 @@ const SHIPPED = [...ORDER, "tracking_url", "courier", "tracking_number"] as cons
 /** Allow-list of `{variable}` names per event. Anything else is refused on save. */
 export const EVENT_VARIABLES = {
   order_placed: ORDER,
+  order_edited: ORDER,
   order_shipped: SHIPPED,
   order_out_for_delivery: SHIPPED,
   order_delivered: ORDER,
