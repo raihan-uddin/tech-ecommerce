@@ -11,7 +11,9 @@ import { medusa } from "./medusa.ts";
 // the order id travels in an httpOnly cookie set by placeOrder, never in the URL: nobody can open
 // someone else's confirmation by changing a number. Value:
 // "<order id>:<delivery|pickup>:<token>", plus ":account" when it was placed signed in: that order
-// is shown only while a customer is signed in, however the session ended.
+// is shown only while a customer is signed in, however the session ended. ":returned" is a
+// customer's order whose session ended at the gateway: shown without a session. Both go when
+// somebody signs in (lib/auth-session.ts); a guest's own order stays.
 // The backend shows a guest's order only with the token it handed out when the cart was
 // completed (security review L3, apps/backend src/lib/order-access.ts).
 
@@ -24,14 +26,21 @@ export const orderCookieValue = (
   orderId: string,
   pickup: boolean,
   token: string | null,
-  account: boolean,
+  mark: "account" | "returned" | null,
 ) =>
-  `${orderId}:${pickup ? "pickup" : "delivery"}${token ? `:${token}` : ""}${account ? ":account" : ""}`;
+  `${orderId}:${pickup ? "pickup" : "delivery"}${token ? `:${token}` : ""}${mark ? `:${mark}` : ""}`;
 
 export function parseOrderCookie(raw: string | undefined) {
-  const m = raw ? /^([\w-]+):(delivery|pickup)(?::([0-9a-f]{32}))?(:account)?$/.exec(raw) : null;
+  const m = raw
+    ? /^([\w-]+):(delivery|pickup)(?::([0-9a-f]{32}))?(?::(account|returned))?$/.exec(raw)
+    : null;
   return m
-    ? { orderId: m[1]!, pickup: m[2] === "pickup", token: m[3] ?? null, account: !!m[4] }
+    ? {
+        orderId: m[1]!,
+        pickup: m[2] === "pickup",
+        token: m[3] ?? null,
+        mark: (m[4] ?? null) as "account" | "returned" | null,
+      }
     : null;
 }
 
@@ -62,7 +71,8 @@ export async function getPlacedOrder(): Promise<PlacedOrder | null> {
   const placed = parseOrderCookie((await cookies()).get(ORDER_COOKIE)?.value);
   if (!placed) return null;
   // Placed signed in and nobody is now. A failed lookup says nothing: the order is still shown.
-  if (placed.account && (await currentCustomer().catch(() => undefined)) === null) return null;
+  if (placed.mark === "account" && (await currentCustomer().catch(() => undefined)) === null)
+    return null;
   try {
     const headers = {
       ...(await backendClientHeaders()),

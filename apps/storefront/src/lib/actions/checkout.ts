@@ -90,7 +90,12 @@ async function finish(order: Placed, pickup: boolean, locale: "en" | "bn"): Prom
   // The backend shows a guest's order only with its token, so it is kept here too.
   jar.set(
     ORDER_COOKIE,
-    orderCookieValue(order.orderId, pickup, order.token, account),
+    orderCookieValue(
+      order.orderId,
+      pickup,
+      order.token,
+      account ? "account" : order.guestReturn ? "returned" : null,
+    ),
     // A customer's order without their session is on this browser for an hour, not a week.
     cookieOptions(order.guestReturn ? 60 * 60 : 60 * 60 * 24 * 7),
   );
@@ -123,6 +128,8 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
   } catch (err) {
     if (!(err instanceof FetchError)) throw err;
     if (err.status === 404) return { gone: true };
+    // Another customer's cart without an open payment: the gateway said no.
+    if (cartRefusal(err)) return { pending: true };
     if (BUSY.test(err.message)) return { busy: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
@@ -317,7 +324,7 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
       // The session ended while paying: the backend keeps the cart from us, but says whether its
       // payment is still open, and completes it.
       const refusal = cartRefusal(err);
-      if (refusal) return refusal === "paying" ? "pending" : "failed";
+      if (refusal) return refusal === "paying" ? "pending" : "refused";
       throw err;
     }
   };
@@ -329,6 +336,7 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   // Only a cart that went to a gateway is completed here.
   const before = await waiting();
   if (!before) return { status: "none" };
+  // "refused" may be a payment started long ago that was paid after all: ask before giving up.
   if (before === "failed") redirect(failed);
 
   const completion = await completeGatewayCart(cartId);

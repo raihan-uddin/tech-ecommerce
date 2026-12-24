@@ -128,8 +128,8 @@ export async function startSession(token: string, ip: Record<string, string>) {
     path: "/",
     maxAge: SESSION_MAX_AGE,
   });
-  // An order from an earlier session may be another customer's; a guest's own order stays.
-  if (parseOrderCookie(jar.get(ORDER_COOKIE)?.value)?.account) jar.delete(ORDER_COOKIE);
+  // A customer's order from before may be another's; a guest's own order stays.
+  if (parseOrderCookie(jar.get(ORDER_COOKIE)?.value)?.mark) jar.delete(ORDER_COOKIE);
   const cartId = jar.get(CART_COOKIE)?.value;
   if (!cartId) return;
   try {

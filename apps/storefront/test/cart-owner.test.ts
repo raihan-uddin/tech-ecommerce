@@ -49,7 +49,10 @@ beforeEach(() => {
   calls = [];
   old = "other";
   renewal = { skipped: 0, status: 200 };
-  completion = { status: 400, body: { type: "not_allowed", message: "not authorized" } };
+  completion = {
+    status: 400,
+    body: { type: "not_allowed", message: "Session was not authorized with the provider." },
+  };
   jar.clear();
   jar.set("tn_cart", { value: "cart_old" });
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -168,6 +171,8 @@ describe("the session ended while the shopper was paying", () => {
     };
     expect(await redirected(confirmPayment("en"))).toBe("/order-confirmed");
     expect(jar.get("tn_order")?.options?.maxAge).toBe(3600);
+    // Marked, so the next sign-in on this browser clears it.
+    expect(jar.get("tn_order")?.value).toMatch(/:returned$/);
     expect(jar.has("tn_cart")).toBe(false);
   });
 
@@ -188,6 +193,19 @@ describe("the session ended while the shopper was paying", () => {
 
   it("the gateway said no: back to the checkout, which renews the cart", async () => {
     old = "other";
-    expect(await redirected(confirmPayment("en"))).toMatch(/^\/checkout/);
+    completion = {
+      status: 409,
+      body: { type: "not_allowed", message: "This cart belongs to another customer." },
+    };
+    expect(await redirected(confirmPayment("en"))).toBe("/checkout");
+  });
+
+  it("a payment started long ago: asked for once more, then back to the checkout", async () => {
+    old = "other";
+    expect(await redirected(confirmPayment("en"))).toBe("/checkout");
+    expect(calls).toContain("POST /store/carts/cart_old/complete");
+    // Paid after all: the order is its customer's, so there is nothing to pay again.
+    completion = { status: 404, body: { type: "not_found", message: "not found" } };
+    expect(await confirmPayment("en")).toEqual({ status: "none" });
   });
 });
