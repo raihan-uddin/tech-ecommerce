@@ -49,6 +49,15 @@ describe("cashMayBeOut", () => {
     ["cancelled here, still at the courier", { canceled_at: T, metadata: booking("booked") }, true],
     ["cancelled", { canceled_at: T }, false],
   ] as [string, Partial<FulfilmentRow>, boolean][])("%s", (_name, over, out) => {
-    expect(cashMayBeOut([parcel(over)])).toBe(out);
+    expect(cashMayBeOut({ fulfillments: [parcel(over)] })).toBe(out);
+  });
+
+  it("a part handed over without delivery has it only when nothing is delivered, or it left with it", () => {
+    const service = parcel({ delivered_at: T, requires_shipping: false });
+    const camera = { quantity: 1, requires_shipping: true };
+    expect(cashMayBeOut({ items: [camera], fulfillments: [service] })).toBe(false);
+    expect(cashMayBeOut({ items: [], fulfillments: [service] })).toBe(true);
+    const sent = { ...service, metadata: { cod_amount: 5080 } };
+    expect(cashMayBeOut({ items: [camera], fulfillments: [sent] })).toBe(true);
   });
 });

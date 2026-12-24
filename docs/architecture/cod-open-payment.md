@@ -71,7 +71,8 @@ right button.
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
-nothing to collect, is coming back, or was a test booking. It is saved on the new payment's session
+nothing to collect, is coming back, or was a test booking, nor a part without delivery (a service) in an
+order with something to deliver (`canHoldCash`). It is saved on the new payment's session
 (`metadata.cash_out`), so a second change still knows it; what is recorded later is taken off. If the
 records do not say (an order with the old fault, whose parcel has no saved amount), nothing is changed
 and it stays "Check".

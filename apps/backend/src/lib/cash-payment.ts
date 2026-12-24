@@ -10,7 +10,13 @@ import { createOrderPaymentCollectionWorkflow } from "@medusajs/medusa/core-flow
 import { auditActor } from "./audit/actor";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
 import { amountToRecord, cashOut, openAmount, type PaymentWithCash } from "./cash-out";
-import { cashMayBeOut, type FulfilmentRow, sentCod } from "./courier-api/booking";
+import {
+  cashMayBeOut,
+  type FulfilmentRow,
+  PARCEL_COD_FIELDS,
+  type PackLine,
+  sentCod,
+} from "./courier-api/booking";
 import { JOB_ALERT } from "./job-alerts";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
 
@@ -66,24 +72,21 @@ type Row = {
   is_draft_order: boolean;
   currency_code: string;
   summary?: { pending_difference?: unknown } | null;
-  fulfillments?: FulfilmentRow[] | null;
-  payment_collections?:
-    { id: string; status: string; amount: unknown; payments?: Payment[] | null }[] | null;
+  fulfillments?: FulfilmentRow[];
+  items?: PackLine[];
+  payment_collections?: { id: string; status: string; amount: unknown; payments?: Payment[] }[];
 };
 
 // Never `total` here: with it Medusa works `pending_difference` out anew and already takes an
 // accepted return off, which the stored balance (all our screens read that) does when it arrives.
 const FIELDS = [
-  "id",
+  ...PARCEL_COD_FIELDS,
   "status",
   "is_draft_order",
   "currency_code",
-  "summary.*",
-  "fulfillments.*",
   "payment_collections.id",
   "payment_collections.status",
   "payment_collections.payments.*",
-  "payment_collections.payments.captures.amount",
   "payment_collections.payments.payment_session.metadata",
 ];
 
@@ -117,7 +120,7 @@ const same = (a: number, b: number) => Math.round(a) === Math.round(b);
  */
 function cashOutBefore(cash: Cash): number | null {
   const parcels = cash.order.fulfillments ?? [];
-  if (!cashMayBeOut(parcels)) return 0;
+  if (!cashMayBeOut(cash.order)) return 0;
   const saved = cash.open.map(cashOut);
   if (saved.some((out) => out !== null)) {
     return saved.reduce<number>((sum, out) => sum + (out ?? 0), 0);
@@ -171,7 +174,7 @@ async function openExactly(container: MedusaContainer, orderId: string, out: num
       provider_id: provider,
       amount: target,
       currency_code: order.currency_code,
-      metadata: cashMayBeOut(order.fulfillments ?? []) ? { cash_out: out } : {},
+      metadata: cashMayBeOut(order) ? { cash_out: out } : {},
     });
   } else if (collectionId) {
     await payments.updatePaymentCollections(collectionId, {

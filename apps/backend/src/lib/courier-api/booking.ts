@@ -405,12 +405,14 @@ const cancelUnclear = (f: FulfilmentRow) => !!bookingOf(f)?.cancel_unclear;
 
 /**
  * A parcel left, or may have, with cash to collect, or brought it in (also a pickup handed over).
- * Not one that was sent out to collect nothing, is coming back, or was booked in test mode.
+ * Not one that was sent out to collect nothing, is coming back, was booked in test mode, or never
+ * has the cash (`canHoldCash`).
  */
-export const cashMayBeOut = (parcels: FulfilmentRow[]): boolean =>
-  parcels.some(
+export const cashMayBeOut = (order: CodOrder): boolean =>
+  (order.fulfillments ?? []).some(
     (f) =>
       sentCod(f) !== 0 &&
+      canHoldCash(order, f) &&
       (f.canceled_at
         ? !!pendingOf(f) || (!!bookingOf(f) && !comingBack(f) && !bookingOf(f)!.sandbox)
         : !!pendingOf(f) ||

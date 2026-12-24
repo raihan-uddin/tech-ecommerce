@@ -294,14 +294,25 @@ medusaIntegrationTestRunner({
           orders: [{ order: good.display_id, amount: before[1]!.amount }],
         });
 
-        // Staff settle the edited order on its own page; then it leaves the list.
-        const [order] = await graph<{ payment_collections: { id: string; status: string }[] }>(
+        // Staff settle the edited order on its own page: what the courier collected, then the rest
+        // (issue 1845). Then it leaves the list.
+        const [order] = await graph<{
+          payment_collections: { payments: { id: string; canceled_at: string | null }[] }[];
+        }>(
           "order",
-          ["payment_collections.id", "payment_collections.status"],
-          { id: edited.id },
+          ["payment_collections.payments.id", "payment_collections.payments.canceled_at"],
+          {
+            id: edited.id,
+          },
         );
-        const unpaid = order!.payment_collections.find((c) => c.status === "not_paid")!;
-        await post(`/admin/payment-collections/${unpaid.id}/mark-as-paid`, { order_id: edited.id });
+        const open = order!.payment_collections
+          .flatMap((c) => c.payments)
+          .filter((p) => !p.canceled_at);
+        expect(open).toHaveLength(1);
+        const capture = `/admin/payments/${open[0]!.id}/capture`;
+        await post(capture, { amount: before[0]!.amount });
+        expect((await list()).map((r) => r.order_id)).toEqual([edited.id]);
+        await post(capture);
         expect(await list()).toEqual([]);
       });
 

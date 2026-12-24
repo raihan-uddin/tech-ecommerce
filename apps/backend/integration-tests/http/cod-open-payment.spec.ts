@@ -183,6 +183,20 @@ medusaIntegrationTestRunner({
         // was sent out to collect.
         expect(await money(id)).toEqual({ owed: 15080, open: [15080], recorded: 0, waiting: 0 });
         expect((await parcelCash(id)).parcels[0]!.sent).toBe(15080);
+        const list = (await api.get("/admin/cod-cash", opts())).data;
+        expect(JSON.stringify(list)).toContain(`"amount":15080`);
+      });
+
+      it("a service handed over before the edit does not keep the old amount open", async () => {
+        const id = await newOrder(3);
+        const orders = getContainer().resolve(Modules.ORDER);
+        // One line stands for a service and a product: what it says when it is packed decides.
+        await orders.updateOrderLineItems(await itemOf(id), { requires_shipping: false });
+        const service = await pack(id, 1);
+        await orders.updateOrderLineItems(await itemOf(id), { requires_shipping: true });
+        await service.deliver();
+        await edit(id, 2);
+        expect(await money(id)).toEqual({ owed: 10080, open: [10080], recorded: 0, waiting: 0 });
       });
 
       it("money received before an edit is not asked for again, and below it nothing is open", async () => {
