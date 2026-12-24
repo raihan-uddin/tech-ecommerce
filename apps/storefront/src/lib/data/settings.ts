@@ -201,7 +201,8 @@ export async function getOutOfStockMode(): Promise<OutOfStockMode> {
  * `settings` (delivery, payments, business details) still expires at once. A failed read is not
  * cached and gives null.
  */
-const cachedPublishedTheme = unstable_cache(
+/** Throws when Medusa is down and no read is stored. */
+export const readPublishedTheme = unstable_cache(
   async (): Promise<unknown> => {
     const res = await storeGet<{ storefront: StorefrontSettings }>("/store/settings/storefront", {
       noStore: true,
@@ -214,7 +215,7 @@ const cachedPublishedTheme = unstable_cache(
 
 export async function getPublishedTheme(): Promise<unknown> {
   try {
-    return await cachedPublishedTheme();
+    return await readPublishedTheme();
   } catch (err) {
     if (err instanceof MedusaUnavailableError) return null;
     throw err;

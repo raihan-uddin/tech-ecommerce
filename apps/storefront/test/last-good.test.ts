@@ -111,3 +111,34 @@ it("the error page knows an outage by its digest", () => {
   expect(isUnavailable({ digest: "1234567" })).toBe(false);
   expect(isUnavailable({})).toBe(false);
 });
+
+describe("the brands while the backend is away and none were read before", () => {
+  it("throws for a page that is a 404 without its brand, and is empty for the rest", async () => {
+    const { listBrands, readBrands } = await import("../src/lib/data/facets.ts");
+    away();
+    await expect(readBrands()).rejects.toBeInstanceOf(MedusaUnavailableError);
+    expect(await listBrands()).toEqual([]);
+  });
+});
+
+describe("the package builder's gate while the backend is away", () => {
+  const theme = vi.fn(async () => ({}));
+  const gate = async (on: boolean) => {
+    vi.resetModules();
+    vi.doMock("../src/lib/builder/server.ts", () => ({ builderOn: async () => on }));
+    vi.doMock("../src/lib/data/settings.ts", () => ({ readPublishedTheme: theme }));
+    vi.doMock("next/navigation", () => ({
+      notFound: () => {
+        throw new Error("404");
+      },
+    }));
+    return (await import("../src/lib/builder/page.ts")).requireBuilder();
+  };
+
+  it("is a 404 only when the theme could be read", async () => {
+    await expect(gate(false)).rejects.toThrow("404");
+    theme.mockRejectedValue(new MedusaUnavailableError("away"));
+    await expect(gate(false)).rejects.toThrow("away");
+    await expect(gate(true)).resolves.toBeUndefined();
+  });
+});

@@ -35,14 +35,19 @@ export interface Brand {
   content?: Record<string, unknown> | null;
 }
 
-/** Active brands (handle → name), or an empty list when Medusa is down. */
+/** Active brands (handle → name). Throws when Medusa is down: for a page that is a 404 without its brand. */
+export async function readBrands(): Promise<Brand[]> {
+  const res = await storeGet<{ brands: Brand[] }>("/store/brands", {
+    query: { limit: 200 },
+    tags: [tags.catalog],
+  });
+  return res?.brands ?? [];
+}
+
+/** Active brands, or an empty list when Medusa is down. */
 export async function listBrands(): Promise<Brand[]> {
   try {
-    const res = await storeGet<{ brands: Brand[] }>("/store/brands", {
-      query: { limit: 200 },
-      tags: [tags.catalog],
-    });
-    return res?.brands ?? [];
+    return await readBrands();
   } catch (err) {
     if (err instanceof MedusaUnavailableError) return [];
     throw err;

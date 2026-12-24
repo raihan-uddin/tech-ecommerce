@@ -83,6 +83,8 @@ test.afterAll(async ({ request }) => {
 
 test("every page stays as it was, on the first visit and the next", async ({ request }) => {
   test.setTimeout(90_000);
+  // Every page rendered by this server: one kept on disk from before its start has no reads behind.
+  await drop(request);
   const before = await all(request);
   for (const page of before) expect(page.status, page.path).toBe(200);
   await drop(request);
@@ -96,10 +98,10 @@ test("no good page: the visitor reads that the shop is unavailable, with an erro
   request,
 }) => {
   await away(request, "on");
-  // A sorted list is read for every visit and never kept.
+  // A product that no spec opens.
   for (const [path, title] of [
-    ["/cctv-camera?sort=price_desc", "The shop is temporarily unavailable"],
-    ["/bn/cctv-camera?sort=price_desc", "শপটি সাময়িকভাবে খোলা যাচ্ছে না"],
+    ["/dahua-nvr4135-8p", "The shop is temporarily unavailable"],
+    ["/bn/dahua-nvr4135-8p", "শপটি সাময়িকভাবে খোলা যাচ্ছে না"],
   ] as const) {
     const res = await page.goto(path);
     expect(res!.status(), path).toBe(500);

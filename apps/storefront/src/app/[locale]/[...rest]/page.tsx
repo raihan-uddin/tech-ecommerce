@@ -60,7 +60,7 @@ import {
 } from "../../../lib/catalog/listing.ts";
 import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
+import { getCategoryMeta, listBrands, readBrands } from "../../../lib/data/facets.ts";
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { isCleanQuery } from "../../../lib/query-route.ts";
@@ -160,7 +160,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
   const matched = landingAt?.page;
   // A brand page's brand must be an active brand (its name is the heading).
   const brand = matched?.brand
-    ? (await listBrands()).find((b) => b.handle === matched.brand)
+    ? (await readBrands()).find((b) => b.handle === matched.brand)
     : undefined;
   if (matched?.brand && !brand) notFound();
   if (matched && !brand && !matched.attribute) notFound();

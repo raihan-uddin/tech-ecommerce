@@ -5,7 +5,7 @@ import type { FilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { sitemapContentDocs } from "../../../lib/data/cms-pages.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
+import { getCategoryMeta, readBrands } from "../../../lib/data/facets.ts";
 import { liveCampaigns } from "../../../lib/catalog/campaigns.ts";
 import { getCampaigns } from "../../../lib/data/campaigns.ts";
 import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
@@ -165,7 +165,7 @@ async function allBrandUrls(
 ): Promise<SitemapUrl[]> {
   // Active brands with at least one product (an empty brand page is a 404).
   const used = new Set(products.map((p) => p.brand?.handle));
-  const brands = (await listBrands()).filter((b) => used.has(b.handle));
+  const brands = (await readBrands()).filter((b) => used.has(b.handle));
   const changed = brandLastmod(products);
   return brandUrls(
     brands.map((b) => b.handle),

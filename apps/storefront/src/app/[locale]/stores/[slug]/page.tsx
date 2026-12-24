@@ -6,6 +6,7 @@ import { ShowroomDetail } from "../../../../components/stores/Showrooms.tsx";
 import { localeUrl } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import { storePath } from "../../../../lib/routes.ts";
+import { readBusinessSettings } from "../../../../lib/data/settings.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { loadShowroom } from "../../../../lib/showrooms-page.ts";
 import { isStoreSlug, showroomFromSettings } from "../../../../lib/showrooms.ts";
@@ -28,6 +29,8 @@ async function load(params: Props["params"]) {
   const locale = raw as Locale;
   if (!isStoreSlug(slug)) notFound();
   const { settings, outlet, now } = await loadShowroom(locale);
+  // Throws while the backend is away: a showroom that exists is then no 404.
+  if (!settings) await readBusinessSettings();
   if (!settings || outlet?.slug !== slug) notFound();
   const translated = routing.locales.filter((item) => showroomFromSettings(settings, item));
   return { locale, settings, outlet, now, translated };
