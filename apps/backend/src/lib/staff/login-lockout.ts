@@ -182,11 +182,12 @@ export async function lockIfReached(
 
 /** A sign-in that worked: this network's count and the all-networks count start again. */
 export async function clearFailures(pg: Pg, account: string, network: string) {
-  await pg.raw(`delete from staff_login_lock where account_key = ? and network in (?, ?)`, [
-    account,
-    network,
-    ALL_NETWORKS,
-  ]);
+  // `deleted_at is null` lets it use the unique index, which is partial.
+  await pg.raw(
+    `delete from staff_login_lock
+      where account_key = ? and network in (?, ?) and deleted_at is null`,
+    [account, network, ALL_NETWORKS],
+  );
 }
 
 export type AccountLock = { locked_until: Date; everywhere: boolean };
@@ -223,7 +224,7 @@ export type LockRow = {
 /** Owner unlock: removes every count and lock of the account and returns what was there. */
 export async function removeLocks(pg: Pg, account: string): Promise<LockRow[]> {
   const { rows } = await pg.raw(
-    `delete from staff_login_lock where account_key = ?
+    `delete from staff_login_lock where account_key = ? and deleted_at is null
      returning id, network, failures, window_started_at, locked_until`,
     [account],
   );

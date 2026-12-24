@@ -429,6 +429,48 @@ medusaIntegrationTestRunner({
         expect(rows[0]!.password_hash).not.toContain(fine);
       });
 
+      it("the daily job deletes the old hashes of people who left and of addresses that are not staff", async () => {
+        const container = getContainer();
+        await staffLogin("stays@shop.test");
+        const off = await staffLogin("switched-off@shop.test");
+        const gone = await staffLogin("deleted@shop.test");
+        expect((await register("outsider@shop.test", RIGHT)).status).toBe(200);
+        await container
+          .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+          .createStaffSecurities({ user_id: off.id, disabled: true });
+        await container.resolve(Modules.USER).deleteUsers([gone.id]);
+        const all = ["stays", "switched-off", "deleted", "outsider"].map((n) => `${n}@shop.test`);
+        const left = async () => {
+          const keys = (await pg()("staff_password_history").select("account_key")).map(
+            (r: { account_key: string }) => r.account_key,
+          );
+          return all.filter((email) => keys.includes(accountKey(email)));
+        };
+        const age = (days: number) =>
+          pg()("staff_password_history").update({
+            created_at: new Date(Date.now() - days * 24 * 60 * MINUTE),
+          });
+
+        await age(29);
+        await pruneStaffLoginLocksJob(container);
+        expect(await left()).toEqual(all);
+
+        // No answer about who is staff, or an empty one: nothing is deleted.
+        await age(31);
+        const users = container.resolve(Modules.USER);
+        const list = jest.spyOn(users, "listUsers");
+        list.mockResolvedValueOnce([]);
+        await pruneStaffLoginLocksJob(container);
+        list.mockRejectedValueOnce(new Error("no answer"));
+        await pruneStaffLoginLocksJob(container);
+        expect(list).toHaveBeenCalledTimes(2);
+        list.mockRestore();
+        expect(await left()).toEqual(all);
+
+        await pruneStaffLoginLocksJob(container);
+        expect(await left()).toEqual(["stays@shop.test"]);
+      });
+
       it("the reset link: weak or used passwords are refused without using the link up", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");

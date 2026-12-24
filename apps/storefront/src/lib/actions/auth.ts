@@ -1,6 +1,5 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   parseForgot,
@@ -15,10 +14,14 @@ import {
   type ResetField,
 } from "../auth.ts";
 import { currentCustomer } from "../account.ts";
-import { BackendError, ipHeaders, markAuthEvent, post, startSession } from "../auth-session.ts";
-import { AUTH_COOKIE } from "../backend-headers.ts";
-import { CART_COOKIE } from "../cart.ts";
-import { SIGNED_IN_COOKIE } from "../signed-in.ts";
+import {
+  BackendError,
+  endSession,
+  ipHeaders,
+  markAuthEvent,
+  post,
+  startSession,
+} from "../auth-session.ts";
 import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
 // Customer sign-in (#214-#216) against the backend's `phonepass` provider (#213, contract in
@@ -196,11 +199,17 @@ export async function resetPassword(_prev: ResetState, form: FormData): Promise<
   }
 }
 
-/** Sign out: drop the session, and the cart cookie (that cart now belongs to the customer). */
+/** Sign out: drop the session and what this browser holds of the customer (endSession). */
 export async function signOut(form: FormData): Promise<void> {
-  const jar = await cookies();
-  jar.delete(AUTH_COOKIE);
-  jar.delete(SIGNED_IN_COOKIE);
-  jar.delete(CART_COOKIE);
+  await endSession();
   redirect(safeNext(form.get("next")));
+}
+
+/**
+ * The login page found a session the backend no longer accepts (password or email changed on
+ * another device, account erased): the same clean-up as signing out. Asks again first, so a
+ * sign-in in another tab meanwhile is kept; when that cannot be answered, nothing is cleared.
+ */
+export async function clearEndedSession(): Promise<void> {
+  if ((await currentCustomer().catch(() => undefined)) === null) await endSession();
 }

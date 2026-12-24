@@ -8,16 +8,18 @@ describe("order cookie", () => {
   const token = "a1".repeat(16);
 
   it("round-trips the order id, delivery or pickup, and the token", () => {
-    expect(orderCookieValue("order_01J", true, token)).toBe(`order_01J:pickup:${token}`);
+    expect(orderCookieValue("order_01J", true, token, false)).toBe(`order_01J:pickup:${token}`);
     expect(parseOrderCookie(`order_01J:pickup:${token}`)).toEqual({
       orderId: "order_01J",
       pickup: true,
       token,
+      account: false,
     });
-    expect(parseOrderCookie(orderCookieValue("order_01J", false, null))).toEqual({
+    expect(parseOrderCookie(orderCookieValue("order_01J", false, null, true))).toEqual({
       orderId: "order_01J",
       pickup: false,
       token: null,
+      account: true,
     });
   });
 
@@ -29,6 +31,7 @@ describe("order cookie", () => {
       "order_01J:ship",
       `order_01J:pickup:${token.toUpperCase()}`,
       `order_01J:pickup:${token}0`,
+      `order_01J:pickup:${token}:guest`,
       "../x:pickup",
     ]) {
       expect(parseOrderCookie(raw)).toBeNull();
