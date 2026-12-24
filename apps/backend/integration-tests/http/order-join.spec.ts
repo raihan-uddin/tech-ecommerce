@@ -216,14 +216,17 @@ medusaIntegrationTestRunner({
         expect(done.data).toMatchObject({ ok: true, kind: "changed" });
         expect(await join(here.id)).toEqual([hereOrder]);
 
-        const away = await signUp("01711211205", "old-away@example.test");
+        // The holder of the old address: what was confirmed for it does not count for the new
+        // one, and the old one is not the account's email any more.
+        const away = await holder("01711211205", "old-away@example.test");
         const awayOrder = await guestOrder("new-away@example.test", "01711211205");
         expect((await change(away, "new-away@example.test")).status).toBe(200);
         expect((await confirm(await linkTo("new-away@example.test", 1))).status).toBe(200);
+        const oldOrder = await guestOrder("old-away@example.test", "01711211205");
         // Every session ended with the change: signing in again joins nothing.
         expect((await login(away.phone)).status).toBe(200);
         expect(await join(away.id)).toEqual([]);
-        expect(await ownerOf(awayOrder)).not.toBe(away.id);
+        for (const id of [awayOrder, oldOrder]) expect(await ownerOf(id)).not.toBe(away.id);
       });
 
       it("an account confirmed only by an earlier order joins nothing until its holder confirms", async () => {
