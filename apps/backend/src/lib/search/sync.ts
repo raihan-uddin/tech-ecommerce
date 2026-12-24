@@ -1,4 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { catalogueChanged } from "../builder/catalogue-version";
 import { buildSearchDocuments } from "./documents";
 import {
   allDocumentIds,
@@ -26,6 +27,9 @@ export async function syncSearchProducts(
   productIds: string[],
   cfg = meiliConfig(),
 ) {
+  // Whatever re-indexes a product (attributes, call for price, quantity prices, brand, a flash
+  // deal's start or end) also changed a Package Builder part (issue 1582).
+  catalogueChanged();
   const ids = [...new Set(productIds.filter(Boolean))];
   if (!cfg || !ids.length) return { upserted: 0, removed: 0 };
   const { docs, remove } = await buildSearchDocuments(container, ids);
@@ -40,6 +44,7 @@ export async function syncSearchProducts(
  * this updates in place: search keeps working throughout).
  */
 export async function reindexSearch(container: MedusaContainer, cfg = meiliConfig()) {
+  catalogueChanged();
   if (!cfg)
     throw new Error("Search is not configured: set MEILISEARCH_HOST and MEILISEARCH_API_KEY");
   await updateSettings(cfg, indexSettings(undefined, await outOfStockListing(container)));

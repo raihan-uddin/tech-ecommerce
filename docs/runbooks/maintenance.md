@@ -61,7 +61,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://<DOMAIN>/                 # 200
 - The next window starts with a new `openssl rand -hex 16`, never with an earlier value.
 
 ### What the logs keep
-- **Caddy's access log** (shop host) writes everything after `/_staff/` as `…`, and drops the query string and all headers.
+- **Caddy's access log** (shop host) writes everything after `/_staff/` as `…`, and drops the query string and all headers. A shared quotation link (`/b/<code>`, `/bn/b/<code>`) is masked the same way, on the same lines: its code is written as `…`.
 - **Caddy's other lines** are masked the same way since issue 1613: its error line for a request that failed (`http.log.error`, e.g. a 502 while the storefront is down) and reverse_proxy's warnings (`http.handlers.reverse_proxy`). Both used to carry the full path, and the `Referer` of the page that sent the request. They still show the message, host, status and duration.
 - Only a link spelled exactly `/_staff/<secret>` is accepted and masked. A spelling with a percent-encoded prefix (`/%5Fstaff/…`) is refused, and is logged as it was sent, like any other path. If a real secret was ever sent that way, rotate it.
 - **Logs written before that fix may hold an old secret in clear**: a bypass link that was opened while the storefront answered with an error, or after the window while `MAINTENANCE_BYPASS` was still set. Rotating makes the old value useless, which is the fix. Do not edit log files.

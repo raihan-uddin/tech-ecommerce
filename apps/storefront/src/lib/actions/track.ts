@@ -4,11 +4,11 @@ import { waitMinutes } from "../auth.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { serverEnv } from "../env.ts";
 import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
-import { parseLookup, type GuestTracking, type LookupErrors } from "../orders.ts";
+import { parseLookup, type GuestTracking, type LookupBy, type LookupErrors } from "../orders.ts";
 import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
-// Guest order lookup on /track-order (#710): order number + the phone given at checkout, against
-// the backend's POST /store/orders/lookup. One "not found" for every miss (the backend does not
+// Guest order lookup on /track-order (#710): order number, or a parcel's courier tracking number
+// (issue 1619), + the phone given at checkout, against the backend's POST /store/orders/lookup. One "not found" for every miss (the backend does not
 // say which part was wrong), 429 + Retry-After when rate limited. The call carries the shopper's
 // IP, so the backend's per-IP limit counts each shopper, not the storefront server.
 
@@ -16,7 +16,7 @@ export type LookupState =
   | { status: "idle" }
   | { status: "invalid"; errors: LookupErrors }
   | { status: "found"; order: GuestTracking }
-  | { status: "notFound" }
+  | { status: "notFound"; by: LookupBy }
   | { status: "rate"; minutes: number }
   /** The Turnstile bot check failed (#34). */
   | { status: "bot" }
@@ -42,7 +42,9 @@ export async function lookupOrder(_prev: LookupState, form: FormData): Promise<L
       },
       body: JSON.stringify(parsed.value),
     });
-    if (res.status === 404) return { status: "notFound" };
+    if (res.status === 404) {
+      return { status: "notFound", by: "tracking_number" in parsed.value ? "tracking" : "order" };
+    }
     if (res.status === 403) {
       const body = (await res.json().catch(() => ({}))) as { type?: unknown };
       if (isTurnstileFailure(403, body.type)) return { status: "bot" };

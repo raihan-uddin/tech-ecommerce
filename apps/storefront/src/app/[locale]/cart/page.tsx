@@ -35,7 +35,7 @@ import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts"
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
-import { builderOn } from "../../../lib/builder/server.ts";
+import { builderOn, packageInstallations } from "../../../lib/builder/server.ts";
 import { themeFlags } from "../../../lib/theme-preview.ts";
 import { vatNote } from "../../../lib/vat.ts";
 
@@ -144,13 +144,18 @@ export default async function CartPage({ params, searchParams }: Props) {
   // checkout): each says why, and Checkout waits until the shopper fixes them (issue 800).
   // The same answer carries each product's categories, for the cross-sell row.
   const productIds = [...new Set(cart.items.map((i) => i.productId).filter(Boolean))];
-  const stock = await getStockStates(productIds);
+  // Builder packages (issue 594, P-09) are one card each; the other lines stay in the table.
+  const entries = groupCartLines(cart.items);
+  // With the stock: the installation amount of a package priced by bands (issue 592), said in
+  // the group and the summary, never charged here.
+  const [stock, installations] = await Promise.all([
+    getStockStates(productIds),
+    packageInstallations(entries),
+  ]);
   const issues = new Map(
     cart.items.map((i) => [i.id, lineStockIssue(i.quantity, stock.get(i.productId))]),
   );
   const blocked = cart.items.some((i) => issues.get(i.id));
-  // Builder packages (issue 594, P-09) are one card each; the other lines stay in the table.
-  const entries = groupCartLines(cart.items);
   const packages = entries.filter((e): e is PackageGroup => e.kind === "package");
   const plain = cart.items.filter((i) => !i.pkg);
   // T-06 table columns at 1440: 270 / 130 / 130 / 120 / 40 with 16 px gaps inside 796 px card.
@@ -207,7 +212,13 @@ export default async function CartPage({ params, searchParams }: Props) {
               <Alert variant="warning">{t("againSkipped", { count: againSkipped })}</Alert>
             ) : null}
             {packages.map((g) => (
-              <CartPackageGroup key={g.id} group={g} issues={issues} locale={locale} />
+              <CartPackageGroup
+                key={g.id}
+                group={g}
+                issues={issues}
+                locale={locale}
+                installation={installations[g.id]}
+              />
             ))}
             {plain.length ? (
               <div className="md:overflow-hidden md:rounded-card md:border md:border-line-default md:bg-surface-card">
@@ -389,6 +400,16 @@ export default async function CartPage({ params, searchParams }: Props) {
                       n: String(g.count),
                     })}
                     installationPhone={tBuilder("installationPhone")}
+                    installation={
+                      installations[g.id]
+                        ? {
+                            amount: installations[g.id]!,
+                            label: t("packageInstallation"),
+                            note: t("packageInstallationNote"),
+                            withLabel: t("packageWithInstallation"),
+                          }
+                        : undefined
+                    }
                     quotePdf={
                       pdfOn && g.edit
                         ? {

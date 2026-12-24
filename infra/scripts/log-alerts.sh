@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Log watch for ONE installation (#29): emails the owner when the backend logs
-#   - any line containing "[audit] ALERT" (each one is reported), or
+# Log watch for ONE installation (#29, #25): emails the owner when the backend logs
+#   - any line containing "[audit] ALERT" (each one is reported),
+#   - any line containing "[jobs] ALERT": an event whose subscribers still failed after the last
+#     retry (each one is reported; the line has names and record ids only),
+#   - "Scheduled job <name> failed" (Medusa's own line; only the job names are reported, because
+#     the rest of that line is the error's message), or
 #   - RBAC deny errors in bulk (ALERT_RBAC_THRESHOLD or more in one run; default 20).
 #
 #   infra/scripts/log-alerts.sh <env-dir>        (cron, every 5 minutes; deploy.sh installs it)
 #
 # Reads medusa-server and medusa-worker logs since the previous run (state in
 # <env-dir>/log-alerts.since). Mail goes out over SMTP with curl, so any free SMTP account works
-# (e.g. the transactional email provider's free tier). The SMTP password reaches curl through a
-# mode-600 config file, never the command line. Free tools only; nothing to install.
+# (e.g. the transactional email provider's free tier; send_alert_mail in lib.sh). Free tools only;
+# nothing to install.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -40,34 +44,33 @@ grep -F '[audit] ALERT' "$WORK/logs" > "$WORK/audit" || true
 # TODO once #659 (RBAC) is merged: the backend logs one "[rbac] denied" line per deny; match
 # exactly that: grep -F '[rbac] denied'.
 grep -Ei 'rbac' "$WORK/logs" | grep -Ei 'den(y|ied)|forbidden' > "$WORK/rbac" || true
+grep -F '[jobs] ALERT' "$WORK/logs" > "$WORK/jobs" || true
+{ grep -oE 'Scheduled job [A-Za-z0-9_.-]+ failed' "$WORK/logs" || true; } \
+  | sort | uniq -c > "$WORK/scheduled"
 audit=$(wc -l < "$WORK/audit" | tr -d ' ')
 rbac=$(wc -l < "$WORK/rbac" | tr -d ' ')
+jobs=$(($(wc -l < "$WORK/jobs") + $(wc -l < "$WORK/scheduled")))
 
-if [ "$audit" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
-  subject="[$COMPOSE_PROJECT_NAME] $audit audit alert(s), $rbac RBAC denies ($SINCE → $NOW)"
+if [ "$audit" -gt 0 ] || [ "$jobs" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
+  subject="[$COMPOSE_PROJECT_NAME] $audit audit alert(s), $jobs failed job(s), $rbac RBAC denies ($SINCE → $NOW)"
   {
-    printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n' \
-      "$ALERT_EMAIL_FROM" "$ALERT_EMAIL_TO" "$subject"
     echo "Installation: $COMPOSE_PROJECT_NAME   Window: $SINCE → $NOW (UTC)"
     echo
     echo "== [audit] ALERT lines ($audit) =="
     head -50 "$WORK/audit"
     echo
+    echo "== Events whose subscribers failed after the last retry =="
+    head -50 "$WORK/jobs"
+    echo
+    echo "== Scheduled jobs that failed (times, job) =="
+    head -50 "$WORK/scheduled"
+    echo
     echo "== RBAC deny lines ($rbac; alert threshold $THRESHOLD) =="
     head -50 "$WORK/rbac"
     echo
     echo "Full logs: docker logs on the host, or the audit log in the admin."
-  } > "$WORK/mail.txt"
-  cat > "$WORK/curl.conf" <<EOF
-url = "$ALERT_SMTP_URL"
-user = "$ALERT_SMTP_USER:$ALERT_SMTP_PASSWORD"
-EOF
-  # Each recipient is one --mail-rcpt (comma-separated list in ALERT_EMAIL_TO).
-  rcpts=()
-  IFS=',' read -ra to <<< "$ALERT_EMAIL_TO"
-  for r in "${to[@]}"; do rcpts+=(--mail-rcpt "$r"); done
-  curl -fsS --ssl-reqd -K "$WORK/curl.conf" --mail-from "$ALERT_EMAIL_FROM" "${rcpts[@]}" \
-    --upload-file "$WORK/mail.txt"
+  } > "$WORK/body.txt"
+  send_alert_mail "$subject" "$WORK/body.txt" "$WORK"
   echo "$(date -u +%FT%TZ) alert sent: $subject"
 fi
 
