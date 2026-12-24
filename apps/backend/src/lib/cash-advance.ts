@@ -11,7 +11,13 @@ import {
   openExactly,
   readCash,
 } from "./cash-payment";
-import { canHoldCash, cashMayBeOut, sentCod } from "./courier-api/booking";
+import {
+  canHoldCash,
+  cashOnItsWay,
+  deliveredCash,
+  recordedAhead,
+  sentCod,
+} from "./courier-api/booking";
 import { openAmount } from "./open-amount";
 import { COD_PROVIDER } from "./seed-store";
 
@@ -20,9 +26,11 @@ import { COD_PROVIDER } from "./seed-store";
 
 /**
  * When the customer got the parcel that brings the cash; null = not yet. A delivered parcel that was
- * sent to collect nothing counts only once no other parcel is on its way.
+ * sent to collect nothing counts only once no other parcel is on its way. Also "not yet" when all that
+ * the delivered parcels brought is recorded and what is open is for one still to come (issue 2100).
  */
 function deliveredAt({ order }: Cash): number | null {
+  if (deliveredCash(order) === 0) return null;
   const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at && canHoldCash(order, f));
   const done = parcels.filter((f) => f.delivered_at);
   const withCash = done.filter((f) => sentCod(f) !== 0);
@@ -39,8 +47,8 @@ async function beforeDelivery(container: MedusaContainer, orderId: string): Prom
 }
 
 const NOT_DELIVERED =
-  "Nothing was recorded: this order is not delivered yet. If the customer paid before the delivery, use “Record an advance” under “Order handling” on this page. If the money is collected at the delivery, use “Cash received” after the delivery. / " +
-  "কিছু রেকর্ড হয়নি: অর্ডারটি এখনো ডেলিভারি হয়নি। গ্রাহক ডেলিভারির আগে টাকা দিয়ে থাকলে এই পেজের “অর্ডার হ্যান্ডলিং” অংশে “অগ্রিম রেকর্ড করুন” ব্যবহার করুন। টাকা ডেলিভারির সময় নেওয়া হলে ডেলিভারির পরে “ক্যাশ পেয়েছি” ব্যবহার করুন।";
+  "Nothing was recorded: the parcel this money is for is not delivered yet. If the customer paid before the delivery, use “Record an advance” under “Order handling” on this page. If the money is collected at the delivery, use “Cash received” after the delivery. / " +
+  "কিছু রেকর্ড হয়নি: যে পার্সেলের জন্য এই টাকা, সেটি এখনো ডেলিভারি হয়নি। গ্রাহক ডেলিভারির আগে টাকা দিয়ে থাকলে এই পেজের “অর্ডার হ্যান্ডলিং” অংশে “অগ্রিম রেকর্ড করুন” ব্যবহার করুন। টাকা ডেলিভারির সময় নেওয়া হলে ডেলিভারির পরে “ক্যাশ পেয়েছি” ব্যবহার করুন।";
 
 /**
  * After `holdOrderLock` on Medusa's "Capture payment" and "Mark as paid": 409 for a cash on delivery
@@ -78,7 +86,7 @@ const ONLINE_UNSURE =
 
 /** Why no advance can be recorded on an order that is not delivered; null when one can. */
 function noAdvance(cash: Cash): { code: string; message: string } | null {
-  if (cashMayBeOut(cash.order)) {
+  if (cashOnItsWay(cash.order)) {
     const out = cashOutBefore(cash);
     return { code: "parcel_sent", message: alreadySent(out === null ? null : Math.round(out)) };
   }
@@ -104,14 +112,13 @@ export async function advanceState(container: MedusaContainer, orderId: string) 
       .filter((r) => +new Date(r.created_at!) < (delivered ?? Infinity))
       .reduce((n, r) => n + Number(r.amount), 0);
   const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  const recorded = payments.reduce(
+    (n, p) => n + before(p.captures as Booked[]) - before(p.refunds as Booked[]),
+    0,
+  );
   return {
     open: Math.round(cash.owed),
-    received: Math.round(
-      payments.reduce(
-        (n, p) => n + before(p.captures as Booked[]) - before(p.refunds as Booked[]),
-        0,
-      ),
-    ),
+    received: Math.round(delivered === null ? recordedAhead(order, recorded) : recorded),
     packed: (order.fulfillments ?? []).some((f) => !f.canceled_at),
     delivered: delivered !== null,
     can: delivered === null && !noAdvance(cash),

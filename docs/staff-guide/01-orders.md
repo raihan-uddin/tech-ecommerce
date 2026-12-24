@@ -121,7 +121,7 @@ First mark the order as delivered, then record the cash. The box for the cash ap
 
 With several parcels the box can appear before the money is here. Press only when you have counted it.
 
-**The total went up after the parcel left?** The button first shows the amount that was to be collected then. Record that amount. A second button then asks for the rest. Press it when the customer has paid the rest too.
+**The total went up after the parcel left?** The button first shows the amount that was to be collected then. Record that amount. Is a parcel still to come for an added product? Then the box says that the rest comes with that parcel, and the button is back after that delivery. No other parcel to come? Then a second button asks for the rest. Press it when the customer has paid the rest too.
 
 **The total went down after the parcel left?** This happens when products came back and you have received them. The box asks what the customer paid:
 
@@ -219,7 +219,9 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 2. Load the order page again. Does it now show an amount, or **Collect no cash**? Then print the label again and send the parcel as usual.
 3. Does it still say **check with the office**? With a dearer product that is normal. Work out the difference yourself, and write it in a note on the order.
 4. Book the parcel on the courier's own website or app with that amount, not from our admin. Your own people bring it? Tell them the amount.
-5. **Cash received** may already ask for the difference. Press it only when the replacement parcel has brought that money to the shop.
+5. The button **Cash received** asks for the difference only after the replacement parcel is delivered. Press it when the money is in the shop.
+
+**Did the customer pay the difference already?** Is the replacement parcel not sent yet, and not booked from our admin? Then record the money with **Record an advance**. Is it already booked from our admin, or on its way? Then call the courier or the person who delivers it, so that the money is not collected again. Press **Cash received** after the delivery.
 
 Example: the customer paid ৳5,080 for the first parcel: ৳5,000 for the camera and ৳80 for delivery. The new camera costs ৳7,000. First record the ৳5,080. Then collect ৳2,000 with the replacement parcel (৳7,000 less ৳5,000). The ৳80 was for the first delivery and is not taken off.
 

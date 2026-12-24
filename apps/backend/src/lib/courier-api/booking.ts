@@ -10,6 +10,7 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS, isOwnDelivery, parcelBooking } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
+import type { PaidLess } from "../cash-payment";
 import { didNotArrive } from "../parcel-state";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withOrderMetadataLock } from "../order-metadata";
@@ -137,8 +138,6 @@ export type PackLine = {
   detail?: {
     fulfilled_quantity?: number | null;
     written_off_quantity?: number | null;
-    /** Units of accepted returns that have not arrived. */
-    return_requested_quantity?: number | null;
   } | null;
   id?: string;
   unit_price?: unknown;
@@ -151,7 +150,15 @@ export type ReturnRow = {
   status: string;
   exchange_id?: string | null;
   claim_id?: string | null;
-  items?: { item_id: string }[] | null;
+  /** `quantity`: asked for; `damaged_quantity`: arrived, but cannot be sold again. */
+  items?:
+    | {
+        item_id: string;
+        quantity: unknown;
+        received_quantity?: unknown;
+        damaged_quantity?: unknown;
+      }[]
+    | null;
 };
 export type OrderRow = {
   id: string;
@@ -167,7 +174,8 @@ export type OrderRow = {
       captured_at?: unknown;
       canceled_at?: unknown;
       payment_session_id?: string;
-      captures?: { amount: unknown }[] | null;
+      payment_session?: { metadata?: { paid_less?: PaidLess } | null } | null;
+      captures?: { amount: unknown; created_at?: unknown }[] | null;
       refunds?: { amount: unknown }[] | null;
     }[];
     payment_sessions?: { id: string; provider_id: string; status: string }[] | null;
@@ -196,7 +204,6 @@ export const PARCEL_COD_FIELDS = [
   "items.metadata",
   "items.detail.fulfilled_quantity",
   "items.detail.written_off_quantity",
-  "items.detail.return_requested_quantity",
   "items.id",
   "items.unit_price",
   "items.is_tax_inclusive",
@@ -206,14 +213,17 @@ export const PARCEL_COD_FIELDS = [
   "returns.status",
   "returns.exchange_id",
   "returns.claim_id",
-  "returns.items.item_id",
+  // All of it: Medusa leaves out a return's `items.quantity` when the order's is read too.
+  "returns.items.*",
   "payment_collections.payments.amount",
   "payment_collections.payments.provider_id",
   "payment_collections.payments.captured_at",
   "payment_collections.payments.canceled_at",
   "payment_collections.payments.captures.amount",
+  "payment_collections.payments.captures.created_at",
   "payment_collections.payments.refunds.amount",
   "payment_collections.payments.payment_session_id",
+  "payment_collections.payments.payment_session.metadata",
   "payment_collections.payment_sessions.id",
   "payment_collections.payment_sessions.provider_id",
   "payment_collections.payment_sessions.status",
@@ -465,6 +475,9 @@ const hasCashOut = (order: CodOrder, f: FulfilmentRow): boolean =>
 /** The parcels that are out with cash, or may be, or brought it in. */
 export const cashParcels = (order: CodOrder) =>
   (order.fulfillments ?? []).filter((f) => hasCashOut(order, f));
+/** One of them is not delivered yet: its courier has been told an amount, so no advance any more. */
+export const cashOnItsWay = (order: CodOrder): boolean =>
+  cashParcels(order).some((f) => !f.delivered_at);
 export const cashMayBeOut = (order: CodOrder): boolean => cashParcels(order).length > 0;
 
 /**
@@ -482,14 +495,19 @@ const parcelsOf = (order: CodOrder) =>
  * them. Not for a plain return: nothing is sent out for it, and its cash stays as it was.
  */
 function valueComingBack(order: Pick<CodOrder, "items" | "returns" | "version">): number {
-  const lines = new Set(
-    (order.returns ?? [])
-      .filter((r) => r.exchange_id || r.claim_id)
-      .filter((r) => ["requested", "partially_received"].includes(r.status))
-      .flatMap((r) => (r.items ?? []).map((i) => i.item_id)),
-  );
+  // Counted from these returns: a line can have units of a plain return beside them.
+  const units = new Map<string, number>();
+  for (const r of order.returns ?? []) {
+    if (!r.exchange_id && !r.claim_id) continue;
+    if (!["requested", "partially_received"].includes(r.status)) continue;
+    for (const i of r.items ?? []) {
+      const coming =
+        Number(i.quantity) - Number(i.received_quantity ?? 0) - Number(i.damaged_quantity ?? 0);
+      units.set(i.item_id, (units.get(i.item_id) ?? 0) + coming);
+    }
+  }
   return (order.items ?? [])
-    .filter((i) => lines.has(i.id!))
+    .filter((i) => units.has(i.id!))
     .reduce((sum, i) => {
       const discount = (i.adjustments ?? [])
         .filter((a) => a.version === order.version)
@@ -498,7 +516,7 @@ function valueComingBack(order: Pick<CodOrder, "items" | "returns" | "version">)
         ? 0
         : (i.tax_lines ?? []).reduce((n, l) => n + Number(l.rate), 0);
       const unit = (Number(i.unit_price) - discount / Number(i.quantity)) * (1 + tax / 100);
-      return sum + unit * Number(i.detail?.return_requested_quantity ?? 0);
+      return sum + unit * units.get(i.id!)!;
     }, 0);
 }
 
@@ -582,6 +600,51 @@ const hasDelivery = (order: CodOrder) =>
 export const canHoldCash = (order: CodOrder, f: FulfilmentRow) =>
   delivers(f) || !!sentCod(f) || !hasDelivery(order);
 
+const paymentsOf = (order: CodOrder) =>
+  (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+
+/**
+ * What the delivered parcels brought in, while more is still to be delivered (issue 2100): the
+ * amounts they were sent out with, less what staff said the customer did not pay. null = no cash on
+ * delivery order, nothing more is to come, no parcel is delivered, or our records do not say. `since`: when the first one left.
+ */
+function brought(order: CodOrder): { amount: number; since: number } | null {
+  const holders = (order.fulfillments ?? []).filter((f) => !f.canceled_at && canHoldCash(order, f));
+  const done = holders.filter((f) => f.delivered_at);
+  const coming = holders.some((f) => !f.delivered_at && sentCod(f) !== 0 && !comingBack(f));
+  // At the showroom the customer pays at the counter, before or after a product is handed over.
+  if (!paymentsOf(order).some((p) => p.provider_id === COD_PROVIDER)) return null;
+  if (!done.length || !(coming || deliveryToCome(order))) return null;
+  if (done.some((f) => sentCod(f) === null || carriedBy(f)?.sandbox)) return null;
+  const withCash = done.filter((f) => sentCod(f)! > 0);
+  const less = paymentsOf(order).reduce((sum, p) => {
+    const n = p.payment_session?.metadata?.paid_less;
+    return sum + (n ? n.to_collect - n.paid : 0);
+  }, 0);
+  return {
+    amount: withCash.reduce((sum, f) => sum + sentCod(f)!, 0) - less,
+    since: Math.min(...withCash.map((f) => +new Date(String(f.shipped_at ?? f.delivered_at)))),
+  };
+}
+
+/**
+ * What of it is not recorded yet; null as in `brought`. 0 = what is open now is for a parcel that is
+ * still to come, as after an exchange for a dearer product.
+ */
+export function deliveredCash(order: CodOrder): number | null {
+  const cash = brought(order);
+  if (!cash) return null;
+  const recorded = paymentsOf(order)
+    .flatMap((p) => p.captures ?? [])
+    .filter((c) => +new Date(String(c.created_at)) >= cash.since)
+    .reduce((sum, c) => sum + Number(c.amount), 0);
+  return Math.max(0, Math.round(cash.amount - recorded));
+}
+
+/** Of the `recorded` money of such an order: what is not from its delivered parcels. */
+export const recordedAhead = (order: CodOrder, recorded: number) =>
+  Math.max(0, recorded - (brought(order)?.amount ?? 0));
+
 /**
  * The one rule for "the cash this parcel's courier must collect" (read `PARCEL_COD_FIELDS`): the
  * labels, the order page, the courier booking and the emails all ask here. 0 = nothing. null = our
@@ -664,7 +727,8 @@ export function deliveredCod(
   order: CodOrder,
 ): { parcel: FulfilmentRow; amount: number | null } | null {
   const { due, advance } = openCod(order);
-  if (due === 0) return null;
+  // Also nothing yet when what is open belongs to a parcel that is still to come.
+  if (due === 0 || deliveredCash(order) === 0) return null;
   const parcels = parcelsOf(order).filter((f) => !carriedBy(f)?.sandbox);
   const delivered = parcels.filter((f) => f.delivered_at && !f.canceled_at).sort(oldestFirst);
   if (!delivered.length) return null;

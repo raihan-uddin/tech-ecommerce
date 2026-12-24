@@ -305,8 +305,9 @@ export function cashToRecord(
 export type OpenCash = {
   open: number;
   owed: number;
-  record: { kind: "first" | "rest" | "all"; amount: number };
+  record: { kind: "first" | "rest" | "ahead" | "all"; amount: number };
   waiting: boolean;
+  on_its_way: boolean;
 };
 
 /**

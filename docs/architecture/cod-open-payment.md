@@ -106,6 +106,20 @@ payment and closes the collection Medusa left waiting, and a dearer product open
 goods arrive nothing changes. A plain return keeps the rule above. A dearer product after a first parcel
 that brought cash still says "Check": which parcel the rest belongs to is not known.
 
+**Money for a parcel that is still to come** (#2100). While something of the order is still to be
+delivered, packed or not, the delivered parcels brought in what they were sent out to collect
+(`deliveredCash` in `lib/courier-api/booking.ts`: their saved amounts, less what was recorded since the
+first of them left). Only that much is recorded as "Cash received". The rest, such as the difference for
+a dearer replacement, is not there yet: the order page says so without a button, the cash list does not
+show it, and Medusa's own capture is refused (409 `not_delivered`). What if the customer paid it already?
+
+- The parcel has not left: "Record an advance" works again, as before a first delivery. The label then
+  shows what is left.
+- It is booked by API or on its way (`cashOnItsWay`, one rule for the page and the refusal): no advance any more. Staff read that they call the courier, and record the money with
+  "Cash received" after that delivery.
+
+When a delivered parcel has no saved amount, or the order is paid at the showroom, nothing changes.
+
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
 nothing to collect, is coming back, or was a test booking, nor a part without delivery (a service) in an
@@ -115,8 +129,8 @@ it are the parcels that are out with it, what each was sent to collect and its b
 amount counts only while exactly these are out (`lib/cash-out.ts`):
 
 - Another parcel with cash left later: how the cash is split is not known, so all that is open stays
-  open. "Cash received" records the first parcel's amount until the other one is delivered, then
-  everything that is open.
+  open. "Cash received" records the first parcel's amount; the rest only when the other one is
+  delivered (see "Money for a parcel that is still to come").
 - Its parcel was cancelled, is coming back, or was booked or sent again: the saved amount does not
   count any more, and "Cash received" records everything that is open.
 

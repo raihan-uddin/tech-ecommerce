@@ -222,6 +222,7 @@ describe("cashChange (issue 1845)", () => {
     owed,
     record: { kind, amount },
     waiting: false,
+    on_its_way: false,
   });
   it("no change of the total after the parcel left: the usual texts", () => {
     expect(cashChange(pay, cash(10080, 10080, "all", 10080))).toBeNull();

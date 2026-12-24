@@ -905,6 +905,17 @@ const changeText = (c: CashChange): ChangeText => {
     },
   };
 };
+/** All that the delivered parcels brought is recorded; the rest is for one still to come (issue 2100). */
+const comesLater = (amount: string, onItsWay: boolean): Pair =>
+  onItsWay
+    ? {
+        en: `${amount} is to be collected with a parcel that is booked or on its way. Record it here after that delivery. Did the customer pay it already? Then call the courier or the person who delivers it, so that it is not collected again. Record it here after the delivery all the same.`,
+        bn: `${amount} নেওয়ার কথা এমন একটি পার্সেলের সাথে, যেটি বুক করা হয়েছে বা পথে আছে। ওই ডেলিভারির পরে টাকাটি এখানে রেকর্ড করুন। গ্রাহক আগেই দিয়ে দিয়েছেন? তাহলে কুরিয়ারকে বা যিনি ডেলিভারি দিচ্ছেন তাঁকে কল করুন, যাতে টাকাটি আবার না নেওয়া হয়। এ ক্ষেত্রেও ডেলিভারির পরেই এখানে রেকর্ড করুন।`,
+      }
+    : {
+        en: `${amount} is to be collected with a parcel that has not been sent yet. Record it here after that delivery. Did the customer pay it already? Then record it above with “Record an advance” before the parcel is booked or sent.`,
+        bn: `${amount} নেওয়ার কথা এমন একটি পার্সেলের সাথে, যেটি এখনো পাঠানো হয়নি। ওই ডেলিভারির পরে টাকাটি এখানে রেকর্ড করুন। গ্রাহক আগেই দিয়ে দিয়েছেন? তাহলে পার্সেলটি বুক করা বা পাঠানোর আগে ওপরে “অগ্রিম রেকর্ড করুন” দিয়ে রেকর্ড করুন।`,
+      };
 /** The total went down and another parcel with cash is on its way: nobody can say yet what was paid. */
 const STILL_ON_ITS_WAY: Pair = {
   en: "Another parcel of this order is still on its way with cash to collect. Record the money after that parcel is delivered too.",
@@ -987,6 +998,14 @@ function CashSection({
     onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
   });
   if (!due.length) return null;
+  if (cash?.record.kind === "ahead" && !down) {
+    return (
+      <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4" data-testid="cash-ahead">
+        <Text weight="plus">{t(text.title)}</Text>
+        <Help {...comesLater(formatTaka(cash.record.amount), cash.on_its_way)} />
+      </div>
+    );
+  }
   async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {
     const amount = formatTaka(p.amount);
     const help = t(only?.help ?? changed?.askHelp ?? text.askHelp);

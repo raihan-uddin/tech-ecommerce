@@ -2,7 +2,6 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
-import type { PaidLess } from "./cash-payment";
 import {
   deliveredCod,
   PARCEL_COD_FIELDS,
@@ -68,14 +67,13 @@ export type CodCashResult = {
 
 type CodPayment = NonNullable<
   NonNullable<OrderRow["payment_collections"]>[number]["payments"]
->[number] & { payment_session?: { metadata?: { paid_less?: PaidLess } | null } | null };
+>[number];
 
 const FIELDS = [
   ...PARCEL_COD_FIELDS,
   "display_id",
   "fulfillments.labels.tracking_number",
   "payment_collections.payments.id",
-  "payment_collections.payments.payment_session.metadata",
 ];
 const READ_AT_ONCE = 100;
 

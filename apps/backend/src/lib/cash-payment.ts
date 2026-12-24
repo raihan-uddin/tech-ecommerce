@@ -18,6 +18,7 @@ import {
   balanceOf,
   BY_HAND,
   cashMayBeOut,
+  cashOnItsWay,
   cashParcels,
   type FulfilmentRow,
   otherMoneyUnsure,
@@ -408,6 +409,7 @@ export async function refuseMoreThanCollected(
  * What is `open` on an order paid by hand, what it `owed` now and what to `record` next
  * (`nextToRecord`); null for any other order, or when nothing is open. `waiting`: the total went down
  * and another parcel is still to come, so only the Owner may choose already (`parcel_lost`).
+ * `on_its_way`: a parcel left with cash and is not delivered, so an advance is not possible any more.
  */
 export async function openCash(container: MedusaContainer, orderId: string) {
   const cash = await readCash(container, orderId);
@@ -418,6 +420,7 @@ export async function openCash(container: MedusaContainer, orderId: string) {
     owed: Math.round(cash.owed),
     record: { kind: next.kind, amount: Math.round(next.amount) },
     waiting: wentDown(cash) && notAllIn(cash),
+    on_its_way: cashOnItsWay(cash.order),
   };
 }
 
