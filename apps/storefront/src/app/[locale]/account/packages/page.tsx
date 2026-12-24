@@ -20,6 +20,7 @@ import { deltaDirection, editHref, lineSummary } from "../../../../lib/builder/a
 import { builderOn } from "../../../../lib/builder/server.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { ActionForm } from "../../../../components/ActionForm.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -192,7 +193,11 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                       >
                         {t("packageRename")}
                       </summary>
-                      <form action={renamePackage} className="mt-2 flex flex-wrap items-end gap-2">
+                      <ActionForm
+                        action={renamePackage}
+                        typed
+                        className="mt-2 flex flex-wrap items-end gap-2"
+                      >
                         <input type="hidden" name="locale" value={locale} />
                         <input type="hidden" name="id" value={pkg.id} />
                         <label className="flex flex-col gap-1 text-caption font-medium text-fg-secondary">
@@ -211,7 +216,7 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                         <Button type="submit" variant="secondary">
                           {t("packageSave")}
                         </Button>
-                      </form>
+                      </ActionForm>
                     </details>
                     <PackageDeleteButton
                       id={pkg.id}
@@ -239,7 +244,7 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                     </ButtonLink>
                     {ok ? (
                       <>
-                        <form action={quotePackage} className="flex">
+                        <ActionForm action={quotePackage} className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={pkg.id} />
                           <PendingSubmit
@@ -249,8 +254,8 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                           >
                             {t("packageGetQuote")}
                           </PendingSubmit>
-                        </form>
-                        <form action={sharePackage} className="flex">
+                        </ActionForm>
+                        <ActionForm action={sharePackage} className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={pkg.id} />
                           <PendingSubmit
@@ -260,8 +265,8 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                           >
                             {t("packageShare")}
                           </PendingSubmit>
-                        </form>
-                        <form action={addSavedPackage} className="flex">
+                        </ActionForm>
+                        <ActionForm action={addSavedPackage} className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={pkg.id} />
                           <PendingSubmit
@@ -270,7 +275,7 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                           >
                             {tProduct("addToCart")}
                           </PendingSubmit>
-                        </form>
+                        </ActionForm>
                       </>
                     ) : null}
                   </div>

@@ -1,0 +1,13 @@
+diff --git a/dist/pricing/steps/update-price-sets.js b/dist/pricing/steps/update-price-sets.js
+index 965f165..a679545 100644
+--- a/dist/pricing/steps/update-price-sets.js
++++ b/dist/pricing/steps/update-price-sets.js
+@@ -30,6 +30,8 @@ exports.updatePriceSetsStep = (0, workflows_sdk_1.createStep)(exports.updatePric
+         }
+         const prevData = await pricingModule.listPriceSets({
+             id: data.price_sets.map((p) => p.id),
++        }, {
++            relations: ["prices", "prices.price_rules"],
+         });
+         const priceSets = await pricingModule.upsertPriceSets(data.price_sets);
+         return new workflows_sdk_1.StepResponse(priceSets, prevData);

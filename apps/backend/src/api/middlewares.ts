@@ -79,8 +79,10 @@ import {
 import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
+import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
 import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
@@ -93,6 +95,8 @@ import {
   orderInPath,
   orderOfPayment,
   orderOfPaymentCollection,
+  orderOfClaim,
+  orderOfExchange,
   orderOfReturn,
   refuseCancelWhileBooking,
   refuseOpenChange,
@@ -113,6 +117,7 @@ import {
   markCartRenew,
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
@@ -158,6 +163,7 @@ import {
   signOutEverywhereAfterReset,
 } from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
+import { DeletionRequestBody } from "./store/customers/me/deletion-request/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { gatewayConfig } from "../lib/payments/gateway-config";
@@ -952,7 +958,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/credit-lines",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderInPath), refuseOpenChange],
+      middlewares: [
+        requireKeys("refunds.create"),
+        holdOrderLock(orderInPath),
+        refuseOpenChange,
+        keepCashOpenAfter,
+      ],
     },
     // Batch invoices hold customers' names, phones and addresses (security review M1): a bound
     // on how many one staff member can pull, counted per user (a showroom shares one IP).
@@ -979,6 +990,8 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
+    { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
     // same way the store does ("01XXXXXXXXX", #333).
     { matcher: "/admin/customers", methods: ["GET"], middlewares: [normaliseCustomerSearch] },
@@ -1306,7 +1319,12 @@ export default defineMiddlewares({
       // cancel: money taken then would be on a cancelled order.
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderOfPayment)],
+      middlewares: [holdOrderLock(orderOfPayment), refuseMoreThanCollected],
+    },
+    {
+      matcher: "/admin/orders/:id/cash-collected",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CashCollectedBody), holdOrderLock(orderInPath)],
     },
     {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
@@ -1333,6 +1351,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfReturn)],
     },
+    // These change what the order owes. Medusa leaves a cash order without its open payment, or with
+    // a wrong amount: put right before the answer, inside the lock (issue 1845).
+    ...(
+      [
+        ["/admin/order-edits/:id/confirm", orderInPath],
+        ["/admin/returns/:id/request", orderOfReturn],
+        ["/admin/returns/:id/receive/confirm", orderOfReturn],
+        ["/admin/returns/:id/cancel", orderOfReturn],
+        ["/admin/claims/:id/request", orderOfClaim],
+        ["/admin/claims/:id/cancel", orderOfClaim],
+        ["/admin/exchanges/:id/request", orderOfExchange],
+        ["/admin/exchanges/:id/cancel", orderOfExchange],
+      ] as const
+    ).map(([matcher, orderOf]) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [holdOrderLock(orderOf), keepCashOpenAfter],
+    })),
     {
       matcher: "/admin/orders/:id/transfer",
       methods: ["POST"],
@@ -1947,6 +1983,37 @@ export default defineMiddlewares({
         }),
         ...wrongPasswordLimit,
         validateAndTransformBody(ChangeEmailBody),
+      ],
+    },
+    // "Delete my account" as a request (issue 223). A wrong password counts as on the password
+    // change; only new requests (201) count on the daily limit.
+    {
+      matcher: "/store/customers/me/deletion-request",
+      methods: ["GET", "DELETE"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/customers/me/deletion-request",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-deletion-request",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 5,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        rateLimit({
+          name: "customer-deletion-request-new",
+          windowSec: 86_400,
+          perIp: 20,
+          perIdentifier: 3,
+          countStatuses: [201],
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        ...wrongPasswordLimit,
+        validateAndTransformBody(DeletionRequestBody),
       ],
     },
     // The confirmed flag of the account's email (issue 1588): read it, or ask for the link.

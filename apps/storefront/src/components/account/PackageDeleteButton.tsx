@@ -3,6 +3,7 @@
 import { cx } from "@technova/ui";
 import { useEffect, useRef, useState } from "react";
 import { deletePackage } from "../../lib/actions/builder-account.ts";
+import { ActionForm } from "../ActionForm.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -79,7 +80,7 @@ export function PackageDeleteButton({
     >
       <span className="text-caption font-medium text-fg-primary">{confirmPrompt}</span>
       <div className="flex items-center gap-2">
-        <form action={deletePackage}>
+        <ActionForm action={deletePackage}>
           <input type="hidden" name="locale" value={locale} />
           <input type="hidden" name="id" value={id} />
           <button
@@ -91,7 +92,7 @@ export function PackageDeleteButton({
           >
             {yesLabel}
           </button>
-        </form>
+        </ActionForm>
         <button
           ref={noRef}
           type="button"
