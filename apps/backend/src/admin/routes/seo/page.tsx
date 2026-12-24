@@ -37,6 +37,7 @@ import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { tokenFromPaste } from "../../lib/seo";
 import { FilterTabs } from "../../components/filter-tabs";
+import { ScrollTable } from "../../components/scroll-table";
 
 // SEO Center (issue 511, Figma A09 144:1931). IndexNow (issue 523): status, today's count and
 // the launch-day "submit all". Indexing: which products search engines may index and why not,
@@ -337,7 +338,7 @@ function IndexingSection() {
           </div>
         )}
         {rows.length > 0 && (
-          <Table>
+          <ScrollTable label={{ en: "Products and search engines", bn: "পণ্য ও সার্চ ইঞ্জিন" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -370,7 +371,7 @@ function IndexingSection() {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {q.data && rows.length === 0 && (
           <div className="px-6 py-4">
@@ -527,7 +528,7 @@ function SearchEnginesSection() {
               bn: "পুরো meta ট্যাগ বা শুধু কোডটি পেস্ট করুন। DNS দিয়ে যাচাই করা অ্যাকাউন্টে (ডোমেইন প্রোপার্টি) লাগবে না।",
             })}
           </Text>
-          <Table>
+          <ScrollTable label={{ en: "Search engine accounts", bn: "সার্চ ইঞ্জিনের অ্যাকাউন্ট" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Account", bn: "অ্যাকাউন্ট" })}</Table.HeaderCell>
@@ -597,7 +598,7 @@ function SearchEnginesSection() {
                 );
               })}
             </Table.Body>
-          </Table>
+          </ScrollTable>
           {canEdit && (
             <div className="flex justify-end gap-x-2">
               <Button
@@ -757,7 +758,7 @@ const SeoCenterPage = () => {
         actions={<SeoCenterActions />}
       />
       <SeoKpiRow />
-      <div className="grid lg:grid-cols-2 lg:divide-x">
+      <div className="grid grid-cols-1 lg:grid-cols-2 lg:divide-x">
         <div className="divide-y">
           <SeoTemplatesSection />
           <SeoIssuesCard />
