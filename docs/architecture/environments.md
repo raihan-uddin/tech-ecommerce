@@ -24,7 +24,7 @@ flowchart LR
       CFD --> CADDY[caddy :80<br/>host + path routing]
       CADDY --> SF[storefront]
       CADDY --> MS[medusa-server]
-      CADDY --> MEI[meilisearch<br/>2 search paths only]
+      SF -->|server-side search| MEI[meilisearch]
       MW[medusa-worker]
       PG[(postgres 17)]
       RD[(redis 8 / valkey)]
@@ -51,7 +51,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `REDIS_URL` | medusa | password-protected Redis |
 | `MEILI_MASTER_KEY` | meilisearch, deploy script | ≥ 16 bytes; only used to create the admin and search keys |
 | `MEILI_ADMIN_KEY` | medusa-worker | server only |
-| `MEILI_SEARCH_KEY` | storefront (Compose hands it over as `MEILISEARCH_SEARCH_KEY`, the name the app reads) | public by design; limited to index `products` |
+| `MEILI_SEARCH_KEY` | storefront (Compose hands it over as `MEILISEARCH_SEARCH_KEY`, the name the app reads) | server only: the browser never gets it; search action only, limited to index `products` |
 | `JWT_SECRET`, `COOKIE_SECRET` | medusa | rotate before launch (#124) |
 | `COOKIE_SECRET_PREVIOUS` | medusa | optional, only after a rotation: "stop these emails" links already sent keep working (issue 1738) |
 | `AUTH_MFA_ENCRYPTION_KEY` | medusa | core MFA |
