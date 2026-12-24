@@ -19,9 +19,26 @@ import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
 
-const [client] = loadAllClients();
+const [client, secondClient] = loadAllClients();
 const opts = (headers: object) => ({ headers, validateStatus: () => true });
 const HOUR = 60 * 60 * 1000;
+
+type Collection = {
+  id: string;
+  status: string;
+  amount: number;
+  authorized_amount: number;
+  captured_amount: number;
+  refunded_amount: number;
+  payments: {
+    id: string;
+    provider_id: string;
+    amount: number;
+    canceled_at: string | null;
+    captured_at: string | null;
+    refunds: unknown[];
+  }[];
+};
 
 // Pickup hold time (issue 524): unpaid "Pay at showroom" pickup orders are cancelled once the
 // hold time of Admin → Payments has passed, and Medusa's cancel-order workflow releases their
@@ -36,9 +53,9 @@ medusaIntegrationTestRunner({
       });
 
       /** A stocked product (20 at every location) and helpers on the orders placed for it. */
-      async function setup() {
+      async function setup(seed = client!) {
         const container = getContainer();
-        const seeded = await seedStore(container, client!);
+        const seeded = await seedStore(container, seed);
         const [profile] = await container
           .resolve(Modules.FULFILLMENT)
           .listShippingProfiles({ type: "default" });
@@ -92,6 +109,7 @@ medusaIntegrationTestRunner({
             provider: pickup ? SHOWROOM_PROVIDER : COD_PROVIDER,
             variantId,
             quantity: 2,
+            seed,
           }).catch((err: { response?: { data?: unknown } }) => {
             throw new Error(`checkout: ${JSON.stringify(err.response?.data)}`);
           });
@@ -104,7 +122,40 @@ medusaIntegrationTestRunner({
         return {
           container,
           owner,
+          pg,
           place,
+          /** The order's payments and their collections, as the admin's order page reads them. */
+          payments: async (id: string) => {
+            const { data: rows } = await query.graph({
+              entity: "order",
+              fields: [
+                "payment_collections.id",
+                "payment_collections.status",
+                "payment_collections.amount",
+                "payment_collections.authorized_amount",
+                "payment_collections.captured_amount",
+                "payment_collections.refunded_amount",
+                "payment_collections.payments.*",
+                "payment_collections.payments.refunds.id",
+              ],
+              filters: { id },
+            });
+            const [collection, ...more] = (
+              rows[0] as unknown as { payment_collections: (Collection | undefined)[] }
+            ).payment_collections;
+            expect(more).toHaveLength(0);
+            return collection!;
+          },
+          /** Templates and orders of the "order cancelled" emails queued so far. */
+          cancelEmails: async () =>
+            (
+              (await container.resolve(Modules.NOTIFICATION).listNotifications({})) as unknown as {
+                template: string;
+                idempotency_key: string;
+              }[]
+            )
+              .filter((n) => n.template === "order-canceled")
+              .map((n) => n.idempotency_key),
           setHold: (hours: unknown, headers: object = owner.headers) =>
             api.post(
               "/admin/settings/payments",
@@ -370,6 +421,184 @@ medusaIntegrationTestRunner({
         expect(await reserved()).toBe(0);
         expect(await audits(failing)).toHaveLength(1);
         expect(failedHolds.size).toBe(0);
+      });
+
+      /** Fails this order's cancel at its last step: the audit entry cannot be written. */
+      const failCancel = (container: ReturnType<typeof getContainer>, id: string) => {
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const create = audit.createAuditEntries.bind(audit) as (e: unknown) => Promise<never>;
+        return jest.spyOn(audit, "createAuditEntries").mockImplementation(((entry: unknown) => {
+          const text = JSON.stringify(entry);
+          return text.includes("order.pickup_hold_expired") && text.includes(id)
+            ? Promise.reject(new Error("audit is down"))
+            : create(entry);
+        }) as never);
+      };
+
+      it("an undone cancel leaves the order payable at the counter, with no refund and no email", async () => {
+        const { container, owner, place, setHold, switchedOn, reserved, statusOf, ...rest } =
+          await setup();
+        const { payments, cancelEmails } = rest;
+        const undone = await place(true, 40);
+        const fine = await place(true, 30);
+        expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
+        const old = await payments(undone);
+        const spy = failCancel(container, undone);
+        expect(await expirePickupHolds(container)).toBe(1);
+        spy.mockRestore();
+        expect(await statusOf(undone)).toBe("pending");
+        expect(await reserved()).toBe(2);
+
+        // Medusa leaves the payment cancelled; a new one of the same method and amount takes over.
+        const now = await payments(undone);
+        expect(now).toMatchObject({
+          id: old.id,
+          status: "authorized",
+          amount: 7000,
+          authorized_amount: 7000,
+          captured_amount: 0,
+        });
+        expect(now.payments).toHaveLength(2);
+        const closed = now.payments.find((p) => p.id === old.payments[0]!.id)!;
+        const open = now.payments.find((p) => p.id !== closed.id)!;
+        expect(closed.canceled_at).not.toBeNull();
+        expect(open).toMatchObject({
+          provider_id: SHOWROOM_PROVIDER,
+          amount: 7000,
+          canceled_at: null,
+          captured_at: null,
+        });
+
+        // The other order's email comes later than the undone one's would have.
+        for (let i = 0; i < 100 && !(await cancelEmails()).length; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        expect(await cancelEmails()).toEqual([`order-canceled:${fine}`]);
+
+        // Paid at the counter, the full amount once; then the hold never touches it again.
+        const pay = (id: string) =>
+          api.post(`/admin/payments/${id}/capture`, {}, opts(owner.headers));
+        expect((await pay(closed.id)).status).toBe(400);
+        expect((await pay(open.id)).status).toBe(200);
+        failedHolds.clear();
+        expect(await expirePickupHolds(container)).toBe(0);
+        const paid = await payments(undone);
+        expect(paid).toMatchObject({ status: "completed", captured_amount: 7000 });
+        expect(paid.refunded_amount).toBe(0);
+        expect(paid.payments.flatMap((p) => p.refunds)).toHaveLength(0);
+        expect(await statusOf(undone)).toBe("pending");
+      });
+
+      it("a repair that fails half-way is tried again; the next expiry cancels the new payment", async () => {
+        const { container, place, setHold, switchedOn, payments, statusOf } = await setup();
+        const order = await place(true, 40);
+        expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
+        const authorize = jest
+          .spyOn(container.resolve(Modules.PAYMENT), "authorizePaymentSession")
+          .mockRejectedValueOnce(new Error("database is away"));
+        for (let run = 1; run <= 2; run++) {
+          const spy = failCancel(container, order);
+          failedHolds.clear();
+          expect(await expirePickupHolds(container)).toBe(0);
+          spy.mockRestore();
+          const { payments: all, ...collection } = await payments(order);
+          expect(collection).toMatchObject({ status: "authorized", authorized_amount: 7000 });
+          expect(all).toHaveLength(run + 1);
+          expect(all.filter((p) => !p.canceled_at)).toHaveLength(1);
+        }
+        expect(authorize).toHaveBeenCalledTimes(3); // the failed one, its retry, the second run
+        authorize.mockRestore();
+
+        failedHolds.clear();
+        expect(await expirePickupHolds(container)).toBe(1);
+        expect(await statusOf(order)).toBe("canceled");
+        expect((await payments(order)).payments.filter((p) => !p.canceled_at)).toHaveLength(0);
+      });
+
+      it("orders that can never expire are not read, so they cannot fill a batch", async () => {
+        const { container, pg, place, setHold, switchedOn, payments, statusOf } = await setup();
+        const delivery = await place(true, 60);
+        const noShipping = await place(true, 55);
+        const mixed = await place(true, 50);
+        const edited = await place(true, 40);
+        const due = await place(true, 30);
+        const [option] = (
+          await container
+            .resolve(Modules.FULFILLMENT)
+            .listShippingOptions({}, { relations: ["type"] })
+        ).filter((o) => o.type.code === DELIVERY_DHAKA);
+        const methodsOf = `(select shipping_method_id from order_shipping where order_id = ?)`;
+        // Showroom payment on an order that is not a pickup.
+        await pg.raw(
+          `update order_shipping_method set shipping_option_id = ? where id in ${methodsOf}`,
+          [option!.id, delivery],
+        );
+        await pg.raw(`update order_shipping set deleted_at = now() where order_id = ?`, [
+          noShipping,
+        ]);
+        // A second, uncaptured payment by another method.
+        const module = container.resolve(Modules.PAYMENT);
+        const session = await module.createPaymentSession((await payments(mixed)).id, {
+          provider_id: COD_PROVIDER,
+          amount: 100,
+          currency_code: "bdt",
+          data: {},
+        });
+        await module.authorizePaymentSession(session.id, {});
+        // Changed by staff: an older version of the order had home delivery. Only the current counts.
+        await pg.raw(
+          `insert into order_shipping_method (id, name, amount, raw_amount, shipping_option_id)
+           values ('ordsm_old', 'Old', 60, '{"value": "60"}', ?)`,
+          [option!.id],
+        );
+        await pg.raw(
+          `insert into order_shipping (id, order_id, version, shipping_method_id)
+           values ('ordspmv_old', ?, 0, 'ordsm_old')`,
+          [edited],
+        );
+
+        expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
+        // The job takes an order's lock before it reads the order, so the locks show what it picked.
+        const lock = jest.spyOn(container.resolve(Modules.LOCKING), "execute");
+        expect(await expirePickupHolds(container)).toBe(2);
+        const locked = JSON.stringify(lock.mock.calls.map(([keys]) => keys));
+        lock.mockRestore();
+        for (const id of [delivery, noShipping, mixed]) expect(locked).not.toContain(id);
+        for (const id of [edited, due]) expect(locked).toContain(id);
+        for (const id of [delivery, noShipping, mixed]) expect(await statusOf(id)).toBe("pending");
+        for (const id of [edited, due]) expect(await statusOf(id)).toBe("canceled");
+      });
+
+      it("a hold time without its switch-on moment expires nothing", async () => {
+        const { container, pg, place, setHold, switchedOn, statusOf } = await setup();
+        const old = await place(true, 24 * 30);
+        expect((await setHold(24)).status).toBe(200);
+        await pg.raw(
+          `update shop_setting set value = value - 'pickup_hold_since' where key = 'payments'`,
+          [],
+        );
+        expect(await expirePickupHolds(container)).toBe(0);
+        expect(await statusOf(old)).toBe("pending");
+        // The same order is due as soon as the moment is there.
+        await switchedOn(100);
+        expect(await expirePickupHolds(container)).toBe(1);
+      });
+
+      it("works the same for a shop seeded from the second client", async () => {
+        expect(secondClient).toBeDefined();
+        const { container, place, setHold, switchedOn, reserved, statusOf } =
+          await setup(secondClient);
+        const pickup = await place(true, 30);
+        const cod = await place(false, 30);
+        expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
+        expect(await expirePickupHolds(container)).toBe(1);
+        expect(await statusOf(pickup)).toBe("canceled");
+        expect(await statusOf(cod)).toBe("pending");
+        expect(await reserved()).toBe(2);
       });
     });
   },
