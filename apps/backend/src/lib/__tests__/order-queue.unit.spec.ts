@@ -55,6 +55,9 @@ describe("order queue rows (#342)", () => {
     // Its reserved pieces went to another order.
     expect(toRow(order(), codes, new Set(["item_2"])).stock_short).toBe(true);
     expect(toRow(order(), codes, new Set(["item_9"])).stock_short).toBe(false);
+    // Staff let it use the pieces of another one.
+    const allowed = order({ metadata: { use_reserved_pieces: { at: "x", by: "user_1" } } });
+    expect(toRow(allowed, codes, new Set(["item_2"])).stock_short).toBe(false);
   });
 
   it("a new COD order inside Dhaka: not called, everything still to pack", () => {

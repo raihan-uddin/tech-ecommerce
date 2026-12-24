@@ -25,9 +25,12 @@ export type PackingPlan = {
   locations: { id: string; name: string | null }[];
   /** The location Medusa's own form starts with; null when the order has no delivery option. */
   form_location_id: string | null;
+  /** Staff let it take pieces that other orders have reserved (issue 2169). */
+  uses_reserved: boolean;
 };
 
 type OrderRow = {
+  metadata?: Record<string, unknown> | null;
   items?: ({
     id: string;
     title?: string | null;
@@ -49,6 +52,7 @@ export async function packingPlan(
   const { data } = await query.graph({
     entity: "order",
     fields: [
+      "metadata",
       "items.id",
       "items.title",
       "items.product_title",
@@ -112,6 +116,7 @@ export async function packingPlan(
     lines,
     locations: ids.map((id) => ({ id, name: locations.find((l) => l.id === id)?.name ?? null })),
     form_location_id: start?.service_zone?.fulfillment_set?.location?.id ?? null,
+    uses_reserved: !!order.metadata?.[USE_RESERVED],
   };
 }
 
@@ -195,6 +200,14 @@ export function packingLocation(
 
 type Body = { location_id?: unknown; items?: unknown } | undefined;
 
+/** Too few pieces for this order at all: staff cannot allow anything. */
+const TOO_FEW: Refusal = {
+  code: "takes_reserved",
+  message:
+    "Not packed: this order would take pieces that are reserved for another order. Get the " +
+    "missing products first. / " +
+    "প্যাক হয়নি: এই অর্ডার প্যাক করলে অন্য অর্ডারের জন্য রাখা পণ্য লেগে যাবে। আগে কম থাকা পণ্য সংগ্রহ করুন।",
+};
 const TAKES_RESERVED: Refusal = {
   code: "takes_reserved",
   message:
@@ -209,18 +222,19 @@ const TAKES_RESERVED: Refusal = {
 
 /**
  * Would packing these units take pieces that other orders have reserved (issue 2169)? Asked only
- * of a paid order that was placed with too little stock, until staff allow it for this order.
+ * of a paid order that was placed with too little stock. "may_allow": there are enough pieces, and
+ * staff have not allowed it for this order. "too_few": not even with the reserved ones.
  */
 export async function takesReserved(
   container: MedusaContainer,
   orderId: string,
   /** `packed`: units packed now; without it everything still open. */
   lines: { id: string; quantity: number; packed?: number }[],
-): Promise<boolean> {
+): Promise<false | "may_allow" | "too_few"> {
   const { metadata } = await container
     .resolve(Modules.ORDER)
     .retrieveOrder(orderId, { select: ["id", "metadata"] });
-  if (!lines.length || !stockShortOf(metadata).length || metadata?.[USE_RESERVED]) return false;
+  if (!lines.length || !stockShortOf(metadata).length) return false;
   const inventory = container.resolve(Modules.INVENTORY);
   const own = await inventory.listReservationItems(
     { line_item_id: lines.map((l) => l.id) },
@@ -242,11 +256,15 @@ export async function takesReserved(
     { inventory_item_id: own.map((r) => r.inventory_item_id) },
     { take: null },
   );
-  return levels.some((l) => {
-    if (!held.has(at(l))) return false;
+  const conflicts = levels.flatMap((l) => {
+    if (!held.has(at(l))) return [];
     const others = Number(l.reserved_quantity) - held.get(at(l))!;
-    return others > 0 && Number(l.stocked_quantity) - taken.get(at(l))! < others;
+    const left = Number(l.stocked_quantity) - taken.get(at(l))!;
+    return others > 0 && left < others ? [left] : [];
   });
+  if (!conflicts.length) return false;
+  if (conflicts.some((left) => left < 0)) return "too_few";
+  return metadata?.[USE_RESERVED] ? false : "may_allow";
 }
 
 /**
@@ -296,8 +314,10 @@ export async function packFromReservedLocation(
       const item = items.find((i) => i?.id === l.id);
       return item ? [{ ...l, packed: Number(item.quantity) }] : [];
     });
-    if (found && (await takesReserved(req.scope, req.params.id!, packing))) {
-      res.status(409).json({ type: "not_allowed", ...TAKES_RESERVED });
+    const taking = found && (await takesReserved(req.scope, req.params.id!, packing));
+    if (taking) {
+      const refusal = taking === "too_few" ? TOO_FEW : TAKES_RESERVED;
+      res.status(409).json({ type: "not_allowed", ...refusal });
       return;
     }
     if (found) {

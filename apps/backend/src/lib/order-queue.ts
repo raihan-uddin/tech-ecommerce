@@ -6,7 +6,7 @@ import { courierName } from "./couriers";
 import { getStoreStatus, STORE_STATUSES, type StoreStatus } from "./order-status";
 import { linesWithoutStock } from "./packing-location";
 import { paymentFeeOf } from "./settings/schemas";
-import { openStockShort } from "./stock-short";
+import { openStockShort, USE_RESERVED } from "./stock-short";
 import {
   COD_PROVIDER,
   DELIVERY_DHAKA,
@@ -52,7 +52,7 @@ export type QueueRow = {
   status: StoreStatus;
   /**
    * Products are missing (issue 2169): it was paid without enough stock and nobody has dealt with
-   * it yet, or pieces reserved for it are not there.
+   * it yet, or pieces reserved for it are not there and staff did not let it use others.
    */
   stock_short: boolean;
   /** Lines still to pack, as the core fulfilment route takes them; empty once packed. */
@@ -189,7 +189,8 @@ export function toRow(
     status,
     stock_short:
       status !== "cancelled" &&
-      (openStockShort(order.metadata).length > 0 || products.some((i) => withoutStock.has(i.id))),
+      (openStockShort(order.metadata).length > 0 ||
+        (!order.metadata?.[USE_RESERVED] && products.some((i) => withoutStock.has(i.id)))),
     to_pack:
       status === "new" || status === "paid"
         ? products

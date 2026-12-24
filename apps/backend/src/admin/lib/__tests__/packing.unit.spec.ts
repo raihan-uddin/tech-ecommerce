@@ -21,6 +21,8 @@ const data = (...lines: PackingLocations["lines"]): PackingLocations => ({
     .filter((l) => lines.some((x) => x.location_ids.includes(l.id)))
     .map((l) => ({ ...l })),
   form_location_id: "a",
+  takes_reserved: false,
+  without_stock: [],
 });
 
 describe("packingGroups (issue 1779)", () => {

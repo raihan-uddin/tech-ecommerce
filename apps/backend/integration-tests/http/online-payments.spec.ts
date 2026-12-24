@@ -1305,10 +1305,24 @@ medusaIntegrationTestRunner({
             }),
           ]);
           expect((await order.pack()).status).toBe(409);
+          // None at all: no button that cannot help, and the refusal does not name it.
+          await order.setStock(0);
+          expect(await seen(order.order_id)).toMatchObject({ takes_reserved: false });
+          expect((await order.use()).status).toBe(400);
+          const none = await order.pack();
+          expect(none.status).toBe(409);
+          expect(none.data.message).not.toContain("Use reserved pieces");
+          expect(refused.data.message).toContain("Use reserved pieces");
+          await order.setStock(1);
 
           expect((await order.use(viewer)).status).toBe(403);
           const allowed = await order.use();
           expect(allowed.status).toBe(200);
+          expect(await seen(order.order_id)).toMatchObject({
+            takes_reserved: false,
+            without_stock: [],
+          });
+          expect(await order.queued()).toBe(false);
           expect(await audited("order.use_reserved_pieces")).toEqual([
             expect.objectContaining({
               entity_id: order.order_id,

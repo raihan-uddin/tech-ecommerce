@@ -10,21 +10,24 @@ import { outsideOwnLocation, staffAccess } from "../../../../../lib/rbac/guard";
  * cannot pack there (the server refuses it either way).
  * → { lines: [{id, title, quantity, requires_shipping, location_ids}],
  *     locations: [{id, name (null: deleted), editable}], form_location_id,
- *     takes_reserved: packing it needs staff's yes, because it takes pieces of another order,
+ *     takes_reserved: packing it needs staff's yes, because it takes pieces of another order;
+ *     `uses_reserved`: they gave it,
  *     without_stock: titles of its lines whose reserved pieces are not all there (issue 2169) }
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const plan = await packingPlan(req.scope, req.params.id!);
   if (!plan) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found");
   const access = staffAccess(req);
-  const [takes_reserved, waiting] = await Promise.all([
+  const [taking, waiting] = await Promise.all([
     takesReserved(req.scope, req.params.id!, plan.lines),
     linesWithoutStock(req.scope),
   ]);
   res.json({
     ...plan,
-    takes_reserved,
-    without_stock: plan.lines.filter((l) => waiting.has(l.id)).map((l) => l.title),
+    takes_reserved: taking === "may_allow",
+    without_stock: plan.uses_reserved
+      ? []
+      : plan.lines.filter((l) => waiting.has(l.id)).map((l) => l.title),
     locations: plan.locations.map((l) => ({ ...l, editable: !outsideOwnLocation(access, l.id) })),
   });
 }

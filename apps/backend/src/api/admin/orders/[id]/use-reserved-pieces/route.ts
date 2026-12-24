@@ -9,17 +9,18 @@ import { markShortOrderWorkflow } from "../../../../../workflows/orders/mark-sho
 /**
  * POST /admin/orders/:id/use-reserved-pieces (`orders.edit`): this order may be packed with pieces
  * that other orders have reserved (issue 2169); those orders then wait. Written with the staff
- * member and the time; audited once. 400 when packing it takes nothing from another order.
+ * member and the time; audited once. 400 when packing it takes nothing
+ * from another order, or there are too few pieces even then.
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const order_id = req.params.id!;
   const { result } = await withOrderMetadataLock(req.scope, order_id, async () => {
     const plan = await packingPlan(req.scope, order_id);
     if (!plan) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found");
-    if (!(await takesReserved(req.scope, order_id, plan.lines))) {
+    if ((await takesReserved(req.scope, order_id, plan.lines)) !== "may_allow") {
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
-        "Packing this order takes no pieces from another order.",
+        "This order needs no pieces of another order, or there are not enough of them.",
       );
     }
     return markShortOrderWorkflow(req.scope).run({

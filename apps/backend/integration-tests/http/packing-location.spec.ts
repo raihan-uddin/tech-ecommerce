@@ -193,6 +193,9 @@ medusaIntegrationTestRunner({
           locations: [{ id: branch, name: "Branch", editable: true }],
           // Medusa's own form starts with the delivery option's location.
           form_location_id: main,
+          uses_reserved: false,
+          takes_reserved: false,
+          without_stock: [],
         });
         // As the order queue sends it.
         const packed = await pack(o.id, { items: o.pick("camera") });

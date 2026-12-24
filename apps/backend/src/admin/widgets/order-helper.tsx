@@ -1195,7 +1195,7 @@ function WithoutStockSection({ titles }: { titles: string[] }) {
       <Text size="small">{titles.join(", ")}</Text>
       <Help
         en="Not all pieces reserved for this order are in stock. Another order may have been packed with them. Get the missing products before you pack."
-        bn="এই অর্ডারের জন্য রিজার্ভ করা সব পণ্য স্টকে নেই। হয়তো অন্য অর্ডারে সেগুলো প্যাক হয়েছে। প্যাক করার আগে কম থাকা পণ্য সংগ্রহ করুন।"
+        bn="এই অর্ডারের জন্য রিজার্ভ করা সব পণ্য স্টকে নেই। হয়তো সেগুলো অন্য অর্ডারে চলে গেছে। প্যাক করার আগে কম থাকা পণ্য সংগ্রহ করুন।"
       />
     </div>
   );
@@ -1209,7 +1209,12 @@ function UseReservedSection({ orderId }: { orderId: string }) {
   const use = useMutation({
     mutationFn: () => apiPost(`/admin/orders/${orderId}/use-reserved-pieces`, {}),
     onSuccess: () => {
-      toast.success(t({ en: "This order can be packed now", bn: "এই অর্ডার এখন প্যাক করা যাবে" }));
+      toast.success(
+        t({
+          en: "This order may now use reserved pieces",
+          bn: "এই অর্ডারে এখন রিজার্ভ করা পণ্য ব্যবহার করা যাবে",
+        }),
+      );
       qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -1224,7 +1229,7 @@ function UseReservedSection({ orderId }: { orderId: string }) {
       }),
       description: t({
         en: "This order can then be packed with them. The other order waits for new stock. You cannot undo this.",
-        bn: "তাহলে সেগুলো দিয়ে এই অর্ডার প্যাক করা যাবে। অন্য অর্ডারটিকে নতুন স্টকের জন্য অপেক্ষা করতে হবে। এটি আর ফেরানো যায় না।",
+        bn: "এরপর রিজার্ভ করা পণ্য দিয়ে এই অর্ডার প্যাক করা যাবে। অন্য অর্ডারটিকে নতুন স্টকের জন্য অপেক্ষা করতে হবে। এটি আর ফেরানো যায় না।",
       }),
       confirmText: label,
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -1235,7 +1240,7 @@ function UseReservedSection({ orderId }: { orderId: string }) {
     <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
       <Help
         en="The pieces in stock are reserved for another order, so this order cannot be packed yet."
-        bn="স্টকে থাকা পণ্য অন্য অর্ডারের জন্য রিজার্ভ করা, তাই এই অর্ডার এখনো প্যাক করা যাবে না।"
+        bn="স্টকে থাকা পণ্য অন্য অর্ডারের জন্য রিজার্ভ করা আছে, তাই এই অর্ডার এখনো প্যাক করা যাবে না।"
       />
       <Button
         size="small"
