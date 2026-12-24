@@ -1,5 +1,10 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { categoryPaths, REVALIDATE_DELAY_MS, revalidateProducts } from "../storefront-revalidate";
+import {
+  categoryPaths,
+  priceListPaths,
+  REVALIDATE_DELAY_MS,
+  revalidateProducts,
+} from "../storefront-revalidate";
 
 const handles: Record<string, string> = {
   top: "cctv-camera",
@@ -28,6 +33,16 @@ describe("category pages of a product (#23)", () => {
     ]);
     expect(categoryPaths([{ id: "top" }], (id) => handles[id])).toEqual(["/cctv-camera"]);
     expect(categoryPaths([{ id: "gone" }], (id) => handles[id])).toEqual([]);
+  });
+});
+
+describe("price lists of a product's categories (#1098)", () => {
+  it("has one per category page, by the category's own handle", () => {
+    expect(priceListPaths(["/cctv-camera", "/cctv-camera/ip-camera"])).toEqual([
+      "/price-list/cctv-camera",
+      "/price-list/ip-camera",
+    ]);
+    expect(priceListPaths([])).toEqual([]);
   });
 });
 

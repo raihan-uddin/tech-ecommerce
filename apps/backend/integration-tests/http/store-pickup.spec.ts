@@ -144,6 +144,22 @@ medusaIntegrationTestRunner({
               )
             ).status,
           ).toBe(400);
+          // The same with other letter case, or with a query string.
+          const others = [
+            [`/store/Shipping-Options/${pick(STORE_PICKUP)}/calculate`, { cart_id: cart.id }],
+            [
+              `/store/carts/${cart.id}/shipping-methods?fields=id,/shipping-options/`,
+              { option_id: pick(STORE_PICKUP) },
+            ],
+          ] as const;
+          const answers: string[] = [];
+          for (const [url, body] of others) {
+            const res = await api.post(url, body, { headers, validateStatus: () => true });
+            answers.push(`${res.status} ${res.data.message}`);
+          }
+          expect(answers).toEqual(
+            others.map(() => "400 Store pickup is not available. Please choose home delivery."),
+          );
           expect((await pay(cart.id, SHOWROOM_PROVIDER)).status).toBe(400);
           const methods = (await api.get(`/store/carts/${cart.id}/payment-methods`, { headers }))
             .data;
