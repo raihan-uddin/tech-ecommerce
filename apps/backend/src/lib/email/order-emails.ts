@@ -452,14 +452,16 @@ export async function emailDataFor(
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
   if (!found) throw new Error("Shipment not found");
-  const { courier, tracking_number, tracking_url } = found.shipment;
-  // The shipped email is about the tracking number; a parcel status email can do without one.
-  if (!tracking_number && template === "order-shipped") {
+  const { courier, tracking_number, tracking_url, own_delivery } = found.shipment;
+  // The shipped email is about the tracking number; a parcel status email can do without one, and
+  // a parcel the shop's own people bring has none.
+  if (!tracking_number && !own_delivery && template === "order-shipped") {
     throw new Error("Shipment has no tracking number");
   }
   return {
     ...data,
     ...(tracking_number && { shipment: { courier, tracking_number, tracking_url } }),
+    ...(own_delivery && { own_delivery }),
     parcel: await parcelData(container, ref.order_id, ref.fulfillment_id),
   };
 }
