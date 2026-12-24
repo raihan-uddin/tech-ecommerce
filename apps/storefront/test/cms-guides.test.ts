@@ -211,8 +211,10 @@ describe("CMS stays off the shop (issue 519)", () => {
       expect(source, path).not.toMatch(/searchParams/);
     }
     const data = read("../src/lib/data/cms.ts");
-    expect(data).toContain('import("payload")');
-    expect(data).toContain("cmsEnabled()");
+    const reader = read("../src/lib/data/cms-read.ts");
+    expect(reader).toContain('import("payload")');
+    expect(reader).not.toMatch(/^import (?!type).*from "payload"/m);
+    expect(reader).toContain("cmsEnabled()");
     expect(data).toContain("overrideAccess: false");
     expect(Posts.hooks?.afterChange).toContain(revalidateContent);
     expect(Posts.hooks?.afterDelete).toContain(revalidateContentDelete);
