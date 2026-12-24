@@ -276,6 +276,23 @@ medusaIntegrationTestRunner({
         expect(enabled).toMatchObject({ source: "medusa", actor_user_id: owner.user.id });
       });
 
+      it("disable-staff apply: the Cloudflare settings cannot be read, the account is off and the Owners are told", async () => {
+        const owner = await staffUser(container, "owner");
+        const helper = await staffUser(container, "owner");
+        jest
+          .spyOn(container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE), "getConfig")
+          .mockImplementation((async (slug: string) => {
+            if (slug === "cloudflare_access") throw new Error("cannot be read");
+            return { slug, values: BREVO };
+          }) as never);
+
+        const lines = await switchOff(helper.user.email, "apply");
+        expect(await activeOwnerIds(container)).toEqual([owner.user.id]);
+        expect(lines).toContain("The Cloudflare Access staff group was not updated");
+        expect(lines).toContain(`Told by email: ${owner.user.email}`);
+        expect(sent.map((m) => m.to)).toEqual([owner.user.email]);
+      });
+
       it("disable-staff refuses, says why and writes nothing", async () => {
         const owner = await staffUser(container, "owner");
         const off = await staffUser(container, "manager");

@@ -160,15 +160,32 @@ So that it is not needed again: a second Owner at the client, and the recovery c
 
 The call breaks off before step 4 and the Owner did not set up two-factor sign-in, or it turns out that the caller is not the Owner: switch the helper account off at once, on the server. In a new shell set `P`, `V`, `dc` and `H` again.
 
+First look, without writing:
+
 ```sh
-dc run --rm --no-deps medusa-server medusa exec ./src/scripts/disable-staff.js "$H"          # writes nothing
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/disable-staff.js "$H"
+```
+
+The first line must show the **helper's** address. *Active Owners after this* must name the real Owner. Anything else: stop.
+
+```sh
 dc run --rm --no-deps medusa-server medusa exec ./src/scripts/disable-staff.js "$H" apply
 ```
 
+It ends with `… is switched off and signed out everywhere.` After an error, run the first command again: `switched off already` means it worked.
+
 - It does what switching off in Roles & staff does: the account is signed out everywhere, and its two-factor setup and waiting invites are removed. The activity log shows `user.disable` with the source *system*, and the other active Owners get an email.
-- It refuses the last active Owner. So it does not work after the **old** account was switched off (mailbox gone): then call the lead.
-- Was the caller not the Owner? Then also read in the activity log what the helper account did, and tell the lead and the client's recovery contact.
+- It refuses the last active Owner, so it does not work when the real Owner's account is switched off already: see below.
 - It works for any staff account, with its address in place of `$H`.
+
+**The caller was not the Owner.** Tell the lead and the client's recovery contact at once. When the helper account is off, read in Settings → Activity log what it did, with the real Owner. Look for `role.change`, `user.enable` and new staff accounts (`staff.invite`): switch every other account that it made or raised off too.
+
+**The false caller has already switched the real Owner off.** The helper account is then the last active Owner, and the script refuses it:
+
+1. Make sure who the real Owner is, as in [step 1](#1-make-sure-it-is-the-owner).
+2. Do [step 2](#2-add-the-helper-account-on-the-server) with a **new** address of the real Owner. This makes them an active Owner again.
+3. Switch the false caller's helper account off with the two commands above, with **its** address as `H`. *Active Owners after this* now names the real Owner's new address.
+4. The real Owner signs in with the new address and switches their old account **on** again. Then go on with steps 3 and 4, and read the activity log as above.
 
 Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, and all of it on a server.
 

@@ -55,8 +55,9 @@ export default async function disableStaff({ container, args }: ExecArgs) {
     },
   });
   logger.info(`${email} is switched off and signed out everywhere.`);
-  // As after the admin's switch-off, but waited for: the process ends with this script.
-  if ((await syncAccessGroup(container)) === "failed") {
+  // As after the admin's switch-off, but waited for: the process ends with this script. It throws
+  // when the saved Cloudflare settings cannot be read; the Owners are told all the same.
+  if ((await syncAccessGroup(container).catch(() => "failed")) === "failed") {
     logger.warn("The Cloudflare Access staff group was not updated. Remove the address by hand.");
   }
   await tellOwners(
