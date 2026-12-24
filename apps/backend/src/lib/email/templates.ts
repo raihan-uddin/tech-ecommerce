@@ -192,7 +192,10 @@ const T = {
     reviewLink: (title: string) => `Write a review: ${title}`,
     reviewNote:
       "To write a review, sign in to the account you ordered with. We will not ask again for a review of this order.",
-    stop: { alerts: "Stop all price and stock alert emails" },
+    stop: {
+      alerts: "Stop all price and stock alert emails",
+      reviews: "Stop review request emails",
+    },
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -314,7 +317,10 @@ const T = {
     reviewLink: (title: string) => `রিভিউ লিখুন: ${title}`,
     reviewNote:
       "রিভিউ লিখতে যে অ্যাকাউন্ট দিয়ে অর্ডার করেছিলেন, সেটিতে লগইন করুন। এই অর্ডারের রিভিউ চেয়ে আর ইমেইল পাঠাব না।",
-    stop: { alerts: "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন" },
+    stop: {
+      alerts: "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন",
+      reviews: "রিভিউ চেয়ে ইমেইল পাঠানো বন্ধ করুন",
+    },
   },
 } satisfies Record<Locale, unknown>;
 

@@ -309,6 +309,64 @@ medusaIntegrationTestRunner({
         expect((await statuses()).filter((s) => s === "guest notified")).toHaveLength(2);
       });
 
+      it("a guest signed up first and the account's email changed: the guest gets the email, the account its own at the new address", async () => {
+        const me = await member("01711171806");
+        brevo.down = true;
+        for (const n of [0, 1]) {
+          expect((await stockAlert(n)).status).toBe(201);
+          expect((await stockAlert(n, me)).status).toBe(201);
+        }
+        await sweep();
+        expect(await statuses()).toEqual([
+          "account sending",
+          "account sending",
+          "guest sending",
+          "guest sending",
+        ]);
+
+        const next = "moved@example.test";
+        await pg().raw(`update customer set email = ? where email = ?`, [next, EMAIL]);
+        await confirmEmail(getContainer(), next);
+        // Also while Brevo is still down: the old address's email no longer decides over them.
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        expect(await statuses()).toEqual([
+          "account active",
+          "account active",
+          "guest sending",
+          "guest sending",
+        ]);
+        brevo.down = false;
+        await retryFailedEmails(getContainer(), inMinutes(30));
+        await sweep();
+        expect(
+          alertMails()
+            .map((m) => m.to)
+            .sort(),
+        ).toEqual([next, next, EMAIL, EMAIL]);
+        expect(new Set((await statuses()).map((s) => s.split(" ")[1]))).toEqual(
+          new Set(["notified"]),
+        );
+        await sweep(); // one each, no second one
+        expect(alertMails()).toHaveLength(4);
+      });
+
+      it("the old address stops the emails: an account that moved away from it keeps its alert", async () => {
+        const me = await member("01711171807");
+        brevo.down = true;
+        await stockAlert(0);
+        await stockAlert(0, me);
+        await sweep();
+        const next = "moved@example.test";
+        await pg().raw(`update customer set email = ? where email = ?`, [next, EMAIL]);
+        await confirmEmail(getContainer(), next);
+        await stopEmails(getContainer(), EMAIL, ["alerts"]);
+        brevo.down = false;
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        expect(await statuses()).toEqual(["account active", "guest cancelled"]);
+        await sweep();
+        expect(alertMails().map((m) => m.to)).toEqual([next]);
+      });
+
       it("nothing is sent while the stop list cannot be read: alerts wait, a queued email is tried again", async () => {
         const container = getContainer();
         const warn = jest.spyOn(container.resolve("logger"), "warn");
@@ -338,6 +396,14 @@ medusaIntegrationTestRunner({
         await retryFailedEmails(container, inMinutes(30));
         await sweep();
         expect(brevo.sent).toHaveLength(2);
+        // The retried one has its stop link and the one-click headers, like the new one.
+        for (const mail of alertMails()) {
+          const token = linkToken(mail.text);
+          expect(token).not.toBe("");
+          expect(mail.headers).toMatchObject({
+            "List-Unsubscribe": expect.stringContaining(token),
+          });
+        }
         expect(await statuses()).toEqual(["guest notified", "guest notified"]);
       });
 
