@@ -23,6 +23,8 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 
 All of the following happens in one database transaction (all or nothing). Running it again is safe and changes nothing more.
 
+If the shop was put back on v0.35.2 or older for a while: that version does not remove staff's message to the customer about a return. After going forward again, run the erase again for everyone erased in that time.
+
 | Where | What happens | Kept, and why |
 |---|---|---|
 | Customer record | Name, email, phone and company removed; marked `erased_at` | The record itself, because orders point to it. It shows as a nameless customer. |
