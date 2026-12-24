@@ -102,7 +102,7 @@ test("saved packages: doors go to the builder, no price is said, a lock on reque
 
   const doors = rows.filter({ hasText: "Two office doors" });
   await expect(doors.getByTestId("package-requested")).toHaveText(
-    "On request, not in the total: 2 × Magnetic lock",
+    "Not enough in stock, so not in the total: 2 × Magnetic lock",
   );
   await expect(doors).toContainText("৳18,000");
   await expect(doors.getByTestId("package-note")).toContainText("one question about the doors");
@@ -160,7 +160,7 @@ test("a quotation with a lock on request: who to call, a price change, then the 
   await signIn(page, phone, "/account/quotations");
   const main = page.locator("main");
   await expect(main.getByTestId("quotation-requested")).toHaveText(
-    "On request, not in the total: 2 × Magnetic lock",
+    "Not enough in stock, so not in the total: 2 × Magnetic lock",
   );
   const form = main.getByTestId("accept-contact");
   await expect(form).toContainText("we use them to call you about this lock");
@@ -223,6 +223,7 @@ test("shared links: a lock on request without an amount; a package that cannot b
   await expect(lock).toContainText("Magnetic lock");
   await expect(lock).toContainText("—");
   await expect(lock).not.toContainText("৳");
+  await expect(main.getByTestId("share-all-good")).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Add all to cart" })).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Open & change in builder" })).toHaveAttribute(
     "href",
@@ -230,6 +231,10 @@ test("shared links: a lock on request without an amount; a package that cannot b
   );
   expect(await axeViolations(page)).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await expect(lock).toContainText("If you order, we call you about it.");
+  await page.goto(`/bn/b/${code}`);
+  await expect(lock).toContainText("অর্ডার করলে এটি নিয়ে আমরা আপনাকে কল করব।");
   await noOverflow(page);
 
   await page.goto(`/bn/b/${await share({ label: null, current: null })}`);

@@ -35,6 +35,16 @@ describe("shared package: all good", () => {
     expect(allGood(share({ now: [line(5, 4), line(2, 1)] }))).toBe(false);
   });
 
+  it("not when a lock is missing for want of stock", () => {
+    const ok = share({});
+    const lock = { variant_id: "variant_9", title: "Lock", quantity: 1 };
+    const withLocks = (requested: (typeof lock)[] | null) =>
+      allGood({ ...ok, current: { ...ok.current!, requested } });
+    expect(withLocks([lock])).toBe(false);
+    expect(withLocks([])).toBe(true);
+    expect(withLocks(null)).toBe(true);
+  });
+
   it("not when it cannot be priced now", () => {
     expect(allGood({ ...share({}), current: null })).toBe(false);
   });

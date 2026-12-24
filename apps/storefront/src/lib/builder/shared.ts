@@ -36,7 +36,8 @@ export type SharedPackage = PackageRequest & {
 
 /**
  * "Everything is still compatible and in stock": the package can be ordered, no part is flagged
- * and every part it was shared with is still in it (a swapped part is not "all good").
+ * every part it was shared with is still in it (a swapped part is not "all good") and no lock is
+ * missing from it for want of stock.
  */
 export function allGood(share: Pick<SharedPackage, "shared" | "current" | "stock_flags">) {
   if (!share.current) return false;
@@ -44,6 +45,7 @@ export function allGood(share: Pick<SharedPackage, "shared" | "current" | "stock
   return (
     share.current.status === "ok" &&
     share.stock_flags.length === 0 &&
+    !share.current.requested?.length &&
     share.shared.lines.every((l) => now.has(l.variant_id))
   );
 }

@@ -42,6 +42,11 @@ export type CartPackageMeta = {
   edit: string;
   /** How the package's installation is priced (the result's `installation.mode`); never a line. */
   install: string;
+  /**
+   * Security: locks the customer asked for that are not enough in stock, so in no line. They go
+   * with the lines into the order, where staff read whom to call about them.
+   */
+  requested?: { variant_id: string; title: string; quantity: number }[];
 };
 
 /** The id the package route makes (`pkg_` + 16 hex); the storefront reads the same pattern. */
@@ -164,6 +169,13 @@ async function addSecurityPackage(
     label: securityLabel(answers),
     edit: Buffer.from(JSON.stringify(state)).toString("base64url"),
     install: result.installation.mode,
+    ...(requested.length && {
+      requested: requested.map(({ variant_id, title, quantity }) => ({
+        variant_id,
+        title,
+        quantity,
+      })),
+    }),
   };
   await addLines(container, cartId, pkg, lines, replace);
   return { package_id: id, requested };

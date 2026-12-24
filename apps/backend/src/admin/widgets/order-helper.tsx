@@ -45,6 +45,7 @@ import {
   isPickupOrder,
   isShowroomOrder,
   milestones,
+  missingLocks,
   OTHER_COURIER,
   OWN_DELIVERY,
   OWN_DELIVERY_NAME,
@@ -1092,6 +1093,34 @@ function CustomerNoteSection({ note }: { note: string }) {
   );
 }
 
+/** Locks the customer asked for that were not enough in stock: the shop said it calls about them. */
+function MissingLocksSection({ locks }: { locks: ReturnType<typeof missingLocks> }) {
+  const { lang, t } = useLang();
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="missing-locks">
+      <Text weight="plus">
+        {t({
+          en: "Call the customer: a lock is missing from this order",
+          bn: "গ্রাহককে কল করুন: এই অর্ডারে একটি লক নেই",
+        })}
+      </Text>
+      <ul>
+        {locks.map((l, i) => (
+          <li key={i}>
+            <Text size="small" className="break-words">
+              {l.quantity} × {l.title}
+            </Text>
+          </li>
+        ))}
+      </ul>
+      <Help
+        en="The customer asked for this lock, but there was not enough in stock. It is not in the order and not paid for. The name and mobile for the call are under Demand, Product requests."
+        bn="গ্রাহক এই লক চেয়েছিলেন, কিন্তু স্টকে যথেষ্ট ছিল না। এটি অর্ডারে নেই এবং এর দাম নেওয়া হয়নি। কল করার নাম ও মোবাইল নম্বর Demand পেজের “পণ্যের অনুরোধ” অংশে আছে।"
+      />
+    </div>
+  );
+}
+
 /**
  * The online-payment fee (issue 494): one order line without a product, already in the total
  * and paid at the gateway. Staff see what it is, so it is not packed or refunded as an item.
@@ -1183,6 +1212,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
   const cancelled = d && customerCancel(d.order.metadata);
+  const locks = missingLocks(order.items);
   const fee = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
   );
@@ -1200,6 +1230,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />
       ))}
+      {locks.length > 0 && <MissingLocksSection locks={locks} />}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}

@@ -1665,8 +1665,8 @@
     "emailsUnavailable": "We can't show this right now. Please try again later.",
     "emailsOrders": "Emails about your orders and your account always come.",
     "packageNoPrice": "We can't show today's price for this package right now. Open it in the builder to check it.",
-    "packageDoorNote": "Open it in the builder to answer one question about the doors. There you can get a quote, share it or add it to the cart.",
-    "requestedItems": "On request, not in the total: {items}"
+    "packageDoorNote": "Open it in the builder to answer one question about the doors. There you can get a quotation, share it or add it to the cart.",
+    "requestedItems": "Not enough in stock, so not in the total: {items}"
   },
   "confirmEmail": {
     "noticeTitle": "Confirm your email address",
@@ -2222,7 +2222,7 @@
     "whatsappText": "About this shared CCTV package:",
     "eyebrowSecurity": "Shared door access or attendance package",
     "noPrice": "We can't show today's price for this package right now. Open it in the builder or ask us.",
-    "requested": "Out of stock: on request, not in the total",
+    "requested": "Not enough in stock, so not in the total. If you order, we call you about it.",
     "whatsappTextSecurity": "About this shared door access or attendance package:"
   },
   "emailStop": {
