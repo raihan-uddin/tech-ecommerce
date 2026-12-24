@@ -47,9 +47,9 @@ longer asked about until the courier is switched on again.
   shows beside the tracking number. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.
 - Cash on Delivery: the unpaid amount goes on the first parcel of an order; later parcels of the
-  same order collect nothing. If another parcel of the order was cancelled, returned or got no
-  clear answer while money is due, the store refuses and asks you to book by hand with the right
-  amount.
+  same order collect nothing. If another parcel of the order was sent by hand, cancelled, returned
+  or got no clear answer while money is due, the store refuses and asks you to book by hand with
+  the right amount.
 - In sandbox mode the buttons say "(test)" and the customer gets no email or tracking number.
 
 ## Limits (for now)

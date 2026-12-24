@@ -2,7 +2,13 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import pruneJob from "../../src/jobs/webhook-events-prune";
-import { CANCEL_UNKNOWN, COD_UNSURE, syncCourierStatuses } from "../../src/lib/courier-api/booking";
+import {
+  CANCEL_UNKNOWN,
+  COD_UNSURE,
+  OTHER_MODE,
+  PARCEL_MAYBE_THERE,
+  syncCourierStatuses,
+} from "../../src/lib/courier-api/booking";
 import {
   FAKE_COURIER,
   FAKE_VALUES,
@@ -579,6 +585,109 @@ medusaIntegrationTestRunner({
         expect((await o.cancel(o.a)).status).toBe(200);
         expect((await o.book(o.b)).data.message).toBe(COD_UNSURE);
         expect(courier.parcels).toHaveLength(1);
+      });
+
+      it("COD: refused after a cancel without a clear answer, until the parcel moves on", async () => {
+        const o = await twoParcels();
+        await configure(o.container, FAKE_VALUES);
+        expect((await o.book(o.a)).status).toBe(200);
+        courier.state.fail = new CourierError("Did not cancel the parcel. (HTTP 502)");
+        expect((await o.cancel(o.a)).data.message).toBe(CANCEL_UNKNOWN);
+        expect((await o.metadata(o.a))!.courier_booking).toMatchObject({
+          status: "packed",
+          cancel_unclear: true,
+        });
+        expect((await o.book(o.b)).data.message).toBe(COD_UNSURE);
+        // The parcel moves on at the courier: it was not cancelled, so it collects the money.
+        courier.state.status = "in_transit";
+        await syncCourierStatuses(o.container);
+        expect((await o.metadata(o.a))!.courier_booking).not.toHaveProperty("cancel_unclear");
+        expect((await o.book(o.b)).status).toBe(200);
+        expect(courier.parcels.at(-1)!.cod_amount).toBe(0);
+      });
+
+      it("COD: refused once the other parcel was sent by hand", async () => {
+        const hand = await twoParcels();
+        await configure(hand.container, FAKE_VALUES);
+        const { items } = (
+          await hand.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+            entity: "order",
+            fields: ["items.id"],
+            filters: { id: hand.order.id },
+          })
+        ).data[0] as unknown as { items: { id: string }[] };
+        const shipped = await api.post(
+          `/admin/orders/${hand.order.id}/fulfillments/${hand.a}/shipments`,
+          {
+            items: [{ id: items[0]!.id, quantity: 1 }],
+            labels: [{ tracking_number: "PA10001", tracking_url: "", label_url: "" }],
+            additional_data: { courier: "pathao" },
+          },
+          opts(hand.manager.headers),
+        );
+        expect(shipped.status).toBe(200);
+        expect((await hand.book(hand.b)).data.message).toBe(COD_UNSURE);
+      });
+
+      it("a cancelled fulfilment the courier may still hold: `checked` is needed even when paid", async () => {
+        const o = await twoParcels();
+        await configure(o.container, FAKE_VALUES);
+        const headers = opts(o.manager.headers);
+        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["payment_collections.payments.id"],
+          filters: { id: o.order.id },
+        });
+        const paid = data[0] as unknown as {
+          payment_collections: { payments: { id: string }[] }[];
+        };
+        const owner = await staffUser(o.container, "owner");
+        const capture = `/admin/payments/${paid.payment_collections[0]!.payments[0]!.id}/capture`;
+        expect((await api.post(capture, {}, opts(owner.headers))).status).toBe(200);
+
+        courier.state.fail = new CourierError("Test courier did not answer.");
+        expect((await o.book(o.a)).status).toBe(422);
+        const cancelled = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${o.a}/cancel`,
+          {},
+          headers,
+        );
+        expect(cancelled.status).toBe(200);
+        const asked = courier.calls.length;
+        const refused = await o.book(o.b);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toBe(PARCEL_MAYBE_THERE);
+        expect(courier.calls).toHaveLength(asked);
+        expect((await o.book(o.b, { checked: true })).status).toBe(200);
+        expect(courier.parcels.at(-1)!.cod_amount).toBe(0);
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        expect(await audit.listAuditEntries({ action: "courier.book_again" })).toHaveLength(1);
+      });
+
+      it.each([
+        ["sandbox", "live"],
+        ["live", "sandbox"],
+      ])("a %s booking is not asked about or cancelled in %s mode", async (made, other) => {
+        const p = await packedOrder();
+        const headers = opts(p.manager.headers);
+        await configure(p.container, { ...FAKE_VALUES, mode: made });
+        expect((await api.post(p.base, { courier: FAKE_COURIER }, headers)).status).toBe(200);
+        const id = (await p.booking())!.consignment_id;
+        const asked = () => courier.calls.filter((c) => !c.startsWith("book "));
+
+        await configure(p.container, { ...FAKE_VALUES, mode: other });
+        courier.state.status = "in_transit";
+        await syncCourierStatuses(p.container);
+        const cancel = await api.post(`${p.base}/cancel`, { reason: "test" }, headers);
+        expect(cancel.status).toBe(400);
+        expect(cancel.data.message).toBe(OTHER_MODE);
+        expect(asked()).toEqual([]);
+        expect(await p.booking()).toMatchObject({ status: "packed" });
+
+        await configure(p.container, { ...FAKE_VALUES, mode: made });
+        await syncCourierStatuses(p.container);
+        expect(asked()).toEqual([`track ${id}`]);
+        expect(await p.booking()).toMatchObject({ status: "in_transit" });
       });
 
       it("a cancel waits for a booking of the same order", async () => {

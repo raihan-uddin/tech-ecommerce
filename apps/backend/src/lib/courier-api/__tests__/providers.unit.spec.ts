@@ -3,8 +3,11 @@ import {
   bookingOf,
   CANCEL_UNKNOWN,
   COD_UNSURE,
+  OTHER_MODE,
+  PARCEL_MAYBE_THERE,
   COURIER_PROVIDERS,
   COURIER_WEBHOOKS,
+  parcelCod,
   parcelFor,
 } from "../booking";
 import { clearPathaoTokens, PATHAO_BASE, pathaoStatus } from "../pathao";
@@ -525,14 +528,17 @@ describe("parcelFor: the parcel sent to a courier", () => {
   const cod = { amount: 5060, provider_id: "pp_system_default", captured_at: null };
   const f = (
     id: string,
-    extra: { metadata?: Record<string, unknown>; canceled_at?: string } = {},
+    extra: { metadata?: Record<string, unknown>; canceled_at?: string; shipped_at?: string } = {},
   ) => ({
     id,
     created_at: `2026-12-0${id.slice(-1)}T00:00:00Z`,
     items: [{ line_item_id: "li_1", quantity: 2, title: "Test camera" }],
     ...extra,
   });
-  const order = (fulfillments: ReturnType<typeof f>[], payments = [cod]) => ({
+  const order = (
+    fulfillments: ReturnType<typeof f>[],
+    payments: (Omit<typeof cod, "captured_at"> & { captured_at: string | null })[] = [cod],
+  ) => ({
     id: "order_1",
     display_id: 1042,
     shipping_address: {
@@ -545,6 +551,9 @@ describe("parcelFor: the parcel sent to a courier", () => {
     },
     fulfillments,
     payment_collections: [{ payments }],
+    summary: {
+      pending_difference: payments.reduce((s, p) => s + (p.captured_at ? 0 : p.amount), 0),
+    },
   });
 
   it("takes the address, a normalised mobile number and the unpaid COD amount", () => {
@@ -598,6 +607,8 @@ describe("parcelFor: the parcel sent to a courier", () => {
       ["returned", { metadata: booking({ status: "returned" }) }],
       ["without a clear answer", { metadata: pending }],
       ["booked in test mode", { metadata: booking({ sandbox: true }) }],
+      ["whose cancel got no clear answer", { metadata: booking({ cancel_unclear: true }) }],
+      ["shipped by hand", { shipped_at: "2026-12-02" }],
       [
         "still at the courier for a cancelled fulfilment",
         { metadata: booking(), canceled_at: "2026-12-02" },
@@ -606,6 +617,17 @@ describe("parcelFor: the parcel sent to a courier", () => {
       const first = f("ful_1", extra);
       expect(() => book(first)).toThrow(COD_UNSURE);
       expect(book(first, [{ ...cod, captured_at: "2026-12-04" as never }])).toBe(0);
+    });
+
+    it("the booking sends exactly what the label prints", () => {
+      const first = f("ful_1", { metadata: booking() });
+      const o = order([first, second]);
+      expect(parcelCod(o, second)).toEqual({ state: "sure", amount: 0 });
+      expect(parcelFor(o, second).cod_amount).toBe(0);
+      expect(parcelCod(o, first)).toEqual({ state: "sure", amount: 5060 });
+      expect(() => parcelFor({ ...o, summary: { pending_difference: 4000 } }, second)).toThrow(
+        COD_UNSURE,
+      );
     });
 
     it("two normal parcels, or two test parcels, are booked as before", () => {
@@ -626,9 +648,12 @@ describe("parcelFor: the parcel sent to a courier", () => {
 });
 
 describe("the shared messages on the order page", () => {
-  it.each([COD_UNSURE, CANCEL_UNKNOWN])("has a Bangla text: %s", (message) => {
-    const text = errorText(new Error(message));
-    expect(text.en).toBe(message);
-    expect(text.bn).toMatch(/[\u0980-\u09ff]/);
-  });
+  it.each([COD_UNSURE, CANCEL_UNKNOWN, PARCEL_MAYBE_THERE, OTHER_MODE])(
+    "has a Bangla text: %s",
+    (message) => {
+      const text = errorText(new Error(message));
+      expect(text.en).toBe(message);
+      expect(text.bn).toMatch(/[\u0980-\u09ff]/);
+    },
+  );
 });

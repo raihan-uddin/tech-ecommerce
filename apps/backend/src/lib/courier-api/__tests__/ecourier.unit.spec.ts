@@ -140,6 +140,20 @@ describe("eCourier (Merchant API v5.1)", () => {
     expect(courier.calls).toHaveLength(4); // one try each
   });
 
+  it("an HTTP 5xx is never a clear no, whatever response_code its body says", async () => {
+    for (const [status, inBody] of [
+      [500, 422],
+      [502, 400],
+      [503, 401],
+    ] as const) {
+      courier.state.next = [courier.json(status, errors(inBody, "Bad gateway"))];
+      const err = await provider()
+        .book(PARCEL)
+        .catch((e: CourierError) => e);
+      expect(err).toMatchObject({ refused: false });
+    }
+  });
+
   it("a timeout or eCourier's 500 leaves the outcome open and is not retried when booking", async () => {
     courier.state.next = [new DOMException("The operation was aborted", "TimeoutError")];
     expect(

@@ -22,10 +22,15 @@ order page.
 `POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
 on the first parcel of an order. A courier not listed here is booked by hand.
 
-While that money is due, a parcel is **refused** when another parcel of the same order was
-cancelled, is coming back or was returned, got no clear answer, or was booked in the other mode
-(sandbox or live): the store cannot know which parcel collects the money. Book it by hand with
-the right amount to collect.
+While that money is due, a parcel is **refused** when another parcel of the same order was sent
+by hand, was cancelled (or its cancel got no clear answer), is coming back or was returned, got
+no clear answer, or was booked in the other mode (sandbox or live), and when the order's total or
+payment changed: the store cannot know what this parcel must collect. Book it by hand with the
+right amount to collect. The printed label uses the same rule and then says "Check with the
+office".
+
+When a packed parcel was cancelled in the store but may still be at the courier, booking the
+goods again needs "I checked the courier portal", also when the order is paid.
 
 ## Rules that hold for every courier
 
@@ -44,6 +49,9 @@ the right amount to collect.
   no tracking number; staff see the number on the order page.
 - **Status** comes from the courier's API: the store asks every 15 minutes about parcels that
   are not yet delivered, returned or cancelled.
+- **Switching between `Sandbox` and `Live`:** a parcel is asked about and cancelled only in the
+  mode it was booked in. Before switching, finish the open parcels: until you switch back their
+  status stands still and they are handled on the courier's website.
 - **Callbacks** (where a courier has them) only make the store ask sooner. The store never takes
   a status from a callback, so nobody who learns the callback secret can change an order. The
   callback address is `https://api.<domain>/hooks/couriers/<courier>`; it answers "not found"

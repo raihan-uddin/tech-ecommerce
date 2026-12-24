@@ -92,6 +92,24 @@ export function pendingBooking(f: Fulfillment): { courier: string; reference: st
     : null;
 }
 
+/**
+ * The reference or number of a parcel booked for a fulfilment that was cancelled since, which the
+ * courier may still hold (the server's `maybeThere` rule): staff look it up before booking again.
+ */
+export function earlierParcel(fulfillments: Fulfillment[] | undefined): string | null {
+  for (const f of fulfillments ?? []) {
+    if (!f.canceled_at) continue;
+    const pending = pendingBooking(f);
+    if (pending) return pending.reference;
+    const b = f.metadata?.courier_booking as
+      { status?: string; tracking_number?: string } | undefined;
+    if (b && !["delivered", "returned", "cancelled"].includes(b.status ?? "")) {
+      return b.tracking_number ?? "";
+    }
+  }
+  return null;
+}
+
 /** The courier's latest status for a parcel booked by API, or null (booked by hand). */
 export function courierStatus(f: Fulfillment): { label: Text; raw: string | null } | null {
   const b = f.metadata?.courier_booking as { status?: string; raw_status?: string } | undefined;

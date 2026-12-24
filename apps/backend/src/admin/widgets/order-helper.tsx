@@ -45,6 +45,7 @@ import {
   isShowroomOrder,
   milestones,
   OTHER_COURIER,
+  earlierParcel,
   pendingBooking,
   pickupReady,
   safeTrackingHref,
@@ -304,6 +305,8 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
   const urlError = trackingUrlError(url);
   const numberError = trackingNumberError(tracking);
   const pending = pendingBooking(f);
+  const earlier = earlierParcel(data.order.fulfillments);
+  const mustCheck = !!pending || earlier !== null;
   const done = () => {
     toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
     qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
@@ -324,7 +327,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
     mutationFn: () =>
       apiPost(`/admin/orders/${data.order.id}/fulfillments/${f.id}/courier-booking`, {
         courier: code,
-        ...(pending && { checked: true }),
+        ...(mustCheck && { checked: true }),
         ...(destination && { destination }),
       }),
     onSuccess: done,
@@ -365,7 +368,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
             disabled={ship.isPending || destination === null}
             onClick={() => book.mutate()}
           >
-            {pending
+            {mustCheck
               ? t({
                   en: `I checked the courier portal: book with ${label.en} again`,
                   bn: `কুরিয়ার পোর্টালে দেখেছি, ${label.bn}-এ আবার বুক করুন`,
@@ -377,6 +380,14 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
               {t({
                 en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first. If the parcel is there, enter its tracking number below instead of booking again.`,
                 bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
+              })}
+            </Text>
+          )}
+          {!pending && earlier !== null && (
+            <Text size="small" className="text-ui-fg-error">
+              {t({
+                en: `An earlier parcel of this order (${earlier}) was cancelled here but may still be at the courier. Look for it on the courier portal first, so the goods are not sent twice.`,
+                bn: `এই অর্ডারের আগের একটি পার্সেল (${earlier}) এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। পণ্য যেন দুবার না যায়, আগে কুরিয়ার পোর্টালে খুঁজে দেখুন।`,
               })}
             </Text>
           )}

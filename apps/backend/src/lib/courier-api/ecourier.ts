@@ -79,9 +79,12 @@ export const ecourierProvider: ProviderFactory = (v) => {
     }
     return res;
   }
-  /** eCourier repeats the HTTP status as `response_code` in the body; the body's is the clearer. */
+  /**
+   * eCourier repeats the HTTP status as `response_code` in the body; the body's is the clearer.
+   * Not after a server error: whatever its body says, the outcome is unknown.
+   */
   const code = ({ status, body }: CourierResponse) =>
-    Number.isInteger(body.response_code) ? (body.response_code as number) : status;
+    status < 500 && Number.isInteger(body.response_code) ? (body.response_code as number) : status;
   const failed = (what: string, res: CourierResponse) =>
     new CourierError(
       `eCourier ${what}. ${courierReasons(res.body) || `(HTTP ${res.status})`}`,
