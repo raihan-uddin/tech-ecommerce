@@ -41,7 +41,9 @@ export const eventHash = (fields: Record<string, unknown>) =>
 /** Only the fields named in `keep`, as text, long ones cut. */
 export const keptPayload = (fields: Record<string, unknown>, keep: readonly string[]) =>
   Object.fromEntries(
-    keep.filter((k) => typeof fields[k] === "string").map((k) => [k, String(fields[k]).slice(0, 200)]),
+    keep
+      .filter((k) => typeof fields[k] === "string")
+      .map((k) => [k, String(fields[k]).slice(0, 200)]),
   );
 
 export type KeptEvent = { id: string; created: boolean } | undefined;
