@@ -78,7 +78,7 @@ export const NOT_RECORDED: Record<Exclude<CodCashResult["result"], "recorded">, 
     bn: "টাকার অঙ্ক এখন আর নিশ্চিত নয়। অর্ডারটি খুলে দেখে নিন।",
   },
   failed: {
-    en: "It could not be recorded. If the order is still in the list, try again. If it is no longer in the list, open the order; if it still shows money to pay, tell support.",
-    bn: "রেকর্ড করা যায়নি। অর্ডারটি তালিকায় থাকলে আবার চেষ্টা করুন। তালিকায় আর না থাকলে অর্ডারটি খুলে দেখুন; তখনও টাকা বাকি দেখালে সাপোর্টকে জানান।",
+    en: "It could not be recorded. If the order is still in the list, try again. If it is no longer in the list, open the order; if it still shows money to pay, tell the developer.",
+    bn: "রেকর্ড করা যায়নি। অর্ডারটি তালিকায় থাকলে আবার চেষ্টা করুন। তালিকায় আর না থাকলে অর্ডারটি খুলে দেখুন; সেখানে এখনো টাকা বাকি দেখালে ডেভেলপারকে জানান।",
   },
 };

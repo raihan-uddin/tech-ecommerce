@@ -796,10 +796,11 @@ const CASH_TEXT = {
   },
 } as const;
 
-const CASH_UNSURE = {
-  en: "It is not certain that the cash is recorded. Load this page again. If the button is still here, try again. If the button is gone and the order still shows money to pay, tell support.",
-  bn: "ক্যাশ রেকর্ড হয়েছে কি না তা নিশ্চিত নয়। পেজটি আবার লোড করুন। বাটনটি এখনো থাকলে আবার চেষ্টা করুন। বাটনটি না থাকলে এবং অর্ডারে তখনও টাকা বাকি দেখালে সাপোর্টকে জানান।",
-};
+/** `button` is the button's own Bangla text: Cash on Delivery and showroom have different ones. */
+const cashUnsure = (button: string) => ({
+  en: "It is not certain that the cash is recorded. Load this page again. If the button is still here, try again. If the button is gone and the order still shows money to pay, tell the developer.",
+  bn: `ক্যাশ রেকর্ড হয়েছে কি না নিশ্চিত নয়। পেজটি আবার লোড করুন। "${button}" বাটনটি এখনো থাকলে আবার চেষ্টা করুন। বাটনটি আর নেই, কিন্তু অর্ডারে এখনো টাকা বাকি দেখালে ডেভেলপারকে জানান।`,
+});
 
 /**
  * Cash on Delivery money (#801) and pay-at-showroom money (#823): after delivery or pickup the
@@ -832,7 +833,7 @@ function CashSection({
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
     // No clear answer: the payment may be saved without the order's balance (Medusa's own gap).
-    onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : CASH_UNSURE)),
+    onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
   });
   if (!due.length) return null;
   async function confirm(p: Payment) {
