@@ -20,7 +20,9 @@ function Count(props: { label: Pair; help: Pair; n: number; bad: "orange" | "red
         </Text>
         <Help {...props.help} />
       </div>
-      <StatusBadge color={props.n ? props.bad : "green"}>{props.n}</StatusBadge>
+      <StatusBadge className="shrink-0" color={props.n ? props.bad : "green"}>
+        {props.n}
+      </StatusBadge>
     </div>
   );
 }

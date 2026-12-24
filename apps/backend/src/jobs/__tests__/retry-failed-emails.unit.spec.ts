@@ -184,20 +184,18 @@ describe("retryFailedEmails: emails cut off while sending", () => {
     ]);
   });
 
-  it("once Brevo forgot the key: an order email goes again, an alert or review request never", async () => {
+  it("once Brevo forgot the key: an order email or alert goes again, a review request never", async () => {
     const { container, createNotifications, updateNotifications, sentTo } = withRows([
       pending("order-placed", "order", 26),
       pending(PRICE_DROP, "alert", 26),
       cut(REVIEW_REQUEST, "review", 2, 26),
+      cut(BACK_IN_STOCK, "next step at 4 hours", 4, 26),
     ]);
     await retryFailedEmails(container, NOW);
-    expect(sentTo()).toEqual(["order"]);
-    expect(createNotifications.mock.calls[0]![0].data).toEqual({ _attempts: 2, _sending: null });
-    expect(updateNotifications).toHaveBeenCalledWith({
-      id: "alert",
-      status: "failure",
-      data: { _attempts: 6, _sending: null },
-    });
+    expect(sentTo()).toEqual(["order", "alert"]);
+    for (const [call] of createNotifications.mock.calls) {
+      expect(call.data).toEqual({ _attempts: 2, _sending: null });
+    }
     expect(updateNotifications).toHaveBeenCalledWith({
       id: "review",
       status: "failure",
@@ -205,10 +203,10 @@ describe("retryFailedEmails: emails cut off while sending", () => {
     });
   });
 
-  it("asks again just before each send: a slow run does not send an alert Brevo forgot", async () => {
+  it("asks again just before each send: a slow run does not send a review request Brevo forgot", async () => {
     const { container, createNotifications, sentTo } = withRows([
       cut("order-placed", "slow", 2, 20),
-      cut(PRICE_DROP, "alert", 2, 24),
+      cut(REVIEW_REQUEST, "review", 2, 24),
     ]);
     let clock = NOW.getTime();
     const spy = jest.spyOn(Date, "now").mockImplementation(() => clock);

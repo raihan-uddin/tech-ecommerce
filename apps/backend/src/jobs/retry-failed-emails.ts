@@ -33,8 +33,8 @@ const RUN_MS = 8 * 60 * 1000;
  * one (Medusa never re-sends a successful key). The attempt count lives in `data._attempts`.
  *
  * Emails that were cut off while sending (lib/email/interrupted.ts) come first: the same try is
- * repeated while Brevo can tell whether it has the email. After that an order email takes its
- * next step, as twice is better than never; an alert or review request is given up.
+ * repeated while Brevo can tell whether it has the email. After that an order email or alert takes
+ * its next step, as twice is better than never; a review request is given up.
  */
 export async function retryFailedEmails(
   container: MedusaContainer,
@@ -71,7 +71,7 @@ export async function retryFailedEmails(
     const cut = interrupted(n, at);
     if (cut === "wait" || cut === "repeat") return cut;
     if (attemptsOf(n) >= MAX_EMAIL_ATTEMPTS) return "wait";
-    if (cut === "unknown" && priorityOf(n) > 0) return "give up";
+    if (cut === "unknown" && n.template === REVIEW_REQUEST) return "give up";
     return retryDue(n.created_at, attemptsOf(n), at) ? "next" : "wait";
   };
   const known = failed.filter((n) => n.idempotency_key && priorityOf(n) >= 0);
