@@ -220,11 +220,7 @@ medusaIntegrationTestRunner({
         const other = { consignment, reference: "999999", status: "delivered" };
         expect((await hook(other, FAKE_VALUES.webhook_secret)).status).toBe(202);
         const rows = await handled(o.container, 3);
-        expect(rows.map((r) => r.outcome).sort()).toEqual([
-          "unknown_parcel",
-          "unknown_parcel",
-          "updated",
-        ]);
+        expect(rows.map((r) => r.outcome).sort()).toEqual(["unmatched", "unmatched", "updated"]);
         expect(courier.calls).toEqual([`track ${consignment}`]);
 
         // A later, different callback: delivered now, marked delivered once, audited once.
@@ -272,6 +268,15 @@ medusaIntegrationTestRunner({
         expect(both.map((r) => r.created).sort()).toEqual([false, true]);
         expect(both[0]!.id).toBe(both[1]!.id);
         expect(await service.storeInboundEvent(event)).toEqual({ id: both[0]!.id, created: false });
+        // A repeat only counts: what was stored first stays, whatever the repeat carries.
+        const first = (await service.listWebhookEvents({ id: both[0]!.id }))[0]!;
+        await new Promise((r) => setTimeout(r, 20));
+        await service.storeInboundEvent({ ...event, reference: "9", payload: { status: "x" } });
+        const again = (await service.listWebhookEvents({ id: both[0]!.id }))[0]!;
+        expect(again).toMatchObject({ reference: "1042", payload: { status: "delivered" } });
+        expect(again.deliveries).toBe(first.deliveries + 1);
+        expect(again.updated_at.getTime()).toBeGreaterThan(first.updated_at.getTime());
+        expect(again.created_at).toEqual(first.created_at);
         // The same hash from another source is another event.
         const payment = await service.storeInboundEvent({ ...event, source: "payment:x" });
         expect(payment.created).toBe(true);
@@ -283,7 +288,7 @@ medusaIntegrationTestRunner({
             r.outcome,
           ]),
         ).toEqual([
-          ["courier:x", "1042", 3, null],
+          ["courier:x", "1042", 4, null],
           ["payment:x", "1042", 1, null],
         ]);
         // A database error that is not "already stored" is not swallowed as a replay.
