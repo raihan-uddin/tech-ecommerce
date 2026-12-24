@@ -8,7 +8,14 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { cartId as cartInBrowser } from "../cart.ts";
-import { newCart, onOwnCart, renewCart, settlePaymentFirst, usableCart } from "../cart-session.ts";
+import {
+  keepCart,
+  newCart,
+  onOwnCart,
+  renewCart,
+  settlePaymentFirst,
+  usableCart,
+} from "../cart-session.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
 import { packageMeta } from "../builder/cart-package.ts";
@@ -19,7 +26,9 @@ import { getOnlyVariantId, getProductsByIds } from "../data/products.ts";
 import { backendUrl } from "../backend-path.ts";
 import { serverEnv } from "../env.ts";
 import { isId } from "../id.ts";
+import { ONCE_FIELD } from "../form-once.ts";
 import { medusa } from "../medusa.ts";
+import { addOnce, onceId } from "../once.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 import { previewTokenHeaders } from "../theme-preview.ts";
@@ -75,21 +84,31 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
     // The shopper's IP (per-shopper rate limit) and customer session, not the server's.
     const headers = await backendClientHeaders();
     const existing = await cartInBrowser();
-    let cart;
-    try {
-      ({ cart } = await onOwnCart(existing ?? (await newCart(headers)), headers, (id) =>
-        medusa().store.cart.createLineItem(id, item, {}, headers),
-      ));
-    } catch (err) {
-      // A cart that was completed or deleted: start a new one once.
-      if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
-      ({ cart } = await medusa().store.cart.createLineItem(
-        await newCart(headers),
-        item,
-        {},
-        headers,
-      ));
-    }
+    const add = async () => {
+      try {
+        return (
+          await onOwnCart(existing ?? (await newCart(headers)), headers, (id) =>
+            medusa().store.cart.createLineItem(id, item, {}, headers),
+          )
+        ).cart;
+      } catch (err) {
+        // A cart that was completed or deleted: start a new one once.
+        if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
+        return (await medusa().store.cart.createLineItem(await newCart(headers), item, {}, headers))
+          .cart;
+      }
+    };
+    // Two quick taps before the page is ready send the form twice (issue 1832).
+    const cart = await addOnce(
+      {
+        id: onceId(form.get(ONCE_FIELD)),
+        cart: existing,
+        what: `${variantId} ${quantity} ${form.get("intent") === "buy" ? "buy" : "add"}`,
+      },
+      add,
+    );
+    // A repeat's browser may have no cart yet, or the one the first add replaced.
+    if (cart.id !== existing) await keepCart(cart.id);
     // "Buy now" (issue 170) goes on to the checkout below, after the line is saved.
     if (form.get("intent") !== "buy") {
       const view = toCartView(cart);

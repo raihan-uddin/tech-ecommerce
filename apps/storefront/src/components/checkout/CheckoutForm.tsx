@@ -45,6 +45,7 @@ import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
+  answerLost,
   DHAKA_DISTRICT,
   findPlace,
   groupPayments,
@@ -213,7 +214,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     safeAction(
       placeOrder,
       // Without an answer, now or to an earlier press, the order may exist all the same.
-      (prev, lost) => ({ status: lost || prev.status === "noAnswer" ? "noAnswer" : "error" }),
+      (prev, lost) => ({ status: lost || answerLost(prev) ? "noAnswer" : "error" }),
       reloadWithDetails,
     ),
     {

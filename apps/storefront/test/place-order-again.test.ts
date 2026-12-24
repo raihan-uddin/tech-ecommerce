@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlaceOrderState } from "../src/lib/actions/checkout.ts";
 
 // Issue 1847: Place Order pressed again after the first answer was lost. The page must not say
 // that there is no order while the first press may still make one.
@@ -83,11 +84,15 @@ afterEach(() => {
 const { placeOrder } = await import("../src/lib/actions/checkout.ts");
 
 /** The state the page gets, or where it goes. */
-const press = (prev: "idle" | "noAnswer") => {
+const filled = (change: Record<string, string> = {}) => {
   const form = new FormData();
   const fields = { name: "Rahim Ahmed", phone: "01712345678", method: "so_1", terms: "on" };
-  for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return placeOrder({ status: prev }, form).then(
+  for (const [k, v] of Object.entries({ ...fields, ...change })) form.set(k, v);
+  return form;
+};
+const press = (prev: "idle" | "noAnswer" | PlaceOrderState) => {
+  const state = typeof prev === "string" ? { status: prev } : prev;
+  return placeOrder(state, filled()).then(
     (s) => s.status,
     (e: { to?: string }) => e.to ?? Promise.reject(e),
   );
@@ -124,6 +129,21 @@ describe("Place Order", () => {
     expect(await press("idle")).toBe("noAnswer");
     expect(await press("noAnswer")).toBe("noAnswer");
   });
+
+  for (const change of [{ phone: "12" }, { method: "so_gone" }, { payment: "gone" }]) {
+    it(`a field error (${Object.keys(change)}) in between does not forget the lost answer`, async () => {
+      const after = await placeOrder({ status: "noAnswer" }, filled(change));
+      expect(after.status).toBe("invalid");
+      const again = await placeOrder(after, filled(change));
+      answers[`POST ${CART}`] = locked;
+      expect(await press(again)).toBe("noAnswer");
+      // Without a lost answer a field error is only that.
+      delete answers[`POST ${CART}`];
+      const plain = await placeOrder({ status: "idle" }, filled(change));
+      answers[`POST ${CART}`] = locked;
+      expect(await press(plain)).toBe("error");
+    });
+  }
 
   it("the backend refuses the order: there is none", async () => {
     answers[`POST ${CART}/complete`] = refused;

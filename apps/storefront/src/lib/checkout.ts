@@ -169,6 +169,13 @@ export type CheckoutField =
  */
 export const PICKUP_OFF = /store pickup is not available/i;
 
+/**
+ * The answer to an earlier Place Order was lost, so that press may still make the order. `lost`
+ * keeps it known while the shopper corrects a field (issue 1847).
+ */
+export const answerLost = (state: { status: string; lost?: boolean }) =>
+  state.status === "noAnswer" || !!state.lost;
+
 export type CheckoutErrors = Partial<Record<CheckoutField, "required" | "invalid">>;
 
 export interface CheckoutInput {

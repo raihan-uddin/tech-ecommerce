@@ -1,0 +1,104 @@
+import { expect, test, type Page } from "@playwright/test";
+import { holdScripts } from "./helpers.ts";
+
+// Two quick taps on Add to Cart before the page is ready send the form twice (issue 1832): it adds
+// once. Scripts are held back, so the browser sends the form itself, and the test sends that same
+// form to the server twice.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+const PLACES = [
+  ["listing card", "/cctv-camera/ip-camera", /^Add to Cart: /],
+  ["product page", "/hikvision-ipc2102-4mp", "Add to Cart"],
+] as const;
+
+/** Taps Add to Cart on a page whose scripts are held back; `twice`: the server gets it two times. */
+async function earlyAdd(page: Page, path: string, name: string | RegExp, twice: boolean) {
+  const release = await holdScripts(page);
+  const carts: (string | undefined)[] = [];
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const answers = await Promise.all((twice ? [1, 2] : [1]).map(() => route.fetch()));
+    for (const a of answers) {
+      carts.push(/tn_cart=([^;]+)/.exec(a.headers()["set-cookie"] ?? "")?.[1]);
+    }
+    await route.fulfill({ response: answers[0]! });
+  });
+  await page.goto(path, { waitUntil: "commit" });
+  await page
+    .getByRole("button", { name, exact: typeof name === "string" })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect.poll(() => carts.length).toBe(twice ? 2 : 1);
+  release();
+  await expect(page.getByTestId("cart-count").first()).toBeAttached();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  return carts;
+}
+const count = (page: Page) => page.getByTestId("cart-count").first();
+
+for (const [place, path, name] of PLACES) {
+  test(`${place}: the same form sent twice adds once, without and with a cart`, async ({
+    page,
+  }) => {
+    const [first, second] = await earlyAdd(page, path, name, true);
+    // No cart yet: both answers bring the same new one.
+    expect(first).toBeTruthy();
+    expect(second).toBe(first);
+    await expect(count(page)).toHaveAttribute("data-count", "1");
+    // A tap on a page opened again is a wanted second one, which is also sent twice here.
+    await earlyAdd(page, path, name, true);
+    await expect(count(page)).toHaveAttribute("data-count", "2");
+  });
+}
+
+test("two visitors of the same cached page get a cart each, with one item", async ({
+  page,
+  browser,
+}) => {
+  const [, path, name] = PLACES[1];
+  const other = await (await browser.newContext()).newPage();
+  const [mine] = await earlyAdd(page, path, name, false);
+  const [theirs] = await earlyAdd(other, path, name, false);
+  expect(theirs).not.toBe(mine);
+  for (const p of [page, other]) await expect(count(p)).toHaveAttribute("data-count", "1");
+  await other.context().close();
+});
+
+test("a tap, back, and a tap again adds two", async ({ page }) => {
+  const [, path, name] = PLACES[1];
+  await earlyAdd(page, path, name, false);
+  await page.goto("/cart");
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+  await earlyAdd(page, path, name, false);
+  await expect(count(page)).toHaveAttribute("data-count", "2");
+});
+
+test("the id is not in the HTML that every visitor shares", async ({ request }) => {
+  for (const [, path] of PLACES) {
+    expect(await (await request.get(path)).text()).not.toMatch(/name="once"/);
+  }
+});
+
+test.describe("JavaScript off", () => {
+  test.use({ javaScriptEnabled: false });
+  for (const [place, path, name] of PLACES) {
+    test(`${place}: every tap that was answered counts`, async ({ page }) => {
+      for (const units of [1, 2]) {
+        await page.goto(path);
+        const answered = page.waitForResponse((r) => r.request().method() === "POST");
+        await page
+          .getByRole("button", { name, exact: typeof name === "string" })
+          .filter({ visible: true })
+          .first()
+          .click();
+        await (await answered).finished();
+        await page.goto("/cart");
+        await expect(
+          page.getByText(units === 1 ? "Subtotal (1 item)" : "Subtotal (2 items)"),
+        ).toBeVisible();
+      }
+    });
+  }
+});
