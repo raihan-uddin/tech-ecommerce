@@ -1,6 +1,7 @@
 "use server";
 
 import { backendClientHeaders } from "../backend-headers.ts";
+import { emailConfirmation } from "../email-confirmation.ts";
 import { medusa } from "../medusa.ts";
 import {
   parsePriceAlert,
@@ -22,6 +23,8 @@ export interface DemandState {
   phone?: string;
   /** Sent price alert: the price the shopper asked about. */
   amount?: number;
+  /** Sent, but on hold: see `held`. */
+  held?: boolean;
 }
 
 /** Bots fill every field; people never see this one. The backend checks it too. */
@@ -45,11 +48,22 @@ async function post(path: string, body: object, form: FormData): Promise<DemandS
   }
 }
 
+/**
+ * The backend emails a signed-in customer's alert only to the account's own confirmed address
+ * (issue 1588): one for any other address is kept, and waits. The shopper is told so.
+ */
+async function held(status: DemandState["status"], email: string): Promise<{ held?: true }> {
+  const own = status === "sent" ? await emailConfirmation() : null;
+  if (!own || (own.confirmed && own.email?.toLowerCase() === email.toLowerCase())) return {};
+  return { held: true };
+}
+
 export async function notifyMe(_prev: DemandState, form: FormData): Promise<DemandState> {
   if (form.get(HONEYPOT)) return { status: "sent" };
   const parsed = parseStockAlert(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
-  return { status: await post("/store/demand/alerts", parsed.body, form) };
+  const status = await post("/store/demand/alerts", parsed.body, form);
+  return { status, ...(await held(status, parsed.body.email)) };
 }
 
 /** Price alert from the product page (issue 905). */
@@ -59,7 +73,9 @@ export async function setPriceAlert(_prev: DemandState, form: FormData): Promise
     return { status: "sent", amount: parsed.ok ? parsed.body.target_amount : 0 };
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   const status = await post("/store/demand/price-alerts", parsed.body, form);
-  return status === "sent" ? { status, amount: parsed.body.target_amount } : { status };
+  return status === "sent"
+    ? { status, amount: parsed.body.target_amount, ...(await held(status, parsed.body.email)) }
+    : { status };
 }
 
 export async function requestProduct(_prev: DemandState, form: FormData): Promise<DemandState> {
@@ -71,9 +87,10 @@ export async function requestProduct(_prev: DemandState, form: FormData): Promis
   // "Also notify me when it's back": a stock alert too, when there is a variant and an email.
   // Same bot-check token: the backend accepts a verified one once more.
   const { variant_id, email, phone, locale } = parsed.body;
+  let hold = {};
   if (form.get("also_notify") && variant_id && email) {
     const alert = { variant_id, email, ...(phone ? { phone } : {}), locale };
-    await post("/store/demand/alerts", alert, form);
+    hold = await held(await post("/store/demand/alerts", alert, form), email);
   }
-  return { status: "sent", ...(phone ? { phone } : {}) };
+  return { status: "sent", ...(phone ? { phone } : {}), ...hold };
 }

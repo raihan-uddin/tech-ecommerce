@@ -16,9 +16,9 @@ This page is the checklist for the owner: what to get from each gateway, where t
 
 ### Once per server (done by us)
 
-| Variable | Value | Used for |
-|---|---|---|
-| `STOREFRONT_URL` | `https://<domain>` | Where a gateway sends the shopper back to |
+| Variable             | Value                  | Used for                                      |
+| -------------------- | ---------------------- | --------------------------------------------- |
+| `STOREFRONT_URL`     | `https://<domain>`     | Where a gateway sends the shopper back to     |
 | `BACKEND_PUBLIC_URL` | `https://api.<domain>` | Where a gateway posts its server notification |
 
 Both are in `infra/compose.prod.yaml`. Check them before the sandbox test: a wrong value sends the shopper back to the wrong site.
@@ -40,12 +40,12 @@ Tokenised checkout without agreement, API v2 (`/v2/tokenized-checkout`, [develop
 
 **Get from bKash** (merchant onboarding, in the client's name; bKash sends a sandbox set first and a live set after its own test):
 
-| Admin field | What it is |
-|---|---|
-| Username | Merchant API username |
-| Password | Merchant API password |
-| App key | Application key |
-| App secret | Application secret |
+| Admin field | What it is            |
+| ----------- | --------------------- |
+| Username    | Merchant API username |
+| Password    | Merchant API password |
+| App key     | Application key       |
+| App secret  | Application secret    |
 
 bKash also sends a **test wallet number, OTP and PIN** for the sandbox, and asks for the site address: give `https://<domain>`. Ask bKash to confirm the **live address** in the go-live email: the code uses `https://tokenized.pay.bka.sh/v2/tokenized-checkout` (bKash's documents print only the sandbox address).
 
@@ -65,7 +65,7 @@ bKash also sends a **test wallet number, OTP and PIN** for the sandbox, and asks
 - [ ] **Refund by hand (default):** refund part of a test order in admin. The log says `REFUND NEEDED BY HAND`; send it from the merchant panel.
 - [ ] **Refund through bKash:** set "Send approved refunds through bKash" to On. Refund part of a test order, then the rest: both reach the test wallet, and each refund in admin holds bKash's refund id (`metadata.gateway.refund_trx_id`, in the order's JSON). A third refund is refused in admin.
 - [ ] **Unverified, confirm before switching refunds on:** ask bKash (or try in sandbox) what Refund Status answers for a payment that has no refund yet. The shop expects an empty list; if bKash answers with an error instead, no refund can be sent through bKash (the shop asks before every refund and sends nothing without an answer), and we must change the code. Also refund the same amount twice within 10 minutes: bKash should refuse the second (its duplicate window), and admin must say so.
-- [ ] **Unverified, ask bKash and write the answers here:** (a) every word `refundTransactionStatus` can have in Refund Status. bKash's documents name only `Completed`. The shop treats `Failed`, `Declined`, `Cancelled` and `Canceled` as "no money moved" and every other word as "not finished": it then sends nothing and reports the outcome as unknown. (b) The code (`externalCode`) of a refund refused as a duplicate within 10 minutes; the documents name the rule, not the code. The shop does not depend on it: on a repeated refund every refusal stays unknown.
+- [ ] **Unverified, ask bKash and write the answers here:** (a) every word `refundTransactionStatus` can have in Refund Status. bKash's documents name only `Completed`. The shop treats `Failed`, `Declined`, `Cancelled` and `Canceled` as "no money moved" and every other word as "not finished": it then sends nothing and says so. (b) The code (`externalCode`) of a refund refused as a duplicate within 10 minutes; the documents name the rule, not the code. The shop does not depend on it: it never sends an unclear refund again.
 - [ ] Refund with the connection to bKash cut after sending (we help with this), then refund the same amount again at once: admin says "it is not known whether the refund … was sent" both times, never "not sent". Once bKash lists the refund, refunding again records it and the wallet got the money once.
 - [ ] Cancel a paid test order: refused until it is refunded in full, then it works. No refund shows in bKash's panel that nobody approved in admin.
 - [ ] bKash's own acceptance test (it asks for a payment and a refund in sandbox before giving live keys) is passed.
@@ -74,14 +74,17 @@ bKash also sends a **test wallet number, OTP and PIN** for the sandbox, and asks
 
 What admin says when it does not go through, and what to do:
 
-| Admin says | Log line | What it means | What to do |
-|---|---|---|---|
-| "The refund was not sent and is not recorded: bKash refused the refund (code …)" | `REFUND NOT SENT` | bKash answered no. Nothing was sent | Fix the cause (the code is in bKash's refund error table) and refund again |
-| "The refund was not sent…: bKash already sent a refund of X BDT that the shop has no record of" | `REFUND NOT SENT` | Somebody sent a refund from the merchant panel without recording it here | Refund exactly X in admin first: that records the panel's refund and sends nothing. Then do the new one. If admin answers that an earlier refund is unknown, record X with the switch Off, then switch it On again |
-| "…it is not known whether the refund of X BDT was sent…" | `REFUND OUTCOME UNKNOWN` | The reason is in brackets. bKash did not answer and could not say afterwards, or it lists a refund that is not finished, or it refused a repeated refund (it refuses the same refund within 10 minutes) while the first one is still unknown. **The money may have gone** | **Look in the merchant panel first.** Then refund exactly X again in admin: the shop asks bKash what happened before sending anything. If bKash already sent it, admin records that refund and sends nothing; if not, it sends it once. Still unknown? Wait 10 minutes and try again |
-| "An earlier refund of X BDT on this payment has an unknown outcome…" | (audit `payment.refund_blocked`) | No other refund of this payment is sent until the unknown one is settled | Refund exactly X first, as above |
+| Admin says                                                                                      | Log line                         | What it means                                                                                                                                                                              | What to do                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The refund was not sent and is not recorded: bKash refused the refund (code …)"                | `REFUND NOT SENT`                | bKash answered no. Nothing was sent                                                                                                                                                        | Fix the cause (the code is in bKash's refund error table) and refund again                                                                                                                                                                                                        |
+| "The refund was not sent…: bKash already sent a refund of X BDT that the shop has no record of" | `REFUND NOT SENT`                | Somebody sent a refund from the merchant panel without recording it here                                                                                                                   | Refund exactly X in admin first: that records the panel's refund and sends nothing. Then do the new one. If admin answers that an earlier refund is unknown, record X with the switch Off, then switch it On again                                                                |
+| "…it is not known whether the refund of X BDT was sent…"                                        | `REFUND OUTCOME UNKNOWN`         | The reason is in brackets: bKash did not answer, or our server stopped in the middle of the refund. **The money may have gone.** Nothing more is sent for this payment until that is clear | **Look in the merchant panel first.** If the refund is there, refund exactly X again in admin: the shop asks bKash, records that refund and sends nothing. If it is not there, send it from the panel, then do the same. If admin still says unknown, use the way below the table |
+| "An earlier refund of X BDT on this payment has an unknown outcome…"                            | (audit `payment.refund_blocked`) | No other refund of this payment is sent until the unknown one is settled                                                                                                                   | Refund exactly X first, as above                                                                                                                                                                                                                                                  |
+| "The gateway already sent an earlier refund of X BDT … but the shop could not record it"        | (audit `payment.refund_blocked`) | The money went, and our database failed right after. Admin shows no refund                                                                                                                 | Refund exactly X in admin: that only records it, nothing is sent                                                                                                                                                                                                                  |
+| "An earlier refund of this payment has not finished…"                                           | (code `refund_running`)          | A refund is still being sent, or the server stopped less than 10 minutes ago                                                                                                               | Reload the order in 10 minutes and check                                                                                                                                                                                                                                          |
+| "Confirm or cancel the open return or change first."                                            | (code `order_change_open`)       | An order edit, return, claim or exchange is open on the order. Nothing was sent                                                                                                            | Confirm or cancel it, then refund                                                                                                                                                                                                                                                 |
 
-Each of these is in the audit log (`payment.refund_failed`, `payment.refund_unknown`, `payment.refund_blocked`). If an unknown refund cannot be settled (bKash's Refund Status keeps failing), switch "Send approved refunds through bKash" Off, look in the merchant panel (send the money there if bKash did not), and refund exactly the same amount in admin: that records it by hand and settles it.
+The first five are in the audit log (`payment.refund_failed`, `payment.refund_unknown`, `payment.refund_blocked`; `payment.refund_recorded` = a refund sent earlier was recorded). If an unknown refund cannot be settled that way, switch "Send approved refunds through bKash" Off, look in the merchant panel (send the money there if bKash did not), and refund exactly the same amount in admin: that records it by hand and settles it. Then switch it On again.
 
 **Needs the real keys:** every line above. Nothing here has run against bKash's own sandbox.
 
@@ -91,10 +94,10 @@ Hosted checkout, API v4.00 ([developer.sslcommerz.com/docs](https://developer.ss
 
 **Get from SSLCOMMERZ:**
 
-| Admin field | What it is | Where it comes from |
-|---|---|---|
-| Store ID | The store's API id | Sandbox: by email after "Create Sandbox Account" on developer.sslcommerz.com. Live: with the merchant agreement, in the client's name |
-| Store password | The store's API password (not the panel login) | Same email |
+| Admin field    | What it is                                     | Where it comes from                                                                                                                   |
+| -------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Store ID       | The store's API id                             | Sandbox: by email after "Create Sandbox Account" on developer.sslcommerz.com. Live: with the merchant agreement, in the client's name |
+| Store password | The store's API password (not the panel login) | Same email                                                                                                                            |
 
 **Set in SSLCOMMERZ's merchant panel** (sandbox panel and live panel):
 
@@ -116,19 +119,20 @@ Hosted checkout, API v4.00 ([developer.sslcommerz.com/docs](https://developer.ss
 - [ ] Backend log has no `[payments] sslcommerz` error line and the store password appears nowhere in the log.
 - [ ] **Refund by hand (default):** refund part of a test order in admin: the log says `REFUND NEEDED BY HAND`.
 - [ ] **Refund through SSLCOMMERZ:** set "Send approved refunds through SSLCOMMERZ" to On; refund part of a test order, then the rest. Both show in the merchant panel's refund list **with the right amounts**, each with its own id (`R` and 24 characters); each refund keeps SSLCOMMERZ's reference. A third refund is refused in admin.
-- [ ] **Unverified: confirm in the sandbox before switching refunds on.** That sending the same refund id twice does not pay twice. With SSLCOMMERZ's help, send one refund request twice with the same `refund_trans_id` (the documents say the second answer is "processing: the refund has been initiated already" but do not say the id is what decides it). The merchant panel must show **one** refund. If it shows two, leave refunds by hand and tell us.
+- [ ] **An answer that never arrives:** with the connection to SSLCOMMERZ cut after sending (we help with this), refund part of a test order: admin says "it is not known whether the refund … was sent". Refund the same amount again: admin says the same, and the merchant panel shows **one** refund. Then record it as described below.
 
 **Refunds through SSLCOMMERZ**, once On: a refund **that staff approve in admin** (Refund on the payment, amount, save) is sent to SSLCOMMERZ as a request. Nothing is ever refunded without that approval. SSLCOMMERZ pays it out later (cards take working days), so "refunded" in admin means **requested and accepted**, not yet in the customer's account. Check the merchant panel's refund list for the final state. Refunds of one payment are sent one at a time, each with its own id. Before a refund is recorded the shop asks SSLCOMMERZ about it again and checks that it belongs to this payment; SSLCOMMERZ's answers do not carry the amount, so **the amount is not checked by the shop: check it in the merchant panel for the first refunds**.
 
 What admin says when it does not go through, and what to do:
 
-| Admin says | Log line | What it means | What to do |
-|---|---|---|---|
-| "The refund was not sent and is not recorded: SSLCOMMERZ refused the refund: …" | `REFUND NOT SENT` | SSLCOMMERZ answered no. Nothing was sent | Fix the cause and refund again |
-| "…it is not known whether the refund of X BDT was sent…" | `REFUND OUTCOME UNKNOWN` | SSLCOMMERZ did not answer, or its answer could not be tied to this payment. **The request may have been taken** | **Look in the merchant panel first.** If it shows the refund: switch "Send approved refunds through SSLCOMMERZ" Off, refund exactly X in admin (it is only recorded), then switch it On again. If it does not: refund exactly X again; the shop sends the same refund id, which SSLCOMMERZ is expected to recognise as the same request |
-| "An earlier refund of X BDT on this payment has an unknown outcome…" | (audit `payment.refund_blocked`) | No other refund of this payment is sent until the unknown one is settled | Refund exactly X first, as above |
+| Admin says                                                                                                               | Log line                         | What it means                                                                                                                                                                                            | What to do                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The refund was not sent and is not recorded: SSLCOMMERZ refused the refund: …"                                          | `REFUND NOT SENT`                | SSLCOMMERZ answered no. Nothing was sent                                                                                                                                                                 | Fix the cause and refund again                                                                                                                                                                                        |
+| "…it is not known whether the refund of X BDT was sent…"                                                                 | `REFUND OUTCOME UNKNOWN`         | SSLCOMMERZ did not answer, its answer could not be tied to this payment, or our server stopped in the middle of the refund. **The request may have been taken.** The shop never sends it again by itself | **Look in the merchant panel first.** If it is not there, send it from the panel. Then switch "Send approved refunds through SSLCOMMERZ" Off, refund exactly X in admin (it is only recorded), and switch it On again |
+| "An earlier refund of X BDT on this payment has an unknown outcome…"                                                     | (audit `payment.refund_blocked`) | No other refund of this payment is sent until the unknown one is settled                                                                                                                                 | Refund exactly X first, as above                                                                                                                                                                                      |
+| "The gateway already sent an earlier refund…", "…has not finished", "Confirm or cancel the open return or change first." |                                  | The same as in the bKash section                                                                                                                                                                         | See the bKash section                                                                                                                                                                                                 |
 
-Each of these is in the audit log (`payment.refund_failed`, `payment.refund_unknown`, `payment.refund_blocked`). If SSLCOMMERZ refuses the second try as well, the first one still counts as unknown. If an unknown refund cannot be settled, switch "Send approved refunds through SSLCOMMERZ" Off, look in the merchant panel (send the money there if SSLCOMMERZ did not), and refund exactly the same amount in admin: that records it by hand and settles it.
+The first three are in the audit log (`payment.refund_failed`, `payment.refund_unknown`, `payment.refund_blocked`).
 
 **Needs the real keys:** every line above. In particular the IPN signature rule is taken from SSLCOMMERZ's own PHP library (its documents list the fields but not the rule), so the "close the browser" line is the one to watch.
 

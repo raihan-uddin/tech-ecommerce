@@ -167,37 +167,122 @@ export async function hasCapturedPayment(reference: string): Promise<boolean> {
 
 /** The same amount of the same payment again this soon is a double click, not a second refund. */
 const REPEAT_MS = 60_000;
+/** Longer than any refund runs: a refund still `pending` after this was cut off by a stop. */
+const RUNNING_MS = 10 * 60_000;
+
+type LiveRefund = {
+  id: string;
+  session_id: string;
+  provider_id: string;
+  amount: string;
+  status: string;
+  age_ms: number;
+  meanwhile: boolean;
+  gateway: GatewayRefund | null;
+  /** It is on the order's books, or the payment has no order. */
+  on_order: boolean;
+};
+
+/** The payment's refunds that count in Medusa's books, `pending` ones included. */
+async function liveRefunds(paymentId: string, arrived: Date): Promise<LiveRefund[]> {
+  const { rows } = await pg().raw(
+    `select r.id, p.payment_session_id as session_id, p.provider_id, r.status,
+            round(r.amount, 2)::text as amount, r.updated_at > ? as meanwhile,
+            extract(epoch from (now() - r.updated_at))::float * 1000 as age_ms,
+            r.metadata -> 'gateway' as gateway,
+            (opc.order_id is null or exists (
+               select 1 from order_transaction ot
+                where ot.order_id = opc.order_id and ot.reference = 'refund'
+                  and ot.reference_id = r.id and ot.deleted_at is null)) as on_order
+       from refund r
+       join payment p on p.id = r.payment_id
+       left join order_payment_collection opc
+              on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
+      where r.payment_id = ? and r.deleted_at is null
+      order by r.created_at, r.id`,
+    [arrived, paymentId],
+  );
+  return (rows as LiveRefund[]).filter((r) => isGatewayProvider(r.provider_id));
+}
 
 /**
- * True when this request repeats a refund: another one of a gateway payment was made while it
- * waited (a double click, or two staff members who both saw the money as not refunded), or one
- * of the same amount in the last minute. Refused and unknown refunds are not live rows, so
- * trying those again is never a repeat.
+ * Takes a refund that never reached its end off Medusa's books, as Medusa does with one that
+ * failed, and keeps the gateway's note: `sent` stays (the next refund of this amount records it
+ * and sends nothing), and `sending` becomes `unknown` (nothing is sent until that is clear).
  */
-async function repeatsRefund(paymentId: string, amount: unknown, arrived: Date) {
-  const { rows } = await pg().raw(
-    `select p.provider_id, round(r.amount, 2)::text as amount, r.updated_at > ? as meanwhile
-       from refund r join payment p on p.id = r.payment_id
-      where r.payment_id = ? and r.deleted_at is null and r.updated_at > ?`,
-    [arrived, paymentId, new Date(arrived.getTime() - REPEAT_MS)],
-  );
-  return rows.some(
-    (r) =>
-      isGatewayProvider(r.provider_id) &&
-      (r.meanwhile === true || sameAmount(amount, String(r.amount))),
+async function dropUnfinished(r: LiveRefund) {
+  if (r.gateway?.state === "sending") {
+    await markRefund(r.id, {
+      ...r.gateway,
+      state: "unknown",
+      detail: "the server stopped before the answer was saved",
+    });
+  }
+  await pg().raw(
+    `update refund set status = 'failed', deleted_at = now(), updated_at = now() where id = ?`,
+    [r.id],
   );
 }
+
+/** Why a refund request goes no further. */
+type Refusal = { code: string; message: string };
 
 const REFUND_REPEATED =
   "Another refund of this payment was just made, so this one was not sent or recorded. Reload the order and check. If you really mean a second refund, wait a minute and try again. / " +
   "এই পেমেন্টের একটি রিফান্ড এইমাত্র করা হয়েছে, তাই এটি পাঠানো বা রেকর্ড করা হয়নি। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।";
+const REFUND_RUNNING =
+  "An earlier refund of this payment has not finished. Nothing was sent or recorded now. Reload the order in 10 minutes and check before you try again. / " +
+  "এই পেমেন্টের আগের একটি রিফান্ড এখনো শেষ হয়নি। এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। 10 মিনিট পরে অর্ডারটি রিলোড করে দেখুন, তারপর আবার চেষ্টা করুন।";
+/**
+ * Looks at the refunds already on the books of this gateway payment, with its lock held, before
+ * another one starts. Refused:
+ *
+ * - it repeats one made while it waited (a double click, or two staff members who both saw the
+ *   money as not refunded), or one of the same amount in the last minute;
+ * - one of any amount is `pending` and may still be running.
+ *
+ * One that was cut off (still `pending` long after, or sent by the gateway and not on the order)
+ * is taken off the books. The provider sees its note and sends nothing before that is settled.
+ * Refunds that failed are not live rows, so trying those again is never a repeat.
+ */
+async function refundInTheWay(
+  paymentId: string,
+  amount: unknown,
+  arrived: Date,
+): Promise<Refusal | null> {
+  const cutOff: LiveRefund[] = [];
+  for (const r of await liveRefunds(paymentId, arrived)) {
+    const unrecorded = r.gateway?.state === "sent" && !r.on_order;
+    if (r.meanwhile || (r.age_ms < REPEAT_MS && (unrecorded || sameAmount(amount, r.amount)))) {
+      return { code: "refund_repeated", message: REFUND_REPEATED };
+    }
+    if (r.status === "pending" && r.age_ms < RUNNING_MS) {
+      return { code: "refund_running", message: REFUND_RUNNING };
+    }
+    if (r.status === "pending" || unrecorded) cutOff.push(r);
+  }
+  for (const r of cutOff) await dropUnfinished(r);
+  return null;
+}
+
+/** Resolves when the handler has answered, also when nobody is listening any more. */
+const answered = (res: MedusaResponse) =>
+  new Promise<void>((resolve) => {
+    const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
+    res.end = ((...args: unknown[]) => {
+      const out = end(...args);
+      resolve();
+      return out;
+    }) as typeof res.end;
+  });
 
 /**
  * Middleware for `POST /admin/payments/:id/refund`: one refund request of a payment at a time,
  * from the first check to the last write. Medusa's refund flow also changes the order after the
  * provider has sent the money; two requests at the same moment made the second fail there, with
- * its refund already sent. The lock is held until the response is finished. A request that turns
- * out to repeat the one before it is refused (`repeatsRefund`).
+ * its refund already sent. The lock is held until the handler has answered: a browser that hangs
+ * up earlier does not end the refund. What an earlier refund left behind is looked at first
+ * (`refundInTheWay`).
  */
 export function oneRefundAtATime(
   req: MedusaRequest,
@@ -212,6 +297,7 @@ export function oneRefundAtATime(
   }
   const arrived = new Date();
   let locked = false;
+  let handedOn = false;
   pg()
     .transaction(async (trx) => {
       await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
@@ -219,22 +305,21 @@ export function oneRefundAtATime(
         `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
         [paymentId],
       );
-      const { amount } = (req.body ?? {}) as { amount?: unknown };
-      const repeated = await repeatsRefund(paymentId, amount, arrived);
       locked = true;
-      if (repeated) {
-        res
-          .status(409)
-          .json({ type: "not_allowed", code: "refund_repeated", message: REFUND_REPEATED });
+      const { amount } = (req.body ?? {}) as { amount?: unknown };
+      const refusal = await refundInTheWay(paymentId, amount, arrived);
+      if (refusal) {
+        res.status(409).json({ type: "not_allowed", ...refusal });
         return;
       }
-      await new Promise<void>((done) => {
-        res.once("close", done);
-        next();
-      });
+      const done = answered(res);
+      handedOn = true;
+      next();
+      await done;
     })
-    .catch(() => {
-      if (!locked) next(new RefundBusy()); // otherwise the response is already on its way
+    .catch((err) => {
+      if (handedOn || res.headersSent) return; // the handler answers, or has
+      next(locked ? err : new RefundBusy());
     });
 }
 

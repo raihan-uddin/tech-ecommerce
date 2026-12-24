@@ -66,10 +66,6 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
   static identifier = "sslcommerz";
   protected readonly slug = "sslcommerz";
   // SSLCOMMERZ cannot be asked about a refund by our own id, so the request itself is repeated.
-  protected override readonly refundAgain = {
-    en: 'the shop sends the same request again. If the merchant panel already shows this refund, first switch "Send approved refunds through SSLCOMMERZ" off, so that it is only recorded.',
-    bn: 'শপ একই অনুরোধ আবার পাঠাবে। মার্চেন্ট প্যানেলে রিফান্ডটি আগে থেকেই থাকলে প্রথমে "অনুমোদিত রিফান্ড SSLCOMMERZ দিয়ে পাঠান" বন্ধ করুন, তাহলে এটি শুধু রেকর্ড হবে।',
-  };
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
     const host = new URL(storefrontUrl(input.locale, "return")).hostname;
@@ -98,7 +94,7 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
   /**
    * SSLCOMMERZ's refund API. It sends the money later (cards take days); what is kept is its
    * reference for the request. Each refund has its own id, made from Medusa's id for it; an
-   * unknown one is retried with the same id, so SSLCOMMERZ can tell it is the same request.
+   * unknown one cannot be looked up by that id (so there is no `findRefund`), and is not resent.
    */
   protected async refund(
     cfg: GatewayConfig,
@@ -114,7 +110,6 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       refund_trans_id: attempt.request_id,
       amount: attempt.amount,
       remarks: "Order refund",
-      retry: attempt.retry,
       known: attempt.known.map((r) => String(r.refund_ref_id)),
     });
   }

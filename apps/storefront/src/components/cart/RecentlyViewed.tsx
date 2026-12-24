@@ -11,12 +11,13 @@ import { clearHistoryResult } from "../../lib/recently-viewed.ts";
  */
 export function RecentlyViewed({
   title,
-  clearLabel,
+  clear,
   seeAll,
   children,
 }: {
   title: string;
-  clearLabel: string;
+  /** Short text on the button; `label` is its full accessible name. */
+  clear: { text: string; label: string };
   /** "See all": the /recently-viewed page (issue 1070). */
   seeAll: { href: string; label: string };
   children: ReactNode;
@@ -36,6 +37,7 @@ export function RecentlyViewed({
         </a>
         <button
           type="button"
+          aria-label={clear.label}
           data-testid="clear-history"
           className="tap-target shrink-0 rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           onClick={() => {
@@ -44,7 +46,7 @@ export function RecentlyViewed({
             setVisible(false);
           }}
         >
-          {clearLabel}
+          {clear.text}
         </button>
       </div>
       {children}

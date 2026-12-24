@@ -52,7 +52,7 @@ Launch payments use Medusa core only: COD = `pp_system_default`; "pay at showroo
 | Notification | `notification` | Email/WhatsApp/SMS sends through providers (#484). |
 | API key | `api_key` | Publishable key for the storefront; secret keys for jobs. |
 | Store | `store` | Store name, default currency, default sales channel and location. |
-| Translation | translations for product, category and custom models | Bangla product titles, descriptions and category names (ADR 0008 §6). |
+| Translation | translations for product, category and custom models | Not used for product or category text: Bangla product titles and descriptions and category names are product and category `metadata` keys (ADR 0008 §6, amended 24 Dec 2026; "Product text keys" below). |
 | File | (provider only) | R2 through the S3 file provider (#22). |
 
 Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel. No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
@@ -76,6 +76,21 @@ metadata: {
 }
 ```
 Anything that is filtered, sorted, faceted or used by the builder is **not** metadata: it is a typed attribute value (§2.3).
+
+**Product text keys (issue 303).** Five more metadata keys hold staff-written product text. All are plain text (HTML is refused on save), trimmed, saved in Unicode's composed form (NFC), and `""` removes a key. Lengths count characters as a reader sees them (the admin counter's rule, issue 304).
+
+| Key | Value and limit | Shown by |
+|---|---|---|
+| `title_bn` | one line, at most 200 | product page on `/bn`: heading and Product JSON-LD name; English title when empty |
+| `description_bn` | text with line breaks, at most 10,000 | product page on `/bn`: description tab and Product JSON-LD; English description when empty |
+| `warranty_text` | text with line breaks, at most 600 | Warranty tab: the wording of the warranty. It must agree with the `warranty` months, which stay the number used everywhere else |
+| `warranty_text_bn` | same, Bangla | Warranty tab on `/bn`; English wording when empty |
+| `content_status` | `unique` or `distributor_copy` | staff only: the products overview. Never shown to customers |
+
+- **Writers.** (1) `POST /admin/products/:id/content` (the admin's product text card; `catalogue.edit_content` or `catalogue.edit`, and a body with `warranty_text` or `warranty_text_bn` needs `catalogue.edit`; audited `product.content.update`). (2) The core product routes (`POST /admin/products`, `/admin/products/:id`, `/admin/products/batch`) and Medusa's CSV import accept the keys inside `metadata` and run the same validator (`checkProductText`), so every writer has one set of rules. (3) `import-page-content` writes them through the content route's workflow: **it overwrites what staff typed for every key in its file, warranty terms included**, and each overwrite is an audit entry. (4) The catalogue loader (`import-catalogue`) writes `content_status` only: `unique` when it puts the shop's own approved copy on the page (`own_copy` under the `ownCopy` rule), no mark when it writes other text (a `force-copy` run that replaces staff text also removes their mark), and `unique` on a page that already shows the own copy and that nobody marked. It never changes a mark staff gave to text it leaves alone.
+- **One truth for "whose text".** `content_status` describes the English description. A core product update, single or batch, that changes the description clears the mark unless the same write sets one; an unchanged description resent by Medusa's edit form does not. Medusa's CSV import does not clear it (the file is checked before the stored products are read): send `content_status` in the file's metadata column when it replaces descriptions.
+- **Readers.** The storefront product page (`productContent`, `withPageText`) and the admin's products overview.
+- **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
 
 ## 2. Custom modules
 
@@ -177,12 +192,25 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | location_id | text, null | null = over all locations |
 | | quantity | int, check `>= 0` | reached when the units that can be sold (stocked − reserved) are at or below it |
 
-`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the Stock by location status of rows that have a point and the daily reorder list, and never the stock state below.
+`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the "Reorder" badge on Stock by location and the daily reorder list, and never a "low" status. **"Low" in the admin always means the shop's stock state** (issue 1676): on a Stock by location row, what customers can buy of that variant over all the locations the shop sells from together (issue 1761), never the stock of one location.
 
 **At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
 
 `stock_state` is **computed** on read, never stored: sum of `inventory_level.available_quantity` over locations in the `web` sales channel, then
 `discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `shop_settings` (`stock.*`); a product can override `in_stock_min` with its own `metadata.in_stock_min` (issue 817, set only through `POST /admin/products/:id/stock-threshold`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
+
+**Several cart lines of one product (issue 1775).** Medusa checks and reserves stock one line at a time, so a product in a builder package and on its own could be oversold. `lib/cart-stock.ts` adds the lines up per inventory item (a set counts its parts × `required_quantity`) when a cart is created, takes more, or is completed (before the order, and once more right after its reservations, for two checkouts at the same moment), and refuses with Medusa's own stock error. Lowering or removing a line is always allowed; untracked and backorder products are never limited; a cart already paid at an online gateway is not refused.
+
+**Which low-stock threshold a screen uses (issue 1676).** Three exist. The first two make the stock state above (low = units that can be sold are *below* the level), and only they decide "low"; the third is staff-only purchasing data (reached *at or below* the point) and only adds a "Reorder" badge.
+
+| Screen | Threshold |
+|---|---|
+| Shop pages, Store API, search index, Package Builder | the product's `metadata.in_stock_min`, else `stock.in_stock_min` |
+| Admin → Products overview (badge, "Low stock" tab), per product (its variants added up) | the same |
+| Admin → Stock by location (Status), per variant, all locations together | the same |
+| Admin → Stock by location ("Reorder" badge, with the location's name or "All locations") | reorder points only (issue 316) |
+| Admin → Stock by location (filter "Low, out or to reorder") | either: the status is low or out, or a reorder point is reached |
+| Daily reorder list (issue 316) | reorder points only |
 
 ### 2.6 `demand`: notify me and product requests (#321, #324) · LAUNCH
 | Model | Field | Type | Notes |
@@ -355,13 +383,13 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
 | `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `integrations.keys.edit` | ✔ | | | | | | | | | ✔ |
+| `integrations.keys.edit` (all connectors except the admin access, email, payment and courier connectors, which are Owner only) | ✔ | | | | | | | | | ✔ |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `audit.export` | ✔ | | | | | ✔ | | | | |
 
-\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
+\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email, payment and courier connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
@@ -461,7 +489,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 
 Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforced here because we cannot add a unique index to a core table. The `phonepass` auth provider looks up the customer by this table.
 
-### 2.15 `email_change`: email-change links and the confirmed email (issues 789, 1588)
+### 2.15 `email_change`: email-change links, the confirmed email and stopped emails (issues 789, 1588, 1738)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `email_change_token` | customer_id | text | plain id, no link; indexed |
@@ -472,6 +500,7 @@ Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforce
 | `customer_email_confirmation` | customer_id | text, **unique** | one row per customer; plain id, no link |
 | | email, confirmed_at, source | text / timestamptz / enum `google` \| `email_change` \| `link` \| `order`, null | the confirmed address (lower case), when and how; all three set or none (check constraint) |
 | | token_hash, token_email, token_expires_at | text (**unique**) / text / timestamptz, null | the pending confirm-your-email link: SHA-256 only, the address it went to, 60 minutes; all three set or none (check constraint); cleared when used and nightly once expired |
+| `email_opt_out` | email_hash, topic | text / enum `reviews` \| `alerts`, **unique together** | an address that asked for no more emails of that topic (issues 1738, 1718): plain SHA-256 of the lower-case address, no customer id (guests too); no row = may be sent; kept when the customer is erased; no route returns the hash |
 
 A customer's email is confirmed only while `customer.email` (lower case) equals `customer_email_confirmation.email`, so the flag is read, never stored a second time, and any email change resets it. Quote emails and an account's price and stock alerts go only to a confirmed address.
 
