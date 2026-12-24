@@ -15,6 +15,7 @@ const defaults = {
     installation: site.features.installation,
     shopper_dark_mode: false,
     package_builder: site.features.packageBuilder,
+    security_builder: false,
     store_pickup: true,
     wishlist: true,
     compare: true,
