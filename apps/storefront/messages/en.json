@@ -816,6 +816,7 @@
     "couponMinimum": "This coupon needs an order of {amount} or more.",
     "couponNotApplicable": "This coupon can't be used on this cart.",
     "couponLogin": "This coupon can be used a set number of times per customer. Log in to use it.",
+    "couponQuotation": "This coupon can't be used on products from your quotation.",
     "couponRate": "Too many tries. Please wait a few minutes and try again.",
     "packageBuilt": "Built with Package Builder",
     "packageEdit": "Edit in builder",
