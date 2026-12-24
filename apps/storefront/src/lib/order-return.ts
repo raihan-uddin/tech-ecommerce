@@ -1,6 +1,8 @@
 import "server-only";
 import { waitMinutes } from "./auth.ts";
 import { serverEnv } from "./env.ts";
+import { backendUrl } from "./backend-path.ts";
+import { isId } from "./id.ts";
 
 // Customer return request (issue 230): GET and POST /store/orders/:id/return-request on the
 // backend, for the signed-in customer's own delivered order while the shop's return window is
@@ -37,7 +39,7 @@ export type ReturnResult =
   | { status: "requested" }
   /** 409: why the backend does not take the request (`ReturnBlock`). */
   | { status: "refused"; reason: ReturnBlock }
-  /** Nothing chosen, no reason, or a quantity the backend refused (400). */
+  /** An item, a quantity or a reason the backend refused (400): the page was out of date. */
   | { status: "invalid" }
   | { status: "notFound" }
   | { status: "rate"; minutes: number }
@@ -71,6 +73,15 @@ export function returnBody(form: FormData): ReturnBody | null {
   return { items, reason_id: reason.slice(0, 100), note: note || null };
 }
 
+/** The fields of the form that must be filled in, by name. */
+export type ReturnErrors = { item?: "required"; reason_id?: "required" };
+
+/** What `returnBody` misses in the form. */
+export const returnErrors = (form: FormData): ReturnErrors => ({
+  ...(form.get("item") ? {} : { item: "required" }),
+  ...(form.get("reason_id") ? {} : { reason_id: "required" }),
+});
+
 /** Maps the backend's answer to a request; exported for tests. */
 export async function returnResultOf(res: Response): Promise<ReturnResult> {
   if (res.ok) return { status: "requested" };
@@ -89,7 +100,7 @@ export async function returnResultOf(res: Response): Promise<ReturnResult> {
 
 function call(id: string, headers: Record<string, string>, body?: ReturnBody) {
   const env = serverEnv();
-  return fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}/store/orders/${id}/return-request`, {
+  return fetch(backendUrl(`/store/orders/${id}/return-request`), {
     method: body ? "POST" : "GET",
     cache: "no-store",
     headers: {
@@ -103,8 +114,6 @@ function call(id: string, headers: Record<string, string>, body?: ReturnBody) {
   });
 }
 
-const ORDER_ID = /^[\w-]{1,64}$/;
-
 /**
  * What the customer may return from this order; null when the backend cannot say (not their
  * order, signed out, an outage): the page then offers nothing.
@@ -113,7 +122,7 @@ export async function getReturnInfo(
   id: string,
   headers: Record<string, string>,
 ): Promise<ReturnInfo | null> {
-  if (!ORDER_ID.test(id)) return null;
+  if (!isId(id)) return null;
   try {
     const res = await call(id, headers);
     if (!res.ok) return null;
@@ -129,7 +138,7 @@ export async function postReturnRequest(
   headers: Record<string, string>,
   body: ReturnBody,
 ): Promise<ReturnResult> {
-  if (!ORDER_ID.test(id)) return { status: "notFound" };
+  if (!isId(id)) return { status: "notFound" };
   try {
     return await returnResultOf(await call(id, headers, body));
   } catch (err) {

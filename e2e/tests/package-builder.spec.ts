@@ -173,6 +173,48 @@ test.describe("on", () => {
     });
   }
 
+  // The builder's add reloads the page's data (`refresh`), which must not start the wait again.
+  test.describe("the drawer's script is late or missing", () => {
+    const drawerToast = (page: Page) =>
+      page.getByTestId("toast").filter({ hasText: "Added to your cart" });
+    const openBuilder = async (page: Page) => {
+      await page.goto("/package-builder/quick-quote", { waitUntil: "networkidle" });
+      const summary = page.getByTestId("package-summary");
+      await expect(summary.getByTestId("package-total")).toContainText("৳");
+      return summary.getByRole("button", { name: "Add package to cart" });
+    };
+
+    test("a late script: the message after two seconds, and no drawer later", async ({ page }) => {
+      const add = await openBuilder(page);
+      let arrived = 0;
+      await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+        await new Promise((r) => setTimeout(r, 4000));
+        await route.continue();
+        arrived++;
+      });
+      await add.click();
+      await expect(drawerToast(page)).toBeVisible();
+      expect(arrived).toBe(0);
+      await expect.poll(() => arrived, { timeout: 10_000 }).toBeGreaterThan(0);
+      await page.waitForTimeout(1000);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(drawerToast(page)).toHaveCount(1);
+    });
+
+    test("no script: one message, also after a second add", async ({ page }) => {
+      const add = await openBuilder(page);
+      await page.route(/\/_next\/static\/.+\.js/, (r) => r.fulfill({ status: 404, body: "" }));
+      await add.click();
+      await expect(drawerToast(page)).toHaveCount(1);
+      const count = page.getByTestId("cart-count").first();
+      const once = await count.getAttribute("data-count");
+      await add.click();
+      await expect(count).not.toHaveAttribute("data-count", once!);
+      await page.waitForTimeout(1000);
+      await expect(drawerToast(page)).toHaveCount(1);
+    });
+  });
+
   test("cart: the package is one group, edited in the builder, removed whole (P-09)", async ({
     page,
   }) => {
@@ -203,6 +245,58 @@ test.describe("on", () => {
     await expect(edit).toHaveAttribute("href", /\/package-builder\/cctv\?p=/);
     await group.getByRole("button", { name: /^Remove package/ }).click();
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  });
+
+  // Issue 1775: the package's camera and the same camera on its own share one stock.
+  test("cart: a product in the package and on its own says which line has to go down, and to what", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+      cart: { items: { variant_id: string; product_id: string; quantity: number }[] };
+    };
+    const { variant_id, product_id, quantity: inPackage } = cart.items[0]!;
+    const added = await page.request.post(`${MOCK}/store/carts/${id}/line-items`, {
+      data: { variant_id, quantity: 3 },
+    });
+    expect(added.status()).toBe(200);
+    const stock = (query = "") =>
+      page.request.post(`${MOCK}/__mock/stock?product=${product_id}${query}`);
+    const issue = page.getByTestId("line-stock");
+    try {
+      const left = inPackage + 1;
+      await stock(`&state=low&left=${left}`);
+      await page.goto("/bn/cart");
+      await expect(issue).toHaveText(
+        `আপনার প্যাকেজেরগুলো ধরে মাত্র ${left}টি বাকি। চালিয়ে যেতে এই পণ্যের পরিমাণ কমিয়ে 1 করুন।`,
+      );
+      await page.goto("/cart");
+      // One message, on the line of its own: the package is not the one to change.
+      await expect(issue).toHaveText(
+        `Only ${left} left, including the ones in your package. Lower this item to 1 to continue.`,
+      );
+      const line = page.getByTestId("cart-line");
+      await line.getByRole("button", { name: "Decrease quantity" }).click();
+      await expect(issue).toHaveCount(0);
+      await expect(page.locator("a[aria-disabled=true]", { hasText: "Checkout" })).toHaveCount(0);
+
+      await stock(`&state=low&left=${inPackage}`);
+      await page.reload();
+      await expect(issue).toHaveText(
+        `Only ${inPackage} left, and your package needs them. Remove this item to continue.`,
+      );
+      await page
+        .getByRole("button", { name: /^Remove / })
+        .last()
+        .click();
+      await expect(issue).toHaveCount(0);
+    } finally {
+      await stock();
+    }
   });
 
   test("order summary and checkout show the package as one line, EN and বাংলা, desktop and mobile (#1351)", async ({

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { accountGreeting, axeViolations, holdScripts, typeArea } from "./helpers.ts";
+import { accountGreeting, axeViolations, lowContrast, holdScripts, typeArea } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -47,7 +47,9 @@ async function placeOrder(
   o: { variants?: string[]; pickup?: boolean } = {},
 ): Promise<Placed> {
   const post = async (path: string, data: Json = {}) =>
-    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Json;
+    (await (
+      await request.post(`${MOCK}${path}`, { data, headers: { authorization: `Bearer ${token}` } })
+    ).json()) as Json;
   const { cart } = (await post("/store/carts")) as { cart: { id: string } };
   for (const variant_id of o.variants ?? ["variant_2"]) {
     await post(`/store/carts/${cart.id}/line-items`, { variant_id, quantity: 1 });
@@ -336,11 +338,13 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(steps).toHaveCount(3);
   await expect(steps.nth(0)).toContainText("Order placed");
   await expect(steps.nth(0)).toHaveAttribute("data-done", "true");
-  await expect(steps.nth(1)).toContainText("Handed to courier");
+  await expect(steps.nth(1)).toContainText("Sent");
   await expect(steps.nth(1)).toHaveAttribute("data-done", "false");
   // An order without delivery milestones (issue 789) reads exactly as before: no ETA either.
   await expect(main.getByTestId("eta")).toHaveCount(0);
-  await expect(main.getByText(/tracking number appear here when your order ships/)).toBeVisible();
+  await expect(
+    main.getByText(/Delivery details appear here when your order is sent/),
+  ).toBeVisible();
   await expect(main.getByTestId("order-item")).toHaveCount(2);
   await expect(main.getByTestId("order-item").first()).toContainText("12 months warranty");
   await expect(main.getByTestId("order-total")).toHaveText(
@@ -454,9 +458,7 @@ for (const bn of [false, true]) {
     await expect(steps.nth(3)).toContainText(bn ? "ডেলিভারি দিতে বের হয়েছে" : "Out for delivery");
     await expect(steps.nth(3)).toHaveAttribute("data-done", "true");
     await expect(steps.nth(4)).toHaveAttribute("data-done", "false");
-    await expect(main.getByTestId("order-status")).toHaveText(
-      bn ? "কুরিয়ারে দেওয়া হয়েছে" : "Shipped",
-    );
+    await expect(main.getByTestId("order-status")).toHaveText(bn ? "পাঠানো হয়েছে" : "Shipped");
     expect(await main.getByTestId("timeline-step").allInnerTexts()).not.toContainEqual(
       expect.stringMatching(/[০-৯]/),
     );
@@ -631,10 +633,10 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
     .click();
   await page.waitForURL((u) => u.pathname === "/bn/account/orders");
   await expect(main.getByText("1টি অর্ডার", { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: "কুরিয়ারে (1)" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "পাঠানো হয়েছে (1)" })).toBeVisible();
   const card = main.getByTestId("order-card");
   await expect(card.getByTestId("order-status").filter({ visible: true })).toHaveText(
-    "কুরিয়ারে দেওয়া হয়েছে",
+    "পাঠানো হয়েছে",
   );
   await expect(card).toContainText(`৳${order.total.toLocaleString("en-IN")}`);
   await card.getByRole("link", { name: "বিস্তারিত" }).click();
@@ -1294,12 +1296,17 @@ for (const bn of [false, true]) {
           wrong: "ভুল পণ্য এসেছে",
           note: "নোট (ঐচ্ছিক)",
           submit: "রিটার্নের অনুরোধ পাঠান",
-          invalid: "অন্তত একটি পণ্য ও একটি কারণ বেছে নিন।",
-          sent: /আপনার রিটার্নের অনুরোধ আমরা পেয়েছি/,
+          itemRequired: "রিটার্নের জন্য অন্তত একটি পণ্য বেছে নিন।",
+          reasonRequired: "একটি কারণ বেছে নিন।",
+          sent: "আপনার রিটার্নের অনুরোধ পাঠানো হয়েছে।",
           policyNote: "পাঠানোর আগে আমাদের রিটার্ন ও ওয়ারেন্টি নীতি পড়ে নিন।",
           policyLink: "রিটার্ন ও ওয়ারেন্টি নীতি",
           changeOpen: /এই অর্ডারে একটি পরিবর্তনের কাজ আগে থেকেই চলছে/,
-          pending: /এই অর্ডারের জন্য রিটার্নের অনুরোধ করা হয়েছে/,
+          asked: /রিটার্নের অনুরোধ আমরা পেয়েছি.*রিফান্ড নিশ্চিত হয় না/,
+          accepted: /এই রিটার্নের পণ্য ফেরত দিতে পারবেন.*রিফান্ড নিশ্চিত হয় না/,
+          received: /এই রিটার্নের পণ্য আমরা পেয়েছি/,
+          declined: /এই রিটার্নের অনুরোধটি আমরা গ্রহণ করতে পারিনি/,
+          stateClosed: /এই রিটার্নটি বন্ধ করা হয়েছে/,
           closed: /রিটার্নের সময় শেষ হয়ে গেছে/,
         }
       : {
@@ -1311,12 +1318,17 @@ for (const bn of [false, true]) {
           wrong: "Wrong item received",
           note: "Note (optional)",
           submit: "Send return request",
-          invalid: "Choose at least one item and a reason.",
-          sent: /We have your return request/,
+          itemRequired: "Choose at least one item to return.",
+          reasonRequired: "Choose a reason.",
+          sent: "Your return request has been sent.",
           policyNote: "Please read our return and warranty policy before you send this.",
           policyLink: "return and warranty policy",
           changeOpen: /We are already processing a change on this order\. Please call us\./,
-          pending: /A return has been requested for this order/,
+          asked: /We have your return request.*does not confirm a return or a refund/,
+          accepted: /This return has been accepted.*does not confirm a refund/,
+          received: /We have received products from this return/,
+          declined: /We could not accept this return request/,
+          stateClosed: /This return was closed/,
           closed: /The return period for this order has ended/,
         };
     const orderPath = (id: string) => `${prefix}/account/orders/${id}`;
@@ -1331,7 +1343,7 @@ for (const bn of [false, true]) {
     await expect(policy).toHaveAttribute("href", `${prefix}/warranty`);
     expect(await axeViolations(page)).toEqual([]);
 
-    // The form: both lines, nothing ticked. Without an item the request is refused with a message.
+    // The form: both lines, nothing ticked.
     await button.click();
     await page.waitForURL((u) => u.pathname === `${orderPath(delivered.id)}/return`);
     await noindex(page);
@@ -1346,17 +1358,39 @@ for (const bn of [false, true]) {
       `${prefix}/warranty`,
     );
     const reason = main.getByLabel(words.reason, { exact: true });
-    await reason.selectOption({ label: words.wrong });
+    const note = main.getByLabel(words.note);
+    const submit = main.getByRole("button", { name: words.submit });
+    const box = rows.first().getByRole("checkbox");
     expect(await axeViolations(page)).toEqual([]);
-    await main.getByRole("button", { name: words.submit }).click();
-    await expect(main.getByRole("alert")).toHaveText(words.invalid);
+    expect(await lowContrast(page, "form:has([name=reason_id])")).toEqual([]);
+
+    // Keyboard only. Nothing chosen: each field has its own error, and focus is on the first one.
+    await note.fill("The box held another model");
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAccessibleDescription(words.itemRequired);
+    await expect(reason).toHaveAccessibleDescription(words.reasonRequired);
+    expect(await axeViolations(page)).toEqual([]);
+    // Ticked: its error goes. The reason is still missing, so focus goes there; the note is kept.
+    await page.keyboard.press("Space");
+    await expect(main.getByText(words.itemRequired)).toHaveCount(0);
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await expect(reason).toBeFocused();
+    await expect(reason).toHaveAccessibleDescription(words.reasonRequired);
+    await expect(box).toBeChecked();
+    await expect(note).toHaveValue("The box held another model");
 
     // Staff opened a change on the order meanwhile: a clear message, here and on the order page.
     await staff(request, delivered.id, { change_open: true });
-    await rows.first().getByRole("checkbox").check();
     await reason.selectOption({ label: words.wrong });
-    await main.getByRole("button", { name: words.submit }).click();
-    await expect(main.getByText(words.changeOpen)).toBeVisible();
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    const refusal = main.getByRole("alert").filter({ hasText: words.changeOpen });
+    await expect(refusal).toBeFocused();
+    await expect(box).toBeChecked();
+    expect(await lowContrast(page, "form:has([name=reason_id])")).toEqual([]);
     await page.goto(orderPath(delivered.id));
     await expect(block).toContainText(words.changeOpen);
     await expect(button).toHaveCount(0);
@@ -1364,21 +1398,43 @@ for (const bn of [false, true]) {
     await page.goto(`${orderPath(delivered.id)}/return`);
 
     // One of the two lines, with a reason and a note.
-    await rows.first().getByRole("checkbox").check();
+    await box.check();
     await reason.selectOption({ label: words.wrong });
-    await main.getByLabel(words.note).fill("The box held another model");
-    await main.getByRole("button", { name: words.submit }).click();
+    await note.fill("The box held another model");
+    await submit.click();
     await page.waitForURL(
       (u) => u.pathname === orderPath(delivered.id) && u.searchParams.get("return") === "requested",
     );
-    await expect(main.getByText(words.sent)).toBeVisible();
+    await expect(main.getByRole("status").filter({ hasText: words.sent })).toBeFocused();
     // One request at a time: it waits for staff, so nothing more can be asked for.
-    await expect(block).toContainText(words.pending);
+    await expect(block).toContainText(words.asked);
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=return-request]")).toEqual([]);
     await expect(button).toHaveCount(0);
     await expect(main).not.toContainText(/[০-৯]/);
     // The form is gone too: its address goes back to the order.
     await page.goto(`${orderPath(delivered.id)}/return`);
     await page.waitForURL((u) => u.pathname === orderPath(delivered.id));
+
+    // Staff decide: every state has its own text, and only one at a time. After a refusal the
+    // customer may ask again.
+    for (const state of ["accepted", "received", "declined", "closed"] as const) {
+      await staff(request, delivered.id, { return_state: state });
+      await page.goto(orderPath(delivered.id));
+      const texts = {
+        asked: words.asked,
+        accepted: words.accepted,
+        received: words.received,
+        declined: words.declined,
+        closed: words.stateClosed,
+      };
+      for (const [name, text] of Object.entries(texts)) {
+        if (name === state) await expect(block).toContainText(text);
+        else await expect(block).not.toContainText(text);
+      }
+      await expect(main.getByText(words.sent)).toHaveCount(0);
+      await expect(button).toBeVisible();
+    }
 
     // Not delivered yet: nothing about returns.
     await page.goto(orderPath(placed.id));

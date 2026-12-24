@@ -1,12 +1,14 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { COURIER_STATUSES, type CourierStatus } from "./courier-api/provider";
-import { courierName, trackingLink, trackingTemplates } from "./couriers";
+import { courierName, isOwnDelivery, trackingLink, trackingTemplates } from "./couriers";
 
 export type ShipmentView = {
   courier: string | null;
   tracking_number: string | null;
   tracking_url: string | null;
+  /** The shop's own people bring it: no courier and no tracking number. */
+  own_delivery: boolean;
   shipped_at: string | null;
   delivered_at: string | null;
   /**
@@ -57,15 +59,18 @@ function courierStatus(metadata: Record<string, unknown> | null | undefined) {
 export function shipmentView(f: FulfillmentRow, templates: Record<string, string>): ShipmentView {
   const label = (f.labels ?? []).find((l) => l.tracking_number) ?? f.labels?.[0];
   const number = label?.tracking_number ?? null;
+  const own = isOwnDelivery(f.metadata?.courier);
   return {
     courier: courierName(f.metadata?.courier),
     tracking_number: number,
     tracking_url: number
       ? trackingLink(f.metadata?.courier, number, label?.tracking_url, templates)
       : null,
+    own_delivery: own,
     shipped_at: iso(f.shipped_at),
     delivered_at: iso(f.delivered_at),
-    ...courierStatus(f.metadata),
+    // A booking left on an own delivery was cancelled at the courier: not this parcel's status.
+    ...courierStatus(own ? null : f.metadata),
   };
 }
 
@@ -78,9 +83,15 @@ export async function readShipment(container: MedusaContainer, fulfillmentId: st
   });
   const f = data[0] as (FulfillmentRow & { order?: { id: string } | null }) | undefined;
   if (!f?.order?.id) return null;
+  const booking = f.metadata?.courier_booking as { sandbox?: unknown } | null | undefined;
   return {
     orderId: f.order.id,
     canceled: !!f.canceled_at,
+    /**
+     * Booked on a courier's test server: no parcel exists and the customer is told nothing. Not an
+     * own delivery: a booking left on it was cancelled.
+     */
+    test: !!booking?.sandbox && !isOwnDelivery(f.metadata?.courier),
     shipment: shipmentView(f, await trackingTemplates(container)),
   };
 }

@@ -19,9 +19,11 @@ const T = {
     order: "Order",
     parcel: (n: number, count: number) => `Parcel ${n} of ${count}`,
     courier: "Courier",
+    own: "Delivery: our own team",
     tracking: "Tracking number",
     cod: "Cash to collect (COD)",
     nothing: "Collect no cash",
+    unsure: "Check with the office",
   },
   bn: {
     labels: "পার্সেল লেবেল",
@@ -31,9 +33,11 @@ const T = {
     order: "অর্ডার নম্বর",
     parcel: (n: number, count: number) => `পার্সেল ${n} / ${count}`,
     courier: "কুরিয়ার",
+    own: "ডেলিভারি: আমাদের নিজস্ব টিম",
     tracking: "ট্র্যাকিং নম্বর",
     cod: "ক্যাশ নিতে হবে (COD)",
     nothing: "কোনো ক্যাশ নিতে হবে না",
+    unsure: "অফিসে জেনে নিন",
   },
 } as const;
 
@@ -124,6 +128,7 @@ export function drawLabel(doc: Doc, label: ParcelLabel, box: Box, locale: Locale
     bold: true,
     width: width / 2,
   });
+  if (label.own_delivery) dy = write(doc, t.own, x, dy + 1, { width });
   if (label.courier) dy = write(doc, `${t.courier}: ${label.courier}`, x, dy + 1, { width });
   if (label.tracking_number) {
     dy = write(doc, t.tracking, x, dy + 3, { size: 7, muted: true, width });
@@ -131,15 +136,21 @@ export function drawLabel(doc: Doc, label: ParcelLabel, box: Box, locale: Locale
   }
 
   doc.lineWidth(1.2).rect(x, codTop, width, COD_H).stroke();
-  write(doc, label.cod_amount > 0 ? t.cod : t.nothing, x + 8, codTop + 6, {
+  write(doc, label.cod_amount === 0 ? t.nothing : t.cod, x + 8, codTop + 6, {
     size: 8,
     width: width - 16,
   });
-  write(doc, formatPrice(label.cod_amount), x + 8, codTop + 17, {
-    size: 18,
-    bold: true,
-    width: width - 16,
-  });
+  write(
+    doc,
+    label.cod_amount === null ? t.unsure : formatPrice(label.cod_amount),
+    x + 8,
+    codTop + 17,
+    {
+      size: 18,
+      bold: true,
+      width: width - 16,
+    },
+  );
   return { textBottom, fixedTop, detailsBottom: dy, codTop };
 }
 

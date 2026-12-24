@@ -121,6 +121,8 @@ medusaIntegrationTestRunner({
               shopper_dark_mode: false,
               package_builder: (c as unknown as { features: { packageBuilder: boolean } }).features
                 .packageBuilder,
+              // Off until staff switch it on (issue 606).
+              security_builder: false,
               // Store pickup starts on, as before the switch existed (#1434).
               store_pickup: true,
               // On by default (issues 1426, 1427).
@@ -986,6 +988,8 @@ medusaIntegrationTestRunner({
           customer_builder: expect.any(Boolean),
           // The client's preset (client.json `builder`): by price bands or confirmed by phone.
           installation_pricing: expect.stringMatching(/^(bands|phone)$/),
+          security_builder: false,
+          door_products: false,
         });
         expect((await api.get("/admin/builder/status", opts(writer.headers))).status).toBe(403);
 

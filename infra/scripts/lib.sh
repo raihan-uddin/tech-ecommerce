@@ -106,6 +106,14 @@ admin_off_problem() { # <cms users> <no mfa>
   return 0
 }
 
+# Reminder after deploy.sh started the previous release again (docs/runbooks/rollback.md, issue 1741):
+# a release from before the CMS account switch does not know it. Prints nothing for "0", or when
+# there is no count (no CMS, or its database has no such column yet).
+cms_switched_off_note() { # <switched-off CMS accounts> <previous release>
+  [[ ${1:-} =~ ^[1-9][0-9]*$ ]] || return 0
+  echo "⚠ $1 CMS account(s) are switched off. If $2 is older than that switch, follow \"Switched-off CMS accounts\" in docs/runbooks/rollback.md now"
+}
+
 # db_app_role: the Medusa login role, the user part of DATABASE_URL (postgres://medusa:…@…), e.g.
 # "medusa". Refuses anything that is not a plain Postgres identifier.
 db_app_role() {
@@ -113,4 +121,83 @@ db_app_role() {
   role=$(printf '%s' "${DATABASE_URL:-}" | sed -nE 's#^postgres(ql)?://([^:@/]+)[:@].*#\2#p')
   [[ $role =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || { echo "✖ cannot read the app role from DATABASE_URL" >&2; return 1; }
   echo "$role"
+}
+
+# --- The way in from the internet: Cloudflare -> cloudflared -> Caddy (issue 1846) ---
+
+_ip_int() {
+  local a b c d
+  IFS=. read -r a b c d <<< "$1"
+  echo $(((10#$a << 24) + (10#$b << 16) + (10#$c << 8) + 10#$d))
+}
+
+_nets_overlap() { # <a.b.c.d/len> <a.b.c.d/len>
+  local len=${1#*/} other=${2#*/} shift_by
+  [ "$other" -lt "$len" ] && len=$other
+  shift_by=$((32 - len))
+  [ $(($(_ip_int "${1%/*}") >> shift_by)) -eq $(($(_ip_int "${2%/*}") >> shift_by)) ]
+}
+
+# Why the network between cloudflared and Caddy cannot be created, and returns 1; else returns 0.
+# stdin: "<name> <IPv4 range>" for every Docker network and route of the server. <own>: the name
+# of this installation's own network, which may have the range already.
+tunnel_net_problem() { # <own>
+  local net=${TUNNEL_NET:-10.213.84} own=$1 name range used=""
+  local octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  if [[ ! $net =~ ^$octet\.$octet\.$octet$ ]]; then
+    echo "TUNNEL_NET=$net: use the first three numbers of a private network, e.g. 10.213.84 (production.env.example)"
+    return 1
+  fi
+  while read -r name range || [ -n "$name" ]; do
+    [[ $range =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ ]] || continue
+    [[ $range == */* ]] || range=$range/32
+    # A VPN's "all traffic" routes (0.0.0.0/1 and the like) take no range.
+    [ "${range#*/}" -ge 8 ] || continue
+    if [ "$name $range" = "$own $net.0/29" ]; then return 0; fi
+    if _nets_overlap "$net.0/29" "$range"; then used="$name ($range)"; fi
+  done
+  [ -z "$used" ] && return 0
+  echo "TUNNEL_NET=$net: $net.0/29 is already used on this server by $used. Set TUNNEL_NET in the env file to three other numbers, outside that range"
+  return 1
+}
+
+# Every public hostname of the tunnel must go to Caddy: cloudflared reaches nothing else.
+# stdin: cloudflared's log, which has the list each time Cloudflare sent it (the newest counts).
+# Prints the other targets and returns 1; returns 2 when the log does not show the whole list, or
+# the list has no hostname that goes to Caddy.
+tunnel_other_targets() {
+  local list services other
+  list=$(sed -n 's/\\//g; /Updated to new configuration/p' | tail -n 1)
+  services=$(grep -oE '"service": ?"[^"]*"' <<< "$list" | sed -E 's/^"service": ?"//; s/"$//' || true)
+  other=$(grep -vxE 'http://caddy:8080/?|http_status:404|' <<< "$services" | sort -u || true)
+  if [ -n "$other" ]; then echo "$other"; return 1; fi
+  grep -qxE 'http://caddy:8080/?' <<< "$services" || return 2
+  [ "$(grep -o '"service"' <<< "$list" | wc -l)" -eq "$(grep -c . <<< "$services")" ] || return 2
+}
+
+outside_status() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://api.$DOMAIN/health" 2>/dev/null || true
+}
+
+# After the switch: does the API answer from outside, through Cloudflare? <before> is what it
+# answered before. Returns 1 (roll back) only when it answered 200 then and, after a minute of
+# tries, 404 or 5xx now: what Cloudflare and the tunnel say when they cannot reach the shop. Any
+# other answer, or none (the server's own internet or DNS, Cloudflare refusing the server's
+# request), says nothing about the release and only warns, like no 200 before either (first
+# install, no DNS yet, a lock before the opening).
+# Uses the caller's log().
+check_outside() { # <before>
+  local got end=$((SECONDS + 60))
+  while :; do
+    got=$(outside_status)
+    if [ "$got" = 200 ]; then log "  ✔ https://api.$DOMAIN/health → 200 (from outside)"; return 0; fi
+    [ "$SECONDS" -lt "$end" ] || break
+    sleep 5
+  done
+  if [[ $1 = 200 && $got =~ ^(404|5[0-9][0-9])$ ]]; then
+    log "  ✖ https://api.$DOMAIN/health → $got from outside; it answered 200 before this release"
+    return 1
+  fi
+  log "  ⚠⚠⚠ MANUAL CHECK NEEDED: https://api.$DOMAIN/health → ${got:-no answer} from outside (${1:-no answer} before this release). The release stays."
+  log "  ⚠⚠⚠ Open it in a browser. No answer: infra/README.md §2, the tunnel's public hostnames."
 }

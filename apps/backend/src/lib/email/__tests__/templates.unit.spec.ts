@@ -6,6 +6,7 @@ import {
   renderPasswordReset,
   renderReviewRequest,
   TEMPLATES,
+  withStopLink,
   type OrderEmailData,
 } from "../templates";
 
@@ -127,6 +128,18 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", pickup).text).not.toContain("Delivery charge");
   });
 
+  it("own delivery (issue 483): our own team, no courier and no tracking number", () => {
+    const own = { ...base, shipment: undefined, own_delivery: true };
+    for (const template of ["order-shipped", "order-delivery-failed"] as const) {
+      const en = renderEmail(template, own).text;
+      expect(en).toContain("Delivery by: Our own team");
+      expect(en).not.toMatch(/courier|Tracking number:/i);
+      const bn = renderEmail(template, { ...own, locale: "bn" }).text;
+      expect(bn).toContain("আমাদের নিজস্ব টিম");
+      expect(bn).not.toMatch(/কুরিয়ার|ট্র্যাকিং নম্বর:/);
+    }
+  });
+
   it("shipped email has courier, tracking number and link; unsafe links are dropped", () => {
     const m = renderEmail("order-shipped", base);
     expect(m.text).toContain("Courier: Pathao");
@@ -175,14 +188,19 @@ describe("order email templates (#487)", () => {
     expect(noHotline.text).not.toContain("Hotline");
   });
 
-  it("parcel status emails with more than one parcel name the parcel and no amount to pay", () => {
+  it("parcel status emails with more than one parcel name the parcel; only the one with the cash asks for it", () => {
     const first = { ...base, parcel: { n: 1, count: 2, cod_amount: 125060 } };
     const second = { ...base, parcel: { n: 2, count: 2, cod_amount: 0 } };
     const out = renderEmail("order-out-for-delivery", first);
     expect(out.subject).toBe("Parcel 1 of 2 of order #1042 is out for delivery");
     expect(out.text).toContain("Parcel 1 of 2 of your order is out for delivery");
-    for (const parcel of [first, second])
-      expect(renderEmail("order-out-for-delivery", parcel).text).not.toMatch(/cash/i);
+    expect(out.text).toContain("Pay cash when it is delivered.");
+    // 0 = nothing to collect, null = not certain: no cash line, and never "৳0".
+    const unsure = { ...base, parcel: { n: 1, count: 2, cod_amount: null } };
+    for (const parcel of [second, unsure]) {
+      expect(renderEmail("order-out-for-delivery", parcel).text).not.toMatch(/cash|৳0/i);
+      expect(renderEmail("order-out-for-delivery", bn(parcel)).text).not.toMatch(/ক্যাশে|৳0/);
+    }
     const delivered = renderEmail("order-delivered", second);
     expect(delivered.subject).toBe("Parcel 2 of 2 of order #1042 has been delivered");
     expect(delivered.text).toContain("Parcel 2 of 2 of your order has been delivered");
@@ -195,7 +213,7 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-out-for-delivery", bn(first)).subject).toBe(
       "অর্ডার #1042-এর পার্সেল 1 / 2 ডেলিভারি দিতে বের হয়েছে",
     );
-    expect(renderEmail("order-out-for-delivery", bn(first)).text).not.toContain("ক্যাশে");
+    expect(renderEmail("order-out-for-delivery", bn(first)).text).toContain("ক্যাশে");
     expect(renderEmail("order-delivered", bn(second)).text).toContain(
       "আপনার অর্ডারের পার্সেল 2 / 2 ডেলিভারি হয়েছে",
     );
@@ -211,12 +229,10 @@ describe("order email templates (#487)", () => {
       "order-delivery-failed",
     ] as const)
       expect(renderEmail(id, only)).toEqual(renderEmail(id, base));
-    expect(
-      renderEmail("order-out-for-delivery", {
-        ...only,
-        parcel: { n: 1, count: 1, cod_amount: 0 },
-      }).text,
-    ).not.toContain("Pay cash");
+    for (const cod_amount of [0, null]) {
+      const mail = { ...only, parcel: { n: 1, count: 1, cod_amount } };
+      expect(renderEmail("order-out-for-delivery", mail).text).not.toContain("Pay cash");
+    }
   });
 
   it("one parcel while other units are not packed: 'part of' the order, in all three emails", () => {
@@ -262,6 +278,17 @@ describe("order email templates (#487)", () => {
       detail: { fulfilled_quantity: 0 },
     };
     expect(hasUnpacked([line(1, 1), fee])).toBe(false);
+  });
+
+  it("order placed, sent late: a receipt without 'we'll call you' and how to pay", () => {
+    const placed = (o: Partial<OrderEmailData["order"]>) =>
+      renderEmail("order-placed", { ...base, order: { ...base.order, ...o } }).text;
+    expect(placed({})).toContain("We'll call you to confirm");
+    const late = placed({ moved_on: true });
+    expect(late).toContain("Thank you, your order is placed");
+    expect(late).toContain("Total");
+    expect(late).not.toMatch(/call you|Pay cash/);
+    expect(placed({ fulfilment: "pickup", moved_on: true })).not.toContain("ready to collect");
   });
 
   it("only the courier's 'delivery failed' is a failed attempt, never a hold", () => {
@@ -320,7 +347,7 @@ describe("order email templates (#487)", () => {
       order: { ...base.order, customer_cancel: { reason: null, outcome: "requested" } },
     });
     expect(asked.subject).toBe("Order #1042: the customer asks to cancel (paid online)");
-    expect(asked.text).toContain("send the refund by hand");
+    expect(asked.text).toContain("then refund it in admin and cancel it");
     expect(asked.text).toContain("Reason: None given");
   });
 
@@ -461,6 +488,41 @@ describe("review request email (issue 559)", () => {
   });
 });
 
+describe("the link that stops these emails (issues 1738, 1718)", () => {
+  const href = "https://shop.example.test/email-preferences#token=s.salert_1.abc";
+
+  it("ends the built-in message, inside the page, in the email's language", () => {
+    const message = { subject: "S", html: "<html><body>\n<p>Hi</p>\n</body></html>", text: "Hi" };
+    const en = withStopLink(message, "en", "alerts", href);
+    expect(en.subject).toBe("S");
+    expect(en.text).toBe(`Hi\n\nStop all price and stock alert emails: ${href}`);
+    expect(en.html).toContain(
+      `<a href="${href}">Stop all price and stock alert emails</a></p>\n</body>`,
+    );
+    expect(withStopLink(message, "en", "reviews", href).text).toContain(
+      `Stop review request emails: ${href}`,
+    );
+    expect(withStopLink(message, "bn", "reviews", href).text).toContain(
+      "রিভিউ চেয়ে ইমেইল পাঠানো বন্ধ করুন",
+    );
+    expect(withStopLink(message, "bn", "alerts", href).text).toContain(
+      "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন",
+    );
+  });
+
+  it("is added to a shop's own template too, which has no <body>", () => {
+    const own = withStopLink(
+      { subject: "S", html: "<p>Own</p>", text: "Own" },
+      "en",
+      "alerts",
+      href,
+    );
+    expect(own.html).toBe(
+      `<p>Own</p>\n<p><a href="${href}">Stop all price and stock alert emails</a></p>`,
+    );
+  });
+});
+
 describe("back-in-stock email", () => {
   const product = {
     title: "Hikvision <DS-2CD1023G0E-I>",
@@ -473,14 +535,14 @@ describe("back-in-stock email", () => {
     expect(en.subject).toBe("Back in stock: Hikvision <DS-2CD1023G0E-I>");
     expect(en.text).toContain("Price: ৳1,25,000");
     expect(en.text).toContain(`View product: ${product.url}`);
-    expect(en.text).toContain("You asked us to email you");
+    expect(en.text).toContain("This email address was entered in our shop");
     expect(en.text).toContain("Hotline: 01900000000");
     expect(en.html).toContain("Hikvision &#60;DS-2CD1023G0E-I&#62;"); // escaped
 
     const bnMail = renderBackInStock({ locale: "bn", store: base.store, product });
     expect(bnMail.subject).toBe("স্টকে এসেছে: Hikvision <DS-2CD1023G0E-I>");
     expect(bnMail.text).toContain("দাম: ৳1,25,000");
-    expect(bnMail.text).toContain("আপনি অনুরোধ করেছিলেন");
+    expect(bnMail.text).toContain("আমাদের ওয়েবসাইটে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল");
     expect(bnMail.html).toContain('lang="bn"');
     expect(`${bnMail.subject}${bnMail.text}`).not.toMatch(/[০-৯]/);
   });

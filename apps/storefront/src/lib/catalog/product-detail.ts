@@ -185,6 +185,16 @@ const specLabelKey = (en: string) =>
 const specLabel = (en: string, locale: Locale) =>
   (locale === "bn" && SPEC_LABELS_BN[specLabelKey(en)]) || en;
 
+/**
+ * An attribute's name, the same word in the spec table, the comparison and the filters (issue
+ * 1818): its Bangla label; without one, never typed or removed by staff, the glossary's word for
+ * the English name; else the English name.
+ */
+export const attributeName = (
+  a: { key: string; label?: { en?: string; bn?: string } | null },
+  locale: Locale,
+) => (locale === "bn" && a.label?.bn) || specLabel(a.label?.en || a.key, locale);
+
 // How a raw enum value's words print when the option has no label (acronyms as in the glossary).
 const ENUM_WORDS: Record<string, string> = {
   ip: "IP",
@@ -209,15 +219,21 @@ export function enumDisplay(value: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * Attributes kept off product pages (issue 606): what a lock does in a power cut, until the shop's
+ * owner has approved the wording, and `door_part`, which only the Security builder reads.
+ */
+const NOT_SHOWN = new Set(["lock_fail_mode", "door_part"]);
+
 function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   return (p.attribute_values ?? []).flatMap((v): SpecRow[] => {
     const a = v.attribute;
-    if (!a) return [];
+    if (!a || NOT_SHOWN.has(a.key)) return [];
     const g = a.spec_group;
     const group = g?.key
       ? { group: { key: g.key, label: localLabel(g.label, locale) || g.key, rank: g.rank } }
       : {};
-    const label = (locale === "bn" && a.label?.bn) || specLabel(a.label?.en || a.key, locale);
+    const label = attributeName(a, locale);
     if (typeof v.value_bool === "boolean") {
       return [{ label, value: null, bool: v.value_bool, ...group }];
     }
@@ -601,6 +617,7 @@ export function productJsonLd(
     imageBase,
     seller,
     reviews,
+    customer,
     delivery,
     returnDays,
   }: {
@@ -613,6 +630,8 @@ export function productJsonLd(
     returnDays?: number | null;
     /** The approved reviews (issue 903): adds `aggregateRating` and `review` when there are any. */
     reviews?: ReviewPage;
+    /** The word for a reviewer without a public name, in the page's language. */
+    customer?: string;
   },
 ) {
   // Several variants: one Offer each with its own price, stock and SKU (issue 849). Call-for-price
@@ -651,7 +670,7 @@ export function productJsonLd(
     ...(p.gtin ? { [`gtin${p.gtin.length}`]: p.gtin } : {}),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
     offers: variants.length ? variants.map((v) => offer(v, true)) : offer(p, false),
-    ...(reviews ? reviewJsonLd(reviews) : {}),
+    ...(reviews ? reviewJsonLd(reviews, customer) : {}),
   };
 }
 

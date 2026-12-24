@@ -207,7 +207,7 @@ medusaIntegrationTestRunner({
         const en = brevo.sent.find((m) => m.to === "en@example.com")!;
         expect(en.subject).toBe("Price drop: Dome camera 2MP");
         expect(en.text).toContain("Price: ৳2,700");
-        expect(en.text).toContain("Your alert price: ৳2,750");
+        expect(en.text).toContain("Alert price: ৳2,750");
         expect(en.text).toContain("https://shop.example.test/");
         expect(en.text).toContain("We won't send another email for this alert");
         const bn = brevo.sent.find((m) => m.to === "bn@example.com")!;
@@ -264,7 +264,11 @@ medusaIntegrationTestRunner({
         await sweepPriceAlerts(container);
         await new Promise((r) => setTimeout(r, 800));
         expect(await statuses()).toEqual({ "wait@example.com": "sending" });
-        for (let i = 0; i < 6; i++) await retryFailedEmails(container);
+        const retryIn = (min: number) =>
+          retryFailedEmails(container, new Date(Date.now() + min * 60_000));
+        for (const min of [10, 30, 60, 240, 719]) await retryIn(min);
+        expect(await statuses()).toEqual({ "wait@example.com": "sending" });
+        await retryIn(720);
         expect(await statuses()).toEqual({ "wait@example.com": "failed" });
         expect(brevo.sent).toHaveLength(0);
       });
@@ -310,16 +314,19 @@ medusaIntegrationTestRunner({
         await waitFor({ "mine@example.test": "notified", "guest@example.com": "notified" });
         expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com", "mine@example.test"]);
 
-        // A signed-in customer who types another address: that one is not confirmed, so it waits.
+        // A signed-in customer who types another address: it goes to the account's (issue 1718).
         const other = await member("01711158812", "other@example.test");
         await confirmEmail(container, "other@example.test");
         brevo.sent.length = 0;
         const typed = { variant_id: variantId, email: "typed@example.com", target_amount: 2650 };
         expect((await alert(typed, other)).status).toBe(201);
         await setPrice(2600);
-        await new Promise((r) => setTimeout(r, 800));
-        expect((await statuses())["typed@example.com"]).toBe("active");
-        expect(brevo.sent).toHaveLength(0);
+        await waitFor({
+          "mine@example.test": "notified",
+          "guest@example.com": "notified",
+          "other@example.test": "notified",
+        });
+        expect(brevo.sent.map((m) => m.to)).toEqual(["other@example.test"]);
       });
 
       it("an address changed after the hand-over: the alert and the guest alert claimed with it wait again (issue 1588)", async () => {
@@ -350,18 +357,21 @@ medusaIntegrationTestRunner({
         await handOver(); // the same event again finds nothing to send
         expect(brevo.sent).toHaveLength(0);
 
-        // The sweeps send the guest alert once; the account's alert stays held.
+        // The sweeps send both once: the account's alert takes over the account's email (#1718).
         await sweepPriceAlerts(container);
-        for (let i = 0; i < 100 && (await byId())[guest.id] !== "notified"; i++) {
+        for (let i = 0; i < 100 && brevo.sent.length < 2; i++) {
           await new Promise((r) => setTimeout(r, 100));
         }
         await sweepPriceAlerts(container);
         await new Promise((r) => setTimeout(r, 500));
-        expect(await byId()).toEqual({ [own.id]: "active", [guest.id]: "notified" });
-        expect(brevo.sent.map((m) => m.to)).toEqual(["typed@example.com"]);
+        expect(await byId()).toEqual({ [own.id]: "notified", [guest.id]: "notified" });
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
+          "mine@example.test",
+          "typed@example.com",
+        ]);
       });
 
-      it("a customer who asks again changes the address of their own waiting alert only (issue 1588)", async () => {
+      it("a customer's alert goes to the account's email, whatever was typed; a guest's is never changed (issue 1718)", async () => {
         const container = getContainer();
         await configureEmail(container);
         const first = await member("01711158841", "first@example.test");
@@ -369,7 +379,6 @@ medusaIntegrationTestRunner({
         await confirmEmail(container, "first@example.test");
         await confirmEmail(container, "second@example.test");
         const body = { variant_id: variantId, target_amount: 2700 };
-        // Another address, then the confirmed one: sent. The other order: held.
         for (const [email, headers] of [
           ["typed1@example.com", first],
           ["typed1@example.com", store],
@@ -382,20 +391,20 @@ medusaIntegrationTestRunner({
         const rows = await demand.listPriceAlerts({});
         expect(rows.map((r) => [r.email, !!r.customer_id]).sort()).toEqual([
           ["first@example.test", true],
+          ["second@example.test", true],
           ["typed1@example.com", false],
-          ["typed2@example.com", true],
         ]);
 
         await setPrice(2700);
-        for (let i = 0; i < 100 && brevo.sent.length < 2; i++) {
+        for (let i = 0; i < 100 && brevo.sent.length < 3; i++) {
           await new Promise((r) => setTimeout(r, 100));
         }
         await new Promise((r) => setTimeout(r, 500));
         expect(brevo.sent.map((m) => m.to).sort()).toEqual([
           "first@example.test",
+          "second@example.test",
           "typed1@example.com",
         ]);
-        expect((await statuses())["typed2@example.com"]).toBe("active");
       });
 
       it("a customer lists and cancels only their own price alerts; a guest alert is never theirs", async () => {

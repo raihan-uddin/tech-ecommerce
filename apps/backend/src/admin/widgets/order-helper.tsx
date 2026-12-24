@@ -1,6 +1,7 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminOrder, DetailWidgetProps } from "@medusajs/framework/types";
 import {
+  Checkbox,
   Badge,
   Button,
   Container,
@@ -21,6 +22,7 @@ import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import {
+  bookingDestination,
   callBy,
   cancellableWith,
   cashToRecord,
@@ -28,10 +30,12 @@ import {
   COD_OUTCOMES,
   codCalls,
   codStatus,
+  courierLabel,
   courierName,
   courierStatus,
   courierToSave,
   defaultCourier,
+  DESTINATION_LABELS,
   customerCancel,
   customerNote,
   dhakaToday,
@@ -42,9 +46,15 @@ import {
   isShowroomOrder,
   milestones,
   OTHER_COURIER,
+  OWN_DELIVERY,
+  OWN_DELIVERY_NAME,
+  ownCarrier,
+  ownDeliveryBody,
+  earlierParcel,
   pendingBooking,
   pickupReady,
   safeTrackingHref,
+  sandboxNumber,
   shipmentBody,
   STAFF_NOTE_MAX,
   staffNotes,
@@ -59,8 +69,9 @@ import {
   type Metadata,
   type Payment,
 } from "../lib/orders";
+import { parcelCashText, uncollectedText, type ParcelCash } from "../lib/parcel-cash";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { apiGet, apiPost, errorText, isRefusal } from "../lib/sdk";
 
 type OrderView = {
   id: string;
@@ -77,6 +88,8 @@ type Loaded = {
   pickup: boolean;
   cod: boolean;
   showroom: boolean;
+  /** Payments whose refund staff send from the gateway's merchant panel. */
+  refundsByHand: { gateway: string; reference: string }[];
   me: string;
 };
 
@@ -84,8 +97,9 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { user }] = await Promise.all([
+  const [{ order }, { payments: refundsByHand }, { user }] = await Promise.all([
     apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
+    apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
     apiGet<{ user: { email: string } }>("/admin/users/me"),
   ]);
   const optionIds = (order.shipping_methods ?? [])
@@ -106,6 +120,7 @@ async function load(id: string): Promise<Loaded> {
     pickup: isPickupOrder(codes),
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
+    refundsByHand,
     me: user.email,
   };
 }
@@ -285,20 +300,86 @@ function StaffNotesSection({ data, canEdit }: { data: Loaded; canEdit: boolean }
   );
 }
 
-function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; couriers: Courier[] }) {
+function CourierForm({
+  data,
+  f,
+  couriers,
+  cash,
+}: {
+  data: Loaded;
+  f: Fulfillment;
+  couriers: Courier[];
+  cash: ParcelCash | undefined;
+}) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [code, setCode] = useState<string>(defaultCourier(couriers));
   const [otherName, setOtherName] = useState("");
   const [tracking, setTracking] = useState("");
   const [url, setUrl] = useState("");
+  const [carriedBy, setCarriedBy] = useState("");
+  const own = code === OWN_DELIVERY;
+  const [checked, setChecked] = useState(false);
+  // Names to choose from; the field also takes any other name, so a failure here blocks nothing.
+  const people = useQuery({
+    queryKey: ["delivery-people"],
+    queryFn: () => apiGet<{ names: string[] }>("/admin/delivery-people"),
+    enabled: own,
+    staleTime: 5 * 60_000,
+  });
+  const [place, setPlace] = useState<Record<string, string>>({});
   const courier = couriers.find((c) => c.code === code);
+  const destination = bookingDestination(courier, place);
+  const label = courier && courierLabel(courier);
+  const cashText = parcelCashText(cash, f);
+  // What a test booking would send: it counts the order's other test parcels.
+  const testCash = courier?.sandbox ? parcelCashText(cash, f, true) : null;
+  const cashLine = cashText && (
+    <div>
+      <Text size="small" weight="plus" data-parcel-cash>
+        {t(cashText)}
+      </Text>
+      <Help
+        en="This is saved when the parcel is shipped. If the order or its parcels changed after you printed the label, print it again."
+        bn="পার্সেল পাঠানোর সময় এটি সেভ হয়। লেবেল প্রিন্টের পর অর্ডার বা পার্সেল বদলালে লেবেলটি আবার প্রিন্ট করুন।"
+      />
+    </div>
+  );
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
   const numberError = trackingNumberError(tracking);
   const pending = pendingBooking(f);
+  const earlier = earlierParcel(data.order.fulfillments);
+  const mustCheck = !!pending || earlier !== null;
+  const portalWarning = pending ? (
+    <Text size="small" className="text-ui-fg-error">
+      {t({
+        en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first.`,
+        bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন।`,
+      })}
+      {/* Own delivery has no number field below. */}
+      {!own &&
+        ` ${t({
+          en: "If the parcel is there, enter its tracking number below instead of booking again.",
+          bn: "পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।",
+        })}`}
+    </Text>
+  ) : earlier !== null ? (
+    <Text size="small" className="text-ui-fg-error">
+      {t({
+        en: `An earlier parcel of this order (${earlier}) was cancelled here but may still be at the courier. Look for it on the courier portal first, so the goods are not sent twice.`,
+        bn: `এই অর্ডারের আগের একটি পার্সেল (${earlier}) এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। পণ্য যেন দুবার না যায়, আগে কুরিয়ার পোর্টালে খুঁজে দেখুন।`,
+      })}
+    </Text>
+  ) : null;
   const done = () => {
-    toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
+    toast.success(
+      t(
+        own
+          ? { en: "Marked as sent", bn: "পাঠানো হয়েছে বলে মার্ক হয়েছে" }
+          : { en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" },
+      ),
+    );
     qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
     qc.invalidateQueries({ queryKey: ["orders"] });
   };
@@ -307,7 +388,9 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
     mutationFn: () =>
       apiPost(
         `/admin/orders/${data.order.id}/fulfillments/${f.id}/shipments`,
-        shipmentBody(f, name, tracking, url),
+        own
+          ? ownDeliveryBody(f, carriedBy, mustCheck && checked)
+          : shipmentBody(f, name, tracking, url),
       ),
     onSuccess: done,
     onError: (e) => toast.error(t(errorText(e))),
@@ -317,41 +400,70 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
     mutationFn: () =>
       apiPost(`/admin/orders/${data.order.id}/fulfillments/${f.id}/courier-booking`, {
         courier: code,
-        ...(pending && { checked: true }),
+        ...(mustCheck && { checked: true }),
+        ...(destination && { destination }),
+        // What the button said: the server refuses when the mode was switched since.
+        sandbox: !!courier?.sandbox,
       }),
     onSuccess: done,
     onError: (e) => {
       toast.error(t(errorText(e)));
       // A lost answer leaves a "check the portal first" marker on the parcel: show it.
       qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: ["couriers"] });
     },
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
-      {courier?.api && (
+      {testCash ? (
+        <Text size="small" weight="plus" data-test-cash>
+          {t(testCash)}
+        </Text>
+      ) : (
+        cashLine
+      )}
+      {courier?.api && label && (
         <div className="flex flex-col gap-y-1">
+          {courier.destination?.map((k) => (
+            <div key={k} className="flex flex-col gap-y-1">
+              <Label htmlFor={`dest-${k}-${f.id}`}>
+                {DESTINATION_LABELS[k] ? t(DESTINATION_LABELS[k]) : k}
+              </Label>
+              <Input
+                id={`dest-${k}-${f.id}`}
+                maxLength={40}
+                value={place[k] ?? ""}
+                onChange={(e) => setPlace({ ...place, [k]: e.target.value })}
+              />
+            </div>
+          ))}
+          {!!courier.destination?.length && (
+            <Help
+              en={`${courier.name} needs these in its own spelling, as its panel lists them.`}
+              bn={`${courier.name}-এর প্যানেলে যেভাবে লেখা আছে, ঠিক সেই বানানে লিখুন।`}
+            />
+          )}
           <Button
             size="small"
             className="self-start"
             data-courier-ship
             isLoading={book.isPending}
-            disabled={ship.isPending}
+            disabled={ship.isPending || destination === null}
             onClick={() => book.mutate()}
           >
-            {pending
+            {mustCheck
               ? t({
-                  en: `I checked the courier portal: book with ${courier.name} again`,
-                  bn: `কুরিয়ার পোর্টালে দেখেছি, ${courier.name}-এ আবার বুক করুন`,
+                  en: `I checked the courier portal: book with ${label.en} again`,
+                  bn: `কুরিয়ার পোর্টালে দেখেছি, ${label.bn}-এ আবার বুক করুন`,
                 })
-              : t({ en: `Book with ${courier.name}`, bn: `${courier.name}-এ বুক করুন` })}
+              : t({ en: `Book with ${label.en}`, bn: `${label.bn}-এ বুক করুন` })}
           </Button>
-          {pending && (
-            <Text size="small" className="text-ui-fg-error">
-              {t({
-                en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first. If the parcel is there, enter its tracking number below instead of booking again.`,
-                bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
-              })}
-            </Text>
+          {portalWarning}
+          {courier.sandbox && (
+            <Help
+              en="Test mode: no real parcel is booked, and the customer gets no email or tracking number."
+              bn="টেস্ট মোড: আসল কোনো পার্সেল বুক হবে না, গ্রাহক কোনো ইমেইল বা ট্র্যাকিং নম্বর পাবেন না।"
+            />
           )}
           <Help
             en="Books the parcel with the courier and fills in the tracking number. If it fails, book on the courier's website and enter the tracking number below."
@@ -368,7 +480,11 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
           <Select.Content>
             {couriers.map((c) => (
               <Select.Item key={c.code} value={c.code}>
-                {c.code === OTHER_COURIER ? t({ en: "Other", bn: "অন্যান্য" }) : c.name}
+                {c.code === OTHER_COURIER
+                  ? t({ en: "Other", bn: "অন্যান্য" })
+                  : c.code === OWN_DELIVERY
+                    ? t(OWN_DELIVERY_NAME)
+                    : c.name}
               </Select.Item>
             ))}
           </Select.Content>
@@ -382,41 +498,103 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
           />
         )}
       </div>
-      <div className="flex flex-col gap-y-1">
-        <Label htmlFor={`trk-${f.id}`}>{t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}</Label>
-        <Input id={`trk-${f.id}`} value={tracking} onChange={(e) => setTracking(e.target.value)} />
-        {numberError && (
-          <Text size="xsmall" className="text-ui-fg-error">
-            {t(numberError)}
-          </Text>
-        )}
-      </div>
-      <div className="flex flex-col gap-y-1">
-        <Label htmlFor={`url-${f.id}`}>
-          {t({ en: "Tracking link (optional)", bn: "ট্র্যাকিং লিংক (ঐচ্ছিক)" })}
-        </Label>
-        <Input id={`url-${f.id}`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} />
-        {courier?.tracking_url_template && !url && (
-          <Help
-            en="Leave empty: the customer gets this courier's tracking link automatically."
-            bn="ফাঁকা রাখুন: গ্রাহক এই কুরিয়ারের ট্র্যাকিং লিংক নিজে থেকেই পাবেন।"
+      {own && mustCheck && (
+        <div className="flex flex-col gap-y-1">
+          {portalWarning}
+          <div className="flex items-center gap-x-2">
+            <Checkbox
+              id={`checked-${f.id}`}
+              checked={checked}
+              onCheckedChange={(v) => setChecked(v === true)}
+            />
+            <Label htmlFor={`checked-${f.id}`}>
+              {t({
+                en: "I checked the courier portal: there is no active booking for this parcel.",
+                bn: "কুরিয়ার পোর্টালে দেখেছি: এই পার্সেলের কোনো চালু বুকিং নেই।",
+              })}
+            </Label>
+          </div>
+        </div>
+      )}
+      {own ? (
+        <div className="flex flex-col gap-y-1">
+          <Label htmlFor={`carrier-${f.id}`}>
+            {t({ en: "Who brings it (optional)", bn: "কে নিয়ে যাচ্ছেন (ঐচ্ছিক)" })}
+          </Label>
+          <Input
+            id={`carrier-${f.id}`}
+            list={`carriers-${f.id}`}
+            maxLength={60}
+            value={carriedBy}
+            onChange={(e) => setCarriedBy(e.target.value)}
           />
-        )}
-        {urlError && (
-          <Text size="xsmall" className="text-ui-fg-error">
-            {t(urlError)}
-          </Text>
-        )}
-      </div>
+          <datalist id={`carriers-${f.id}`}>
+            {people.data?.names.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <Help
+            en="Only staff see this name. The customer reads that your own team brings the parcel; there is no tracking number."
+            bn="এই নাম শুধু স্টাফ দেখতে পান। গ্রাহক জানবেন যে আপনাদের নিজস্ব টিম পার্সেলটি পৌঁছে দেবে; কোনো ট্র্যাকিং নম্বর থাকবে না।"
+          />
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-col gap-y-1">
+            <Label htmlFor={`trk-${f.id}`}>
+              {t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}
+            </Label>
+            <Input
+              id={`trk-${f.id}`}
+              value={tracking}
+              onChange={(e) => setTracking(e.target.value)}
+            />
+            {numberError && (
+              <Text size="xsmall" className="text-ui-fg-error">
+                {t(numberError)}
+              </Text>
+            )}
+          </div>
+          <div className="flex flex-col gap-y-1">
+            <Label htmlFor={`url-${f.id}`}>
+              {t({ en: "Tracking link (optional)", bn: "ট্র্যাকিং লিংক (ঐচ্ছিক)" })}
+            </Label>
+            <Input
+              id={`url-${f.id}`}
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            {courier?.tracking_url_template && !url && (
+              <Help
+                en="Leave empty: the customer gets this courier's tracking link automatically."
+                bn="ফাঁকা রাখুন: গ্রাহক এই কুরিয়ারের ট্র্যাকিং লিংক নিজে থেকেই পাবেন।"
+              />
+            )}
+            {urlError && (
+              <Text size="xsmall" className="text-ui-fg-error">
+                {t(urlError)}
+              </Text>
+            )}
+          </div>
+        </>
+      )}
+      {testCash && cashLine}
       <div className="flex justify-end">
         <Button
           size="small"
           data-courier-ship
-          disabled={!name || !tracking.trim() || !!numberError || !!urlError || book.isPending}
+          disabled={
+            book.isPending ||
+            (own && mustCheck && !checked) ||
+            (!own && (!name || !tracking.trim() || !!numberError || !!urlError))
+          }
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}
         >
-          {t({ en: "Mark as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন" })}
+          {own
+            ? t({ en: "Mark as sent", bn: "পাঠানো হয়েছে বলে মার্ক করুন" })
+            : t({ en: "Mark as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন" })}
         </Button>
       </div>
     </div>
@@ -447,11 +625,16 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
     },
     onError: (e) => toast.error(t(errorText(e))),
+    // Also after an unclear answer: which parcel collects the cash may no longer be certain.
+    onSettled: () => qc.invalidateQueries({ queryKey: ["orders", "detail", data.order.id] }),
   });
-  async function confirmCancel(f: Fulfillment, name: string) {
+  async function confirmCancel(f: Fulfillment, name: Pair) {
     const ok = await prompt({
       variant: "confirmation",
-      title: t({ en: `Cancel this parcel with ${name}?`, bn: `${name}-এ এই পার্সেল বাতিল করবেন?` }),
+      title: t({
+        en: `Cancel this parcel with ${name.en}?`,
+        bn: `${name.bn}-এ এই পার্সেল বাতিল করবেন?`,
+      }),
       description: t({
         en: "The courier is told not to deliver it. The order itself is not changed.",
         bn: "কুরিয়ারকে ডেলিভারি না করতে বলা হবে। অর্ডারে কোনো পরিবর্তন হবে না।",
@@ -461,6 +644,17 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
     });
     if (ok) cancel.mutate(f);
   }
+  // Under Medusa's own order key, so cancelling a parcel in its screen refreshes this too.
+  const cash = useQuery({
+    queryKey: ["orders", "detail", data.order.id, "parcel-cash"],
+    queryFn: () => apiGet<ParcelCash>(`/admin/orders/${data.order.id}/parcel-cash`),
+    enabled: data.cod,
+  }).data;
+  const uncollected = uncollectedText(cash);
+  const cashText = (f: Fulfillment) => {
+    const text = parcelCashText(cash, f);
+    return text ? ` · ${t(text)}` : "";
+  };
   // The courier's own status of a parcel booked by API, e.g. " · In transit (In_Transit)".
   const statusText = (f: Fulfillment) => {
     const s = courierStatus(f);
@@ -470,15 +664,21 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
     <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
       <Text weight="plus">{t({ en: "Courier booking (manual)", bn: "কুরিয়ার বুকিং (হাতে)" })}</Text>
       <Help
-        en="Book on the courier's website, then enter the tracking number here. The customer gets the shipped email."
-        bn='কুরিয়ারের ওয়েবসাইটে বুকিং দিন, তারপর এখানে ট্র্যাকিং নম্বর লিখুন। গ্রাহক "কুরিয়ারে দেওয়া হয়েছে" ইমেইল পাবেন।'
+        en='Book on the courier&apos;s website, then enter the tracking number here. If your own people bring the parcel, choose "Own delivery". The customer gets the shipped email.'
+        bn='কুরিয়ারের ওয়েবসাইটে বুকিং দিন, তারপর এখানে ট্র্যাকিং নম্বর লিখুন। নিজেদের লোক পার্সেল নিয়ে গেলে "নিজস্ব ডেলিভারি" বেছে নিন। গ্রাহক ইমেইলে জানতে পারবেন।'
       />
+      {uncollected && (
+        <Text size="small" className="text-ui-fg-error" data-uncollected-cash>
+          {t(uncollected)}
+        </Text>
+      )}
       {shipped.flatMap((f) =>
         (f.labels ?? []).map((l) => (
           <Text key={`${f.id}-${l.tracking_number}`} size="small">
             {t({ en: "Shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" })} ·{" "}
             {courierName(f) ?? t({ en: "Courier", bn: "কুরিয়ার" })} · {l.tracking_number}
             {statusText(f)}
+            {cashText(f)}
             {safeTrackingHref(l.tracking_url) && (
               <>
                 {" · "}
@@ -495,6 +695,24 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
           </Text>
         )),
       )}
+      {shipped
+        .filter((f) => ownCarrier(f) !== null)
+        .map((f) => (
+          <Text key={`own-${f.id}`} size="small" data-own-delivery>
+            {t({ en: "Sent", bn: "পাঠানো হয়েছে" })} · {t(OWN_DELIVERY_NAME)}
+            {ownCarrier(f) && ` · ${ownCarrier(f)}`}
+            {cashText(f)}
+          </Text>
+        ))}
+      {shipped
+        .filter((f) => sandboxNumber(f) !== null)
+        .map((f) => (
+          <Text key={`test-${f.id}`} size="small">
+            {t({ en: "Test booking, no real parcel", bn: "টেস্ট বুকিং, আসল পার্সেল নেই" })} ·{" "}
+            {courierName(f) ?? t({ en: "Courier", bn: "কুরিয়ার" })} · {sandboxNumber(f)}
+            {statusText(f)}
+          </Text>
+        ))}
       {canFulfil &&
         shipped.map((f) => {
           const courier = cancellableWith(f, couriersQ.data?.couriers ?? []);
@@ -505,11 +723,11 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
                   size="small"
                   variant="secondary"
                   isLoading={cancel.isPending}
-                  onClick={() => confirmCancel(f, courier.name)}
+                  onClick={() => confirmCancel(f, courierLabel(courier))}
                 >
                   {t({
-                    en: `Cancel with ${courier.name}`,
-                    bn: `${courier.name}-এ বাতিল করুন`,
+                    en: `Cancel with ${courierLabel(courier).en}`,
+                    bn: `${courierLabel(courier).bn}-এ বাতিল করুন`,
                   })}
                 </Button>
               </div>
@@ -525,7 +743,13 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       {canFulfil &&
         couriersQ.data &&
         waiting.map((f) => (
-          <CourierForm key={f.id} data={data} f={f} couriers={couriersQ.data.couriers} />
+          <CourierForm
+            key={f.id}
+            data={data}
+            f={f}
+            couriers={couriersQ.data.couriers}
+            cash={cash}
+          />
         ))}
       {canFulfil && waiting.length === 0 && shipped.length === 0 && (
         <Help
@@ -572,6 +796,12 @@ const CASH_TEXT = {
   },
 } as const;
 
+/** `button` is the button's own Bangla text: Cash on Delivery and showroom have different ones. */
+const cashUnsure = (button: string) => ({
+  en: "It is not certain that the cash is recorded. Load this page again. If the button is still here, try again. If the button is gone and the order still shows money to pay, tell the developer.",
+  bn: `ক্যাশ রেকর্ড হয়েছে কি না নিশ্চিত নয়। পেজটি আবার লোড করুন। "${button}" বাটনটি এখনো থাকলে আবার চেষ্টা করুন। বাটনটি আর নেই, কিন্তু অর্ডারে এখনো টাকা বাকি দেখালে ডেভেলপারকে জানান।`,
+});
+
 /**
  * Cash on Delivery money (#801) and pay-at-showroom money (#823): after delivery or pickup the
  * payment is still only authorised, and nothing on Medusa's page asks for it. This records the
@@ -602,7 +832,8 @@ function CashSection({
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    // No clear answer: the payment may be saved without the order's balance (Medusa's own gap).
+    onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
   });
   if (!due.length) return null;
   async function confirm(p: Payment) {
@@ -835,8 +1066,8 @@ function CustomerCancelSection({ data }: { data: NonNullable<ReturnType<typeof c
       </Text>
       {asked ? (
         <Help
-          en="Paid online, so it was not cancelled. Call the customer, then cancel the order and send the refund by hand from the merchant panel."
-          bn="অনলাইনে পেমেন্ট হয়েছে, তাই বাতিল হয়নি। গ্রাহককে কল করুন, তারপর অর্ডার বাতিল করে মার্চেন্ট প্যানেল থেকে হাতে রিফান্ড পাঠান।"
+          en="Paid online, so it was not cancelled. Call the customer, then refund the payment, then cancel the order."
+          bn="অনলাইনে পেমেন্ট হয়েছে, তাই বাতিল হয়নি। গ্রাহককে কল করুন, তারপর পেমেন্ট রিফান্ড করুন, তারপর অর্ডার বাতিল করুন।"
         />
       ) : (
         <Help
@@ -878,8 +1109,25 @@ function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
         </Text>
       </div>
       <Help
-        en="The customer's online-payment fee, shown as the item “Payment fee”. It is in the order total and was paid with the gateway. It is no product: leave it out when fulfilling. Refunds are sent by hand from the merchant panel."
-        bn="গ্রাহকের অনলাইন পেমেন্ট ফি, “Payment fee” আইটেম হিসেবে দেখায়। এটি অর্ডারের মোটে আছে এবং গেটওয়েতে পরিশোধ হয়েছে। এটি কোনো পণ্য নয়: ফুলফিল করার সময় বাদ দিন। রিফান্ড মার্চেন্ট প্যানেল থেকে হাতে পাঠাতে হয়।"
+        en="The customer's online-payment fee, shown as the item “Payment fee”. It is in the order total and was paid with the gateway. It is no product: leave it out when fulfilling."
+        bn="গ্রাহকের অনলাইন পেমেন্ট ফি, “Payment fee” আইটেম হিসেবে দেখায়। এটি অর্ডারের মোটে আছে এবং গেটওয়েতে পরিশোধ হয়েছে। এটি কোনো পণ্য নয়: ফুলফিল করার সময় বাদ দিন।"
+      />
+    </div>
+  );
+}
+
+/** Paid through a gateway whose refunds the shop does not send: always shown, before staff need it. */
+function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][number] }) {
+  const { lang, t } = useLang();
+  const { gateway, reference } = payment;
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="refund-by-hand">
+      <Text weight="plus">
+        {t({ en: `Refunds: ${gateway}, by hand`, bn: `রিফান্ড: ${gateway}, হাতে` })}
+      </Text>
+      <Help
+        en={`Recording a refund here does not send money. Send it from the ${gateway} merchant panel, order id ${reference}.`}
+        bn={`এখানে রিফান্ড রেকর্ড করলে টাকা যায় না। ${gateway} মার্চেন্ট প্যানেল থেকে পাঠান, অর্ডার আইডি ${reference}।`}
       />
     </div>
   );
@@ -949,6 +1197,9 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         </div>
       )}
       {cancelled && <CustomerCancelSection data={cancelled} />}
+      {d?.refundsByHand.map((p) => (
+        <RefundByHandSection key={p.reference} payment={p} />
+      ))}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}

@@ -7,6 +7,7 @@ import {
   raisesStock,
   recountAfter,
   remaining,
+  websiteText,
 } from "../stock-count";
 
 describe("stock count screen (#318)", () => {
@@ -16,6 +17,7 @@ describe("stock count screen (#318)", () => {
       "not_published",
       "negative",
       "not_a_whole_number",
+      "too_large",
       "duplicate_sku",
       "wrong_location",
       "stock_not_tracked",
@@ -33,6 +35,26 @@ describe("stock count screen (#318)", () => {
     expect(fallback.bn).toBeTruthy();
   });
 
+  it("says when customers see the count: not at a location the shop does not sell from (issue 1674)", () => {
+    const at = (...locations: string[]) => ({
+      not_sold: ["sloc_store"],
+      changes: locations.map((location, i) => ({
+        line: i + 2,
+        sku: `CAM-${i}`,
+        title: "Camera",
+        location,
+        location_id: location === "Store room" ? "sloc_store" : "sloc_show",
+        from: 1,
+        to: 2,
+      })),
+    });
+    expect(websiteText(at("Showroom")).en).toBe("The website shows the new stock right away.");
+    expect(websiteText(at("Store room")).en).toMatch(/^The website does not change/);
+    expect(websiteText(at("Showroom", "Store room")).en).toContain(
+      "except at locations marked “Not sold in the shop”",
+    );
+  });
+
   it("shows the difference with a sign", () => {
     expect(difference({ from: 5, to: 8 })).toBe("+3");
     expect(difference({ from: 5, to: 0 })).toBe("−5");
@@ -43,16 +65,27 @@ describe("stock count screen (#318)", () => {
       { line: 2, sku: "A", location: "Showroom", to: 5 },
       { line: 3, sku: 'B,"1"', location: "Showroom", to: 0 },
       { line: 4, sku: "A", location: "Godown, 2nd floor", to: 7 },
-    ].map((c) => ({ ...c, title: "", from: 1 }));
-    const left = (line: number) => ({ line, sku: "", location: "", problem: "stock_busy" });
+    ].map((c) => ({
+      ...c,
+      title: "",
+      location_id: c.location === "Showroom" ? "sloc_1" : "sloc_2",
+      from: 1,
+    }));
+    const left = (line: number) => ({
+      line,
+      sku: "",
+      location: "",
+      location_id: "",
+      problem: "stock_busy",
+    });
     expect(countCsv(remaining(changes, [left(3), left(4)]))).toBe(
-      'sku,location,quantity\n"B,""1""",Showroom,0\nA,"Godown, 2nd floor",7\n',
+      'sku,location,quantity\n"B,""1""",sloc_1,0\nA,sloc_2,7\n',
     );
     // Moved, or perhaps saved: the old counted number must not be offered again.
     const again = (line: number, problem: string) => ({ ...left(line), problem });
     expect(
       countCsv(remaining(changes, [again(2, "stock_changed"), again(3, "maybe_applied"), left(4)])),
-    ).toBe('sku,location,quantity\nA,"Godown, 2nd floor",7\n');
+    ).toBe("sku,location,quantity\nA,sloc_2,7\n");
     expect(problemText("stock_changed").en).toMatch(/count it again/);
   });
 
@@ -61,6 +94,7 @@ describe("stock count screen (#318)", () => {
     sku,
     title: "",
     location,
+    location_id: location,
     from,
     to,
   });
@@ -72,12 +106,13 @@ describe("stock count screen (#318)", () => {
     first.push(row("D", 1, 2));
     const now = {
       changes: [row("A", 6, 9), row("B", 5, 4), row("A", 3, 9, "Godown")],
-      correct: [{ sku: "C", location: "Showroom" }],
+      correct: [{ sku: "C", location_id: "Showroom" }],
     };
     const left = (sku: string, problem: string) => ({
       line: 2,
       sku,
       location: "Showroom",
+      location_id: "Showroom",
       problem,
     });
     expect(movedSince(first, now)).toEqual([
@@ -93,6 +128,7 @@ describe("stock count screen (#318)", () => {
       line: 2,
       sku,
       location,
+      location_id: location,
       problem,
     });
     const list = [
@@ -116,7 +152,7 @@ describe("stock count screen (#318)", () => {
     ]);
     expect(recountAfter(list, [row("E", 1, 2)], [])).toEqual(list);
     // Counted again and already correct: only that product, at that location, leaves the list.
-    expect(recountAfter(list, [{ sku: "A", location: "Godown" }], [])).toEqual([
+    expect(recountAfter(list, [{ sku: "A", location_id: "Godown" }], [])).toEqual([
       list[0],
       list[2],
       list[3],

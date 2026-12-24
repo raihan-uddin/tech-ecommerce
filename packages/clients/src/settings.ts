@@ -172,7 +172,7 @@ export const checkoutSettingsSchema = z.strictObject({
  * method is offered at all still comes from the launch rule (COD with delivery, showroom with
  * pickup) and, for an online gateway, its switch and keys under Integrations.
  */
-export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash"] as const;
+export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash", "nagad"] as const;
 export type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
 
 /**
@@ -190,7 +190,7 @@ export const uploadedImageSchema = z.strictObject({
 const districtId = z.string().regex(/^[a-z][a-z-]{1,30}$/, "district id");
 const taka = z.number().int().min(1).max(100_000_000);
 /** The online methods a fee can be set on (issue 494); cash on delivery and showroom never. */
-export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash"];
+export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash", "nagad"];
 /** Online-payment fee to the customer: 0–10 %, at most 2 decimals; 0 = no fee. */
 const feePercent = z
   .number()
@@ -266,6 +266,7 @@ export const PAYMENT_METHOD_NAMES: Record<PaymentMethodCode, { en: string; bn: s
     bn: "কার্ড, মোবাইল ব্যাংকিং বা নেট ব্যাংকিং",
   },
   bkash: { en: "bKash", bn: "bKash" },
+  nagad: { en: "Nagad", bn: "Nagad" },
 };
 
 /** Every method with its built-in name and no limits, in the launch order. */
@@ -389,6 +390,11 @@ export const FEATURE_FLAGS = {
     description: "CCTV Package Builder: its pages, links and Store API (off until it is ready)",
     areas: ["storefront", "backend"],
     seed: (c: Client) => c.features.packageBuilder,
+  },
+  security_builder: {
+    description: "Security Package Builder (door access): its Store API (off until it is ready)",
+    areas: ["backend"],
+    seed: () => false,
   },
   shopper_dark_mode: {
     description: "Light / dark switch for shoppers in the header",
@@ -537,6 +543,8 @@ export const themeSettingsSchema = z.strictObject({
     shopper_dark_mode: z.boolean(),
     /** Optional: a theme saved before the builder existed has none (client.json decides). */
     package_builder: z.boolean().optional(),
+    /** Optional and off when absent (issue 606). */
+    security_builder: z.boolean().optional(),
     /** Optional: a theme saved before this switch has none and keeps pickup on (issue 1434). */
     store_pickup: z.boolean().optional(),
     /** Optional: a theme saved before these switches keeps them on (DEFAULT_ON_FLAGS; 1426, 1427). */
@@ -566,6 +574,7 @@ export function defaultTheme(client: Client): ThemeSettings {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),
       package_builder: FEATURE_FLAGS.package_builder.seed(client),
+      security_builder: FEATURE_FLAGS.security_builder.seed(),
       store_pickup: FEATURE_FLAGS.store_pickup.seed(),
       wishlist: FEATURE_FLAGS.wishlist.seed(),
       compare: FEATURE_FLAGS.compare.seed(),

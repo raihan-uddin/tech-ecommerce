@@ -1,7 +1,9 @@
 import type { Logger, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { flushPurge, purgesSettled } from "./cloudflare-purge";
+import { inFlight } from "./in-flight";
 import { queueIndexNow } from "./indexnow";
-import { revalidateStorefront } from "./settings/revalidate";
+import { revalidateStorefront, revalidationsSettled } from "./settings/revalidate";
 
 /**
  * Stock and price changes reach the storefront at once (#737, ADR 0006): the affected
@@ -9,8 +11,9 @@ import { revalidateStorefront } from "./settings/revalidate";
  * Changes are collected for a short moment, so a batch (the go-live stock count, a loader price
  * refresh) becomes a few calls instead of one per inventory level.
  *
- * The products' category pages go along as `paths` (#23): the storefront turns them into URLs
- * for the Cloudflare purge.
+ * The pages that list the products go along as `paths` (#23, #1098): their category pages, those
+ * categories' price lists and their brand pages. The storefront turns them into URLs for the
+ * Cloudflare purge.
  */
 export const REVALIDATE_DELAY_MS = 1000;
 const MAX_TAGS = 100; // the storefront route accepts at most 100 tags per call
@@ -18,18 +21,27 @@ const MAX_PATHS = 100; // and at most 100 paths
 
 const pending = new Set<string>();
 const pendingPaths = new Set<string>();
+const pendingIds = new Set<string>(); // product ids, for one brand lookup per batch
+let scope: MedusaContainer | null = null;
 let timer: NodeJS.Timeout | null = null;
 let logger: Logger | null = null;
 
+const flushes = inFlight();
+
 /** Sends what is queued now (also used by tests). */
-export async function flushRevalidation() {
+export const flushRevalidation = () => flushes.track(sendQueued());
+
+async function sendQueued() {
   if (timer) clearTimeout(timer);
   timer = null;
-  if (!pending.size || !logger) return;
+  if (!pending.size || !logger || !scope) return;
   const handles = [...pending];
-  const paths = [...pendingPaths];
+  const listed = [...pendingPaths];
+  const ids = [...pendingIds];
   pending.clear();
   pendingPaths.clear();
+  pendingIds.clear();
+  const paths = [...listed, ...(await brandPaths(scope, ids))];
   const calls = Math.max(
     Math.ceil(handles.length / (MAX_TAGS - 1)),
     Math.ceil(paths.length / MAX_PATHS),
@@ -44,6 +56,46 @@ export async function flushRevalidation() {
       logger,
     );
   }
+}
+
+/** Docker kills a stopping container after 10 s. */
+const SHUTDOWN_MS = 6000;
+
+/**
+ * Before the process stops: the changes still waiting here and for the Cloudflare purge are sent,
+ * otherwise a deploy just after a price change would leave the old page (called by the
+ * shop-settings module's shutdown hook). A send already under way is waited for too. Best effort
+ * within SHUTDOWN_MS. Never throws.
+ *
+ * One SIGTERM runs Medusa's shutdown twice, some ms apart (a dependency sends the signal again),
+ * and the first run to end stops the process: both calls wait for the same send.
+ */
+export function sendWaitingChanges(): Promise<void> {
+  return (stopping ??= sendAll().finally(() => (stopping = undefined)));
+}
+let stopping: Promise<void> | undefined;
+
+async function everythingSent() {
+  await flushRevalidation();
+  await flushes.settled();
+  await revalidationsSettled();
+  await flushPurge();
+  await purgesSettled();
+}
+
+async function sendAll() {
+  let limit: NodeJS.Timeout | undefined;
+  const sent = await Promise.race([
+    everythingSent().then(
+      () => true,
+      () => false,
+    ),
+    new Promise<false>((resolve) => {
+      limit = setTimeout(() => resolve(false), SHUTDOWN_MS);
+    }),
+  ]);
+  clearTimeout(limit);
+  if (!sent) logger?.warn("[revalidate] stopped before every waiting change was sent");
 }
 
 type Category = { id: string; mpath?: string | null };
@@ -64,6 +116,29 @@ export function categoryPaths(cats: Category[], handleOf: (id: string) => string
     if (chain.length > 1 && second) out.add(`/${top}/${second}`);
   }
   return [...out];
+}
+
+/** Where else a product is listed: the price lists of its categories' pages (#1098). */
+export function priceListPaths(catPaths: string[]) {
+  return [...new Set(catPaths.map((p) => `/price-list/${p.split("/").pop()}`))];
+}
+
+/** The brand pages of these products (#1098). Best effort: without them the edge TTL applies. */
+async function brandPaths(container: MedusaContainer, ids: string[]): Promise<string[]> {
+  try {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product",
+      fields: ["id", "brand.handle"],
+      filters: { id: ids },
+    });
+    const handles = (data as { brand?: { handle?: string | null } | null }[]).map(
+      (p) => p.brand?.handle,
+    );
+    return [...new Set(handles)].flatMap((h) => (h ? [`/brand/${h}`] : []));
+  } catch (err) {
+    logger?.warn(`[revalidate] brand lookup failed: ${(err as Error).message}`);
+    return [];
+  }
 }
 
 type IndexNowProduct = {
@@ -115,6 +190,7 @@ export function indexNowUrls(
 export async function revalidateProducts(container: MedusaContainer, productIds: string[]) {
   const ids = [...new Set(productIds.filter(Boolean))];
   if (!ids.length) return;
+  scope = container;
   logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   try {
     const productModule = container.resolve(Modules.PRODUCT);
@@ -143,7 +219,8 @@ export async function revalidateProducts(container: MedusaContainer, productIds:
     }
     for (const p of products) if (p.handle) pending.add(p.handle);
     const paths = categoryPaths(cats, (id) => handles.get(id));
-    for (const path of paths) pendingPaths.add(path);
+    for (const path of [...paths, ...priceListPaths(paths)]) pendingPaths.add(path);
+    for (const id of ids) pendingIds.add(id);
     if (process.env.STOREFRONT_URL) {
       const publicPaths = categoryPaths(
         cats.filter((c) => publicHandles.has(c.id)),
@@ -156,6 +233,31 @@ export async function revalidateProducts(container: MedusaContainer, productIds:
     return;
   }
   timer ??= setTimeout(() => void flushRevalidation(), REVALIDATE_DELAY_MS);
+}
+
+/** Drops one category's own page (text, SEO, filters changed), here and at the edge (#1098). */
+export async function revalidateCategory(
+  container: MedusaContainer,
+  category: { id: string; handle: string },
+  tags: string[] = [],
+) {
+  const log = container.resolve<Logger>(ContainerRegistrationKeys.LOGGER);
+  let paths: string[] = [];
+  try {
+    const module = container.resolve(Modules.PRODUCT);
+    const cat = (await module.retrieveProductCategory(category.id, {
+      select: ["id", "mpath"],
+    })) as Category;
+    const chain = (cat.mpath || cat.id).split(".").filter(Boolean);
+    const rows = await module.listProductCategories({ id: chain }, { select: ["id", "handle"] });
+    paths = categoryPaths([cat], (id) => rows.find((r) => r.id === id)?.handle).slice(-1);
+  } catch (err) {
+    log.warn(`[revalidate] category lookup failed: ${(err as Error).message}`);
+  }
+  await revalidateStorefront(
+    { tags: [...tags, `category:${category.handle}`], paths: [...paths, ...priceListPaths(paths)] },
+    log,
+  );
 }
 
 /**

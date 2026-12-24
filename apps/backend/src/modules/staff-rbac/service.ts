@@ -7,6 +7,7 @@ import {
 } from "@medusajs/framework/utils";
 import { DEVELOPER_ROLE, SUPPORT_EXTRAS } from "../../lib/rbac/matrix";
 import { staffClock } from "../../lib/staff/login-settings";
+import { signInLogBeforeStop } from "../../lib/staff/sign-in-log";
 import {
   Role,
   RolePermission,
@@ -104,6 +105,11 @@ class StaffRbacModuleService extends MedusaService({
   StaffSession,
   StaffSignInLog,
 }) {
+  __hooks = {
+    /** A normal stop (deploy, restart): the sign-in log is written first (issue 288). */
+    onApplicationPrepareShutdown: () => signInLogBeforeStop(),
+  };
+
   /**
    * The user's role, its permission keys and whether the account is disabled. A Developer account
    * without a running support access counts as disabled whatever the switch says, so the end time

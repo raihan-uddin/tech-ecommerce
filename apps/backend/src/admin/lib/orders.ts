@@ -22,8 +22,47 @@ export type Courier = {
   api?: boolean;
   /** What else the courier's API can do from here, e.g. "cancel". */
   actions?: string[];
+  /** What the courier needs for every parcel, in its own names, e.g. ["city", "thana"]. */
+  destination?: string[];
+  /** Bookings go to the courier's test server: no parcel, nothing told to the customer. */
+  sandbox?: boolean;
 };
+
+/** Labels for the destination fields a courier asks for; an unknown field shows its own name. */
+export const DESTINATION_LABELS: Record<string, { en: string; bn: string }> = {
+  city: { en: "City", bn: "শহর" },
+  thana: { en: "Thana", bn: "থানা" },
+  area: { en: "Area", bn: "এলাকা" },
+  zip: { en: "Post code", bn: "পোস্ট কোড" },
+};
+
+/** The destination to send with a booking, or null while a field the courier needs is empty. */
+export function bookingDestination(
+  courier: Courier | undefined,
+  typed: Record<string, string>,
+): Record<string, string> | null | undefined {
+  if (!courier?.destination?.length) return undefined;
+  const entries = courier.destination.map((k) => [k, (typed[k] ?? "").trim()] as const);
+  return entries.every(([, v]) => v) ? Object.fromEntries(entries) : null;
+}
+
+/** The courier's name on the booking and cancel buttons: "RedX (test)" in sandbox mode. */
+export function courierLabel(c: Courier): Text {
+  return c.sandbox
+    ? { en: `${c.name} (test)`, bn: `${c.name} (টেস্ট)` }
+    : { en: c.name, bn: c.name };
+}
+
+/** The tracking number of a parcel booked on a courier's test server; null for a real parcel. */
+export function sandboxNumber(f: Fulfillment): string | null {
+  const b = f.metadata?.courier_booking as
+    { sandbox?: boolean; tracking_number?: string } | undefined;
+  return b?.sandbox ? (b.tracking_number ?? "") : null;
+}
 export const OTHER_COURIER = "other";
+/** The shop's own people bring it (lib/couriers.ts OWN_DELIVERY): no tracking number. */
+export const OWN_DELIVERY = "own_delivery";
+export const OWN_DELIVERY_NAME: Text = { en: "Own delivery", bn: "নিজস্ব ডেলিভারি" };
 
 /** The courier chosen when the form opens: the first one bookable by API, else the first. */
 export function defaultCourier(couriers: Courier[]): string {
@@ -54,6 +93,24 @@ export function pendingBooking(f: Fulfillment): { courier: string; reference: st
   return p && typeof p.reference === "string"
     ? { courier: p.courier ?? "", reference: p.reference }
     : null;
+}
+
+/**
+ * The reference or number of a parcel booked for a fulfilment that was cancelled since, which the
+ * courier may still hold (the server's `maybeThere` rule): staff look it up before booking again.
+ */
+export function earlierParcel(fulfillments: Fulfillment[] | undefined): string | null {
+  for (const f of fulfillments ?? []) {
+    if (!f.canceled_at) continue;
+    const pending = pendingBooking(f);
+    if (pending) return pending.reference;
+    const b = f.metadata?.courier_booking as
+      { status?: string; tracking_number?: string } | undefined;
+    if (b && !["delivered", "returned", "cancelled"].includes(b.status ?? "")) {
+      return b.tracking_number ?? "";
+    }
+  }
+  return null;
 }
 
 /** The courier's latest status for a parcel booked by API, or null (booked by hand). */
@@ -252,13 +309,24 @@ export function trackingUrlError(url: string): Text | null {
   }
 }
 
-/** The server refuses a shorter tracking number (issue 1619, lib/order-tracking.ts). */
+/**
+ * The server refuses other tracking numbers (issues 1619, 1710; lib/order-tracking.ts). A test there
+ * holds the two together: src/lib/__tests__/order-tracking.unit.spec.ts.
+ */
 const TRACKING_NUMBER_MIN = 6;
+const TRACKING_NUMBER = /^[\x21-\x7e]{1,64}$/;
 
-/** Null while the field is empty (the button is off) or the number is long enough. */
+/** Null while the field is empty (the button is off) or the number can be saved. */
 export function trackingNumberError(tracking: string): Text | null {
-  const n = tracking.trim().length;
-  return n > 0 && n < TRACKING_NUMBER_MIN
+  const number = tracking.trim();
+  if (!number) return null;
+  if (!TRACKING_NUMBER.test(number)) {
+    return {
+      en: "Use only English letters, digits and signs, no spaces, and at most 64 characters",
+      bn: "শুধু ইংরেজি অক্ষর, সংখ্যা ও চিহ্ন দিন; মাঝে ফাঁকা জায়গা রাখবেন না, সর্বোচ্চ 64 অক্ষর",
+    };
+  }
+  return number.length < TRACKING_NUMBER_MIN
     ? {
         en: `Enter the full tracking number (at least ${TRACKING_NUMBER_MIN} characters)`,
         bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে 6 অক্ষর)",
@@ -285,10 +353,36 @@ export function shipmentBody(f: Fulfillment, courier: string, tracking: string, 
   };
 }
 
+/** A courier's name as the server gives it: a brand name, except for own delivery. */
+export const courierText = (name: string): Text =>
+  name === OWN_DELIVERY_NAME.en ? OWN_DELIVERY_NAME : { en: name, bn: name };
+
+/** Body for the same route when the shop's own people bring it: no label, who carries it if known. */
+export function ownDeliveryBody(f: Fulfillment, carriedBy: string, checked = false) {
+  const { items } = shipmentBody(f, "", "", "");
+  const carried_by = carriedBy.trim();
+  return {
+    items,
+    labels: [],
+    additional_data: {
+      courier: OWN_DELIVERY,
+      ...(carried_by && { carried_by }),
+      ...(checked && { checked }),
+    },
+  };
+}
+
 /** The courier name saved on a shipped fulfilment, if any. */
 export function courierName(f: Fulfillment): string | null {
   const v = f.metadata?.courier;
   return typeof v === "string" && v ? v : null;
+}
+
+/** A parcel the shop's own people bring: who carries it ("" when not entered); null otherwise. */
+export function ownCarrier(f: Fulfillment): string | null {
+  if (f.metadata?.courier !== OWN_DELIVERY) return null;
+  const v = f.metadata.carried_by;
+  return typeof v === "string" ? v : "";
 }
 
 /** What the shopper typed under "Special instructions" at checkout (`metadata.note`), or null. */

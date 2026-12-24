@@ -1,5 +1,6 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { publicSessionData } from "./payments/session-data";
+import { publicProductMetadata } from "./product-privacy";
 
 /**
  * A value as JSON would send it: Medusa's big numbers become numbers and dates their text. An
@@ -101,7 +102,8 @@ const publicPayment = (given: unknown, session: boolean): unknown => {
 /**
  * Any store answer: whatever sits under `order` or `orders`, at any depth, is reduced like an
  * order answer; Medusa's staff-id fields and a payment provider's own data are left out. All
- * other `metadata` (the customer's, the cart's, a product's) is not looked into and stays.
+ * other `metadata` (the customer's, the cart's, a product's) stays, less the few keys that
+ * `publicProductMetadata` names.
  * An object is copied only when something in it changes: long product lists pass through as is.
  */
 export function customerFacing(given: unknown): unknown {
@@ -121,13 +123,24 @@ export function customerFacing(given: unknown): unknown {
 }
 
 function answerField(key: string, v: unknown): unknown {
-  if (key === "metadata") return v;
+  if (key === "metadata") return publicProductMetadata(asSent(v));
+  if (key === "credit_lines") return customerFacing(publicCreditLines(v));
   if (key === "order" || key === "orders") return customerFacing(publicOrderMetadata(v));
   if (key === "payment_session" || key === "payment_sessions") {
     return customerFacing(publicPayment(v, true));
   }
   if (key === "payment" || key === "payments") return customerFacing(publicPayment(v, false));
   return customerFacing(v);
+}
+
+const STAFF_CREDIT_FIELDS = new Set(["reference", "reference_id", "metadata"]);
+
+/** Credit lines with their amount; the reference and `metadata` are for staff. */
+function publicCreditLines(given: unknown): unknown {
+  const v = asSent(given);
+  if (Array.isArray(v)) return v.map(publicCreditLines);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.entries(v).filter(([k]) => !STAFF_CREDIT_FIELDS.has(k)));
 }
 
 /** On every /store route: the last filter before an answer is sent. */

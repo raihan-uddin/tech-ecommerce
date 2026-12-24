@@ -23,10 +23,13 @@ Guest lookup rules:
   a small order query (id and phone only) that also runs when no parcel matched, with an id no
   order has. The full order is read only after the phone matched.
 - `display_id` accepts `12`, `"#12"`, `" 012"` and Bangla digits. `tracking_number` is matched
-  exactly as the courier gave it (trimmed, 6 to 64 printable ASCII characters without a space inside) and is only used when no usable
-  `display_id` is sent.
-- Staff cannot save a parcel with a tracking number shorter than 6 characters
-  (`requireTrackingNumber` in `api/middlewares.ts`; the admin form says so), so a placeholder
+  as typed, in capitals or in small letters (trimmed, 6 to 64 printable ASCII characters without a
+  space inside) and is only used when no usable `display_id` is sent. The phone must match in every
+  case, and all spellings share one rate-limit counter.
+- Staff cannot save a parcel with a tracking number the lookup would refuse: shorter than 6 or
+  longer than 64 characters, or with a space or other character inside; ends are trimmed
+  (`requireTrackingNumber`, and `checkLabels` for `POST /admin/fulfillments`, in
+  `api/middlewares.ts`; the admin form says so), so a placeholder
   like "-" or "NA" cannot stand for many parcels. Pathao and Steadfast numbers are 8 characters
   or more. A shorter number saved before this rule still shows on its order and the order can
   still be marked delivered; it just cannot be looked up.
@@ -58,6 +61,21 @@ inside `cancel`, while the order can still be cancelled.
 | `can_cancel`          | boolean              | The customer may still cancel the order (issue 1554)                                              |
 | `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
 | `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |
+| `returns`             | array                | Newest first: `{state, begun_at}` per return to show, see below (issue 230)                       |
+
+Each entry of `returns` (`returnStates` in `lib/order-return.ts`) has the day the return was begun
+and its `state`. It carries no id, item, note or reason: Medusa has no field where staff write a
+reason for the customer, and notes are internal.
+
+- `asked`: the customer's request, not decided yet.
+- `accepted`: staff confirmed the return. It says nothing about a refund.
+- `received`: staff received products from it, all or some.
+- `declined`: staff cancelled the request instead of confirming it.
+- `closed`: staff cancelled the return after accepting it.
+
+A declined or closed one is only shown while it is the newest. Returns that staff began are shown
+once confirmed; their drafts, and the ones they cancelled, are not. The goods coming back in an
+exchange or a claim are never shown as a return.
 
 Each shipment:
 
@@ -66,6 +84,7 @@ Each shipment:
 | `courier`           | string or null   | Courier name                                                                                                                                                                                                             |
 | `tracking_number`   | string or null   |                                                                                                                                                                                                                          |
 | `tracking_url`      | string or null   | https link on the courier's site, when staff entered one or a URL pattern is set in settings                                                                                                                             |
+| `own_delivery`      | boolean          | The shop's own people bring it (issue 483): say so instead of the courier; number and link are null                                                                                                                      |
 | `shipped_at`        | ISO time         |                                                                                                                                                                                                                          |
 | `delivered_at`      | ISO time or null |                                                                                                                                                                                                                          |
 | `courier_status`    | string or null   | Last status from the courier's API: `packed`, `handed_to_courier`, `in_transit`, `at_hub`, `out_for_delivery`, `delivered`, `failed_attempt`, `returning`, `returned`, `cancelled`. **null for a parcel booked by hand** |

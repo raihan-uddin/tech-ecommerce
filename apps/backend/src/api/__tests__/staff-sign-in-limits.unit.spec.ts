@@ -8,7 +8,7 @@ import config, {
   staffMfaLimits,
   staffRegisterLimit,
   staffSessionLimits,
-  staffUpdateLimit,
+  staffResetUpdateLimit,
   staffVerificationLimit,
 } from "../middlewares";
 import { staffLoginLockout } from "../../lib/staff/login-lockout";
@@ -167,7 +167,7 @@ describe("staff sign-in surface (review of #1474)", () => {
 
   it("a new staff password passes the password rules before core sees it", () => {
     expect(post("/auth/user/emailpass/register")).toHaveLength(2);
-    expect(post("/auth/user/emailpass/update")[0]).toBe(staffUpdateLimit);
+    expect(post("/auth/user/emailpass/update")[0]).toBe(staffResetUpdateLimit);
     expect(post("/auth/user/emailpass/update")).toHaveLength(2);
   });
 });

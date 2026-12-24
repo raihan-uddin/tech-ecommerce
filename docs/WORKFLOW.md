@@ -51,10 +51,10 @@ Agent definitions live in `.claude/agents/`. Each one reads HANDOFF and this fil
 | Performance engineer | `performance-engineer` | Budgets, k6 load tests, Lighthouse, caching, memory per service | every milestone |
 | Localization specialist | `localization-specialist` | বাংলা strings and glossary, ৳/numerals, `/bn` SEO, Bangla review | any Bangla text |
 | QA engineer | `qa-engineer` | Playwright end-to-end, Figma visual check, accessibility, performance (tests only) | before review |
-| Reviewer | `project-reviewer` (read-only), plus `ecc:security-reviewer` for auth/checkout/payments | PR review against issue and project rules | every PR |
+| Reviewer | `project-reviewer` (read-only), plus a security review for auth, roles, checkout, payments, couriers and personal data, a database design review for every migration or model, and a Bangla review for every Bangla text | PR review against issue and project rules | every PR |
 | SEO | `claude-seo:*` agents | Audits per public page type once pages exist | `area:seo` |
 
-**How a slice runs:** Lead picks the milestone's epic → product-analyst refines it → (solution-architect for design questions) → backend-engineer (API first) → storefront-engineer and/or admin-engineer in parallel worktrees → qa-engineer (+ performance/security/localization checks when relevant) → project-reviewer → fixes → PR → **the lead merges** (delegated by the owner on 3 Dec 2026, once guardrails and CI are green and a reviewer passed it). At most 3 code-writing agents at once.
+**How a slice runs:** Lead picks the milestone's epic → product-analyst refines it → (solution-architect for design questions) → backend-engineer (API first) → storefront-engineer and/or admin-engineer in parallel worktrees → qa-engineer (+ performance/security/localization checks when relevant) → project-reviewer → fixes → PR → **the lead merges** (delegated by the owner on 3 Dec 2026, once guardrails and CI are green and a reviewer passed it). The lead decides how many agents run at once.
 
 Tech stack: `docs/TECH-STACK.md`.
 
@@ -64,14 +64,17 @@ Tech stack: `docs/TECH-STACK.md`.
 3. **Backend first:** model, API and tests.
 4. **Frontend:** `get_design_context` on the frames, then build with `packages/ui` and tokens. **No copied hex or px values.** Every frame on desktop and mobile.
 5. **Check:** typecheck, lint, unit and end-to-end tests, a screenshot compared with Figma, builds for **tmebd and arvex**, Lighthouse for public pages.
-6. **Review:** a reviewer agent; fix findings.
+6. **Review:** a reviewer agent, never the author. Fix all findings in **one** push; the reviewer then checks only the difference. A pass holds for the commit it names: a later push needs a look at what changed.
 7. **PR:** template filled, `Closes #n`, CI green. **Lead merges** after a reviewer pass (merge commits, so stacked branches stay valid).
 8. **Close the loop:** tick the sub-issues and update `HANDOFF.md`.
 
 ## 5. Git rules
 - Agents may commit and open PRs on feature branches. Only the lead merges to `main` (owner's delegation, 3 Dec 2026), never by pushing directly.
+- **The repo is public.** A security finding goes to the lead directly, never into an issue, PR, commit or doc before the fix is live. No customer or staff data, prices, suppliers or email addresses.
+- Never rebase or force-push a branch with an open PR; merge `main` into it.
+- Only one open PR at a time changes `docs/HANDOFF.md`. Other PRs give the lead their line for it.
 - Commits are small, with Conventional Commit messages that reference the issue (`feat(store): category filters (#42)`).
-- No secrets in git: use `.env.example` only. (`storefront/.env.local` was once tracked; never repeat that.)
+- No secrets in git: use `.env.example` only.
 
 ## 6. Issues
 - **Epic** = one vertical feature (label `type:epic`). **Sub-issues** = tasks a single PR can close.
@@ -115,15 +118,17 @@ Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:ka
 | **Respond** | Status labels `status:in-progress`, `status:blocked`, `status:in-review` set by whoever starts, blocks or opens a PR on an issue | GitHub issues |
 
 ### Keeping CI free
-GitHub private repos on a personal account include 2,000 Actions minutes a month; with **no payment method / spending limit $0**, CI stops at the limit and is **never charged**. To stay well inside it:
+The repo is public, so standard GitHub runners cost no Actions minutes; what is scarce is runners at the same time. If it goes private again: 2,000 minutes a month are included, and with a spending limit of $0 CI stops there and is never charged. To keep the queue short:
 - Every workflow uses `concurrency` with `cancel-in-progress` and a `timeout-minutes`.
 - Docs-only changes (`docs/**`, `*.md`) skip build/test CI: on PRs a few-second `detect code changes` job skips the jobs (so required checks still pass), on `main` via `paths-ignore`. `infra/` and the workflows other than `ci.yml` need no heavy job (`infra/postgres/` does run the backend jobs: an integration spec reads its SQL).
-- **Checks by area (owner, 17 Dec):** the same job decides which heavy jobs a PR needs. **Backend integration** and the **admin e2e** (Playwright on the built backend, issue 853; `e2e/admin/` also triggers it) run when `apps/backend`, a shared package (`packages/*` other than `ui`/`tokens`), `clients/`, the lockfile, CI or any unrecognised path changes. **e2e (both clients) and the CMS smoke** run when `apps/storefront`, `e2e/`, `packages/ui`, `packages/tokens`, a shared package, `clients/` or any unrecognised path changes. The backend integration suite runs in three parallel shards; the required check `backend integration tests` is a gate job that passes only when every shard passed or the change detection skipped them. A skipped required check counts as passed. Lint · typecheck · test · build always runs.
+- **Checks by area (owner, 17 Dec):** the same job decides which heavy jobs a PR needs. **Backend integration** and the **admin e2e** (Playwright on the built backend, issue 853; `e2e/admin/` also triggers it) run when `apps/backend`, a shared package (`packages/*` other than `ui`/`tokens`), `clients/`, the lockfile, CI or any unrecognised path changes. **e2e (both clients) and the CMS smoke** run when `apps/storefront`, `e2e/`, `packages/ui`, `packages/tokens`, a shared package, `clients/` or any unrecognised path changes. The backend integration suite runs in six parallel shards, split by measured time; the required check `backend integration tests` is a gate job that passes only when every shard passed or the change detection skipped them. A skipped required check counts as passed. Lint · typecheck · test · build always runs.
 - **Draft first:** open every PR as a draft (`gh pr create --draft`). A draft runs only guardrails and lint · typecheck · test · build; the two gate checks (`backend integration tests`, `e2e (storefront + mock API)`) fail with "draft: heavy tests not run", which is expected. Get the review, push the fixes, then mark it ready once (`gh pr ready <n>`): that starts the full run on the same commit. Later pushes to a ready PR run everything, so convert it back first (`gh pr ready <n> --undo`) if more rounds are coming. Keep a **stacked PR** a draft until its base is `main`: changing the base does not start CI, marking it ready does.
+- **Before merging, count the checks.** A PR with a conflict runs none, and "nothing failed, nothing pending" then looks green. The label `visual-change` records the screenshots instead of comparing them, so somebody has to look at them.
+- **Locally,** run only the specs of the area you changed and leave whole suites to CI. Many agents share one machine: use the lead's waiting line for integration specs, browser tests and client builds.
 - **Lighthouse** runs on `main` after a storefront-side merge and by hand from the Actions tab (also on a PR branch), not on pull requests: its timing budgets are noisy on shared runners.
 - pnpm store and Turborepo caches are restored in CI.
 - Secret scanning uses the free gitleaks CLI, not a licensed action.
-- If minutes ever run short: register a **self-hosted runner** on the dev Mac (free, no minutes used) instead of paying.
-- `python3 tools/status/status.py` shows recent CI runs; check minutes used under GitHub → Settings → Billing.
+- No self-hosted runner while the repo is public: a pull request could run its code on that machine.
+- `python3 tools/status/status.py` shows recent CI runs.
 
 **Routine.** The lead runs the status script at the start of every session and after every agent report; blocked items and owner questions are asked to the owner in the chat, not left in issues. Agents push after each deliverable so a restart loses nothing.

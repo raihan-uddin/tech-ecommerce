@@ -54,7 +54,7 @@ const LoginBrandWidget = () => {
       <div className="flex flex-col gap-y-1">
         <Heading>{name ? `${name} admin` : "Shop admin"}</Heading>
         <Text size="small" className="text-ui-fg-subtle">
-          Staff sign-in · <span lang="bn">স্টাফ সাইন-ইন</span>
+          Staff sign-in · <span lang="bn">স্টাফ লগইন</span>
         </Text>
       </div>
     </div>

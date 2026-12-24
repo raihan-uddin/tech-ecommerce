@@ -115,9 +115,10 @@ async function logLines(text = "") {
  * Caddy has written its request, Go drops the connection ("readLoopPeekFailLocked") and the
  * request is a 502 of its own.
  */
-function startUpstream(headers: string[], body: string) {
+function startUpstream(headers: string[], body: string, status = 200) {
   const flags = headers.flatMap((h) => ["--header", h]);
-  const respond = ["caddy", "respond", "--listen", ":3000", ...flags, "--body", body];
+  const code = ["--status", String(status)];
+  const respond = ["caddy", "respond", "--listen", ":3000", ...code, ...flags, "--body", body];
   execFileSync("docker", ["exec", "-d", name, ...respond]);
   waitForPort("listen");
   return () => {
@@ -291,10 +292,38 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
       for (const line of lines) expect(line).not.toContain("Share-Code_1");
     }, 30_000);
 
+    // The stop link of review and alert emails (issue 1738): mail apps post to the shop's host, and
+    // the Store route behind it is closed on api. 502 = handed on to the app (none runs here).
+    it("lets the one-click unsubscribe through, closes the Store route, masks the token", async () => {
+      const token = "s.salert_1.Stop-Token_1";
+      for (const method of ["POST", "GET"])
+        expect((await send(method, `/api/email-opt-out?token=${token}`)).status).toBe(502);
+      expect((await send("POST", "/api/email-opt-out/x")).status).toBe(404);
+      const host = "api.shop.test";
+      for (const path of [
+        "/store/email-opt-out",
+        "/store/email-opt-out/",
+        "/store/Email-Opt-Out",
+        "/store/email%2Dopt-out",
+        "//store/email-opt-out",
+      ])
+        expect([path, (await send("POST", path, { host })).status]).toEqual([path, 404]);
+      expect((await send("POST", "/store/email-opt-outs", { host })).status).toBe(502);
+
+      const lines = await logLines('"uri":"/api/email-opt-out?…"');
+      for (const logger of ["http.log.access", "http.log.error"])
+        expect(
+          lines.filter(
+            (l) => l.includes(`"logger":"${logger}`) && l.includes('"uri":"/api/email-opt-out?…"'),
+          ),
+        ).toHaveLength(2);
+      for (const line of lines) expect(line).not.toContain("Stop-Token_1");
+    }, 30_000);
+
     // Run against a stand-in storefront that sends what Next.js sends (internal headers) next to
     // what the browser, Cloudflare and crawlers need.
     it("strips internal response headers, and nothing else", async () => {
-      startUpstream(
+      const stopUpstream = startUpstream(
         [
           "Cache-Control: public, s-maxage=60",
           "CDN-Cache-Control: max-age=60",
@@ -339,7 +368,33 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
           "x-nextjs-prerender": "1",
         });
       }
-    });
+      stopUpstream();
+    }, 30_000);
+
+    // Issue 1098: Cloudflare reads this header instead of Cache-Control, and the shop sets it
+    // before it has rendered the page.
+    it("keeps the stale-at-the-edge header on a shareable page only", async () => {
+      const edge = "public, max-age=60, stale-while-revalidate=300";
+      const answer = async (cacheControl: string, status = 200, headers = {}) => {
+        const stopUpstream = startUpstream(
+          [`Cache-Control: ${cacheControl}`, `Cloudflare-CDN-Cache-Control: ${edge}`],
+          "ok",
+          status,
+        );
+        const res = await send("GET", "/some/page", headers);
+        stopUpstream();
+        expect([res.status, res.headers["cache-control"]]).toEqual([status, cacheControl]);
+        return res.headers["cloudflare-cdn-cache-control"];
+      };
+      const shared = "public, s-maxage=60";
+      expect(await answer(shared)).toBe(edge);
+      expect(await answer("s-maxage=60, stale-while-revalidate=31535940")).toBe(edge);
+      expect(await answer("private, no-cache, no-store, max-age=0")).toBeUndefined();
+      expect(await answer("no-store")).toBeUndefined();
+      for (const status of [308, 404, 500, 503])
+        expect([status, await answer(shared, status)]).toEqual([status, undefined]);
+      expect(await answer(shared, 200, { rsc: "1" })).toBeUndefined();
+    }, 60_000);
   });
 });
 

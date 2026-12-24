@@ -4,12 +4,14 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { DEFAULT_STATE, decodeState, encodeState } from "../builder/state.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { usableCart } from "../cart-session.ts";
+import { settlePaymentFirst, usableCart } from "../cart-session.ts";
 import { serverEnv } from "../env.ts";
 import { routes } from "../routes.ts";
 import type { SavedPackage } from "../builder/account-view.ts";
 import { SHARE_CODE, sharedPath } from "../builder/shared.ts";
 import { addBuilderPackage } from "./cart.ts";
+import { backendUrl } from "../backend-path.ts";
+import { isId } from "../id.ts";
 
 // Saved packages and quotations in the account (issue 925; backend: issues 225 and 607). Forms
 // post here and come back to the page with `?done=` or `?error=`, so they work without JavaScript.
@@ -27,7 +29,7 @@ type Answer = { status: number; body: Record<string, unknown> };
 const localeOf = (form: FormData): Locale => (form.get("locale") === "bn" ? "bn" : "en");
 const idOf = (form: FormData) => {
   const id = form.get("id");
-  return typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null;
+  return isId(id) ? id : null;
 };
 
 /** Back to `path` with these query values (`?error=unavailable`, `?done=renamed`, …). */
@@ -50,7 +52,7 @@ async function call(
 ): Promise<Answer> {
   const env = serverEnv();
   try {
-    const res = await fetch(`${env.MEDUSA_BACKEND_URL}${path}`, {
+    const res = await fetch(backendUrl(path), {
       method,
       headers: {
         ...(await backendClientHeaders()),
@@ -145,7 +147,10 @@ export async function addSavedPackage(form: FormData): Promise<void> {
   if (answer.status !== 200) failed(locale, routes.accountPackages, answer);
   const pkg = answer.body.package as SavedPackage | undefined;
   if (!pkg?.request) back(locale, routes.accountPackages, { error: "unavailable" });
-  const added = await addBuilderPackage({ answers: pkg.request.answers, picks: pkg.request.picks });
+  const added = await addBuilderPackage(
+    { answers: pkg.request.answers, picks: pkg.request.picks },
+    locale,
+  );
   if (added.status !== "added") {
     // `partial`: a part changed or sold out since it was priced (409); else the cart failed.
     back(locale, routes.accountPackages, {
@@ -197,6 +202,7 @@ export async function acceptQuotation(form: FormData): Promise<void> {
     const headers = await backendClientHeaders();
     cartId = await usableCart(headers);
   } catch (err) {
+    settlePaymentFirst(err, locale);
     unstable_rethrow(err);
     console.error("account: no cart for accept", err);
     back(locale, routes.accountQuotations, { error: "unavailable" });

@@ -63,6 +63,8 @@ const emailChanges = new Map<
   string,
   { customer: string; oldEmail: string | null; newEmail: string; locale: string }
 >();
+/** `<topic> <address>` of the emails turned off in the account. */
+const emailsOff = new Set<string>();
 /** The pending confirm-your-email link per customer id. */
 const emailConfirms = new Map<string, { token: string; email: string; locale: string }>();
 /** Links sent per address (a day), and requests per customer (15 minutes). */
@@ -403,6 +405,38 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 429, { ...tooMany, code: "recipient_limit" }, { "retry-after": "86400" });
       }
       json(res, 200, { status: "sent" });
+    });
+  }
+
+  // The alert and review emails this account's address gets (issues 1738, 1718).
+  if (path === "/store/customers/me/email-preferences") {
+    const c = customerFor(req);
+    if (!c) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const mine = () =>
+      emailConfirmed(c)
+        ? {
+            confirmed: true,
+            topics: {
+              reviews: !emailsOff.has(`reviews ${c.email}`),
+              alerts: !emailsOff.has(`alerts ${c.email}`),
+            },
+          }
+        : { confirmed: false };
+    if (method === "GET") return (json(res, 200, mine()), true);
+    return run((b) => {
+      if (
+        !["alerts", "reviews"].includes(String(b.topic)) ||
+        typeof b.receive !== "boolean" ||
+        Object.keys(b).length !== 2
+      ) {
+        return json(res, 400, { type: "invalid_data", message: "Invalid" });
+      }
+      if (!emailConfirmed(c)) {
+        return json(res, 409, { type: "not_allowed", code: "email_not_confirmed" });
+      }
+      if (b.receive) emailsOff.delete(`${b.topic} ${c.email}`);
+      else emailsOff.add(`${b.topic} ${c.email}`);
+      json(res, 200, mine());
     });
   }
 

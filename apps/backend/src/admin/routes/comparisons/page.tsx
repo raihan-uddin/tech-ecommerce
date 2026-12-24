@@ -14,9 +14,11 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui";
+import { publicStaffName } from "@technova/clients/staff-name";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { NoAccess, PageHeader } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -146,7 +148,7 @@ const ComparisonsPage = () => {
   const [editing, setEditing] = useState<string | null>(null);
   const list = useQuery({
     queryKey: ["comparisons"],
-    queryFn: () => apiGet<{ comparisons: Comparison[] }>("/admin/comparisons"),
+    queryFn: () => apiGet<{ comparisons: Comparison[]; shop_name?: L10n }>("/admin/comparisons"),
     enabled: can("catalogue.view"),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["comparisons"] });
@@ -193,6 +195,10 @@ const ComparisonsPage = () => {
     can("catalogue.edit") || (can("catalogue.edit_content") && can("content.publish"));
   const set = (key: keyof typeof EMPTY) => (value: string | boolean) =>
     setForm((f) => ({ ...f, [key]: value }));
+
+  // What customers read as the author: the typed name, or the shop's for an email (issue 1736).
+  const shopName = list.data?.shop_name;
+  const authorShown = publicStaffName(form.author_name);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -287,12 +293,31 @@ const ComparisonsPage = () => {
             {field(
               "cmp-author",
               { en: "Author", bn: "লেখক" },
-              <Input
-                id="cmp-author"
-                size="small"
-                value={form.author_name}
-                onChange={(e) => set("author_name")(e.target.value)}
-              />,
+              <>
+                <Input
+                  id="cmp-author"
+                  size="small"
+                  value={form.author_name}
+                  onChange={(e) => set("author_name")(e.target.value)}
+                />
+                {form.author_name.trim() ? (
+                  <Text
+                    size="xsmall"
+                    className={authorShown ? "text-ui-fg-subtle" : "text-ui-fg-error"}
+                    data-testid="public-author-name"
+                  >
+                    {authorShown
+                      ? t({
+                          en: `Customers will see: ${authorShown}`,
+                          bn: `গ্রাহকরা দেখবেন: ${authorShown}`,
+                        })
+                      : t({
+                          en: `An email address or user id cannot be shown. Customers see the shop's name instead${shopName ? `: ${shopName.en}` : ""}.`,
+                          bn: `ইমেইল ঠিকানা বা ইউজার আইডি দেখানো যায় না। এর বদলে গ্রাহকরা দোকানের নাম দেখেন${shopName ? `: ${shopName.bn}` : ""}।`,
+                        })}
+                  </Text>
+                ) : null}
+              </>,
             )}
             {field(
               "cmp-author-url",
@@ -447,7 +472,7 @@ const ComparisonsPage = () => {
           <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Comparisons", bn: "তুলনা পেজ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Products", bn: "পণ্য" })}</Table.HeaderCell>
@@ -504,7 +529,7 @@ const ComparisonsPage = () => {
               </Table.Row>
             )}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
     </Container>
   );

@@ -55,7 +55,7 @@ Use these words everywhere we write Bangla: storefront strings (`apps/storefront
 | memory card                        | মেমোরি কার্ড                 |                                              |
 | storage                            | স্টোরেজ                      |                                              |
 | UPS / power supply                 | UPS / পাওয়ার সাপ্লাই         |                                              |
-| signal (spec label)                | সিগন্যাল                     | values stay Latin: _IP_, _HD analog_         |
+| signal (spec label)                | সিগন্যাল                     | values: _IP_, _HD অ্যানালগ_, _হাইব্রিড_         |
 | bitrate (estimate) (spec label)    | বিটরেট (আনুমানিক)            |                                              |
 | compression (spec label)           | কম্প্রেশন                    | values stay Latin: _H.265_                   |
 | protection (spec label)            | সুরক্ষা                      | weather / impact rating, e.g. _IP67_         |
@@ -138,6 +138,7 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | store pickup                    | শোরুম থেকে পিকআপ                      |
 | free                            | ফ্রি                                  |
 | courier                         | কুরিয়ার                               |
+| our own team (delivers without a courier) | আমাদের নিজস্ব টিম        |
 | tracking number                 | ট্র্যাকিং নম্বর                         |
 | track order                     | অর্ডার ট্র্যাক করুন                      |
 | payment / payment method        | পেমেন্ট / পেমেন্ট পদ্ধতি                |
@@ -152,7 +153,8 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | pending                     | অপেক্ষমাণ                   |
 | confirmed                   | কনফার্ম হয়েছে               |
 | processing                  | প্রস্তুত হচ্ছে                 |
-| shipped (handed to courier) | কুরিয়ারে দেওয়া হয়েছে        |
+| shipped (our own team or a courier) | পাঠানো হয়েছে       |
+| handed to courier (courier step only) | কুরিয়ারে দেওয়া হয়েছে |
 | ready for pickup            | শোরুম থেকে নেওয়ার জন্য প্রস্তুত |
 | in transit                  | পথে আছে                    |
 | out for delivery            | ডেলিভারি দিতে বের হয়েছে     |
@@ -285,6 +287,21 @@ Our admin extensions show one language at a time (EN / বাংলা switch). 
 | provider / sender / reply-to email (integration fields) | প্রোভাইডার / প্রেরক / উত্তর পাঠানোর ইমেইল | |
 | API key / Measurement ID (integration fields) | API কী / মেজারমেন্ট আইডি | |
 
+CMS (articles, pages, menus; issue 1804):
+
+| English | বাংলা | not |
+| --- | --- | --- |
+| article | লেখা | আর্টিকেল, গাইড |
+| author / an author's role (their job) | লেখক / পেশা | রোল (staff rights), পদবি |
+| title, heading | শিরোনাম | |
+| slug / handle / path | স্লাগ / হ্যান্ডেল / পাথ | |
+| body (main text) | মূল লেখা | |
+| featured | ফিচার্ড | |
+| alt text | অল্ট টেক্সট (ছবির বর্ণনা) | |
+| share image | শেয়ার করার ছবি | |
+| layout (the blocks of a page) | পেজের অংশ | |
+| where a link goes | লিংক কোথায় যাবে | গন্তব্য |
+
 Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Pathao, Steadfast. Medusa's own button names stay in English and are quoted: _আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন_.
 
 ## 10. Emails and messages to customers
@@ -364,3 +381,4 @@ Covers text merged after the first review: payments, couriers, Theme & Layout, h
 | product (admin theme screen, feature help) | পণ্য, পণ্যের পেজ | প্রোডাক্ট | admin |
 | "do not pay again" warnings | one warning, then the next step as its own sentence ended with । | a colon between two instructions | payment return page |
 | button that confirms a risky choice | a comma: _আমি পেমেন্ট করিনি, চেকআউটে ফিরে যান_ | a colon | payment return page, courier "book again" button |
+| cash | ক্যাশ (ক্যাশে পেমেন্ট, ক্যাশ দিন) | নগদ | everywhere: নগদ reads as the wallet, which we write Nagad |

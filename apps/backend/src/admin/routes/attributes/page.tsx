@@ -16,6 +16,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { NoAccess, PageHeader } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { useLang, type Text as Copy } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -320,8 +321,8 @@ function AttributeDrawer({
               </Text>
               <Text size="xsmall" className="text-ui-fg-muted">
                 {t({
-                  en: "The value is what the spec CSV and the filters use; it cannot change once saved. An option that products use cannot be removed.",
-                  bn: "ভ্যালু হলো স্পেসিফিকেশন CSV ও ফিল্টারে যা ব্যবহার হয়; সেভ করার পর বদলানো যায় না। কোনো পণ্য যে অপশন ব্যবহার করে তা সরানো যায় না।",
+                  en: "The value is what the spec CSV and the filters use; it cannot change once saved. An option that products use cannot be removed. Without Bangla, the Bangla site shows the English name.",
+                  bn: "ভ্যালু হলো স্পেসিফিকেশন CSV ও ফিল্টারে যা ব্যবহার হয়; সেভ করার পর বদলানো যায় না। কোনো পণ্য যে অপশন ব্যবহার করে তা সরানো যায় না। বাংলা না থাকলে বাংলা সাইটে ইংরেজি নাম দেখায়।",
                 })}
               </Text>
               {options.map((o, i) => (
@@ -406,7 +407,13 @@ const AttributesPage = () => {
           bn: "পণ্যের যে স্পেসিফিকেশন থাকতে পারে এবং ক্যাটাগরি যেগুলো দিয়ে ফিল্টার করে। নাম, একক বা অপশনের তালিকা এখানে এডিট করুন; ক্যাটাগরির পেজে ফিল্টার যোগ বা সরান।",
         }}
       />
-      <Table>
+      <Text size="small" className="text-ui-fg-subtle px-6 py-3">
+        {t({
+          en: "“No Bangla”: the Bangla site shows the standard Bangla word for this name, or the English name if there is none. A catalogue import adds a Bangla name only where there never was one. It does not change a name you typed, or put back one you removed. If you changed the English name, the import adds no Bangla either: type it yourself.",
+          bn: "“বাংলা নেই”: বাংলা সাইটে এই নামের প্রচলিত বাংলা শব্দটি দেখায়, না থাকলে ইংরেজি নাম। ক্যাটালগ ইমপোর্ট শুধু সেখানেই বাংলা নাম বসায় যেখানে আগে কখনো ছিল না। আপনার লেখা নাম বদলায় না, আর আপনি মুছে দিলে আবার বসায় না। ইংরেজি নাম বদলে থাকলেও ইমপোর্ট বাংলা নাম বসায় না: সেটি নিজে লিখুন।",
+        })}
+      </Text>
+      <ScrollTable label={{ en: "Spec attributes", bn: "স্পেসিফিকেশন অ্যাট্রিবিউট" }}>
         <Table.Header>
           <Table.Row>
             <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>
@@ -461,7 +468,7 @@ const AttributesPage = () => {
             </Table.Row>
           ))}
         </Table.Body>
-      </Table>
+      </ScrollTable>
       {editing && (
         <AttributeDrawer
           attribute={editing}

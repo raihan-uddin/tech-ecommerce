@@ -107,7 +107,8 @@ The owner found the emailed one-time code too much friction and chose to take Ac
 - [ ] Unused accounts are switched off or deleted (Admin → Settings → Staff), waiting invites that are not needed are cancelled.
 - [ ] Every staff account has two-factor (above).
 - [ ] The CMS has the owner's account (`deploy.sh` refuses `ADMIN_ACCESS=off` while the CMS runs with no account: its first visitor could create the owner).
-- [ ] Cloudflare rate-limit rule (free plan: one rule) on the admin's sign-in paths, as a first line in front of ours: Security → WAF → Rate limiting rules → *hostname equals `admin.<domain>` and URI path is in `/auth/user/emailpass`, `/auth/session`, `/auth/mfa/`* (starts with), method POST → e.g. 10 requests per 10 seconds per IP → Block. **Menu names unverified.** If the zone already uses its one free rule (API search, #709), combine the paths into that rule's expression or ask the lead.
+- [ ] The zone's one Cloudflare rate limiting rule is set exactly as in `infra/README.md` §5b (it covers search, the public API and the sign-in paths together: 50 requests in 10 seconds per IP → Block for 10 seconds). It is a first line against a flood in front of our own, stricter limits; the Free plan has no room for a second rule:
+      `(http.request.uri.path wildcard "/search") or (http.request.uri.path wildcard "/bn/search") or (http.request.uri.path wildcard "/store/*") or (http.request.uri.path wildcard "/auth/*")`
 
 **Order (do not change it: the wrong order locks everyone out, or leaves the admin open without warning).**
 1. **Deploy a release that has the switch** (this change) with `AUTH_MFA_ENCRYPTION_KEY` set. Nothing changes yet: `ADMIN_ACCESS` defaults to `on`. Staff enrol two-factor (through Access, as today).

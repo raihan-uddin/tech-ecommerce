@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   freeDeliveryProgress,
   isFreeDelivery,
+  cartStockIssues,
   lineStockIssue,
   toCartView,
   lineUnits,
@@ -82,6 +83,60 @@ describe("freeDeliveryProgress (issue 1028)", () => {
       remaining: 0,
       percent: 100,
     });
+  });
+});
+
+describe("cartStockIssues: a product on several lines is added up (issue 1775)", () => {
+  const line = (id: string, variantId: string, quantity: number, more: object = {}) => ({
+    id,
+    productId: "p1",
+    variantId,
+    quantity,
+    ...more,
+  });
+  const pkg = { pkg: { id: "pkg_1" } } as object;
+  const issues = (lines: ReturnType<typeof line>[], left: number) =>
+    Object.fromEntries(
+      cartStockIssues(lines, new Map([["p1", { stock_state: "low", low_stock_qty: left }]])),
+    );
+
+  it("names the line on its own, and how far it has to go down next to the package", () => {
+    expect(issues([line("pkg", "v1", 2, pkg), line("own", "v1", 2)], 3)).toEqual({
+      pkg: null,
+      own: { kind: "short", left: 3, max: 1, shared: true },
+    });
+    expect(issues([line("pkg", "v1", 2, pkg), line("own", "v1", 1)], 3)).toEqual({
+      pkg: null,
+      own: null,
+    });
+  });
+
+  it("no `max` (remove it) when the package needs all there is", () => {
+    expect(issues([line("pkg", "v1", 3, pkg), line("own", "v1", 1)], 3)).toEqual({
+      pkg: null,
+      own: { kind: "short", left: 3, shared: true },
+    });
+  });
+
+  it("packages that need too many on their own are named, also two of them together", () => {
+    expect(issues([line("a", "v1", 2, pkg), line("b", "v1", 2, pkg)], 3)).toEqual({
+      a: { kind: "short", left: 3 },
+      b: { kind: "short", left: 3 },
+    });
+  });
+
+  it("one line goes down to what is left; other variants and products do not count", () => {
+    expect(
+      issues([line("a", "v1", 5), line("b", "v2", 2), line("c", "v3", 9, { productId: "p2" })], 2),
+    ).toEqual({ a: { kind: "short", left: 2, max: 2 }, b: null, c: null });
+  });
+
+  it("a line sold by the metre goes down to a length that can be ordered", () => {
+    const metres = { minQuantity: 5, quantityStep: 5 };
+    expect(issues([line("a", "v1", 20, metres)], 13)).toEqual({
+      a: { kind: "short", left: 13, max: 10 },
+    });
+    expect(issues([line("a", "v1", 20, metres)], 4)).toEqual({ a: { kind: "short", left: 4 } });
   });
 });
 

@@ -8,10 +8,12 @@ import type {
   CheckLevel,
   Place,
 } from "@technova/clients/builder";
+import type { SecurityResult } from "@technova/clients/builder-security";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { apiPost, errorText } from "../lib/sdk";
 import { Help } from "./notices";
+import { ScrollTable } from "./scroll-table";
 
 /**
  * "Test a build" on Builder rules (issue 566, B15): the customer's answers → the real engine on
@@ -55,18 +57,23 @@ const STATUS_LABEL: Record<BuildResult["status"], Pair> = {
 };
 
 /** The installation line as the shop shows it. */
-export function installationText(r: BuildResult): Pair {
+export function installationText(r: BuildResult | SecurityResult): Pair {
   const i = r.installation;
-  if (i.mode === "band") return { en: formatTaka(i.amount), bn: formatTaka(i.amount) };
+  if (i.mode === "band" || i.mode === "per_door") {
+    return { en: formatTaka(i.amount), bn: formatTaka(i.amount) };
+  }
   if (i.mode === "survey") return { en: "Site survey quote", bn: "সাইট সার্ভের পর কোট" };
   if (i.mode === "phone") return { en: "Confirmed over the phone", bn: "ফোনে নিশ্চিত করা হবে" };
   if (i.mode === "self") return { en: "Customer installs", bn: "গ্রাহক নিজে লাগাবেন" };
   return { en: "Not offered", bn: "দেওয়া হয় না" };
 }
 
-/** One engine answer: status, lines, installation, totals, checks and swaps. */
-export function BuildResultView({ result }: { result: BuildResult }) {
+/** One engine answer: status, lines, what is only asked for, installation, totals, checks, swaps. */
+export function BuildResultView({ result }: { result: BuildResult | SecurityResult }) {
   const { t } = useLang();
+  const extras = "extras" in result.installation ? result.installation.extras : [];
+  const storage = "storage" in result ? result.storage : null;
+  const requested = "requested" in result ? result.requested : [];
   const checks = [...result.checks].sort(
     (a, b) => ["block", "warn", "ok"].indexOf(a.level) - ["block", "warn", "ok"].indexOf(b.level),
   );
@@ -84,7 +91,7 @@ export function BuildResultView({ result }: { result: BuildResult }) {
         </Text>
       </div>
       {result.lines.length > 0 && (
-        <Table>
+        <ScrollTable label={{ en: "Parts of the test package", bn: "টেস্ট প্যাকেজের যন্ত্রাংশ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Part", bn: "যন্ত্রাংশ" })}</Table.HeaderCell>
@@ -116,30 +123,44 @@ export function BuildResultView({ result }: { result: BuildResult }) {
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
+      )}
+      {requested.length > 0 && (
+        <section aria-label={t({ en: "Asked for, not charged", bn: "অনুরোধ, দাম ধরা হয়নি" })}>
+          <Text size="small" weight="plus">
+            {t({ en: "Asked for, not charged", bn: "অনুরোধ, দাম ধরা হয়নি" })}
+          </Text>
+          <ul className="list-disc pl-5 text-sm">
+            {requested.map((r) => (
+              <li key={r.variant_id}>
+                {r.quantity} × {r.title}: {t(r.reason)}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <dl className="grid grid-cols-2 gap-y-1 text-sm">
         <dt className="text-ui-fg-subtle">{t({ en: "Parts", bn: "যন্ত্রাংশ" })}</dt>
         <dd className="text-right">{formatTaka(result.totals.items)}</dd>
         <dt className="text-ui-fg-subtle">{t({ en: "Installation", bn: "ইনস্টলেশন" })}</dt>
         <dd className="text-right">{t(installationText(result))}</dd>
-        {result.installation.extras.map((x, i) => (
+        {extras.map((x, i) => (
           <div key={i} className="contents">
             <dt className="text-ui-fg-subtle pl-3">{t(x.label)}</dt>
             <dd className="text-right">{formatTaka(x.amount)}</dd>
           </div>
         ))}
-        {result.storage && (
+        {storage && (
           <>
             <dt className="text-ui-fg-subtle">
               {t({ en: "Recording (estimate)", bn: "রেকর্ডিং (আনুমানিক)" })}
             </dt>
             <dd className="text-right">
-              {result.storage.days_continuous === null
+              {storage.days_continuous === null
                 ? "—"
                 : t({
-                    en: `${result.storage.days_continuous} days 24/7, ${result.storage.days_motion} on motion`,
-                    bn: `24/7 ${result.storage.days_continuous} দিন, মোশনে ${result.storage.days_motion} দিন`,
+                    en: `${storage.days_continuous} days 24/7, ${storage.days_motion} on motion`,
+                    bn: `24/7 ${storage.days_continuous} দিন, মোশনে ${storage.days_motion} দিন`,
                   })}
             </dd>
           </>
@@ -179,7 +200,44 @@ export function BuildResultView({ result }: { result: BuildResult }) {
   );
 }
 
-const num = (v: string) => (v.trim() === "" ? 0 : Math.max(0, Math.floor(Number(v)) || 0));
+/** A labelled choice in a "Test a build" drawer. */
+export function Choice<V extends string>({
+  id,
+  label,
+  value,
+  onChange,
+  items,
+}: {
+  id: string;
+  label: Pair;
+  /** "" = not answered yet. */
+  value: V | "";
+  onChange: (v: V) => void;
+  items: [V, Pair][];
+}) {
+  const { t } = useLang();
+  return (
+    <div className="flex flex-col gap-y-1">
+      <Label htmlFor={id} size="small">
+        {t(label)}
+      </Label>
+      <Select size="small" value={value} onValueChange={(v) => onChange(v as V)}>
+        <Select.Trigger id={id}>
+          <Select.Value placeholder={t({ en: "Choose", bn: "বেছে নিন" })} />
+        </Select.Trigger>
+        <Select.Content>
+          {items.map(([v, l]) => (
+            <Select.Item key={v} value={v}>
+              {t(l)}
+            </Select.Item>
+          ))}
+        </Select.Content>
+      </Select>
+    </div>
+  );
+}
+
+export const num = (v: string) => (v.trim() === "" ? 0 : Math.max(0, Math.floor(Number(v)) || 0));
 
 /** The drawer: a few answers, Run, then the engine's answer. */
 export function TestBuildDrawer({
@@ -217,31 +275,6 @@ export function TestBuildDrawer({
       }),
   });
   const result = run.data?.results[0];
-  const select = <V extends string>(
-    id: string,
-    label: Pair,
-    value: V,
-    onChange: (v: V) => void,
-    items: [V, Pair][],
-  ) => (
-    <div className="flex flex-col gap-y-1">
-      <Label htmlFor={id} size="small">
-        {t(label)}
-      </Label>
-      <Select size="small" value={value} onValueChange={(v) => onChange(v as V)}>
-        <Select.Trigger id={id}>
-          <Select.Value />
-        </Select.Trigger>
-        <Select.Content>
-          {items.map(([v, l]) => (
-            <Select.Item key={v} value={v}>
-              {t(l)}
-            </Select.Item>
-          ))}
-        </Select.Content>
-      </Select>
-    </div>
-  );
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <Drawer.Content>
@@ -254,25 +287,25 @@ export function TestBuildDrawer({
             bn="দোকানের বিল্ডারের একই ইঞ্জিন, আজকের দাম ও স্টকে, এই স্ক্রিনের নিয়মে (সেভ হোক বা না হোক) চালায়। কিছু সেভ হয় না।"
           />
           <div className="grid grid-cols-2 gap-3">
-            {select(
-              "test-place",
-              { en: "Place", bn: "জায়গা" },
-              place,
-              setPlace,
-              Object.entries(PLACE_LABELS) as [Place, Pair][],
-            )}
-            {select(
-              "test-system",
-              { en: "Camera system", bn: "ক্যামেরা সিস্টেম" },
-              system,
-              setSystem,
-              [
+            <Choice
+              id="test-place"
+              label={{ en: "Place", bn: "জায়গা" }}
+              value={place}
+              onChange={setPlace}
+              items={Object.entries(PLACE_LABELS) as [Place, Pair][]}
+            />
+            <Choice
+              id="test-system"
+              label={{ en: "Camera system", bn: "ক্যামেরা সিস্টেম" }}
+              value={system}
+              onChange={setSystem}
+              items={[
                 ["auto", { en: "Builder decides", bn: "বিল্ডার ঠিক করবে" }],
                 ["analog", { en: "HD analog", bn: "HD অ্যানালগ" }],
                 ["ip", { en: "IP", bn: "IP" }],
                 ["hybrid", { en: "Both (hybrid)", bn: "দুটোই (হাইব্রিড)" }],
-              ],
-            )}
+              ]}
+            />
             <div className="flex flex-col gap-y-1">
               <Label htmlFor="test-indoor" size="small">
                 {t({ en: "Indoor cameras", bn: "ভেতরের ক্যামেরা" })}
@@ -301,14 +334,26 @@ export function TestBuildDrawer({
                 onChange={(e) => setOutdoor(num(e.target.value))}
               />
             </div>
-            {select("test-recording", { en: "Recording", bn: "রেকর্ডিং" }, recording, setRecording, [
-              ["continuous", { en: "24/7", bn: "24/7" }],
-              ["motion", { en: "On motion", bn: "মোশনে" }],
-            ])}
-            {select("test-install", { en: "Installation", bn: "ইনস্টলেশন" }, install, setInstall, [
-              ["install", { en: "Shop installs", bn: "দোকান লাগাবে" }],
-              ["self", { en: "Customer installs", bn: "গ্রাহক নিজে লাগাবেন" }],
-            ])}
+            <Choice
+              id="test-recording"
+              label={{ en: "Recording", bn: "রেকর্ডিং" }}
+              value={recording}
+              onChange={setRecording}
+              items={[
+                ["continuous", { en: "24/7", bn: "24/7" }],
+                ["motion", { en: "On motion", bn: "মোশনে" }],
+              ]}
+            />
+            <Choice
+              id="test-install"
+              label={{ en: "Installation", bn: "ইনস্টলেশন" }}
+              value={install}
+              onChange={setInstall}
+              items={[
+                ["install", { en: "Shop installs", bn: "দোকান লাগাবে" }],
+                ["self", { en: "Customer installs", bn: "গ্রাহক নিজে লাগাবেন" }],
+              ]}
+            />
           </div>
           {!valid && (
             <Text size="small" className="text-ui-fg-error" role="alert">

@@ -7,6 +7,7 @@ describe("parseQuery", () => {
     expect(parseQuery("  dahua   2mp ")).toBe("dahua 2mp");
     expect(parseQuery(["a", "b"])).toBe("a");
     expect(parseQuery(undefined)).toBe("");
+    expect(parseQuery("\u0995\u09c7\u09be\u09a1")).toBe("\u0995\u09cb\u09a1"); // composed (issue 1714)
     expect(parseQuery("x".repeat(300))).toHaveLength(MAX_QUERY);
   });
 });
@@ -43,6 +44,91 @@ describe("index name (MEILISEARCH_INDEX)", () => {
 
   it("reads the configured index", async () => {
     expect(await queriedIndex("demo_demo_store")).toEqual(["demo_demo_store"]);
+  });
+});
+
+// Issue 1714: the results page and the suggestions both search through searchProducts.
+describe("a Bangla query with a number", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.doUnmock("../src/lib/data/products.ts");
+    vi.resetModules();
+  });
+
+  it("asks the index in Bangla digits, every facet query too; the Store API as typed", async () => {
+    vi.stubEnv("MEILISEARCH_HOST", "http://meili.test:7700");
+    vi.stubEnv("MEILISEARCH_SEARCH_KEY", "search-only-key");
+    const bodies: { queries: { q: string }[] }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        bodies.push(JSON.parse(init.body) as (typeof bodies)[number]);
+        return new Response("down", { status: 503 }); // so the fallback answers
+      }),
+    );
+    const byText = vi.fn();
+    byText.mockResolvedValue([]);
+    vi.doMock("../src/lib/data/products.ts", () => ({
+      searchProductsByText: byText,
+      listProducts: vi.fn(),
+    }));
+    const { searchProducts } = await import("../src/lib/search.ts");
+    const filters = { brands: ["dahua"], attrs: {} };
+    await searchProducts("ডাহুয়া 4 মেগাপিক্সেল ডোম", DEFAULT_STATE, filters);
+    const asked = bodies[0]!.queries.map((q) => q.q);
+    expect(asked.length).toBeGreaterThan(1);
+    expect(new Set(asked)).toEqual(new Set(["ডাহুয়া ৪ মেগাপিক্সেল ডোম"]));
+    expect(byText.mock.calls[0]![0]).toBe("ডাহুয়া 4 মেগাপিক্সেল ডোম");
+    expect(bodies).toHaveLength(1); // a failed index is not asked again
+    await searchProducts("8 port switch", DEFAULT_STATE);
+    expect(bodies[1]!.queries[0]!.q).toBe("8 port switch");
+  });
+
+  // An index that answers `totals[q]` products; returns the queries it was asked.
+  async function asked(q: string, totals: Record<string, number>) {
+    vi.stubEnv("MEILISEARCH_HOST", "http://meili.test:7700");
+    vi.stubEnv("MEILISEARCH_SEARCH_KEY", "search-only-key");
+    const queries: string[] = [];
+    const signals = new Set<unknown>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string; cache: string; signal: AbortSignal }) => {
+        const body = JSON.parse(init.body) as { queries: { q: string }[] };
+        const sent = body.queries[0]!.q;
+        expect(init.cache).toBe("no-store");
+        queries.push(sent);
+        signals.add(init.signal);
+        const total = totals[sent] ?? 0;
+        return Response.json({
+          results: body.queries.map(() => ({ hits: [], totalHits: total, totalPages: 1 })),
+        });
+      }),
+    );
+    const { searchProducts } = await import("../src/lib/search.ts");
+    const result = await searchProducts(q, DEFAULT_STATE);
+    expect(result.indexed).toBe(true);
+    expect(signals.size).toBe(1); // one time limit for both requests
+    return { queries, total: result.total };
+  }
+
+  it("asks once more as typed when nothing is found (an index from before the synonyms)", async () => {
+    for (const [typed, folded, total] of [
+      ["4 চ্যানেল DVR", "৪ চ্যানেল DVR", 81],
+      ["8 পোর্ট সুইচ", "৮ পোর্ট সুইচ", 82],
+      ["256 জিবি", "২৫৬ জিবি", 4],
+    ] as const) {
+      expect(await asked(typed, { [typed]: total })).toEqual({ queries: [folded, typed], total });
+      // Re-indexed: the first answer is enough.
+      expect(await asked(typed, { [folded]: total })).toEqual({ queries: [folded], total });
+    }
+    expect((await asked("4 চ্যানেল কিছু", {})).queries).toHaveLength(2); // never a third
+  });
+
+  it("asks once when the query is the same either way", async () => {
+    for (const q of ["8 port switch", "ক্যামেরা", "2 TB হার্ডডিস্ক", "4 MP ক্যামেরা"]) {
+      expect(await asked(q, {})).toEqual({ queries: [q], total: 0 });
+    }
   });
 });
 

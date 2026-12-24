@@ -211,9 +211,30 @@ const memo = ((
   globalThis as { __tnStockByLocation?: { key?: string; at: number } & Stocked }
 ).__tnStockByLocation ??= { at: 0, rows: [], sellable: null });
 
+/** Reads under way, by key: a request never waits for a read of older stock. */
+const loading = ((
+  globalThis as { __tnStockByLocationLoading?: Map<string, Promise<Stocked>> }
+).__tnStockByLocationLoading ??= new Map());
+
 /** Drops the kept rows (tests). */
 export function forgetStockByLocation(): void {
   memo.key = undefined;
+  loading.clear();
+}
+
+/** The rows of this fingerprint, read once for concurrent requests, like the products overview. */
+function readOnce(key: string, read: () => Promise<Stocked>): Promise<Stocked> {
+  let pending = loading.get(key);
+  if (!pending) {
+    pending = read()
+      .then((stock) => {
+        Object.assign(memo, { key, at: Date.now(), ...stock });
+        return stock;
+      })
+      .finally(() => loading.delete(key));
+    loading.set(key, pending);
+  }
+  return pending;
 }
 
 /**
@@ -236,9 +257,9 @@ export async function loadStockByLocation(
   const ids = places.map((l) => l.id);
   const key = stamp === null ? undefined : `${stamp}|${ids.join(",")}`;
   let stock: Stocked = memo;
-  if (!key || memo.key !== key || Date.now() - memo.at >= OVERVIEW_MAX_AGE_MS) {
-    stock = await read(container, ids);
-    Object.assign(memo, { key, at: Date.now(), ...stock });
+  if (!key) stock = await read(container, ids);
+  else if (memo.key !== key || Date.now() - memo.at >= OVERVIEW_MAX_AGE_MS) {
+    stock = await readOnce(key, () => read(container, ids));
   }
   const { rows, sellable } = stock;
   return {

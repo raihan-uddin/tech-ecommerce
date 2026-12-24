@@ -30,14 +30,16 @@ import { PaymentsSection } from "../../../components/payments-section";
 import type { OutOfStockListing } from "@technova/clients/settings";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
-import { apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
+import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
   businessErrors,
   businessToSave,
   fullWeek,
+  clearingText,
   integrationBody,
   integrationLocked,
   optionName,
+  keyRemovalText,
   orderAlertErrors,
   parseEmails,
   setPath,
@@ -1448,6 +1450,40 @@ function IntegrationCard({
   const [edits, setEdits] = useState<Record<string, string>>({});
   const body = integrationBody(item.fields, edits);
   useUnsaved(`integration.${item.slug}`, !!body);
+  const prompt = usePrompt();
+  const removeKey = useMutation({
+    mutationFn: (f: IntegrationField) =>
+      apiDelete(`/admin/integrations/${item.slug}/secrets/${f.key}`),
+    onSuccess: (_res, f) => {
+      toast.success(
+        t({ en: `${f.label}: removed`, bn: `${f.label_bn ?? f.label}: মুছে ফেলা হয়েছে` }),
+      );
+      qc.invalidateQueries({ queryKey: ["integrations"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const confirmRemoveKey = async (f: IntegrationField) => {
+    const text = keyRemovalText(item, f);
+    const ok = await prompt({
+      title: t(text.title),
+      description: t(text.description),
+      confirmText: t({ en: "Remove key", bn: "কী মুছুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) removeKey.mutate(f);
+  };
+  const confirmSave = async () => {
+    const text = clearingText(item, body!.values);
+    const ok =
+      !text ||
+      (await prompt({
+        title: t(text.title),
+        description: t(text.description),
+        confirmText: t({ en: "Save and stop it", bn: "সেভ করে বন্ধ করুন" }),
+        cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+      }));
+    if (ok) save.mutate();
+  };
   const save = useMutation({
     mutationFn: () =>
       apiPost<{ access_sync?: "not_configured" | "unchanged" | "updated" | "failed" }>(
@@ -1511,8 +1547,8 @@ function IntegrationCard({
       {locked && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({
-            en: "Only the Owner can change this: it affects access, security messages or payments.",
-            bn: "শুধু মালিক এটি বদলাতে পারেন: এটি অ্যাক্সেস, নিরাপত্তার মেসেজ বা পেমেন্টে প্রভাব ফেলে।",
+            en: "Only the Owner can change this: it affects access, security messages, payments or the cash that couriers collect.",
+            bn: "শুধু মালিক এটি বদলাতে পারেন: এটি অ্যাক্সেস, নিরাপত্তার মেসেজ, পেমেন্ট বা কুরিয়ারের সংগ্রহ করা টাকায় প্রভাব ফেলে।",
           })}
         </Text>
       )}
@@ -1569,9 +1605,45 @@ function IntegrationCard({
                 onChange={(e) => setEdits({ ...edits, [f.key]: e.target.value })}
               />
             )}
+            {canEdit && f.removal === "ok" && (
+              <Button
+                size="small"
+                variant="transparent"
+                className="text-ui-fg-error self-start"
+                aria-label={t({
+                  en: `Remove key: ${f.label}`,
+                  bn: `কী মুছুন: ${f.label_bn ?? f.label}`,
+                })}
+                disabled={removeKey.isPending || save.isPending}
+                onClick={() => void confirmRemoveKey(f)}
+              >
+                {t({ en: "Remove key", bn: "কী মুছুন" })}
+              </Button>
+            )}
+            {canEdit && (f.removal === "switch_off" || f.removal === "in_use") && (
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {f.removal === "switch_off"
+                  ? t({
+                      en: "To remove this key, first switch this connection off and save.",
+                      bn: "এই কী মুছতে আগে সংযোগটি বন্ধ করে সেভ করুন।",
+                    })
+                  : t({
+                      en: "In use: save a new key to replace it. To remove it, first empty another required (*) text box and save; the connection then stops.",
+                      bn: "এই কী ব্যবহার হচ্ছে: বদলাতে নতুন কী সেভ করুন। মুছতে হলে আগে অন্য একটি আবশ্যক (*) লেখার ঘর ফাঁকা করে সেভ করুন; তখন সংযোগটি বন্ধ হয়ে যাবে।",
+                    })}
+              </Text>
+            )}
           </div>
         ))}
       </div>
+      {canEdit && item.category === "payments" && (
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({
+            en: "A new key must belong to the same merchant account: otherwise payments already started cannot be confirmed.",
+            bn: "নতুন কী অবশ্যই একই মার্চেন্ট অ্যাকাউন্টের হতে হবে: না হলে শুরু হওয়া পেমেন্ট নিশ্চিত করা যাবে না।",
+          })}
+        </Text>
+      )}
       {item.last_test_at && (
         <Text size="small" className={item.last_test_ok ? "" : "text-ui-fg-error"}>
           {item.last_test_ok
@@ -1596,7 +1668,7 @@ function IntegrationCard({
             size="small"
             disabled={!body}
             isLoading={save.isPending}
-            onClick={() => save.mutate()}
+            onClick={() => void confirmSave()}
           >
             {t({ en: `Save ${item.name}`, bn: `${item.name} সেভ করুন` })}
           </Button>
@@ -1765,7 +1837,7 @@ const BusinessSettingsPage = () => {
           />
           {q.isError && <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>}
           <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
-            <Tabs.List>
+            <Tabs.List className="flex-wrap">
               {tabs.map((x) => (
                 <Tabs.Trigger key={x.key} value={x.key}>
                   {t(x.label)}

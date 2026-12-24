@@ -6,17 +6,22 @@
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
 # that tag) and deploy.log. Images come from GHCR (built by .github/workflows/release.yml).
-# Steps: pre-deploy backup -> pull -> migrate -> audit log owner role -> up --wait -> smoke test; on failure the
-# previous release is started again (database rollback = restore the pre-deploy dump, README).
+# Steps: tunnel check -> pre-deploy backup -> pull -> migrate -> audit log owner role -> with the
+# CMS on: its container and the shop's role in its database (cms-shop.sh) -> up --wait -> smoke
+# test -> the API from outside; on failure the previous release is started again (database
+# rollback = restore the pre-deploy dump, README).
 # Production needs the owner's approval before this runs.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
+# shellcheck source=cms-shop.sh
+. "$(dirname "$0")/cms-shop.sh"
 
 usage() { echo "usage: $0 <env-dir> <version> [--first-install]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 ENV_DIR=$(cd "$1" && pwd)
 VERSION=$2
+CMS_SHOP=false  # set by cms_for_shop; a roll back may come before it
 FIRST_INSTALL=false
 [ "${3:-}" = "--first-install" ] && FIRST_INSTALL=true
 
@@ -32,7 +37,8 @@ load_env "$ENV_FILE"
 [[ ${DATABASE_URL:-} == *[?\&]sslmode=disable* ]] \
   || die "DATABASE_URL in $ENV_FILE must end in ?sslmode=disable (see production.env.example)"
 
-log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
+# A full disk must not end the script here: a rollback still has to start the previous release.
+log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
 
 # The infra/ folder of the release itself, so compose files always match the images.
 release_dir() { echo "$ENV_DIR/releases/$1"; }
@@ -148,7 +154,8 @@ smoke_test() {
 # time, bounded: /, /bn, one 404, the first WARM_CATEGORIES category pages and WARM_PRODUCTS product pages
 # of the child sitemaps the index (/sitemap.xml) lists (warm-up.mjs, read by node from stdin).
 # Through Caddy inside the Docker network, as the smoke test. At most 10 s a page, 60 s a
-# sitemap and WARM_TIMEOUT seconds (300) in all. Never fails the deploy.
+# sitemap and WARM_TIMEOUT seconds (300) in all. Never fails the deploy. While the shop reads the
+# CMS also every info page.
 warm_up() { # <version>
   local v=$1
   [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && "${MAINTENANCE:-off}" != on ]] || return 0
@@ -157,7 +164,7 @@ warm_up() { # <version>
   RELEASE="$v" timeout "${WARM_TIMEOUT:-300}" docker compose -p "$COMPOSE_PROJECT_NAME" \
     -f "$(release_dir "$v")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
     exec -T medusa-server node --input-type=module - http://caddy:8080 "$DOMAIN" \
-    "${WARM_CATEGORIES:-10}" "${WARM_PRODUCTS:-20}" < "$SCRIPTS/warm-up.mjs" 2>&1 \
+    "${WARM_CATEGORIES:-10}" "${WARM_PRODUCTS:-20}" "$CMS_SHOP" < "$SCRIPTS/warm-up.mjs" 2>&1 \
     | tee -a "$LOG" || log "  ⚠ warm-up did not finish"
 }
 
@@ -211,9 +218,32 @@ audit_chain_head() { # <version>
     psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atq -c "select coalesce((select 'seq=' || a.chain_seq || ' hash=' || a.hash from public.audit_entry a where a.chain_seq is not null order by a.chain_seq desc limit 1), 'none')"
 }
 
+# cloudflared and Caddy have a small network of their own (issue 1846). Checked before anything
+# changes: its range is free, and the tunnel sends every hostname to Caddy. Not for a release from
+# before that network.
+check_tunnel() { # <version>
+  local v=$1 nets problem targets found=0
+  grep -q TUNNEL_NET "$(release_dir "$v")/infra/compose.prod.yaml" || return 0
+  nets=$(
+    docker network ls -q | xargs -r docker network inspect \
+      -f '{{$n := .Name}}{{range .IPAM.Config}}{{$n}} {{.Subnet}}{{"\n"}}{{end}}' || true
+    { ip -4 route show 2>/dev/null || true; } | awk '$1 ~ /^[0-9]/ { print "route", $1 }'
+  )
+  problem=$(tunnel_net_problem "${COMPOSE_PROJECT_NAME}_tunnel" <<< "$nets") || die "$problem"
+  targets=$({ compose "$v" logs --no-log-prefix --no-color cloudflared 2>/dev/null || true; } \
+    | tunnel_other_targets) || found=$?
+  case $found in
+    0) log "  ✔ every public hostname of the tunnel goes to http://caddy:8080" ;;
+    1) die "the tunnel sends a public hostname to: ${targets//$'\n'/, }. In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, set every one to http://caddy:8080, then deploy again (infra/README.md §2). Already changed? Start cloudflared first: its log then shows the new list" ;;
+    *) log "  ⚠⚠⚠ MANUAL CHECK NEEDED: cloudflared's log does not show the tunnel's hostnames."
+       log "  ⚠⚠⚠ In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, every one must go to http://caddy:8080." ;;
+  esac
+}
+
 fetch_release "$VERSION"
 check_access_env
 compose "$VERSION" config --quiet
+check_tunnel "$VERSION"
 compose "$VERSION" pull --quiet
 
 # Data services first (no-op when already running).
@@ -253,22 +283,48 @@ fi
 
 if [ "$FIRST_INSTALL" = true ] && [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
   log "first admin user (then delete BOOTSTRAP_* from $ENV_FILE)"
+  # Lower case, as the admin's invites store an address: the login finds it only as it is stored.
   compose "$VERSION" run --rm --no-deps medusa-server \
-    medusa user -e "$BOOTSTRAP_ADMIN_EMAIL" -p "$BOOTSTRAP_ADMIN_PASSWORD"
+    medusa user -e "${BOOTSTRAP_ADMIN_EMAIL,,}" -p "$BOOTSTRAP_ADMIN_PASSWORD"
 fi
+
+# Container logs are gone with the container: save them first (#31). Never stops a deploy.
+keep_logs() { # <seconds it may take>
+  timeout -k 5 "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
+    || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
+}
 
 rollback() {
   log "✖ $VERSION failed: $1"
+  # The shop may be down: nothing about the logs may stop or hold up the way back.
+  keep_logs 20 2>/dev/null || true
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
+    if [ "${CMS_SHOP:-false}" != false ]; then cms_rolled_back "$PREVIOUS"; fi
+    # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
+    # the table. compose() spelled out: `timeout` cannot run a shell function.
+    off=$(RELEASE="$PREVIOUS" timeout -k 5 "${CMS_COUNT_TIMEOUT:-10}" docker compose -p "$COMPOSE_PROJECT_NAME" \
+      -f "$(release_dir "$PREVIOUS")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
+      exec -T -e PGOPTIONS="-c statement_timeout=5000 -c search_path=pg_catalog" postgres \
+      psql -U postgres -d payload -Atqc 'select count(*) from public.users where disabled' \
+      < /dev/null 2>/dev/null || true)
+    note=$(cms_switched_off_note "$off" "$PREVIOUS")
+    if [ -n "$note" ]; then log "$note"; fi
+    if [ "${CMS_SHOP:-false}" != false ]; then cms_shop_note "$PREVIOUS"; fi
   fi
   exit 1
 }
 
+cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
+
+keep_logs 120
+outside_before=$(outside_status)
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
+if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
+check_outside "$outside_before" || rollback "not reachable from outside any more"
 warm_up "$VERSION"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
@@ -298,3 +354,4 @@ if [ "$FIRST_INSTALL" = true ]; then
 fi
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
+cms_shop_note "$VERSION"

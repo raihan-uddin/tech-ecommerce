@@ -10,6 +10,7 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { auditActor } from "../audit/actor";
 import { recordAuditWithRetry } from "../audit/record";
+import { hasValidPath } from "../plain-path";
 import { issuedBeforeRevoke, type StaffSession } from "../staff/session-revocation";
 import { sessionProblem } from "../staff/sessions";
 import { OWNER_ROLE } from "./matrix";
@@ -191,11 +192,13 @@ function requiredKeys(need: ResolvedNeed): string[] {
 export const PRIVATE_UPLOAD_PATH = /^\/admin\/uploads\/private%2f[a-z0-9_-][a-z0-9._-]*$/i;
 
 /**
- * The request path as the router sees it, or null when it is ambiguous. Encoded slashes or
+ * The request path as the router sees it, or null when it is not valid (lib/plain-path.ts, asked
+ * here too so this check stands on its own) or ambiguous. Encoded slashes or
  * dots, backslashes, `;` parameters and empty segments are refused, so the rule table and
  * Medusa's router can never disagree about which route a path is.
  */
 export function requestPath(req: MedusaRequest): string | null {
+  if (!hasValidPath(req)) return null;
   const raw = (req.originalUrl ?? req.url).split("?")[0]!;
   // One exception: reading a private file by its id, which contains one encoded "/" (#22).
   if (req.method === "GET" && PRIVATE_UPLOAD_PATH.test(raw)) return raw;
@@ -262,6 +265,10 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     : { owner: true };
   if (!satisfies(access, need)) {
     if ("atLocations" in need && satisfies(access, need.need)) {
+      if (need.invalid) {
+        res.status(400).json({ type: "invalid_data", message: need.invalid });
+        return;
+      }
       // The keys are there; the location is not theirs (issue 1541). Kept in the activity log.
       await recordAuditWithRetry(req.scope, {
         actor: auditActor(req),

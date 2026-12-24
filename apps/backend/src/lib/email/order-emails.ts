@@ -1,5 +1,11 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+  NotificationStatus,
+} from "@medusajs/framework/utils";
+import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
 import {
   varsForBackInStock,
@@ -7,10 +13,18 @@ import {
   varsForPriceDrop,
   varsForReviewRequest,
 } from "../notifications/vars";
-import { parcelOf, type OrderRow as BookingOrder } from "../courier-api/booking";
+import {
+  isUnpacked,
+  PARCEL_COD_FIELDS,
+  parcelCod,
+  parcelOf,
+  type OrderRow as BookingOrder,
+  type PackLine,
+} from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { paymentFeeOf, withoutPaymentFee } from "../settings/schemas";
+import { withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
+import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
 import type {
   BACK_IN_STOCK,
@@ -28,8 +42,23 @@ import type {
  * is never sent again; a failed one is retried by the `retry-failed-emails` job.
  */
 
-/** A failed email is sent at most this many times (`retry-failed-emails`, every 10 minutes). */
-export const MAX_EMAIL_ATTEMPTS = 6;
+/**
+ * A failed email is tried again once it is this many minutes old: 10 min, 30 min, 1 h, 4 h, 12 h
+ * (`retry-failed-emails` looks every 10 minutes). Short outages are covered quickly, a daily
+ * sending limit or a long outage by the late tries, all within the job's 24-hour window.
+ */
+const RETRY_AFTER_MIN = [10, 30, 60, 4 * 60, 12 * 60];
+/** The first try and the retries. */
+export const MAX_EMAIL_ATTEMPTS = RETRY_AFTER_MIN.length + 1;
+
+/** The retry job looks at the emails of the last day. */
+export const EMAIL_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Whether an email that failed `attempts` times is to be tried again now. */
+export function retryDue(createdAt: string | Date, attempts: number, now: Date): boolean {
+  const step = RETRY_AFTER_MIN[attempts - 1];
+  return step !== undefined && !(now.getTime() - new Date(createdAt).getTime() < step * 60_000);
+}
 
 const ORDER_FIELDS = [
   "id",
@@ -59,6 +88,9 @@ const ORDER_FIELDS = [
   "shipping_address.phone",
   "shipping_methods.shipping_option_id",
   "payment_collections.payment_sessions.provider_id",
+  "fulfillments.shipped_at",
+  "fulfillments.delivered_at",
+  "fulfillments.canceled_at",
 ];
 
 type OrderRow = {
@@ -83,6 +115,7 @@ type OrderRow = {
   shipping_address?: Record<string, string | null> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
   payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
+  fulfillments?: ({ shipped_at?: unknown; delivered_at?: unknown; canceled_at?: unknown } | null)[];
 };
 
 type OrderPromotion = { code?: string | null; is_automatic?: boolean | null };
@@ -226,6 +259,12 @@ export async function buildOrderEmailData(
       phone: a.phone ?? null,
       fulfilment,
       pickup_ready: !!order.metadata?.pickup_ready,
+      moved_on:
+        !!order.metadata?.pickup_ready ||
+        !!milestonesOf(order.metadata).out_for_delivery_at ||
+        (order.fulfillments ?? []).some(
+          (f) => f && !f.canceled_at && (f.shipped_at || f.delivered_at),
+        ),
       payment: providers.includes(COD_PROVIDER)
         ? "cod"
         : providers.includes(SHOWROOM_PROVIDER)
@@ -298,6 +337,28 @@ export type QueuedEmail = {
   | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
   | { template: typeof PRICE_DROP; ref: PriceAlertRef }
 );
+
+/**
+ * What to store when an email is queued again under its key, or `null` to leave the row alone:
+ * it was sent, or the retry job still has it. Sent again: an email that was not true at its turn
+ * and is now (staff took "ready for pickup" off and set it again), and one the job gave up.
+ */
+export function queuedAgain(
+  row: { status: string; external_id?: string | null; created_at: string | Date; data?: unknown },
+  now: Date,
+): SendMarks | null {
+  const attempts = (row.data as SendMarks | null)?._attempts ?? 1;
+  const cut = interrupted(row, now);
+  const again =
+    row.status === NotificationStatus.FAILURE
+      ? cut !== "wait" &&
+        cut !== "repeat" &&
+        (attempts >= MAX_EMAIL_ATTEMPTS ||
+          now.getTime() - new Date(row.created_at).getTime() >= EMAIL_RETRY_WINDOW_MS)
+      : row.external_id === OUTDATED_ID;
+  return again ? { _attempts: attempts + 1, _sending: null } : null;
+}
+
 /** Queues one email. Never throws: a failure is stored on the notification and retried later. */
 export async function queueEmail(container: MedusaContainer, email: QueuedEmail) {
   const event = eventForQueuedTemplate(email.template);
@@ -308,33 +369,57 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
       .resolve(ContainerRegistrationKeys.LOGGER)
       .info(`[notifications] email ${event}: channel off, not sent`);
   } else {
+    // Logged instead of the key, which holds the address of a staff email. A new row's id is in
+    // Medusa's own message.
+    let row = "";
     try {
-      await container.resolve(Modules.NOTIFICATION).createNotifications({
-        to: email.to,
-        channel: "email",
-        template: email.template,
-        data: email.ref,
-        idempotency_key: email.idempotency_key,
-        trigger_type: email.trigger,
-        ...("order_id" in email.ref
-          ? { resource_id: email.ref.order_id, resource_type: "order" }
-          : "stock_alert_id" in email.ref
-            ? { resource_id: email.ref.stock_alert_id, resource_type: "stock_alert" }
-            : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
-      });
+      const notifications = container.resolve(Modules.NOTIFICATION) as NotificationRows;
+      const [stored] = await notifications.listNotifications(
+        // `idempotency_key` is a real column but missing from FilterableNotificationProps.
+        { idempotency_key: email.idempotency_key } as Parameters<
+          typeof notifications.listNotifications
+        >[0],
+        { take: 1 },
+      );
+      const again = stored && queuedAgain(stored, new Date());
+      if (stored && again) {
+        row = stored.id;
+        // Medusa sends only a failed row again. Marked as being sent, so that the retry job does
+        // not take it in these seconds.
+        await notifications.updateNotifications({
+          id: stored.id,
+          status: NotificationStatus.FAILURE,
+          data: { ...again, _sending: new Date().toISOString() },
+        });
+      }
+      if (!stored || again) {
+        await notifications.createNotifications({
+          to: email.to,
+          channel: "email",
+          template: email.template,
+          data: { ...email.ref, ...again },
+          idempotency_key: email.idempotency_key,
+          trigger_type: email.trigger,
+          ...("order_id" in email.ref
+            ? { resource_id: email.ref.order_id, resource_type: "order" }
+            : "stock_alert_id" in email.ref
+              ? { resource_id: email.ref.stock_alert_id, resource_type: "stock_alert" }
+              : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
+        });
+      }
     } catch (err) {
       // Two runs queued the same email at once: the other one has it, and its SMS and push too.
       const { type, message } = err as MedusaError;
       if (type === MedusaError.Types.INVALID_DATA && /already exists/.test(message)) {
         container
           .resolve(ContainerRegistrationKeys.LOGGER)
-          .info(`[email] ${email.idempotency_key}: another run already has it`);
+          .info(`[email] ${email.template}: another run already has it`);
         return;
       }
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
         .warn(
-          `[email] ${email.idempotency_key} not sent yet, will retry: ${(err as Error).message}`,
+          `[email] ${[email.template, row].filter(Boolean).join(" ")} not sent yet, will retry: ${(err as Error).message}`,
         );
     }
   }
@@ -424,62 +509,32 @@ export async function emailDataFor(
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
   if (!found) throw new Error("Shipment not found");
-  const { courier, tracking_number, tracking_url } = found.shipment;
-  // The shipped email is about the tracking number; a parcel status email can do without one.
-  if (!tracking_number && template === "order-shipped") {
+  const { courier, tracking_number, tracking_url, own_delivery } = found.shipment;
+  // The shipped email is about the tracking number; a parcel status email can do without one, and
+  // a parcel the shop's own people bring has none.
+  if (!tracking_number && !own_delivery && template === "order-shipped") {
     throw new Error("Shipment has no tracking number");
   }
   return {
     ...data,
     ...(tracking_number && { shipment: { courier, tracking_number, tracking_url } }),
+    ...(own_delivery && { own_delivery }),
     parcel: await parcelData(container, ref.order_id, ref.fulfillment_id),
   };
 }
 
-type OrderLine = {
-  quantity: number;
-  metadata?: Record<string, unknown> | null;
-  detail?: { fulfilled_quantity?: number | null; written_off_quantity?: number | null } | null;
-};
+/** Whether any unit is not in a parcel yet. */
+export const hasUnpacked = (items: PackLine[]) => items.some(isUnpacked);
 
-/**
- * Whether any unit is not in a parcel yet. Units removed from the order are no longer in
- * `quantity`; the online-payment fee line is never packed.
- */
-export const hasUnpacked = (items: OrderLine[]) =>
-  items.some(
-    (i) =>
-      !paymentFeeOf(i) &&
-      Number(i.quantity) -
-        Number(i.detail?.fulfilled_quantity ?? 0) -
-        Number(i.detail?.written_off_quantity ?? 0) >
-        0,
-  );
-
-/** Which of the order's parcels this is and the cash it collects, as its label says (`parcelOf`). */
+/** Which of the order's parcels this is and the cash it collects, as its label says (`parcelCod`). */
 async function parcelData(container: MedusaContainer, orderId: string, fulfillmentId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
-    fields: [
-      "display_id",
-      "items.quantity",
-      "items.metadata",
-      "items.detail.fulfilled_quantity",
-      "items.detail.written_off_quantity",
-      "fulfillments.id",
-      "fulfillments.created_at",
-      "fulfillments.canceled_at",
-      "fulfillments.metadata",
-      "payment_collections.payments.amount",
-      "payment_collections.payments.provider_id",
-      "payment_collections.payments.captured_at",
-      "payment_collections.payments.canceled_at",
-    ],
+    fields: [...PARCEL_COD_FIELDS, "display_id"],
     filters: { id: orderId },
   });
-  const { n, count, cod_amount } = parcelOf(data[0] as unknown as BookingOrder, {
-    id: fulfillmentId,
-  });
-  const { items } = data[0] as unknown as { items?: OrderLine[] };
-  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(items ?? []) };
+  const order = data[0] as unknown as BookingOrder;
+  const { n, count } = parcelOf(order, { id: fulfillmentId });
+  const cod_amount = parcelCod(order, { id: fulfillmentId });
+  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(order.items ?? []) };
 }

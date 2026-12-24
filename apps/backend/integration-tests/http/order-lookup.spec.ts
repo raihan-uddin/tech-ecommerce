@@ -86,6 +86,7 @@ medusaIntegrationTestRunner({
           fulfilment: "delivery",
           delivered_at: null,
           shipments: [],
+          returns: [],
           // Delivery milestones (issue 789): none set on a new order.
           packed_at: null,
           out_for_delivery_at: null,
@@ -124,7 +125,7 @@ medusaIntegrationTestRunner({
         for (const body of [
           { tracking_number: "PA1234", phone: "01711111111" },
           { tracking_number: "PA1235", phone: PHONE },
-          { tracking_number: "pa1234", phone: PHONE },
+          { tracking_number: "pa1234", phone: "01711111111" },
           { phone: PHONE },
         ]) {
           const miss = await lookup(body);
@@ -149,6 +150,7 @@ medusaIntegrationTestRunner({
           "packed_at",
           "pickup_ready_at",
           "placed_at",
+          "returns",
           "shipments",
           "status",
         ]);
@@ -194,7 +196,7 @@ medusaIntegrationTestRunner({
           expect(
             (
               await lookup(
-                { tracking_number: "PA9999", phone: `0171000000${i}` },
+                { tracking_number: i % 2 ? "PA9999" : "pa9999", phone: `0171000000${i}` },
                 `198.51.100.${i}`,
               )
             ).status,
@@ -204,6 +206,39 @@ medusaIntegrationTestRunner({
         expect(blocked.status).toBe(429);
         // Order number 999 has its own counter.
         expect((await lookup({ display_id: 999, phone: PHONE })).status).toBe(404);
+      });
+
+      it("a tracking number in any letter case finds the caller's own parcel, never another's", async () => {
+        const { order, lookup, ship } = await setup();
+        await ship(order.id, "DH1234AB");
+        const container = getContainer();
+        const { order: other } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          email: null,
+        });
+        await ship(other.id, "dh1234ab");
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const phone = (id: string, value: string) =>
+          pg.raw(
+            `update order_address set phone = ? where id = (select shipping_address_id from "order" where id = ?)`,
+            [value, id],
+          );
+        const found = async (tracking_number: string, by: string) => {
+          resetRateLimits();
+          const res = await lookup({ tracking_number, phone: by });
+          return res.status === 200 ? res.data.order.display_id : res.status;
+        };
+        await phone(other.id, "01711111111");
+        for (const typed of ["DH1234AB", "dh1234ab", " Dh1234aB "]) {
+          expect(await found(typed, PHONE)).toBe(order.display_id);
+          expect(await found(typed, "01711111111")).toBe(other.display_id);
+          expect(await found(typed, "01722222222")).toBe(404);
+        }
+        // One customer with both spellings: the one typed.
+        await phone(other.id, PHONE);
+        expect(await found("DH1234AB", PHONE)).toBe(order.display_id);
+        expect(await found("dh1234ab", PHONE)).toBe(other.display_id);
       });
 
       // Issue 1619: hardening of the lookup by tracking number.

@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // deploy.sh and ADMIN_ACCESS (infra/scripts/lib.sh):
@@ -8,6 +11,7 @@ import { describe, expect, it } from "vitest";
 //   expect() and log() are stubbed: each expectation is printed instead of being requested.
 // - admin_off_problem: refuses ADMIN_ACCESS=off without the MFA key, while the CMS has no account
 //   (review L3), or while a staff account has no two-factor unless ADMIN_ACCESS_ALLOW_NO_MFA=yes.
+// - cms_switched_off_note: the reminder when deploy.sh rolls back by itself (issue 1741).
 
 const lib = new URL("../../../infra/scripts/lib.sh", import.meta.url).pathname;
 
@@ -125,5 +129,122 @@ describe("admin_off_problem (deploy.sh, before ADMIN_ACCESS=off goes out)", () =
   it("goes ahead with the key, a CMS account and every staff account on two-factor", () => {
     expect(check({ ...off, COMPOSE_PROFILES: "storefront,cms" }, "1", "0")).toEqual(["GO"]);
     expect(check({ ...off, COMPOSE_PROFILES: "storefront" }, "", "0")).toEqual(["GO"]);
+  });
+});
+
+describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
+  const note = (count: string) => bash(`cms_switched_off_note "${count}" v1.2.3; echo END`, {});
+
+  it("names how many accounts are switched off, the release and the runbook", () => {
+    const [line, end] = note("2");
+    expect(line).toMatch(/^⚠ 2 CMS account\(s\) are switched off\. If v1\.2\.3 is older/);
+    expect(line).toContain("docs/runbooks/rollback.md");
+    expect(end).toBe("END");
+  });
+
+  it("says nothing with none switched off, no CMS, or a database without the column", () => {
+    for (const count of ["0", "", "ERROR: column"]) expect(note(count)).toEqual(["END"]);
+  });
+
+  // The whole rollback() of deploy.sh, with a `docker` on the PATH that writes down each call.
+  const rollback = (count: string, keepLogs = "") => {
+    const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
+    const dir = mkdtempSync(join(tmpdir(), "rollback-"));
+    const trace = join(dir, "trace");
+    writeFileSync(
+      join(dir, "docker"),
+      `#!/usr/bin/env bash\necho "DOCKER $RELEASE \${*: 8}" >> "$TRACE"\ncase "$*" in *psql*) ${count} ;; esac\n`,
+      { mode: 0o755 },
+    );
+    try {
+      bash(
+        `log() { echo "LOG $*" >> "$TRACE"; }
+        ${keepLogs}
+        eval "$(sed -n -e '/^release_dir() {/p' -e '/^compose() {$/,/^}$/p' -e '/^rollback() {$/,/^}$/p' "${deploy}")"
+        VERSION=v2 PREVIOUS=v1 ENV_DIR=/srv/shop ENV_FILE=/srv/shop/.env COMPOSE_PROJECT_NAME=shop
+        (rollback "smoke test failed") || echo "EXIT $?" >> "$TRACE"`,
+        { PATH: `${dir}:${process.env.PATH}`, TRACE: trace, CMS_COUNT_TIMEOUT: "1" },
+      );
+      return readFileSync(trace, "utf8").trim().split("\n");
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  };
+
+  const started = [
+    "LOG ✖ v2 failed: smoke test failed",
+    "LOG starting previous release v1 again",
+    "DOCKER v1 up -d --wait --remove-orphans",
+  ];
+
+  it("starts the previous release first, then counts and reminds", () => {
+    const [failed, starting, up, count, reminder, end, ...rest] = rollback("echo 1");
+    expect([failed, starting, up]).toEqual(started);
+    expect(count).toMatch(
+      /^DOCKER v1 .*statement_timeout=5000.* from public\.users where disabled$/,
+    );
+    expect(reminder).toMatch(/^LOG ⚠ 1 CMS account/);
+    expect([end, rest]).toEqual(["EXIT 1", []]);
+  });
+
+  // keep_logs (#31) runs first in rollback(); the two tests around this one have no keep_logs at all.
+  it("goes back to the previous release when saving the logs fails", () => {
+    for (const keepLogs of ["keep_logs() { return 1; }", "keep_logs() { no_such_command; }"]) {
+      const lines = rollback("echo 0", `set -euo pipefail; ${keepLogs}`);
+      expect([keepLogs, lines.slice(0, 3), lines.at(-1)]).toEqual([keepLogs, started, "EXIT 1"]);
+    }
+  });
+
+  it("keep_logs itself: a script that is missing, fails or hangs is one line in the log", () => {
+    const dir = mkdtempSync(join(tmpdir(), "keep-logs-"));
+    const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
+    try {
+      for (const script of ["", "exit 1", "sleep 60"]) {
+        if (script) {
+          writeFileSync(join(dir, "keep-logs.sh"), `#!/usr/bin/env bash\n${script}\n`, {
+            mode: 0o755,
+          });
+        }
+        const from = Date.now();
+        const out = bash(
+          `set -euo pipefail
+          log() { echo "LOG $*"; }
+          eval "$(sed -n '/^keep_logs() {/,/^}$/p' "${deploy}")"
+          SCRIPTS=${dir} ENV_DIR=${dir} LOG=${dir}/deploy.log
+          keep_logs 1; echo GOES ON`,
+          {},
+        );
+        expect([script, out[0], out[1]]).toEqual([
+          script,
+          expect.stringContaining("the container logs were not saved"),
+          "GOES ON",
+        ]);
+        expect(Date.now() - from).toBeLessThan(5000);
+      }
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("log itself: a full disk does not end the script", () => {
+    const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
+    const out = bash(
+      `set -euo pipefail
+      eval "$(grep '^log() {' "${deploy}")"
+      LOG=/dev/full
+      log starting v1 again 2> /dev/null; echo GOES ON`,
+      {},
+    );
+    expect(out).toEqual([expect.stringContaining("starting v1 again"), "GOES ON"]);
+  });
+
+  it("ends normally without a reminder when the count is 0, fails or hangs", () => {
+    for (const count of ["echo 0", "exit 1", "sleep 60"]) {
+      const from = Date.now();
+      const lines = rollback(count);
+      expect([count, lines.slice(0, 3)]).toEqual([count, started]);
+      expect([count, lines.slice(4)]).toEqual([count, ["EXIT 1"]]);
+      expect(Date.now() - from).toBeLessThan(4000);
+    }
   });
 });

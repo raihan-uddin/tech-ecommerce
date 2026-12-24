@@ -2,7 +2,17 @@ import { container } from "@medusajs/framework";
 import { PAYMENT_MARKS } from "../../settings/schemas";
 import { createPayment, resetBkashTokens, settlePayment, type BkashConfig } from "../bkash";
 import { offeredGateways } from "../gateway-config";
-import { GATEWAYS, GatewayError, money, sameAmount, storefrontUrl, webhookUrl } from "../gateways";
+import {
+  GATEWAYS,
+  GatewayError,
+  money,
+  sameAmount,
+  storefrontUrl,
+  text,
+  webhookUrl,
+} from "../gateways";
+import BkashPaymentProvider from "../../../modules/payment-bkash/service";
+import SslcommerzPaymentProvider from "../../../modules/payment-sslcommerz/service";
 import { checkPayment, createSession, verdict, type SslConfig } from "../sslcommerz";
 
 // Fake values built at run time; responses are shaped from the gateways' docs
@@ -214,7 +224,7 @@ describe("bKash", () => {
     amount: "5060.00",
     currency: "BDT",
     trxId: "T1",
-    payerAccount: "01770618575",
+    payerAccount: "01700000001",
   };
 
   it("creates a sale for our amount and only redirects to bKash", async () => {
@@ -355,5 +365,65 @@ describe("bKash", () => {
     // Not executed by us, not completed there: no money moved.
     expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("failed");
     expect([...calls, ...later].some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
+  });
+});
+
+describe("text for the gateway's page", () => {
+  it("is trimmed, cut to whole characters, and the fallback when nothing is left", () => {
+    const letters = "x".repeat(49);
+    expect(text(`  ${letters}\u{1F600}`, 50, "Customer")).toBe(letters);
+    expect(text("Ra\0him", 50, "Customer")).toBe("Rahim");
+    expect(text(`${letters}কি`, 50, "Customer")).toBe(`${letters}ক`);
+    for (const none of ["", "  ", "\0", null, 1, {}]) expect(text(none, 50, "Dhaka")).toBe("Dhaka");
+    expect(text(null, 3, "Dhaka")).toBe("Dha");
+  });
+});
+
+describe("what a gateway is told about the shopper", () => {
+  type Start = { start(cfg: object, input: object): Promise<unknown> };
+  const input = (shopper: object) => ({ ref: REF, amount: "5060.00", locale: "en", shopper });
+
+  const ssl = async (shopper: object) => {
+    const calls = mockFetch(() => ({
+      status: "SUCCESS",
+      GatewayPageURL: "https://sandbox.sslcommerz.com/pay",
+    }));
+    const provider = new SslcommerzPaymentProvider({}) as unknown as Start;
+    await provider.start({ mode: "sandbox", values: SSL }, input(shopper));
+    const sent = new URLSearchParams(String(calls.at(-1)!.init.body));
+    return { email: sent.get("cus_email"), phone: sent.get("cus_phone") };
+  };
+  const payer = async (phone: unknown) => {
+    const calls = mockFetch((url) =>
+      url.endsWith("/auth/grant-token")
+        ? { statusCode: "0000", id_token: fake("idtoken"), expires_in: 3600 }
+        : { paymentId: "TR1", bkashURL: "https://sandbox.payment.bkash.com/?paymentId=TR1" },
+    );
+    const provider = new BkashPaymentProvider({}) as unknown as Start;
+    await provider.start({ mode: "sandbox", values: BKASH }, input({ phone }));
+    return JSON.parse(String(calls.at(-1)!.init.body)).payerReference;
+  };
+
+  it("an email or phone number goes whole or not at all", async () => {
+    const at50 = `${"a".repeat(37)}@example.test`;
+    expect(at50).toHaveLength(50);
+    expect(await ssl({ email: ` ${at50} `, phone: "+880 1700-000000" })).toEqual({
+      email: at50,
+      phone: "+880 1700-000000",
+    });
+    const host = new URL(storefrontUrl("en", "return")).hostname;
+    const none = { email: `customer@${host}`, phone: "00000000000" };
+    expect(await ssl({ email: `a${at50}`, phone: "0".repeat(21) })).toEqual(none);
+    expect(await ssl({ email: "a\0b@example.test", phone: 1 })).toEqual(none);
+    expect(await ssl({})).toEqual(none);
+  });
+
+  it("the bKash payer reference is never empty and never part of a number", async () => {
+    const own = REF.slice(0, 20);
+    expect(await payer("01700000000")).toBe("01700000000");
+    expect(await payer("<01700&000000>")).toBe("01700000000");
+    for (const none of ["<>&", " < ", "", undefined, {}, "0".repeat(21)]) {
+      expect(await payer(none)).toBe(own);
+    }
   });
 });

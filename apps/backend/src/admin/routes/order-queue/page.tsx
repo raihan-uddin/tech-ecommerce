@@ -41,11 +41,12 @@ import {
   type QueueResponse,
   type QueueRow,
 } from "../../lib/order-queue";
-import { COD_OUTCOMES } from "../../lib/orders";
+import { COD_OUTCOMES, courierText } from "../../lib/orders";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { FilterTabs } from "../../components/filter-tabs";
 import { PrintLabels } from "../../components/print-labels";
+import { ScrollTable } from "../../components/scroll-table";
 
 const PAGE = 50;
 const ALL = "all";
@@ -146,7 +147,7 @@ function Filters({
         value={f.courier}
         options={[
           { value: NO_COURIER, label: t({ en: "No courier yet", bn: "এখনো কুরিয়ার নেই" }) },
-          ...couriers.map((c) => ({ value: c, label: c })),
+          ...couriers.map((c) => ({ value: c, label: t(courierText(c)) })),
         ]}
         onChange={(courier) => set({ courier })}
       />
@@ -393,7 +394,7 @@ const OrderQueuePage = () => {
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
         ) : (
-          <Table>
+          <ScrollTable label={{ en: "Order queue", bn: "অর্ডারের তালিকা" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell className="w-10">
@@ -455,7 +456,7 @@ const OrderQueuePage = () => {
                   </Table.Cell>
                   <Table.Cell>
                     <div className="flex flex-col">
-                      <Text size="small">{r.courier ?? "—"}</Text>
+                      <Text size="small">{r.courier ? t(courierText(r.courier)) : "—"}</Text>
                       {r.tracking_number && (
                         <Text size="xsmall" className="text-ui-fg-subtle">
                           {r.tracking_number}
@@ -471,7 +472,7 @@ const OrderQueuePage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {q.data && rows.length === 0 && (
           <div className="px-6 py-4">

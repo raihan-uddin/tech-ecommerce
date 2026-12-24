@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
@@ -7,6 +10,8 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
+import importPageContent from "../../src/scripts/import-page-content";
+import { banglaQuery } from "../../src/lib/search/bangla";
 import { reindexSearch } from "../../src/lib/search/sync";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
@@ -215,7 +220,7 @@ medusaIntegrationTestRunner({
           per_metre: false,
         });
         const text = JSON.stringify(d);
-        expect(text).not.toMatch(/cost|margin|4321|inventory_quantity|stocked|reserved/);
+        expect(text).not.toMatch(/cost|margin|\b4321\b|inventory_quantity|stocked|reserved/);
         expect(text).not.toMatch(/"10"|:10[,}]/);
       });
 
@@ -291,6 +296,243 @@ medusaIntegrationTestRunner({
         for (const q of ["DS-1LN6UU/CCA", "ds-1ln6uu"]) {
           expect([q, (await search(q)).hits[0]?.id]).toEqual([q, cableId]);
         }
+      });
+
+      describe("Bangla product names (issue 1714)", () => {
+        const NAME = "ইউনিভিউ ৪ মেগাপিক্সেল বুলেট আইপি ক্যামেরা";
+        const named = (id: string, name: string | undefined) =>
+          waitFor(async () => {
+            const d = await doc(id);
+            return d && d.title_bn === name ? d : undefined;
+          });
+
+        it("content route, core update and the page-content import re-index and refresh the pages; found by the name", async () => {
+          const container = getContainer();
+          const { headers } = await staffUser(container, "owner");
+          const post = (url: string, body: object) =>
+            api.post(url, body, { headers, validateStatus: () => true });
+          // Without one, the document has no such field at all: as before.
+          expect(await doc(productId)).not.toHaveProperty("title_bn");
+          expect((await search("মেগাপিক্সেল")).hits).toEqual([]);
+
+          const realFetch = global.fetch;
+          const refreshed: string[] = [];
+          process.env.STOREFRONT_INTERNAL_URL = "http://storefront.test";
+          process.env.REVALIDATE_SECRET = `test-${Date.now()}`;
+          const spy = jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
+            if (!String(url).startsWith("http://storefront.test")) return realFetch(url, init);
+            refreshed.push(...(JSON.parse(String(init?.body)) as { tags: string[] }).tags);
+            return new Response("{}");
+          });
+          const pagesRefreshed = async () => {
+            await waitFor(async () =>
+              refreshed.includes("product:uniview-ipc3612lb-af28k-dl") &&
+              refreshed.includes("listing")
+                ? true
+                : undefined,
+            );
+            refreshed.length = 0;
+          };
+          const dir = mkdtempSync(path.join(tmpdir(), "search-bn-"));
+          try {
+            // 1. The content route. Typed decomposed, indexed composed.
+            const route = `/admin/products/${productId}/content`;
+            expect((await post(route, { title_bn: NAME.normalize("NFD") })).status).toBe(200);
+            const d = await named(productId, NAME.normalize("NFC"));
+            expect(d.title).toBe("Uniview 4MP Bullet IP Camera");
+            await pagesRefreshed();
+            for (const q of [NAME, "মেগাপিক্সেল", "ইউনিভিউ বুলেট", "মেগাপি"]) {
+              const hits = (await search(q.normalize("NFC"))).hits;
+              expect([q, hits.map((h) => h.id)]).toEqual([q, [productId]]);
+            }
+            // 2. A core product update.
+            const core = await post(`/admin/products/${productId}`, {
+              metadata: { title_bn: "ইউনিভিউ নাইট ভিশন ক্যামেরা" },
+            });
+            expect(core.status).toBe(200);
+            await named(productId, "ইউনিভিউ নাইট ভিশন ক্যামেরা".normalize("NFC"));
+            await pagesRefreshed();
+            expect((await search("ভিশন")).hits.map((h) => h.id)).toEqual([productId]);
+            expect((await search("মেগাপিক্সেল")).hits).toEqual([]);
+            // 3. The page-content import, which finds products by their ERP id.
+            await container
+              .resolve(Modules.PRODUCT)
+              .updateProducts(productId, { external_id: "erp-1714" });
+            const file = path.join(dir, "content.json");
+            writeFileSync(
+              file,
+              JSON.stringify({
+                products: [{ external_id: "erp-1714", content: { title_bn: NAME } }],
+              }),
+            );
+            await importPageContent({ container, args: [`file=${file}`] });
+            await named(productId, NAME.normalize("NFC"));
+            await pagesRefreshed();
+            // Cleared: the field goes and the product is no longer found by it.
+            expect((await post(route, { title_bn: "" })).status).toBe(200);
+            await named(productId, undefined);
+            await pagesRefreshed();
+            expect((await search("মেগাপিক্সেল")).hits).toEqual([]);
+          } finally {
+            spy.mockRestore();
+            rmSync(dir, { recursive: true, force: true });
+            for (const k of ["STOREFRONT_INTERNAL_URL", "REVALIDATE_SECRET"]) {
+              if (savedEnv[k] === undefined) delete process.env[k];
+              else process.env[k] = savedEnv[k];
+            }
+          }
+        });
+
+        it("English searches return the same products in the same order with and without Bangla names", async () => {
+          const container = getContainer();
+          const products = container.resolve(Modules.PRODUCT);
+          const [rec, acc] = await products.createProductCategories([
+            {
+              name: "Recorder",
+              handle: "recorder",
+              is_active: true,
+              metadata: { name_bn: "রেকর্ডার" },
+            },
+            { name: "Accessories", handle: "accessories", is_active: true },
+          ]);
+          // Names that put a synonym of an English word ("ক্যামেরা", "ডিভিআর", "হার্ডডিস্ক") on
+          // products that are not one.
+          const rows: [string, string, string, string][] = [
+            [
+              "Hikvision DS-2CD1043G2-LIU 4MP Bullet IP Camera",
+              "DS-2CD1043G2-LIU",
+              leafId,
+              "হিকভিশন ৪ মেগাপিক্সেল বুলেট আইপি ক্যামেরা",
+            ],
+            [
+              "Hikvision DS-2CD1123G2-LIU 2MP Dome IP Camera",
+              "DS-2CD1123G2-LIU",
+              leafId,
+              "হিকভিশন ২ মেগাপিক্সেল ডোম আইপি ক্যামেরা",
+            ],
+            [
+              "Dahua DH-IPC-HFW1230S1 2MP Bullet Network Camera",
+              "DH-IPC-HFW1230S1",
+              leafId,
+              "ডাহুয়া Bullet IP ক্যামেরা",
+            ],
+            [
+              "Hikvision DS-7104HGHI-K1 4-Channel Turbo HD DVR",
+              "DS-7104HGHI-K1",
+              rec!.id,
+              "হিকভিশন ৪ ক্যামেরার জন্য ডিভিআর, Hikvision ক্যামেরা রেকর্ডার",
+            ],
+            [
+              "Dahua DHI-NVR2108HS-S3 8-Channel NVR",
+              "DHI-NVR2108HS-S3",
+              rec!.id,
+              "ডাহুয়া ৮ ক্যামেরা এনভিআর, হার্ডডিস্ক ছাড়া",
+            ],
+            [
+              "Seagate SkyHawk 2TB Surveillance Hard Disk",
+              "ST2000VX017",
+              acc!.id,
+              "সিগেট ২ টেরাবাইট সিসিটিভি ক্যামেরা হার্ডডিস্ক",
+            ],
+            ["CCTV Camera Wall Mount Stand", "ST-10", acc!.id, "সিসিটিভি ক্যামেরা স্ট্যান্ড"],
+            ["12V 2A Power Supply Adapter", "AD-1202", acc!.id, "ক্যামেরা ও ডিভিআর Adapter"],
+          ];
+          const { result } = await createProductsWorkflow(container).run({
+            input: {
+              products: rows.map(([title, model, category]) => ({
+                title,
+                handle: model.toLowerCase(),
+                status: ProductStatus.PUBLISHED,
+                metadata: { model_number: model },
+                category_ids: [category],
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 2800 }],
+                  },
+                ],
+              })),
+            },
+          });
+          await reindexSearch(container);
+          const queries = [
+            "camera",
+            "cctv",
+            "cc camera",
+            "hikvision",
+            "hikvision camera",
+            "dahua bullet camera",
+            "dvr",
+            "nvr",
+            "hdd",
+            "hard disk",
+            "adapter",
+            "camera stand",
+            "DS-7104HGHI-K1",
+            "ds-2cd1123",
+            "hikvison dome",
+          ];
+          const answers = async () => {
+            const out: [string, unknown[]][] = [];
+            for (const q of queries) out.push([q, (await search(q)).hits.map((h) => h.title)]);
+            return out;
+          };
+          const before = await answers();
+          expect(before.every(([, titles]) => titles.length > 0)).toBe(true);
+
+          // Before the re-index of a deploy (synonyms without numbers) only the typed number is
+          // found, so the storefront asks for it when the first query finds nothing.
+          const channels = "4 চ্যানেল DVR";
+          const titles = async (q: string) => (await search(q)).hits.map((h) => h.title);
+          const synonymsPath = `/indexes/${cfg.index}/settings/synonyms`;
+          const synonyms = await meili<Record<string, string[]>>(cfg, "GET", synonymsPath);
+          expect(await titles(banglaQuery(channels))).toEqual([rows[3]![0]]);
+          await meili(
+            cfg,
+            "PUT",
+            synonymsPath,
+            Object.fromEntries(Object.entries(synonyms).filter(([k]) => !/^[০-৯]+$/.test(k))),
+          );
+          await waitFor(async () =>
+            (await titles(banglaQuery(channels))).length ? undefined : true,
+          );
+          expect(await titles(channels)).toEqual([rows[3]![0]]);
+
+          for (const [i, p] of result.entries())
+            await products.updateProducts(p.id, {
+              metadata: { ...p.metadata, title_bn: rows[i]![3] },
+            });
+          await reindexSearch(container);
+          expect((await doc(result[0]!.id))?.title_bn).toBe(rows[0]![3].normalize("NFC"));
+          expect(await answers()).toEqual(before);
+          // Numbers beside Bangla words, in either digits, through the storefront's query rule.
+          const first = async (q: string) => (await search(banglaQuery(q))).hits[0]?.title;
+          for (const [q, i] of [
+            ["4 মেগাপিক্সেল", 0],
+            ["৪ মেগাপিক্সেল", 0],
+            ["হিকভিশন 2 মেগাপিক্সেল ডোম", 1],
+            ["4 চ্যানেল DVR", 3], // the number is in the English title only
+            ["2 টেরাবাইট হার্ডডিস্ক", 5],
+            ["2 TB হার্ডডিস্ক", 5],
+            ["হিকভিশন 4 MP ক্যামেরা", 0],
+          ] as const) {
+            expect([q, await first(q)]).toEqual([q, rows[i]![0]]);
+          }
+          // Zero-width joiners typed or not: the same word.
+          await products.updateProducts(result[7]!.id, {
+            metadata: { ...result[7]!.metadata, title_bn: "র\u200d্যাম" },
+          });
+          await reindexSearch(container);
+          for (const q of ["র\u200d্যাম", "র\u200c্যাম", "র্যাম"]) {
+            expect([q, await first(q)]).toEqual([q, rows[7]![0]]);
+          }
+          // The Bangla name does find its product.
+          expect((await search("সিগেট")).hits.map((h) => h.id)).toEqual([result[5]!.id]);
+        });
       });
 
       it("sync: a price change re-indexes within 30 s (admin route)", async () => {

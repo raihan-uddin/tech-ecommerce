@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { REVIEWS_MODULE } from "../../modules/reviews";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import { linkLocale } from "../bangla-site";
+import { stoppedEmails } from "../email-opt-out";
 import {
   emailChannelOff,
   loadNotifications,
@@ -92,7 +93,8 @@ const RETURN_STATUSES = ["returning", "returned"];
 /**
  * When the whole order was delivered: the latest parcel's time, once every parcel that is not
  * cancelled is delivered. null for a cancelled order, an order with a return or a refund (in full
- * or in part), a parcel the courier is bringing back, and an order still on its way.
+ * or in part), a parcel the courier is bringing back or that was only a test booking, and an order
+ * still on its way.
  */
 export function orderDeliveredAt(order: ReviewOrder): Date | null {
   if (order.status === "canceled") return null;
@@ -103,8 +105,10 @@ export function orderDeliveredAt(order: ReviewOrder): Date | null {
   if (!parcels.length) return null;
   let latest = 0;
   for (const f of parcels) {
-    const booking = f!.metadata?.courier_booking as { status?: unknown } | undefined;
-    if (!f!.delivered_at || RETURN_STATUSES.includes(String(booking?.status))) return null;
+    const booking = f!.metadata?.courier_booking as
+      { status?: unknown; sandbox?: unknown } | undefined;
+    if (!f!.delivered_at || booking?.sandbox || RETURN_STATUSES.includes(String(booking?.status)))
+      return null;
     latest = Math.max(latest, new Date(f!.delivered_at).getTime());
   }
   return new Date(latest);
@@ -270,6 +274,8 @@ export async function queueReviewRequests(container: MedusaContainer, now = new 
     const delivered = orderDeliveredAt(order);
     // A later parcel of the same order restarts the wait.
     if (!delivered || delivered > until) continue;
+    // Asked again when the email is sent; here so that it takes no place in today's limit.
+    if ((await stoppedEmails(container, [order.email!], "reviews")).size) continue;
     const locale = localeOf(order);
     if (!(await productsToReview(container, order, locale)).length) continue;
     await queueEmail(container, {

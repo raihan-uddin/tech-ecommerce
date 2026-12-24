@@ -9,10 +9,12 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { WorkflowManager } from "@medusajs/framework/orchestration";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { currentAuditActor } from "../../lib/audit/actor";
+import type { AuditInput } from "../../lib/audit/record";
 import { listFilterPageViews } from "../../lib/filter-pages";
+import { descriptionOutdatesStatus } from "../../lib/product-text-guard";
 import {
   categoryIsPublic,
   categoryPublicPaths,
@@ -22,6 +24,7 @@ import {
   type RedirectPair,
   type RedirectRow,
 } from "../../lib/redirects";
+import { setMissingShippingProfiles } from "../../lib/shop-shipping-profile";
 import { REDIRECT_MODULE } from "../../modules/redirect";
 import type RedirectModuleService from "../../modules/redirect/service";
 import {
@@ -36,6 +39,8 @@ import {
 //   compensation payload (zero extra DB queries), then applies the redirect sync inside the
 //   `productsUpdated` workflow hook (composed with `product-brand.ts`, since Medusa allows one
 //   handler per hook name).
+// - The same wrapper compares the descriptions, and the hook clears an outdated `content_status`
+//   mark (issue 1739): `clearOutdatedContentMarks` below.
 // - Category updates: snapshots the category tree before `update-product-categories` runs whenever
 //   `handle`, `parent_category_id`, `is_active` or `is_internal` is touched, then applies redirects
 //   for the category, every moved child, and curated brand landing pages inside `categoriesUpdated`.
@@ -63,10 +68,13 @@ type StepArgs = {
   transaction?: { getFlow?: () => { runId?: string } };
 };
 
+/** A product whose `content_status` no longer describes its text, and the mark it had. */
+export type ContentMark = { id: string; mark: unknown };
 type PendingProductDiff = { moves: RedirectPair[]; livePaths: string[] };
 
 const WRAPPED = Symbol.for("technova.slugRedirects.wrapped");
 const pendingProductDiffs = new Map<string, PendingProductDiff>();
+const pendingContentMarks = new Map<string, ContentMark[]>();
 const pendingCategoryTrees = new Map<string, CategoryHandleRow[]>();
 
 function runKey(args: {
@@ -84,7 +92,13 @@ function runKey(args: {
   );
 }
 
-type ProductSnap = { id?: string; handle?: string | null; status?: string | null };
+type ProductSnap = {
+  id?: string;
+  handle?: string | null;
+  status?: string | null;
+  description?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
 
 /**
  * The workflow step this hook wraps. Throws at boot when Medusa no longer exposes `handlers_`
@@ -126,15 +140,41 @@ function stepInput(payload: unknown): Record<string, unknown> | undefined {
   return obj as Record<string, unknown>;
 }
 
-function productUpdateTouchesStatus(payload: unknown): boolean {
+/** The product writes of an `update-products` call: one per product, or one for a selector. */
+function productWrites(payload: unknown): Record<string, unknown>[] {
   const input = stepInput(payload);
   const products = input?.products;
   const update = input?.update;
-  const rows = [
+  return [
     ...(Array.isArray(products) ? products : []),
     ...(update && typeof update === "object" ? [update] : []),
   ] as Record<string, unknown>[];
-  return rows.some((row) => row && "status" in row);
+}
+
+/**
+ * The products whose mark is about the text this update replaced (`descriptionOutdatesStatus`).
+ * `prev` has only the fields the update sent: without metadata in it, the stored mark is the one
+ * in `next`, the product after the update.
+ */
+export function outdatedContentMarks(
+  payload: unknown,
+  prev: ProductSnap[],
+  next: ProductSnap[],
+): ContentMark[] {
+  const writes = productWrites(payload).filter((w) => w && "description" in w);
+  if (!writes.length) return [];
+  const writeById = new Map(writes.map((w) => [w.id, w]));
+  const prevById = new Map(prev.map((p) => [p.id, p]));
+  return next.flatMap(({ id, metadata }) => {
+    // A selector update is one write without an id, for every product it matched.
+    const write = writeById.get(id) ?? writeById.get(undefined);
+    const old = prevById.get(id);
+    if (!id || !old) return [];
+    const stored = "metadata" in old ? old.metadata : metadata;
+    return descriptionOutdatesStatus({ description: old.description, metadata: stored }, write)
+      ? [{ id, mark: stored!.content_status }]
+      : [];
+  });
 }
 
 function productSnapshots(res: unknown): { prev: ProductSnap[]; next: ProductSnap[] } {
@@ -163,7 +203,7 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
   updateProductsHandler.invoke = async (args: StepArgs) => {
     const res = await origInvoke(args);
     const { prev, next } = productSnapshots(res);
-    const touchesStatus = productUpdateTouchesStatus(args.payload);
+    const touchesStatus = productWrites(args.payload).some((row) => row && "status" in row);
     const prevById = new Map(prev.filter((p) => p.id).map((p) => [p.id as string, p]));
     const moves: RedirectPair[] = [];
     const livePaths: string[] = [];
@@ -187,12 +227,15 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
     const key = runKey(args);
     if (key && (moves.length || livePaths.length))
       pendingProductDiffs.set(key, { moves, livePaths });
+    const marks = outdatedContentMarks(args.payload, prev, next);
+    if (key && marks.length) pendingContentMarks.set(key, marks);
     return res;
   };
   if (updateProductsHandler.compensate) {
     const origCompensate = updateProductsHandler.compensate;
     updateProductsHandler.compensate = async (args: StepArgs) => {
       pendingProductDiffs.delete(runKey(args));
+      pendingContentMarks.delete(runKey(args));
       return origCompensate(args);
     };
   }
@@ -217,24 +260,101 @@ export async function applyPendingProductSlugRedirects(
   });
 }
 
+/** Sent with the activity log entry as its data; `subscribers/content-marks-cleared.ts` writes it. */
+export const CONTENT_MARKS_CLEARED = "product.content_marks_cleared";
+/** Most product ids one entry names; `count` is always the full number. */
+export const MAX_AUDITED_MARKS = 200;
+
+/** The activity log entry for the marks one update cleared: the products under their old mark. */
+export function contentMarksEntry(marks: ContentMark[]): Omit<AuditInput, "actor"> {
+  const was: Record<string, string[]> = {};
+  for (const { id, mark } of marks.slice(0, MAX_AUDITED_MARKS)) (was[String(mark)] ??= []).push(id);
+  return {
+    action: "product.content_mark.clear",
+    entity_type: "product",
+    // One product: the entry is part of that product's own history.
+    entity_id: marks.length === 1 ? marks[0]!.id : null,
+    before: { content_status: was },
+    after: { content_status: null, count: marks.length, reason: "description changed" },
+  };
+}
+
+type HookRun = { runId?: string; transactionId?: string; eventGroupId?: string };
+
+/**
+ * Called from `updateProductsWorkflow.hooks.productsUpdated`, so every writer of a description
+ * follows one rule: the core product routes, the batch route, Medusa's CSV import and our own
+ * workflows. Clears the outdated marks with one update for all products (metadata is merged and
+ * `""` removes the key) and returns them for the undo; no outdated mark = no query.
+ * `approved`: the caller knows the new text was approved, so the mark it sends counts.
+ */
+export async function clearOutdatedContentMarks(
+  container: MedusaContainer,
+  ctx: HookRun,
+  approved = false,
+): Promise<ContentMark[] | undefined> {
+  const key = runKey(ctx);
+  const marks = pendingContentMarks.get(key);
+  pendingContentMarks.delete(key);
+  if (!marks || approved) return undefined;
+  // Before the write: when either fails, the workflow fails and Medusa drops the event.
+  await container.resolve(Modules.EVENT_BUS).emit({
+    name: CONTENT_MARKS_CLEARED,
+    data: { ...contentMarksEntry(marks), actor: currentAuditActor() },
+    metadata: { eventGroupId: ctx.eventGroupId },
+  });
+  await container
+    .resolve(Modules.PRODUCT)
+    .updateProducts({ id: marks.map((m) => m.id) }, { metadata: { content_status: "" } });
+  return marks;
+}
+
+/** Puts the marks back when the workflow fails after the hook, and takes back the log entry. */
+export async function restoreContentMarks(
+  container: MedusaContainer,
+  marks: ContentMark[],
+  ctx: HookRun,
+) {
+  if (ctx.eventGroupId) {
+    await container
+      .resolve(Modules.EVENT_BUS)
+      .clearGroupedEvents(ctx.eventGroupId, { eventNames: [CONTENT_MARKS_CLEARED] });
+  }
+  for (const mark of new Set(marks.map((m) => m.mark))) {
+    await container
+      .resolve(Modules.PRODUCT)
+      .updateProducts(
+        { id: marks.filter((m) => m.mark === mark).map((m) => m.id) },
+        { metadata: { content_status: mark } },
+      );
+  }
+}
+
 // 2. Product creates: a published product reuses an old path and removes that redirect.
 //    A draft has no page yet, so the redirect stays until the product is published.
+//    Medusa allows one handler per hook, so the shop's shipping profile is set here too: every
+//    way to create a product (admin form, API, batch, CSV, our import) runs this workflow, and
+//    an error here creates nothing.
 createProductsWorkflow.hooks.productsCreated(
   async ({ products }, { container }) => {
+    const profiles = await setMissingShippingProfiles(
+      container,
+      products.map((p) => p.id),
+    );
     const livePaths = products
       .filter((p) => p.status === "published")
       .map((p) => (p.handle ? normalizeRedirectPath(`/${p.handle}`) : null))
       .filter((p): p is string => Boolean(p));
-    if (!livePaths.length) return new StepResponse(undefined);
-    const undo = await syncSlugRedirects(container, {
-      moves: [],
-      livePaths,
-      actor: currentAuditActor(),
-    });
-    return new StepResponse(undefined, undo);
+    const redirects = livePaths.length
+      ? await syncSlugRedirects(container, { moves: [], livePaths, actor: currentAuditActor() })
+      : undefined;
+    return new StepResponse(undefined, { redirects, profiles });
   },
   async (undo, { container }) => {
-    await undoSlugRedirects(container, undo);
+    await undoSlugRedirects(container, undo?.redirects);
+    if (undo?.profiles.length) {
+      await container.resolve(ContainerRegistrationKeys.LINK).dismiss(undo.profiles);
+    }
   },
 );
 

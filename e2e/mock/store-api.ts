@@ -10,6 +10,7 @@ import { handleBuilderAccount } from "./builder-account.ts";
 import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleWishlist } from "./wishlist.ts";
+import { handleEmailOptOut } from "./email-opt-out.ts";
 import { handleReviews } from "./reviews.ts";
 import {
   brandBestSellers,
@@ -42,6 +43,9 @@ const slowWalkMs = Number(process.env.E2E_SLOW_WALK_MS ?? 0);
  * POST /__mock/stock?product=<id>&state=out|low[&left=n]; without `state` the override is removed.
  */
 const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }>();
+
+/** Test hook (shop-status.spec.ts): POST /__mock/ready?state=down|up, what `/ready` answers. */
+let readyNow = true;
 
 /**
  * Test hook (theme.spec.ts): Theme & Layout as the shop published it in admin (issue 353).
@@ -305,6 +309,12 @@ function handle(req: IncomingMessage, res: ServerResponse) {
       }
       return json(res, 200, { ok: true });
     }
+    // The backend's readiness (shop-status.spec.ts, issue 1872).
+    case "/ready":
+      return json(res, readyNow ? 200 : 503, { status: readyNow ? "ok" : "error" });
+    case "/__mock/ready":
+      readyNow = q.get("state") !== "down";
+      return json(res, 200, { ok: true });
     case "/store/settings/business":
       return json(res, 200, { business: settings });
     // Theme preview (issue 358): the link token is exchanged for the session token, which reads
@@ -634,6 +644,8 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
+  // The "stop these emails" link (email-opt-out.ts, issue 1738).
+  if (handleEmailOptOut(req, res, url)) return;
   // The public waiting count of a sold-out product (issue 817): a number or null, nothing else.
   const waiting = /^\/store\/demand\/waiting\/([^/]+)$/.exec(url.pathname);
   if (waiting && req.method === "GET") {

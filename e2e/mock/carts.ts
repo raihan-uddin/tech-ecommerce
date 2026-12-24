@@ -39,7 +39,7 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy";
+  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
@@ -98,11 +98,15 @@ type Order = Json & {
   _pickup: boolean;
   /** Mock-only: the customer's return request is waiting for staff (issue 230). */
   _return_requested?: boolean;
+  /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
+  _returns?: { state: string; begun_at: string }[];
   /** Mock-only: staff have a change open on the order (issue 230). */
   _change_open?: boolean;
 };
 
 const carts = new Map<string, Cart>();
+/** The new cart made from a customer's cart, per shopper who asked (POST …/renew). */
+const renewals = new Map<string, Cart>();
 const orders = new Map<string, Order>();
 /** Failed guest lookups per order number (#710). */
 const lookupMisses = new Map<string, number>();
@@ -311,6 +315,7 @@ function tracking(o: Order) {
     ...milestones,
     // Customer self-cancel (issue 1554): until packed; any fulfilment also ends it.
     can_cancel: status === "placed" && o._shipments.length === 0,
+    returns: o._returns ?? [],
   };
 }
 
@@ -550,7 +555,8 @@ export function handleCarts(
   // Test hook: the client switched a gateway on (this cart only). Body: {state: "unpaid" |
   // "paid" | "failed"} = what the gateway answers when the backend asks about this cart's
   // payment ("failed" = declined or cancelled on the gateway's page);
-  // "problem" = the cart cannot be completed for a reason that is not the payment.
+  // "problem" = the cart cannot be completed for a reason that is not the payment;
+  // "received" = paid long ago, seen by somebody who is not its customer.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -558,7 +564,9 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy"] as const).find((s) => s === body.state) ?? "unpaid";
+        (["paid", "failed", "problem", "busy", "received"] as const).find(
+          (s) => s === body.state,
+        ) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });
@@ -665,6 +673,7 @@ export function handleCarts(
   // Test hook: what staff do in admin (#624). Body: {canceled?, pickup_ready?, created_at?,
   // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at,
   // courier_status?, courier_status_at?}],
+  // return_state?: "accepted" | "received" | "declined" | "closed" (issue 230),
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
@@ -673,6 +682,13 @@ export function handleCarts(
       if (!o) return json(res, 404, { type: "not_found", message: "order" });
       if (body.canceled) o.status = "canceled";
       if (typeof body.change_open === "boolean") o._change_open = body.change_open;
+      if (typeof body.return_state === "string") {
+        // Staff decided on the newest return (or began one): no request waits any more.
+        o._return_requested = false;
+        const [newest, ...older] = o._returns ?? [];
+        const begun_at = newest?.begun_at ?? new Date().toISOString();
+        o._returns = [{ state: body.return_state, begun_at }, ...older];
+      }
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
       }
@@ -812,6 +828,7 @@ export function handleCarts(
         RETURN_REASONS.some((r) => r.id === body.reason_id);
       if (!ok) return json(res, 400, { type: "invalid_data", message: "Invalid return request" });
       o._return_requested = true;
+      o._returns = [{ state: "asked", begun_at: new Date().toISOString() }, ...(o._returns ?? [])];
       json(res, 200, { return: { id: nextId("return"), status: "open" } });
     });
   }
@@ -863,7 +880,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -871,6 +888,58 @@ export function handleCarts(
   if (!c)
     return (json(res, 404, { type: "not_found", message: `Cart id ${m[1]} not found` }), true);
   const [, , sub, lineId] = m;
+
+  // Like the backend (its src/lib/cart-owner.ts): a customer's cart is theirs alone. Anyone else
+  // renews it, or, with a gateway payment open, may only complete it.
+  const foreign = !!c.customer_id && customerFor(req)?.id !== c.customer_id;
+  if (foreign) {
+    if (c.gateway === "received") {
+      return (
+        json(res, 409, {
+          type: "not_allowed",
+          code: "cart_paid",
+          message: "The payment for this cart was received.",
+        }),
+        true
+      );
+    }
+    const paying = isGateway(c.provider_id) && c.gateway !== "failed";
+    if (paying ? sub !== "complete" : sub !== "renew") {
+      return (
+        json(res, 409, {
+          type: "not_allowed",
+          code: paying ? "cart_paying" : "cart_not_yours",
+          message: paying
+            ? "A payment for this cart is in progress."
+            : "This cart belongs to another customer.",
+        }),
+        true
+      );
+    }
+  }
+  if (sub === "renew" && method === "POST") {
+    if (!foreign) {
+      return (json(res, 200, { cart_id: c.id, lines: {}, skipped: 0, total_changed: false }), true);
+    }
+    const who = customerFor(req);
+    const key = `${c.id}|${who?.id ?? ""}`;
+    const fresh: Cart = renewals.get(key) ?? {
+      id: nextId("cart"),
+      items: c.items.map((l) => ({ ...l, id: nextId("cali") })),
+      ...(who && { customer_id: who.id, email: who.email ?? undefined }),
+    };
+    renewals.set(key, fresh);
+    carts.set(fresh.id, fresh);
+    return (
+      json(res, 200, {
+        cart_id: fresh.id,
+        lines: Object.fromEntries(c.items.map((l, i) => [l.id, fresh.items[i]?.id])),
+        skipped: 0,
+        total_changed: !!c.coupon,
+      }),
+      true
+    );
+  }
 
   if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
   if (!sub && method === "POST") {
@@ -1065,6 +1134,7 @@ export function handleCarts(
           type: "order",
           order: publicOrder(orders.get(c.completed_order_id)!),
           order_token: orderToken(c.completed_order_id),
+          ...(foreign && { guest_return: true }),
         });
       }
       const pickup =
@@ -1137,7 +1207,12 @@ export function handleCarts(
       };
       orders.set(o.id, o);
       c.completed_order_id = o.id;
-      json(res, 200, { type: "order", order: publicOrder(o), order_token: orderToken(o.id) });
+      json(res, 200, {
+        type: "order",
+        order: publicOrder(o),
+        order_token: orderToken(o.id),
+        ...(foreign && { guest_return: true }),
+      });
     });
   }
 

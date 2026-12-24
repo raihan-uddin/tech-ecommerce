@@ -8,11 +8,14 @@ jest.mock("../email/order-emails", () => ({
 }));
 
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { trackingNumberError } from "../../admin/lib/orders";
 import {
   dhakaToday,
   isCalendarDay,
   lookupInput,
   milestonesOf,
+  TRACKING_NUMBER,
+  trackingSpellings,
   trackingView,
   type TrackingOrderRow,
 } from "../order-tracking";
@@ -140,6 +143,7 @@ describe("courier status on a shipment (issue 505)", () => {
       courier: "Pathao",
       tracking_number: null,
       tracking_url: null,
+      own_delivery: false,
       shipped_at: T,
       delivered_at: null,
       courier_status: "at_hub",
@@ -179,10 +183,35 @@ describe("lookupInput tracking number (issue 505)", () => {
     for (const tracking_number of ["", "   ", "x".repeat(65), 123, null]) {
       expect(lookupInput({ tracking_number }).trackingNumber).toBeNull();
     }
+    // The couriers' own formats: Pathao, Steadfast, RedX, eCourier (their API connectors).
+    for (const n of ["DT010126TESTAB", "15BAEB8A", "20A312THJDJ8", "ECR1030102170392"]) {
+      expect(lookupInput({ tracking_number: n }).trackingNumber).toBe(n);
+    }
     // Printable ASCII without spaces only (issue 1710).
     expect(lookupInput({ tracking_number: "DH-12/34_a~!" }).trackingNumber).toBe("DH-12/34_a~!");
     for (const inside of ["\u0000", " ", "\n", "\u007f", "\u200b", "é", "১"]) {
       expect(lookupInput({ tracking_number: `PA12${inside}34` }).trackingNumber).toBeNull();
     }
+  });
+
+  it("the admin form accepts exactly what the server saves and the lookup finds", () => {
+    const typed = [
+      ...Array.from({ length: 0x250 }, (_, code) => `PA12${String.fromCharCode(code)}34`),
+      ...Array.from({ length: 70 }, (_, length) => "x".repeat(length + 1)),
+      "\u200bPA1234",
+      "পিএ১২৩৪",
+    ];
+    for (const number of typed) {
+      expect([number, trackingNumberError(number) === null]).toEqual([
+        number,
+        TRACKING_NUMBER.test(number),
+      ]);
+    }
+  });
+
+  it("other letter case: as typed, capitals and small letters, each once", () => {
+    expect(trackingSpellings("Dt01")).toEqual(["Dt01", "DT01", "dt01"]);
+    expect(trackingSpellings("DT01")).toEqual(["DT01", "dt01"]);
+    expect(trackingSpellings("123456")).toEqual(["123456"]);
   });
 });

@@ -8,6 +8,7 @@ import {
   failedCheckoutDefaults,
   gatewayPayment,
   groupPayments,
+  isGatewayPage,
   isPaymentCode,
   nameError,
   ONLINE_PAYMENTS,
@@ -22,17 +23,32 @@ import {
 
 describe("payment methods", () => {
   it("knows the launch methods and the online gateways, nothing else", () => {
-    for (const code of ["cod", "showroom", "sslcommerz", "bkash"]) {
+    for (const code of ["cod", "showroom", "sslcommerz", "bkash", "nagad"]) {
       expect(isPaymentCode(code)).toBe(true);
     }
-    for (const code of ["", "nagad", "toString", "constructor"]) {
+    for (const code of ["", "rocket", "toString", "constructor"]) {
       expect(isPaymentCode(code)).toBe(false);
+    }
+  });
+
+  it("sends the shopper to https pages only, and to Nagad's plain-http test page", () => {
+    expect(isGatewayPage("https://pay.example.test/x")).toBe(true);
+    expect(isGatewayPage("http://sandbox.mynagad.com:10060/check-out/REF")).toBe(true);
+    for (const url of [
+      "http://pay.example.test/x",
+      "http://sandbox.mynagad.com.evil.test/x",
+      "http://api.mynagad.com/x",
+      "javascript:alert(1)",
+      undefined,
+    ]) {
+      expect(isGatewayPage(url)).toBe(false);
     }
   });
 
   it("only gateway providers are online payments", () => {
     expect(onlinePaymentCode("pp_sslcommerz_default")).toBe("sslcommerz");
     expect(onlinePaymentCode("pp_bkash_default")).toBe("bkash");
+    expect(onlinePaymentCode("pp_nagad_default")).toBe("nagad");
     for (const id of ["pp_system_default", "pp_showroom_default", "toString", "__proto__", ""]) {
       expect(onlinePaymentCode(id)).toBeUndefined();
     }

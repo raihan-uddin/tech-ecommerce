@@ -42,6 +42,7 @@ import {
   filterPagePath,
   filterPageSlug,
   filterPageText,
+  filterPageValue,
   findLandingPage,
   resolveFilterPages,
   type FilterPage,
@@ -66,6 +67,7 @@ import { isCleanQuery } from "../../../lib/query-route.ts";
 import { priceListPath } from "../../../lib/routes.ts";
 import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
+import { fitDescription, fitTitle } from "../../../lib/seo-fit.ts";
 import { seoTemplates } from "../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd, itemListJsonLd } from "../../../lib/structured-data.ts";
@@ -135,13 +137,6 @@ function resolveLanding(
   return base && page ? { ...base, page } : null;
 }
 
-function valueLabel(page: FilterPage | ResolvedFilterPage, locale: Locale): string {
-  const label = page.attribute?.value_label;
-  if (!label) return page.attribute?.value ?? "";
-  const text = locale === "bn" ? label.bn.trim() || label.en.trim() : label.en.trim();
-  return text || page.attribute?.value || "";
-}
-
 // One load per request: generateMetadata and the page share the result, so the index (cached for
 // the clean URL only) is queried once instead of twice (issue 750). cache() compares arguments by
 // identity, hence the string key.
@@ -175,7 +170,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
       ? {
           brand,
           attribute: matched.attribute ?? null,
-          label: brand ? brand.name : valueLabel(matched, locale),
+          label: brand ? brand.name : filterPageValue(matched, locale),
           path: filterPagePath(node.path, slug),
           intro: matched.intro[locale === "bn" ? "bn" : "en"],
           published: matched.published !== false,
@@ -298,18 +293,25 @@ export async function generateMetadata({ params, searchParams, twin }: Props): P
     : landing.attribute
       ? t("attributeMetaDescription", { value: landing.label, category: node.name, ...countVars })
       : t("brandMetaDescription", { brand: landing.label, category: node.name, ...countVars });
-  const page1Title =
-    (landing ? landing.seoTitle : overrides.title) ?? template("title", vars) ?? builtinTitle;
+  const ownTitle = (landing ? landing.seoTitle : overrides.title) ?? template("title", vars);
+  // The built-in title gives up its less important parts until it fits (issue 1645).
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  const name = landing ? `${landing.label} ${node.name}` : node.name;
   const page1Description =
     (landing ? landing.description : overrides.description) ??
     template("description", vars) ??
     builtinDescription;
   // Page 2+ get their own title and description (issue 547).
-  const { title, description } = pagedSeo(
-    { title: page1Title, description: page1Description },
+  const { titles, descriptions } = pagedSeo(
+    {
+      titles: ownTitle ? [ownTitle] : [builtinTitle, tMeta("titleShort", { name }), name],
+      descriptions: [page1Description],
+    },
     state.page,
     t("page"),
   );
+  const { text: title, title: titleTag } = fitTitle(titles, site.name);
+  const description = fitDescription(descriptions);
   const origin = siteUrl();
   const path = selfCanonical ? (landing?.path ?? node.path) : node.path;
   const canonicalQuery = selfCanonical ? seo.canonicalQuery : "";
@@ -317,7 +319,7 @@ export async function generateMetadata({ params, searchParams, twin }: Props): P
     localeUrl(path, locale, origin) + (canonicalQuery ? `?${canonicalQuery}` : "");
   return {
     // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
-    title,
+    title: titleTag,
     description,
     // No hreflang set on a noindex page.
     alternates: await siteAlternates(

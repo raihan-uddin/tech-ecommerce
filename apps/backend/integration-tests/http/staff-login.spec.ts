@@ -2,16 +2,18 @@ import { createHmac, randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
-import { resetRateLimits } from "../../src/lib/rate-limit";
+import { digest, resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { accountKey, equaliser, pgOf } from "../../src/lib/staff/login-lockout";
 import { staffClock } from "../../src/lib/staff/login-settings";
+import { sendStaffPasswordReset } from "../../src/lib/staff/password-reset-email";
 import {
   LEFT_OUT,
   pruneSignInLog,
   recordSignIn,
   SIGN_IN_LOG_HOURLY_CAP,
   SIGN_IN_LOG_MAX_WAITING,
+  signInLogBeforeStop,
   signInLogWritten,
   type SignInAction,
 } from "../../src/lib/staff/sign-in-log";
@@ -28,6 +30,9 @@ const ok = { validateStatus: () => true };
 // Built at run time: throwaway logins for the throwaway test database, never real secrets.
 const RIGHT = "right-pw-" + randomUUID();
 const WRONG = "wrong-pw-" + randomUUID();
+/** What somebody else registers with, and what the reset links set. */
+const OTHER = `${randomUUID()}-other`;
+const CHANGED = `${randomUUID()}-changed`;
 const MINUTE = 60_000;
 // Encrypts the two-factor secrets; read when medusa-config.ts loads, so set before the runner.
 process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
@@ -905,6 +910,343 @@ medusaIntegrationTestRunner({
         expect(await signIns("auth.login")).toMatchObject([{ user_id: "user_3" }]);
       });
 
+      it("an address saved with capitals is a staff account like any other: log, reset link, old sessions", async () => {
+        const container = getContainer();
+        const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+          .projectConfig.http as { jwtSecret: string };
+        const email = "Shop.Owner@Shop.test";
+        const user = await staffLogin(email);
+        const hour = Date.parse("2026-12-24T17:10:00Z");
+        const now = staffClock.now;
+
+        // Outsiders have used up their rows of this hour.
+        staffClock.now = () => hour;
+        const outside = { scope: container, ip: "198.51.100.7", get: () => "TestBrowser/1.0" };
+        for (let i = 0; i <= SIGN_IN_LOG_HOURLY_CAP; i++) {
+          recordSignIn(outside as never, "auth.login", { userId: null, emailHash: "0".repeat(32) });
+        }
+        expect((await login(email, WRONG)).status).toBe(401);
+        expect((await login(email.toLowerCase(), WRONG)).status).toBe(401);
+        const asked = await api.post(
+          "/auth/user/emailpass/reset-password",
+          { identifier: email },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+        expect(asked.status).toBe(201);
+        await signInLogWritten();
+        staffClock.now = now;
+        expect(await signIns("auth.login_failed")).toMatchObject([
+          { user_id: user.id, email_hash: null },
+          { user_id: user.id, email_hash: null },
+        ]);
+        expect(await signIns("auth.password_reset_requested")).toMatchObject([
+          { user_id: user.id, email_hash: null },
+        ]);
+
+        // The link asked for is one for this login, whatever spelling was typed.
+        const links = async () =>
+          (await pg()("auth_password_reset_token").whereNull("deleted_at").select("entity_id")).map(
+            (r) => r.entity_id,
+          );
+        expect(await links()).toEqual([email]);
+        await pg()("auth_password_reset_token").del();
+        const small = await api.post(
+          "/auth/user/emailpass/reset-password",
+          { identifier: email.toLowerCase() },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+        expect(small.status).toBe(201);
+        expect(await links()).toEqual([email]);
+
+        // Every spelling shares one count and one lock, and signs in with the right password.
+        for (const typed of [email.toLowerCase(), email.toUpperCase(), ` ${email} `]) {
+          expect((await login(typed, RIGHT)).status).toBe(200);
+          expect(await lockRows(email)).toEqual([]);
+        }
+        for (let i = 0; i < 5; i++) await login(i % 2 ? email : email.toLowerCase(), WRONG, NET_B);
+        expect((await login(email, RIGHT, NET_B)).status).toBe(401);
+        expect((await login(email.toLowerCase(), RIGHT, NET_B)).status).toBe(401);
+
+        const before = bearerOf(await login(email.toLowerCase(), RIGHT));
+        expect((await me(before)).status).toBe(200);
+        expect((await signIns("auth.login")).filter((r) => r.user_id === user.id)).toHaveLength(4);
+
+        const { result } = await generateResetPasswordTokenWorkflow(container).run({
+          input: { entityId: email, actorType: "user", provider: "emailpass", secret: jwtSecret },
+        });
+        // Found: it stops only at the email connector, which this shop has not set up.
+        const event = { entity_id: email, actor_type: "user", token: result };
+        const env = { STOREFRONT_URL: "https://shop.example" };
+        expect(await sendStaffPasswordReset(container, event, env)).toBe("no_connector");
+        const next = CHANGED;
+        const done = await api.post(
+          "/auth/user/emailpass/update",
+          { password: next },
+          {
+            headers: { authorization: `Bearer ${result}`, "x-forwarded-for": from("192.0.2") },
+            ...ok,
+          },
+        );
+        expect(done.status).toBe(200);
+        expect((await me(before)).status).toBe(401);
+        expect(await signIns("auth.password_reset_completed")).toMatchObject([
+          { user_id: user.id, email_hash: null },
+        ]);
+        await nextSecond();
+        expect((await login(email, next)).status).toBe(200);
+
+        // No second account for the same address in another case.
+        const owner = await staffUser(container, "owner");
+        for (const spelling of [email, email.toLowerCase(), email.toUpperCase()]) {
+          const invite = await api.post(
+            "/admin/staff/invites",
+            { email: spelling, role: "support_readonly" },
+            { headers: owner.headers, ...ok },
+          );
+          expect(invite.status).toBe(400);
+          expect(invite.data.message).toBe("This email already has a staff account.");
+        }
+      });
+
+      it("two accounts that differ only in case are never mixed up", async () => {
+        const container = getContainer();
+        const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+          .projectConfig.http as { jwtSecret: string };
+        const upper = await staffLogin("Twin@shop.test");
+        const lower = await staffLogin("twin@shop.test");
+        const sessions = {
+          upper: bearerOf(await login("Twin@shop.test", RIGHT)),
+          lower: bearerOf(await login("twin@shop.test", RIGHT)),
+        };
+        expect((await signIns("auth.login")).map((r) => r.user_id)).toEqual([upper.id, lower.id]);
+
+        // Neither of them: the row says so instead of naming one.
+        expect((await login("TWIN@shop.test", RIGHT)).status).toBe(401);
+        expect(await signIns("auth.login_failed")).toMatchObject([
+          { user_id: null, email_hash: accountKey("twin@shop.test") },
+        ]);
+        const event = { entity_id: "TWIN@shop.test", actor_type: "user", token: "t" };
+        expect(await sendStaffPasswordReset(container, event)).toBe("skipped");
+
+        // A login of nobody on the staff, with a third spelling: its sign-in takes back its own
+        // attempt only, and names nobody.
+        await api.post(
+          "/auth/user/emailpass/register",
+          { email: "TWIN@shop.test", password: OTHER },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+        const counts = async () => (await lockRows("twin@shop.test")).map((r) => r.failures);
+        expect(await counts()).toEqual([1, 1]);
+        expect((await login("TWIN@shop.test", OTHER)).status).toBe(200);
+        expect(await counts()).toEqual([1, 1]);
+        expect((await signIns("auth.login")).at(-1)).toMatchObject({
+          user_id: null,
+          email_hash: accountKey("twin@shop.test"),
+        });
+
+        const { result } = await generateResetPasswordTokenWorkflow(container).run({
+          input: {
+            entityId: "Twin@shop.test",
+            actorType: "user",
+            provider: "emailpass",
+            secret: jwtSecret,
+          },
+        });
+        const done = await api.post(
+          "/auth/user/emailpass/update",
+          { password: CHANGED },
+          {
+            headers: { authorization: `Bearer ${result}`, "x-forwarded-for": from("192.0.2") },
+            ...ok,
+          },
+        );
+        expect(done.status).toBe(200);
+        expect((await me(sessions.upper)).status).toBe(401);
+        expect((await me(sessions.lower)).status).toBe(200);
+      });
+
+      for (const [what, email, variant] of [
+        ["in capitals", "guarded1@shop.test", "GUARDED1@shop.test"],
+        ["in small letters", "Guarded3@Shop.test", "guarded3@shop.test"],
+        ["with a space before it", "guarded2@shop.test", " guarded2@shop.test"],
+      ] as const) {
+        it(`a staff login comes before another login with the same address ${what}`, async () => {
+          const container = getContainer();
+          const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+            .projectConfig.http as { jwtSecret: string };
+          const user = await staffLogin(email);
+          const reg = await api.post(
+            "/auth/user/emailpass/register",
+            { email: variant, password: OTHER },
+            { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+          );
+          expect(reg.status).toBe(200);
+          // The history of the staff login holds its own password only.
+          const history = () =>
+            pg()("staff_password_history").where({ account_key: digest(email) });
+          expect(await history()).toHaveLength(1);
+
+          // Both spellings are the staff member's, for signing in and for the reset link.
+          for (const typed of [email, variant]) {
+            expect((await login(typed, RIGHT)).status).toBe(200);
+            const asked = await api.post(
+              "/auth/user/emailpass/reset-password",
+              { identifier: typed },
+              { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+            );
+            expect(asked.status).toBe(201);
+            const links = pg()("auth_password_reset_token").whereNull("deleted_at");
+            expect((await links.select("entity_id")).map((r) => r.entity_id)).toEqual([email]);
+          }
+          expect((await signIns("auth.login")).map((r) => r.user_id)).toEqual([user.id, user.id]);
+
+          // One network: the other login's password is a wrong one, on the same count.
+          for (let i = 0; i < 4; i++) await login(email, WRONG);
+          expect((await login(variant, OTHER)).status).toBe(401);
+          expect((await login(email, RIGHT)).status).toBe(401);
+          expect((await login(variant, RIGHT)).status).toBe(401);
+
+          // Many networks: 50 wrong passwords lock the account everywhere.
+          for (let net = 0; net < 15; net++) {
+            const network = `10.9.${net}`;
+            await login(email, WRONG, network);
+            await login(variant, OTHER, network);
+            await login(variant, WRONG, network);
+          }
+          expect((await login(email, RIGHT, "10.8.1")).status).toBe(401);
+
+          // A reset link of the other login: no email, no lock cleared, no name, no session ended.
+          const { result } = await generateResetPasswordTokenWorkflow(container).run({
+            input: {
+              entityId: variant,
+              actorType: "user",
+              provider: "emailpass",
+              secret: jwtSecret,
+            },
+          });
+          const event = { entity_id: variant, actor_type: "user", token: result };
+          expect(await sendStaffPasswordReset(container, event)).toBe("skipped");
+          const locks = await lockRows(email);
+          const done = await api.post(
+            "/auth/user/emailpass/update",
+            { password: CHANGED },
+            {
+              headers: { authorization: `Bearer ${result}`, "x-forwarded-for": from("192.0.2") },
+              ...ok,
+            },
+          );
+          expect(done.status).toBe(200);
+          expect(await lockRows(email)).toEqual(locks);
+          expect(await signIns("auth.password_reset_completed")).toMatchObject([
+            { user_id: null, email_hash: accountKey(email) },
+          ]);
+          const access = await container
+            .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+            .getAccess(user.id);
+          expect(access.sessions_revoked_at ?? null).toBeNull();
+          expect(await history()).toHaveLength(1);
+
+          // The staff member's own sign-in still starts the count again.
+          later(16 * MINUTE);
+          expect((await login(email, RIGHT, "10.8.2")).status).toBe(200);
+          expect((await signIns("auth.login")).at(-1)).toMatchObject({ user_id: user.id });
+        });
+      }
+
+      it("a letter that only looks like another one makes another address, with a count of its own", async () => {
+        const email = "civil.indigo@shop.test";
+        await staffLogin(email);
+        // Capital I with a dot: lower() in PostgreSQL makes it an i, JavaScript does not.
+        const typed = email.replaceAll("i", "\u0130");
+        for (let i = 0; i < 5; i++) await login(email, WRONG);
+        expect((await login(email, RIGHT)).status).toBe(401); // locked on this network
+        const locks = await lockRows(email);
+        for (const network of [NET_A, NET_B]) {
+          expect((await login(typed, RIGHT, network)).status).toBe(401);
+        }
+        expect(await lockRows(email)).toEqual(locks);
+        expect((await signIns("auth.login_failed")).slice(-2)).toMatchObject([
+          { user_id: null, email_hash: accountKey(typed) },
+          { user_id: null, email_hash: accountKey(typed) },
+        ]);
+      });
+
+      it("an address with a NUL character is answered like an unknown one", async () => {
+        const user = await staffLogin("nul@shop.test");
+        const ask = (identifier: string) =>
+          api.post(
+            "/auth/user/emailpass/reset-password",
+            { identifier },
+            { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+          ) as Promise<Answer>;
+        for (const typed of ["nul\0@shop.test", "nul@shop.test\0", "\0"]) {
+          const unknown = await login("nobody-nul@shop.test", WRONG);
+          expect(unknown.status).toBe(401);
+          expect(shape(await login(typed, RIGHT))).toEqual(shape(unknown));
+          expect((await ask(typed)).status).toBe(201);
+        }
+        const rows = [
+          ...(await signIns("auth.login_failed")),
+          ...(await signIns("auth.password_reset_requested")),
+        ];
+        expect(rows).toHaveLength(9);
+        expect(rows.filter((r) => r.user_id === user.id)).toEqual([]);
+      });
+
+      it("rows that are always written do not use up the waiting room of the others", async () => {
+        const errors: string[] = [];
+        const container = getContainer();
+        const scope = {
+          resolve: (key: string) =>
+            key === ContainerRegistrationKeys.LOGGER
+              ? { error: (m: string) => errors.push(m) }
+              : container.resolve(key),
+        };
+        const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        const trx = await pg().transaction();
+        try {
+          await trx.raw("lock table staff_sign_in_log in access exclusive mode");
+          for (let i = 0; i < SIGN_IN_LOG_MAX_WAITING + 1; i++) {
+            recordSignIn(req, "auth.login", { userId: "user_busy" });
+          }
+          recordSignIn(req, "auth.login_failed", { userId: "user_busy" });
+        } finally {
+          await trx.rollback();
+        }
+        expect(await signIns("auth.login")).toHaveLength(SIGN_IN_LOG_MAX_WAITING + 1);
+        expect(await signIns("auth.login_failed")).toHaveLength(1);
+        expect(await signIns(LEFT_OUT)).toEqual([]);
+        expect(errors).toEqual([]);
+      });
+
+      it("a server that stops writes the waiting rows and numbers first, but does not wait for ever", async () => {
+        const container = getContainer();
+        const at = Date.parse("2026-12-24T19:10:00Z");
+        staffClock.now = () => at;
+        const req = { scope: container, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        for (let i = 0; i < SIGN_IN_LOG_HOURLY_CAP + 4; i++) {
+          recordSignIn(req, "auth.login_failed", { userId: null, emailHash: "0".repeat(32) });
+        }
+        recordSignIn(req, "auth.login", { userId: "user_last" });
+        // What core calls on every module when the server is asked to stop.
+        const { __hooks } = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        await __hooks.onApplicationPrepareShutdown();
+        const rows = await pg()("staff_sign_in_log").select("action", "detail");
+        expect(rows).toHaveLength(SIGN_IN_LOG_HOURLY_CAP + 2);
+        expect(rows).toContainEqual({ action: "auth.login", detail: null });
+        expect(rows).toContainEqual({ action: LEFT_OUT, detail: "no_staff_user 4" });
+
+        const trx = await pg().transaction();
+        try {
+          await trx.raw("lock table staff_sign_in_log in access exclusive mode");
+          recordSignIn(req, "auth.login", { userId: "user_last" });
+          await signInLogBeforeStop(50); // resolves although the row cannot be written
+        } finally {
+          await trx.rollback();
+        }
+        expect(await signIns("auth.login")).toHaveLength(2);
+      });
+
       it("old sign-in log rows are deleted in batches; a prune that fails does not stop the others", async () => {
         const old = new Date(Date.now() - 181 * 24 * 60 * MINUTE);
         const add = () =>
@@ -993,7 +1335,7 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(stored)).not.toContain(token.split(".")[2]);
 
         // It works while the sign-in is locked.
-        const next = "next-pw-" + randomUUID();
+        const next = CHANGED;
         expect((await update(first, next)).status).toBe(200);
         expect(await lockRows(email)).toEqual([]);
         expect(await liveLinks()).toHaveLength(0);
