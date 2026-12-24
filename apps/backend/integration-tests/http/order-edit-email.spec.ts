@@ -134,9 +134,9 @@ medusaIntegrationTestRunner({
 
         await edit(order.id, 1);
         const mail = await waitFor(() => edits()[0]);
-        expect(mail!.text).toContain("পরিমাণ এখন 1 (আগে 3)");
+        expect(mail!.text).toContain("পরিমাণ এখন 1 (আগে ছিল 3)");
         expect(mail!.text).toContain("নতুন মোট: ৳5,080");
-        expect(mail!.text).toContain("এখনো বাকি: ৳5,080");
+        expect(mail!.text).toContain("দেওয়া বাকি: ৳5,080");
       });
 
       it("the shop switched the email off: none", async () => {
@@ -164,6 +164,7 @@ medusaIntegrationTestRunner({
         const mail = await waitFor(() => edits()[0]);
         expect(mail!.text).toContain("New total: ৳15,080");
         expect(mail!.text).not.toMatch(/to pay/i);
+        expect(mail!.text).toContain("Please contact us about your payment.");
       });
 
       it("an order with an exchange: no amount to pay, in either email", async () => {
@@ -175,11 +176,13 @@ medusaIntegrationTestRunner({
         const mail = await waitFor(() => edits()[0]);
         expect(mail!.text).toContain("New total: ৳15,080");
         expect(mail!.text).not.toMatch(/to pay/i);
+        expect(mail!.text).toContain("Please contact us about your payment.");
 
         await pack(order.id, 3);
         await post(`/admin/orders/${order.id}/tracking`, { out_for_delivery: true });
         const out = await waitFor(() => sent.find((s) => s.subject.includes("out for delivery")));
         expect(out!.text).not.toMatch(/cash/i);
+        expect(out!.text).toContain("Please contact us about your payment.");
       });
 
       it("mark as delivered follows the switch", async () => {

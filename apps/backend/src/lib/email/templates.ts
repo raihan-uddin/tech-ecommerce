@@ -53,7 +53,7 @@ export type OrderEmailData = {
   own_delivery?: boolean;
   /**
    * Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects (0 =
-   * nothing, null = not certain: neither is ever written). `partial`: it is the only parcel so far and other units of the order are not packed yet.
+   * nothing, null = not certain: the email names no amount). `partial`: it is the only parcel so far and other units of the order are not packed yet.
    */
   parcel?: PartOf & { cod_amount: number | null };
   /** Order edited (issue 2089). */
@@ -97,7 +97,7 @@ const T = {
     nothingToPay: "Nothing more to pay.",
     askAboutPayment: "Please contact us about your payment.",
     payPerParcel:
-      "Your order comes in more than one parcel. The email about each parcel says how much cash to keep ready for it.",
+      "Your order comes in more than one parcel. If you have to pay cash for a parcel, the email about it says how much.",
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
     ownShippedSubject: (n: number) => `Order #${n} is on its way`,
@@ -234,21 +234,21 @@ const T = {
     callToConfirm: "পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব।",
     tellWhenReady: "অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে জানাব।",
     payCod: "পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।",
-    payParcel: (amount: string) => `এই পার্সেলের জন্য ${amount} ক্যাশ প্রস্তুত রাখবেন।`,
-    editedSubject: (n: number) => `আপনার অর্ডার #${n} পরিবর্তন করা হয়েছে`,
+    payParcel: (amount: string) => `এই পার্সেলের জন্য ${amount} ক্যাশ প্রস্তুত রাখুন।`,
+    editedSubject: (n: number) => `অর্ডার #${n}-এ পরিবর্তন করা হয়েছে`,
     editedHeading: "আপনার অর্ডারে পরিবর্তন করা হয়েছে",
     editedBody:
-      "নিচে দেখানো পরিবর্তনগুলো আপনার অর্ডারে করা হয়েছে। আপনি এতে রাজি না হয়ে থাকলে আমাদের সাথে যোগাযোগ করুন।",
+      "আমরা আপনার অর্ডারে নিচের পরিবর্তনগুলো করেছি। আপনি এতে রাজি না থাকলে আমাদের সাথে যোগাযোগ করুন।",
     editAdded: (n: number) => `যোগ করা হয়েছে, পরিমাণ ${n}`,
     editRemoved: "বাদ দেওয়া হয়েছে",
-    editQuantity: (before: number, after: number) => `পরিমাণ এখন ${after} (আগে ${before})`,
-    editPrice: (before: string, after: string) => `দাম এখন ${after} (আগে ${before})`,
+    editQuantity: (before: number, after: number) => `পরিমাণ এখন ${after} (আগে ছিল ${before})`,
+    editPrice: (before: string, after: string) => `দাম এখন ${after} (আগে ছিল ${before})`,
     newTotal: "নতুন মোট",
-    stillToPay: "এখনো বাকি",
+    stillToPay: "দেওয়া বাকি",
     nothingToPay: "আর কোনো টাকা দিতে হবে না।",
     askAboutPayment: "পেমেন্টের বিষয়ে আমাদের সাথে যোগাযোগ করুন।",
     payPerParcel:
-      "আপনার অর্ডারটি একাধিক পার্সেলে আসবে। কোন পার্সেলের জন্য কত ক্যাশ প্রস্তুত রাখতে হবে, তা প্রতিটি পার্সেলের ইমেইলে জানানো হবে।",
+      "আপনার অর্ডারটি একাধিক পার্সেলে আসবে। কোনো পার্সেলের জন্য ক্যাশ দিতে হলে কত টাকা, তা সেই পার্সেলের ইমেইলে লেখা থাকবে।",
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
@@ -517,22 +517,22 @@ function changeRow(t: Strings, c: LineChange): [string, string] {
   ];
 }
 
-/** What is still to pay; nothing about it when the store is not certain. */
+/** The sentence about paying. Not certain, or paid more than the total: the customer asks us. */
 function editPayment(t: Strings, data: OrderEmailData): string | null {
   const { to_pay, parcels } = data.edit!;
-  if (to_pay === null) return null;
-  if (to_pay < 0) return t.askAboutPayment;
+  if (to_pay === null || to_pay < 0) return t.askAboutPayment;
   if (to_pay === 0) return t.nothingToPay;
   return data.order.payment === "cod" && parcels > 1 ? t.payPerParcel : null;
 }
 
 /**
- * The cash sentence of "shipped" and "out for delivery": only for the parcel that collects it. Left out when this
- * parcel collects nothing (0) and when the store is not certain (null).
+ * The cash sentence of "shipped" and "out for delivery": the amount for the parcel that collects it,
+ * nothing for one that collects nothing (0), and "contact us" when the store is not certain (null).
  */
 function parcelCash(t: Strings, data: OrderEmailData): string | null {
   const p = data.parcel;
-  if (data.order.payment !== "cod" || !p?.cod_amount) return null;
+  if (data.order.payment !== "cod" || !p || p.cod_amount === 0) return null;
+  if (p.cod_amount === null) return t.askAboutPayment;
   return t.payParcel(formatPrice(p.cod_amount));
 }
 

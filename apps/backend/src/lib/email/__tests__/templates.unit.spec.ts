@@ -203,12 +203,18 @@ describe("order email templates (#487)", () => {
     expect(out.subject).toBe("Parcel 1 of 2 of order #1042 is out for delivery");
     expect(out.text).toContain("Parcel 1 of 2 of your order is out for delivery");
     expect(out.text).toContain("Please keep ৳125,060 in cash ready for this parcel.");
-    // 0 = nothing to collect, null = not certain: no cash line, and never "৳0".
+    // 0 = nothing to collect, null = not certain: no amount, and never "৳0".
     const unsure = { ...base, parcel: { n: 1, count: 2, cod_amount: null } };
     for (const parcel of [second, unsure]) {
       expect(renderEmail("order-out-for-delivery", parcel).text).not.toMatch(/cash|৳0/i);
       expect(renderEmail("order-out-for-delivery", bn(parcel)).text).not.toMatch(/ক্যাশ|৳0/);
       expect(renderEmail("order-shipped", parcel).text).not.toMatch(/cash|৳0/i);
+    }
+    // Not certain: the customer asks us first instead of being surprised at the door.
+    const ask = "Please contact us about your payment.";
+    for (const id of ["order-shipped", "order-out-for-delivery"] as const) {
+      expect(renderEmail(id, unsure).text).toContain(ask);
+      expect(renderEmail(id, second).text).not.toContain(ask);
     }
     const line = "Please keep ৳125,060 in cash ready for this parcel.";
     expect(renderEmail("order-shipped", first).text).toContain(line);
@@ -228,7 +234,7 @@ describe("order email templates (#487)", () => {
       "অর্ডার #1042-এর পার্সেল 1 / 2 ডেলিভারি দিতে বের হয়েছে",
     );
     expect(renderEmail("order-out-for-delivery", bn(first)).text).toContain(
-      "এই পার্সেলের জন্য ৳125,060 ক্যাশ প্রস্তুত রাখবেন।",
+      "এই পার্সেলের জন্য ৳125,060 ক্যাশ প্রস্তুত রাখুন।",
     );
     expect(renderEmail("order-delivered", bn(second)).text).toContain(
       "আপনার অর্ডারের পার্সেল 2 / 2 ডেলিভারি হয়েছে",
@@ -296,19 +302,21 @@ describe("order email templates (#487)", () => {
     expect(text).not.toContain("more than one parcel");
 
     expect(edited({ to_pay: 0 })).toContain("Nothing more to pay.");
-    // Not certain: no word about it. Paid more than the total: no amount and no promise.
-    expect(edited({ to_pay: null })).not.toMatch(/to pay|payment/i);
-    const less = edited({ to_pay: -500 });
-    expect(less).toContain("Please contact us about your payment.");
-    expect(less).not.toMatch(/500|refund|still to pay/i);
+    // Not certain, or paid more than the total: the new total only, no amount and no promise.
+    for (const to_pay of [null, -500]) {
+      const ask = edited({ to_pay, parcels: 2 });
+      expect(ask).toContain("New total: ৳125,060");
+      expect(ask).toContain("Please contact us about your payment.");
+      expect(ask).not.toMatch(/500|refund|to pay|more than one parcel/i);
+    }
     // Several parcels: each one's own email names its cash.
     expect(edited({ parcels: 2 })).toContain("more than one parcel");
     expect(edited({ parcels: 2, to_pay: 0 })).not.toContain("more than one parcel");
     expect(edited({ parcels: 2 }, pickup)).not.toContain("more than one parcel");
 
     const bangla = edited({ changes }, bn(base));
-    expect(bangla).toContain("Camera: পরিমাণ এখন 3 (আগে 1), দাম এখন ৳90 (আগে ৳100)");
-    expect(bangla).toContain("এখনো বাকি: ৳125,060");
+    expect(bangla).toContain("Camera: পরিমাণ এখন 3 (আগে ছিল 1), দাম এখন ৳90 (আগে ছিল ৳100)");
+    expect(bangla).toContain("দেওয়া বাকি: ৳125,060");
   });
 
   it("hasUnpacked: removed or written-off units and the payment fee line do not count", () => {

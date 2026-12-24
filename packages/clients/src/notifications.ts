@@ -49,7 +49,7 @@ export const EVENT_HAS_SENDER: Record<NotificationEvent, boolean> = {
 
 export const EVENT_LABELS: Record<NotificationEvent, { en: string; bn: string }> = {
   order_placed: { en: "Order placed", bn: "অর্ডার গ্রহণ" },
-  order_edited: { en: "Order changed", bn: "অর্ডারে পরিবর্তন" },
+  order_edited: { en: "Order changed", bn: "অর্ডার পরিবর্তন" },
   order_shipped: { en: "Order shipped", bn: "অর্ডার পাঠানো হয়েছে" },
   order_out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
   order_delivered: { en: "Order delivered", bn: "অর্ডার ডেলিভারি" },

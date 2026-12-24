@@ -195,7 +195,7 @@ medusaIntegrationTestRunner({
           subject: `অর্ডার #${n} ডেলিভারি দিতে বের হয়েছে`,
         });
         expect(out!.text).toContain("ফোন চালু রাখুন");
-        expect(out!.text).toMatch(/এই পার্সেলের জন্য ৳[\d,]+ ক্যাশ প্রস্তুত রাখবেন।/);
+        expect(out!.text).toMatch(/এই পার্সেলের জন্য ৳[\d,]+ ক্যাশ প্রস্তুত রাখুন।/);
         expect(out!.text).toContain("কুরিয়ার: Pathao");
 
         // The job again, and staff unticking and ticking it again: nothing more.
