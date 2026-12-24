@@ -112,9 +112,10 @@ test("register: an email in use says what to do, keeps what was typed, then work
   await page.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
   await page.getByLabel(/I agree to the/).check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText(/If you already have an account, sign in or reset/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Forgot password?" })).toBeVisible();
+  const notice = page.getByRole("alert").filter({ hasText: /If you already have an account/ });
+  await expect(notice).toContainText(/sign in or reset/);
+  await expect(notice.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(notice.getByRole("link", { name: "Forgot password?" })).toBeVisible();
   await expect(page.getByLabel("First name")).toHaveValue("Rahim");
   await expect(page.getByRole("textbox", { name: "Password", exact: true })).toHaveValue(PASSWORD);
   // Left out: the same number and password make the account at once, and the next page says so.
