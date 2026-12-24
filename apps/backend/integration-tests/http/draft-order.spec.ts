@@ -236,6 +236,47 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(all)).not.toMatch(/Karim|01811111111|House 9|phone\.buyer/);
       });
 
+      it("a product on two lines counts once for all its lines; backorder and untracked stay free (issue 1796)", async () => {
+        const { post, get } = as(await staffUser(container, "sales_showroom"));
+        const draftOf = async (items: object[]) => {
+          const created = await post("/admin/draft-orders", {
+            region_id: seeded.regionId,
+            sales_channel_id: seeded.salesChannelId,
+            email: "walkin@example.test",
+          });
+          const id = created.data.draft_order.id as string;
+          const edit = `/admin/draft-orders/${id}/edit`;
+          await post(edit);
+          // Each line alone fits in the 5 there are, so core takes them.
+          expect((await post(`${edit}/items`, { items })).status).toBe(200);
+          expect((await post(`${edit}/confirm`)).status).toBe(200);
+          return id;
+        };
+        const convert = (id: string) => post(`/admin/draft-orders/${id}/convert-to-order`);
+        const three = { variant_id: variantId, quantity: 3 };
+
+        const id = await draftOf([three, three]);
+        const res = await convert(id);
+        expect(res.status).toBe(400);
+        expect(res.data.message).toMatch(
+          /^Not enough stock\. Showroom camera: 1 short\. .* \/ যথেষ্ট স্টক নেই। Showroom camera: 1 কম। /,
+        );
+        expect((await get(`/admin/draft-orders/${id}?fields=id,status`)).data.draft_order).toEqual(
+          expect.objectContaining({ status: "draft" }),
+        );
+        expect(await level()).toEqual({ stocked: 5, reserved: 0 });
+
+        // A line staff let through on backorder does not count.
+        const onBackorder = await draftOf([three, { ...three, allow_backorder: true }]);
+        expect((await convert(onBackorder)).status).toBe(200);
+
+        // Nor does a product whose stock is not tracked.
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProductVariants(variantId, { manage_inventory: false });
+        expect((await convert(id)).status).toBe(200);
+      });
+
       it("a role without orders.create cannot create, fill or convert a draft; nothing changes", async () => {
         const sales = await staffUser(container, "sales_showroom");
         const id = (

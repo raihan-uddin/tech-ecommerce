@@ -442,8 +442,7 @@ export function handleBuilderAccount(
           if (!added.ok) {
             return json(res, 409, {
               type: "not_allowed",
-              code: "lines_unavailable",
-              variant_ids: [l.variant_id],
+              code: "out_of_stock",
             });
           }
         }

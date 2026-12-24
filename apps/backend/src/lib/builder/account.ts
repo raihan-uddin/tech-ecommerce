@@ -372,6 +372,7 @@ export type AcceptOutcome =
   | { kind: "refused"; code: "quotation_expired" | "quotation_accepted" | "quotation_cancelled" }
   | { kind: "not_ready"; result: BuildResult }
   | { kind: "unavailable"; variant_ids: string[] }
+  | { kind: "out_of_stock" }
   | {
       kind: "price_changed";
       quoted_total: number;
@@ -390,7 +391,7 @@ type Added = {
 /** Today's lines and total for a quotation, and how to put them in a cart. */
 type Repriced =
   | { kind: "ok"; lines: StoredLine[]; total: number; add: (cartId: string) => Promise<Added> }
-  | Extract<AcceptOutcome, { kind: "not_ready" } | { kind: "unavailable" }>;
+  | Extract<AcceptOutcome, { kind: "not_ready" | "unavailable" | "out_of_stock" }>;
 
 class NotReadyOnAdd extends Error {
   constructor(readonly result: BuildResult) {
@@ -410,6 +411,10 @@ async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Reprice
       quantity: l.quantity,
     }));
     const { lines, problems } = await liveLines(scope, items);
+    // Only stock: another day or a smaller quantity helps, so the customer is told that.
+    if (problems.length && problems.every((p) => p.reason === "out_of_stock")) {
+      return { kind: "out_of_stock" };
+    }
     if (problems.length) {
       return { kind: "unavailable", variant_ids: problems.map((p) => p.variant_id) };
     }
@@ -548,6 +553,10 @@ export async function acceptQuotation(
   } catch (err) {
     await unclaim();
     if (err instanceof NotReadyOnAdd) return { kind: "not_ready", result: err.result };
+    // The cart adds up its lines (issue 1775): too few for this quotation and what it had.
+    if ((err as MedusaError)?.code === MedusaError.Codes.INSUFFICIENT_INVENTORY) {
+      return { kind: "out_of_stock" };
+    }
     throw err;
   }
   // What the cart took (reviews L1, R2), read back from the cart. When it charges more than the

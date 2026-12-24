@@ -22,7 +22,8 @@ const REFUSED = {
  * - 409 `price_changed` with the quoted and today's total and each changed line: send again with
  *   `accept_total` = today's total to confirm;
  * - 409 `quotation_expired` / `quotation_accepted` / `quotation_cancelled`, `package_not_ready`,
- *   or `lines_unavailable` (a quoted product is gone, has no price or not enough stock);
+ *   `lines_unavailable` (a quoted product is gone or has no price), or `out_of_stock` (too few
+ *   for the quotation, together with what the cart already has);
  * - 404 for another customer's quotation or cart, and for a builder quotation while the builder
  *   is off.
  */
@@ -63,6 +64,13 @@ export async function POST(
         code: "lines_unavailable",
         message: "Some products in this quotation are not available now. Ask us for a new quote.",
         variant_ids: out.variant_ids,
+      });
+      return;
+    case "out_of_stock":
+      res.status(409).json({
+        type: "not_allowed",
+        code: "out_of_stock",
+        message: "There is not enough stock for this quotation now. Nothing was added to the cart.",
       });
       return;
     case "price_changed":

@@ -230,6 +230,7 @@ export async function acceptQuotation(form: FormData): Promise<void> {
         "quotation_cancelled",
         "quotation_accepted",
         "lines_unavailable",
+        "out_of_stock",
       ].includes(code)
         ? code
         : "not_ready",

@@ -749,3 +749,27 @@ test("builder off: quotations stay; a builder quote keeps its PDF without Accept
   await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByTestId("saved-package-card")).toHaveCount(0);
 });
+
+test("accepting a quotation there is too little stock for says so, in বাংলা too (issue 1796)", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  await request.post(`${MOCK}/__mock/staff-quotation`, {
+    headers: as(token),
+    data: { title: "Staff quote: too many", variant_id: "variant_2", quantity: 9999 },
+  });
+  await signIn(page, phone, "/account/quotations");
+  const status = page.locator("main").getByRole("status");
+  for (const [path, text] of [
+    ["/account/quotations", /^There is not enough stock for this quotation now/],
+    ["/bn/account/quotations", /^এই কোটেশনের জন্য এখন যথেষ্ট স্টক নেই/],
+  ] as const) {
+    await page.goto(path);
+    const row = page.getByTestId("quotation-row");
+    await row.locator("form").getByRole("button").click();
+    await expect(status).toHaveText(text);
+    await expect(row.locator("form")).toHaveCount(1); // still open
+  }
+});

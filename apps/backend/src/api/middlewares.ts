@@ -92,7 +92,7 @@ import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
-import { assertStockBeforePayment } from "../lib/cart-stock";
+import { assertDraftOrderStock, assertStockBeforePayment } from "../lib/cart-stock";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
 import { StoreBuilderLead } from "../lib/builder-lead";
@@ -460,6 +460,20 @@ const gatewaySessionLimit = rateLimit({
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
   return isGatewayProvider(provider) ? gatewaySessionLimit(req, res, next) : next();
+}
+
+/** A draft order becomes an order only when there is stock for all its lines (issue 1796). */
+async function draftOrderStockGuard(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  try {
+    await assertDraftOrderStock(req.scope, req.params.id!);
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
 /** An online payment never starts for a cart there is too little stock for (issue 1795). */
@@ -1234,6 +1248,11 @@ export default defineMiddlewares({
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfPayment)],
+    },
+    {
+      matcher: "/admin/draft-orders/:id/convert-to-order",
+      methods: ["POST"],
+      middlewares: [draftOrderStockGuard],
     },
     // Whatever begins an order change runs alone per order (security review of PR 1680).
     ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(

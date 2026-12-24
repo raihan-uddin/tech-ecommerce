@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow, updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetBuilderCache } from "../../src/lib/builder";
 import { resetRateLimits } from "../../src/lib/rate-limit";
@@ -33,6 +33,7 @@ medusaIntegrationTestRunner({
     describe("staff quotations (#607)", () => {
       let store: Record<string, string>;
       let regionId: string;
+      let locationId: string;
       let variant: Record<string, string>;
       let sales: Opts & { user: { id: string } };
       let warehouse: Opts;
@@ -45,6 +46,7 @@ medusaIntegrationTestRunner({
         await seedRoles(container);
         store = { "x-publishable-api-key": seeded.publishableKey };
         regionId = seeded.regionId;
+        locationId = seeded.locationIds[0]!;
         variant = await seedBuilderCatalogue(container, seeded.salesChannelId);
         const as = async (role: string) => {
           const s = await staffUser(container, role);
@@ -94,6 +96,24 @@ medusaIntegrationTestRunner({
           .listAuditEntries({ action });
       const cartOf = async (who: Opts) =>
         (await api.post("/store/carts", { region_id: regionId }, who)).data.cart.id as string;
+      /** Makes a product's stock tracked; returns how to change it. */
+      const trackStock = async (variant_id: string, stocked_quantity: number) => {
+        const container = getContainer();
+        const inventory = container.resolve(Modules.INVENTORY);
+        const item = await inventory.createInventoryItems({ sku: "QUOTE-CAM" });
+        const at = { inventory_item_id: item.id, location_id: locationId };
+        await inventory.createInventoryLevels([{ ...at, stocked_quantity }]);
+        await container.resolve(ContainerRegistrationKeys.LINK).create({
+          [Modules.PRODUCT]: { variant_id },
+          [Modules.INVENTORY]: { inventory_item_id: item.id },
+          data: { required_quantity: 1 },
+        });
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProductVariants(variant_id, { manage_inventory: true });
+        return (stocked: number) =>
+          inventory.updateInventoryLevels([{ ...at, stocked_quantity: stocked }]);
+      };
       const setPrice = async (variantId: string, amount: number) => {
         await updateProductVariantsWorkflow(getContainer()).run({
           input: {
@@ -435,6 +455,44 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(409);
         expect(res.data).toMatchObject({ code: "lines_unavailable", variant_ids: [variant.xvr] });
         expect((await api.get(`${QUOTES}/${q.id}`, customer)).data.quotation.status).toBe("quoted");
+      });
+
+      it("accept with too little stock says so, adds nothing and stays open (issue 1796)", async () => {
+        const customer = await signUp("01711060810");
+        const setStock = await trackStock(variant.cam!, 4);
+        const q = (await create(sales, body(customer.id))).data.quotation;
+        const cartId = await cartOf(customer);
+        const accept = () => api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, customer);
+        const inCart = async () =>
+          (
+            (await api.get(`/store/carts/${cartId}`, customer)).data.cart.items as {
+              variant_id: string;
+              quantity: number;
+            }[]
+          ).map((l) => [l.variant_id, l.quantity]);
+        const refused = async () => {
+          const res = await accept();
+          expect([res.status, res.data.code]).toEqual([409, "out_of_stock"]);
+          expect((await api.get(`${QUOTES}/${q.id}`, customer)).data.quotation.status).toBe(
+            "quoted",
+          );
+        };
+
+        // 3 quoted fit in the 4 there are, but not with the 2 the cart already has.
+        const line = { variant_id: variant.cam, quantity: 2 };
+        expect((await api.post(`/store/carts/${cartId}/line-items`, line, customer)).status).toBe(
+          200,
+        );
+        await refused();
+        expect(await inCart()).toEqual([[variant.cam, 2]]);
+
+        // Too few for the quotation alone.
+        await setStock(2);
+        await refused();
+        expect(await inCart()).toEqual([[variant.cam, 2]]);
+
+        await setStock(5);
+        expect((await accept()).status).toBe(200);
       });
     });
   },

@@ -1,5 +1,9 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import {
+  ChangeActionType,
+  ContainerRegistrationKeys,
+  MedusaError,
+} from "@medusajs/framework/utils";
 
 /**
  * Medusa checks stock one cart line at a time, in the cart and again when it reserves at
@@ -146,4 +150,80 @@ export async function assertStockBeforePayment(container: MedusaContainer, colle
   )?.cart;
   // Not a cart's collection (or none): core answers as it always does.
   await assertCartStock(container, cart?.sales_channel_id, cart?.items ?? [], { single: true });
+}
+
+type OrderLine = {
+  id: string;
+  variant_id?: string | null;
+  quantity: unknown;
+  title?: string | null;
+  variant_title?: string | null;
+};
+type OrderChange = {
+  actions?:
+    | ({
+        action?: string;
+        details?: { reference_id?: string; allow_backorder?: boolean } | null;
+      } | null)[]
+    | null;
+};
+
+/**
+ * Before a staff draft order becomes an order (issue 1796), which is when its stock is reserved:
+ * all its lines together, also a single one. Staff read which products are short and by how many,
+ * in both languages (the admin does not translate server errors).
+ */
+export async function assertDraftOrderStock(container: MedusaContainer, orderId: string) {
+  const query = container.resolve(ContainerRegistrationKeys.QUERY);
+  const [{ data: orders }, { data: changes }] = await Promise.all([
+    query.graph({
+      entity: "order",
+      fields: [
+        "is_draft_order",
+        "sales_channel_id",
+        "items.id",
+        "items.variant_id",
+        "items.quantity",
+        "items.title",
+        "items.variant_title",
+      ],
+      filters: { id: orderId },
+    }),
+    query.graph({
+      entity: "order_change",
+      fields: ["actions.action", "actions.details"],
+      filters: { order_id: orderId },
+    }),
+  ]);
+  const order = orders[0] as unknown as
+    | { is_draft_order?: boolean; sales_channel_id?: string | null; items?: (OrderLine | null)[] }
+    | undefined;
+  // Unknown, or an order already: core answers as it always does.
+  if (!order?.is_draft_order) return;
+  // Lines staff added with "allow backorder" are never limited, as in core's own check.
+  const backorder = new Set(
+    (changes as unknown as OrderChange[])
+      .flatMap((c) => c.actions ?? [])
+      .filter((a) => a?.action === ChangeActionType.ITEM_ADD && a.details?.allow_backorder)
+      .map((a) => a!.details!.reference_id),
+  );
+  const lines = (order.items ?? []).filter((l): l is OrderLine => !!l && !backorder.has(l.id));
+  const shortages = await stockShortages(container, order.sales_channel_id, lines);
+  if (!shortages.length) return;
+  const name = (l: OrderLine) =>
+    l.variant_title && l.variant_title !== "Default" ? `${l.title} (${l.variant_title})` : l.title;
+  const short = shortages.map((s) => ({
+    products: [
+      ...new Set(lines.filter((l) => s.variant_ids.includes(l.variant_id ?? "")).map(name)),
+    ].join(", "),
+    by: s.short,
+  }));
+  throw new MedusaError(
+    MedusaError.Types.NOT_ALLOWED,
+    `Not enough stock. ${short.map((s) => `${s.products}: ${s.by} short`).join("; ")}. ` +
+      `Lower the quantity or add stock first. / ` +
+      `যথেষ্ট স্টক নেই। ${short.map((s) => `${s.products}: ${s.by} কম`).join("; ")}। ` +
+      `পরিমাণ কমান অথবা আগে স্টক যোগ করুন।`,
+    MedusaError.Codes.INSUFFICIENT_INVENTORY,
+  );
 }

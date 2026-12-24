@@ -1535,6 +1535,7 @@
       "quotation_cancelled": "This quotation was cancelled.",
       "quotation_accepted": "This quotation has already been accepted.",
       "lines_unavailable": "Some products in this quotation are not available now. Ask us for a new quote.",
+      "out_of_stock": "There is not enough stock for this quotation now, so nothing was added. If your cart already has the same products, remove them and try again, or call us.",
       "share_limit": "You have made many share links just now. Please try again in a few minutes."
     },
     "loadFailed": "We couldn't load this list. Please try again in a moment.",
