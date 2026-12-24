@@ -55,6 +55,16 @@ describe("deliveredCod (issue 499)", () => {
     ],
     ["marked delivered without a shipment", order([parcel("1", done)]), ["1", 2000]],
     [
+      "marked delivered without a shipment, then the parcel whose label had the cash is cancelled",
+      order([parcel("1", { canceled_at: "2026-12-20T11:00:00Z" }), parcel("2", done)]),
+      ["2", null],
+    ],
+    [
+      "marked delivered without a shipment, another parcel was cancelled before",
+      order([parcel("1", { canceled_at: "2026-12-20T09:00:00Z" }), parcel("2", done)]),
+      ["2", 2000],
+    ],
+    [
       "recorded already",
       order([parcel("1", { ...sent(2000), ...done })], {
         payment: { captured_at: AT, captures: [{ amount: 2000 }] },

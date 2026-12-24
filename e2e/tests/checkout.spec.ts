@@ -615,7 +615,7 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   await page.getByRole("button", { name: "অর্ডার করুন" }).click();
 
   await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
-  await expect(page.getByText("পণ্য হাতে পেয়ে নগদে ৳3,260 পেমেন্ট করুন।")).toBeVisible();
+  await expect(page.getByText("পণ্য হাতে পেয়ে ক্যাশে ৳3,260 পেমেন্ট করুন।")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "চেকআউটের ধাপ" })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "অর্ডারের ধাপ" }).getByRole("listitem")).toHaveText([
     /অর্ডার করা হয়েছে: সম্পন্ন$/,

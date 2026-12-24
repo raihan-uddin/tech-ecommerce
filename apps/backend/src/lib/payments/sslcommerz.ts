@@ -161,6 +161,15 @@ export function ipnSignature(fields: Record<string, unknown>, storePassword: str
   );
 }
 
+/** Only what SSLCOMMERZ signed: anyone can add fields to a genuine notification. */
+export const signedFields = (fields: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    String(fields.verify_key ?? "")
+      .split(",")
+      .filter((name) => fields[name] != null)
+      .map((name) => [name, fields[name]]),
+  );
+
 /**
  * True when the IPN was signed with our store password and names our store. The fields that
  * matter must be among the signed ones, or a signed IPN could carry unsigned extras.
@@ -169,6 +178,11 @@ export function ipnIsGenuine(cfg: SslConfig, fields: Record<string, unknown>): b
   const names = String(fields.verify_key ?? "").split(",");
   if (names.includes("store_passwd")) return false;
   if (!["tran_id", "status", "store_id"].every((name) => names.includes(name))) return false;
+  // The signature is over "name=value&name=value": with "&name=" inside a value, or a "&" in a
+  // name, the same text could be read as other fields. A "&" alone is fine: banks have it.
+  if (names.some((n) => n.includes("&") || /&[^&=]*=/.test(String(fields[n] ?? "")))) {
+    return false;
+  }
   if (fields.store_id !== cfg.store_id || typeof fields.verify_sign !== "string") return false;
   const theirs = Buffer.from(fields.verify_sign.toLowerCase(), "utf8");
   const ours = Buffer.from(ipnSignature(fields, cfg.store_password), "utf8");
