@@ -67,7 +67,7 @@ async function confirmGoogleEmail(
     .resolve(Modules.CUSTOMER)
     .listCustomers({ id: customerId }, { select: ["id", "email"], take: 1 });
   if (customer?.email?.trim().toLowerCase() !== profile.email) return;
-  await confirmCustomerEmail(scope, customerId, profile.email, "google");
+  await confirmCustomerEmail(scope, customerId, profile.email, "google", true);
 }
 
 function verifiedProfile(meta: Record<string, unknown> | null | undefined): GoogleProfile | null {
@@ -132,7 +132,7 @@ export async function googleCustomer(
     },
   });
   // The account's email is the address Google verified.
-  await confirmCustomerEmail(scope, customer.id, profile.email, "google");
+  await confirmCustomerEmail(scope, customer.id, profile.email, "google", true);
   await audit("customer.google_created", customer.id);
   return { customer_id: customer.id, result: "created", has_phone: false };
 }

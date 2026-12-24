@@ -72,23 +72,53 @@ export const confirmedCustomerSql = (ref: string) => `exists (
      and cc.deleted_at is null and lower(cc.email) = ec.email)`;
 
 /**
+ * SQL condition: the customer `ref` confirmed their email as the account's holder (issue 2112):
+ * the confirm or email-change link was opened while signed in to this account, or Google gave the
+ * address at a sign-in. Orders placed without signing in join the account only then
+ * (lib/order-join.ts).
+ */
+export const holderConfirmedSql = (ref: string) => `exists (
+  select 1 from customer_email_confirmation ec join customer cc on cc.id = ec.customer_id
+   where ec.customer_id = ${ref} and ec.deleted_at is null and ec.confirmed_at is not null
+     and cc.deleted_at is null and lower(cc.email) = ec.email and ec.holder_email = ec.email)`;
+
+/**
  * Records that `email` is confirmed for the customer. `db` is the PG connection or a transaction
- * of it. A pending link is dropped. Marking the same address again writes nothing.
+ * of it. A pending link is dropped. `holder`: the account's holder confirmed it (see
+ * `holderConfirmedSql`). Marking the same address again writes nothing, except a holder's
+ * confirmation the row does not have yet: only that is added then. Without `holder`, the
+ * holder's confirmation of the same address stays and that of another address goes.
  */
 export async function markEmailConfirmed(
   db: Trx,
   customerId: string,
   email: string,
   source: EmailConfirmSource,
+  holder = false,
 ) {
+  const fresh = `(e.email is distinct from excluded.email or e.confirmed_at is null)`;
   await db.raw(
-    `insert into customer_email_confirmation as e (id, customer_id, email, confirmed_at, source)
-     values (?, ?, ?, now(), ?)
+    `insert into customer_email_confirmation as e
+       (id, customer_id, email, confirmed_at, source, holder_email)
+     values (?, ?, ?, now(), ?, ?)
      on conflict (customer_id) where deleted_at is null do update
-        set email = excluded.email, confirmed_at = now(), source = excluded.source,
+        set email = excluded.email,
+            confirmed_at = case when ${fresh} then now() else e.confirmed_at end,
+            source = case when ${fresh} then excluded.source else e.source end,
+            holder_email = case when excluded.holder_email is not null then excluded.holder_email
+                                when e.email is distinct from excluded.email then null
+                                else e.holder_email end,
             token_hash = null, token_email = null, token_expires_at = null, updated_at = now()
-      where e.email is distinct from excluded.email or e.confirmed_at is null`,
-    [generateEntityId(undefined, "emconf"), customerId, lower(email), source],
+      where ${fresh}
+         or (excluded.holder_email is not null
+             and e.holder_email is distinct from excluded.holder_email)`,
+    [
+      generateEntityId(undefined, "emconf"),
+      customerId,
+      lower(email),
+      source,
+      holder ? lower(email) : null,
+    ],
   );
 }
 
@@ -98,20 +128,26 @@ export const confirmCustomerEmail = (
   customerId: string,
   email: string,
   source: EmailConfirmSource,
-) => markEmailConfirmed(pgOf(scope), customerId, email, source);
+  holder = false,
+) => markEmailConfirmed(pgOf(scope), customerId, email, source, holder);
 
-/** The customer's email and whether it is confirmed. */
+/** The customer's email, whether it is confirmed, and whether by the account's holder. */
 export async function emailConfirmation(
   scope: MedusaContainer,
   customerId: string,
-): Promise<{ email: string | null; confirmed: boolean }> {
+): Promise<{ email: string | null; confirmed: boolean; holder: boolean }> {
   const { rows } = await pgOf(scope).raw(
-    `select c.email, ${confirmedCustomerSql("c.id")} as confirmed
+    `select c.email, ${confirmedCustomerSql("c.id")} as confirmed,
+            ${holderConfirmedSql("c.id")} as holder
        from customer c where c.id = ? and c.deleted_at is null`,
     [customerId],
   );
   const email = typeof rows[0]?.email === "string" && rows[0].email ? rows[0].email : null;
-  return { email, confirmed: !!email && rows[0]?.confirmed === true };
+  return {
+    email,
+    confirmed: !!email && rows[0]?.confirmed === true,
+    holder: !!email && rows[0]?.holder === true,
+  };
 }
 
 export const emailConfirmed = async (scope: MedusaContainer, customerId: string) =>
@@ -153,8 +189,9 @@ const unavailable = () =>
   );
 
 /**
- * Emails the customer a link that confirms their account email. `confirmed` when it already is
- * (nothing is sent). 409 `no_email` without an email on the account; 429 `recipient_limit` when
+ * Emails the customer a link that confirms their account email. `confirmed` when it already is,
+ * by the account's holder (nothing is sent); an address confirmed in another way gets the link,
+ * so the holder can confirm it while signed in. 409 `no_email` without an email on the account; 429 `recipient_limit` when
  * the address has had its links for the day; 503 `email_unavailable` when no email can be sent.
  */
 export async function sendEmailConfirmation(
@@ -162,7 +199,7 @@ export async function sendEmailConfirmation(
   customerId: string,
   locale: "en" | "bn",
 ): Promise<{ status: "sent" | "confirmed" }> {
-  const { email, confirmed } = await emailConfirmation(scope, customerId);
+  const { email, confirmed, holder } = await emailConfirmation(scope, customerId);
   if (!email) {
     throw new EmailConfirmationError(
       "no_email",
@@ -170,7 +207,7 @@ export async function sendEmailConfirmation(
       "Add an email address to your account first.",
     );
   }
-  if (confirmed) return { status: "confirmed" };
+  if (confirmed && holder) return { status: "confirmed" };
 
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
   if (!process.env.STOREFRONT_URL && process.env.NODE_ENV === "production") {
@@ -239,18 +276,22 @@ export async function sendEmailConfirmation(
  * Completes a confirm-your-email link: one conditional read under a lock, so a token works once.
  * The link confirms the address it was sent to; if the account's email is no longer that
  * address, it is refused. Any refusal is the same 400 `invalid_token`.
+ * `actorId`: the customer the request is signed in as, if any. Only when that is the link's own
+ * customer does the address count as confirmed by the account's holder (`holder` in the answer);
+ * a link opened anywhere else leaves that as it was.
  */
 export async function completeEmailConfirmation(
   scope: MedusaContainer,
   token: string,
-): Promise<{ ok: true }> {
+  actorId?: string,
+): Promise<{ ok: true; holder: boolean; customerId: string }> {
   const invalid = () =>
     new EmailConfirmationError(
       "invalid_token",
       400,
       "This confirmation link is invalid or has expired.",
     );
-  await pgOf(scope).transaction(async (trx) => {
+  return pgOf(scope).transaction(async (trx) => {
     // The customer row is locked first, as an email change does (customer-credentials.ts), so the
     // two cannot deadlock; the token is then read again under its own lock.
     const pending = `select id, customer_id, token_email from customer_email_confirmation
@@ -266,12 +307,15 @@ export async function completeEmailConfirmation(
     const row = rows[0] as { id: string; customer_id: string; token_email: string } | undefined;
     if (!row) throw invalid();
     if (!found.length || lower(found[0]!.email) !== row.token_email) throw invalid();
+    const holder = !!actorId && actorId === row.customer_id;
     await trx.raw(
       `update customer_email_confirmation
           set email = token_email, confirmed_at = now(), source = 'link',
+              holder_email = case when ? then token_email
+                                  when email = token_email then holder_email end,
               token_hash = null, token_email = null, token_expires_at = null, updated_at = now()
         where id = ?`,
-      [row.id],
+      [holder, row.id],
     );
     // As for the other credential changes: field names only, no IP or user agent.
     await recordAuditInTransaction(trx, {
@@ -281,6 +325,6 @@ export async function completeEmailConfirmation(
       entity_id: row.customer_id,
       after: { fields: ["email"] },
     });
+    return { ok: true as const, holder, customerId: row.customer_id };
   });
-  return { ok: true };
 }

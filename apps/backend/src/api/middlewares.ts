@@ -150,6 +150,11 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
+import {
+  joinGuestOrdersAfter,
+  joinGuestOrdersAfterSignIn,
+  signedInCustomer,
+} from "../lib/order-join";
 import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { staffLoginLockout } from "../lib/staff/login-lockout";
@@ -1374,7 +1379,13 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
     },
-    { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
+    {
+      // A signed-in customer whose cart was a guest's (issue 2055) finds the order in the account
+      // when its email and mobile number are the account's (issue 2112).
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [addOrderToken, joinGuestOrdersAfter("order_placed", signedInCustomer)],
+    },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
     // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
     // for a known order. 24 h: 5 per phone, so the (sequential) order numbers of a known phone
@@ -1857,6 +1868,8 @@ export default defineMiddlewares({
           identifiers: bodyKey("identifier"),
         }),
         validateAndTransformBody(LoginBody),
+        // Once the answer is sent: orders placed without signing in join the account (#2112).
+        joinGuestOrdersAfterSignIn,
         resolveLoginIdentifier,
         // Again on the account's number, so its phone and its email share one counter.
         rateLimit({

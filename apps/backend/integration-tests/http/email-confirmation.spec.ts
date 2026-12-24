@@ -165,7 +165,7 @@ medusaIntegrationTestRunner({
         const before = await status(me);
         expect(before.status).toBe(200);
         expect(before.headers["cache-control"]).toBe("private, no-store");
-        expect(before.data).toEqual({ email, confirmed: false });
+        expect(before.data).toEqual({ email, confirmed: false, holder: false });
 
         // Only the token's SHA-256 is stored, with the address the link was sent to.
         const token = tokenIn(mail!.text);
@@ -178,8 +178,8 @@ medusaIntegrationTestRunner({
         // The link works without a sign-in (it may be opened on another device).
         const done = await complete(token);
         expect(done.status).toBe(200);
-        expect(done.data).toEqual({ ok: true, kind: "confirmed" });
-        expect((await status(me)).data).toEqual({ email, confirmed: true });
+        expect(done.data).toEqual({ ok: true, kind: "confirmed", holder: false });
+        expect((await status(me)).data).toEqual({ email, confirmed: true, holder: false });
         const row = await rowOf(me.id);
         expect(row).toMatchObject({ email, source: "link", token_hash: null, token_email: null });
 
@@ -211,7 +211,11 @@ medusaIntegrationTestRunner({
 
         const sentBefore = brevo.sent.length;
         const phoneOnly = await signUp("01711158803");
-        expect((await status(phoneOnly)).data).toEqual({ email: null, confirmed: false });
+        expect((await status(phoneOnly)).data).toEqual({
+          email: null,
+          confirmed: false,
+          holder: false,
+        });
         const refused = await ask(phoneOnly);
         expect(refused.status).toBe(409);
         expect(refused.data.code).toBe("no_email");
@@ -243,9 +247,18 @@ medusaIntegrationTestRunner({
         expect(old.data).toEqual(INVALID);
         expect((await status(me)).data.confirmed).toBe(false);
         expect((await complete(tokenIn(second!.text))).status).toBe(200);
-        expect((await status(me)).data.confirmed).toBe(true);
+        expect((await status(me)).data).toMatchObject({ confirmed: true, holder: false });
 
-        // Already confirmed: says so and sends nothing.
+        // Confirmed, but not while signed in to the account: the link is sent again, and opened
+        // in the account's own browser it is the holder's confirmation (issue 2112).
+        expect((await ask(me)).data).toEqual({ status: "sent" });
+        const third = (await waitForSent(email, 3))[2];
+        const own = await complete(tokenIn(third!.text), me.auth);
+        expect(own.data).toEqual({ ok: true, kind: "confirmed", holder: true });
+        expect((await status(me)).data).toEqual({ email, confirmed: true, holder: true });
+        expect(await rowOf(me.id)).toMatchObject({ email, holder_email: email });
+
+        // Already confirmed by the holder: says so and sends nothing.
         const sentBefore = brevo.sent.length;
         const none = await ask(me);
         expect(none.status).toBe(200);
@@ -279,8 +292,13 @@ medusaIntegrationTestRunner({
         expect((await ask(me)).data).toEqual({ status: "sent" });
         const fresh = tokenIn(sentTo(email)[1]!.text);
         const other = await signUp("01711158806", "other@example.test");
-        expect((await complete(fresh, other.auth)).data).toEqual({ ok: true, kind: "confirmed" });
-        expect((await status(me)).data.confirmed).toBe(true);
+        // It is not the holder's confirmation then.
+        expect((await complete(fresh, other.auth)).data).toEqual({
+          ok: true,
+          kind: "confirmed",
+          holder: false,
+        });
+        expect((await status(me)).data).toMatchObject({ confirmed: true, holder: false });
         expect((await status(other)).data.confirmed).toBe(false);
       });
 
@@ -335,7 +353,11 @@ medusaIntegrationTestRunner({
         // Any change of the email (here by staff, through the customer module).
         const customers = getContainer().resolve(Modules.CUSTOMER);
         await customers.updateCustomers(me.id, { email: "after@example.test" });
-        expect(await flag(me.id)).toEqual({ email: "after@example.test", confirmed: false });
+        expect(await flag(me.id)).toEqual({
+          email: "after@example.test",
+          confirmed: false,
+          holder: false,
+        });
 
         // A link asked for the new address…
         expect((await ask(me)).data).toEqual({ status: "sent" });
@@ -363,7 +385,11 @@ medusaIntegrationTestRunner({
         const done = await complete(token);
         expect(done.status).toBe(200);
         expect(done.data).toEqual({ ok: true, kind: "changed" });
-        expect(await flag(me.id)).toEqual({ email: "moved@example.test", confirmed: true });
+        expect(await flag(me.id)).toEqual({
+          email: "moved@example.test",
+          confirmed: true,
+          holder: false,
+        });
         expect(await rowOf(me.id)).toMatchObject({
           email: "moved@example.test",
           source: "email_change",
