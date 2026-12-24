@@ -6,22 +6,13 @@ name: Lighthouse
 # in .github/lighthouse/lighthouserc.json; see "Budgets" in docs/runbooks/lighthouse-ci.md.
 # Nothing leaves the runner: no Lighthouse CI server and no temporary public storage; the report
 # is kept as a build artifact. Not a required check (it takes about 8 minutes): run it by hand
-# from the Actions tab (also on a PR branch), or it runs on main after a merge that changes
+# from the Actions tab (also on a PR branch), or it runs on main every 4 hours after a merge that changed
 # storefront, UI, tokens, client config or the mock API. Not on pull requests (owner, 17 Dec):
 # its timing budgets are noisy on shared runners and it held up unrelated PRs.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "apps/storefront/**"
-      - "packages/ui/**"
-      - "packages/tokens/**"
-      - "packages/clients/**"
-      - "clients/tmebd/**"
-      - "e2e/mock/**"
-      - ".github/lighthouse/**"
-      - ".github/workflows/lighthouse.yml"
+  schedule:
+    - cron: "17 */4 * * *"
 
 concurrency:
   group: lighthouse-${{ github.ref }}
@@ -29,9 +20,44 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  since:
+    # Every 4 hours, but only when main changed something these pages are built from since the last
+    # green run (a run that found nothing to do is green too, and becomes the new starting point).
+    # The report names the pull requests merged since then.
+    name: what changed since the last run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.since.outputs.run }}
+    steps:
+      - id: since
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/lighthouse.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          run=true
+          # No earlier run, or the comparison fails: measure.
+          if [ -n "$last" ] && gh api "repos/$GITHUB_REPOSITORY/compare/$last...$GITHUB_SHA?per_page=100" --paginate > compare.json; then
+            {
+              echo "### Merged since the last green run (${last:0:9})"
+              jq -r '.commits[].commit.message | capture("^Merge pull request (?<n>#[0-9]+) from [^/]+/(?<b>[^\n]+)") | "- \(.n) \(.b)"' compare.json
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            # The file list is on the first page, at most 300 long: a full one counts as changed.
+            jq -rs '.[0].files | if length >= 300 then "clients/tmebd/" else .[] | .filename, (.previous_filename // empty) end' compare.json > files.txt
+            if [ "$GITHUB_EVENT_NAME" = schedule ] &&
+              ! grep -qE '^(apps/storefront|packages/(ui|tokens|clients)|clients/tmebd|e2e/mock|\.github/lighthouse)/|^\.github/workflows/lighthouse\.yml$' files.txt; then
+              run=false
+              echo "Nothing these pages are built from changed: not measured." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
   lighthouse:
+    needs: since
+    if: ${{ !cancelled() && needs.since.outputs.run != 'false' }}
     name: lighthouse (tmebd, mobile, storefront + mock API)
     runs-on: ubuntu-latest
     timeout-minutes: 25

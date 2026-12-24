@@ -4,9 +4,9 @@ Issue #265. A GitHub Actions job (`.github/workflows/lighthouse.yml`) runs Light
 
 ## When it runs
 
-- On every push to `main` (since 17 Dec 2026, CI by area: pull requests no longer run it, to save about 8 minutes each).
+- On `main` every 4 hours (since 24 Dec 2026; before that on every push), when something these pages are built from changed since the last green run. The job summary names the pull requests merged since then: one of them caused a new failure. Pull requests do not run it.
 - By hand: Actions tab, Lighthouse, Run workflow. Run it on a pull request branch that changes page weight or layout.
-- It is **not a required check**. Look at the `main` run after merging page changes.
+- It is **not a required check**. Look at the next `main` run after merging page changes.
 
 ## What it measures
 

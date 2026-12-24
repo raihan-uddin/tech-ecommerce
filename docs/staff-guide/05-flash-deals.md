@@ -11,11 +11,16 @@ A flash deal is a short sale with a start and an end. It shows on the home page 
 3. Fill in the **start date** and the **expiry date**, both with a time. A flash deal needs both. The month comes first: 12/31/2026 is 31 December.
 4. Leave **Customer availability** empty. A flash deal is for every customer.
 5. Press **Continue**. Tick the products and press **Continue** again.
-6. Type the deal price in the column **Price BDT**, lower than the normal price. Leave **Price Bangladesh** empty. `[screenshot]`
+6. Type the deal price in the column **Price BDT**, lower than the normal price. Leave **Price Bangladesh** empty.
+
+   ![The step Prices with the deal prices under Price BDT](img/05-deal-prices.webp)
+
 7. Press **Save**. The page of the price list opens.
 8. In the card **Flash deal**, switch on **Show as flash deal**.
 9. If you want a limit, type a **deal quantity** for each product. Empty = no limit.
-10. Press **Save**. The card now says **Live** or **Scheduled**. `[screenshot]`
+10. Press **Save**. The card now says **Live** or **Scheduled**.
+
+    ![The card Flash deal, switched on and Live](img/05-flash-card-en.webp)
 
 **With Show as flash deal switched off**, customers still pay the deal price from the start time, and the deal quantity does not limit anything. To stop a deal, set the price list to **Draft** (see below).
 
