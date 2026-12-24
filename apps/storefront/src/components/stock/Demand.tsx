@@ -18,7 +18,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
 import { dhakaLatest, dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
-import { AlertHeld } from "./AlertHeld.tsx";
+import { AlertOwnNote, alertWaits } from "./AlertOwnNote.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
 
@@ -97,13 +97,13 @@ export function NotifyForm({ variantId }: { variantId: string }) {
       toasted.current = true;
       // GA4 generate_lead (issue 552). Nothing the shopper typed is sent.
       track("generate_lead", { lead_source: "notify_me" });
-      if (!state.held) toast?.({ variant: "success", tone: "dark", message: t("notifySent") });
+      if (!state.own) toast?.({ variant: "success", tone: "dark", message: t("notifySent") });
     }
-  }, [state.status, state.held, toast, t]);
-  if (state.status === "sent" && state.held) {
+  }, [state.status, state.own, toast, t]);
+  if (state.status === "sent" && state.own) {
     return (
-      <Alert variant="warning" live>
-        {t("notifySent")} <AlertHeld />
+      <Alert variant={alertWaits(state.own) ? "warning" : "success"} live>
+        {t("notifySent")} <AlertOwnNote own={state.own} />
       </Alert>
     );
   }
@@ -201,9 +201,9 @@ function RequestForm({
             <p className="text-body text-fg-secondary">
               {state.phone ? t("requestSentCall", { phone: state.phone }) : t("requestSentText")}
             </p>
-            {state.held ? (
+            {state.own ? (
               <p className="text-body text-fg-secondary">
-                <AlertHeld />
+                <AlertOwnNote own={state.own} />
               </p>
             ) : null}
             <Button variant="secondary" size="cta" onClick={onDone}>

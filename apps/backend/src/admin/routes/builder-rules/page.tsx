@@ -36,6 +36,7 @@ import {
   TestBuildDrawer,
 } from "../../components/builder-test";
 import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { formatTaka } from "../../lib/money";
 import { usePermissions } from "../../lib/permissions";
@@ -519,7 +520,7 @@ const BuilderRulesPage = () => {
               bn: "প্রতি ক্যামেরার বিটরেট (H.265), যা দিয়ে “কত দিনের রেকর্ডিং” থেকে হার্ডডিস্কের সাইজ হিসাব হয়। গ্রাহককে দেখানো রেকর্ডিং দিন একটি আনুমানিক হিসাব।",
             }}
           >
-            <Table>
+            <ScrollTable label={{ en: "Recording storage", bn: "রেকর্ডিং স্টোরেজ" }}>
               <Table.Header>
                 <Table.Row>
                   <Table.HeaderCell>
@@ -588,7 +589,7 @@ const BuilderRulesPage = () => {
                   );
                 })}
               </Table.Body>
-            </Table>
+            </ScrollTable>
             {canEdit && (
               <AddResolution
                 taken={resolutions}

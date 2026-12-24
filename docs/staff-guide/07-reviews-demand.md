@@ -32,6 +32,8 @@ Where: **Demand**.
 
 Price alerts (a customer waiting for a lower price) are sent by email automatically. They do not show in this board yet.
 
+**"I did not get my alert."** One address gets at most 3 alert emails in 24 hours; the others follow later, if the product is still in stock or the price is still low. Somebody who stopped alert emails gets none: with an account, they turn them on again under *Profile & Security → Emails from us*. An alert of a customer who is signed in always goes to the email on their account, once it is confirmed.
+
 ## Back in stock
 
 When stock goes above 0, the shop sends the Notify me emails by itself.
