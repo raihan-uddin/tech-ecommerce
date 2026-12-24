@@ -68,8 +68,6 @@ longer asked about until the courier is switched on again.
   no callback, status is asked every 15 minutes.
 - Partial deliveries, returns and Steadfast's "approval pending" statuses are shown as the
   courier reports them; staff handle them by hand.
-- Booking several parcels at once and the price and area lookups have no screen yet: they are
-  admin API routes only.
 
 ## Tracking numbers a customer cannot look up
 

@@ -12,7 +12,7 @@ seo_description: "What personal data {{business.tradingName}} collects, why, and
 ## In short
 
 - We collect your name, mobile number and delivery address when you order or create an account.
-- We share delivery details with the courier. We do not sell your personal information.
+- When a courier delivers your parcel, we share the delivery details with that courier. We do not sell your personal information.
 - Google Analytics counts visits anonymously, without cookies; analytics cookies are set only if you accept them.
 
 This policy explains what information {{business.legalName}} ("we") collects on {{site.url}} and how we use it.
