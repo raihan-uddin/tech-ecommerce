@@ -44,6 +44,32 @@ describe("taps before React is ready", () => {
     expect(other.requestSubmit).not.toHaveBeenCalled();
   });
 
+  it("leaves a form alone once React has answered it", () => {
+    let early: string | null = "submit";
+    const f = {
+      getAttribute: () => early,
+      removeAttribute: () => (early = null),
+      requestSubmit: vi.fn(),
+    };
+    answered(f as unknown as HTMLFormElement);
+    listeners.change!({ target: { tagName: "INPUT", type: "checkbox", form: f } });
+    vi.runAllTimers();
+    expect(f.requestSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps a tap for ten seconds, counted from the last one", () => {
+    const button = { isConnected: true, disabled: false } as HTMLButtonElement;
+    const tap = () => listeners.click!({ target: { closest: () => button } });
+    tap();
+    vi.advanceTimersByTime(9_000);
+    tap();
+    vi.advanceTimersByTime(9_000);
+    expect(takeEarlyTap(button)).toBe(true);
+    tap();
+    vi.advanceTimersByTime(10_000);
+    expect(takeEarlyTap(button)).toBe(false);
+  });
+
   it("keeps the last tap for its own button, once; a click elsewhere drops it", () => {
     const button = { isConnected: true, disabled: false } as HTMLButtonElement;
     listeners.click!({ target: { closest: () => button } });

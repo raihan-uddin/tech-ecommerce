@@ -1,8 +1,8 @@
 /**
  * Taps and choices made before React is ready (issue 1827): React does not answer those, on a
  * slow phone the first two seconds of a page. EARLY_TAP_SCRIPT runs with the first HTML and keeps
- * the last one in `window.__early`; a click anywhere else, or leaving the page, drops it. Enter
- * and Space on a button are clicks too.
+ * the last one in `window.__early`; a click anywhere else, leaving the page, or ten seconds
+ * drop it. Enter and Space on a button are clicks too.
  *
  * - `data-early="submit"` on a GET form: a changed select or checkbox submits the form, which is
  *   a plain page load until React is ready.
@@ -12,8 +12,8 @@
  * Listens on the window in the capture phase: React stops events it cannot answer yet.
  */
 export const EARLY_TAP_SCRIPT =
-  `(function(w){` +
-  `w.addEventListener("click",function(e){w.__early=e.target.closest&&e.target.closest('[data-early="tap"]')},true);` +
+  `(function(w){var d;` +
+  `w.addEventListener("click",function(e){clearTimeout(d);d=setTimeout(function(){w.__early=null},1e4);w.__early=e.target.closest&&e.target.closest('[data-early="tap"]')},true);` +
   `w.addEventListener("change",function(e){var t=e.target,f=t.form;` +
   `if(!f||f.getAttribute("data-early")!=="submit"||!(t.type==="checkbox"||t.tagName==="SELECT"))return;` +
   `w.__early=f;setTimeout(function(){if(w.__early===f){w.__early=null;f.requestSubmit()}})},true)` +
@@ -21,8 +21,12 @@ export const EARLY_TAP_SCRIPT =
 
 type EarlyWindow = Window & { __early?: Element | null };
 
-/** React answered this tap or change itself. */
-export function answered() {
+/**
+ * React answered this tap or change itself. It answers a checkbox on `click`, before the browser's
+ * `change`: its `form` is therefore no longer the script's.
+ */
+export function answered(form?: HTMLFormElement) {
+  form?.removeAttribute("data-early");
   (window as EarlyWindow).__early = null;
 }
 

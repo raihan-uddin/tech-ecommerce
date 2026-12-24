@@ -68,7 +68,7 @@ export function ListingControls({
       data-early="submit"
       onSubmit={(e) => submit(e)}
       onChange={(e) => {
-        answered();
+        answered(e.currentTarget);
         e.currentTarget.requestSubmit();
       }}
       className="flex min-w-0 flex-1 items-center gap-2 md:flex-none lg:gap-3"

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { holdScripts } from "./helpers.ts";
 
 // A tap or a choice made before the page's scripts are ready must not get lost: a filter or sort
@@ -130,18 +130,19 @@ test("only the last early tap counts", async ({ page, isMobile }) => {
   await expect(page.getByRole("dialog", { name: "Filters" })).toHaveCount(0);
 });
 
+/** React answers `field` itself from here on; an idle network does not say so on a busy machine. */
+const ready = (field: Locator) =>
+  expect
+    .poll(() =>
+      field.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
+    )
+    .toBe(true);
+
 test("once the scripts are ready a choice is applied once, without a page load", async ({
   page,
 }) => {
   await page.goto(LISTING);
-  // React answers the field itself from here on; an idle network does not say so on a busy machine.
-  await expect
-    .poll(() =>
-      page
-        .getByLabel("Sort by")
-        .evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
-    )
-    .toBe(true);
+  await ready(page.getByLabel("Sort by"));
   const loads = pageLoads(page);
   await page.getByLabel("Sort by").selectOption("price_asc");
   await expect(page).toHaveURL(/sort=price_asc/);
@@ -149,4 +150,29 @@ test("once the scripts are ready a choice is applied once, without a page load",
   expect(loads).toEqual([]);
   await page.goBack();
   await expect(page).not.toHaveURL(/sort=/); // one step back, so one entry was added
+});
+
+test("once the scripts are ready a ticked filter is sent once", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the sidebar is desktop only");
+  await page.addInitScript(() => {
+    const w = window as { submits?: number };
+    window.addEventListener("submit", () => (w.submits = (w.submits ?? 0) + 1), true);
+  });
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    const { rsc, "next-router-prefetch": prefetch } = r.headers();
+    if (rsc && !prefetch && r.url().includes("in_stock=1")) requests.push(r.url());
+  });
+  await page.goto(LISTING);
+  const box = page.getByRole("checkbox", { name: /^In Stock/ });
+  await ready(box);
+  const loads = pageLoads(page);
+  await box.check();
+  await expect(page).toHaveURL(/in_stock=1/);
+  await expect(page.getByRole("link", { name: /In Stock/ }).first()).toBeVisible();
+  expect(await page.evaluate(() => (window as { submits?: number }).submits)).toBe(1);
+  expect(requests).toHaveLength(1);
+  expect(loads).toEqual([]);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/in_stock/);
 });

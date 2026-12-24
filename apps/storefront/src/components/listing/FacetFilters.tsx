@@ -406,7 +406,7 @@ export function FacetSidebar({
         onChange={(e) => {
           // Text fields (brand search, price) are not choices: only a ticked box submits.
           if (e.target instanceof HTMLInputElement && e.target.type === "checkbox") {
-            answered();
+            answered(e.currentTarget);
             e.currentTarget.requestSubmit();
           }
         }}
