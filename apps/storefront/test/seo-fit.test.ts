@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 import { charCount } from "@technova/clients/content-rules";
@@ -9,10 +9,18 @@ import { excerpt, fitDescription, fitTitle } from "../src/lib/seo-fit.ts";
 
 // Issue 1645: generated titles fit about 60 characters and descriptions about 160.
 const clients = new URL("../../../clients/", import.meta.url);
-const shops = readdirSync(clients, { withFileTypes: true })
+const folders = readdirSync(clients, { withFileTypes: true })
   .filter((d) => d.isDirectory())
-  .map((d) => JSON.parse(readFileSync(new URL(`${d.name}/client.json`, clients), "utf8")))
+  .map((d) => new URL(`${d.name}/`, clients));
+const shops = folders
+  .map((folder) => JSON.parse(readFileSync(new URL("client.json", folder), "utf8")))
   .map((client) => client.displayName as string);
+
+/** `handle,parent,name_en,name_bn` of every category in the clients' import files. */
+const categoryRows = folders
+  .map((folder) => new URL("import/categories.csv", folder))
+  .filter((file) => existsSync(file))
+  .flatMap((file) => readFileSync(file, "utf8").trim().split("\n").slice(1));
 
 const tag = (texts: readonly [string, ...string[]], store: string) => {
   const { title } = fitTitle(texts, store);
@@ -46,11 +54,7 @@ describe.each(shops)("titles for %s", (store) => {
   });
 
   it("every category's price list, in the longest month, fits in both languages", () => {
-    const names = readFileSync(new URL("tmebd/import/categories.csv", clients), "utf8")
-      .trim()
-      .split("\n")
-      .slice(1)
-      .map((row) => row.split(","));
+    const names = categoryRows.map((row) => row.split(","));
     expect(names.length).toBeGreaterThan(20);
     for (const [locale, messages, column] of [
       ["en", en, 2],
