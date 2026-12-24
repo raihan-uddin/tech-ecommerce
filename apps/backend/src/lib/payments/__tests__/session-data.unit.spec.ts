@@ -86,6 +86,14 @@ describe("payment session start", () => {
     expect(name("রহিম উদ্দিন")).toBe("রহিম উদ্দিন");
   });
 
+  it("an email or a phone number that is not whole is left out, never changed", () => {
+    for (const part of ["a\0b", "a\ud83d", "x".repeat(201)]) {
+      expect(
+        started({ shopper: { ...shopper, email: `${part}@example.test`, phone: `${part}017` } }),
+      ).toEqual({ shopper: { name: "Test", address: "Road 1", city: "Dhaka" } });
+    }
+  });
+
   it("leaves a body without data as it is", () => {
     for (const body of [undefined, { provider_id: "p" }, { provider_id: "p", data: null }]) {
       expect(clean(body)).toEqual(body);

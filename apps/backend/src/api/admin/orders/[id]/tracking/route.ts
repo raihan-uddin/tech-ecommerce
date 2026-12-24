@@ -16,8 +16,12 @@ const eta = z
 export const OrderTrackingBody = z
   .object({
     packed: z.boolean().optional(),
+    // Not `z.literal`: Medusa replaces its message with a general one.
     out_for_delivery: z
-      .literal(false, 'Enter "Out for delivery" on the parcel itself, not on the order.')
+      .custom<false>(
+        (v) => v === false,
+        'Enter "Out for delivery" on the parcel itself, not on the order.',
+      )
       .optional(),
     eta: eta.optional(),
   })

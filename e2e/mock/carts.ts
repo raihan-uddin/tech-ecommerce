@@ -99,6 +99,8 @@ type Order = Json & {
   _pickup: boolean;
   /** Mock-only: the customer's return request is waiting for staff (issue 230). */
   _return_requested?: boolean;
+  /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
+  _returns?: { state: string; begun_at: string }[];
   /** Mock-only: staff have a change open on the order (issue 230). */
   _change_open?: boolean;
 };
@@ -320,6 +322,7 @@ function tracking(o: Order) {
     ...milestones,
     // Customer self-cancel (issue 1554): until packed; any fulfilment also ends it.
     can_cancel: status === "placed" && o._shipments.length === 0,
+    returns: o._returns ?? [],
   };
 }
 
@@ -674,6 +677,7 @@ export function handleCarts(
   // Test hook: what staff do in admin (#624). Body: {canceled?, pickup_ready?, created_at?,
   // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at,
   // courier_status?, courier_status_at?, events?}],
+  // return_state?: "accepted" | "received" | "declined" | "closed" (issue 230),
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
@@ -682,6 +686,13 @@ export function handleCarts(
       if (!o) return json(res, 404, { type: "not_found", message: "order" });
       if (body.canceled) o.status = "canceled";
       if (typeof body.change_open === "boolean") o._change_open = body.change_open;
+      if (typeof body.return_state === "string") {
+        // Staff decided on the newest return (or began one): no request waits any more.
+        o._return_requested = false;
+        const [newest, ...older] = o._returns ?? [];
+        const begun_at = newest?.begun_at ?? new Date().toISOString();
+        o._returns = [{ state: body.return_state, begun_at }, ...older];
+      }
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
       }
@@ -821,6 +832,7 @@ export function handleCarts(
         RETURN_REASONS.some((r) => r.id === body.reason_id);
       if (!ok) return json(res, 400, { type: "invalid_data", message: "Invalid return request" });
       o._return_requested = true;
+      o._returns = [{ state: "asked", begun_at: new Date().toISOString() }, ...(o._returns ?? [])];
       json(res, 200, { return: { id: nextId("return"), status: "open" } });
     });
   }
