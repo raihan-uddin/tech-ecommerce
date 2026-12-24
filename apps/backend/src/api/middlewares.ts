@@ -245,6 +245,29 @@ const SERVER_ORDER_METADATA_KEYS = [
   USE_RESERVED,
 ];
 
+// `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
+const metadataKeys = (m: object) => Object.keys(m).filter((k) => k !== "__proto__");
+
+function dropServerKeys(target: Record<string, unknown> | undefined) {
+  const m = target?.metadata as Record<string, unknown> | null | undefined;
+  if (!m || typeof m !== "object") return;
+  for (const key of SERVER_ORDER_METADATA_KEYS) delete m[key];
+  // Nothing left to change: the rest of the update goes through without touching metadata.
+  if (!metadataKeys(m).length) delete target!.metadata;
+}
+
+/** POST /admin/draft-orders: a draft keeps its metadata when it becomes an order (issue 2169). */
+export function dropServerOrderMetadata(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  // Before or after Medusa's body validator: whichever body the handler reads.
+  dropServerKeys(req.body as Record<string, unknown> | undefined);
+  dropServerKeys(req.validatedBody as Record<string, unknown> | undefined);
+  next();
+}
+
 export function guardServerOrderMetadata(
   req: MedusaRequest,
   res: MedusaResponse,
@@ -252,10 +275,8 @@ export function guardServerOrderMetadata(
 ) {
   const body = req.body as Record<string, unknown> | undefined;
   if (body && typeof body === "object" && Object.hasOwn(body, "metadata")) {
-    // `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
-    const keys = (m: object) => Object.keys(m).filter((k) => k !== "__proto__");
     const meta = body.metadata;
-    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !keys(meta).length) {
+    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !metadataKeys(meta).length) {
       res.status(400).json({
         type: "invalid_data",
         message: "Send only the metadata keys to change; order metadata cannot be cleared.",
@@ -272,13 +293,8 @@ export function guardServerOrderMetadata(
       });
       return;
     }
-    for (const target of [body, validated]) {
-      const m = target.metadata as Record<string, unknown> | null | undefined;
-      if (!m || typeof m !== "object") continue;
-      for (const key of SERVER_ORDER_METADATA_KEYS) delete m[key];
-      // Nothing left to change: the rest of the update goes through without touching metadata.
-      if (!keys(m).length) delete target.metadata;
-    }
+    dropServerKeys(body);
+    dropServerKeys(validated);
   }
   next();
 }
@@ -1368,6 +1384,12 @@ export default defineMiddlewares({
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfPayment)],
+    },
+    { matcher: "/admin/draft-orders", methods: ["POST"], middlewares: [dropServerOrderMetadata] },
+    {
+      matcher: "/admin/draft-orders/:id",
+      methods: ["POST"],
+      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
     },
     {
       matcher: "/admin/draft-orders/:id/convert-to-order",
