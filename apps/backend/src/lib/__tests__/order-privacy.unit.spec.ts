@@ -1,5 +1,6 @@
+import { BigNumber } from "@medusajs/framework/utils";
 import { courierName } from "../../workflows/hooks/shipment-courier";
-import { publicOrderMetadata } from "../order-privacy";
+import { customerFacing, customerFacingAnswers, publicOrderMetadata } from "../order-privacy";
 
 describe("store order metadata allowlist", () => {
   it("keeps courier and pickup_ready.at only, at any depth", () => {
@@ -83,5 +84,161 @@ describe("shipment courier name", () => {
     expect(courierName(5)).toBeNull();
     expect(courierName(undefined)).toBeNull();
     expect(courierName("x".repeat(61))).toBeNull();
+  });
+});
+
+describe("store answers carry only customer-facing order fields", () => {
+  const order = {
+    id: "o1",
+    total: 5000,
+    metadata: { anything_new: 1, pickup_ready: { at: "t", by: "x" } },
+    fulfillments: [{ id: "f1", created_by: "x", shipped_at: "t" }],
+  };
+  const publicOrder = {
+    id: "o1",
+    total: 5000,
+    metadata: { pickup_ready: { at: "t" } },
+    fulfillments: [{ id: "f1", shipped_at: "t" }],
+  };
+
+  it("reduces an order wherever it is nested", () => {
+    expect(
+      customerFacing({
+        type: "order",
+        order,
+        customer: { id: "c1", created_by: "x", metadata: { mine: 1 }, orders: [order] },
+        returns: [{ id: "r1", created_by: "x", order }],
+        order_change: { id: "ch1", requested_by: "x", confirmed_by: "x", order },
+      }),
+    ).toEqual({
+      type: "order",
+      order: publicOrder,
+      customer: { id: "c1", metadata: { mine: 1 }, orders: [publicOrder] },
+      returns: [{ id: "r1", order: publicOrder }],
+      order_change: { id: "ch1", order: publicOrder },
+    });
+  });
+
+  it("a payment session keeps its data and leaves out its context, wherever it is nested", () => {
+    const session = { id: "s1", data: { redirect_url: "u" }, context: { any: 1 } };
+    const collection = { id: "pc1", payment_sessions: [session] };
+    const shown = { id: "pc1", payment_sessions: [{ id: "s1", data: { redirect_url: "u" } }] };
+    expect(
+      customerFacing({
+        cart: { payment_collection: collection },
+        payment_collection: collection,
+        order: { payment_collections: [collection] },
+        payments: [{ payment_session: session }],
+      }),
+    ).toEqual({
+      cart: { payment_collection: shown },
+      payment_collection: shown,
+      order: { payment_collections: [shown] },
+      payments: [{ payment_session: { id: "s1", data: { redirect_url: "u" } } }],
+    });
+  });
+
+  it("changes nothing else: products, carts, customers, reviews, lists and settings", () => {
+    const big = new BigNumber(5000);
+    const answers = [
+      {
+        products: [
+          {
+            id: "p1",
+            created_at: new Date(0),
+            metadata: { warranty: "24", created_by: "Hikvision", order: { rank: 1 } },
+            attributes: [{ key: "created_by", label: "Made by", value: "Hikvision" }],
+            variants: [{ id: "v1", calculated_price: { calculated_amount: big }, sale_unit: null }],
+          },
+        ],
+        count: 1,
+        order: "-created_at",
+      },
+      {
+        cart: {
+          id: "cart1",
+          total: big,
+          metadata: { note: "Call first", locale: "bn" },
+          items: [{ id: "i1", metadata: { package: { id: "k1" } } }],
+          shipping_address: { first_name: "Test", metadata: null },
+          payment_collection: { payment_sessions: [{ id: "s1", data: { redirect_url: "u" } }] },
+        },
+      },
+      { customer: { id: "c1", metadata: { signed_up_with: "google" }, addresses: [] } },
+      { reviews: [{ id: "r1", author: "Rahim", created_at: "t", mine: true, rating: 5 }] },
+      { facets: [{ code: "brand", values: [{ value: "a", count: 2 }] }], business: { phone: "1" } },
+      { type: "not_found", message: "Not found" },
+      [],
+      null,
+      undefined,
+      "text",
+      0,
+    ];
+    for (const body of answers) {
+      expect(JSON.stringify(customerFacing(body))).toBe(JSON.stringify(body));
+    }
+  });
+
+  it.each([
+    ["customerFacing", customerFacing],
+    ["publicOrderMetadata", publicOrderMetadata],
+  ])("%s keeps numbers as numbers and dates as dates", (_name, filter) => {
+    const answer = filter({
+      order: {
+        total: new BigNumber(4580),
+        created_at: new Date(0),
+        items: [{ quantity: new BigNumber("2.5"), detail: { quantity: new BigNumber(2) } }],
+        payment_collections: [
+          {
+            payment_sessions: [{ amount: new BigNumber(4580) }],
+            payments: [{ refunds: [{ amount: new BigNumber("99.5") }] }],
+          },
+        ],
+      },
+    });
+    expect(JSON.parse(JSON.stringify(answer))).toEqual({
+      order: {
+        total: 4580,
+        created_at: "1970-01-01T00:00:00.000Z",
+        items: [{ quantity: 2.5, detail: { quantity: 2 } }],
+        payment_collections: [
+          { payment_sessions: [{ amount: 4580 }], payments: [{ refunds: [{ amount: 99.5 }] }] },
+        ],
+      },
+    });
+  });
+
+  it("filters what an object with its own JSON form writes", () => {
+    class Entity {
+      constructor(private readonly row: object) {}
+      toJSON() {
+        return this.row;
+      }
+    }
+    const session = new Entity({ id: "s1", amount: new BigNumber(5), context: { any: 1 } });
+    const body = {
+      order: new Entity({ ...order, payment_sessions: [session] }),
+      fulfillments: [new Entity({ id: "f1", created_by: "x" })],
+      payment_sessions: [session],
+    };
+    const sessions = [{ id: "s1", amount: 5 }];
+    expect(customerFacing(body)).toEqual({
+      order: { ...publicOrder, payment_sessions: sessions },
+      fulfillments: [{ id: "f1" }],
+      payment_sessions: sessions,
+    });
+    expect(publicOrderMetadata({ order: new Entity(order) })).toEqual({ order: publicOrder });
+  });
+
+  it("filters the JSON answer only: a file or an empty answer is not touched", () => {
+    const sent: unknown[] = [];
+    const res = { json: (b: unknown) => sent.push(b), send: jest.fn(), end: jest.fn() };
+    const { send, end } = res;
+    const next = jest.fn();
+    customerFacingAnswers({} as never, res as never, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect([res.send, res.end]).toEqual([send, end]);
+    res.json({ order });
+    expect(sent).toEqual([{ order: publicOrder }]);
   });
 });

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { buyableHandles, heroPick, slideLinkExists } from "../src/lib/catalog/hero.ts";
+import { describe, expect, it, vi } from "vitest";
+import { buyableHandles, heroPick, pickOrScan, slideLinkExists } from "../src/lib/catalog/hero.ts";
 import type { CardProduct } from "../src/lib/catalog/products.ts";
 
 // Home hero (issue 879): "Starting ৳X" and the product photo of a slide's category.
@@ -47,6 +47,40 @@ describe("heroPick", () => {
 
   it("no price when the scan stopped before the whole category (a lower price may be unread)", () => {
     expect(heroPick([card({ price: 900 })], false)).toEqual({ from: null, photo: "/p.webp" });
+  });
+});
+
+describe("pickOrScan (issue 1582)", () => {
+  const scanned = { from: 700, photo: "/scan.webp" };
+  const run = async (indexed: Parameters<typeof pickOrScan>[0], products: number) => {
+    const scan = vi.fn(async () => scanned);
+    return {
+      pick: await pickOrScan(indexed, "nvr", products, scan),
+      scans: scan.mock.calls.length,
+    };
+  };
+
+  it("uses the index's pick without a scan when it has a photo", async () => {
+    const pick = { from: 500, photo: "/i.webp" };
+    expect(await run(new Map([["nvr", pick]]), 3)).toEqual({ pick, scans: 0 });
+  });
+
+  it("scans when there is no index, the index is empty or it lacks this category", async () => {
+    const other = { from: 1, photo: "/o.webp" };
+    for (const indexed of [null, new Map(), new Map([["ups", other]])]) {
+      expect(await run(indexed, 3)).toEqual({ pick: scanned, scans: 1 });
+    }
+  });
+
+  it("photo outside the index's hits: the scan's photo, the index's price", async () => {
+    expect(await run(new Map([["nvr", { from: 500, photo: null }]]), 40)).toEqual({
+      pick: { from: 500, photo: "/scan.webp" },
+      scans: 1,
+    });
+  });
+
+  it("never scans a category without products", async () => {
+    expect(await run(new Map(), 0)).toEqual({ pick: { from: null, photo: null }, scans: 0 });
   });
 });
 

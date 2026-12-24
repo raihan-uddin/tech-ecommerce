@@ -410,5 +410,5 @@ export async function expectedAround(
     month: "long",
     timeZone: "UTC",
   }).format(new Date(`${date}T00:00:00Z`));
-  return locale === "bn" ? `আনুমানিক ${day} নাগাদ আসবে` : `Expected around ${day}`;
+  return locale === "bn" ? `${day} নাগাদ স্টকে আসতে পারে` : `Expected around ${day}`;
 }

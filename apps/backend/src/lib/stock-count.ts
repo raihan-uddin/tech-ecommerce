@@ -28,6 +28,10 @@ const pkg = require(specifier) as CountPackage;
 export const TEMPLATE_COLUMNS = ["sku", "location", "quantity", "name"] as const;
 export const MAX_ROWS = 5000;
 
+/** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
+export const STOCK_MOVED_MESSAGE =
+  "Stock has changed since the preview. Count the products that were sold or received again, then upload.";
+
 export type CountChange = {
   line: number;
   sku: string;
@@ -46,7 +50,9 @@ export type CountPreview = {
   /** Rows with a SKU and a quantity. */
   counted: number;
   changes: CountChange[];
+  /** Rows whose stock already is the counted number. */
   unchanged: number;
+  correct: { sku: string; location: string }[];
   /** Rejected rows: never applied. `stock_not_tracked` = the product's stock is not managed. */
   issues: Issue[];
   /** Ties an apply to this exact diff: stock that moved in between is noticed (409). */
@@ -107,7 +113,7 @@ export async function previewStockCount(
   );
   const issues = [...checked.issues];
   const changes: CountChange[] = [];
-  let unchanged = 0;
+  const correct: CountPreview["correct"] = [];
   for (const c of checked.counted) {
     const v = bySku.get(c.sku)!;
     const items = v.inventory_items ?? [];
@@ -125,7 +131,7 @@ export async function previewStockCount(
     const level = items[0]!.inventory?.location_levels?.find((l) => l.location_id === location.id);
     const from = Number(level?.stocked_quantity ?? 0);
     if (from === c.quantity) {
-      unchanged++;
+      correct.push({ sku: c.sku, location: location.name });
       continue;
     }
     changes.push({
@@ -148,7 +154,8 @@ export async function previewStockCount(
     locations: locations.map((l) => l.name),
     counted: checked.counted.length,
     changes,
-    unchanged,
+    unchanged: correct.length,
+    correct,
     issues,
     token,
   };
