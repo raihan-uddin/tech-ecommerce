@@ -2,6 +2,8 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../modules/integrations";
 import type IntegrationsModuleService from "../modules/integrations/service";
+import { connectorDef } from "../modules/integrations/catalog";
+import { allValues, isConfigured, type Values } from "../modules/integrations/service";
 import { lastPurge, purgeConfigured } from "./cloudflare-purge";
 import { brevoAccepts, type BrevoConfig } from "./email/brevo";
 import { emailOutbox } from "./email/outbox";
@@ -24,6 +26,8 @@ export type SystemStatus = {
   purge: { last_at: string | null; last_failed_at: string | null };
   /** The email service is in test mode: it accepts emails and delivers none. */
   email_test_mode: boolean;
+  /** The saved key cannot be decrypted with the key the server has now: no email goes out. */
+  email_key_unreadable: boolean;
   /** null: the numbers could not be read. */
   emails: Awaited<ReturnType<typeof emailOutbox>> | null;
   /** Files that wait for more than a day to be deleted; null: could not be read. */
@@ -48,23 +52,32 @@ function checkSearch(): Promise<Check> | Check {
 }
 
 /**
- * The email service accepts the saved key. Nothing is sent. `unknown`: the key could not be read
- * (the database is down), so the service was not asked.
+ * The email service accepts the saved key. Nothing is sent. `unknown`: the database did not give
+ * the key in time, so the service was not asked. `down` with `keyUnreadable`: it did, but the key
+ * was encrypted with another key than the server has now.
  */
 async function checkEmail(
   scope: MedusaContainer,
-): Promise<{ state: PartState; testMode: boolean }> {
+): Promise<{ state: PartState; testMode: boolean; keyUnreadable: boolean }> {
   let cfg: BrevoConfig | null | undefined;
+  let keyUnreadable = false;
   const state = await answers(async (signal) => {
-    const saved = await scope
-      .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
-      .getConfig("email");
-    cfg = saved && (saved.values as unknown as BrevoConfig);
+    const integrations = scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+    const row = await integrations.getRow("email");
+    let values: Values;
+    try {
+      values = allValues(row);
+    } catch {
+      keyUnreadable = true;
+      return false;
+    }
+    cfg = isConfigured(connectorDef("email")!, values) ? (values as unknown as BrevoConfig) : null;
     return !!cfg && brevoAccepts(cfg, signal);
   });
   return {
-    state: cfg ? state : cfg === null ? "not_configured" : "unknown",
+    state: cfg || keyUnreadable ? state : cfg === null ? "not_configured" : "unknown",
     testMode: cfg?.mode === "sandbox",
+    keyUnreadable,
   };
 }
 
@@ -113,6 +126,7 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
     },
     purge: { last_at: purge?.at ?? null, last_failed_at: purge?.failed_at ?? null },
     email_test_mode: email.testMode,
+    email_key_unreadable: email.keyUnreadable,
     emails,
     private_files,
   };
