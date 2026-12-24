@@ -26,6 +26,14 @@ export const GATEWAYS = [
     marks: ["bkash"],
     card_gateway: null,
   },
+  {
+    slug: "nagad",
+    name: "Nagad",
+    provider_id: "pp_nagad_default",
+    code: "nagad",
+    marks: ["nagad"],
+    card_gateway: null,
+  },
 ] as const;
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
@@ -37,8 +45,9 @@ export const isGatewayProvider = (providerId: unknown) =>
   GATEWAYS.some((g) => g.provider_id === providerId);
 
 /** The order id this gateway's merchant panel shows for a payment: for the log and for staff. */
-export const panelReference = (_slug: GatewaySlug, data: Record<string, unknown>) =>
-  String(data.ref);
+export const panelReference = (slug: GatewaySlug, data: Record<string, unknown>) =>
+  // Nagad gets its own, shorter order id; the others get our reference.
+  String((slug === "nagad" && data.order_id) || data.ref);
 
 /** Gateways answer within 30 s by their own docs; the shopper is waiting, so we stop there. */
 export const GATEWAY_TIMEOUT_MS = 30_000;
