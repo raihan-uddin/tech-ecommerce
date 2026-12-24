@@ -996,6 +996,12 @@ export default defineMiddlewares({
       methods: ["GET" as const],
       middlewares: [normalisePhoneSearch],
     })),
+    // An export takes the search text of the list it was started from.
+    ...["/admin/customers/export", "/admin/orders/export"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [normalisePhoneSearch],
+    })),
     {
       matcher: "/admin/customers",
       methods: ["POST"],

@@ -165,6 +165,41 @@ medusaIntegrationTestRunner({
         expect(await find("orders", String(orders[1]!.display_id))).toContain(1);
       });
 
+      it("an export takes the same forms of the number as its list (#2058)", async () => {
+        const [order] = await getContainer()
+          .resolve(Modules.ORDER)
+          .createOrders([
+            { currency_code: "bdt", shipping_address: { phone: "01712345678", city: "Bogura" } },
+            { currency_code: "bdt", shipping_address: { phone: "01812345678", city: "Sylhet" } },
+          ]);
+        const owner = await staffUser(getContainer(), "owner");
+        /** What the export wrote into its file: it runs in the background. */
+        const files = jest.spyOn(getContainer().resolve(Modules.FILE), "getUploadStream");
+        const exported = async (list: "orders" | "customers") => {
+          files.mockClear();
+          const started = await api.post(
+            `/admin/${list}/export?q=${encodeURIComponent("+880 1712-345678")}`,
+            {},
+            { headers: owner.headers, ...ok },
+          );
+          expect(started.status).toBe(202);
+          for (let i = 0; i < 100 && !files.mock.results[0]; i++) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          const { fileKey, promise } = await files.mock.results[0]!.value;
+          await promise;
+          return (await getContainer().resolve(Modules.FILE).getAsBuffer(fileKey)).toString();
+        };
+        const orders = await exported("orders");
+        expect(orders).toContain(order!.id);
+        expect(orders).toContain("Bogura");
+        expect(orders).not.toContain("Sylhet");
+        const customers = await exported("customers");
+        expect(customers).toContain("amina@example.test");
+        expect(customers).not.toContain("babul@example.test");
+        files.mockRestore();
+      });
+
       it("list and detail show the phone; staff without customers.view are refused", async () => {
         const list = await api.get("/admin/customers", { headers: staff.headers, ...ok });
         expect(list.status).toBe(200);
