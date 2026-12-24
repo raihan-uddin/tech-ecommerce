@@ -479,6 +479,21 @@ medusaIntegrationTestRunner({
           },
         );
 
+        it.each([
+          ["email", "api_key"],
+          ["sslcommerz", "store_password"],
+          ["bkash", "app_key"],
+          ["cloudflare_access", "api_token"],
+          ["pathao", "client_secret"],
+          ["steadfast", "api_key"],
+        ])("the Developer cannot remove the %s key", async (slug, name) => {
+          const { headers } = await staffUser(getContainer(), "developer");
+          const res = await call("delete", `/admin/integrations/${slug}/secrets/${name}`, headers);
+          expect(res.status).toBe(403);
+          expect(res.data.required).toEqual(["staff.manage"]);
+          expect(await denials()).toHaveLength(1);
+        });
+
         it("accepts a save and a clear from the Owner", async () => {
           const { headers } = await staffUser(getContainer(), "owner");
           // Not fully configured, so nothing is sent to Cloudflare.

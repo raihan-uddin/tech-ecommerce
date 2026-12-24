@@ -1534,8 +1534,8 @@ function IntegrationCard({
       {locked && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({
-            en: "Only the Owner can change this: it affects access, security messages or payments.",
-            bn: "শুধু মালিক এটি বদলাতে পারেন: এটি অ্যাক্সেস, নিরাপত্তার মেসেজ বা পেমেন্টে প্রভাব ফেলে।",
+            en: "Only the Owner can change this: it affects access, security messages, payments or the cash that couriers collect.",
+            bn: "শুধু মালিক এটি বদলাতে পারেন: এটি অ্যাক্সেস, নিরাপত্তার মেসেজ, পেমেন্ট বা কুরিয়ারের সংগ্রহ করা টাকায় প্রভাব ফেলে।",
           })}
         </Text>
       )}
