@@ -4,6 +4,7 @@ import { buildSearchDocuments } from "./documents";
 import {
   allDocumentIds,
   deleteDocuments,
+  meili,
   meiliConfig,
   updateSettings,
   upsertDocuments,
@@ -63,4 +64,44 @@ export async function reindexSearch(container: MedusaContainer, cfg = meiliConfi
 export async function applyListingOrder(container: MedusaContainer, cfg = meiliConfig()) {
   if (!cfg) return;
   await updateSettings(cfg, { rankingRules: rankingRules(await outOfStockListing(container)) });
+}
+
+/** Lists Meilisearch keeps in the order given; it sorts every other list of names. */
+const ORDERED = new Set(["searchableAttributes", "rankingRules"]);
+
+/** Everything in `want` is in `got`; `got` may hold more (Meilisearch adds its defaults). */
+function holds(want: unknown, got: unknown, ordered = false): boolean {
+  if (Array.isArray(want)) {
+    if (!Array.isArray(got) || got.length !== want.length) return false;
+    const [a, b] = ordered ? [want, got] : [[...want].sort(), [...got].sort()];
+    return a.every((v, i) => v === b[i]);
+  }
+  if (!want || typeof want !== "object") return want === got;
+  if (!got || typeof got !== "object") return false;
+  return Object.entries(want).every(([k, v]) =>
+    holds(v, (got as Record<string, unknown>)[k], ORDERED.has(k)),
+  );
+}
+
+/**
+ * Whether the index has the settings this version wants (issues 2103, 2104). False after an
+ * update that changed them (a new searchable field, new synonyms) and when there is no index:
+ * the `search-settings` job then rebuilds it, so an update needs no step by hand.
+ */
+export async function searchSettingsApplied(container: MedusaContainer, cfg: MeiliConfig) {
+  const want = indexSettings(undefined, await outOfStockListing(container));
+  const got = await meili<{ synonyms?: Record<string, string[]> }>(
+    cfg,
+    "GET",
+    `/indexes/${encodeURIComponent(cfg.index)}/settings`,
+  ).catch((e: Error) => {
+    if (/→ 404/.test(e.message)) return null; // no index yet
+    throw e;
+  });
+  return (
+    !!got &&
+    holds(want, got) &&
+    // A synonym taken out of the list must go too.
+    Object.keys(got.synonyms ?? {}).length === Object.keys(want.synonyms).length
+  );
 }

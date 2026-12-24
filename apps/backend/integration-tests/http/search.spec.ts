@@ -12,7 +12,7 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
 import importPageContent from "../../src/scripts/import-page-content";
 import { banglaQuery } from "../../src/lib/search/bangla";
-import { reindexSearch } from "../../src/lib/search/sync";
+import { reindexSearch, searchSettingsApplied } from "../../src/lib/search/sync";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
 import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
@@ -24,6 +24,7 @@ import { staffUser } from "../helpers/staff";
 import { createWorkflow, WorkflowResponse } from "@medusajs/framework/workflows-sdk";
 import { syncSearchStep } from "../../src/workflows/search/sync-search-step";
 import searchReindexJob, { config as searchJobConfig } from "../../src/jobs/search-reindex";
+import searchSettingsJob, { config as settingsJobConfig } from "../../src/jobs/search-settings";
 
 jest.setTimeout(180 * 1000);
 
@@ -296,6 +297,161 @@ medusaIntegrationTestRunner({
         for (const q of ["DS-1LN6UU/CCA", "ds-1ln6uu"]) {
           expect([q, (await search(q)).hits[0]?.id]).toEqual([q, cableId]);
         }
+      });
+
+      // Products with a title, a model and one or more SKUs, in the leaf category.
+      async function addProducts(rows: { title: string; model?: string; skus: string[] }[]) {
+        const container = getContainer();
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: rows.map(({ title, model, skus }, i) => ({
+              title,
+              handle: `added-${i}-${skus[0]!.toLowerCase()}`,
+              status: ProductStatus.PUBLISHED,
+              ...(model ? { metadata: { model_number: model } } : {}),
+              category_ids: [leafId],
+              options: [{ title: "Size", values: skus }],
+              sales_channels: [{ id: seeded.salesChannelId }],
+              variants: skus.map((sku) => ({
+                title: sku,
+                sku,
+                options: { Size: sku },
+                manage_inventory: false,
+                prices: [{ currency_code: "bdt", amount: 900 }],
+              })),
+            })),
+          },
+        });
+        await reindexSearch(container);
+        return result.map((p) => p.id);
+      }
+      const firstHit = async (q: string, extra: object = {}) =>
+        (await search(q, extra)).hits[0]?.id;
+
+      it("SKU (issue 2103): every variant's product number finds its product first, in any writing; a model that looks like one keeps its place", async () => {
+        const [two, lookalike] = await addProducts([
+          { title: "Cat 6 Patch Cord", skus: ["SHOP-0188", "SHOP-0301"] },
+          { title: "Fibre Patch Cord", model: "SHOP-0189", skus: ["FPC-77"] },
+        ]);
+        expect((await doc(two!))?.skus).toEqual(["SHOP-0188", "SHOP-0301"]);
+        expect((await doc(two!))?.skus_compact).toEqual(["shop0188", "shop0301"]);
+        for (const q of [
+          "SHOP-0188",
+          "shop-0188",
+          "shop0188",
+          "SHOP 0188",
+          "shop_0188",
+          "SHOP-0301", // the second variant
+          "shop0301",
+          "SHOP-03", // its beginning
+          "shop03",
+        ]) {
+          expect([q, await firstHit(q)]).toEqual([q, two]);
+        }
+        // Another number is another product: no typo tolerance on a code.
+        expect((await search("shop0388")).hits).toEqual([]);
+        // The product whose model is written like a SKU is still found by it first, and by its
+        // own SKU; the first product of the suite by its SKU too.
+        for (const q of ["SHOP-0189", "shop0189", "FPC-77", "fpc77"]) {
+          expect([q, await firstHit(q)]).toEqual([q, lookalike]);
+        }
+        for (const q of ["UNV-1", "unv1"]) expect([q, await firstHit(q)]).toEqual([q, productId]);
+        // Names, models and brands as before.
+        for (const q of ["ipc3612", "IPC3612LB-AF28K-DL", "uniview", "bullet ip camera"]) {
+          expect([q, await firstHit(q)]).toEqual([q, productId]);
+        }
+        expect(await firstHit("patch cord")).toBe(two);
+      });
+
+      it("Bangla spellings (issue 2104): brands and product words written in Bangla find the English names; one unknown word does not empty a search", async () => {
+        const [hik, dahua, sw, ups, bell, dvr, pen] = await addProducts([
+          { title: "Hikvision DS-2CV2Q21 5MP WiFi PT Camera", skus: ["B-1"] },
+          { title: "Dahua Wi-Fi Dome Camera", skus: ["B-2"] },
+          { title: "TP-Link 8 Port PoE Switch", skus: ["B-3"] },
+          { title: "Offline UPS 650VA", skus: ["B-4"] },
+          { title: "Wireless Video Doorbell", skus: ["B-5"] },
+          { title: "8CH Turbo HD DVR", skus: ["B-6"] },
+          { title: "USB Pen Drive 64GB", skus: ["B-7"] },
+        ]);
+        const found = async (q: string, extra: object = {}) =>
+          (await search(banglaQuery(q.normalize("NFC")), extra)).hits.map((h) => h.id);
+        // The searches of the customer test, each with the products it must show first.
+        for (const [q, ...expected] of [
+          ["ওয়াইফাই", hik, dahua],
+          ["ওয়াই-ফাই", hik, dahua],
+          ["ওয়াই ফাই", hik, dahua],
+          ["ও\u09df\u09beইফাই", hik, dahua], // য় as one letter
+          ["ও\u09af\u09bc\u09beইফাই", hik, dahua], // য় as য + dot
+          ["ওয়াইফাই ক্যামেরা", hik, dahua],
+          ["হিকভিশন", hik],
+          ["হিকভিসন", hik],
+          ["হিকভিশন ক্যামেরা", hik],
+          ["দাহুয়া", dahua],
+          ["ডাহুয়া", dahua],
+          ["দাহু\u09dfা", dahua],
+          ["আইপি ক্যামেরা", productId],
+          ["পিওই সুইচ", sw],
+          ["টিপি লিংক", sw],
+          ["টিপি-লিংক", sw],
+          ["টিপিলিংক", sw],
+          ["ইউপিএস", ups],
+          ["ডোরবেল", bell],
+          ["কলিং বেল", bell],
+          // A size and its unit, which names write as one word.
+          ["5 মেগাপিক্সেল ক্যামেরা", hik],
+          ["৮ চ্যানেল ডিভিআর", dvr],
+          ["64 গিগাবাইট পেনড্রাইভ", pen],
+          ["৬৪ জিবি পেনড্রাইভ", pen],
+          // The price words shoppers add are no product word: the rest still answers.
+          ["হিকভিশন ক্যামেরার দাম", hik],
+          ["ইউপিএস প্রাইস", ups],
+          ["doorbell price", bell],
+        ] as [string, ...string[]][]) {
+          const ids = await found(q);
+          expect([q, ids.slice(0, expected.length).sort()]).toEqual([q, [...expected].sort()]);
+        }
+        // One word the shop does not have, in front: Meilisearch's own rule finds nothing, the
+        // storefront's second try (`matchingStrategy: frequency`) finds the rest.
+        for (const [q, id] of [
+          ["অজানাশব্দ ডোরবেল", bell],
+          ["দাম ইউপিএস", ups],
+          ["xyzzy doorbell", bell],
+          ["price doorbell", bell],
+        ] as const) {
+          expect([q, await found(q)]).toEqual([q, []]);
+          expect([q, (await found(q, { matchingStrategy: "frequency" }))[0]]).toEqual([q, id]);
+        }
+        // English searches are not changed by a Bangla spelling.
+        expect(await found("wifi")).toEqual(expect.arrayContaining([hik, dahua]));
+        expect((await found("wifi")).length).toBe(2);
+      });
+
+      it("after an update the index gets the new settings and fields by itself (issues 2103, 2104)", async () => {
+        const container = getContainer();
+        expect(await searchSettingsApplied(container, cfg)).toBe(true);
+        // An index as the version before left it: no SKU field in the search, no Bangla spellings.
+        const settings = `/indexes/${cfg.index}/settings`;
+        const old = await meili<{ searchableAttributes: string[]; synonyms: object }>(
+          cfg,
+          "GET",
+          settings,
+        );
+        await meili(cfg, "PATCH", settings, {
+          searchableAttributes: old.searchableAttributes.filter((a) => !a.startsWith("skus")),
+          synonyms: { সিসিটিভি: ["cctv"] },
+        });
+        await waitFor(async () => ((await firstHit("UNV-1")) ? undefined : true));
+        expect(await searchSettingsApplied(container, cfg)).toBe(false);
+
+        await searchSettingsJob(container);
+        expect(await searchSettingsApplied(container, cfg)).toBe(true);
+        expect(await firstHit("UNV-1")).toBe(productId);
+        expect(await firstHit("ইউনিভিউ")).toBe(productId);
+        // One synonym less than the list wants is a difference too.
+        await meili(cfg, "DELETE", `${settings}/synonyms`);
+        await waitFor(async () => ((await firstHit("ইউনিভিউ")) ? undefined : true));
+        expect(await searchSettingsApplied(container, cfg)).toBe(false);
+        expect(settingsJobConfig.schedule).toBe("*/5 * * * *");
       });
 
       describe("Bangla product names (issue 1714)", () => {

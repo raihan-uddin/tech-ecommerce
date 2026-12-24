@@ -10,6 +10,8 @@ Meilisearch holds a copy of the published products for search, category pages an
 - After a deploy that changes products, attributes, synonyms, the index settings or the indexed document (new fields). The release notes and HANDOFF say so; for example the 13 Dec 2026 search relevance change (category first in `searchableAttributes`, new `quality_rank` field and ranking rule) needs it, and so does the first deploy with Bangla product names in search (issue 1714: new fields `title_bn` and `title_bn_words`, searchable attributes and synonyms; until then a Bangla name is not found; a Bangla query with a number, "4 চ্যানেল DVR", finds what it found before the deploy, because the storefront asks again with the text as typed when the index finds nothing).
 - When the shop shows a product that the admin does not, or the other way round.
 
+Since issue 2103 a deploy that changes the **index settings** (searchable fields, synonyms, ranking) needs no step by hand: every five minutes the worker's `search-settings` job compares the index's settings with its own and, when they differ, runs this reindex once (log line `[search] settings changed: <n> indexed, <m> removed`). The shop keeps answering meanwhile: the new settings apply first, then the documents are rewritten 500 at a time, so for a short while a new field (the SKU) finds only the products already rewritten; everything else is found as before. A release that changes only the documents still needs the command below or the night.
+
 You do **not** need it for day-to-day edits: a subscriber updates the index when a product, price, category or stock level changes. A full reindex also runs every night at 03:00 Dhaka time (21:00 UTC).
 
 ## Run it

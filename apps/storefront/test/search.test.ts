@@ -94,8 +94,13 @@ describe("a Bangla query with a number", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init: { body: string; cache: string; signal: AbortSignal }) => {
-        const body = JSON.parse(init.body) as { queries: { q: string }[] };
-        const sent = body.queries[0]!.q;
+        const body = JSON.parse(init.body) as {
+          queries: { q: string; matchingStrategy?: string }[];
+        };
+        // "~": the last try, with the least known word left out (issue 2104).
+        const sent =
+          (body.queries[0]!.matchingStrategy === "frequency" ? "~" : "") + body.queries[0]!.q;
+        expect(new Set(body.queries.map((x) => x.matchingStrategy)).size).toBe(1);
         expect(init.cache).toBe("no-store");
         queries.push(sent);
         signals.add(init.signal);
@@ -122,13 +127,28 @@ describe("a Bangla query with a number", () => {
       // Re-indexed: the first answer is enough.
       expect(await asked(typed, { [folded]: total })).toEqual({ queries: [folded], total });
     }
-    expect((await asked("4 চ্যানেল কিছু", {})).queries).toHaveLength(2); // never a third
   });
 
   it("asks once when the query is the same either way", async () => {
     for (const q of ["8 port switch", "ক্যামেরা", "2 TB হার্ডডিস্ক", "4 MP ক্যামেরা"]) {
-      expect(await asked(q, {})).toEqual({ queries: [q], total: 0 });
+      expect(await asked(q, { [q]: 3 })).toEqual({ queries: [q], total: 3 });
     }
+  });
+
+  it("several words that find nothing are asked once more without the least known word (issue 2104)", async () => {
+    expect(await asked("অজানা ক্যামেরা", { "~অজানা ক্যামেরা": 12 })).toEqual({
+      queries: ["অজানা ক্যামেরা", "~অজানা ক্যামেরা"],
+      total: 12,
+    });
+    expect((await asked("xyzzy camera", {})).queries).toEqual(["xyzzy camera", "~xyzzy camera"]);
+    // In Bangla digits, then as typed, then the Bangla digits again without a word: never more.
+    expect((await asked("4 চ্যানেল কিছু", {})).queries).toEqual([
+      "৪ চ্যানেল কিছু",
+      "4 চ্যানেল কিছু",
+      "~৪ চ্যানেল কিছু",
+    ]);
+    // One word has nothing to leave out.
+    for (const q of ["xyzzy", "অজানা"]) expect((await asked(q, {})).queries).toEqual([q]);
   });
 });
 
