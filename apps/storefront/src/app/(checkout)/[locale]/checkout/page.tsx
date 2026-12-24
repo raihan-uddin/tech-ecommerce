@@ -11,6 +11,8 @@ import {
   type CheckoutDefaults,
 } from "../../../../components/checkout/CheckoutForm.tsx";
 import { currentCustomer, listAddresses } from "../../../../lib/account.ts";
+import { groupCartLines } from "../../../../lib/builder/cart-package.ts";
+import { packageInstallations } from "../../../../lib/builder/server.ts";
 import { getCart } from "../../../../lib/cart.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
@@ -99,6 +101,7 @@ export default async function CheckoutPage({ params }: Props) {
     settings,
     storefront,
     account,
+    installations,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "cart" }),
@@ -112,6 +115,8 @@ export default async function CheckoutPage({ params }: Props) {
     getBusinessSettings(),
     getStorefrontSettings(),
     customerDefaults(locale),
+    // A package priced by bands says its installation amount in the summary (issue 592).
+    packageInstallations(groupCartLines(cart.items)),
   ]);
   // Store pickup switched off in Theme & layout (issue 1434): home delivery only. The backend
   // already leaves the published switch's pickup options out; this also follows a preview.
@@ -194,6 +199,7 @@ export default async function CheckoutPage({ params }: Props) {
           }}
           paymentFailed={failed}
           installationPhone={tBuilder("installationPhone")}
+          packageInstallations={installations}
           // After a refused payment what the shopper typed for this cart comes first (it is
           // read before the failed session goes); a guest has nothing else.
           defaults={

@@ -132,7 +132,7 @@ medusaIntegrationTestRunner({
           `/admin/orders/${o.order.id}/fulfillments/${o.id}/shipments`,
           {
             items: o.lines,
-            labels: [{ tracking_number: "PA123", tracking_url: "", label_url: "" }],
+            labels: [{ tracking_number: "PA1234", tracking_url: "", label_url: "" }],
             additional_data: { courier: "Pathao" },
           },
           opts(o.manager.headers),

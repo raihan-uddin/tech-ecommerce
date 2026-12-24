@@ -398,6 +398,7 @@ export function OutOfStockPanel({
   price,
   priceUnit,
   waiting = null,
+  expected,
   children,
 }: {
   variantId: string;
@@ -408,6 +409,11 @@ export function OutOfStockPanel({
    * show one (switched off, or fewer people than its minimum). Shown with Notify me only.
    */
   waiting?: number | null;
+  /**
+   * "Expected around {date}" (issue 319), an `ExpectedDate`: only while a restock is expected and
+   * its date has not passed.
+   */
+  expected?: ReactNode;
   request?: boolean;
   /** Photo and name for the desktop sticky bar. */
   sticky: StickyProduct;
@@ -479,6 +485,9 @@ export function OutOfStockPanel({
             </p>
             {outText ? (
               <p className="text-body text-fg-secondary md:max-lg:hidden">{outText}</p>
+            ) : null}
+            {expected ? (
+              <p className="text-body font-semibold text-fg-primary">{expected}</p>
             ) : null}
             {notify && waiting ? (
               <p data-testid="waiting-count" className="text-body font-semibold text-fg-primary">
