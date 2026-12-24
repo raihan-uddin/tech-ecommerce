@@ -90,7 +90,51 @@ The first five are in the audit log (`payment.refund_failed`, `payment.refund_un
 
 ## SSLCOMMERZ
 
-_Not written yet: this section comes with the SSLCOMMERZ pull request._
+Hosted checkout, API v4.00 ([developer.sslcommerz.com/docs](https://developer.sslcommerz.com/docs)): cards, mobile banking and net banking on SSLCOMMERZ's page.
+
+**Get from SSLCOMMERZ:**
+
+| Admin field    | What it is                                     | Where it comes from                                                                                                                   |
+| -------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Store ID       | The store's API id                             | Sandbox: by email after "Create Sandbox Account" on developer.sslcommerz.com. Live: with the merchant agreement, in the client's name |
+| Store password | The store's API password (not the panel login) | Same email                                                                                                                            |
+
+**Set in SSLCOMMERZ's merchant panel** (sandbox panel and live panel):
+
+- My Store → **IPN Settings**: `https://api.<domain>/hooks/payment/sslcommerz_default`, enabled. (The shop also sends this address with every payment.)
+- For refunds through SSLCOMMERZ in live: ask SSLCOMMERZ to **enable the refund API** for the store and to **register the server's public IP**. Without both, refunds stay by hand.
+- No discount or EMI campaign in the panel: a payment for another amount than the order's is refused by the shop.
+
+**Enter them:** Admin → Settings → Business & legal → Integrations → **SSLCOMMERZ**. Leave "Send approved refunds through SSLCOMMERZ" Off until the refund lines of the checklist are done.
+
+**Sandbox checklist** (Mode = Sandbox; test cards are on SSLCOMMERZ's developer page):
+
+- [ ] "Card, mobile banking or net banking" shows at checkout; the footer shows the card marks.
+- [ ] Pay with a test card: back on the shop the order is placed and paid in admin for exactly the checkout total; the payment's data has `bank_tran_id` and `val_id` and **no card number**.
+- [ ] Reload the return page, press Back: still one order, one payment.
+- [ ] Pay, then **close the browser on SSLCOMMERZ's success page before it returns**: within a minute the order appears anyway (the IPN placed it). If it does not, look in the backend log for `payment notification without a valid signature was dropped`: stop and tell us, the signature rule needs checking with SSLCOMMERZ.
+- [ ] Fail a payment (test card for failure), cancel one, and leave one page open until it expires: each time back at checkout with "Payment failed", cart kept, cash on delivery still works.
+- [ ] Under Admin → Payments, SSLCOMMERZ has a minimum of ৳10 and a maximum of at most ৳500,000 (SSLCOMMERZ's own limits per payment).
+- [ ] Open `/checkout/payment/return` by hand without paying: no order.
+- [ ] Backend log has no `[payments] sslcommerz` error line and the store password appears nowhere in the log.
+- [ ] **Refund by hand (default):** refund part of a test order in admin: the log says `REFUND NEEDED BY HAND`.
+- [ ] **Refund through SSLCOMMERZ:** set "Send approved refunds through SSLCOMMERZ" to On; refund part of a test order, then the rest. Both show in the merchant panel's refund list **with the right amounts**, each with its own id (`R` and 24 characters); each refund keeps SSLCOMMERZ's reference. A third refund is refused in admin.
+- [ ] **An answer that never arrives:** with the connection to SSLCOMMERZ cut after sending (we help with this), refund part of a test order: admin says "it is not known whether the refund … was sent". Refund the same amount again: admin says the same, and the merchant panel shows **one** refund. Then record it as described below.
+
+**Refunds through SSLCOMMERZ**, once On: a refund **that staff approve in admin** (Refund on the payment, amount, save) is sent to SSLCOMMERZ as a request. Nothing is ever refunded without that approval. SSLCOMMERZ pays it out later (cards take working days), so "refunded" in admin means **requested and accepted**, not yet in the customer's account. Check the merchant panel's refund list for the final state. Refunds of one payment are sent one at a time, each with its own id. Before a refund is recorded the shop asks SSLCOMMERZ about it again and checks that it belongs to this payment; SSLCOMMERZ's answers do not carry the amount, so **the amount is not checked by the shop: check it in the merchant panel for the first refunds**.
+
+What admin says when it does not go through, and what to do:
+
+| Admin says                                                                                                               | Log line                         | What it means                                                                                                                                                                                            | What to do                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The refund was not sent and is not recorded: SSLCOMMERZ refused the refund: …"                                          | `REFUND NOT SENT`                | SSLCOMMERZ answered no. Nothing was sent                                                                                                                                                                 | Fix the cause and refund again                                                                                                                                                                                        |
+| "…it is not known whether the refund of X BDT was sent…"                                                                 | `REFUND OUTCOME UNKNOWN`         | SSLCOMMERZ did not answer, its answer could not be tied to this payment, or our server stopped in the middle of the refund. **The request may have been taken.** The shop never sends it again by itself | **Look in the merchant panel first.** If it is not there, send it from the panel. Then switch "Send approved refunds through SSLCOMMERZ" Off, refund exactly X in admin (it is only recorded), and switch it On again |
+| "An earlier refund of X BDT on this payment has an unknown outcome…"                                                     | (audit `payment.refund_blocked`) | No other refund of this payment is sent until the unknown one is settled                                                                                                                                 | Refund exactly X first, as above                                                                                                                                                                                      |
+| "The gateway already sent an earlier refund…", "…has not finished", "Confirm or cancel the open return or change first." |                                  | The same as in the bKash section                                                                                                                                                                         | See the bKash section                                                                                                                                                                                                 |
+
+The first three are in the audit log (`payment.refund_failed`, `payment.refund_unknown`, `payment.refund_blocked`).
+
+**Needs the real keys:** every line above. In particular the IPN signature rule is taken from SSLCOMMERZ's own PHP library (its documents list the fields but not the rule), so the "close the browser" line is the one to watch.
 
 ## Nagad
 

@@ -153,13 +153,14 @@ import {
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
+import { gatewayConfig } from "../lib/payments/gateway-config";
+import { GATEWAY_UNAVAILABLE, GATEWAYS } from "../lib/payments/gateways";
 import {
   approveRefund,
   oneRefundAtATime,
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
-import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
@@ -173,6 +174,7 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
+import { MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
@@ -536,7 +538,18 @@ const gatewaySessionLimit = rateLimit({
 });
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-  return isGatewayProvider(provider) ? gatewaySessionLimit(req, res, next) : next();
+  const gateway = GATEWAYS.find((g) => g.provider_id === provider);
+  if (!gateway) return next();
+  return gatewaySessionLimit(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    // Switched off: refused before core opens a session, which would count as an unfinished
+    // payment (lib/payments/open-sessions.ts). gatewayConfig never throws.
+    void gatewayConfig(gateway.slug).then((cfg) =>
+      cfg?.enabled
+        ? next()
+        : next(new MedusaError(MedusaError.Types.NOT_ALLOWED, GATEWAY_UNAVAILABLE)),
+    );
+  });
 }
 
 /**
