@@ -77,6 +77,7 @@ import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { orderBusyMessage } from "../lib/order-busy";
 import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -128,6 +129,7 @@ import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { plainPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
+import { signInNeedsRedis } from "../lib/sign-in-redis";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -788,6 +790,11 @@ export default defineMiddlewares({
       // holdStockLock (issue 1622): core stock writes run alone per product, audit included.
       middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, holdStockLock, auditCoreWrites],
     },
+    // "Try again" instead of Medusa's text when an order's lock is taken (src/lib/order-busy.ts).
+    { matcher: "/admin/orders/*", middlewares: [orderBusyMessage] },
+    { matcher: "/admin/order-edits/*", middlewares: [orderBusyMessage] },
+    { matcher: "/admin/fulfillments/*", middlewares: [orderBusyMessage] },
+    { matcher: "/admin/payments/*", middlewares: [orderBusyMessage] },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
     // plainPathOnly stays first: auth and webhook paths must be plain.
@@ -1757,8 +1764,15 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [staffRegisterLimit],
     },
-    // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
+    // Two-factor enrolment and sign-in (Medusa core MFA; Caddy passes them on admin. only).
     { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    // Refused with a clear message while Redis is down (src/lib/sign-in-redis.ts). Customers' own
+    // sign-in with a mobile number and password does not need Redis and goes on.
+    { matcher: "/auth/user/emailpass", methods: ["POST"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/session", methods: ["POST"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/customer/google", middlewares: [signInNeedsRedis] },
+    { matcher: "/auth/customer/google/callback", middlewares: [signInNeedsRedis] },
     { matcher: "/auth/verification/*", methods: ["POST"], middlewares: [staffVerificationLimit] },
     {
       matcher: "/auth/customer/phonepass/reset-password",

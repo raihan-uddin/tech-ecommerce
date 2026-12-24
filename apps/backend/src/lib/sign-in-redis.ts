@@ -1,0 +1,27 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { checkRedis } from "./redis-check";
+
+/** Shown to staff on the sign-in page. The storefront has its own text for a failed Google sign-in. */
+export const SIGN_IN_UNAVAILABLE =
+  "Sign-in is not possible right now. Please try again in a few minutes. / " +
+  "এই মুহূর্তে সাইন-ইন করা যাচ্ছে না। কয়েক মিনিট পরে আবার চেষ্টা করুন।";
+
+/**
+ * The sign-in steps that keep something in Redis: the admin's cookie session, two-step challenges
+ * with their wrong-code counts, and Google's one-time `state`. Medusa's Redis cache does not fail
+ * when Redis is down: it forgets what it is told and answers "nothing there", so a right code
+ * would be refused as unknown and a Google sign-in would start that cannot end. Refused here
+ * instead, before anything is checked, with a message that says what to do.
+ */
+export async function signInNeedsRedis(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  if ((await checkRedis()) !== "down") return next();
+  // Nothing to keep in the session: storing it would hold this answer back until Redis returns.
+  delete (req as { session?: unknown }).session;
+  res
+    .status(503)
+    .json({ type: "unexpected_state", code: "sign_in_unavailable", message: SIGN_IN_UNAVAILABLE });
+}

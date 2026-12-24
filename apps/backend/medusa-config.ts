@@ -108,6 +108,25 @@ const redisModules = redisUrl
         },
       },
       {
+        // Two-step sign-in (open challenges, wrong-code counts) and Google's one-time `state`: all
+        // of it short-lived (at most 20 minutes, set per entry by core's Auth Module). Its own key
+        // prefix, so nothing here touches the queues, locks, sessions or rate limits in the same
+        // Redis. Queries are not cached (that is Medusa's "caching" flag, off).
+        key: Modules.CACHING,
+        resolve: "@medusajs/medusa/caching",
+        options: {
+          providers: [
+            {
+              resolve: "@medusajs/medusa/caching-redis",
+              id: "caching-redis",
+              is_default: true,
+              // `ttl` in seconds: only for an entry stored without its own.
+              options: { redisUrl, prefix: "medusa-cache:", ttl: 900 },
+            },
+          ],
+        },
+      },
+      {
         key: Modules.LOCKING,
         resolve: "@medusajs/medusa/locking",
         options: {

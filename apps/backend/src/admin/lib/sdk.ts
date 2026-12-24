@@ -75,6 +75,9 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
+  // src/lib/order-busy.ts
+  "Someone else is changing this order right now. Try again in a moment.":
+    "এই মুহূর্তে অন্য কেউ এই অর্ডার পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
 };
 
 /**
