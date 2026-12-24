@@ -1517,6 +1517,7 @@ export default defineMiddlewares({
         showroomSessionGuard,
         gatewaySessionGuard,
         sessionStartData,
+        priceRefusalStatus,
         cartPriceGuard,
         paymentFeeOnSession,
       ],

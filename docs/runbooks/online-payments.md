@@ -62,6 +62,8 @@ The shopper sees a "Payment fee (2%)" line in the checkout summary as soon as th
 
 A coupon is checked when the payment starts. From then on its discount belongs to that payment for 24 hours (`lib/payments/kept-discount.ts`): if it is paid, the order is placed at that price, also when the coupon has ended meanwhile. Another payment method, a changed cart, a failed or cancelled payment: the coupon is checked again by today's rules.
 
+A coupon with a limit (for everybody or per customer): when a payment starts, the uses so far and the payments of other carts that are open with the coupon count together. When none is left, the coupon comes off the cart and the customer sees the new total before paying. A started payment that nobody finishes holds its use for one hour. If it is paid after that hour, the order still gets the price shown.
+
 Nothing in the return address or in the notification is trusted. They only tell the server to go and ask. SSLCOMMERZ's notification must also carry its signature for our store; one without it is dropped (log line `payment notification without a valid signature was dropped`, at most once a minute with a count). A signed one is kept once in `webhook_event` for 90 days, and one for a payment that is already confirmed stops there: `docs/runbooks/payments-go-live.md`.
 
 ## When something goes wrong

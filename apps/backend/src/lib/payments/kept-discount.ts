@@ -5,8 +5,12 @@ import {
   generateEntityId,
   MedusaError,
   Modules,
+  PromotionActions,
 } from "@medusajs/framework/utils";
-import { refreshCartItemsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  refreshCartItemsWorkflow,
+  updateCartPromotionsWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { recordAuditInTransaction } from "../audit/record";
 
 /**
@@ -16,7 +20,8 @@ import { recordAuditInTransaction } from "../audit/record";
  *
  * So while such a payment is open the discounts of the cart carry `MARK` in front of their code:
  * - `keepDiscounts` sets it when a gateway payment starts (gateway-provider.ts), right after
- *   `recheckDiscounts` had them worked out by today's rules;
+ *   `recheckDiscounts` had them worked out by today's rules, and not when other payments that are
+ *   open have the last use of the coupon;
  * - whenever Medusa works the cart out again it takes marked discounts off and adds what applies
  *   that day, so nothing but this payment can use them;
  * - at the order's own check Medusa knows no coupon of that name, and lets it pass;
@@ -31,6 +36,8 @@ export const MARK = "paying:";
 
 /** As long as a payment that arrives still places its order by itself (payment-check.md). */
 export const KEPT_HOURS = 24;
+/** As long as a started payment holds a use of a limited coupon: like `cart_paying`. */
+const OPEN_HOURS = 1;
 
 type Raw = <T>(sql: string, bindings?: unknown[]) => Promise<{ rows: T[] }>;
 type Pg = { raw: Raw; transaction<T>(work: (trx: { raw: Raw }) => Promise<T>): Promise<T> };
@@ -51,13 +58,28 @@ const ON_ORDER = [
   { table: "order_line_item_adjustment", owner: "order_item", key: "item_id" },
   { table: "order_shipping_method_adjustment", owner: "order_shipping", key: "shipping_method_id" },
 ];
+/** Every discount on every cart. */
+const DISCOUNTS = ON_CART.map(
+  ({ table, owner, key }) =>
+    `select o.cart_id, a.promotion_id, a.code, a.amount from ${table} a
+       join ${owner} o on o.id = a.${key} where a.deleted_at is null`,
+).join(" union all ");
 const CART_OF_SESSION = `select c.cart_id from payment_session s
   join cart_payment_collection c on c.payment_collection_id = s.payment_collection_id
   where s.id = ?`;
 
-/** For the payment session that is being started. `sessionId` is Medusa's own. */
+/**
+ * For the payment session that is being started. `sessionId` is Medusa's own. Refused when the
+ * last use of a coupon went to another payment since `dropTakenCoupons` looked: of two starts at
+ * the same moment, the second waits here and sees the first.
+ */
 export async function keepDiscounts(container: MedusaContainer, sessionId: string) {
   await pgOf(container).transaction(async (trx) => {
+    const { rows } = await trx.raw<{ cart_id: string }>(CART_OF_SESSION, [sessionId]);
+    if (rows[0] && (await takenCoupons(trx, rows[0].cart_id)).length) {
+      // `PRICE_CHANGED` of cart-price.ts, which imports this file.
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, COUPON_TAKEN, "price_changed");
+    }
     for (const { table, owner, key } of ON_CART) {
       await trx.raw(
         `update ${table} a set code = ? || a.code, updated_at = now() from ${owner} o
@@ -69,20 +91,24 @@ export async function keepDiscounts(container: MedusaContainer, sessionId: strin
   });
 }
 
-type Use = { code: string; amount: number };
+const COUPON_TAKEN = "The coupon on this cart has no use left.";
+
+type Use = { promotion_id: string; amount: number };
 
 /** Takes the mark off a cart's discounts, and answers which had one. */
 async function unmark(on: { raw: Raw }, cartIds: string, bindings: unknown[]): Promise<Use[]> {
   const uses: Use[] = [];
   for (const { table, owner, key } of ON_CART) {
-    const { rows } = await on.raw<{ code: string; amount: string }>(
+    const { rows } = await on.raw<{ promotion_id: string | null; amount: string }>(
       `update ${table} a set code = substr(a.code, ?), updated_at = now() from ${owner} o
         where o.id = a.${key} and o.cart_id in (${cartIds})
           and a.deleted_at is null and starts_with(a.code, ?)
-       returning a.code, a.amount`,
+       returning a.promotion_id, a.amount`,
       [MARK.length + 1, ...bindings, MARK],
     );
-    uses.push(...rows.map((r) => ({ code: r.code, amount: Number(r.amount) })));
+    for (const { promotion_id, amount } of rows) {
+      if (promotion_id) uses.push({ promotion_id, amount: Number(amount) });
+    }
   }
   return uses;
 }
@@ -170,45 +196,82 @@ export async function settleDiscounts(container: MedusaContainer, orderId: strin
 }
 export const KEPT_NOTE = "coupon had ended, price kept because the payment had started";
 
+type Person = { customer_id: string | null; email: string | null };
+type Limits = {
+  id: string;
+  code: string;
+  limit: number | null;
+  used: number | null;
+  campaign_id: string | null;
+  /** Not active any more, or outside the campaign's dates. */
+  ended: boolean;
+  budget?: Budget | undefined;
+};
+type Budget = {
+  id: string;
+  campaign_id: string;
+  type: string;
+  attribute: string | null;
+  limit: string | null;
+  used: string | null;
+};
+
+/**
+ * The coupons with their limits, held for the rest of the transaction. The rows are taken in the
+ * order Medusa's `registerUsage` takes them (all promotions, then all budgets, by id), so orders
+ * that count the same coupons wait for each other and never block each other for good.
+ */
+async function holdLimits(trx: { raw: Raw }, promotionIds: string[]): Promise<Limits[]> {
+  await trx.raw("set local lock_timeout = '3s'");
+  const { rows: promotions } = await trx.raw<Limits>(
+    `select p.id, p.code, p."limit", p.used, p.campaign_id,
+            p.deleted_at is not null or p.status <> 'active' or coalesce((
+              select coalesce(c.ends_at <= now(), false) or coalesce(c.starts_at > now(), false)
+                from promotion_campaign c where c.id = p.campaign_id), false) as ended
+       from promotion p where p.id = any(?) order by p.id for update`,
+    [promotionIds],
+  );
+  const { rows: budgets } = await trx.raw<Budget>(
+    `select id, campaign_id, type, attribute, "limit", used from promotion_campaign_budget
+      where campaign_id = any(?) and deleted_at is null order by id for update`,
+    [promotions.flatMap((p) => p.campaign_id ?? [])],
+  );
+  return promotions.map((p) => ({
+    ...p,
+    budget: budgets.find((b) => b.campaign_id === p.campaign_id),
+  }));
+}
+
+/** What a budget counts by (a use, or the discount in taka), and for whom when per person. */
+const perPerson = (b: Budget) => b.type.endsWith("_by_attribute");
+const byAmount = (b: Budget) => b.type.startsWith("spend");
+const personOf = (b: Budget, who: Person | undefined) =>
+  (b.attribute === "customer_id" ? who?.customer_id : who?.email) || null;
+
 /**
  * What Medusa's `registerUsage` writes, also for a coupon that it would refuse. Answers the codes
- * it would have refused: not active any more, or over a limit with this use.
+ * it would have refused: not active any more, or over a limit with this use. By the coupon's id: a
+ * code may have belonged to a deleted coupon before.
  */
 async function countUse(trx: { raw: Raw }, uses: Use[], orderId: string) {
-  const { rows: orders } = await trx.raw<{ customer_id: string | null; email: string | null }>(
+  const { rows: orders } = await trx.raw<Person>(
     `select customer_id, email from "order" where id = ?`,
     [orderId],
   );
-  const who: Record<string, string | null | undefined> = {
-    customer_id: orders[0]?.customer_id,
-    customer_email: orders[0]?.email,
-  };
   const sums = new Map<string, number>();
-  for (const u of uses) sums.set(u.code, (sums.get(u.code) ?? 0) + u.amount);
+  for (const u of uses) sums.set(u.promotion_id, (sums.get(u.promotion_id) ?? 0) + u.amount);
   const refused: string[] = [];
-  // In a fixed order, as two orders may count the same coupons at once.
-  for (const [code, amount] of [...sums].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const { rows } = await trx.raw<{ campaign_id: string | null; ended: boolean }>(
-      `update promotion set updated_at = now(),
-              used = coalesce(used, 0) + (case when "limit" is null then 0 else 1 end)
-        where code = ?
-       returning campaign_id,
-                 deleted_at is not null or status <> 'active' or coalesce(used > "limit", false) as ended`,
-      [code],
-    );
-    const promotion = rows[0];
-    if (!promotion) continue;
-    let ended = promotion.ended;
-    if (promotion.campaign_id) {
-      const { rows: campaigns } = await trx.raw<{ ended: boolean }>(
-        `select coalesce(ends_at <= now(), false) or coalesce(starts_at > now(), false) as ended
-           from promotion_campaign where id = ?`,
-        [promotion.campaign_id],
-      );
-      ended ||= !!campaigns[0]?.ended;
-      ended = (await countBudget(trx, promotion.campaign_id, amount, who)) || ended;
+  for (const p of await holdLimits(trx, [...sums.keys()])) {
+    let over = false;
+    if (p.limit !== null) {
+      await trx.raw("update promotion set used = ?, updated_at = now() where id = ?", [
+        (p.used ?? 0) + 1,
+        p.id,
+      ]);
+      over = (p.used ?? 0) + 1 > p.limit;
     }
-    if (ended) refused.push(code);
+    if (p.budget && (await countBudget(trx, p.budget, sums.get(p.id)!, orders[0]))) over = true;
+    if (p.ended || over) refused.push(p.code);
   }
   return refused;
 }
@@ -216,26 +279,13 @@ async function countUse(trx: { raw: Raw }, uses: Use[], orderId: string) {
 /** The campaign's budget, and its count per customer or email. True when that is over its limit. */
 async function countBudget(
   trx: { raw: Raw },
-  campaignId: string,
+  budget: Budget,
   amount: number,
-  who: Record<string, string | null | undefined>,
+  who: Person | undefined,
 ) {
-  const { rows: budgets } = await trx.raw<{
-    id: string;
-    type: string;
-    attribute: string | null;
-    limit: string | null;
-  }>(
-    `select id, type, attribute, "limit" from promotion_campaign_budget
-      where campaign_id = ? and deleted_at is null for update`,
-    [campaignId],
-  );
-  const budget = budgets[0];
-  if (!budget) return false;
-  const by = budget.type.startsWith("spend") ? amount : 1;
-  const perPerson = budget.type.endsWith("_by_attribute");
-  const person = perPerson ? who[budget.attribute ?? ""] : null;
-  if (perPerson && !person) return false;
+  const by = byAmount(budget) ? amount : 1;
+  const person = perPerson(budget) ? personOf(budget, who) : null;
+  if (perPerson(budget) && !person) return false;
   const add = `used = used + ?, raw_used = jsonb_build_object('value', (used + ?)::text, 'precision', 20),
                updated_at = now()`;
   const { rows: total } = await trx.raw<{ used: string }>(
@@ -262,6 +312,86 @@ async function countBudget(
 }
 
 /**
+ * The coupons on this cart that have no use left for it: their uses, together with the payments of
+ * other carts that are open with the same coupon, have reached a limit (for everybody, or for this
+ * customer). A payment nobody finishes counts for `OPEN_HOURS`; paid later, it still gets its price.
+ * Only coupons somebody typed: a customer cannot take an automatic discount off their cart.
+ */
+async function takenCoupons(trx: { raw: Raw }, cartId: string): Promise<string[]> {
+  const { rows: mine } = await trx.raw<Use>(
+    `select d.promotion_id, sum(d.amount) as amount from (${DISCOUNTS}) d
+       join promotion p on p.id = d.promotion_id and not p.is_automatic
+      where d.cart_id = ? group by 1`,
+    [cartId],
+  );
+  if (!mine.length) return [];
+  const limits = await holdLimits(
+    trx,
+    mine.map((m) => m.promotion_id),
+  );
+  const { rows: carts } = await trx.raw<Person>(
+    "select customer_id, email from cart where id = ?",
+    [cartId],
+  );
+  const taken: string[] = [];
+  for (const { id, code, limit, used, campaign_id, budget } of limits) {
+    const { rows: open } = await trx.raw<Person & { promotion_id: string; amount: string }>(
+      `select d.promotion_id, c.customer_id, c.email, sum(d.amount) as amount
+         from (${DISCOUNTS}) d join cart c on c.id = d.cart_id
+        where (d.promotion_id = ? or d.promotion_id in
+                (select id from promotion where campaign_id = ?))
+          and starts_with(d.code, ?) and d.cart_id <> ?
+          and (exists (select 1 from order_cart oc
+                        where oc.cart_id = d.cart_id and oc.deleted_at is null)
+            or exists (select 1 from cart_payment_collection pc
+                 join payment_session s on s.payment_collection_id = pc.payment_collection_id
+                where pc.cart_id = d.cart_id and pc.deleted_at is null and s.deleted_at is null
+                  and (s.status in ('authorized', 'captured')
+                    or (s.status not in ('error', 'canceled')
+                        and s.created_at > now() - interval '${OPEN_HOURS} hours'))))
+        group by d.cart_id, d.promotion_id, c.customer_id, c.email`,
+      [id, campaign_id, MARK, cartId],
+    );
+    const uses = open.filter((o) => o.promotion_id === id).length;
+    let full = limit !== null && (used ?? 0) + uses + 1 > limit;
+    if (budget && Number(budget.limit)) {
+      const person = perPerson(budget) ? personOf(budget, carts[0]) : null;
+      let before = Number(budget.used ?? 0);
+      if (person) {
+        const { rows: own } = await trx.raw<{ used: string }>(
+          `select used from promotion_campaign_budget_usage
+            where budget_id = ? and attribute_value = ? and deleted_at is null`,
+          [budget.id, person],
+        );
+        before = Number(own[0]?.used ?? 0);
+      }
+      const by = (amount: unknown) => (byAmount(budget) ? Number(amount) : 1);
+      const others = open.filter((o) => !perPerson(budget) || personOf(budget, o) === person);
+      const sum = others.reduce((n, o) => n + by(o.amount), before);
+      full ||= sum + by(mine.find((m) => m.promotion_id === id)!.amount) > Number(budget.limit);
+    }
+    if (full) taken.push(code);
+  }
+  return taken;
+}
+
+/** Before a payment starts: takes a coupon with no use left off the cart, and answers its code. */
+export async function dropTakenCoupons(container: MedusaContainer, cartId: string) {
+  const codes = await pgOf(container).transaction((trx) => takenCoupons(trx, cartId));
+  if (codes.length) {
+    await updateCartPromotionsWorkflow(container).run({
+      input: {
+        cart_id: cartId,
+        promo_codes: codes,
+        action: PromotionActions.REMOVE,
+        force_refresh_payment_collection: true,
+      },
+    });
+  }
+  return codes;
+}
+
+/**
  * Finishes what a stop of the server left behind, one cart at a time under the cart's own lock
  * (the one an order is placed under): a use that is not counted yet, and the mark of a payment
  * that is over or older than `KEPT_HOURS`.
@@ -277,31 +407,40 @@ export async function repairKeptDiscounts(container: MedusaContainer) {
   );
   let settled = 0;
   for (const { cart_id } of rows) {
-    await container.resolve(Modules.LOCKING).execute(
-      cart_id,
-      async () => {
-        const { rows: orders } = await pg.raw<{ order_id: string }>(
-          "select order_id from order_cart where cart_id = ? and deleted_at is null",
-          [cart_id],
+    // One cart that is busy or fails must not keep the others waiting.
+    try {
+      await container.resolve(Modules.LOCKING).execute(
+        cart_id,
+        async () => {
+          const { rows: orders } = await pg.raw<{ order_id: string }>(
+            "select order_id from order_cart where cart_id = ? and deleted_at is null",
+            [cart_id],
+          );
+          if (orders[0]) {
+            await settleDiscounts(container, orders[0].order_id, cart_id);
+            settled++;
+            return;
+          }
+          await unmark(
+            pg,
+            `select ?::text where not exists (
+               select 1 from cart_payment_collection c
+                 join payment_session s on s.payment_collection_id = c.payment_collection_id
+                where c.cart_id = ? and c.deleted_at is null and s.deleted_at is null
+                  and s.status not in ('error', 'canceled')
+                  and s.created_at > now() - interval '${KEPT_HOURS} hours')`,
+            [cart_id, cart_id],
+          );
+        },
+        { timeout: 5 },
+      );
+    } catch (err) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(
+          `[payments] coupon of cart ${cart_id} left for the next run: ${(err as Error).message}`,
         );
-        if (orders[0]) {
-          await settleDiscounts(container, orders[0].order_id, cart_id);
-          settled++;
-          return;
-        }
-        await unmark(
-          pg,
-          `select ?::text where not exists (
-             select 1 from cart_payment_collection c
-               join payment_session s on s.payment_collection_id = c.payment_collection_id
-              where c.cart_id = ? and c.deleted_at is null and s.deleted_at is null
-                and s.status not in ('error', 'canceled')
-                and s.created_at > now() - interval '${KEPT_HOURS} hours')`,
-          [cart_id, cart_id],
-        );
-      },
-      { timeout: 5 },
-    );
+    }
   }
   return settled;
 }

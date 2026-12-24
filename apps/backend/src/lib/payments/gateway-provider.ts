@@ -180,6 +180,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     const ref = sessionRef(sessionId);
     const amount = money(input.amount);
     const shopper = input.data?.shopper;
+    // Before the gateway is asked: from here on the shopper may pay this amount.
+    await keepDiscounts(appContainer, sessionId);
     try {
       const data = await this.start(cfg, {
         ref,
@@ -187,11 +189,10 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
         locale: input.data?.locale,
         shopper: shopper && typeof shopper === "object" ? (shopper as SessionData) : {},
       });
-      // Before the shopper gets the gateway's page: from here on they may pay this amount.
-      await keepDiscounts(appContainer, sessionId);
       // `shopper` went to the gateway only: it is not kept with the session.
       return { id: sessionId, data: { ...data, ref, amount, shopper: null } };
     } catch (err) {
+      await this.dropDiscounts(ref);
       if (!(err instanceof GatewayError)) throw err;
       this.logger.warn(`[payments] ${this.slug}: could not start a payment: ${err.message}`);
       throw new MedusaError(

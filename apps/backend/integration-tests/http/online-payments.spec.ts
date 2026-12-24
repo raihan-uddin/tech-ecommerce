@@ -926,6 +926,136 @@ medusaIntegrationTestRunner({
               expect(await keptEntries()).toHaveLength(0);
             });
 
+            const discount = async (cart: Cart) =>
+              Number((await read(cart)).data.cart.discount_total);
+            /** Every payment that is open now was started 61 minutes ago. */
+            const hourLater = () =>
+              pg().raw("update payment_session set created_at = now() - interval '61 minutes'");
+            const budget = (type: string, limit: number, attribute?: string) => ({
+              limit: undefined,
+              campaign: {
+                name: "Budget",
+                campaign_identifier: "budget",
+                budget: { type, limit, ...(attribute && { attribute }) },
+                ...(type === "spend" && {
+                  budget: { type, limit, currency_code: "bdt" },
+                }),
+              },
+            });
+
+            it.each([
+              ["uses of the coupon", { limit: 1 }],
+              ["uses in the campaign", budget("usage", 1)],
+              ["taka in the campaign", budget("spend", 900)],
+              ["uses per email", budget("use_by_attribute", 1, "customer_email")],
+            ])(
+              "limit on %s: an open payment holds the last use for an hour, and later still gets its price",
+              async (_what, limit) => {
+                await makeCoupon(limit);
+                const first = await start(await withCoupon(await openCart()));
+                const other = await withCoupon(await openCart());
+                expect(await discount(other)).toBe(500);
+
+                const res = await other.startPayment(SSL_PROVIDER);
+                expect([res.status, res.data]).toMatchObject([
+                  409,
+                  { code: "price_changed", changes: [], coupon_removed: "PAYING10" },
+                ]);
+                expect(await discount(other)).toBe(0);
+                // The customer has seen the new total and goes on without the coupon.
+                expect((await other.startPayment(SSL_PROVIDER)).status).toBe(200);
+                // The first payment is as it was, and may be started again.
+                expect(await marked()).toBe(1);
+                await start(first.cart);
+                first.ref = (await first.cart.session()).data.ref!;
+
+                await hourLater();
+                const late = await start(await withCoupon(await openCart()));
+                for (const p of [late, first]) {
+                  paid(p);
+                  expect((await p.cart.complete()).type).toBe("order");
+                }
+                expect(await keptEntries()).toHaveLength(1);
+                expect(await marked()).toBe(0);
+              },
+            );
+
+            it("the last use, two payments started at the same moment: one gets it", async () => {
+              await makeCoupon();
+              const carts = [
+                await withCoupon(await openCart()),
+                await withCoupon(await openCart()),
+              ];
+              const answers = await Promise.all(carts.map((c) => c.startPayment(SSL_PROVIDER)));
+              expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+              expect(answers.find((a) => a.status === 409)!.data.code).toBe("price_changed");
+              expect(await marked()).toBe(1);
+            });
+
+            it("the gateway does not answer: the coupon is free again", async () => {
+              await makeCoupon();
+              const cart = await withCoupon(await openCart());
+              gw.down = true;
+              expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+              gw.down = false;
+              expect(await marked()).toBe(0);
+              await start(await withCoupon(await openCart()));
+            });
+
+            it("a code that a deleted coupon had before: the coupon on the cart is counted", async () => {
+              const each = budget("use_by_attribute", 1, "customer_email");
+              const old = await makeCoupon(each);
+              await api.delete(`/admin/promotions/${old.id}`, { headers: owner });
+              const now = await makeCoupon({
+                ...each,
+                limit: 5,
+                campaign: { ...each.campaign, campaign_identifier: "again" },
+              });
+              const p = await start(await withCoupon(await openCart()));
+              paid(p);
+              expect((await p.cart.complete()).type).toBe("order");
+              expect(await rows("select id, used from promotion where used > 0")).toEqual([
+                { id: now.id, used: 1 },
+              ]);
+              expect(
+                await rows(
+                  `select b.campaign_id, u.used::int from promotion_campaign_budget_usage u
+                     join promotion_campaign_budget b on b.id = u.budget_id`,
+                ),
+              ).toEqual([{ campaign_id: now.campaign_id, used: 1 }]);
+              expect(await keptEntries()).toHaveLength(0);
+              expect(logged().join()).not.toContain(NOTE);
+            });
+
+            it("a cart that is busy does not keep the others from being repaired", async () => {
+              await makeCoupon({ limit: undefined });
+              const busy = await start(await withCoupon(await openCart()));
+              await start(await withCoupon(await openCart()));
+              await pg().raw("update payment_session set created_at = now() - interval '25 hours'");
+              await container
+                .resolve(Modules.LOCKING)
+                .execute(busy.cart.cartId, () => repairKeptDiscounts(container));
+              expect(await marked()).toBe(1);
+              expect(logged().join()).toContain(
+                `coupon of cart ${busy.cart.cartId} left for the next run`,
+              );
+              await repairKeptDiscounts(container);
+              expect(await marked()).toBe(0);
+            });
+
+            it("the coupon is held by somebody else: the order does not wait, and is counted later", async () => {
+              const promo = await makeCoupon();
+              const p = await start(await withCoupon(await openCart()));
+              paid(p);
+              const trx = await pg().transaction();
+              await trx.raw("select id from promotion where id = ? for update", [promo.id]);
+              expect((await p.cart.complete()).type).toBe("order");
+              await trx.rollback();
+              expect(await used()).toBe(0);
+              expect(await repairKeptDiscounts(container)).toBe(1);
+              expect(await used()).toBe(1);
+            });
+
             it("a limit per customer counts it too, also above the limit", async () => {
               await makeCoupon({
                 limit: undefined,
@@ -935,10 +1065,9 @@ medusaIntegrationTestRunner({
                   budget: { type: "use_by_attribute", attribute: "customer_email", limit: 1 },
                 },
               });
-              const [one, two] = [
-                await start(await withCoupon(await openCart())),
-                await start(await withCoupon(await openCart())),
-              ];
+              const one = await start(await withCoupon(await openCart()));
+              await hourLater();
+              const two = await start(await withCoupon(await openCart()));
               for (const p of [one, two]) {
                 paid(p);
                 expect((await p.cart.complete()).type).toBe("order");
