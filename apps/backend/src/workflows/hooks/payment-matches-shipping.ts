@@ -173,9 +173,9 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   }
 
   // This money was sent back, or staff were told to send it back (issue 518): it cannot pay for an
-  // order any more. They record that under the cart's lock, which this workflow holds too. An
-  // order placed before is only read again.
-  for (const s of row?.completed_at ? [] : (row?.payment_collection?.payment_sessions ?? [])) {
+  // order any more. They record that under the cart's lock, which this workflow holds too. A
+  // cart that has its order already is "ordered", so that order is only read again.
+  for (const s of row?.payment_collection?.payment_sessions ?? []) {
     if (
       isGatewayProvider(s.provider_id) &&
       (await paymentStanding(sessionRef(s.id))) === "returned"

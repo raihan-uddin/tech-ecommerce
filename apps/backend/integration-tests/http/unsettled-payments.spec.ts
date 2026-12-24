@@ -329,6 +329,28 @@ medusaIntegrationTestRunner({
         await noOrder();
       });
 
+      it("a note whose payment was saved after the list was loaded: closing it answers 409", async () => {
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        const { ref, amount } = (await cart.session()).data as { ref: string; amount: string };
+        ssl.attempt(ref, { status: "VALID", amount });
+        await tellRefundNeeded({ gateway: "sslcommerz", ref, reference: ref, amount });
+        const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
+        await container.resolve(Modules.PAYMENT).authorizePaymentSession(`payses_${ref}`, {});
+        const res = await post(`/admin/unsettled-payments/notes/${data.notes[0].id}/settle`, {
+          note: "Sent back from the panel",
+        });
+        expect([res.status, res.data.type]).toEqual([409, "not_allowed"]);
+        expect(await audits("payment.refund_needed_settled")).toEqual([]);
+        // The money is still to be refunded: listed from the payment itself.
+        await age(
+          (await sql(`select id from payment where payment_session_id = ?`, [`payses_${ref}`]))[0]!
+            .id,
+          20,
+        );
+        expect(await list()).toMatchObject([{ reference: ref, order: null }]);
+      });
+
       it("a refund row that Medusa deleted again does not count as a refund", async () => {
         const { cart, id, total } = await taken();
         const payments = container.resolve(Modules.PAYMENT) as unknown as {
@@ -449,6 +471,141 @@ medusaIntegrationTestRunner({
         expect(await due(orderId)).toBe(0);
         expect(await audits("payment.counted_for_order")).toHaveLength(1);
         expect(await audits("payment.refund_sent_by_hand")).toEqual([]);
+      });
+
+      /** The cash payments of the order that are still to be collected, in taka. */
+      const openCash = async (orderId: string) =>
+        (await orderPayments(container, orderId))
+          .filter((p) => p.provider_id === COD_PROVIDER && !p.canceled_at && !p.captured_at)
+          .map((p) => Number(p.amount));
+
+      it("counting could not be saved, then refunded instead: exactly one open cash payment, for what the order owes", async () => {
+        const { id, total, orderId } = await paidTwice();
+        for (const table of ["order_transaction", "audit_entry"]) {
+          expect((await whileBroken(table, "insert", () => count(id))).status).toBe(500);
+          expect(await openCash(orderId)).toEqual([total]);
+        }
+        expect((await sent(id, total)).status).toBe(200);
+        expect(await due(orderId)).toBe(total);
+        expect(await openCash(orderId)).toEqual([total]);
+      });
+
+      it("an advance in cash was recorded: the online payment covers the rest, and no cash stays open", async () => {
+        const { id, total, orderId } = await paidTwice();
+        const cod = (await orderPayments(container, orderId)).find(
+          (p) => p.provider_id === COD_PROVIDER,
+        );
+        await container
+          .resolve(Modules.PAYMENT)
+          .capturePayment({ payment_id: cod.id, amount: 1000 });
+        await sql(
+          `insert into order_transaction (id, order_id, version, amount, raw_amount, currency_code, reference, reference_id)
+           select 'ordtrx_t', ?, o.version, 1000, '{"value":"1000","precision":20}', 'bdt', 'capture', c.id
+             from "order" o, capture c where o.id = ? and c.payment_id = ?`,
+          [orderId, orderId, cod.id],
+        );
+        await sql(
+          `update order_summary set totals = totals || jsonb_build_object('pending_difference', ?::numeric)
+            where order_id = ?`,
+          [total - 1000, orderId],
+        );
+        expect(await due(orderId)).toBe(total - 1000);
+        expect((await count(id)).status).toBe(200);
+        expect(await due(orderId)).toBe(0);
+        expect(await openCash(orderId)).toEqual([]);
+        expect(await list()).toMatchObject([{ id, amount: 1000 }]);
+      });
+
+      describe("delivered without cash (issue 1978)", () => {
+        const countDelivered = (id: string, headers: object = owner) =>
+          post(`/admin/unsettled-payments/${id}/count-delivered`, {}, headers);
+        const ship = async (orderId: string, parcel: string) => {
+          const { data } = await api.get(`/admin/orders/${orderId}?fields=*items`, {
+            headers: owner,
+          });
+          const items = data.order.items.map((i: any) => ({ id: i.id, quantity: i.quantity }));
+          const path = `/admin/orders/${orderId}/fulfillments/${parcel}`;
+          const res = await post(`${path}/shipments`, {
+            items,
+            labels: [{ tracking_number: "TEST-10001", tracking_url: "", label_url: "" }],
+            additional_data: { courier: "pathao" },
+          });
+          expect([res.status, res.data.message]).toEqual([200, undefined]);
+        };
+        const deliver = async (orderId: string, parcel: string) =>
+          expect(
+            (await post(`/admin/orders/${orderId}/fulfillments/${parcel}/mark-as-delivered`))
+              .status,
+          ).toBe(200);
+        const cashList = async () =>
+          (await api.get("/admin/cod-cash", { headers: owner })).data.orders.map(
+            (o: any) => o.order_id,
+          );
+
+        it("the Owner counts it once; not before the delivery, and no other role", async () => {
+          const { id, ref, total, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          expect(await list()).toMatchObject([{ order: { delivered: false } }]);
+          expect((await countDelivered(id)).data.code).toBe("parcel_out");
+          await ship(orderId, parcel);
+          expect((await countDelivered(id)).data.code).toBe("parcel_out");
+          await deliver(orderId, parcel);
+          expect(await list()).toMatchObject([{ order: { delivered: true } }]);
+          expect(await cashList()).toEqual([orderId]);
+
+          expect((await count(id)).data.code).toBe("sent_out");
+          for (const role of ["accounts", "order_manager", "developer"]) {
+            const { headers } = await staffUser(container, role);
+            expect([role, (await countDelivered(id, headers)).status]).toEqual([role, 403]);
+          }
+          expect(await due(orderId)).toBe(total);
+          expect(await openCash(orderId)).toEqual([total]);
+
+          // Saved together with its log entry, or not at all.
+          for (const table of ["order_transaction", "audit_entry"]) {
+            const res = await whileBroken(table, "insert", () => countDelivered(id));
+            expect(res.status).toBe(500);
+            expect(await due(orderId)).toBe(total);
+            expect(await openCash(orderId)).toEqual([total]);
+          }
+          const asked = ssl.requests.length;
+          const both = await Promise.all([countDelivered(id), countDelivered(id)]);
+          expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+          expect(await list()).toEqual([]);
+          expect(await due(orderId)).toBe(0);
+          expect(await openCash(orderId)).toEqual([]);
+          expect(await cashList()).toEqual([]);
+          expect(await refunds(id)).toEqual([]);
+          expect(await audits("payment.counted_for_order")).toEqual([
+            {
+              entity_id: `payses_${ref}`,
+              actor_user_id: expect.any(String),
+              after: {
+                gateway: "sslcommerz",
+                reference: ref,
+                amount: total.toFixed(2),
+                order_id: orderId,
+                delivered_without_cash: true,
+              },
+            },
+          ]);
+          expect(ssl.requests).toHaveLength(asked);
+        });
+
+        it("refused when cash is recorded: only a refund is left", async () => {
+          const { id, total, orderId } = await paidTwice();
+          const parcel = await pack(orderId);
+          await ship(orderId, parcel);
+          await deliver(orderId, parcel);
+          const cod = (await orderPayments(container, orderId)).find(
+            (p) => p.provider_id === COD_PROVIDER,
+          );
+          expect((await post(`/admin/payments/${cod.id}/capture`)).status).toBe(200);
+          expect((await countDelivered(id)).data.code).toBe("cash_recorded");
+          expect(await audits("payment.counted_for_order")).toEqual([]);
+          expect((await sent(id, total)).status).toBe(200);
+          expect(await list()).toEqual([]);
+        });
       });
 
       it("counted for the order, more than what is due: the rest stays as a refund to send", async () => {

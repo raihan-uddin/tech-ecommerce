@@ -2,6 +2,7 @@ import { Button, Container, Input, Label, Text, toast, usePrompt } from "@medusa
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { OWNER_ROLE } from "../../lib/rbac/matrix";
 import { SENT_NOT_RECORDED } from "../../lib/payments/section-titles";
 import { shortDate } from "../lib/dates";
 import { useLang } from "../lib/i18n";
@@ -18,7 +19,7 @@ type Payment = {
   paid_at: string;
   customer: string | null;
   phone: string | null;
-  order: (OrderRef & { cancelled: boolean }) | null;
+  order: (OrderRef & { cancelled: boolean; delivered: boolean }) | null;
   newer_order: OrderRef | null;
 };
 type OrderRef = { id: string; display_id: number };
@@ -132,7 +133,7 @@ function NewerOrder({ order }: { order: OrderRef }) {
 
 function PaymentRow({ p }: { p: Payment }) {
   const { lang, t } = useLang();
-  const { can } = usePermissions();
+  const { can, me } = usePermissions();
   const prompt = usePrompt();
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState(String(p.amount));
@@ -161,6 +162,26 @@ function PaymentRow({ p }: { p: Payment }) {
         body: { amount: sum, refund_reference: reference.trim() },
       });
     }
+  };
+  /** Delivered already: only the Owner can say that no cash was collected (issue 1978). */
+  const countDelivered = async () => {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({
+        en: `Order #${p.order?.display_id}: was cash collected at the delivery?`,
+        bn: `অর্ডার #${p.order?.display_id}: ডেলিভারির সময় কি ক্যাশ নেওয়া হয়েছে?`,
+      }),
+      description: t({
+        en: "Ask the courier or the person who delivered it before you answer. If no cash was collected, the online payment is counted for this order, and nobody will look for its cash any more. If cash was collected, the customer has paid twice: go back, record the cash, and refund the online payment. If the payment is more than the order still needs, the rest stays in this list to be refunded. No money is sent from here. Once counted, it cannot be undone.",
+        bn: "উত্তর দেওয়ার আগে কুরিয়ার বা যিনি ডেলিভারি দিয়েছেন তাঁকে জিজ্ঞেস করুন। ক্যাশ নেওয়া না হয়ে থাকলে অনলাইন পেমেন্টটি এই অর্ডারের পেমেন্ট হিসেবে ধরা হবে, আর এর ক্যাশের খোঁজ কেউ করবে না। ক্যাশ নেওয়া হয়ে থাকলে গ্রাহক দুবার টাকা দিয়েছেন: ফিরে যান, ক্যাশ রেকর্ড করুন এবং অনলাইন পেমেন্টটি রিফান্ড করুন। পেমেন্টটি অর্ডারের বাকি টাকার চেয়ে বেশি হলে বাড়তি টাকা রিফান্ডের জন্য এই তালিকায় থাকবে। এখান থেকে কোনো টাকা পাঠানো হয় না। একবার ধরা হলে আর ফেরানো যাবে না।",
+      }),
+      confirmText: t({
+        en: "No cash collected: count it",
+        bn: "ক্যাশ নেওয়া হয়নি: পেমেন্ট ধরুন",
+      }),
+      cancelText: t({ en: "Collected, or not sure", bn: "নেওয়া হয়েছে, বা নিশ্চিত নই" }),
+    });
+    if (ok) settle.mutate({ path: `${p.id}/count-delivered` });
   };
   const count = async () => {
     const ok = await prompt({
@@ -206,7 +227,11 @@ function PaymentRow({ p }: { p: Payment }) {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         {p.order && !p.order.cancelled && can("payments.mark_paid") && (
-          <Button size="small" disabled={settle.isPending} onClick={count}>
+          <Button
+            size="small"
+            disabled={settle.isPending}
+            onClick={p.order.delivered && me?.role === OWNER_ROLE ? countDelivered : count}
+          >
             {t({ en: "Count it for this order", bn: "এই অর্ডারের পেমেন্ট হিসেবে ধরুন" })}
           </Button>
         )}

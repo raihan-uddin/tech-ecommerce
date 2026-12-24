@@ -14,6 +14,12 @@ const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
   sent_out:
     "This payment can no longer be counted for the order: a parcel is already booked, sent or handed over, and its money is to be collected in cash. Send the online payment back from the merchant panel, then record it here. If the parcel was delivered without collecting cash, send nothing back and tell the Owner. / " +
     "এই পেমেন্ট আর অর্ডারে ধরা যাবে না: অর্ডারের পার্সেল আগেই বুক করা, পাঠানো বা হস্তান্তর করা হয়েছে, আর এর টাকা ক্যাশে নেওয়ার কথা। অনলাইন পেমেন্টের টাকা মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন। পার্সেল ক্যাশ ছাড়াই ডেলিভারি হয়ে থাকলে কিছু ফেরত পাঠাবেন না, মালিককে বলুন।",
+  cash_recorded:
+    "Nothing was changed: cash is already recorded for this order. Refund the online payment from the merchant panel, then record that here. / " +
+    "কিছু বদলায়নি: এই অর্ডারের ক্যাশ আগেই রেকর্ড করা আছে। মার্চেন্ট প্যানেল থেকে অনলাইন পেমেন্টটি রিফান্ড করুন, তারপর তা এখানে রেকর্ড করুন।",
+  parcel_out:
+    "Nothing was changed: a parcel of this order is not delivered yet and may still collect cash. Try again after the delivery. / " +
+    "কিছু বদলায়নি: এই অর্ডারের একটি পার্সেল এখনো ডেলিভারি হয়নি, সেটি ক্যাশ নিতে পারে। ডেলিভারির পরে আবার চেষ্টা করুন।",
   does_not_fit:
     "The order has nothing left to pay, or more than this payment covers. Send the payment back from the merchant panel, then record it here. / " +
     "অর্ডারে কোনো টাকা বাকি নেই, অথবা বাকি টাকা এই পেমেন্টের চেয়ে বেশি। পেমেন্টটি মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",
@@ -30,10 +36,12 @@ const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
  * the order of the same cart, so its courier collects nothing. What is left over stays listed as
  * a refund to send. No gateway is called. 409 with the reason when it cannot be counted.
  */
-export async function POST(req: MedusaRequest, res: MedusaResponse) {
+export const POST = (req: MedusaRequest, res: MedusaResponse) => count(req, res);
+
+export async function count(req: MedusaRequest, res: MedusaResponse, delivered = false) {
   const actor = auditActor(req);
   if (refuseUnlessStaff(actor, res)) return;
-  const result = await countForOrder(req.params.id!, actor);
+  const result = await countForOrder(req.params.id!, actor, delivered);
   if (result === "counted") {
     res.json({ ok: true });
     return;
