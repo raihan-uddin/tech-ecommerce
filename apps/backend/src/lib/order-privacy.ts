@@ -54,6 +54,9 @@ const STAFF_ID_FIELDS = new Set([
   "canceled_by",
 ]);
 
+/** A public answer carries only the stock state (#182), added by `addStoreStock` and our routes. */
+const STOCK_FIELDS = new Set(["inventory_quantity", "inventory_items", "location_levels"]);
+
 /** Every `metadata` object, at any depth, reduced to the public keys; staff ids left out. */
 export function publicOrderMetadata(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(publicOrderMetadata);
@@ -101,9 +104,9 @@ const publicPayment = (given: unknown, session: boolean): unknown => {
 
 /**
  * Any store answer: whatever sits under `order` or `orders`, at any depth, is reduced like an
- * order answer; Medusa's staff-id fields and a payment provider's own data are left out. All
- * other `metadata` (the customer's, the cart's, a product's) stays, less the few keys that
- * `publicProductMetadata` names.
+ * order answer; Medusa's staff-id fields, its stock fields and a payment provider's own data are
+ * left out. All other `metadata` (the customer's, the cart's, a product's) stays, less the few keys
+ * that `publicProductMetadata` names.
  * An object is copied only when something in it changes: long product lists pass through as is.
  */
 export function customerFacing(given: unknown): unknown {
@@ -112,7 +115,7 @@ export function customerFacing(given: unknown): unknown {
   const from = value as Record<string, unknown>;
   let out = from;
   for (const k of Object.keys(from)) {
-    const drop = STAFF_ID_FIELDS.has(k);
+    const drop = STAFF_ID_FIELDS.has(k) || STOCK_FIELDS.has(k);
     const kept = drop ? undefined : answerField(k, from[k]);
     if (!drop && kept === from[k]) continue;
     if (out === from) out = (Array.isArray(from) ? [...from] : { ...from }) as typeof out;
@@ -143,12 +146,20 @@ function publicCreditLines(given: unknown): unknown {
   return Object.fromEntries(Object.entries(v).filter(([k]) => !STAFF_CREDIT_FIELDS.has(k)));
 }
 
-/** On every /store route: the last filter before an answer is sent. */
+/** On every /store route: the last filter before an answer is sent; no sorting by stock fields. */
 export function customerFacingAnswers(
-  _req: MedusaRequest,
+  req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
+  if (
+    String(req.query?.order ?? "")
+      .split(/[^a-z_]+/i)
+      .some((k) => STOCK_FIELDS.has(k))
+  ) {
+    res.status(400).json({ type: "invalid_data", message: "This order field is not valid." });
+    return;
+  }
   const json = res.json.bind(res);
   res.json = (body: unknown) => json(customerFacing(body));
   next();
