@@ -202,6 +202,8 @@ const TABLES = {
  * that newer alert waits, was sent (unless staff re-armed this one), or was cancelled at the
  * account's address. A cancellation there is the person's own or a stop of that address; a newer
  * alert that ended only because the address changed has another one and does not count.
+ * Known limit: a newer alert that the person cancelled at the old address, before the change, does
+ * not count either, so the older one still moves.
  */
 async function moveToAccount(scope: MedusaContainer, kind: Kind, id: string, customerId: string) {
   const { table, prefix, own, rearmed } = TABLES[kind];
