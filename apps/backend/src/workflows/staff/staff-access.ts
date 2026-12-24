@@ -29,6 +29,7 @@ import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import type { StaffAccess } from "../../modules/staff-rbac/service";
 
 // Role and account switches for staff (#282). Changes that could leave the shop without an
 // active Owner are refused; the check and the write run under one lock. Each ends with the
@@ -59,6 +60,37 @@ async function undoKeepsAnOwner(container: MedusaContainer, userId: string, chan
   }
 }
 
+type Left = Pick<StaffAccess, "role" | "location_id" | "disabled" | "sessions_revoked_at">;
+
+/**
+ * For compensations (run under the Owner lock; issue 2043): whether the account is still as this
+ * save left it. If somebody else changed it since, the undo leaves all of it alone, with a log
+ * line: it never takes back another person's role change or switches an account on again that
+ * was switched off since. The switch is compared (with the time it ended the sessions) only when
+ * this save set it.
+ */
+async function stillAsLeft(
+  container: MedusaContainer,
+  userId: string,
+  left: Left,
+  parts: { role: boolean; disabled: boolean },
+  change: string,
+) {
+  const now = await container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).getAccess(userId);
+  const time = (d: Left["sessions_revoked_at"]) => (d ? new Date(d).getTime() : null);
+  const same =
+    (!parts.role || (now.role === left.role && now.location_id === left.location_id)) &&
+    (!parts.disabled ||
+      (now.disabled === left.disabled &&
+        time(now.sessions_revoked_at) === time(left.sessions_revoked_at)));
+  if (!same) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`[rbac] rollback of ${change} for user=${userId} skipped: it was changed again since`);
+  }
+  return same;
+}
+
 const assignRoleStep = createStep(
   "assign-staff-role",
   async ({ user_id, role, location_id = null }: AssignInput, { container }) => {
@@ -76,7 +108,7 @@ const assignRoleStep = createStep(
       if (scope) throw new MedusaError(MedusaError.Types.INVALID_DATA, scope.message);
     }
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const { previous, previousLocation, wasDisabled } = await withOwnerLock(container, async () => {
+    const was = await withOwnerLock(container, async () => {
       if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);
       // Developer / our support accounts start switched off; the Owner enables them when
       // needed. Switch off first, so no failure can leave an active Developer (#659 P1).
@@ -88,11 +120,9 @@ const assignRoleStep = createStep(
           ? await rbac.setUserDisabled(user_id, true)
           : undefined;
       try {
-        return {
-          previous: await rbac.setUserRole(user_id, role, location_id),
-          previousLocation: current.location_id,
-          wasDisabled,
-        };
+        const previous = await rbac.setUserRole(user_id, role, location_id);
+        const left: Left = await rbac.getAccess(user_id);
+        return { previous, previousLocation: current.location_id, wasDisabled, left };
       } catch (err) {
         if (wasDisabled !== undefined) await rbac.setUserDisabled(user_id, wasDisabled);
         throw err;
@@ -103,11 +133,11 @@ const assignRoleStep = createStep(
         user_id,
         role,
         location_id,
-        previous_role: previous,
-        previous_location_id: previousLocation,
-        disabled: wasDisabled !== undefined,
+        previous_role: was.previous,
+        previous_location_id: was.previousLocation,
+        disabled: was.wasDisabled !== undefined,
       },
-      { user_id, role, previous, previousLocation, wasDisabled },
+      { user_id, role, ...was },
     );
   },
   async (undo, { container }) => {
@@ -118,6 +148,8 @@ const assignRoleStep = createStep(
       if (losesOwner && !(await undoKeepsAnOwner(container, undo.user_id, "role.change"))) {
         return;
       }
+      const parts = { role: true, disabled: undo.wasDisabled !== undefined };
+      if (!(await stillAsLeft(container, undo.user_id, undo.left, parts, "role.change"))) return;
       // Role first, then the switch: if restoring the role fails, the account stays off.
       if (undo.previous) {
         await rbac.setUserRole(undo.user_id, undo.previous, undo.previousLocation);
@@ -161,11 +193,13 @@ const setDisabledStep = createStep(
   async ({ user_id, disabled }: DisableInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id);
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const previous = await withOwnerLock(container, async () => {
+    const { previous, left } = await withOwnerLock(container, async () => {
       if (disabled) await assertNotLastActiveOwner(container, user_id);
-      return rbac.setUserDisabled(user_id, disabled);
+      const previous = await rbac.setUserDisabled(user_id, disabled);
+      const left: Left = await rbac.getAccess(user_id);
+      return { previous, left };
     });
-    return new StepResponse({ user_id, disabled, previous }, { user_id, previous });
+    return new StepResponse({ user_id, disabled, previous }, { user_id, previous, left });
   },
   async (undo, { container }) => {
     if (!undo) return;
@@ -173,6 +207,8 @@ const setDisabledStep = createStep(
       if (undo.previous && !(await undoKeepsAnOwner(container, undo.user_id, "user.enable"))) {
         return;
       }
+      const parts = { role: false, disabled: true };
+      if (!(await stillAsLeft(container, undo.user_id, undo.left, parts, "user.disable"))) return;
       await container
         .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
         .setUserDisabled(undo.user_id, undo.previous);

@@ -10,6 +10,7 @@ import {
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { CURRENCY } from "../../lib/seed-store";
+import { undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 import { syncSearchStep } from "../search/sync-search-step";
@@ -74,8 +75,9 @@ const setInfoStep = createStep(
         }
       : null;
     const next = { card_amount, call_for_price, price_updated_at: new Date() };
-    if (current) await pricing.updateVariantPriceInfos({ id: current.id, ...next });
-    else await pricing.createVariantPriceInfos({ variant_id, ...next });
+    const saved = current
+      ? await pricing.updateVariantPriceInfos({ id: current.id, ...next })
+      : await pricing.createVariantPriceInfos({ variant_id, ...next });
 
     return new StepResponse(
       {
@@ -86,16 +88,19 @@ const setInfoStep = createStep(
         },
         after: { amount: call_for_price ? null : amount, card_amount, call_for_price },
       },
-      { variant_id, previous },
+      { variant_id, previous, id: saved.id, left_at: saved.updated_at },
     );
   },
   async (undo, { container }) => {
     if (!undo) return;
-    const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
-    const [row] = await pricing.listVariantPriceInfos({ variant_id: undo.variant_id });
-    if (!row) return;
-    if (undo.previous) await pricing.updateVariantPriceInfos({ id: row.id, ...undo.previous });
-    else await pricing.deleteVariantPriceInfos(row.id);
+    // Only while the row is still as this save left it (issue 2043).
+    await undoIfStillAsLeft(container, {
+      table: "variant_price_info",
+      id: undo.id,
+      left_at: undo.left_at,
+      restore: undo.previous,
+      what: `the card price and call for price of variant ${undo.variant_id}`,
+    });
   },
 );
 

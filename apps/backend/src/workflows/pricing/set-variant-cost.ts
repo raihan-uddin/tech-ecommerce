@@ -8,6 +8,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { catalogueChanged } from "../../lib/builder/catalogue-version";
+import { undoIfStillAsLeft } from "../../lib/undo-if-unchanged";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 
@@ -34,35 +35,27 @@ const setCostStep = createStep(
           updated_by: current.updated_by,
         }
       : null;
-    if (current) {
-      await pricing.updateVariantCosts({
-        id: current.id,
-        cost_amount,
-        source: "manual",
-        updated_by: actor.user_id,
-      });
-    } else {
-      await pricing.createVariantCosts({
-        variant_id,
-        cost_amount,
-        source: "manual",
-        updated_by: actor.user_id,
-      });
-    }
+    const next = { cost_amount, source: "manual" as const, updated_by: actor.user_id };
+    const saved = current
+      ? await pricing.updateVariantCosts({ id: current.id, ...next })
+      : await pricing.createVariantCosts({ variant_id, ...next });
     catalogueChanged(); // the Package Builder's margin guard reads the cost (issue 1582)
-    return new StepResponse({ variant_id, cost_amount, previous }, { variant_id, previous });
+    return new StepResponse(
+      { variant_id, cost_amount, previous },
+      { variant_id, previous, id: saved.id, left_at: saved.updated_at },
+    );
   },
   async (undo, { container }) => {
     if (!undo) return;
-    const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
-    const [row] = await pricing.listVariantCosts({ variant_id: undo.variant_id });
-    if (!row) return;
-    if (undo.previous) {
-      await pricing.updateVariantCosts({ id: row.id, ...undo.previous });
-    } else {
-      await pricing.deleteVariantCosts(row.id);
-    }
-    catalogueChanged();
+    // Only while the cost is still the one this save wrote (issue 2043).
+    const undone = await undoIfStillAsLeft(container, {
+      table: "variant_cost",
+      id: undo.id,
+      left_at: undo.left_at,
+      restore: undo.previous,
+      what: `the cost price of variant ${undo.variant_id}`,
+    });
+    if (undone) catalogueChanged();
   },
 );
 
