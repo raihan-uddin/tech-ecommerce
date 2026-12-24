@@ -354,29 +354,56 @@ export type IntegrationField = {
   removal?: "ok" | "switch_off" | "in_use" | null;
 };
 
-/** What stops when a key the connection needs is removed, by kind of connection. */
+/** What stops when a key or box the connection needs is gone, by kind of connection. */
 const REMOVAL_STOPS: Record<string, Text> = {
   payments: {
-    en: "Payments already started with this gateway can no longer be confirmed, and refunds can no longer be sent through it, until a new key is saved. Wait until no payment is still open.",
-    bn: "নতুন কী সেভ না করা পর্যন্ত এই গেটওয়েতে শুরু হওয়া পেমেন্ট আর নিশ্চিত করা যাবে না এবং এর মাধ্যমে রিফান্ড পাঠানো যাবে না। কোনো পেমেন্ট চলমান থাকলে শেষ হওয়া পর্যন্ত অপেক্ষা করুন।",
+    en: "Check the merchant panel first: a payment from a changed cart, or a very late one, is not seen here. Without this key or ID, payments already started with this gateway can no longer be confirmed. If refunds are sent through this connection, that stops too; refunds from the merchant panel still work.",
+    bn: "আগে মার্চেন্ট প্যানেল দেখুন: বদলানো কার্টের পেমেন্ট বা অনেক দেরিতে করা পেমেন্ট এখানে ধরা পড়ে না। এই কী বা আইডি ছাড়া এই গেটওয়েতে শুরু হওয়া পেমেন্ট আর নিশ্চিত করা যাবে না। এই সংযোগ দিয়ে রিফান্ড পাঠানো হলে সেটিও বন্ধ হবে; মার্চেন্ট প্যানেল থেকে রিফান্ড করা যাবে।",
   },
   couriers: {
-    en: "Booking and parcel updates through this courier stop until a new key is saved. Booking by hand still works.",
-    bn: "নতুন কী সেভ না করা পর্যন্ত এই কুরিয়ারে বুকিং ও পার্সেলের আপডেট বন্ধ থাকবে। হাতে বুকিং করা যাবে।",
+    en: "Booking and parcel updates through this courier stop until this is filled in again. Booking by hand still works.",
+    bn: "আবার পূরণ না করা পর্যন্ত এই কুরিয়ারে বুকিং ও পার্সেলের আপডেট বন্ধ থাকবে। হাতে বুকিং করা যাবে।",
   },
   messaging: {
-    en: "The shop sends no email, password resets included, until a new key is saved.",
-    bn: "নতুন কী সেভ না করা পর্যন্ত দোকান থেকে কোনো ইমেইল যাবে না, পাসওয়ার্ড রিসেটও না।",
+    en: "The shop sends no email, password resets included, until this is filled in again.",
+    bn: "আবার পূরণ না করা পর্যন্ত দোকান থেকে কোনো ইমেইল যাবে না, পাসওয়ার্ড রিসেটও না।",
   },
   security: {
-    en: "New staff are no longer let through to the admin automatically, and people who leave are no longer taken out, until a new key is saved.",
-    bn: "নতুন কী সেভ না করা পর্যন্ত নতুন স্টাফ নিজে থেকে অ্যাডমিনে ঢোকার অনুমতি পাবেন না, আর যারা চলে যান তাদের অনুমতিও নিজে থেকে বাতিল হবে না।",
+    en: "New staff are no longer let through to the admin automatically, and people who leave are no longer taken out, until this is filled in again.",
+    bn: "আবার পূরণ না করা পর্যন্ত নতুন স্টাফ নিজে থেকে অ্যাডমিনে ঢোকার অনুমতি পাবেন না, আর যারা চলে যান তাদের অনুমতিও নিজে থেকে বাতিল হবে না।",
   },
   analytics: {
-    en: "Its numbers are no longer updated until a new key is saved.",
-    bn: "নতুন কী সেভ না করা পর্যন্ত এর সংখ্যাগুলো আর আপডেট হবে না।",
+    en: "Its numbers are no longer updated until this is filled in again.",
+    bn: "আবার পূরণ না করা পর্যন্ত এর সংখ্যাগুলো আর আপডেট হবে না।",
   },
 };
+
+const stopsText = (category: string | undefined): Text =>
+  REMOVAL_STOPS[category ?? ""] ?? {
+    en: "This connection stops working until it is filled in again.",
+    bn: "আবার পূরণ না করা পর্যন্ত এই সংযোগ কাজ করবে না।",
+  };
+
+/**
+ * The confirm box before a save that empties a required box of a working connection (its sender
+ * email, for example), which stops it as removing a key does. Null when nothing stops.
+ */
+export function clearingText(
+  item: { name: string; category?: string; configured: boolean; fields: IntegrationField[] },
+  values: Record<string, string>,
+): { title: Text; description: Text } | null {
+  const cleared = item.fields.filter((f) => f.required && f.value && values[f.key] === "");
+  if (!item.configured || !cleared.length) return null;
+  const names = (label: (f: IntegrationField) => string) =>
+    cleared.map((f) => `"${label(f)}"`).join(", ");
+  return {
+    title: {
+      en: `${item.name}: save without ${names((f) => f.label)}?`,
+      bn: `${item.name}: ${names((f) => f.label_bn ?? f.label)} ছাড়া সেভ করবেন?`,
+    },
+    description: stopsText(item.category),
+  };
+}
 
 /** The confirm box for removing a key: which key, what stops working, and what to do outside. */
 export function keyRemovalText(
@@ -384,10 +411,7 @@ export function keyRemovalText(
   field: IntegrationField,
 ): { title: Text; description: Text } {
   const stops: Text = field.required
-    ? (REMOVAL_STOPS[item.category ?? ""] ?? {
-        en: "This connection stops working until a new key is saved.",
-        bn: "নতুন কী সেভ না করা পর্যন্ত এই সংযোগ কাজ করবে না।",
-      })
+    ? stopsText(item.category)
     : {
         en: "This key is optional: the connection keeps working without it, as the label of the box says.",
         bn: "এই কী আবশ্যক নয়: ঘরের লেবেলে যেমন লেখা আছে, এটি ছাড়াও সংযোগটি কাজ করবে।",

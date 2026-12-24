@@ -15,6 +15,7 @@ import {
   courierErrors,
   couriersValue,
   fullWeek,
+  clearingText,
   integrationBody,
   integrationLocked,
   issueText,
@@ -422,6 +423,30 @@ describe("optionName", () => {
     expect(optionName("payments", "enabled", "off")!.en).toBe("Off (hidden at checkout)");
     expect(optionName("payments", "mode", "live")!.en).toBe("Live");
     expect(optionName("payments", "mode", "nope")).toBeUndefined();
+  });
+});
+
+describe("clearingText", () => {
+  const sender: IntegrationField = {
+    key: "from_email",
+    label: "Sender email",
+    label_bn: "প্রেরকের ইমেইল",
+    secret: false,
+    required: true,
+    value: "shop@example.test",
+  };
+  const email = { name: "Email", category: "messaging", configured: true, fields: [sender] };
+  it("warns before a required box of a working connection is emptied", () => {
+    const text = clearingText(email, { from_email: "" })!;
+    expect(text.title.en).toBe('Email: save without "Sender email"?');
+    expect(text.title.bn).toContain("প্রেরকের ইমেইল");
+    expect(text.description.en).toContain("sends no email");
+  });
+  it("says nothing for a changed or optional box, or a connection that is not working yet", () => {
+    expect(clearingText(email, { from_email: "new@example.test" })).toBeNull();
+    expect(clearingText({ ...email, configured: false }, { from_email: "" })).toBeNull();
+    const fields = [{ ...sender, required: false }];
+    expect(clearingText({ ...email, fields }, { from_email: "" })).toBeNull();
   });
 });
 

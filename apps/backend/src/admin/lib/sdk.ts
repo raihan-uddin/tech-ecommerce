@@ -1,3 +1,4 @@
+import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
 
@@ -104,7 +105,7 @@ const KNOWN_BN: Record<string, string> = {
     "আপনার রোলে শুধু নিজের লোকেশনের স্টক বদলানো যায়।",
 };
 
-/** Known server messages with a number in them (written as the server sends it). */
+/** Known server messages with a number or a time in them (written as the server sends it). */
 const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
   [
     /^Only (\d+) can be moved from this location \(stocked minus reserved\)\.$/,
@@ -113,6 +114,11 @@ const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
   [
     /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
     (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
+  ],
+  // src/lib/payments/open-sessions.ts
+  [
+    /^A customer may still be paying\. Try again after (\d+ [A-Z][a-z]{2} \d{4}, \d\d:\d\d)\.$/,
+    (time) => `কোনো গ্রাহক হয়তো এখনও পেমেন্ট করছেন। ${bnMonth(time)}-এর পরে আবার চেষ্টা করুন।`,
   ],
 ];
 

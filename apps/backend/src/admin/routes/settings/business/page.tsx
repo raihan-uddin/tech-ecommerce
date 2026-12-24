@@ -35,6 +35,7 @@ import {
   businessErrors,
   businessToSave,
   fullWeek,
+  clearingText,
   integrationBody,
   integrationLocked,
   optionName,
@@ -1471,6 +1472,18 @@ function IntegrationCard({
     });
     if (ok) removeKey.mutate(f);
   };
+  const confirmSave = async () => {
+    const text = clearingText(item, body!.values);
+    const ok =
+      !text ||
+      (await prompt({
+        title: t(text.title),
+        description: t(text.description),
+        confirmText: t({ en: "Save and stop it", bn: "সেভ করে বন্ধ করুন" }),
+        cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+      }));
+    if (ok) save.mutate();
+  };
   const save = useMutation({
     mutationFn: () =>
       apiPost<{ access_sync?: "not_configured" | "unchanged" | "updated" | "failed" }>(
@@ -1623,6 +1636,14 @@ function IntegrationCard({
           </div>
         ))}
       </div>
+      {canEdit && item.category === "payments" && (
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({
+            en: "A new key must belong to the same merchant account: otherwise payments already started cannot be confirmed.",
+            bn: "নতুন কী অবশ্যই একই মার্চেন্ট অ্যাকাউন্টের হতে হবে: না হলে শুরু হওয়া পেমেন্ট নিশ্চিত করা যাবে না।",
+          })}
+        </Text>
+      )}
       {item.last_test_at && (
         <Text size="small" className={item.last_test_ok ? "" : "text-ui-fg-error"}>
           {item.last_test_ok
@@ -1647,7 +1668,7 @@ function IntegrationCard({
             size="small"
             disabled={!body}
             isLoading={save.isPending}
-            onClick={() => save.mutate()}
+            onClick={() => void confirmSave()}
           >
             {t({ en: `Save ${item.name}`, bn: `${item.name} সেভ করুন` })}
           </Button>

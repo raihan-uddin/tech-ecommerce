@@ -5,7 +5,10 @@ import { syncAccessGroup } from "../../../../lib/staff/cf-access";
 import { auditActor } from "../../../../lib/audit/actor";
 import { withConnectorLock } from "../../../../lib/connector-lock";
 import { connectorView, refreshStorefront } from "../../../../lib/integrations/admin";
+import { assertNobodyIsPaying, stopsPaymentChecks } from "../../../../lib/payments/open-sessions";
+import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import { connectorDef } from "../../../../modules/integrations/catalog";
+import type IntegrationsModuleService from "../../../../modules/integrations/service";
 import { prepareValues } from "../../../../modules/integrations/service";
 import { updateConnectorWorkflow } from "../../../../workflows/integrations/update-connector";
 
@@ -26,7 +29,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
 /**
  * POST /admin/integrations/:slug {values} (`integrations.keys.edit`, plus the connector's
- * `edit_requires`, checked by connectorGuard). A blank secret keeps the stored value; a blank non-secret field clears it. Secrets are encrypted here, before the
+ * `edit_requires`, checked by connectorGuard). A blank secret keeps the stored value; a blank non-secret field clears it. Emptying a payment gateway's store id or
+ * username, or swapping sandbox and live, is refused while a customer may still be paying. Secrets are encrypted here, before the
  * workflow. Audited by the workflow with field names only (self-audited: core-writes skips it).
  */
 export async function POST(
@@ -40,11 +44,17 @@ export async function POST(
   if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
 
   // One change to a connector at a time; 409 "try again" when another one keeps it busy.
-  await withConnectorLock(req.scope, slug, () =>
-    updateConnectorWorkflow(req.scope).run({
+  await withConnectorLock(req.scope, slug, async () => {
+    const row = await req.scope
+      .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+      .getRow(slug);
+    if (stopsPaymentChecks(def, row?.settings ?? null, settings)) {
+      await assertNobodyIsPaying(req.scope, slug);
+    }
+    await updateConnectorWorkflow(req.scope).run({
       input: { slug, settings, secrets, actor: auditActor(req) },
-    }),
-  );
+    });
+  });
   refreshStorefront(req.scope, slug);
   // Cloudflare Access staff sync: run it now, so staff see at once whether the token works.
   const access_sync =
