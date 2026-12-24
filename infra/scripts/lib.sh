@@ -106,7 +106,7 @@ admin_off_problem() { # <cms users> <no mfa>
   return 0
 }
 
-# Reminder when deploy.sh starts the previous release again (docs/runbooks/rollback.md, issue 1741):
+# Reminder after deploy.sh started the previous release again (docs/runbooks/rollback.md, issue 1741):
 # a release from before the CMS account switch does not know it. Prints nothing for "0", or when
 # there is no count (no CMS, or its database has no such column yet).
 cms_switched_off_note() { # <switched-off CMS accounts> <previous release>
