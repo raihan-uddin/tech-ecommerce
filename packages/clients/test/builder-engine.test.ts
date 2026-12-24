@@ -2602,3 +2602,126 @@ describe("switch uplinks: several switches and the warning (issue 1518 review)",
     expect(check(heavy(3.01, 100), "uplink")!.message.en).toMatch(/^About 73 Mbps/);
   });
 });
+
+// Issue 566: every B15 CCTV setting reaches the engine. One test per setting that had none: two
+// values of the setting, the same answers, and the output that must move.
+describe("each B15 setting changes the build (#566)", () => {
+  const withSettings = (over: Partial<BuilderSettings>) =>
+    ctx({ settings: { ...SETTINGS, ...over } });
+  const ip4 = { answers: home(4, 0, { system: "ip" }) };
+
+  it("motion_multiplier: ×3 lasts 69 days on 2 TB; ×1 needs the 4 TB disk", () => {
+    const on = (motion_multiplier: number) =>
+      evaluate(
+        { answers: home(4, 0, { recording: "motion" }) },
+        CATALOGUE,
+        withSettings({ motion_multiplier }),
+      );
+    const three = on(3);
+    expect(ids(three, "disk")).toEqual(["var_hdd-2tb×1"]);
+    expect(three.storage).toMatchObject({ days_motion: 69, need_tb: 0.9 });
+    expect(three.storage!.assumed.motion_multiplier).toBe(3);
+    const one = on(1);
+    expect(ids(one, "disk")).toEqual(["var_hdd-4tb×1"]);
+    expect(one.storage).toMatchObject({ days_motion: 46, need_tb: 2.6 });
+    expect(one.storage!.assumed.motion_multiplier).toBe(1);
+  });
+
+  it("target_days: 30 days picks the 4 TB disk, 8 days the 1 TB; the customer's own days win", () => {
+    const on = (target_days: number, extra: Partial<CctvAnswers> = {}) =>
+      evaluate({ answers: home(4, 0, extra) }, CATALOGUE, withSettings({ target_days }));
+    const thirty = on(30);
+    expect(thirty.storage!.target_days).toBe(30);
+    expect(ids(thirty, "disk")).toEqual(["var_hdd-4tb×1"]);
+    expect(thirty.storage!.disks.map((d) => d.label)).toEqual([
+      "too_small",
+      "too_small",
+      "recommended",
+    ]);
+    const eight = on(8);
+    expect(eight.storage!.target_days).toBe(8);
+    expect(ids(eight, "disk")).toEqual(["var_hdd-1tb×1"]);
+    expect(eight.storage!.disks[0]!.label).toBe("recommended");
+    expect(on(8, { target_days: 30 }).storage!.target_days).toBe(30);
+  });
+
+  it("poe_watts_per_camera: at 7 W the NVR powers 4 cameras; at 10 W (48 W) a PoE switch is added", () => {
+    const seven = evaluate(ip4, CATALOGUE, withSettings({ poe_watts_per_camera: 7 }));
+    expect(line(seven, "poe_switch")).toHaveLength(0);
+    expect(check(seven, "poe_ports")!.message.en).toContain("34 W");
+    const ten = evaluate(ip4, CATALOGUE, withSettings({ poe_watts_per_camera: 10 }));
+    expect(ids(ten, "poe_switch")).toEqual(["var_poe8×1"]);
+    expect(check(ten, "poe_budget")!.message.en).toContain("48 of 120 W");
+    expect(ten.totals.items).toBe(seven.totals.items + 4800);
+  });
+
+  it("poe_spare_percent: 20% spare fits the NVR's 36 W; 50% (42 W) adds a PoE switch", () => {
+    const twenty = evaluate(ip4, CATALOGUE, withSettings({ poe_spare_percent: 20 }));
+    expect(line(twenty, "poe_switch")).toHaveLength(0);
+    expect(check(twenty, "poe_ports")!.message.en).toContain("34 W");
+    const fifty = evaluate(ip4, CATALOGUE, withSettings({ poe_spare_percent: 50 }));
+    expect(ids(fifty, "poe_switch")).toEqual(["var_poe8×1"]);
+    expect(check(fifty, "poe_budget")!.message.en).toContain("42 of 120 W");
+    const none = evaluate(ip4, CATALOGUE, withSettings({ poe_spare_percent: 0 }));
+    expect(check(none, "poe_ports")!.message.en).toContain("28 W");
+  });
+
+  it("cable_m: the metres set for the place are the cable line (home 25 m → 40 m), other places unchanged", () => {
+    const cable_m = { ...SETTINGS.cable_m, home: 40 };
+    const at = (place: CctvAnswers["place"], settings: Partial<BuilderSettings>) =>
+      ids(evaluate({ answers: { ...home(4), place } }, CATALOGUE, withSettings(settings)), "cable");
+    expect(at("home", {})).toEqual(["var_cat6×100"]);
+    expect(at("home", { cable_m })).toEqual(["var_cat6×160"]);
+    expect(at("office", { cable_m })).toEqual(["var_cat6×120"]);
+  });
+
+  it("balun_units_per_camera: 2 per camera when sold singly, 1 when the product is a pair", () => {
+    const on = (balun_units_per_camera: number) =>
+      evaluate({ answers: home(4) }, CATALOGUE, withSettings({ balun_units_per_camera }));
+    const single = on(2);
+    const pair = on(1);
+    expect(ids(single, "balun")).toEqual(["var_balun×8"]);
+    expect(ids(pair, "balun")).toEqual(["var_balun×4"]);
+    expect(single.totals.items - pair.totals.items).toBe(4 * 150);
+  });
+
+  it("suggest_next_channel_size: on warns a full recorder and suggests the next size; off does neither", () => {
+    const req = { answers: home(4) };
+    const suggested = (c: EngineContext) =>
+      options("recorder", req, CATALOGUE, c)
+        .options.filter((o) => o.suggested)
+        .map((o) => o.variant_id);
+    const on = withSettings({ suggest_next_channel_size: true });
+    expect(check(evaluate(req, CATALOGUE, on), "channels_full")!.fix).toMatchObject({
+      variant_id: "var_xvr1b08",
+    });
+    expect(suggested(on)).toEqual(["var_xvr1b08"]);
+    const off = withSettings({ suggest_next_channel_size: false });
+    const r = evaluate(req, CATALOGUE, off);
+    expect(check(r, "channels_full")).toBeUndefined();
+    expect(suggested(off)).toEqual([]);
+    // The recorder itself is the same: the setting only adds the advice.
+    expect(ids(r, "recorder")).toEqual(["var_xvr1b04×1"]);
+  });
+
+  it("prefer_same_brand: on takes the cameras' brand over a cheaper recorder; off takes the cheaper one", () => {
+    const catalogue = [
+      ...CATALOGUE,
+      part(
+        "ds-7104hqhi",
+        "Hikvision DS-7104HQHI 4-Channel DVR",
+        3000,
+        { signal: "hd_analog", channels: 4, hdd_bays: 1, max_hdd_tb: 6 },
+        { brand: "Hikvision" },
+      ),
+    ];
+    const recorder = (prefer_same_brand: boolean) =>
+      line(
+        evaluate({ answers: home(4) }, catalogue, withSettings({ prefer_same_brand })),
+        "recorder",
+      )[0]!;
+    expect(recorder(true).variant_id).toBe("var_xvr1b04");
+    expect(recorder(false).variant_id).toBe("var_ds-7104hqhi");
+    expect(recorder(false).unit_price).toBeLessThan(recorder(true).unit_price);
+  });
+});

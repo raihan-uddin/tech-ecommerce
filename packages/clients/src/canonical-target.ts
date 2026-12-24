@@ -21,6 +21,7 @@ export const OWN_ROUTES = [
   "campaign",
   "cart",
   "checkout",
+  "cms-preview",
   "compare",
   "contact",
   "cookie-policy",

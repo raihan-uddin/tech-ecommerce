@@ -39,7 +39,6 @@ describe("bundleItems", () => {
     const rows = bundleItems(
       [
         card("self"),
-        card("out", { stock: "out_of_stock" }),
         card("unknown", { stock: null }),
         card("cfp", { price: null }),
         card("options", { variantId: undefined, hasOptions: true }),
@@ -50,6 +49,32 @@ describe("bundleItems", () => {
       "self",
     );
     expect(rows.map((r) => r.id)).toEqual(["ok"]);
+  });
+
+  it("keeps an out-of-stock pick, marked, in its place (issue 175)", () => {
+    const rows = bundleItems(
+      [card("a"), card("out", { stock: "out_of_stock" }), card("b", { stock: "low_stock" })],
+      "self",
+    );
+    expect(rows.map((r) => [r.id, r.outOfStock ?? false])).toEqual([
+      ["a", false],
+      ["out", true],
+      ["b", false],
+    ]);
+  });
+
+  it("still leaves out an out-of-stock pick that could not be added anyway", () => {
+    const out = { stock: "out_of_stock" };
+    const rows = bundleItems(
+      [
+        card("gone", { ...out, discontinued: true }),
+        card("cfp", { ...out, price: null }),
+        card("options", { ...out, variantId: undefined, hasOptions: true }),
+        card("reel", { ...out, minQuantity: 5 }),
+      ],
+      "self",
+    );
+    expect(rows).toEqual([]);
   });
 
   it("keeps per-metre products (one metre is added)", () => {

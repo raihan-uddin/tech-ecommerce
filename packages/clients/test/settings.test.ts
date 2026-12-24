@@ -254,4 +254,15 @@ describe("shop settings schemas (#367)", () => {
       }
     }
   });
+
+  it("payments: the pickup hold time is 1 to 720 whole hours, or none (issue 524)", () => {
+    const hold = (pickup_hold_hours?: unknown) =>
+      validateSetting("payments", { methods: [], pickup_hold_hours });
+    for (const id of listClients()) {
+      // No client holds orders until its shop sets a time.
+      expect(defaultSettings(loadClient(id)).payments.pickup_hold_hours).toBeUndefined();
+    }
+    for (const ok of [undefined, null, 1, 24, 720]) expect(hold(ok).ok).toBe(true);
+    for (const bad of [0, -1, 1.5, 721, "24"]) expect(hold(bad).ok).toBe(false);
+  });
 });

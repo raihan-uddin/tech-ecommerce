@@ -3,7 +3,7 @@ import { CompareTrayHost } from "../../../../components/compare/CompareTrayHost.
 import { Alert, Breadcrumb, ButtonLink, cx } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { getImageProps } from "next/image";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -120,25 +120,16 @@ export default async function CampaignPage({ params }: Props) {
   const { locale: raw, slug } = await params;
   const locale = raw as Locale;
   setRequestLocale(locale);
-  const [
-    { campaign, products, now, state },
-    t,
-    tOffers,
-    tHome,
-    tCommon,
-    tCategory,
-    tProduct,
-    messages,
-  ] = await Promise.all([
-    load(slug),
-    getTranslations({ locale, namespace: "campaign" }),
-    getTranslations({ locale, namespace: "offers" }),
-    getTranslations({ locale, namespace: "home" }),
-    getTranslations({ locale, namespace: "common" }),
-    getTranslations({ locale, namespace: "category" }),
-    getTranslations({ locale, namespace: "product" }),
-    getMessages({ locale }),
-  ]);
+  const [{ campaign, products, now, state }, t, tOffers, tHome, tCommon, tCategory, tProduct] =
+    await Promise.all([
+      load(slug),
+      getTranslations({ locale, namespace: "campaign" }),
+      getTranslations({ locale, namespace: "offers" }),
+      getTranslations({ locale, namespace: "home" }),
+      getTranslations({ locale, namespace: "common" }),
+      getTranslations({ locale, namespace: "category" }),
+      getTranslations({ locale, namespace: "product" }),
+    ]);
   const origin = siteUrl();
   const title = campaign.title[locale];
   const path = campaignPath(campaign.slug);
@@ -255,7 +246,7 @@ export default async function CampaignPage({ params }: Props) {
             priorityCount={campaign.image ? 0 : 2}
             headingLevel={3}
             columns={5}
-            quickView={{ cart: messages.cart }}
+            quickView
             gaList={{ id: `campaign-${campaign.slug}`, name: title }}
           />
         ) : (

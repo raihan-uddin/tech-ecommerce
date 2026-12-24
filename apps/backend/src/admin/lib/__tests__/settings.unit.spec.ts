@@ -331,6 +331,18 @@ describe("Admin → Payments (#494)", () => {
     ]);
   });
 
+  it("the pickup hold time: none until saved, 1 to 720 whole hours (issue 524)", () => {
+    expect(paymentsValue(null).pickup_hold_hours).toBeNull();
+    const saved = { ...paymentsValue(null), pickup_hold_hours: 24 };
+    expect(paymentsValue(saved).pickup_hold_hours).toBe(24);
+    expect(paymentsErrors(saved)).toEqual({});
+    for (const bad of [0, 1.5, 721]) {
+      expect(Object.keys(paymentsErrors({ ...saved, pickup_hold_hours: bad }))).toEqual([
+        "pickup_hold_hours",
+      ]);
+    }
+  });
+
   it("moves a method one place and stops at the ends", () => {
     expect(moveMethod(["a", "b", "c"], 2, -1)).toEqual(["a", "c", "b"]);
     expect(moveMethod(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);

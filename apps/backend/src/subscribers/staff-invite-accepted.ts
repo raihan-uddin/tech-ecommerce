@@ -2,6 +2,8 @@ import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { STAFF_INVITE_MODULE } from "../modules/staff-invite";
 import type StaffInviteModuleService from "../modules/staff-invite/service";
+import { STAFF_RBAC_MODULE } from "../modules/staff-rbac";
+import type StaffRbacModuleService from "../modules/staff-rbac/service";
 import { assignStaffRoleWorkflow } from "../workflows/staff/staff-access";
 
 /**
@@ -29,14 +31,22 @@ export default async function staffInviteAccepted({
       );
     return;
   }
-  await assignStaffRoleWorkflow(container).run({
-    input: {
-      user_id: user.id,
-      role: record.role_key,
-      location_id: record.location_id ?? null,
-      actor: { user_id: record.invited_by, role: record.invited_by_role },
-    },
-  });
+  // Safe to repeat (issue 25): a new user has no role, so a role here means an earlier attempt of
+  // this event gave it and then failed before the line below. Giving it again would write a
+  // second audit entry and undo a change the Owner made in between.
+  const { role } = await container
+    .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+    .getAccess(user.id);
+  if (!role) {
+    await assignStaffRoleWorkflow(container).run({
+      input: {
+        user_id: user.id,
+        role: record.role_key,
+        location_id: record.location_id ?? null,
+        actor: { user_id: record.invited_by, role: record.invited_by_role },
+      },
+    });
+  }
   await invites.updateStaffInviteRoles({ id: record.id, accepted_user_id: user.id });
 }
 

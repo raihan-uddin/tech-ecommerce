@@ -90,6 +90,24 @@ export function groupCartLines(items: readonly CartLineView[]): CartEntry[] {
   return entries;
 }
 
+/**
+ * The installation amount to show for a cart package priced by bands (issue 592): the engine's
+ * own amount (band plus the above-15-ft extra) for the package's state, priced again now, so the
+ * cart says what the builder and the PDF say. Shown for information only: it is never a cart
+ * line and never in a payable total (lead, 24 Dec). null when the engine does not price it by a
+ * band now, or its parts are not the cart's (a swapped or re-priced part): then the group's
+ * "package with installation" would not be the PDF total, so nothing is shown.
+ */
+export function bandInstallation(
+  group: Pick<PackageGroup, "install" | "total">,
+  result: Pick<BuildResult, "installation" | "totals"> | null | undefined,
+): number | null {
+  if (group.install !== "band" || result?.installation.mode !== "band") return null;
+  const amount = result.installation.amount;
+  if (typeof amount !== "number" || amount <= 0) return null;
+  return result.totals.items === group.total ? amount : null;
+}
+
 /** The picks that reproduce a priced package exactly (what the cart and "Edit" send back). */
 export function picksOf(result: BuildResult): Picks {
   const one = (role: string) => {

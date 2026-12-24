@@ -338,7 +338,7 @@ medusaIntegrationTestRunner({
             `${path}/${mine}/shipments`,
             {
               items: one,
-              labels: [{ tracking_number: "T1", tracking_url: "", label_url: "" }],
+              labels: [{ tracking_number: "T10001", tracking_url: "", label_url: "" }],
               additional_data: { courier: "pathao" },
             },
           ],
