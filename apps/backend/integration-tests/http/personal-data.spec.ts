@@ -18,6 +18,7 @@ import type ReviewsModuleService from "../../src/modules/reviews/service";
 import { WISHLIST_MODULE } from "../../src/modules/wishlist";
 import type WishlistModuleService from "../../src/modules/wishlist/service";
 import { placeOrder } from "../helpers/checkout";
+import { confirmEmail } from "../helpers/email-confirmation";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -56,6 +57,7 @@ medusaIntegrationTestRunner({
           { headers: regHeaders },
         );
         const customerId = created.customer.id as string;
+        await confirmEmail(container, { id: customerId }); // issue 1588: exported and erased too
         const login = async () =>
           api.post("/auth/customer/phonepass", { identifier: PHONE, password: PASSWORD }, ok);
         const auth = `Bearer ${(await login()).data.token as string}`;
@@ -355,6 +357,15 @@ medusaIntegrationTestRunner({
           expect.objectContaining({ new_email: "rahim.new@example.test" }),
         ]);
         expect(JSON.stringify(data.email_changes)).not.toContain("a".repeat(64));
+        expect(data.email_confirmation).toEqual([
+          {
+            email: EMAIL,
+            confirmed_at: expect.any(String),
+            source: "link",
+            token_email: null,
+            token_expires_at: null,
+          },
+        ]);
         expect(JSON.stringify(data)).not.toContain("other@example.test");
 
         const [entry] = await audit("customer.data_export");
@@ -409,6 +420,7 @@ medusaIntegrationTestRunner({
           saved_packages: 1,
           quotations: 1,
           email_change_tokens: 1,
+          email_confirmations: 1,
           logins: 1,
         });
 

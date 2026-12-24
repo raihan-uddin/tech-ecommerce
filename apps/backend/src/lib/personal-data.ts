@@ -171,6 +171,11 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from email_change_token where customer_id = ? and deleted_at is null order by created_at`,
     [customerId],
   );
+  const emailConfirmation = await q(
+    `select email, confirmed_at, source, token_email, token_expires_at
+       from customer_email_confirmation where customer_id = ? and deleted_at is null`,
+    [customerId],
+  );
   const quotations = await q(
     `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
             accepted_at
@@ -198,6 +203,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     saved_packages: savedPackages,
     quotations,
     email_changes: emailChanges,
+    email_confirmation: emailConfirmation,
   };
 }
 
@@ -348,6 +354,10 @@ export async function erasePersonalData(
     out.email_change_tokens = await run(`delete from email_change_token where customer_id = :id`, {
       id: customerId,
     });
+    out.email_confirmations = await run(
+      `delete from customer_email_confirmation where customer_id = :id`,
+      { id: customerId },
+    );
     out.saved_packages = await run(`delete from saved_package where customer_id = :id`, {
       id: customerId,
     });
