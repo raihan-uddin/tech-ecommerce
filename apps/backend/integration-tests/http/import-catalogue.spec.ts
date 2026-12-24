@@ -731,6 +731,8 @@ medusaIntegrationTestRunner({
         // A corrected approval reaches 1 again; a re-run with the same file changes nothing.
         await importCatalogue(container, { categories, products: [own(1, "Fixed text.")] }, rule);
         expect((await read("1")).description).toBe("Fixed text.");
+        // The page was already marked: the approval of the new words keeps the mark (issue 1739).
+        expect((await read("1")).metadata.content_status).toBe("unique");
         const again = await importCatalogue(
           container,
           { categories, products: [own(1, "Fixed text.")] },
@@ -760,8 +762,6 @@ medusaIntegrationTestRunner({
         expect(Object.keys(res.data.product.metadata).sort()).toEqual(
           [
             "features",
-            "import_copy",
-            "import_status",
             "key_specs",
             "model_number",
             "mpn",

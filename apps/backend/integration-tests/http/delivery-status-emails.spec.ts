@@ -29,6 +29,7 @@ import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { placeOrder } from "../helpers/checkout";
+import { stopEmails } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -253,8 +254,11 @@ medusaIntegrationTestRunner({
       });
 
       it("staff by hand: out for delivery and delivered, once each; a guest without email and a pickup get none", async () => {
-        const o = await placed({});
+        const email = "stopped@example.test";
+        const o = await placed({ email });
         const n = o.order.display_id;
+        // They stopped review and alert emails: emails about their order still come (issue 1738).
+        await stopEmails(getContainer(), email, ["reviews", "alerts"]);
         // No parcel yet: there is no parcel key to send it under, so nothing is sent.
         expect((await o.outForDelivery(true)).status).toBe(200);
         await settle();
