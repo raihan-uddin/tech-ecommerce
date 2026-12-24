@@ -1056,7 +1056,10 @@ medusaIntegrationTestRunner({
           bk.state.statusDownAfterRefund = true;
           expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
           await refused();
-          expect((await refund(payment.id, 500)).status).toBe(200);
+          // Only the staff list closes the unknown one: bKash's panel shows that it was sent.
+          expect(
+            (await answerUnclear(payment.id, { sent: true, refund_reference: "PANEL5" })).status,
+          ).toBe(200);
           await refused();
           expect((await refund(payment.id, Number(cart.total) - 500)).status).toBe(200);
           // Nor is one that is still being sent.
