@@ -18,7 +18,8 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
   /** Uploads since the test began, with the S3 client's own repeats. */
   let puts = 0;
   const store = createServer((req, res) => {
-    const file = decodeURIComponent(new URL(req.url!, "http://store").pathname.split("/").pop()!);
+    const { pathname } = new URL(req.url!, "http://store");
+    const file = decodeURIComponent(pathname.replace("/images/", ""));
     const body: Buffer[] = [];
     req.on("data", (chunk: Buffer) => body.push(chunk));
     req.on("end", () => {
@@ -419,6 +420,90 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     expect(await read(doc.id)).toBeNull();
     expect([...files.keys()].filter((name) => !before.has(name))).toEqual([]);
     expect(namesOf(doc).filter((name) => files.has(name))).toEqual([]);
+  }, 60_000);
+
+  it("an image in a folder of the storage: its files are found there", async () => {
+    const doc = await upload();
+    const move = (name: string) => {
+      files.set(`team/k1/${name}`, files.get(name)!);
+      files.delete(name);
+      return `team/k1/${name}`;
+    };
+    const old = namesOf(doc).map(move);
+    await sql(`UPDATE media SET prefix = 'team', _objectkey = 'k1' WHERE id = ${doc.id}`);
+    const saved = await payload.update({
+      collection: "media",
+      id: doc.id,
+      locale: "en",
+      data: {},
+      file: await png(200),
+    });
+    const now = namesOf(saved).map((name) => `team/k1/${name}`);
+    expect(there(now)).toEqual(now);
+    expect((await jobs(doc.id))[0]!.input.files).toEqual(old);
+    await later();
+    await run();
+    expect(there(old)).toEqual([]);
+    await payload.delete({ collection: "media", id: doc.id });
+    expect(there(now)).toEqual([]);
+  }, 60_000);
+
+  it("a request cannot say which files belong to an image", async () => {
+    const other = await upload(50);
+    const sent = {
+      filename: other.filename,
+      sizes: other.sizes,
+      prefix: "team",
+      _objectKey: "k1",
+    };
+    const doc = await payload.create({
+      collection: "media",
+      locale: "en",
+      data: { alt: "Gate", ...sent },
+      file: await png(10),
+    });
+    const names = namesOf(doc);
+    expect(there(names)).toEqual(names);
+    expect(names.filter((name) => namesOf(other).includes(name))).toEqual([]);
+
+    const changed = { alt: "Door", ...sent };
+    const one = await payload.update({ collection: "media", id: doc.id, data: changed });
+    expect(one.alt).toBe("Door");
+    await payload.update({ collection: "media", where: { id: { equals: doc.id } }, data: changed });
+    const saved = await read(doc.id);
+    expect(namesOf(saved!)).toEqual(names);
+    expect(saved!.prefix || null).toBeNull();
+    expect(saved!._objectKey ?? null).toBeNull();
+
+    await payload.delete({ collection: "media", id: doc.id });
+    expect(there(names)).toEqual([]);
+    expect(there(namesOf(other))).toEqual(namesOf(other));
+  }, 60_000);
+
+  it("several replaced at once, during somebody's crop: every file has an entry or a job", async () => {
+    const doc = await upload();
+    const before = new Set(files.keys());
+    // Comes in while the crop is storing its files, and reads the image before the crop is saved.
+    let replacing: Promise<{ errors: unknown[] }> | undefined;
+    const file = await png(200);
+    answer = (method) => {
+      if (method === "PUT")
+        replacing ??= payload.update({
+          collection: "media",
+          where: { id: { equals: doc.id } },
+          data: {},
+          file,
+        });
+      return "ok";
+    };
+    await crop(doc.id);
+    expect((await replacing)!.errors).toEqual([]);
+    const added = [...files.keys()].filter((name) => !before.has(name));
+    const waiting = (await jobs(doc.id)).flatMap((job) => job.input.files);
+    expect([...namesOf(doc), ...added].sort()).toEqual(
+      [...namesOf((await read(doc.id))!), ...waiting].sort(),
+    );
+    expect(waiting).toHaveLength(6);
   }, 60_000);
 
   it("a store that never answers: the delete ends within a minute, with the message", async () => {
