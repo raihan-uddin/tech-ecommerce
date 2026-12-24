@@ -188,7 +188,11 @@ import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
 import { addReservationOrders } from "../lib/reservation-orders";
 import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
-import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
+import {
+  imageUploadsOnly,
+  mediaLibraryDeletesOnly,
+  privatePresignedOnly,
+} from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
@@ -931,6 +935,9 @@ export default defineMiddlewares({
     { matcher: "/hooks/*", middlewares: [plainPathOnly] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
+    // The same check for every way to delete a file (issue 1970): only DELETE /admin/media/:id,
+    // which refuses a file in use. No screen uses this route of Medusa.
+    { matcher: "/admin/uploads/:id", methods: ["DELETE"], middlewares: [mediaLibraryDeletesOnly] },
     {
       matcher: "/admin/uploads/presigned-urls",
       methods: ["POST"],
