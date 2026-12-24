@@ -1,4 +1,4 @@
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { apiGet } from "./sdk";
 
 export type MyPermissions = {
@@ -75,16 +75,21 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
  */
 export const NEVER_OFFERED_MENU = ["/settings/announcements"];
 
-const MY_PERMISSIONS = ["me-permissions"];
+/** The signal ends a question nobody waits for any more, so a hanging server collects none. */
+export const myPermissions = queryOptions({
+  queryKey: ["me-permissions"],
+  queryFn: ({ signal }) => apiGet<MyPermissions>("/admin/me/permissions", undefined, signal),
+  staleTime: 60_000,
+});
 
 /**
  * Asks "who am I?" again every `everyMs` until there is an answer, also when the last question
- * still hangs. Returns the function that stops it.
+ * still hangs: that one is ended first. Returns the function that stops it.
  */
 export function askWhoAgain(queries: QueryClient, everyMs: number): () => void {
-  const query = { queryKey: MY_PERMISSIONS };
+  const query = { queryKey: myPermissions.queryKey };
   const timer = setInterval(() => {
-    if (queries.getQueryData(MY_PERMISSIONS)) return clearInterval(timer);
+    if (queries.getQueryData(myPermissions.queryKey)) return clearInterval(timer);
     void queries.cancelQueries(query).then(() => queries.refetchQueries(query));
   }, everyMs);
   return () => clearInterval(timer);
@@ -92,11 +97,7 @@ export function askWhoAgain(queries: QueryClient, everyMs: number): () => void {
 
 /** The signed-in staff member's role and keys (`GET /admin/me/permissions`). */
 export function usePermissions() {
-  const { data, isLoading } = useQuery({
-    queryKey: MY_PERMISSIONS,
-    queryFn: () => apiGet<MyPermissions>("/admin/me/permissions"),
-    staleTime: 60_000,
-  });
+  const { data, isLoading } = useQuery(myPermissions);
   return {
     me: data,
     isLoading,

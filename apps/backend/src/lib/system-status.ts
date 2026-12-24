@@ -2,7 +2,8 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../modules/integrations";
 import type IntegrationsModuleService from "../modules/integrations/service";
-import { allValues } from "../modules/integrations/service";
+import { connectorDef } from "../modules/integrations/catalog";
+import { allValues, isConfigured, type Values } from "../modules/integrations/service";
 import { lastPurge, purgeConfigured } from "./cloudflare-purge";
 import { brevoAccepts, type BrevoConfig } from "./email/brevo";
 import { emailOutbox } from "./email/outbox";
@@ -60,14 +61,14 @@ async function checkEmail(
   const state = await answers(async (signal) => {
     const integrations = scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
     const row = await integrations.getRow("email");
+    let values: Values;
     try {
-      allValues(row);
+      values = allValues(row);
     } catch {
       keyUnreadable = true;
       return false;
     }
-    const saved = await integrations.getConfig("email");
-    cfg = saved && (saved.values as unknown as BrevoConfig);
+    cfg = isConfigured(connectorDef("email")!, values) ? (values as unknown as BrevoConfig) : null;
     return !!cfg && brevoAccepts(cfg, signal);
   });
   return {

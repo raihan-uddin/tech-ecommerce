@@ -1,6 +1,8 @@
+import { randomBytes } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
+import { encryptField } from "../../modules/integrations/service";
 import { flushPurge, queuePurge } from "../cloudflare-purge";
 import { CHECK_MS, forgetSystemStatus, KEEP_MS, systemStatus } from "../system-status";
 
@@ -26,11 +28,13 @@ const scope = {
       [INTEGRATIONS_MODULE]: {
         getRow: async () => {
           if (!keyReadable) throw new Error("connect ECONNREFUSED 10.0.0.5:5432");
-          return { slug: "email", settings: {}, credentials };
-        },
-        getConfig: async () => {
-          if (!keyReadable) throw new Error("connect ECONNREFUSED 10.0.0.5:5432");
-          return emailOn ? { slug: "email", values: { api_key: KEY, mode: emailMode } } : null;
+          const settings = {
+            provider: "brevo",
+            mode: emailMode,
+            from_email: "a@shop.example",
+            from_name: "Shop",
+          };
+          return emailOn ? { slug: "email", settings, credentials } : null;
         },
       },
       [Modules.FILE]: {
@@ -55,7 +59,8 @@ beforeEach(() => {
   calls.length = 0;
   emailOn = keyReadable = true;
   emailMode = "live";
-  credentials = {};
+  process.env.SETTINGS_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  credentials = { api_key: encryptField("email", "api_key", KEY) };
   raw = jest.fn(async () => ({ rows: [{ waiting: "2", failed: "1" }] }));
   search = async () => Response.json({ results: [] });
   brevo = async () => Response.json({ email: "owner@example.test" });
