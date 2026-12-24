@@ -207,6 +207,12 @@ describe("upgrade-postgres.sh", () => {
     expect(deploy).toContain('[ "$CLOSED" = yes ] || log "  closing this window');
   });
 
+  it("clears half-made containers before every start of the old version", () => {
+    const starts = text.match(/^.*\n.*compose "\$(CURRENT|BACK_TO)" up -d/gm)!;
+    expect(starts).toHaveLength(3);
+    for (const start of starts) expect(start).toContain("clear_half_made\n");
+  });
+
   it("keeps and compares who owns an extension, or restore.sh could not replace it", () => {
     const fingerprint = readFileSync(join(infra, "postgres/fingerprint.sql"), "utf8");
     expect(text).toContain("SET ROLE %I; CREATE EXTENSION %I WITH SCHEMA %I; RESET ROLE;");
