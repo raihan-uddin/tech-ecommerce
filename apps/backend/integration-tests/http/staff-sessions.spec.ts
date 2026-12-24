@@ -101,13 +101,15 @@ medusaIntegrationTestRunner({
           }
         | undefined;
     /** `auth.session_expired` rows of the staff sign-in log, oldest first. */
-    const expiries = () =>
-      pg()("staff_sign_in_log")
+    const expiries = async () => {
+      await signInLogWritten(); // no answer waits for its row
+      return pg()("staff_sign_in_log")
         .where({ action: "auth.session_expired" })
         .orderBy("created_at")
         .select("user_id", "detail", "ip") as Promise<
         { user_id: string; detail: string; ip: string | null }[]
       >;
+    };
     const expectEnded = async (headers: Headers) => {
       const res = await me(headers);
       expect(res.status).toBe(401);
@@ -128,6 +130,24 @@ medusaIntegrationTestRunner({
       await signInLogWritten();
       staffClock.now = realNow;
     });
+    it("a session that ran out is answered while the sign-in log is locked, and logged after", async () => {
+      const user = await staffLogin("locked-log@shop.test");
+      const headers = await signIn("locked-log@shop.test");
+      expect((await me(headers)).status).toBe(200);
+      await signInLogWritten();
+      const trx = await pg().transaction();
+      try {
+        await trx.raw("lock table staff_sign_in_log in access exclusive mode");
+        const at = staffClock.now() + 31 * MINUTE;
+        staffClock.now = () => at;
+        expect((await me(headers)).status).toBe(401);
+      } finally {
+        await trx.rollback();
+      }
+      await signInLogWritten();
+      expect(await expiries()).toMatchObject([{ user_id: user.id, detail: "idle" }]);
+    });
+
     /** Moves the session clock forward. */
     const later = (ms: number) => {
       const at = staffClock.now() + ms;

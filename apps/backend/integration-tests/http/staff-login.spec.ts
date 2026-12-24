@@ -11,6 +11,7 @@ import {
   pruneSignInLog,
   recordSignIn,
   SIGN_IN_LOG_HOURLY_CAP,
+  SIGN_IN_LOG_MAX_WAITING,
   signInLogWritten,
   type SignInAction,
 } from "../../src/lib/staff/sign-in-log";
@@ -695,12 +696,16 @@ medusaIntegrationTestRunner({
         const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
         const at = Date.parse("2026-12-24T11:59:00Z");
         staffClock.now = () => at;
-        const flood = (action: SignInAction, n: number, userId: string | null = "user_flood") =>
-          Promise.all(
-            Array.from({ length: n }, () =>
-              recordSignIn(req, action, { userId, emailHash: "0".repeat(32) }),
-            ),
-          );
+        const flood = async (
+          action: SignInAction,
+          n: number,
+          userId: string | null = "user_flood",
+        ) => {
+          for (let i = 0; i < n; i++) {
+            recordSignIn(req, action, { userId, emailHash: "0".repeat(32) });
+          }
+          await signInLogWritten();
+        };
         const count = async (action: string) => (await signIns(action)).length;
 
         await flood("auth.password_reset_requested", SIGN_IN_LOG_HOURLY_CAP);
@@ -760,7 +765,7 @@ medusaIntegrationTestRunner({
           "auth.session_expired",
         ] as const;
         for (const action of always) {
-          await recordSignIn(req, action, { userId: "user_flood" });
+          recordSignIn(req, action, { userId: "user_flood" });
           expect(await signIns(action)).toHaveLength(1);
         }
 
@@ -783,11 +788,9 @@ medusaIntegrationTestRunner({
         staffClock.now = () => at;
         const scope = getContainer();
         const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
-        await Promise.all(
-          Array.from({ length: SIGN_IN_LOG_HOURLY_CAP }, () =>
-            recordSignIn(req, "auth.login", { userId: null, emailHash: "0".repeat(32) }),
-          ),
-        );
+        for (let i = 0; i < SIGN_IN_LOG_HOURLY_CAP; i++) {
+          recordSignIn(req, "auth.login", { userId: null, emailHash: "0".repeat(32) });
+        }
         expect((await login("outsider@shop.test", RIGHT)).status).toBe(200);
         expect((await login("nobody-flood@shop.test", WRONG)).status).toBe(401);
         expect(await signIns("auth.login")).toHaveLength(SIGN_IN_LOG_HOURLY_CAP);
@@ -818,6 +821,88 @@ medusaIntegrationTestRunner({
         expect(await signIns("auth.password_reset_requested")).toMatchObject([
           { user_id: user.id },
         ]);
+      });
+
+      it("a log that cannot keep up: rows with a counter are only counted, the others kept; each has its own time", async () => {
+        const errors: string[] = [];
+        const container = getContainer();
+        const scope = {
+          resolve: (key: string) =>
+            key === ContainerRegistrationKeys.LOGGER
+              ? { error: (m: string) => errors.push(m) }
+              : container.resolve(key),
+        };
+        const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        const at = Date.parse("2026-12-24T15:10:00Z");
+        staffClock.now = () => at;
+        const outsider = { userId: null, emailHash: "0".repeat(32) };
+        const always = [
+          "auth.login",
+          "auth.lockout",
+          "auth.password_reset_completed",
+          "auth.session_expired",
+        ] as const;
+        const trx = await pg().transaction();
+        try {
+          await trx.raw("lock table staff_sign_in_log in access exclusive mode");
+          for (let i = 0; i < SIGN_IN_LOG_MAX_WAITING + 500; i++) {
+            recordSignIn(req, "auth.login_failed", outsider);
+          }
+          recordSignIn(req, "auth.login_failed", { userId: "user_flood" });
+          for (const action of always) recordSignIn(req, action, { userId: "user_flood" });
+          expect(errors).toHaveLength(1);
+          expect(errors[0]).toMatch(/rows are waiting/);
+          staffClock.now = () => at + 5 * MINUTE;
+        } finally {
+          await trx.rollback();
+        }
+        // 1,500 outsider rows: 100 written, the rest counted, those that never waited included.
+        expect(await signIns("auth.login_failed")).toHaveLength(SIGN_IN_LOG_HOURLY_CAP);
+        expect((await signIns(LEFT_OUT)).map((r) => r.detail).sort()).toEqual([
+          "auth.login_failed 1",
+          "no_staff_user 1400",
+        ]);
+        for (const action of always) {
+          expect(await signIns(action)).toMatchObject([{ user_id: "user_flood" }]);
+        }
+        const times = await pg()("staff_sign_in_log").distinct("created_at");
+        expect(times).toEqual([{ created_at: new Date(at) }]);
+        expect(errors).toHaveLength(3); // too many waiting, and one per counter
+      });
+
+      it("the log goes on after a write that fails, also when its error cannot be logged", async () => {
+        const container = getContainer();
+        const errors: string[] = [];
+        let logger: { error: (m: string) => void } = { error: (m) => errors.push(m) };
+        let broken = true;
+        const scope = {
+          resolve: (key: string) => {
+            if (key === ContainerRegistrationKeys.LOGGER) return logger;
+            if (key === ContainerRegistrationKeys.PG_CONNECTION && broken) {
+              return {
+                raw: () =>
+                  Promise.reject(Object.assign(new Error("secret text"), { code: "57P01" })),
+              };
+            }
+            return container.resolve(key);
+          },
+        };
+        const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        recordSignIn(req, "auth.login", { userId: "user_1" });
+        await signInLogWritten();
+        expect(errors).toEqual([
+          "[staff login] sign-in log write failed (auth.login): Error 57P01",
+        ]);
+        logger = {
+          error: () => {
+            throw new Error("logger down");
+          },
+        };
+        recordSignIn(req, "auth.login", { userId: "user_2" });
+        await signInLogWritten();
+        broken = false;
+        recordSignIn(req, "auth.login", { userId: "user_3" });
+        expect(await signIns("auth.login")).toMatchObject([{ user_id: "user_3" }]);
       });
 
       it("old sign-in log rows are deleted in batches; a prune that fails does not stop the others", async () => {
