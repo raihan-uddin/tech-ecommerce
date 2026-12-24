@@ -62,8 +62,8 @@ const KNOWN_BN: Record<string, string> = {
     "এই অ্যাকাউন্টে Google দিয়ে লগইন করা হয়, তাই কোনো পাসওয়ার্ড নেই।",
   "The link was not sent. Try again later. If it happens again, tell the developer.":
     "লিংকটি পাঠানো যায়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
-  "Too many numbers were tried for this account today. Try again tomorrow.":
-    "আজ এই অ্যাকাউন্টের জন্য অনেকবার নম্বর দেওয়া হয়েছে। আগামীকাল আবার চেষ্টা করুন।",
+  "The link was not sent. Too many wrong mobile numbers were entered for this account today. Try again tomorrow.":
+    "লিংকটি পাঠানো হয়নি। আজ এই অ্যাকাউন্টের জন্য অনেকবার ভুল মোবাইল নম্বর লেখা হয়েছে। আগামীকাল আবার চেষ্টা করুন।",
   "This address has had its links for today. Try again tomorrow.":
     "এই ঠিকানায় আজ আর লিংক পাঠানো যাবে না। আগামীকাল আবার চেষ্টা করুন।",
   "You can send 5 of these links an hour. Try again later.":

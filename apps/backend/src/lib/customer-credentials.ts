@@ -576,7 +576,7 @@ export async function startEmailRecovery(
     throw new CustomerCredentialsError(
       "too_many_tries",
       429,
-      "Too many numbers were tried for this account today. Try again tomorrow.",
+      "The link was not sent. Too many wrong mobile numbers were entered for this account today. Try again tomorrow.",
     );
   }
   const brevo = await emailConnection(scope);

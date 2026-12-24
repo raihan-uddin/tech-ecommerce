@@ -86,7 +86,7 @@ Same day: [../access/offboarding.md](../access/offboarding.md). In short, the Ow
 
 ## A customer did not add the email on their account
 
-The Owner sent a link for an account without an email, the email shows on the customer's page, and on the phone the customer says it was not them (issue 2000). Do this at once:
+The Owner sent a link for an account without an email, the email shows on the customer's page, and on the phone the customer says it was not them (issue 2000). **Only someone with access to the server can undo this;** there is no button in the admin, also not for the Owner. The Owner contacts support with the customer id, the time the email appeared and what the customer said. Then at once:
 
 1. Copy the customer id (`cus_…`) from the address of the customer's page in the admin.
 2. On the server: `dc run --rm --no-deps medusa-server medusa exec ./src/scripts/remove-account-email.js cus_…` (`dc` as in the README of these runbooks). It takes the email, the password and a connected Google login off the account and signs out every device; the activity log gets `customer.email_removed`.
