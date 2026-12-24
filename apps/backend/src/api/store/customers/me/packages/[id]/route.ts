@@ -4,7 +4,7 @@ import type { z } from "@medusajs/framework/zod";
 import {
   accountService,
   assertBuilderOn,
-  cancelOpenQuotations,
+  recordDoorAnswer,
   customerActor,
   ownPackage,
   packageViews,
@@ -48,7 +48,7 @@ export async function POST(
   const priced = request ? savedFields(request, await price(req.scope, kind, request)) : {};
   const escape = (request?.answers as { escape_door?: boolean } | undefined)?.escape_door;
   if (escape && hasDoorQuestion(kind, request)) {
-    await cancelOpenQuotations(req.scope, row, customerActor());
+    await recordDoorAnswer(req.scope, row, true, customerActor());
   }
   const updated = await accountService(req.scope).replaceSavedPackage({
     id: row.id,

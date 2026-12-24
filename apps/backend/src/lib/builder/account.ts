@@ -135,6 +135,10 @@ export const AcceptQuotationBody = z.strictObject({
   accept_total: z.number().int().min(0).optional(),
 });
 
+type Pg = ReturnType<typeof pgOf>;
+type Trx = Parameters<Parameters<Pg["transaction"]>[0]>[0];
+const pgOf = (scope: MedusaContainer) => scope.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+
 export const accountService = (scope: MedusaContainer) =>
   scope.resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
 
@@ -302,36 +306,86 @@ export class RenderBusy extends Error {}
 /** More than `MAX_QUOTATIONS_PER_DAY` new quotations in 24 hours (review M2): 429. */
 export class QuotationLimit extends Error {}
 
+/** Cancels quotations in the caller's transaction, each with its audit entry. */
+async function cancelForDoor(
+  trx: Trx,
+  actor: AuditActor,
+  reason: "escape_door" | "package_deleted",
+  which: Record<string, string>,
+) {
+  const now = new Date();
+  const rows = (await trx("quotation")
+    .where({ ...which, status: "quoted" })
+    .whereNull("deleted_at")
+    .where("expires_at", ">", now)
+    .update({ status: "cancelled", updated_at: now })
+    .returning(["id", "number"])) as { id: string; number: string }[];
+  for (const q of rows) {
+    await recordAuditInTransaction(trx, {
+      actor,
+      action: "quotation.cancel",
+      entity_type: "quotation",
+      entity_id: q.id,
+      before: { status: "quoted", number: q.number },
+      after: { status: "cancelled", reason },
+    });
+  }
+}
+
 /**
- * One of the doors is a fire or escape door after all: the package's open quotations, priced
- * without one, can no longer be accepted (lead, 25 Dec 2026). One transaction with their audit
- * entries. Accept claims a quotation with the same condition, so it is one or the other.
+ * Keeps the newest answer to the fire and escape door question on the saved package. "Yes": its
+ * open quotations, priced without such a door, can no longer be accepted (lead, 25 Dec 2026); one
+ * transaction with their audit entries. The update holds the package's row until the end of it, and
+ * `stillQuotable` waits for that row, so a quotation being made in another tab is seen by one of
+ * the two. 404 when the package is gone.
  */
-export async function cancelOpenQuotations(
+export async function recordDoorAnswer(
   scope: MedusaContainer,
   pkg: { id: string; customer_id: string },
+  escape_door: boolean,
   actor: AuditActor,
 ) {
-  await scope.resolve(ContainerRegistrationKeys.PG_CONNECTION).transaction(async (trx) => {
-    const now = new Date();
-    const rows = (await trx("quotation")
-      .where({ saved_package_id: pkg.id, customer_id: pkg.customer_id, status: "quoted" })
-      .whereNull("deleted_at")
-      .where("expires_at", ">", now)
-      .update({ status: "cancelled", updated_at: now })
-      .returning(["id", "number"])) as { id: string; number: string }[];
-    for (const q of rows) {
-      await recordAuditInTransaction(trx, {
-        actor,
-        action: "quotation.cancel",
-        entity_type: "quotation",
-        entity_id: q.id,
-        before: { status: "quoted", number: q.number },
-        after: { status: "cancelled", reason: "escape_door" },
-      });
+  await pgOf(scope).transaction(async (trx) => {
+    const { rowCount } = await trx.raw(
+      `update saved_package
+          set request = jsonb_set(request, '{answers,escape_door}', to_jsonb(?::boolean))
+        where id = ? and customer_id = ? and deleted_at is null`,
+      [escape_door, pkg.id, pkg.customer_id],
+    );
+    if (!rowCount) throw notFound("Package");
+    if (escape_door) {
+      const { id: saved_package_id, customer_id } = pkg;
+      await cancelForDoor(trx, actor, "escape_door", { saved_package_id, customer_id });
     }
   });
 }
+
+/**
+ * The last look at a package with doors, after its new quotation is stored: a "yes" given, or the
+ * package deleted, while the PDF was being made cancels the quotation.
+ */
+async function stillQuotable(
+  scope: MedusaContainer,
+  pkg: SavedPackageRow,
+  quotationId: string,
+  actor: AuditActor,
+): Promise<"ok" | "escape_door" | "package_deleted"> {
+  return pgOf(scope).transaction(async (trx) => {
+    const { rows } = await trx.raw(
+      `select request->'answers'->'escape_door' as escape_door from saved_package
+        where id = ? and deleted_at is null for update`,
+      [pkg.id],
+    );
+    const [now] = rows as { escape_door: unknown }[];
+    if (now?.escape_door === false) return "ok";
+    const reason = now ? ("escape_door" as const) : ("package_deleted" as const);
+    await cancelForDoor(trx, actor, reason, { id: quotationId });
+    return reason;
+  });
+}
+
+/** The saved package was deleted while its quotation was being made. */
+export class PackageDeleted extends Error {}
 
 /**
  * The request to quote. A package with doors is asked the fire and escape door question again
@@ -353,7 +407,7 @@ export function requestToQuote(pkg: SavedPackageRow, escape_door?: boolean): Pac
  * Prices the saved package now and stores it as a quotation with its PDF. The PDF goes to the
  * private bucket under a generated name (`builder-quotation-<uuid>.pdf`) before the row is
  * written: no row without its file. A "yes" to the door question gives no quotation and cancels
- * the open ones. Audited `quotation.create`.
+ * the open ones, also when it comes from another tab while this one is being made. Audited `quotation.create`.
  */
 export async function createQuotation(
   scope: MedusaContainer,
@@ -364,7 +418,8 @@ export async function createQuotation(
 ): Promise<{ row: QuotationRow; reused: boolean }> {
   const kind = knownBuilder(pkg.builder);
   const request = requestToQuote(pkg, escape_door);
-  if (escape_door && hasDoorQuestion(kind, request)) await cancelOpenQuotations(scope, pkg, actor);
+  const asked = hasDoorQuestion(kind, request);
+  if (asked) await recordDoorAnswer(scope, pkg, !!escape_door, actor);
   const result = await price(scope, kind, request);
   if (result.status !== "ok") throw notReady(result);
   const requested = storedRequested(result);
@@ -460,6 +515,11 @@ export async function createQuotation(
       expires_at,
     },
   });
+  const checked = asked ? await stillQuotable(scope, pkg, row.id, actor) : "ok";
+  if (checked === "package_deleted") throw new PackageDeleted();
+  if (checked === "escape_door") {
+    throw notReady(await price(scope, kind, requestToQuote(pkg, true)));
+  }
   return { row, reused: false };
 }
 
