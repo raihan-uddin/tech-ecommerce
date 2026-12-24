@@ -151,6 +151,8 @@ tunnel_net_problem() { # <own>
   while read -r name range || [ -n "$name" ]; do
     [[ $range =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ ]] || continue
     [[ $range == */* ]] || range=$range/32
+    # A VPN's "all traffic" routes (0.0.0.0/1 and the like) take no range.
+    [ "${range#*/}" -ge 8 ] || continue
     if [ "$name $range" = "$own $net.0/29" ]; then return 0; fi
     if _nets_overlap "$net.0/29" "$range"; then used="$name ($range)"; fi
   done
@@ -161,16 +163,16 @@ tunnel_net_problem() { # <own>
 
 # Every public hostname of the tunnel must go to Caddy: cloudflared reaches nothing else.
 # stdin: cloudflared's log, which has the list each time Cloudflare sent it (the newest counts).
-# Prints the other targets and returns 1; returns 2 when the log has no list.
+# Prints the other targets and returns 1; returns 2 when the log does not show the whole list, or
+# the list has no hostname that goes to Caddy.
 tunnel_other_targets() {
-  local services other
-  services=$(sed -n 's/\\//g; /Updated to new configuration/p' | tail -n 1 \
-    | grep -oE '"service": ?"[^"]*"' | sed -E 's/^"service": ?"//; s/"$//' || true)
-  [ -n "$services" ] || return 2
-  other=$(grep -vxE 'http://caddy:8080/?|http_status:404' <<< "$services" | sort -u || true)
-  [ -n "$other" ] || return 0
-  echo "$other"
-  return 1
+  local list services other
+  list=$(sed -n 's/\\//g; /Updated to new configuration/p' | tail -n 1)
+  services=$(grep -oE '"service": ?"[^"]*"' <<< "$list" | sed -E 's/^"service": ?"//; s/"$//' || true)
+  other=$(grep -vxE 'http://caddy:8080/?|http_status:404|' <<< "$services" | sort -u || true)
+  if [ -n "$other" ]; then echo "$other"; return 1; fi
+  grep -qxE 'http://caddy:8080/?' <<< "$services" || return 2
+  [ "$(grep -o '"service"' <<< "$list" | wc -l)" -eq "$(grep -c . <<< "$services")" ] || return 2
 }
 
 outside_status() {
@@ -178,9 +180,11 @@ outside_status() {
 }
 
 # After the switch: does the API answer from outside, through Cloudflare? <before> is what it
-# answered before. Returns 1 (roll back) only when it answered then and does not within a minute
-# now. If it did not answer before either (first install, no DNS yet, a lock before the opening,
-# Cloudflare refusing the server's own request) it only warns: that must never stop a good release.
+# answered before. Returns 1 (roll back) only when it answered 200 then and, after a minute of
+# tries, 404 or 5xx now: what Cloudflare and the tunnel say when they cannot reach the shop. Any
+# other answer, or none (the server's own internet or DNS, Cloudflare refusing the server's
+# request), says nothing about the release and only warns, like no 200 before either (first
+# install, no DNS yet, a lock before the opening).
 # Uses the caller's log().
 check_outside() { # <before>
   local got end=$((SECONDS + 60))
@@ -190,10 +194,10 @@ check_outside() { # <before>
     [ "$SECONDS" -lt "$end" ] || break
     sleep 5
   done
-  if [ "$1" = 200 ]; then
+  if [[ $1 = 200 && $got =~ ^(404|5[0-9][0-9])$ ]]; then
     log "  ✖ https://api.$DOMAIN/health → $got from outside; it answered 200 before this release"
     return 1
   fi
-  log "  ⚠⚠⚠ MANUAL CHECK NEEDED: https://api.$DOMAIN/health → $got from outside, and $1 before this release too."
+  log "  ⚠⚠⚠ MANUAL CHECK NEEDED: https://api.$DOMAIN/health → ${got:-no answer} from outside (${1:-no answer} before this release). The release stays."
   log "  ⚠⚠⚠ Open it in a browser. No answer: infra/README.md §2, the tunnel's public hostnames."
 }

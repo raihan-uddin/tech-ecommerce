@@ -37,6 +37,7 @@ describe("tunnel_net_problem", () => {
       "bridge 172.17.0.0/16\nshop_default 172.18.0.0/16\nroute 10.0.0.0/24\nroute 10.213.84.8",
       "shop_tunnel 10.213.84.0/29\nroute 10.213.84.0/29",
       "ipv6 fd00:1::/64",
+      "route 0.0.0.0/1\nroute 128.0.0.0/1",
     ]) {
       expect(net(used)).toEqual({ code: 0, out: "", err: "" });
     }
@@ -53,6 +54,7 @@ describe("tunnel_net_problem", () => {
       expect(res.out).toMatch(/^TUNNEL_NET=10\.213\.84: /);
       expect(res.out).toContain(by);
     }
+    expect(net("route 10.0.0.0/8").code).toBe(1);
     expect(net("vpn 10.213.0.0/16", "10.214.1").code).toBe(0);
   });
 
@@ -122,7 +124,14 @@ describe("check_tunnel (deploy.sh)", () => {
   });
 
   it("only warns, and names the check by hand, when the log has no list or there is none", () => {
-    for (const log of ["INF Registered tunnel connection\n", ""]) {
+    for (const log of [
+      "INF Registered tunnel connection\n",
+      "",
+      line([]), // only the final 404 rule: no hostname yet
+      // A target that cannot be read, alone or next to one that can.
+      line([CADDY]).replace(`:\\"${CADDY}`, `  :  \\"${CADDY}`),
+      line([CADDY, CADDY]).replace(`:\\"${CADDY}`, `  :  \\"${CADDY}`),
+    ]) {
       const res = check(log);
       expect(res).toMatchObject({ code: 0, err: "" });
       expect(res.out).toMatch(/MANUAL CHECK NEEDED[\s\S]*Public hostnames[\s\S]*\nGO$/);
@@ -189,11 +198,21 @@ describe("check_outside (deploy.sh, after the switch)", () => {
     expect(check("000", "200")).toMatchObject({ tries: 1, last: "KEEP" });
   });
 
-  it("rolls back when it answered before and not within a minute after", () => {
-    const res = check("200", "530");
-    expect(res.last).toBe("ROLLBACK");
-    expect(res.tries).toBeGreaterThanOrEqual(12);
-    expect(res.out).toContain("530 from outside");
+  it("rolls back when it answered 200 before and 404 or 5xx a minute after", () => {
+    for (const after of ["404", "502", "530"]) {
+      const res = check("200", after);
+      expect([after, res.last]).toEqual([after, "ROLLBACK"]);
+      expect(res.tries).toBeGreaterThanOrEqual(12);
+      expect(res.out).toContain(`${after} from outside`);
+    }
+  });
+
+  it("keeps the release and warns when the last answer says nothing about it", () => {
+    for (const after of ["000", "403", "429", "302", "530 000"]) {
+      const res = check("200", after);
+      expect([after, res.last]).toEqual([after, "KEEP"]);
+      expect(res.out).toContain("MANUAL CHECK NEEDED");
+    }
   });
 
   it("only warns when it did not answer before either", () => {
@@ -201,7 +220,7 @@ describe("check_outside (deploy.sh, after the switch)", () => {
       const res = check(before, before);
       expect([before, res.last]).toEqual([before, "KEEP"]);
       expect(res.out).toContain("MANUAL CHECK NEEDED");
-      expect(res.out).toContain(`and ${before} before this release too`);
+      expect(res.out).toContain(`(${before} before this release)`);
     }
   });
 });

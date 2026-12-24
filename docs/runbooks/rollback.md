@@ -2,7 +2,7 @@
 
 Source: `infra/README.md` §3, `infra/scripts/deploy.sh`.
 
-`deploy.sh` rolls back by itself when containers are unhealthy, the smoke test fails, or the API answered from outside before the release and does not within a minute after it. Use this runbook when a release passed those checks but is still bad (wrong prices shown, checkout broken, errors for customers).
+`deploy.sh` rolls back by itself when containers are unhealthy, the smoke test fails, or the API answered 200 from outside before the release and still answers 404 or 5xx a minute after it. Any other answer from outside, or none, is only a warning ("MANUAL CHECK NEEDED"): open the shop in a browser then. Use this runbook when a release passed those checks but is still bad (wrong prices shown, checkout broken, errors for customers).
 
 **Decide first: is the database the problem?**
 - **Code only** (a bug, a broken page): roll the code back. Orders placed meanwhile are kept. Do this.

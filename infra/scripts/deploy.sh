@@ -228,7 +228,7 @@ check_tunnel() { # <version>
     | tunnel_other_targets) || found=$?
   case $found in
     0) log "  ✔ every public hostname of the tunnel goes to http://caddy:8080" ;;
-    1) die "the tunnel sends a public hostname to: ${targets//$'\n'/, }. In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, set every one to http://caddy:8080, then deploy again (infra/README.md §2)" ;;
+    1) die "the tunnel sends a public hostname to: ${targets//$'\n'/, }. In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, set every one to http://caddy:8080, then deploy again (infra/README.md §2). Already changed? Start cloudflared first: its log then shows the new list" ;;
     *) log "  ⚠⚠⚠ MANUAL CHECK NEEDED: cloudflared's log does not show the tunnel's hostnames."
        log "  ⚠⚠⚠ In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, every one must go to http://caddy:8080." ;;
   esac
