@@ -253,7 +253,7 @@ Versions to pin at scaffold time (checked 3 Dec 2026). Each ADR lists its detail
 | Node.js | 26 LTS (≥ 26.13.1) | https://github.com/nodejs/Release/blob/main/schedule.json |
 | pnpm | 12.x (12.25.1) | https://pnpm.io/installation |
 | Turborepo | 2.11.x (2.11.13) | https://turborepo.dev/docs |
-| Medusa (`@medusajs/*`) | **2.23.1 exact** | https://registry.npmjs.org/@medusajs/medusa |
+| Medusa (`@medusajs/*`) | **2.25.3 exact** | https://registry.npmjs.org/@medusajs/medusa |
 | Next.js | 16.x within Payload's range (≥ 16.4.5 < 17; latest 16.5.0) | https://github.com/vercel/next.js/releases, https://payloadcms.com/docs/v3/getting-started/installation.md |
 | Payload | 3.94.x (not the 4.0 beta) | https://github.com/payloadcms/payload/releases |
 | PostgreSQL | 17 (supported to 2029; 18 and 19 also supported) | https://www.postgresql.org/support/versioning/ |

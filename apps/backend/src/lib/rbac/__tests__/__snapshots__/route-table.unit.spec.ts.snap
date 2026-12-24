@@ -394,6 +394,8 @@ exports[`admin route table (#284) core Medusa admin routes: mapped requirement o
   "POST /admin/views/:entity/configurations": "checked per request",
   "POST /admin/views/:entity/configurations/:id": "checked per request",
   "POST /admin/views/:entity/configurations/active": "checked per request",
+  "POST /admin/workflows-executions/:workflow_id/cancel": "OWNER (no rule)",
+  "POST /admin/workflows-executions/:workflow_id/compensation/retry": "OWNER (no rule)",
   "POST /admin/workflows-executions/:workflow_id/run": "OWNER (no rule)",
   "POST /admin/workflows-executions/:workflow_id/steps/failure": "OWNER (no rule)",
   "POST /admin/workflows-executions/:workflow_id/steps/success": "OWNER (no rule)",

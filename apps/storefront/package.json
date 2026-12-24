@@ -14,7 +14,7 @@
     "cms:types": "payload generate:types && payload generate:importmap"
   },
   "dependencies": {
-    "@medusajs/js-sdk": "2.23.1",
+    "@medusajs/js-sdk": "2.25.3",
     "@payloadcms/db-postgres": "3.96.0",
     "@payloadcms/next": "3.96.0",
     "@payloadcms/richtext-lexical": "3.96.0",
@@ -36,7 +36,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@medusajs/types": "2.23.1",
+    "@medusajs/types": "2.25.3",
     "@tailwindcss/postcss": "4.3.5",
     "@technova/config": "workspace:*",
     "@types/node": "26.6.11",
