@@ -171,6 +171,7 @@ import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
+import { keepProductsDeliverable } from "../lib/shop-shipping-profile";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 import { MedusaError } from "@medusajs/framework/utils";
@@ -2107,7 +2108,23 @@ export default defineMiddlewares({
     {
       matcher: "/admin/shipping-options/:id",
       methods: ["POST", "DELETE"],
-      middlewares: [revalidateSettingsAfterWrite],
+      middlewares: [keepProductsDeliverable("option"), revalidateSettingsAfterWrite],
+    },
+    // Deleting one of these deletes its delivery options too (issue 1876).
+    {
+      matcher: "/admin/fulfillment-sets/:id/service-zones/:zone_id",
+      methods: ["DELETE"],
+      middlewares: [keepProductsDeliverable("zone")],
+    },
+    {
+      matcher: "/admin/fulfillment-sets/:id",
+      methods: ["DELETE"],
+      middlewares: [keepProductsDeliverable("set")],
+    },
+    {
+      matcher: "/admin/stock-locations/:id",
+      methods: ["DELETE"],
+      middlewares: [keepProductsDeliverable("location")],
     },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",

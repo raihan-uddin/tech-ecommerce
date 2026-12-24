@@ -24,7 +24,7 @@ import {
   type RedirectPair,
   type RedirectRow,
 } from "../../lib/redirects";
-import { setMissingShippingProfiles } from "../../lib/shop-shipping-profile";
+import { shippingProfilesToAdd } from "../../lib/shop-shipping-profile";
 import { REDIRECT_MODULE } from "../../modules/redirect";
 import type RedirectModuleService from "../../modules/redirect/service";
 import {
@@ -75,6 +75,7 @@ type PendingProductDiff = { moves: RedirectPair[]; livePaths: string[] };
 const WRAPPED = Symbol.for("technova.slugRedirects.wrapped");
 const pendingProductDiffs = new Map<string, PendingProductDiff>();
 const pendingContentMarks = new Map<string, ContentMark[]>();
+const pendingProfileChanges = new Map<string, string[]>();
 const pendingCategoryTrees = new Map<string, CategoryHandleRow[]>();
 
 function runKey(args: {
@@ -177,6 +178,14 @@ export function outdatedContentMarks(
   });
 }
 
+/** The products whose shipping profile this update set or took away (issue 1876). */
+function changedProfiles(payload: unknown, next: ProductSnap[]): string[] {
+  const writes = productWrites(payload).filter((w) => w?.shipping_profile_id !== undefined);
+  const ids = new Set(writes.map((w) => w.id));
+  // A selector update is one write without an id, for every product it matched.
+  return next.flatMap(({ id }) => (id && (ids.has(id) || ids.has(undefined)) ? [id] : []));
+}
+
 function productSnapshots(res: unknown): { prev: ProductSnap[]; next: ProductSnap[] } {
   const body = (
     res as {
@@ -229,6 +238,8 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
       pendingProductDiffs.set(key, { moves, livePaths });
     const marks = outdatedContentMarks(args.payload, prev, next);
     if (key && marks.length) pendingContentMarks.set(key, marks);
+    const profiles = changedProfiles(args.payload, next);
+    if (key && profiles.length) pendingProfileChanges.set(key, profiles);
     return res;
   };
   if (updateProductsHandler.compensate) {
@@ -236,6 +247,7 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
     updateProductsHandler.compensate = async (args: StepArgs) => {
       pendingProductDiffs.delete(runKey(args));
       pendingContentMarks.delete(runKey(args));
+      pendingProfileChanges.delete(runKey(args));
       return origCompensate(args);
     };
   }
@@ -258,6 +270,17 @@ export async function applyPendingProductSlugRedirects(
     livePaths: diff.livePaths,
     actor: currentAuditActor(),
   });
+}
+
+/** Called from the same hook, before it writes anything: `shippingProfilesToAdd`. */
+export async function pendingShippingProfiles(
+  container: MedusaContainer,
+  ctx: { runId?: string; transactionId?: string },
+) {
+  const key = runKey(ctx);
+  const ids = pendingProfileChanges.get(key) ?? [];
+  pendingProfileChanges.delete(key);
+  return shippingProfilesToAdd(container, ids);
 }
 
 /** Sent with the activity log entry as its data; `subscribers/content-marks-cleared.ts` writes it. */
@@ -337,7 +360,7 @@ export async function restoreContentMarks(
 //    an error here creates nothing.
 createProductsWorkflow.hooks.productsCreated(
   async ({ products }, { container }) => {
-    const profiles = await setMissingShippingProfiles(
+    const profiles = await shippingProfilesToAdd(
       container,
       products.map((p) => p.id),
     );
@@ -348,6 +371,10 @@ createProductsWorkflow.hooks.productsCreated(
     const redirects = livePaths.length
       ? await syncSlugRedirects(container, { moves: [], livePaths, actor: currentAuditActor() })
       : undefined;
+    // Last: a step that fails has no undo of its own.
+    if (profiles.length) {
+      await container.resolve(ContainerRegistrationKeys.LINK).create(profiles);
+    }
     return new StepResponse(undefined, { redirects, profiles });
   },
   async (undo, { container }) => {
