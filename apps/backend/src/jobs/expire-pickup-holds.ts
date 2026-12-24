@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { withOrderMetadataLock } from "../lib/order-metadata";
+import { openOrderChange } from "../lib/order-return";
 import { holdBlock, loadHold, pickupHold } from "../lib/pickup-hold";
 import { SHOWROOM_PROVIDER } from "../lib/seed-store";
 import { expirePickupHoldWorkflow, lateHoldBlock } from "../workflows/orders/expire-pickup-hold";
@@ -23,7 +24,8 @@ type Pg = {
  * Cancels the unpaid pickup orders placed more than the hold time ago, oldest first. Returns how
  * many were cancelled. Safe to run twice at once: each order is checked again under its metadata
  * lock (the one staff notes, "ready for pickup" and a customer's own cancel take), so only one
- * run cancels and audits it. An order that fails is logged and tried again a day later.
+ * run cancels and audits it. An order staff have a change open on is skipped until a later run; one
+ * that fails is logged and tried again a day later.
  */
 export async function expirePickupHolds(container: MedusaContainer, now = new Date()) {
   const hold = await pickupHold(container);
@@ -72,6 +74,11 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
       const done = await withOrderMetadataLock(container, id, async () => {
         const { order, pickup } = await loadHold(container, id);
         if (!order || holdBlock(order, pickup, cutoff)) return false;
+        // Core's cancel would cancel the payment and then fail on the open change.
+        if (await openOrderChange(container, id)) {
+          logger.warn(`[pickup hold] order ${id} skipped: staff have a change open; next run`);
+          return false;
+        }
         try {
           await expirePickupHoldWorkflow(container).run({
             input: {

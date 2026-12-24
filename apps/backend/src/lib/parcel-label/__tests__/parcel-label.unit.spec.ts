@@ -231,6 +231,21 @@ describe("parcel label data (issue 495)", () => {
     expect(mine.map((l) => [l.fulfillment_id, l.parcel])).toEqual([["ful_2", { n: 2, count: 2 }]]);
   });
 
+  it("drops characters that print nothing, but keeps the joiners Bangla needs", () => {
+    const hidden =
+      "\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069";
+    expect(clip(`Road${hidden} 1${hidden}2`, 40)).toBe("Road 12");
+    expect(clip(hidden, 40)).toBe("");
+    // "র‍্যাব" (ZWJ) and "উদ্‌যাপন" (ZWNJ) are other words without the joiner.
+    for (const word of [
+      "\u09b0\u200d\u09cd\u09af\u09be\u09ac",
+      "\u0989\u09a6\u09cd\u200c\u09af\u09be\u09aa\u09a8",
+    ]) {
+      expect(clip(word, 40)).toBe(word);
+      expect(clip(`\u202e\u200d${word}\u200c \u200b1`, 40)).toBe(`${word} 1`);
+    }
+  });
+
   it("clips text to one line of a bounded length", () => {
     expect(clip("  a\r\nb\tc\u0000d ", 20)).toBe("a b c d");
     expect(clip("x".repeat(30), 10)).toBe(`${"x".repeat(9)}…`);
