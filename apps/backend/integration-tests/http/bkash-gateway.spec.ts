@@ -219,6 +219,33 @@ medusaIntegrationTestRunner({
         expect(noted).toHaveLength(1);
       });
 
+      it.each([
+        ["got no answer", () => bk.state.failNext.set("/payment/execute", "drop")],
+        [
+          "was answered with 'already completed'",
+          () => bk.state.answerNext.set("/payment/execute", { json: { externalCode: "2117" } }),
+        ],
+      ])(
+        "a confirmation that %s: the cart is not free until bKash is sure",
+        async (_n, arrange) => {
+          await switchOn();
+          const cart = await gatewayCart(api, container);
+          await cart.startPayment(PROVIDER);
+          arrange();
+          // bKash still says Initiated, and may take the money yet.
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("pending");
+          expect(await cart.cancel()).toBe("unknown");
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(409);
+          // After 24 hours nobody can pay with that id any more.
+          const { data } = await cart.session();
+          expect(data.executed).toBe(true);
+          await expire(cart);
+          bk.only().payment.expired = false;
+          expect(await cart.cancel()).toBe("cancelled");
+        },
+      );
+
       it("a payment for another amount is not accepted, and staff are told", async () => {
         await switchOn();
         const cart = await gatewayCart(api, container);
