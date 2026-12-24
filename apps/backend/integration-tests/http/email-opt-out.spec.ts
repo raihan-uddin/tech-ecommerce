@@ -369,6 +369,40 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("a staff member can stop 30 addresses an hour; the 31st try raises one alert", async () => {
+        const container = getContainer();
+        await seedRoles(container);
+        const as = async () => ({
+          headers: (await staffUser(container, "sales_showroom")).headers,
+          ...ok,
+        });
+        const [first, second] = [await as(), await as()];
+        const record = (n: number | string, config: object) =>
+          api.post(
+            "/admin/email-opt-outs",
+            { email: `person${n}@example.test`, topics: ["alerts"] },
+            config,
+          );
+        const errors = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "error");
+        try {
+          // A mistyped address does not count.
+          expect((await record(" x", first)).status).toBe(400);
+          for (let n = 0; n < 30; n++) expect((await record(n, first)).status).toBe(200);
+          const alerts = () =>
+            errors.mock.calls.map(([m]) => String(m)).filter((m) => m.includes("[audit] ALERT"));
+          expect(alerts()).toEqual([]);
+          for (const n of [30, 31]) expect((await record(n, first)).status).toBe(429);
+          expect(await rows()).toHaveLength(30);
+          expect(alerts()).toEqual([
+            expect.stringMatching(/more than 30 email stops in an hour by staff=user_\w+$/),
+          ]);
+          // A colleague on the same connection is not held up.
+          expect((await record(30, second)).status).toBe(200);
+        } finally {
+          errors.mockRestore();
+        }
+      });
+
       it("the migration goes down and up again", async () => {
         const run = async (way: "up" | "down") => {
           const queries: string[] = [];

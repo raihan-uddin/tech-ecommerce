@@ -109,6 +109,10 @@ const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
     /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
     (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
   ],
+  [
+    /^You can stop emails for (\d+) addresses an hour\. Try again later\.$/,
+    (n) => `এক ঘণ্টায় সর্বোচ্চ ${n}টি ঠিকানার ইমেইল বন্ধ করা যায়। পরে আবার চেষ্টা করুন।`,
+  ],
 ];
 
 function knownBn(en: string): string | undefined {
