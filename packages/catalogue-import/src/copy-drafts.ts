@@ -1,6 +1,7 @@
 import { DEFAULT_ROLES } from "@technova/permissions";
 import { parseFeatures, parseKeySpecs } from "./copy.ts";
 import { internalWording } from "./internal-wording.ts";
+import { safetyProblem } from "./safety-wording.ts";
 
 /**
  * Draft product copy awaiting staff approval (`clients/<id>/import/copy-drafts.csv`, #76, #77).
@@ -112,6 +113,8 @@ export function draftRowProblems(
     const text = row[field] ?? "";
     const internal = internalWording(text);
     if (internal) problems.push(`${field} has internal wording ("${internal}")`);
+    const promise = safetyProblem(field, text);
+    if (promise) problems.push(promise);
     const unbacked = UNBACKED.exec(text)?.[0];
     if (unbacked) problems.push(`${field} has a price, warranty or unbacked claim ("${unbacked}")`);
   }
