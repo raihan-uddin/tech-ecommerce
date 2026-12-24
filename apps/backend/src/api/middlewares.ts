@@ -632,6 +632,9 @@ const invoiceLimit = (name: string) =>
     ],
   });
 
+/** Banner photo size (issue 329): each call makes one outbound HEAD request. 120 a minute per IP. */
+const bannerImageSizeLimit = rateLimit({ name: "banner-image-size", windowSec: 60, perIp: 120 });
+
 /** Package builder (#551): every call reads the catalogue, so a per-IP cap first. */
 const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 /** …and a per-minute cap, so a burst cannot use the 10-minute budget at once. */
@@ -832,6 +835,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/invoice.pdf",
       methods: ["GET"],
       middlewares: [invoiceLimit("admin-invoice")],
+    },
+    {
+      matcher: "/admin/home-banners/image-size",
+      methods: ["GET"],
+      middlewares: [bannerImageSizeLimit],
     },
     // Parcel labels (issue 495) hold the same details: the same bound, counted on its own.
     {
