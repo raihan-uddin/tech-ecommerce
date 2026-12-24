@@ -38,6 +38,9 @@ export const GATEWAYS = [
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
 
+/** Said to the shopper when the chosen gateway is switched off or has no keys. */
+export const GATEWAY_UNAVAILABLE = "This payment method is not available.";
+
 export const isGatewayProvider = (providerId: unknown) =>
   GATEWAYS.some((g) => g.provider_id === providerId);
 

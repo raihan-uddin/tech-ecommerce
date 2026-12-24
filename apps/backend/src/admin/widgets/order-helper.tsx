@@ -21,7 +21,7 @@ import { Link } from "react-router-dom";
 import { Help, PageHeader } from "../components/notices";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
-import { formatTaka } from "../lib/money";
+import { formatTaka, formatTakaExact } from "../lib/money";
 import {
   bookingDestination,
   callBy,
@@ -1135,17 +1135,17 @@ function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][num
 /** Paid online, and ordered with another payment: staff decide in the box on the order queue. */
 function UnsettledSection({ amount }: { amount: number }) {
   const { lang, t } = useLang();
-  const taka = formatTaka(amount);
+  const taka = formatTakaExact(amount);
   return (
     <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="unsettled-payment">
       <Text weight="plus" className="text-ui-fg-error">
         {t({
-          en: `This order also has an online payment of ${taka}. Settle it before you send the parcel.`,
-          bn: `এই অর্ডারে ${taka} অনলাইন পেমেন্টও আছে। পার্সেল পাঠানোর আগে এর মীমাংসা করুন।`,
+          en: `An online payment of ${taka} is not counted for this order. Decide on the order queue page before you send the parcel.`,
+          bn: `${taka} অনলাইন পেমেন্ট এই অর্ডারে ধরা হয়নি। পার্সেল পাঠানোর আগে অর্ডার কিউ পেজে ঠিক করুন।`,
         })}
       </Text>
       <Link to="/order-queue" className="text-ui-fg-interactive-hover hover:underline">
-        {t({ en: "Count it or refund it", bn: "অর্ডারে ধরুন অথবা রিফান্ড করুন" })}
+        {t({ en: "Go to the order queue page", bn: "অর্ডার কিউ পেজে যান" })}
       </Link>
     </div>
   );

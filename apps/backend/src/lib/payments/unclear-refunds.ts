@@ -64,6 +64,7 @@ export async function answerUnclearRefund(
           ...open.gateway,
           state: "not_sent",
           detail: "staff looked in the merchant panel: it was not sent",
+          answered_at: new Date().toISOString(),
         });
         await auditPayment("payment.refund_not_sent", row, actor, {
           amount: open.amount,

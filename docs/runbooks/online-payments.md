@@ -2,6 +2,13 @@
 
 **Status:** built and **switched off** (#491). Until a gateway is switched on, checkout offers cash on delivery and pay at showroom only, exactly as before.
 
+## Switch a gateway off or change its keys
+
+- **Off:** set the switch to off and save. Payments already started are still confirmed.
+- **A new key** can be saved over the old one at any time (for example when a key leaked). It must belong to the same merchant account.
+- **Removing a key, emptying the store ID or username, or swapping sandbox and live** needs the gateway switched off and saved first.
+- **Those three are also refused for 24 hours after the last unfinished payment.** The message says from when it is possible. Check the merchant panel first: a payment from a changed cart, or a very late one, is not seen by this rule.
+
 ## Switch a gateway on
 
 Who: the Owner only. Every save is in the activity log, with field names only, never the keys.
@@ -82,13 +89,13 @@ Search the backend log for `[payments]`.
 
 **An order that is already cancelled** cannot be refunded on its page. Send the money from the merchant panel and record it in the list below.
 
-**Online money that waits for staff** is listed at the top of **Orders → Order queue**, only while there is any. Nothing in that box sends money.
+**Online money that waits for staff** is listed at the top of **Orders → Order queue**, only while there is any. No money is ever sent from this list.
 
-- **Paid, no order: refund needed.** The shop took the money and could not place the order. A payment appears 15 minutes after it was taken, because a late notification may still place the order; it then leaves the list by itself. If a later order has the same phone or email, its number is shown as a hint. Call the customer, send the money from the merchant panel, enter the amount and the panel's refund reference, and press **I have sent this refund**.
+- **Paid, no order: refund needed.** The shop took the money and could not place the order. A payment appears 15 minutes after it was taken, because a late notification may still place the order; it then leaves the list by itself. If a later order has the same phone or email, its number is shown as a hint. Call the customer, send the money from the merchant panel, enter the amount and the panel's refund reference, and press **Record: I have sent this refund**.
 - **Cancelled order: refund needed.** The order is cancelled and an online payment of it is not refunded in full. Send the money from the merchant panel and record it as above.
-- **Was this refund sent?** The gateway did not confirm a refund, so nothing else of that payment is refunded. Look in the merchant panel. **It was sent**: enter the panel's reference, and it is recorded. **I checked, it was not sent**: write a note; the payment can then be refunded again. Be sure: if it was sent after all, the customer gets the money twice.
-- **Paid online: needs your attention.** A paid order is short of stock, or the shop could not save a payment. Deal with it and write what you did.
-- **Paid online, but the order does not count it.** The shopper paid, that checkout failed, and they ordered the same cart with cash on delivery: they would pay twice. Until staff decide, the order page and the parcel label warn, and the courier cannot be booked from admin (shipping by hand only warns). Either **Count it for this order**: the courier then collects nothing, and anything above what is due stays in the list to be refunded. Or refund it as above: the cash stays due. Once a parcel is with the courier, only a refund is possible.
+- **Was this refund sent?** The gateway did not confirm a refund, so no other refund of that payment is sent or recorded, of any amount, until staff answer here; this is the only place to close it. Look in the merchant panel. **Record: it was sent**: enter the panel's refund reference, and it is recorded. **Record: it was not sent**: only if it is not there, also not as pending; write a note, and the payment can then be refunded again. If the first refund goes through after all, the customer gets the money twice. Until it is answered, the gateway's keys cannot be removed and its sandbox/live mode cannot be changed; saving a new key stays possible.
+- **Paid online: needs your attention.** A paid order is short of stock, or the shop could not save a payment. Deal with it, write what you did (with the refund reference if money went back) and press **Done, remove from the list**. That only saves the note.
+- **Paid online, but the order does not count it.** The shopper paid, that checkout failed, and they ordered the same cart with cash on delivery: they would pay twice. Until staff decide, the order page and the parcel label warn, and the courier cannot be booked from admin (shipping by hand only warns). Either **Count it for this order**: no cash is then collected for it, and anything above what is due stays in the list to be refunded. Or refund it as above: the cash stays due. Once a parcel is booked or sent, only a refund is possible.
 
 Seeing the list needs "see orders", counting needs "mark as paid", settling an attention entry too, recording a refund or answering about one needs the refund permission. Each step is in the Activity log.
 

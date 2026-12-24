@@ -3,7 +3,7 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { recordAudit, type AuditActor } from "../audit/record";
 import { bookingOf, pendingOf, type FulfilmentRow } from "../courier-api/booking";
-import { formatPrice } from "../email/format";
+import { formatPriceExact } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
 import { openRefundsOf } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
@@ -189,8 +189,8 @@ export async function unsettledOf(orderIds: string[]): Promise<Map<string, numbe
 
 /** The warning on the label, the order page and a refused booking. */
 export const settleFirst = (amount: number) => ({
-  en: `This order also has an online payment of ${formatPrice(amount)}. Settle it before you send the parcel.`,
-  bn: `এই অর্ডারে ${formatPrice(amount)} অনলাইন পেমেন্টও আছে। পার্সেল পাঠানোর আগে এর মীমাংসা করুন।`,
+  en: `An online payment of ${formatPriceExact(amount)} is not counted for this order. Decide on the order queue page before you send the parcel.`,
+  bn: `${formatPriceExact(amount)} অনলাইন পেমেন্ট এই অর্ডারে ধরা হয়নি। পার্সেল পাঠানোর আগে অর্ডার কিউ পেজে ঠিক করুন।`,
 });
 
 type Payments = {
@@ -410,8 +410,8 @@ export async function countForOrder(paymentId: string, actor: AuditActor): Promi
 }
 
 const SETTLE_IN_BOX =
-  "Part or all of this online payment is not counted for the order. Go to the order queue page and settle it there: count it for the order, or send it back and record the refund. / " +
-  "এই অনলাইন পেমেন্টের পুরোটা বা কিছু অংশ অর্ডারে ধরা হয়নি। অর্ডার কিউ পেজে গিয়ে মীমাংসা করুন: অর্ডারে ধরুন, অথবা টাকা ফেরত পাঠিয়ে রিফান্ড রেকর্ড করুন।";
+  "Nothing was sent or recorded: part or all of this online payment is not counted for the order. Go to the order queue page: count it for the order there, or send it back from the merchant panel and record that there. / " +
+  "কিছু পাঠানো বা রেকর্ড করা হয়নি: এই অনলাইন পেমেন্টের পুরোটা বা কিছু অংশ অর্ডারে ধরা হয়নি। অর্ডার কিউ পেজে যান: সেখানে অর্ডারের পেমেন্ট হিসেবে ধরুন, অথবা মার্চেন্ট প্যানেল থেকে ফেরত পাঠিয়ে সেখানে রেকর্ড করুন।";
 
 /**
  * Middleware for `POST /admin/payments/:id/refund`: 409 while money of this payment is not

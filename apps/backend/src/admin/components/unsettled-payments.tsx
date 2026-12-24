@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { shortDate } from "../lib/dates";
 import { useLang } from "../lib/i18n";
-import { formatTaka } from "../lib/money";
+import { formatTakaExact } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 import { Help, PageHeader } from "./notices";
@@ -42,6 +42,11 @@ type StaffNote = {
 };
 type Lists = { payments: Payment[]; unclear_refunds: UnclearRefund[]; notes: StaffNote[] };
 const KEY = ["unsettled-payments"];
+/** Not "Cancel": next to a refund or an order that could mean cancelling it. */
+const GO_BACK = { en: "Go back", bn: "ফিরে যান" };
+/** The buttons of an unclear refund, and the confirm button of the question each one asks. */
+const WAS_SENT = { en: "Record: it was sent", bn: "পাঠানো হয়েছে, রেকর্ড করুন" };
+const NOT_SENT = { en: "Record: it was not sent", bn: "পাঠানো হয়নি, রেকর্ড করুন" };
 
 /** Saves one answer of the box and reloads everything that shows it. */
 function useSettle(order: OrderRef | null) {
@@ -77,10 +82,10 @@ function PaymentRow({ p }: { p: Payment }) {
   const [amount, setAmount] = useState(String(p.amount));
   const settle = useSettle(p.order);
   const sum = Number(amount);
-  const cancelText = t({ en: "Cancel", bn: "বাতিল" });
+  const cancelText = t(GO_BACK);
 
   const refundSent = async () => {
-    const taka = formatTaka(sum);
+    const taka = formatTakaExact(sum);
     const ok = await prompt({
       variant: "confirmation",
       title: t({
@@ -88,8 +93,8 @@ function PaymentRow({ p }: { p: Payment }) {
         bn: `${p.gateway} মার্চেন্ট প্যানেল থেকে ${taka} পাঠিয়েছেন?`,
       }),
       description: t({
-        en: "This only records that you sent it. It does not send money, and it cannot be undone.",
-        bn: "এতে শুধু রেকর্ড হয় যে আপনি টাকা পাঠিয়েছেন। টাকা যায় না, আর এটি ফেরানো যায় না।",
+        en: "This only records that you sent it. No money is sent from here, and it cannot be undone.",
+        bn: "এতে শুধু রেকর্ড হবে যে আপনি টাকা পাঠিয়েছেন। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।",
       }),
       confirmText: t({ en: "Yes, I sent it", bn: "হ্যাঁ, পাঠিয়েছি" }),
       cancelText,
@@ -106,13 +111,13 @@ function PaymentRow({ p }: { p: Payment }) {
       variant: "confirmation",
       title: t({
         en: `Count this payment for order #${p.order?.display_id}?`,
-        bn: `এই পেমেন্ট অর্ডার #${p.order?.display_id}-এ ধরবেন?`,
+        bn: `এই টাকা অর্ডার #${p.order?.display_id}-এর পেমেন্ট হিসেবে ধরবেন?`,
       }),
       description: t({
-        en: "The order is then paid online and the courier collects no cash. Money beyond what is due stays here to be refunded. It cannot be undone.",
-        bn: "তখন অর্ডারটি অনলাইনে পেইড হবে এবং কুরিয়ার কোনো ক্যাশ নেবে না। বাকি টাকার চেয়ে বেশি থাকলে তা রিফান্ডের জন্য এখানে থাকবে। এটি ফেরানো যায় না।",
+        en: "The order is then paid online and no cash is collected for it. If the payment is more than the order still needs, the rest stays in this list to be refunded. No money is sent from here, and it cannot be undone.",
+        bn: "এতে অর্ডারটি অনলাইনে পেইড হবে এবং এর জন্য আর কোনো ক্যাশ নেওয়া হবে না। পেমেন্টটি অর্ডারের বাকি টাকার চেয়ে বেশি হলে বাড়তি টাকা রিফান্ডের জন্য এই তালিকায় থাকবে। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।",
       }),
-      confirmText: t({ en: "Count it", bn: "অর্ডারে ধরুন" }),
+      confirmText: t({ en: "Count it", bn: "পেমেন্ট হিসেবে ধরুন" }),
       cancelText,
     });
     if (ok) settle.mutate({ path: `${p.id}/count` });
@@ -122,7 +127,7 @@ function PaymentRow({ p }: { p: Payment }) {
     <li className="flex flex-col gap-y-3 px-6 py-3">
       <div className="flex flex-col">
         <Text size="small" weight="plus">
-          {p.gateway} · {formatTaka(p.amount)} · {p.reference}
+          {p.gateway} · {formatTakaExact(p.amount)} · {p.reference}
         </Text>
         <Text size="small" className="text-ui-fg-subtle">
           {[shortDate(p.paid_at, lang), p.customer, p.phone].filter(Boolean).join(" · ")}
@@ -136,8 +141,8 @@ function PaymentRow({ p }: { p: Payment }) {
                   bn: "বাতিল হয়েছে, কিন্তু এই টাকা রিফান্ড করা হয়নি।",
                 })
               : t({
-                  en: "also has this online payment. Count it for the order, or refund it.",
-                  bn: "এই অর্ডারে এই অনলাইন পেমেন্টও আছে। অর্ডারে ধরুন, অথবা রিফান্ড করুন।",
+                  en: "also has this online payment, but does not count it. Count it for the order, or send it back from the merchant panel and record that here.",
+                  bn: "তৈরি হয়েছে, কিন্তু এই অনলাইন পেমেন্ট এতে ধরা হয়নি। অর্ডারের পেমেন্ট হিসেবে ধরুন, অথবা মার্চেন্ট প্যানেল থেকে ফেরত পাঠিয়ে এখানে রেকর্ড করুন।",
                 })}
           </Text>
         )}
@@ -154,14 +159,14 @@ function PaymentRow({ p }: { p: Payment }) {
       <div className="flex flex-wrap items-end gap-2">
         {p.order && !p.order.cancelled && can("payments.mark_paid") && (
           <Button size="small" disabled={settle.isPending} onClick={count}>
-            {t({ en: "Count it for this order", bn: "এই অর্ডারে ধরুন" })}
+            {t({ en: "Count it for this order", bn: "এই অর্ডারের পেমেন্ট হিসেবে ধরুন" })}
           </Button>
         )}
         {can("refunds.create") && (
           <>
             <div className="flex flex-col gap-y-1">
               <Label htmlFor={`refund-amount-${p.id}`} size="small">
-                {t({ en: "Refunded amount (৳)", bn: "রিফান্ডের পরিমাণ (৳)" })}
+                {t({ en: "Amount you sent (৳)", bn: "যত টাকা পাঠিয়েছেন (৳)" })}
               </Label>
               <Input
                 id={`refund-amount-${p.id}`}
@@ -196,7 +201,7 @@ function PaymentRow({ p }: { p: Payment }) {
               isLoading={settle.isPending}
               onClick={refundSent}
             >
-              {t({ en: "I have sent this refund", bn: "এই রিফান্ড পাঠিয়েছি" })}
+              {t({ en: "Record: I have sent this refund", bn: "রিফান্ড পাঠিয়েছি, রেকর্ড করুন" })}
             </Button>
           </>
         )}
@@ -213,32 +218,30 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
   const settle = useSettle(r.order);
   const [text, setText] = useState("");
   const typed = text.trim();
-  const taka = formatTaka(r.amount);
+  const taka = formatTakaExact(r.amount);
   const answer = async (sent: boolean) => {
     const ok = await prompt({
       variant: "confirmation",
       title: sent
         ? t({
-            en: `Is the refund of ${taka} in the ${r.gateway} merchant panel?`,
-            bn: `${r.gateway} মার্চেন্ট প্যানেলে ${taka} রিফান্ডটি আছে?`,
+            en: `Record that the refund of ${taka} was sent?`,
+            bn: `${taka} রিফান্ড পাঠানো হয়েছে বলে রেকর্ড করবেন?`,
           })
         : t({
-            en: `Is there no refund of ${taka} in the ${r.gateway} merchant panel?`,
-            bn: `${r.gateway} মার্চেন্ট প্যানেলে ${taka} রিফান্ডটি নেই?`,
+            en: `Record that the refund of ${taka} was NOT sent?`,
+            bn: `${taka} রিফান্ড পাঠানো হয়নি বলে রেকর্ড করবেন?`,
           }),
       description: sent
         ? t({
-            en: "This records the refund. It does not send money, and it cannot be undone.",
-            bn: "এতে রিফান্ডটি রেকর্ড হয়। টাকা যায় না, আর এটি ফেরানো যায় না।",
+            en: `Only if you have seen this refund in the ${r.gateway} merchant panel. No money is sent from here, and it cannot be undone.`,
+            bn: `${r.gateway} মার্চেন্ট প্যানেলে রিফান্ডটি দেখে থাকলে তবেই করুন। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।`,
           })
         : t({
-            en: "This sends nothing. The payment can then be refunded again. If the refund was sent after all, the customer would get the money twice.",
-            bn: "এতে কিছু পাঠানো হয় না। এরপর পেমেন্টটি আবার রিফান্ড করা যাবে। রিফান্ডটি আসলে পাঠানো হয়ে থাকলে গ্রাহক দুবার টাকা পাবেন।",
+            en: `Only if you looked in the ${r.gateway} merchant panel and it is not there, also not as pending. No money is sent from here. The payment can then be refunded again: if the first refund goes through after all, the customer gets the money twice. It cannot be undone.`,
+            bn: `${r.gateway} মার্চেন্ট প্যানেলে দেখে রিফান্ডটি না পেলে, এমনকি পেন্ডিং হিসেবেও না থাকলে, তবেই করুন। এখান থেকে কোনো টাকা পাঠানো হয় না। এরপর পেমেন্টটি আবার রিফান্ড করা যাবে: আগের রিফান্ডটি পরে চলে গেলে গ্রাহক দুবার টাকা পাবেন। এটি ফেরানো যাবে না।`,
           }),
-      confirmText: sent
-        ? t({ en: "Yes, it was sent", bn: "হ্যাঁ, পাঠানো হয়েছে" })
-        : t({ en: "Yes, it was not sent", bn: "হ্যাঁ, পাঠানো হয়নি" }),
-      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+      confirmText: t(sent ? WAS_SENT : NOT_SENT),
+      cancelText: t(GO_BACK),
     });
     if (!ok) return;
     settle.mutate({
@@ -265,7 +268,10 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-y-1">
             <Label htmlFor={`unclear-${r.id}`} size="small">
-              {t({ en: "Refund reference, or a note", bn: "রিফান্ড রেফারেন্স, অথবা নোট" })}
+              {t({
+                en: "If it was sent: the refund reference from the panel. If not: a note.",
+                bn: "পাঠানো হয়ে থাকলে: প্যানেলের রিফান্ড রেফারেন্স। না হলে: একটি নোট।",
+              })}
             </Label>
             <Input
               id={`unclear-${r.id}`}
@@ -284,9 +290,7 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
               isLoading={settle.isPending}
               onClick={() => answer(sent)}
             >
-              {sent
-                ? t({ en: "It was sent", bn: "পাঠানো হয়েছে" })
-                : t({ en: "I checked, it was not sent", bn: "দেখেছি, পাঠানো হয়নি" })}
+              {sent ? t(WAS_SENT) : t(NOT_SENT)}
             </Button>
           ))}
         </div>
@@ -305,7 +309,7 @@ function NoteRow({ n }: { n: StaffNote }) {
     <li className="flex flex-col gap-y-3 px-6 py-3">
       <div className="flex flex-col">
         <Text size="small" weight="plus">
-          {n.gateway} · {formatTaka(n.amount)} · {n.reference}
+          {n.gateway} · {formatTakaExact(n.amount)} · {n.reference}
         </Text>
         <Text size="small" className="text-ui-fg-subtle">
           {shortDate(n.at, lang)}
@@ -319,11 +323,11 @@ function NoteRow({ n }: { n: StaffNote }) {
           {n.kind === "paid_without_stock"
             ? t({
                 en: "is paid, but there is not enough stock:",
-                bn: "এর টাকা এসেছে, কিন্তু যথেষ্ট স্টক নেই:",
+                bn: "পেইড, কিন্তু যথেষ্ট স্টক নেই:",
               })
             : t({
-                en: "The shop could not save this payment. Look it up in the merchant panel and send the money back from there.",
-                bn: "শপ এই পেমেন্ট সেভ করতে পারেনি। মার্চেন্ট প্যানেলে খুঁজে সেখান থেকে টাকা ফেরত দিন।",
+                en: "The shop could not save this payment. Look it up in the merchant panel. If it was paid and is not refunded yet, send the money back from there, once.",
+                bn: "শপ এই পেমেন্ট সেভ করতে পারেনি। মার্চেন্ট প্যানেলে খুঁজুন। টাকা এসে থাকলে এবং এখনো রিফান্ড না হয়ে থাকলে সেখান থেকে একবারই ফেরত পাঠান।",
               })}{" "}
           {n.products
             .map((p) =>
@@ -355,7 +359,7 @@ function NoteRow({ n }: { n: StaffNote }) {
               settle.mutate({ path: `notes/${n.id}/settle`, body: { note: note.trim() } })
             }
           >
-            {t({ en: "Settled", bn: "মীমাংসা হয়েছে" })}
+            {t({ en: "Done, remove from the list", bn: "কাজ শেষ, তালিকা থেকে সরান" })}
           </Button>
         </div>
       )}
@@ -423,19 +427,19 @@ export function UnsettledPayments() {
     {
       title: {
         en: "Paid online, but the order does not count it",
-        bn: "অনলাইনে টাকা এসেছে, কিন্তু অর্ডারে ধরা হয়নি",
+        bn: "অনলাইনে টাকা এসেছে, কিন্তু অর্ডারের পেমেন্ট হিসেবে ধরা হয়নি",
       },
       help: {
-        en: "Settle these before you send the parcel, so the customer does not pay twice.",
-        bn: "পার্সেল পাঠানোর আগে এগুলোর মীমাংসা করুন, যাতে গ্রাহককে দুবার টাকা দিতে না হয়।",
+        en: "Decide before you send the parcel, so the customer does not pay twice. If you count the payment, no cash is collected for it. If you refund it, the cash is still collected.",
+        bn: "পার্সেল পাঠানোর আগেই ঠিক করুন, যাতে গ্রাহককে দুবার টাকা দিতে না হয়। পেমেন্টটি অর্ডারে ধরলে এর জন্য আর ক্যাশ নেওয়া হবে না। রিফান্ড করলে ক্যাশ নেওয়া হবে।",
       },
       rows: payments.filter((p) => p.order && !p.order.cancelled).map(row),
     },
     {
       title: { en: "Paid online: needs your attention", bn: "অনলাইনে পেইড: আপনার নজর দরকার" },
       help: {
-        en: "Call the customer and decide what to do. Then write here what you did.",
-        bn: "গ্রাহককে কল করে কী করবেন ঠিক করুন। তারপর কী করেছেন তা এখানে লিখুন।",
+        en: "Call the customer and decide what to do. Then write here what you did, with the refund reference if you sent money back. This only saves your note.",
+        bn: "গ্রাহককে কল করে কী করবেন ঠিক করুন। তারপর কী করেছেন তা এখানে লিখুন; টাকা ফেরত পাঠালে রিফান্ড রেফারেন্সও লিখুন। এতে শুধু আপনার নোট সেভ হয়।",
       },
       rows: notes.map((n) => <NoteRow key={n.id} n={n} />),
     },
@@ -449,7 +453,10 @@ export function UnsettledPayments() {
             {l.rows}
           </ul>
           <div lang={lang} className="px-6 py-3">
-            <Help en="This page never sends money." bn="এই পেজ থেকে কখনো টাকা যায় না।" />
+            <Help
+              en="No money is ever sent from this list."
+              bn="এই তালিকা থেকে কখনো কোনো টাকা পাঠানো হয় না।"
+            />
           </div>
         </Container>
       ))}

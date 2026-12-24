@@ -328,7 +328,7 @@ medusaIntegrationTestRunner({
           { id, amount: total, order: { id: orderId, display_id: expect.any(Number) } },
         ]);
         expect(await page()).toBe(total);
-        expect(await label(orderId)).toContain("Settle it before you send the parcel.");
+        expect(await label(orderId)).toContain("before you send the parcel.");
         const refused = await book();
         expect(refused.status).toBe(400);
         expect(refused.data.message).toContain("also has an online payment");
@@ -452,7 +452,7 @@ medusaIntegrationTestRunner({
           ssl.state.failNext.set(REFUND_API, "lost");
           const res = await post(`/admin/payments/${order.id}/refund`, { amount: 500 });
           expect(res.status).toBeGreaterThanOrEqual(400);
-          expect(res.data.message).toContain("answer it on the order queue page");
+          expect(res.data.message).toContain("answer on the order queue page");
           const [open] = await unclearList();
           expect(open).toMatchObject({
             payment_id: order.id,
@@ -512,6 +512,46 @@ medusaIntegrationTestRunner({
           expect(calls()).toBeGreaterThan(asked);
           expect(await refunds(p.id)).toHaveLength(1);
           expect(await booked(p.orderId)).toEqual([-500]);
+        });
+
+        it("two staff members: a refund asked for before a colleague's answer never goes out after it", async () => {
+          const p = await unclear();
+          const { headers } = await refunder();
+          const again = () => post(`/admin/payments/${p.id}/refund`, { amount: 500 });
+          const asked = calls();
+          // Nobody has answered: the same amount is refused, however often.
+          for (let i = 0; i < 2; i++) {
+            expect((await again()).data.message).toContain(
+              "It is not known whether an earlier refund of 500.00 BDT",
+            );
+          }
+          // One answers "not sent" while the other's refund already waits for the same payment.
+          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+            transaction: <T>(
+              fn: (trx: { raw: (q: string, b: unknown[]) => Promise<unknown> }) => Promise<T>,
+            ) => Promise<T>;
+          };
+          const [answered, waited] = await pg.transaction(async (trx) => {
+            await trx.raw(
+              `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
+              [p.id],
+            );
+            const first = answer(p, { sent: false, note: "Not in the panel" }, headers);
+            await new Promise((r) => setTimeout(r, 1000));
+            const second = again();
+            await new Promise((r) => setTimeout(r, 1000));
+            return [first, second].map((request) => ({ request }));
+          });
+          expect((await answered!.request).status).toBe(200);
+          const refused = await waited!.request;
+          expect(refused.status).toBe(409);
+          expect(refused.data.code).toBe("refund_answered");
+          expect(refused.data.message).toContain("কিছু পাঠানো বা রেকর্ড করা হয়নি");
+          expect(calls()).toBe(asked);
+          expect(await refunds(p.id)).toEqual([]);
+          // A new decision, made after the answer.
+          expect((await again()).status).toBe(200);
+          expect(await refunds(p.id)).toHaveLength(1);
         });
 
         it("sent: recorded with the panel's reference, on the order's books, and nothing is sent", async () => {

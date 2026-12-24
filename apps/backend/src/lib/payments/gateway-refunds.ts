@@ -39,6 +39,8 @@ export type GatewayRefund = {
   /** Ours, sent to the gateway with the request; the same when an unknown one is retried. */
   request_id: string;
   detail?: string;
+  /** When staff answered that it was not sent (ISO time). */
+  answered_at?: string;
   /** What the gateway returned for a sent refund (its own reference). */
   [key: string]: unknown;
 };
@@ -158,9 +160,9 @@ export async function withRefundLock<T>(
 
 /** Shown to the owner in admin, in both languages. */
 export const refundOutcomeUnknown = (amount: string, order: number | null) =>
-  `The outcome of a refund of ${amount} BDT${order ? ` on order #${order}` : ""} is not known, so nothing was saved. ` +
-  `Check the merchant panel and answer it on the order queue page first. / ` +
-  `${order ? `অর্ডার #${order}-এর ` : ""}${amount} টাকার একটি রিফান্ডের ফলাফল জানা যায়নি, তাই কিছু সেভ হয়নি। ` +
+  `It is not known whether a refund of ${amount} BDT${order ? ` on order #${order}` : ""} was sent, so nothing was saved. ` +
+  `Check the merchant panel and answer on the order queue page first. / ` +
+  `${order ? `অর্ডার #${order}-এর ` : ""}${amount} টাকার একটি রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি, তাই কিছু সেভ হয়নি। ` +
   `আগে মার্চেন্ট প্যানেল দেখে অর্ডার কিউ পেজে উত্তর দিন।`;
 
 /**
@@ -340,6 +342,9 @@ type Refusal = { code: string; message: string };
 const REFUND_REPEATED =
   "Another refund of this payment was just made, so this one was not sent or recorded. Reload the order and check. If you really mean a second refund, wait a minute and try again. / " +
   "এই পেমেন্টের একটি রিফান্ড এইমাত্র করা হয়েছে, তাই এটি পাঠানো বা রেকর্ড করা হয়নি। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।";
+const REFUND_ANSWERED =
+  "A colleague has just answered for an earlier refund of this payment. Nothing was sent or recorded now. Reload the order and check before you refund. / " +
+  "এইমাত্র একজন সহকর্মী এই পেমেন্টের আগের একটি রিফান্ডের উত্তর দিয়েছেন। এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। রিফান্ড করার আগে অর্ডারটি রিলোড করে দেখুন।";
 const REFUND_RUNNING =
   "An earlier refund of this payment has not finished. Nothing was sent or recorded now. Reload the order in 10 minutes and check before you try again. / " +
   "এই পেমেন্টের আগের একটি রিফান্ড এখনো শেষ হয়নি। এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। 10 মিনিট পরে অর্ডারটি রিলোড করে দেখুন, তারপর আবার চেষ্টা করুন।";
@@ -349,6 +354,7 @@ const REFUND_RUNNING =
  *
  * - it repeats one made while it waited (a double click, or two staff members who both saw the
  *   money as not refunded), or one of the same amount in the last minute;
+ * - a colleague answered for an unclear refund while it waited: it was asked for before that;
  * - one of any amount is `pending` and may still be running.
  *
  * One that was cut off (still `pending` long after, or sent by the gateway and not on the order)
@@ -360,6 +366,12 @@ async function refundInTheWay(
   amount: unknown,
   arrived: Date,
 ): Promise<Refusal | null> {
+  const { rows: answered } = await pg().raw(
+    `select 1 from refund
+      where payment_id = ? and metadata -> 'gateway' ->> 'answered_at' > ? limit 1`,
+    [paymentId, arrived.toISOString()],
+  );
+  if (answered.length) return { code: "refund_answered", message: REFUND_ANSWERED };
   const cutOff: LiveRefund[] = [];
   for (const r of await liveRefunds(paymentId, arrived)) {
     const unrecorded = r.gateway?.state === "sent" && !r.on_order;
@@ -465,7 +477,7 @@ export async function refundsByHand(orderId: string) {
 /** What staff read when they cancel an order that still holds money, and what to do next. */
 export const MONEY_NOT_REFUNDED =
   "This order is paid and the money is not refunded yet. First refund the payment on the order (for cash: give it back and record the refund), then cancel the order. / " +
-  "এই অর্ডারের টাকা নেওয়া হয়েছে এবং এখনো রিফান্ড করা হয়নি। আগে অর্ডারের পেমেন্টটি রিফান্ড করুন (নগদ হলে টাকা ফেরত দিয়ে রিফান্ডটি রেকর্ড করুন), তারপর অর্ডার বাতিল করুন।";
+  "এই অর্ডারের টাকা নেওয়া হয়েছে এবং এখনো রিফান্ড করা হয়নি। আগে অর্ডারের পেমেন্টটি রিফান্ড করুন (ক্যাশ হলে টাকা ফেরত দিয়ে রিফান্ডটি রেকর্ড করুন), তারপর অর্ডার বাতিল করুন।";
 
 /**
  * True while the order holds money: captured, by any payment method, and not refunded in full.

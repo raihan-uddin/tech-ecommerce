@@ -680,6 +680,11 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
   {
+    methods: ["DELETE"],
+    path: "/admin/integrations/:slug/secrets/:field",
+    need: key("integrations.keys.edit"),
+  },
+  {
     methods: ["POST"],
     path: "/admin/integrations/:slug/test",
     need: key("integrations.keys.edit"),

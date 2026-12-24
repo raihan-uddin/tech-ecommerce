@@ -27,9 +27,14 @@ medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
     describe("integrations connector store (#432)", () => {
-      const call = (method: "get" | "post", path: string, headers: object, body?: object) =>
-        method === "get"
-          ? api.get(path, { headers, validateStatus: () => true })
+      const call = (
+        method: "get" | "post" | "delete",
+        path: string,
+        headers: object,
+        body?: object,
+      ) =>
+        method !== "post"
+          ? api[method](path, { headers, validateStatus: () => true })
           : api.post(path, body, { headers, validateStatus: () => true });
 
       beforeEach(async () => {
@@ -158,6 +163,136 @@ medusaIntegrationTestRunner({
         const after = (await service.getRow("pathao"))!;
         expect(after.settings).toEqual(before.settings);
         expect(after.credentials).toEqual(before.credentials);
+      });
+
+      describe("remove a saved key", () => {
+        const OTHER_KEY = "test-secret-key-1111111111111111-WXYZ";
+        const key = (slug: string, name: string) => `/admin/integrations/${slug}/secrets/${name}`;
+        const store = () => getContainer().resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const audit = () => getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const removals = () => audit().listAuditEntries({ action: "integration.key_removed" });
+        const steadfast = (mode: string) => ({
+          values: { mode, api_key: API_KEY, secret_key: OTHER_KEY },
+        });
+
+        it("a switched-off courier: the key is gone, the rest stays, audited once by name; a second click changes nothing", async () => {
+          const { headers, user } = await staffUser(getContainer(), "owner");
+          await call("post", "/admin/integrations/steadfast", headers, steadfast("off"));
+          const res = await call("delete", key("steadfast", "api_key"), headers);
+          expect(res.status).toBe(200);
+          expect(field(res.data, "api_key")).toBeNull();
+          expect(res.data.integration.configured).toBe(false);
+          const row = (await store().getRow("steadfast"))!;
+          expect(Object.keys(row.credentials!)).toEqual(["secret_key"]);
+          expect(row.settings).toEqual({ mode: "off" });
+
+          expect((await call("delete", key("steadfast", "api_key"), headers)).status).toBe(200);
+          await new Promise((r) => setTimeout(r, 500)); // core-write entries come after the response
+          const entries = await removals();
+          expect(entries).toHaveLength(1);
+          expect(entries[0]).toMatchObject({
+            actor_user_id: user.id,
+            entity_id: "steadfast",
+            after: { removed_field: "api_key" },
+          });
+          const all = await audit().listAuditEntries({});
+          expect(JSON.stringify(all)).not.toMatch(/0000000000000000|enc:v/);
+          // The save and the removal: the core-write middleware skips this route.
+          expect(all.filter((e) => JSON.stringify(e).includes("steadfast"))).toHaveLength(2);
+
+          // The last key, then a blank box: still nothing saved.
+          await call("delete", key("steadfast", "secret_key"), headers);
+          expect((await store().getRow("steadfast"))!.credentials).toBeNull();
+          await call("post", "/admin/integrations/steadfast", headers, { values: { api_key: "" } });
+          expect((await store().getRow("steadfast"))!.credentials).toBeNull();
+        });
+
+        it("refuses while the connection needs it; allowed once it is off", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", "/admin/integrations/steadfast", headers, steadfast("live"));
+          const live = await call("delete", key("steadfast", "api_key"), headers);
+          expect(live.status).toBe(400);
+          expect(live.data.message).toMatch(/Switch this connection off/);
+          await call("post", "/admin/integrations/bkash", headers, {
+            values: { enabled: "on", mode: "sandbox", app_key: API_KEY },
+          });
+          expect((await call("delete", key("bkash", "app_key"), headers)).status).toBe(400);
+          await call("post", "/admin/integrations/email", headers, { values: VALUES });
+          const email = await call("delete", key("email", "api_key"), headers);
+          expect(email.status).toBe(400);
+          expect(email.data.message).toMatch(/in use/);
+          expect((await store().getConfig("email"))!.values.api_key).toBe(API_KEY);
+          expect((await store().getConfig("steadfast"))!.values.api_key).toBe(API_KEY);
+          expect(await removals()).toHaveLength(0);
+
+          await call("post", "/admin/integrations/steadfast", headers, { values: { mode: "off" } });
+          expect((await call("delete", key("steadfast", "api_key"), headers)).status).toBe(200);
+          await call("post", "/admin/integrations/email", headers, { values: { from_email: "" } });
+          expect((await call("delete", key("email", "api_key"), headers)).status).toBe(200);
+          expect((await store().getRow("email"))!.credentials).toBeNull();
+        });
+
+        it("an optional key goes at once and the connection keeps working", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", "/admin/integrations/meta", headers, {
+            values: { pixel_id: "123456789012345", access_token: `test${"x".repeat(60)}` },
+          });
+          const res = await call("delete", key("meta", "access_token"), headers);
+          expect(res.status).toBe(200);
+          expect(res.data.integration.configured).toBe(true);
+          expect((await store().getConfig("meta"))!.values).toEqual({
+            pixel_id: "123456789012345",
+          });
+        });
+
+        it("undone when the audit entry cannot be written: the key is still there", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", "/admin/integrations/steadfast", headers, steadfast("off"));
+          const before = (await store().getRow("steadfast"))!;
+          const spy = jest
+            .spyOn(audit(), "createAuditEntries")
+            .mockRejectedValueOnce(new Error("down"));
+          const res = await call("delete", key("steadfast", "api_key"), headers);
+          spy.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          const after = (await store().getRow("steadfast"))!;
+          expect(after.credentials).toEqual(before.credentials);
+          expect(after.settings).toEqual(before.settings);
+        });
+
+        it("a save running at the same time does not bring the key back", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const save = (values: object) =>
+            call("post", "/admin/integrations/steadfast", headers, { values });
+          await save(steadfast("off").values);
+          const done = await Promise.all([
+            save({ secret_key: `${OTHER_KEY}-2` }),
+            call("delete", key("steadfast", "api_key"), headers),
+            save({ secret_key: `${OTHER_KEY}-3` }),
+          ]);
+          expect(done.map((r) => r.status)).toEqual([200, 200, 200]);
+          expect(Object.keys((await store().getRow("steadfast"))!.credentials!)).toEqual([
+            "secret_key",
+          ]);
+        });
+
+        it("needs integrations.keys.edit; unknown names and plain fields are 404", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const manager = await staffUser(container, "manager");
+          await call("post", "/admin/integrations/steadfast", owner.headers, steadfast("off"));
+          const refused = await call("delete", key("steadfast", "api_key"), manager.headers);
+          expect(refused.status).toBe(403);
+          expect(refused.data.required).toEqual(["integrations.keys.edit"]);
+          for (const path of [
+            key("steadfast", "mode"),
+            key("steadfast", "nope"),
+            key("nope", "api_key"),
+          ]) {
+            expect((await call("delete", path, owner.headers)).status).toBe(404);
+          }
+          expect(Object.keys((await store().getRow("steadfast"))!.credentials!)).toHaveLength(2);
+        });
       });
 
       describe("two saves at the same moment", () => {
@@ -351,6 +486,21 @@ medusaIntegrationTestRunner({
             expect((await call("post", path, owner.headers, { values })).status).toBe(200);
           },
         );
+
+        it.each([
+          ["email", "api_key"],
+          ["sslcommerz", "store_password"],
+          ["bkash", "app_key"],
+          ["cloudflare_access", "api_token"],
+          ["pathao", "client_secret"],
+          ["steadfast", "api_key"],
+        ])("the Developer cannot remove the %s key", async (slug, name) => {
+          const { headers } = await staffUser(getContainer(), "developer");
+          const res = await call("delete", `/admin/integrations/${slug}/secrets/${name}`, headers);
+          expect(res.status).toBe(403);
+          expect(res.data.required).toEqual(["staff.manage"]);
+          expect(await denials()).toHaveLength(1);
+        });
 
         it("accepts a save and a clear from the Owner", async () => {
           const { headers } = await staffUser(getContainer(), "owner");

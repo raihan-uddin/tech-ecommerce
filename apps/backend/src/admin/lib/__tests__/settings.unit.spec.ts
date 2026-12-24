@@ -15,9 +15,11 @@ import {
   courierErrors,
   couriersValue,
   fullWeek,
+  clearingText,
   integrationBody,
   integrationLocked,
   issueText,
+  keyRemovalText,
   orderAlertErrors,
   parseEmails,
   setPath,
@@ -423,5 +425,61 @@ describe("optionName", () => {
     expect(optionName("payments", "enabled", "off")!.en).toBe("Off (hidden at checkout)");
     expect(optionName("payments", "mode", "live")!.en).toBe("Live");
     expect(optionName("payments", "mode", "nope")).toBeUndefined();
+  });
+});
+
+describe("clearingText", () => {
+  const sender: IntegrationField = {
+    key: "from_email",
+    label: "Sender email",
+    label_bn: "প্রেরকের ইমেইল",
+    secret: false,
+    required: true,
+    value: "shop@example.test",
+  };
+  const email = { name: "Email", category: "messaging", configured: true, fields: [sender] };
+  it("warns before a required box of a working connection is emptied", () => {
+    const text = clearingText(email, { from_email: "" })!;
+    expect(text.title.en).toBe('Email: save without "Sender email"?');
+    expect(text.title.bn).toContain("প্রেরকের ইমেইল");
+    expect(text.description.en).toContain("sends no email");
+  });
+  it("says nothing for a changed or optional box, or a connection that is not working yet", () => {
+    expect(clearingText(email, { from_email: "new@example.test" })).toBeNull();
+    expect(clearingText({ ...email, configured: false }, { from_email: "" })).toBeNull();
+    const fields = [{ ...sender, required: false }];
+    expect(clearingText({ ...email, fields }, { from_email: "" })).toBeNull();
+  });
+});
+
+describe("keyRemovalText", () => {
+  const key: IntegrationField = {
+    key: "api_key",
+    label: "API key",
+    label_bn: "API কী",
+    secret: true,
+    required: true,
+    value: "••••1234",
+  };
+  it("names the key, says what stops and to cancel it at the provider, in both languages", () => {
+    const seen = new Set<string>();
+    for (const category of ["payments", "couriers", "messaging", "security", "analytics", "new"]) {
+      const { title, description } = keyRemovalText({ name: "Shop X", category }, key);
+      expect(title).toEqual({
+        en: 'Shop X: remove "API key"?',
+        bn: 'Shop X: "API কী" মুছবেন?',
+      });
+      expect(description.en).toContain("Cancel the key at the provider too");
+      expect(description.bn).toContain("প্রোভাইডারের কাছেও");
+      seen.add(description.en).add(description.bn);
+    }
+    expect(seen.size).toBe(12); // each kind says its own thing
+  });
+  it("an optional key: the connection keeps working", () => {
+    const text = keyRemovalText(
+      { name: "Meta", category: "analytics" },
+      { ...key, required: false },
+    );
+    expect(text.description.en).toContain("keeps working without it");
   });
 });

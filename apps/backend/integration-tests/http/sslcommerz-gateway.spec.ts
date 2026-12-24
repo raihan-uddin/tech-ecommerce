@@ -477,8 +477,7 @@ medusaIntegrationTestRunner({
           const told = JSON.stringify(first.data);
           expect(told).toContain("it is not known whether the refund of 500.00 BDT was sent");
           expect(told).toContain("আগে মার্চেন্ট প্যানেল দেখুন");
-          // SSLCOMMERZ cannot be asked: the text does not promise that the shop looks for it.
-          expect(told).not.toContain("looks for it");
+          expect(told).toContain("answer on the order queue page");
           expect(told).not.toContain("bKash");
           expect(logged()).toContain("REFUND OUTCOME UNKNOWN");
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
@@ -491,10 +490,13 @@ medusaIntegrationTestRunner({
           expect(ssl.requests).toHaveLength(asked);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
 
-          // Staff saw it in the panel: recorded with the switch off. Then a new refund goes out.
-          await save({ refund_api: "off" });
-          expect((await refund(payment.id, 500)).status).toBe(200);
-          await save({ refund_api: "on" });
+          // Staff saw it in the panel and say so. Then a new refund goes out.
+          const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
+          await api.post(
+            `/admin/unsettled-payments/${payment.id}/refunds/${data.unclear_refunds[0].id}/answer`,
+            { sent: true, refund_reference: "PANEL9" },
+            { headers: owner },
+          );
           expect((await refund(payment.id, 300)).status).toBe(200);
           expect(new Set(ssl.state.refunds.map((r) => r.refund_trans_id)).size).toBe(2);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(2);

@@ -61,6 +61,7 @@ metadata.gateway: {
   state: "sending" | "sent" | "unknown" | "not_sent" | "settled",
   request_id: "R…",                                  // ours, sent to the gateway; the same on a retry
   detail?: "why it is unknown, refused or settled",
+  answered_at?: "ISO time staff answered that it was not sent",
   refund_trx_id?: "…",                               // bKash's reference of a sent refund
   refund_ref_id?: "…"                                // SSLCOMMERZ's
 }

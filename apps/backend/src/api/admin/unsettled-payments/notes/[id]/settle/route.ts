@@ -23,6 +23,7 @@ export async function POST(
   res.status(409).json({
     type: "not_allowed",
     code: "gone",
-    message: "This is already settled. Reload the page. / এর মীমাংসা আগেই হয়েছে। পেজটি রিলোড করুন।",
+    message:
+      "Somebody already closed this entry. Reload the page. / কেউ আগেই এটি তালিকা থেকে সরিয়েছেন। পেজটি রিলোড করুন।",
   });
 }

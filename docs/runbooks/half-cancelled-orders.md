@@ -16,7 +16,7 @@ dc exec -e PGOPTIONS="-c default_transaction_read_only=on" postgres psql -U post
 with refunded as (
   select payment_id, sum(amount) as amount, count(*) as refunds, max(created_at) as last_refund
     from refund r where deleted_at is null
-     -- money the order never counted (Order queue, "I have sent this refund"): booked as 0
+     -- money the order never counted (Order queue, "Record: I have sent this refund"): booked as 0
      and not exists (select 1 from order_transaction t where t.reference = 'refund'
                       and t.reference_id = r.id and t.amount = 0 and t.deleted_at is null)
    group by payment_id

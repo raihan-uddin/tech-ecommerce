@@ -11,8 +11,8 @@ export const UnclearRefundBody = z.discriminatedUnion("sent", [
 ]);
 
 const GONE =
-  "This refund is not unclear any more: somebody answered it, or the shop found it. Reload the page. / " +
-  "এই রিফান্ড আর অস্পষ্ট নয়: কেউ উত্তর দিয়েছেন, অথবা শপ সেটি খুঁজে পেয়েছে। পেজটি রিলোড করুন।";
+  "This refund needs no answer any more: somebody answered it, or the shop found it at the gateway. Reload the page. / " +
+  "এই রিফান্ডের উত্তর আর লাগবে না: কেউ আগেই উত্তর দিয়েছেন, অথবা শপ গেটওয়েতে সেটি খুঁজে পেয়েছে। পেজটি রিলোড করুন।";
 
 /**
  * POST /admin/unsettled-payments/:id/refunds/:refund_id/answer (`refunds.create`): staff looked

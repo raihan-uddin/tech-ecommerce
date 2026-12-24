@@ -16,17 +16,17 @@ export const RefundSentBody = z
 
 export const REFUND_SENT_REFUSED: Record<Exclude<RefundSentResult, "recorded">, string> = {
   gone:
-    "Nothing of this payment is left to refund: it was already recorded, or its order was placed. Reload the page. / " +
-    "এই পেমেন্টে রিফান্ডের আর কিছু বাকি নেই: আগেই রেকর্ড করা হয়েছে, অথবা এর অর্ডার তৈরি হয়ে গেছে। পেজটি রিলোড করুন।",
+    "Nothing was recorded: this payment has nothing left to refund. A refund was already recorded, or its order was placed. If you have just sent money, check the merchant panel and the order before you do anything else. Reload the page. / " +
+    "কিছু রেকর্ড করা হয়নি: এই পেমেন্টে রিফান্ড করার আর কিছু বাকি নেই। রিফান্ড আগেই রেকর্ড করা হয়েছে, অথবা এর অর্ডার তৈরি হয়ে গেছে। এইমাত্র টাকা পাঠিয়ে থাকলে অন্য কিছু করার আগে মার্চেন্ট প্যানেল ও অর্ডারটি দেখুন। পেজটি রিলোড করুন।",
   too_much:
     "That is more than what is left of this payment. Nothing was recorded. / " +
-    "এই পেমেন্টে যত টাকা বাকি আছে, এটি তার চেয়ে বেশি। কিছু রেকর্ড করা হয়নি।",
+    "এই পেমেন্টের যত টাকা রিফান্ড করা বাকি, এটি তার চেয়ে বেশি। কিছু রেকর্ড করা হয়নি।",
   repeated:
     "A refund with this reference is already recorded for this payment. / " +
     "এই রেফারেন্সের রিফান্ড এই পেমেন্টে আগেই রেকর্ড করা হয়েছে।",
   unclear:
-    "An earlier refund of this payment is unclear. Answer that one first, on this page. / " +
-    "এই পেমেন্টের আগের একটি রিফান্ড অস্পষ্ট। আগে এই পেজে সেটির উত্তর দিন।",
+    "It is not known whether an earlier refund of this payment was sent. Answer that first, on this page under “Was this refund sent?”. Nothing was recorded now. / " +
+    "এই পেমেন্টের আগের একটি রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি। আগে এই পেজে “এই রিফান্ড কি পাঠানো হয়েছে?” অংশে উত্তর দিন। এখন কিছু রেকর্ড করা হয়নি।",
   order_change_open:
     "Confirm or cancel the open return or change first. / " +
     "এই অর্ডারে একটি রিটার্ন বা পরিবর্তন এখনো চলমান। আগে সেটি কনফার্ম বা বাতিল করুন।",

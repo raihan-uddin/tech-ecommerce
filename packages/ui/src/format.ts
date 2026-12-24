@@ -24,6 +24,18 @@ export function formatPrice(amount: number): string {
   return `${sign}${TAKA}${formatNumber(Math.abs(Math.round(amount)))}`;
 }
 
+/**
+ * For staff money texts (refunds, payments to settle): like `formatPrice`, with the paisa when
+ * there are any: 100.5 -> "৳100.50". Customer prices stay whole taka (`formatPrice`).
+ */
+export function formatPriceExact(amount: number): string {
+  const paisa = Math.round(Math.abs(amount) * 100);
+  const rest = paisa % 100;
+  const sign = amount < 0 && paisa ? "-" : "";
+  const whole = formatPrice((paisa - rest) / 100);
+  return `${sign}${whole}${rest ? `.${String(rest).padStart(2, "0")}` : ""}`;
+}
+
 const dateLocales: Record<Locale, string> = {
   en: "en-BD",
   // Bangla month names, Latin digits.

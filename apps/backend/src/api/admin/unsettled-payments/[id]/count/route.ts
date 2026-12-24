@@ -5,20 +5,20 @@ import { refuseUnlessStaff } from "../../staff-only";
 
 const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
   gone:
-    "This payment is already settled. Reload the page. / " +
-    "এই পেমেন্টের মীমাংসা আগেই হয়েছে। পেজটি রিলোড করুন।",
+    "Nothing of this payment is left to count: it was already counted or refunded. Reload the page. / " +
+    "এই পেমেন্টের আর কিছু বাকি নেই: আগেই অর্ডারে ধরা বা রিফান্ড করা হয়েছে। পেজটি রিলোড করুন।",
   no_order:
-    "This payment has no open order to count it for. Refund it instead. / " +
-    "এই পেমেন্ট ধরার মতো কোনো চালু অর্ডার নেই। টাকা রিফান্ড করুন।",
+    "This payment has no open order to count it for. Send it back from the merchant panel, then record it here. / " +
+    "এই পেমেন্ট ধরার মতো কোনো চালু অর্ডার নেই। মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",
   sent_out:
-    "A parcel of this order is already with the courier, who asks for the cash. Refund the online payment instead. / " +
-    "এই অর্ডারের পার্সেল কুরিয়ারে চলে গেছে এবং কুরিয়ার নগদ টাকা নেবে। অনলাইন পেমেন্টটি রিফান্ড করুন।",
+    "A parcel of this order is already booked or sent, and the cash is collected on delivery. The payment cannot be counted any more. Send it back from the merchant panel, then record it here. / " +
+    "এই অর্ডারের পার্সেল আগেই বুক করা বা পাঠানো হয়েছে, আর ডেলিভারির সময় ক্যাশ নেওয়া হবে। পেমেন্টটি আর অর্ডারে ধরা যাবে না। মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",
   does_not_fit:
-    "The order has nothing left to pay, or more than this payment covers. Refund the online payment instead. / " +
-    "অর্ডারে কোনো টাকা বাকি নেই, অথবা বাকি টাকা এই পেমেন্টের চেয়ে বেশি। অনলাইন পেমেন্টটি রিফান্ড করুন।",
+    "The order has nothing left to pay, or more than this payment covers. Send the payment back from the merchant panel, then record it here. / " +
+    "অর্ডারে কোনো টাকা বাকি নেই, অথবা বাকি টাকা এই পেমেন্টের চেয়ে বেশি। পেমেন্টটি মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",
   unclear:
-    "An earlier refund of this payment is unclear. Answer that one first, on this page. / " +
-    "এই পেমেন্টের আগের একটি রিফান্ড অস্পষ্ট। আগে এই পেজে সেটির উত্তর দিন।",
+    "It is not known whether an earlier refund of this payment was sent. Answer that first, on this page under “Was this refund sent?”. Nothing was recorded now. / " +
+    "এই পেমেন্টের আগের একটি রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি। আগে এই পেজে “এই রিফান্ড কি পাঠানো হয়েছে?” অংশে উত্তর দিন। এখন কিছু রেকর্ড করা হয়নি।",
 };
 
 /**

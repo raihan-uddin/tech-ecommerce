@@ -1580,6 +1580,96 @@ medusaIntegrationTestRunner({
         });
       });
 
+      describe("removing a gateway's key", () => {
+        const remove = () =>
+          api.delete("/admin/integrations/sslcommerz/secrets/store_password", {
+            headers: owner,
+            validateStatus: () => true,
+          });
+        const setSession = (id: string, column: "created_at" | "status", value: Date | string) =>
+          container
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .raw("update payment_session set ?? = ? where id = ?", [column, value, id]);
+
+        it("the store id is emptied and the mode swapped only after the gateway is switched off", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          for (const values of [
+            { store_id: "" },
+            { mode: "live" },
+            { enabled: "off", store_id: "" },
+            { enabled: "off", mode: "live" },
+          ] as Record<string, string>[]) {
+            const res = await save("sslcommerz", values);
+            expect(res.status).toBe(400);
+            expect(res.data.message).toBe("Switch this connection off and save first.");
+          }
+          // Replacing a value stays possible.
+          expect((await save("sslcommerz", { store_id: "othershop" })).status).toBe(200);
+          await save("sslcommerz", { enabled: "off" });
+          // A payment refused because the gateway is off opens no session, so nothing has to wait.
+          const cart = await openCart();
+          const start = await cart.startPayment(SSL_PROVIDER);
+          expect(start.status).toBe(400);
+          expect(
+            await container
+              .resolve(Modules.PAYMENT)
+              .listPaymentSessions({ provider_id: SSL_PROVIDER }),
+          ).toEqual([]);
+          expect((await save("sslcommerz", { store_id: "", mode: "live" })).status).toBe(200);
+          expect((await remove()).status).toBe(200);
+        });
+
+        it("is refused while a customer may still be paying; a new key is saved over it", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const session = await cart.session();
+          await save("sslcommerz", { enabled: "off" });
+
+          const refused = await remove();
+          expect(refused.status).toBe(400);
+          expect(refused.data.message).toMatch(
+            /^A customer may still be paying\. Try again after \d+ [A-Z][a-z]{2} \d{4}, \d\d:\d\d\.$/,
+          );
+          // The ways round it: the store id emptied, sandbox and live swapped.
+          for (const [box, value] of [
+            ["store_id", ""],
+            ["mode", "live"],
+          ] as const) {
+            const res = await save("sslcommerz", { [box]: value });
+            expect(res.status).toBe(400);
+            expect(res.data.message).toBe(refused.data.message);
+          }
+          // A failed check does not end it: the customer can pay again on the same page.
+          await setSession(session.id, "status", "error");
+          expect((await remove()).status).toBe(400);
+          await setSession(session.id, "status", "pending");
+          // A leaked key: replaced at any time, and the customer's payment is still confirmed.
+          const leaked = await save("sslcommerz", { store_password: fake("storepw2") });
+          expect(leaked.status).toBe(200);
+          gw.sslRows.set(session.data.ref!, [{ status: "VALID", amount: cart.total }]);
+          expect((await cart.complete()).type).toBe("order");
+          // Paid and placed: nothing is open any more.
+          expect((await remove()).status).toBe(200);
+        });
+
+        it("is allowed 24 hours after the last unfinished payment, whatever another gateway has open", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          await switchOn("bkash", BKASH_KEYS);
+          const old = await openCart();
+          await old.startPayment(SSL_PROVIDER);
+          await (await openCart()).startPayment(BKASH_PROVIDER);
+          await save("sslcommerz", { enabled: "off" });
+          const { id } = await old.session();
+          const hour = 60 * 60 * 1000;
+          await setSession(id, "created_at", new Date(Date.now() - 23.9 * hour));
+          expect((await remove()).status).toBe(400);
+          await setSession(id, "created_at", new Date(Date.now() - 24.1 * hour));
+          expect((await remove()).status).toBe(200);
+          expect((await save("sslcommerz", { mode: "live", store_id: "" })).status).toBe(200);
+        });
+      });
+
       it("keys that cannot be read switch the gateway off; cash on delivery keeps working", async () => {
         await switchOn("sslcommerz", SSL_KEYS);
         const cart = await openCart();
