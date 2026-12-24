@@ -10,6 +10,7 @@ These are the info and policy pages for the 10 Dec 2026 launch. The owner can ch
 - `status: approved` pages are indexable and listed in `/sitemaps/pages.xml`. A page with any other status is `noindex` and stays out of the sitemap: `status: draft` for a new page until its text is approved, `status: placeholder` for standard text seeded for a client who has yet to supply their own (issue 818).
 - The files are read at build time: a text change needs a new storefront build.
 - A line whose placeholder has no value in admin settings yet is left out of the page.
+- `return_form_note` in the front matter of `warranty.<locale>.md` (optional) is one condition of that page, shown above the button of the return request form (issue 230). Keep it true to the page: change or remove it in both languages when the condition changes. Plain text, no placeholders.
 
 | Page                                                    | English                                | বাংলা                                  | Slug           |
 | ------------------------------------------------------- | -------------------------------------- | -------------------------------------- | -------------- |

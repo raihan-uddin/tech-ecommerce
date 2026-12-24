@@ -143,9 +143,9 @@ http://{$DOMAIN}:8080 {
 	# The storefront's own browser-facing routes: the header cart count, the header search
 	# suggestions, the customer's invoice PDF, the wishlist (hearts and header count), the builder
 	# quote and its insights ping (issue 569), an admin's theme preview start and exit (issue 358), the mega menu columns (issue
-	# 1455) and the compare tray's product names (issue 152). Handled before the /api block below
+	# 1455), the compare tray's product names (issue 152) and a mail app's one-click unsubscribe (issue 1738). Handled before the /api block below
 	# (the first matching handle wins).
-	@public_api path_regexp ^/api/(cart/summary|cart/renew|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|account/quotations/[\w-]{1,64}/pdf|wishlist|builder/quote|builder/metrics|theme-preview|theme-preview/exit|cms-preview|cms-preview/exit|mega-menu/(en|bn)|compare)$
+	@public_api path_regexp ^/api/(cart/summary|cart/renew|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|account/quotations/[\w-]{1,64}/pdf|wishlist|builder/quote|builder/metrics|theme-preview|theme-preview/exit|cms-preview|cms-preview/exit|mega-menu/(en|bn)|compare|email-opt-out)$
 	handle @public_api {
 		import upstream storefront:3000
 	}
@@ -245,11 +245,11 @@ http://api.{$DOMAIN}:8080 {
 	handle @customer_auth_not_post {
 		respond 405
 	}
-	# The redirect list, the 404 log, the builder's insights counter, the theme preview draft and session (issue 358) and the Meta
+	# The stop link of review and alert emails (issue 1738), the redirect list, the 404 log, the builder's insights counter, the theme preview draft and session (issue 358) and the Meta
 	# Conversions API relay (issue 558) are for the
 	# storefront only, which asks Medusa over the Docker network. A regexp, so a trailing slash
 	# (which Medusa serves the same) is closed too.
-	@internal path_regexp (?i)^/store/(redirects|not-found|builder/metrics|meta/events|theme/preview|theme/preview/session)/?$
+	@internal path_regexp (?i)^/store/(redirects|not-found|email-opt-out|builder/metrics|meta/events|theme/preview|theme/preview/session)/?$
 	handle @internal {
 		respond 404
 	}

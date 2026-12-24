@@ -9,7 +9,8 @@ import {
 } from "../access.ts";
 import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
-import { revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
+import { noteDraftSave, revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
+import { keepScheduledText } from "../scheduled-jobs.ts";
 
 // Policy and info pages (issue 530, F-45). One slug for both languages. Drafts stay off
 // the site; publishing needs content.publish. The "In short" box and the numbered
@@ -52,14 +53,26 @@ export const Pages: CollectionConfig = {
     delete: contentPublish,
   },
   endpoints: [previewLinkEndpoint("pages")],
-  versions: { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 50 },
+  // "Schedule publish" (issue 580): a queued job publishes or unpublishes at the chosen time, as
+  // the person who scheduled it (so it needs content.publish then and when it runs).
+  versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
     beforeValidate: [knownPage],
-    beforeOperation: [draftsOnlyWithoutPublish],
+    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave],
+    beforeChange: [keepScheduledText],
     afterChange: [revalidatePages, indexNowContent],
     afterDelete: [revalidatePagesDelete],
   },
   fields: [
+    // Scheduled events, with the failed and overdue ones (issue 580).
+    {
+      name: "scheduleStatus",
+      type: "ui",
+      admin: {
+        position: "sidebar",
+        components: { Field: "./payload/admin/schedule-status.tsx#ScheduleStatus" },
+      },
+    },
     { name: "title", type: "text", required: true, localized: true },
     {
       name: "slug",
