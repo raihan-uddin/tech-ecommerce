@@ -113,14 +113,16 @@ export function couponBlock(promotion: Promotion | null, now = new Date()): Coup
 /**
  * A limit per customer (or per email) needs to know who is buying: Medusa stops with an error on a
  * cart without that value, and a guest gives an email at checkout only, after the coupon field.
+ * A limit per customer counts per account: a guest with an email has a customer record too, but
+ * another one than the account they may have.
  */
 export function couponNeedsCustomer(
   promotion: Promotion,
-  cart: { customer_id?: string | null; email?: string | null },
+  cart: { email?: string | null; customer?: { has_account?: boolean } | null },
 ): boolean {
   const { type, attribute } = promotion.campaign?.budget ?? {};
   if (type !== "use_by_attribute" && type !== "spend_by_attribute") return false;
-  return !(attribute === "customer_id" ? cart.customer_id : cart.email);
+  return !(attribute === "customer_id" ? cart.customer?.has_account : cart.email);
 }
 
 /** The promotion's minimum order in taka (its `original_item_total ≥ n` rule), or null. */
