@@ -9,6 +9,7 @@ import { brevoAccepts, type BrevoConfig } from "./email/brevo";
 import { emailOutbox } from "./email/outbox";
 import { checkPostgres, checkRedis, withTimeout, type Check } from "./redis-check";
 import { meili, meiliConfig } from "./search/meili";
+import { strandedLinks } from "./stranded-links";
 
 /** `unknown`: cannot be said now (no purge yet, or Redis, which remembers the last one, is down). */
 export type PartState = Check | "unknown";
@@ -29,6 +30,8 @@ export type SystemStatus = {
   email_key_unreadable: boolean;
   /** null: the numbers could not be read. */
   emails: Awaited<ReturnType<typeof emailOutbox>> | null;
+  /** Deleted locations (or delivery setups) that are still linked, by name; null: not known. */
+  deleted_but_linked: string[] | null;
 };
 
 /** Whatever goes wrong is "down": the reason can hold an address and is not for this page. */
@@ -93,7 +96,7 @@ function checkStorage(scope: MedusaContainer): Promise<Check> | Check {
 
 async function look(scope: MedusaContainer): Promise<SystemStatus> {
   const none = { at: null, failed_at: null };
-  const [database, redis, search, email, storage, purge, emails] = await Promise.all([
+  const [database, redis, search, email, storage, purge, emails, stranded] = await Promise.all([
     checkPostgres(scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)),
     checkRedis(),
     checkSearch(),
@@ -101,6 +104,7 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
     checkStorage(scope),
     purgeConfigured() ? withTimeout(lastPurge(), CHECK_MS).catch(() => none) : null,
     withTimeout(emailOutbox(scope), CHECK_MS).catch(() => null),
+    withTimeout(strandedLinks(scope), CHECK_MS).catch(() => null),
   ]);
   return {
     checked_at: new Date().toISOString(),
@@ -122,6 +126,7 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
     email_test_mode: email.testMode,
     email_key_unreadable: email.keyUnreadable,
     emails,
+    deleted_but_linked: stranded && [...new Set(stranded.map((l) => l.name))],
   };
 }
 

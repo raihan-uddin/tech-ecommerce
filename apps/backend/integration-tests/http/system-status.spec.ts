@@ -77,6 +77,7 @@ if (!realUrl) {
             email_test_mode: false,
             email_key_unreadable: false,
             emails: { waiting: 0, failed: 0, failed_days: 7 },
+            deleted_but_linked: [],
           });
 
           // The saved email key was made with another encryption key.

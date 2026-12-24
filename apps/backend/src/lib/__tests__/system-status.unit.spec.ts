@@ -61,7 +61,11 @@ beforeEach(() => {
   emailMode = "live";
   process.env.SETTINGS_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   credentials = { api_key: encryptField("email", "api_key", KEY) };
-  raw = jest.fn(async () => ({ rows: [{ waiting: "2", failed: "1" }] }));
+  raw = jest.fn(async (sql: string) => ({
+    rows: /sales_channel_stock_location/.test(sql)
+      ? [{ name: "Banani" }, { name: "Banani" }, { name: "Uttara" }]
+      : [{ waiting: "2", failed: "1" }],
+  }));
   search = async () => Response.json({ results: [] });
   brevo = async () => Response.json({ email: "owner@example.test" });
   bucket = async () => new Response("<Code>NoSuchKey</Code>", { status: 404 });
@@ -80,7 +84,8 @@ afterEach(() => {
 
 describe("system status (#1821)", () => {
   it("every part works; nothing outside is changed or sent", async () => {
-    const { parts, emails } = await systemStatus(scope);
+    const { parts, emails, deleted_but_linked } = await systemStatus(scope);
+    expect(deleted_but_linked).toEqual(["Banani", "Uttara"]);
     expect(parts).toMatchObject({ database: "ok", search: "ok", email: "ok", storage: "ok" });
     expect(emails).toEqual({ waiting: 2, failed: 1, failed_days: 7 });
     expect(calls).toHaveLength(4);

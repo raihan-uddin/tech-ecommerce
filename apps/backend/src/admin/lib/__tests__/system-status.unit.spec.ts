@@ -24,6 +24,7 @@ const status = (over: Partial<SystemStatus["parts"]> = {}, purge = {}): SystemSt
   email_test_mode: false,
   email_key_unreadable: false,
   emails: null,
+  deleted_but_linked: [],
 });
 const en = (lines: { en: string }[]) => lines.map((l) => l.en);
 
@@ -33,6 +34,15 @@ describe("System status page (#1821)", () => {
     expect(en(partLines("search", status({ search: "down" })))).toEqual([
       "Wait a few minutes. If it still doesn't work, tell the developer.",
     ]);
+  });
+
+  it("names deleted locations that are still linked", () => {
+    expect(partLines("database", status())).toEqual([]);
+    const linked = { ...status(), deleted_but_linked: ["Banani", "Uttara"] };
+    for (const text of partLines("database", linked).flatMap((l) => [l.en, l.bn])) {
+      expect(text).toContain("Banani, Uttara");
+    }
+    expect(partBadge("database", linked).label.en).toBe("Works");
   });
 
   it("email in test mode says that nothing is delivered", () => {
