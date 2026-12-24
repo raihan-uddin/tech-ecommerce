@@ -54,6 +54,34 @@ describe("errorText (server errors in the chosen language)", () => {
     expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toContain(bn);
   });
 
+  it.each(["Pathao", "Steadfast", "RedX", "eCourier"])(
+    "translates the refusal of %s and keeps its reason, but not over an unclear answer",
+    (courier) => {
+      const file = join(__dirname, `../../../lib/courier-api/${courier.toLowerCase()}.ts`);
+      const source = readFileSync(file, "utf8");
+      // RedX and eCourier build it as `<courier> ${what}. <reason>`.
+      expect(source).toMatch(/did not book the parcel(\. \$|", res)/);
+      const no = `${courier} did not book the parcel. The area is wrong.`;
+      expect(errorText(new Error(no)).bn).toBe(
+        `${courier} পার্সেলটি বুক করেনি। কারণ: The area is wrong.`,
+      );
+      const unclear = `${no} The parcel may still have been booked: check the courier portal for reference 1042-2 before booking again.`;
+      expect(errorText(new Error(unclear)).bn).toMatch(/বুক হয়েও থাকতে পারে.*1042-2/);
+      const keys = new RegExp(`"(${courier} did not accept the saved [^"]+)"`).exec(source)![1];
+      expect(errorText(new Error(keys)).bn).toContain(`${courier}-এ ঢোকা যাচ্ছে না`);
+    },
+  );
+
+  it("translates what eCourier cannot book, and a parcel that is gone", () => {
+    const en =
+      "eCourier's API books only parcels with an amount to collect. Book this one in the eCourier panel and enter its tracking number by hand.";
+    const file = join(__dirname, "../../../lib/courier-api/ecourier.ts");
+    expect(readFileSync(file, "utf8")).toContain(`"${en}"`);
+    expect(errorText(new Error(en)).bn).toContain("eCourier-এর ওয়েবসাইটে বুক করুন");
+    expect(booking).toContain('"Fulfilment not found"');
+    expect(errorText(new Error("Fulfilment not found")).bn).toContain("পাওয়া যায়নি");
+  });
+
   it("gives বাংলা by status when the message is new, keeping the server's English", () => {
     const err = new FetchError("Your role (writer) does not allow this.", "Forbidden", 403);
     expect(errorText(err)).toEqual({
