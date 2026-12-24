@@ -17,6 +17,7 @@ import {
   type CancelRow,
   type CustomerCancel,
 } from "../../lib/order-cancel";
+import { MONEY_NOT_REFUNDED } from "../../lib/payments/gateway-refunds";
 import { restoreOrderMetadataKey, writeOrderMetadataKey } from "../../lib/order-metadata";
 
 // Customer self-cancel (issue 1554). The route checks ownership and `cancelBlock` inside the
@@ -65,6 +66,8 @@ export function blockFromError(err: unknown): CancelBlock | null {
   // The workflow engine rethrows a serialised copy of the step error, not the Error itself.
   const m = (err as { message?: unknown } | null)?.message;
   if (typeof m !== "string") return null;
+  // Money arrived after our own last check: Medusa's cancel stopped (cancel-guard.ts).
+  if (m === MONEY_NOT_REFUNDED) return "paid_online";
   if (!m.startsWith(REFUSED)) return null;
   const b = m.slice(REFUSED.length);
   return b === "canceled" || b === "packed" || b === "paid_online" ? b : null;

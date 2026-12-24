@@ -1,7 +1,7 @@
 import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
 import { cookies } from "next/headers";
-import { CART_COOKIE, cartRefusal } from "./cart.ts";
+import { CART_COOKIE, cartId, cartRefusal } from "./cart.ts";
 import { getRegion } from "./data/regions.ts";
 import { medusa } from "./medusa.ts";
 
@@ -71,7 +71,7 @@ export async function onOwnCart<T>(
 
 /** The shopper's cart if it can still take lines, else a new one (decided once, before any add). */
 export async function usableCart(headers: Record<string, string>): Promise<string> {
-  const existing = (await cookies()).get(CART_COOKIE)?.value;
+  const existing = await cartId();
   if (existing) {
     try {
       const cart = await onOwnCart(

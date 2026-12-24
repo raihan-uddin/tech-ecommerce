@@ -18,8 +18,10 @@ order page.
 | RedX | yes | every 15 min | yes | yes | yes | yes | yes | sandbox |
 | eCourier | yes | every 15 min | no | yes | yes | yes | yes | sandbox |
 
-"Book" is one parcel from the order page, or up to 50 packed parcels at once through
-`POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
+"Book" is one parcel from the order page, or several at once from **Orders → Shipments**: tick
+packed parcels, "Book selected" (issues 492 and 856; it uses `POST /admin/courier-bookings`, which
+takes up to 50 parcels and answers with one result per parcel). "Price" and "Areas" are the button
+"Courier price and areas" on the same screen. None of the two shows while no courier is on. Cash on Delivery money still unpaid goes
 on the first parcel packed of an order, whether it is booked here or by hand; the others collect
 nothing. The amount is saved when the parcel leaves and the order page shows it. A courier not listed here is booked by hand.
 
