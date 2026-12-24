@@ -17,6 +17,7 @@ type Prices = {
   later?: Record<string, number>;
   not_sold?: string[];
   down?: boolean;
+  coupon_ends?: "check" | "address";
 };
 type PlacedOrder = { total: number; item_total: number };
 
@@ -40,7 +41,12 @@ const LABELS = {
 };
 
 /** A cart with the product and the filled-in form on /checkout; helpers for this cart. */
-async function filledCheckout(page: Page, isMobile: boolean, locale: "en" | "bn" = "en") {
+async function filledCheckout(
+  page: Page,
+  isMobile: boolean,
+  locale: "en" | "bn" = "en",
+  coupon?: string,
+) {
   const l = LABELS[locale];
   const prefix = locale === "bn" ? "/bn" : "";
   await addFromProductPage(page, `${prefix}${PRODUCT}`, isMobile, l.add);
@@ -49,6 +55,9 @@ async function filledCheckout(page: Page, isMobile: boolean, locale: "en" | "bn"
     cart: { items: { variant_id: string }[] };
   };
   const variant = cart.items[0]!.variant_id;
+  if (coupon) {
+    await page.request.post(`${MOCK}/store/carts/${cartId}/coupon`, { data: { code: coupon } });
+  }
   const phone = newPhone();
   await page.goto(`${prefix}/checkout`);
   await page.getByLabel(l.name).fill("Rahim Ahmed");
@@ -148,6 +157,26 @@ test("the price changes again before the confirmation, and again while the order
   await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
   expect(await c.orders()).toMatchObject([{ total: 3760 }]);
 });
+
+for (const when of ["check", "address"] as const) {
+  test(`the coupon is over at the ${when} step, cash on delivery: the new total is confirmed first`, async ({
+    page,
+    isMobile,
+  }) => {
+    const c = await filledCheckout(page, isMobile, "en", "SAVE10");
+    await expect(page.locator("dl").filter({ hasText: "Total payable" })).toContainText("৳2,940");
+    await c.prices({ coupon_ends: when });
+    await c.place();
+    const n = notice(page);
+    await expect(n.getByRole("listitem").last()).toContainText("was ৳2,940, now ৳3,260");
+    // Dropped at the address step, the backend does not name it.
+    if (when === "check") await expect(n).toContainText("SAVE10");
+    expect(await c.orders()).toEqual([]);
+    await n.getByRole("button", { name: "Order at ৳3,260" }).click();
+    await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+    expect(await c.orders()).toMatchObject([{ item_total: 3200, total: 3260 }]);
+  });
+}
 
 test("another tab still shows the old price: it is asked too", async ({ page, isMobile }) => {
   const c = await filledCheckout(page, isMobile);

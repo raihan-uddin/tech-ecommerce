@@ -71,6 +71,8 @@ type Cart = {
   /** Variants that cannot be sold any more, and whether the price check breaks down. */
   not_sold?: string[];
   prices_down?: boolean;
+  /** The coupon is used up or over: Medusa drops it at the price check, or when the address comes. */
+  coupon_ends?: "check" | "address";
 };
 
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
@@ -634,6 +636,7 @@ export function handleCarts(
       if (body.later) c.today_later = body.later as Record<string, number>;
       if (Array.isArray(body.not_sold)) c.not_sold = body.not_sold.map(String);
       c.prices_down = body.down === true;
+      if (body.coupon_ends) c.coupon_ends = body.coupon_ends as "check" | "address";
       json(res, 200, { ok: true });
     });
   }
@@ -1005,6 +1008,7 @@ export function handleCarts(
       for (const k of ["email", "shipping_address", "metadata"] as const) {
         if (body[k] !== undefined) (c as Json)[k] = body[k];
       }
+      if (c.coupon_ends === "address" && body.shipping_address) c.coupon = undefined;
       json(res, 200, { cart: serialize(c) });
     });
   }
@@ -1028,6 +1032,7 @@ export function handleCarts(
       const from = seen?.items_total ?? itemsTotal();
       const was = new Map(c.items.map((l) => [l.id, savedPrice(c, l.variant_id)]));
       const coupon = c.coupon;
+      if (c.coupon_ends === "check") c.coupon = undefined;
       if (stale) {
         c.saved = { ...c.today };
         c.fee = undefined;

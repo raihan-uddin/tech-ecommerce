@@ -343,6 +343,94 @@ medusaIntegrationTestRunner({
         expect((await read(cartId)).promotions).toEqual([]);
       });
 
+      it.each(["used up in another cart", "ended"])(
+        "a coupon %s between the page and the order: asked first, then the full price (cash on delivery)",
+        async (how) => {
+          const a = await product("Camera A", 5000);
+          const day = 86_400_000;
+          const campaign = await api.post(
+            "/admin/campaigns",
+            {
+              name: "Once",
+              campaign_identifier: "ONCE",
+              starts_at: new Date(Date.now() - day).toISOString(),
+              ends_at: new Date(Date.now() + day).toISOString(),
+              budget: { type: "usage", limit: 1 },
+            },
+            { headers: owner, ...ok },
+          );
+          expect(campaign.status).toBe(200);
+          const coupon = await api.post(
+            "/admin/promotions",
+            {
+              code: "ONCE10",
+              type: "standard",
+              status: "active",
+              is_automatic: false,
+              campaign_id: campaign.data.campaign.id,
+              application_method: {
+                type: "percentage",
+                target_type: "order",
+                allocation: "across",
+                value: 10,
+                currency_code: "bdt",
+              },
+            },
+            { headers: owner, ...ok },
+          );
+          expect(coupon.status).toBe(200);
+          const withCoupon = async () => {
+            const id = await cartOf([[a, 1]]);
+            const applied = await api.post(
+              `/store/carts/${id}/coupon`,
+              { code: "ONCE10" },
+              { headers: store, ...ok },
+            );
+            expect(applied.status).toBe(200);
+            return id;
+          };
+          const [first, cartId] = [await withCoupon(), await withCoupon()];
+          const seen = await seenNow(cartId);
+          expect(seen.items_total).toBe(4500);
+          // Still good: nothing to ask.
+          expect((await check(cartId, seen)).status).toBe(200);
+
+          if (how === "ended") {
+            const ended = await api.post(
+              `/admin/campaigns/${campaign.data.campaign.id}`,
+              { ends_at: new Date(Date.now() - 1000).toISOString() },
+              { headers: owner, ...ok },
+            );
+            expect(ended.status).toBe(200);
+          } else {
+            await ship(first, DELIVERY_DHAKA);
+            expect((await check(first, await seenNow(first))).status).toBe(200);
+            expect((await startPayment(first, COD_PROVIDER)).status).toBe(200);
+            expect((await complete(first)).data.order.item_total).toBe(4500);
+          }
+          const before = await orders();
+
+          const asked = await check(cartId, seen);
+          expect([asked.status, asked.data]).toEqual([
+            409,
+            {
+              type: "not_allowed",
+              code: "price_changed",
+              message: MESSAGE,
+              changes: [],
+              items_total: { from: 4500, to: 5000 },
+              coupon_removed: "ONCE10",
+            },
+          ]);
+          expect(await orders()).toBe(before);
+
+          expect((await check(cartId, await seenNow(cartId))).status).toBe(200);
+          await ship(cartId, DELIVERY_DHAKA);
+          expect((await startPayment(cartId, COD_PROVIDER)).status).toBe(200);
+          expect((await complete(cartId)).data.order.item_total).toBe(5000);
+        },
+      );
+
       it.each([
         ["cash on delivery", DELIVERY_DHAKA, COD_PROVIDER],
         ["pay at showroom", STORE_PICKUP, SHOWROOM_PROVIDER],

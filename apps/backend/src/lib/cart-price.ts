@@ -150,6 +150,10 @@ const changesOf = (lines: Line[], was: Map<string, number>, now: Map<string, num
 const savedPrices = (cart: CartRow) =>
   new Map(cart.items.filter((l) => l.variant_id).map((l) => [l.id, taka(l.unit_price)]));
 
+/** The coupon codes on a cart; a shop-wide discount has no code of the customer's. */
+const codes = (cart: CartRow) =>
+  (cart.promotions ?? []).flatMap((p) => (p?.code && !p.is_automatic ? [p.code] : []));
+
 const refusal = (code: typeof PRICE_CHANGED | typeof LINES_UNAVAILABLE, more: object) => ({
   status: 409 as const,
   body: { type: MedusaError.Types.NOT_ALLOWED, code, message: MESSAGE[code], ...more },
@@ -193,10 +197,13 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
 
       const saved = savedPrices(before);
       let cart = before;
-      if (changesOf(before.items, saved, prices).length) {
+      const repriced = changesOf(before.items, saved, prices).length > 0;
+      // A coupon may have ended, or been used up in another cart, with no price changed. Medusa
+      // would drop it without a word at the next step that touches the cart.
+      if (repriced || codes(before).length) {
         // Also works out the coupon, taxes, free delivery and the payment amount again.
         await refreshCartItemsWorkflow(container).run({
-          input: { cart_id: cartId, force_refresh: true },
+          input: { cart_id: cartId, force_refresh: repriced },
         });
         cart = (await readCart(container, cartId))!;
       }
@@ -209,8 +216,6 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
       if (!changes.length && was.total === items_total) {
         return { status: 200 as const, body: { items_total } };
       }
-      const codes = (c: CartRow) =>
-        (c.promotions ?? []).flatMap((p) => (p?.code && !p.is_automatic ? [p.code] : []));
       const dropped = codes(before).find((code) => !codes(cart).includes(code));
       return refusal(PRICE_CHANGED, {
         changes,
