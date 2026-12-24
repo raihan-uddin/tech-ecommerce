@@ -119,7 +119,9 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
 
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-  const gateway = (state: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received") =>
+  const gateway = (
+    state: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "silent",
+  ) =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
       data: { state, gateways: [provider] },
     });
@@ -360,30 +362,111 @@ test("a switched-on gateway: choose it, pay on its page, come back, order is pai
   expect(await orders()).toBe(1);
 });
 
-test("paid but not confirmed, then ordering again another way: the paid order, no second payment", async ({
+/** The notice on the cart and the checkout while a payment is open (issue 1887). */
+const openPayment = (page: Page) =>
+  page.getByRole("region", { name: "Your online payment is not confirmed yet" });
+
+test("a payment is open: the cart is locked, and the shopper cancels it, changes the cart and pays cash", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(90_000);
+  const { orders, phone } = await toGateway(page, isMobile);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+
+  // Checkout has no form to order a second time, only the ways on.
+  await page.goto("/checkout");
+  await expect(openPayment(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Place Order" })).toHaveCount(0);
+  expect(await axeViolations(page)).toEqual([]);
+
+  // Adding a product leads to the cart, which says why nothing can be changed.
+  await page.goto(PRODUCT);
+  const add = page.getByRole("button", { name: "Add to Cart", exact: true });
+  await (isMobile ? add.last() : add.first()).click();
+  await page.waitForURL((u) => u.pathname === "/cart");
+  const notice = openPayment(page);
+  await expect(
+    notice.getByRole("link", { name: "I have not paid yet: continue to payment" }),
+  ).toHaveAttribute("href", /^https:\/\/sandbox\.sslcommerz\.com\//);
+  const line = page.getByTestId("cart-line");
+  await expect(line).toHaveCount(1);
+  await expect(line.getByRole("button", { name: "Increase quantity" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Clear Cart" })).toBeDisabled();
+  await expect(page.locator('a[href="/checkout"]')).toHaveCount(0);
+  expect(await axeViolations(page)).toEqual([]);
+
+  // In বাংলা too.
+  await page.goto("/bn/cart");
+  await expect(
+    page.getByRole("region", { name: "আপনার অনলাইন পেমেন্ট এখনো নিশ্চিত হয়নি" }),
+  ).toBeVisible();
+  // The long Bangla buttons fit the narrowest phones too.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const button = page.getByRole("link", { name: "আমি এখনো পেমেন্ট করিনি, পেমেন্ট পেজে যান" });
+  expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.setViewportSize(size);
+
+  await page.goto("/cart");
+  await notice.getByRole("button", { name: "Cancel payment and change the cart" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByText(/The payment is cancelled\./)).toBeVisible();
+  await line.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(line.getByRole("spinbutton")).toHaveValue("2");
+
+  // The same cart, with what was typed before, goes on to cash on delivery.
+  await page.goto("/checkout");
+  expect((await page.context().cookies()).find((c) => c.name === "tn_cart")!.value).toBe(cartId);
+  await expectPrefilled(page, phone, isMobile);
+  await page.getByRole("radio", { name: /Cash on Delivery/ }).check();
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place Order" }).click();
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  await expect(page.getByText("Paid online")).toHaveCount(0);
+  expect(await orders()).toBe(1);
+});
+
+test("paid in another tab, then cancelled in the shop: the paid order, and the page says why", async ({
   page,
   isMobile,
 }) => {
   test.setTimeout(60_000);
   const { gateway, orders } = await toGateway(page, isMobile);
-  // The shopper paid, never saw the confirmation, and goes back to checkout to use cash.
+  await page.goto("/cart");
   await gateway("paid");
-  await page.goto("/checkout");
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill("01712345678");
-  await page.getByRole("radio", { name: /Home delivery/ }).check();
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await typeArea(page, "Upazila / Thana", "Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
-  await expect(page.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
-  await page.getByLabel(/I agree to the/).check();
-  await page.getByRole("button", { name: "Place Order" }).click();
-
-  // The payment already made is honoured instead of a second, cash order.
-  await expect(page).toHaveURL(/\/order-confirmed$/);
+  await page.getByRole("button", { name: "Cancel payment and change the cart" }).click();
+  await expect(page).toHaveURL(/\/order-confirmed\?payment=late$/);
+  await expect(
+    page.getByText(/Your payment had already gone through before you cancelled it/),
+  ).toContainText("01700-000000");
   await expect(page.getByText("Paid online")).toBeVisible();
   expect(await orders()).toBe(1);
+});
+
+test("the gateway does not say whether it was paid: nothing changes, and a new cart is offered", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  const cart = async () =>
+    (await page.context().cookies()).find((c) => c.name === "tn_cart")?.value ?? null;
+  const held = await cart();
+  await page.goto("/cart");
+  await gateway("silent");
+  await page.getByRole("button", { name: "Cancel payment and change the cart" }).click();
+  await expect(
+    page.getByText(/We could not find out whether your payment went through/),
+  ).toBeVisible();
+  await expect(page.getByText(/You can also call us on 01700-000000\./)).toBeVisible();
+  expect(await cart()).toBe(held);
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Start a new cart" }).click();
+  await expect(page.getByText("Your cart is empty")).toBeVisible();
+  expect(await cart()).toBeNull();
+  expect(await orders()).toBe(0);
 });
 
 test("the order cannot be placed after paying: the shopper is told and given the phone", async ({
@@ -452,7 +535,7 @@ test("the session ended after paying: the shopper is told, and goes on with an e
   expect(await cart()).toBeNull();
 });
 
-test("ordering again while the first payment is being confirmed waits for it, no second payment", async ({
+test("checking a payment that is being confirmed waits for it, no second payment", async ({
   page,
   isMobile,
 }) => {
@@ -461,17 +544,7 @@ test("ordering again while the first payment is being confirmed waits for it, no
   // The gateway's notification is completing the cart at this moment.
   await gateway("busy");
   await page.goto("/checkout");
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill("01712345678");
-  await page.getByRole("radio", { name: /Home delivery/ }).check();
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await typeArea(page, "Upazila / Thana", "Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
-  await page.getByLabel(/I agree to the/).check();
-  await page.getByRole("button", { name: "Place Order" }).click();
-
-  // Not a new order and not a new payment: the shopper waits on the return page.
+  await page.getByRole("link", { name: "I have paid: check my payment" }).click();
   await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
   await expect(page.getByText(/We have not received your payment yet/)).toBeVisible({
     timeout: 20_000,

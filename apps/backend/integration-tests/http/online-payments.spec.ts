@@ -274,6 +274,9 @@ medusaIntegrationTestRunner({
             ? (res.data as { type: "order"; order: { id: string } })
             : { type: "refused" as const, order: undefined };
         };
+        /** "Cancel payment" (issue 1887): `cancelled`, `paid` or `unknown`. */
+        const cancel = async () =>
+          (await api.post(`/store/carts/${cartId}/cancel-payment`, {}, { headers })).data.status;
         const session = async () => {
           const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
             entity: "payment_session",
@@ -293,6 +296,7 @@ medusaIntegrationTestRunner({
           methods,
           startPayment,
           complete,
+          cancel,
           session,
         };
       }
@@ -610,32 +614,22 @@ medusaIntegrationTestRunner({
           expect(await cart.session()).toBeUndefined();
         });
 
-        it("paid but never confirmed, then another method: staff are told to refund", async () => {
-          const cart = await openCart();
-          await cart.startPayment(SSL_PROVIDER);
-          const ref = (await cart.session()).data.ref!;
-          // The shopper paid, closed the tab, came back and chose cash on delivery.
-          gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
-          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
-          expect(logged()).toContainEqual(
-            expect.stringMatching(new RegExp(`REFUND NEEDED BY HAND.*${cart.total} BDT.*${ref}`)),
-          );
-          expect((await cart.complete()).type).toBe("order");
-        });
-
         it("a session dropped while the gateway does not answer is logged; an unpaid one is not", async () => {
           const cart = await openCart();
           await cart.startPayment(SSL_PROVIDER);
           const unpaid = (await cart.session()).data.ref!;
-          await cart.startPayment(SSL_PROVIDER);
+          expect(await cart.cancel()).toBe("cancelled");
           expect(logged().join("\n")).not.toContain(unpaid);
 
-          const ref = (await cart.session()).data.ref!;
+          await cart.startPayment(SSL_PROVIDER);
+          const { id, data } = await cart.session();
           gw.down = true;
-          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          await container.resolve(Modules.PAYMENT).deletePaymentSession(id);
           expect(logged()).toContainEqual(
             expect.stringMatching(
-              new RegExp(`session closed without an order, reference ${ref}: check the merchant`),
+              new RegExp(
+                `session closed without an order, reference ${data.ref}: check the merchant`,
+              ),
             ),
           );
         });
@@ -696,6 +690,7 @@ medusaIntegrationTestRunner({
           const cart = await openCart();
           for (let i = 0; i < 5; i++) {
             expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+            expect(await cart.cancel()).toBe("cancelled");
           }
           expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(429);
           expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
@@ -708,6 +703,7 @@ medusaIntegrationTestRunner({
           const cart = await openCart();
           for (let i = 0; i < 5; i++) {
             expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+            expect(await cart.cancel()).toBe("cancelled");
           }
           for (const path of [
             `/store/payment-collections/${cart.collectionId.replace("_", "%5F")}/payment-sessions`,
@@ -869,11 +865,16 @@ medusaIntegrationTestRunner({
           await cart.startPayment(BKASH_PROVIDER);
           const [paymentId] = [...gw.bkash.keys()];
           gw.bkash.get(paymentId!)!.approved = true;
-          // Approved on bKash's page, then another method: the payment is only looked at.
-          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          // Approved on bKash's page, then cancelled in the shop: the payment is only looked at.
+          expect(await cart.cancel()).toBe("cancelled");
           expect(gw.bkash.get(paymentId!)!.executed).toBe(0);
           expect(gw.requests.some((r) => r.url.endsWith("/query/payment"))).toBe(true);
           expect(logged().join("\n")).not.toContain("REFUND NEEDED");
+          // The shopper's return from bKash's page afterwards confirms nothing either.
+          expect((await cart.complete()).type).toBe("refused");
+          expect(gw.bkash.get(paymentId!)!.executed).toBe(0);
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
         });
 
         it("bKash not answering: the payment stays open and is confirmed on the next check", async () => {
@@ -889,6 +890,186 @@ medusaIntegrationTestRunner({
           gw.down = false;
           expect((await cart.complete()).type).toBe("order");
         });
+      });
+
+      describe("the shopper's own cart while a payment is open (issue 1887)", () => {
+        const PROVIDERS = { sslcommerz: SSL_PROVIDER, bkash: BKASH_PROVIDER };
+        const KEYS = { sslcommerz: SSL_KEYS, bkash: BKASH_KEYS };
+        type Gateway = keyof typeof PROVIDERS;
+        const OPEN = {
+          type: "not_allowed",
+          code: "cart_payment_open",
+          message: "An online payment for this cart is open.",
+        };
+
+        /** A guest's or a signed-in customer's cart with a payment open at the gateway. */
+        async function paying(gateway: Gateway, who: "guest" | "account" = "guest") {
+          await switchOn(gateway, KEYS[gateway]);
+          const { publishableKey } = await seedStore(container, clients[0]!);
+          const pk = { "x-publishable-api-key": publishableKey };
+          const signedIn =
+            who === "account" ? (await newCustomer(api, pk, "owner@example.test")).headers : {};
+          const cart = await openCart(DELIVERY_DHAKA, clients[0]!, signedIn);
+          expect((await cart.startPayment(PROVIDERS[gateway])).status).toBe(200);
+          const state = async () => {
+            const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+              entity: "cart",
+              fields: [
+                "email",
+                "total",
+                "customer.id",
+                "items.id",
+                "items.quantity",
+                "shipping_methods.id",
+                "shipping_address.city",
+                "payment_collection.payment_sessions.id",
+              ],
+              filters: { id: cart.cartId },
+            });
+            return JSON.parse(JSON.stringify(data[0])) as {
+              items: { id: string }[];
+              shipping_methods: { id: string }[];
+            };
+          };
+          /** The shopper finishes the payment on the gateway's page. */
+          const pay = async () => {
+            const { ref, amount, payment_id } = (await cart.session()).data;
+            if (gateway === "bkash") gw.bkash.get(payment_id!)!.approved = true;
+            else gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
+          };
+          return { ...cart, state, pay };
+        }
+        const audited = async (action: string) => {
+          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+            raw: (sql: string, b: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+          };
+          return (await pg.raw(`select * from audit_entry where action = ?`, [action])).rows;
+        };
+
+        it.each([
+          ["guest", "sslcommerz"],
+          ["account", "sslcommerz"],
+          ["guest", "bkash"],
+          ["account", "bkash"],
+        ] as const)(
+          "%s, %s: nothing changes the cart; after the cancel everything does",
+          async (who, gateway) => {
+            const cart = await paying(gateway, who);
+            const before = await cart.state();
+            const line = before.items[0]!.id;
+            const own = `/store/carts/${cart.cartId}`;
+            const changes: [string, string, object?][] = [
+              ["post", own, { email: "other@example.test" }],
+              ["post", `${own}/`, { email: "other@example.test" }],
+              ["post", `${own}/line-items`, { variant_id: cart.variantId, quantity: 1 }],
+              ["post", `${own}/line-items/${line}`, { quantity: 3 }],
+              ["delete", `${own}/line-items/${line}`],
+              ["post", `${own}/coupon`, { code: "SAVE10" }],
+              ["delete", `${own}/coupon`],
+              ["post", `${own}/shipping-methods`, { option_id: "so_x" }],
+              ["post", `${own}/customer`],
+              ["post", `${own}/packages`, {}],
+              ["delete", `${own}/packages/pkg_12345678`],
+              ["post", "/store/payment-collections", { cart_id: cart.cartId }],
+              [
+                "post",
+                `/store/payment-collections/${cart.collectionId}/payment-sessions`,
+                { provider_id: COD_PROVIDER },
+              ],
+            ];
+            const send = ([method, url, data]: (typeof changes)[number]) =>
+              api.request({
+                method,
+                url,
+                data: data ?? {},
+                headers: cart.headers,
+                validateStatus: () => true,
+              });
+            for (const change of changes) {
+              const res = await send(change);
+              expect([change[0], change[1], res.status, res.data]).toEqual([
+                change[0],
+                change[1],
+                409,
+                OPEN,
+              ]);
+            }
+            expect(await cart.state()).toEqual(before);
+            expect((await api.get(own, { headers: cart.headers })).status).toBe(200);
+
+            expect(await cart.cancel()).toBe("cancelled");
+            expect(await cart.cancel()).toBe("cancelled"); // pressed twice
+            expect(await cart.session()).toBeUndefined();
+            expect((await send(changes[3]!)).status).toBe(200);
+            // Kept for staff, with the cart and without anything about the person.
+            const [entry, ...more] = await audited("payment.cancelled_by_shopper");
+            expect(more).toEqual([]);
+            expect(entry!.after).toEqual({
+              gateway,
+              reference: expect.any(String),
+              amount: cart.total,
+              cart_id: cart.cartId,
+            });
+
+            expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+            // Cash on delivery holds nothing.
+            expect((await send(["post", own, { email: "new@example.test" }])).status).toBe(200);
+          },
+        );
+
+        it("already paid at SSLCOMMERZ: the cancel changes nothing, and the cart becomes the order", async () => {
+          const cart = await paying("sslcommerz");
+          await cart.pay();
+          expect(await cart.cancel()).toBe("paid");
+          expect((await cart.session()).status).toBe("pending");
+          const done = await cart.complete();
+          expect(done.type).toBe("order");
+          expect(await orderPayment(done.order!.id)).toHaveLength(1);
+          expect(await cart.cancel()).toBe("paid");
+          expect(await audited("payment.cancelled_by_shopper")).toEqual([]);
+        });
+
+        it("the gateway does not answer: nothing changes, and the shopper can try again", async () => {
+          const cart = await paying("sslcommerz");
+          gw.down = true;
+          expect(await cart.cancel()).toBe("unknown");
+          expect((await cart.session()).status).toBe("pending");
+          gw.down = false;
+          expect(await cart.cancel()).toBe("cancelled");
+        });
+
+        it("paid with another amount: the cart is free, and staff are told to refund", async () => {
+          const cart = await paying("sslcommerz");
+          const { ref } = (await cart.session()).data;
+          gw.sslRows.set(ref!, [{ status: "VALID", amount: "10.00" }]);
+          expect(await cart.cancel()).toBe("cancelled");
+          expect(await audited("payment.refund_needed")).toHaveLength(1);
+        });
+
+        it.each(["sslcommerz", "bkash"] as const)(
+          "%s, a cancel and the shopper's return at once: an order or a free cart, never both",
+          async (gateway) => {
+            for (let i = 0; i < 4; i++) {
+              const cart = await paying(gateway);
+              await cart.pay();
+              const both = [() => cart.cancel(), () => cart.complete()] as const;
+              const [cancelled, done] = (await Promise.all(
+                i % 2 ? [both[0](), both[1]()] : [both[1](), both[0]()].reverse(),
+              )) as [string, { type: string }];
+              const payment = gateway === "bkash" ? [...gw.bkash.values()].at(-1)! : null;
+              if (done.type === "order") {
+                expect(cancelled).toBe("paid");
+              } else if (cancelled === "cancelled") {
+                expect(await cart.session()).toBeUndefined();
+                expect(payment?.executed).toBe(0); // only bKash can still say "not paid" here
+              } else {
+                // Asked first and paid already: the return finishes it.
+                expect(cancelled).toBe("paid");
+                expect((await cart.complete()).type).toBe("order");
+              }
+            }
+          },
+        );
       });
 
       describe("the customer's session ended while they were paying", () => {
@@ -1538,6 +1719,7 @@ medusaIntegrationTestRunner({
           expect((await cartRow(cart.cartId)).total).toBe(full.total + fee(full.total, 2));
 
           // The coupon goes on: the old fee is gone and the collection is the discounted total.
+          expect(await cart.cancel()).toBe("cancelled");
           expect((await api.post(coupon, { code: "SAVE10" }, { headers })).status).toBe(200);
           const withCoupon = await cartRow(cart.cartId);
           expect(withCoupon.feeLines).toBe(0);
@@ -1555,6 +1737,7 @@ medusaIntegrationTestRunner({
           expect((await cart.session()).data.amount).toBe(paying.total.toFixed(2));
 
           // The coupon comes off: again no stale fee, and the full total.
+          expect(await cart.cancel()).toBe("cancelled");
           expect((await api.delete(coupon, { headers })).status).toBe(200);
           const without = await cartRow(cart.cartId);
           expect(without.feeLines).toBe(0);
@@ -1575,6 +1758,21 @@ medusaIntegrationTestRunner({
           const order = data[0] as { total: number; discount_total: number };
           expect(Number(order.discount_total)).toBe(items / 10);
           expect(Number(order.total)).toBe(discounted + fee(discounted, 2));
+        });
+
+        it("a cancelled payment takes its fee off the cart (issue 1887)", async () => {
+          await switchOn("bkash", BKASH_KEYS);
+          expect((await setFees({ bkash: 2 })).status).toBe(200);
+          const cart = await openCart();
+          const { total } = await cartRow(cart.cartId);
+          await cart.startPayment(BKASH_PROVIDER);
+          expect((await cartRow(cart.cartId)).total).toBe(total + fee(total, 2));
+          expect(await cart.cancel()).toBe("cancelled");
+          expect(await cartRow(cart.cartId)).toMatchObject({ total, feeLines: 0 });
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cartRow(cart.cartId)).collection).toBe(total);
+          expect((await cart.complete()).type).toBe("order");
+          expect(await cart.cancel()).toBe("ordered");
         });
 
         it("the shopper cannot change or add a fee line", async () => {

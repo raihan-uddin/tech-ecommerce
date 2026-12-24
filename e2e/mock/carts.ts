@@ -39,7 +39,7 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
+  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received" | "silent";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
@@ -171,6 +171,12 @@ const RULE_ERROR: Record<string, string> = {
     "This payment method is not available for an order this size. Please choose another payment method.",
   district:
     "This payment method is not available for your delivery district. Please choose another payment method.",
+};
+
+const PAYMENT_OPEN = {
+  type: "not_allowed",
+  code: "cart_payment_open",
+  message: "An online payment for this cart is open.",
 };
 
 export const shippingOptions = [
@@ -487,6 +493,9 @@ function serialize(c: Cart) {
                   provider_id: c.provider_id,
                   status: isGateway(c.provider_id) && c.gateway === "failed" ? "error" : "pending",
                   amount: item_total + shipping_total,
+                  ...(isGateway(c.provider_id) && {
+                    data: { redirect_url: GATEWAYS[c.provider_id!]!.page },
+                  }),
                 },
               ]
             : [],
@@ -556,7 +565,8 @@ export function handleCarts(
   // "paid" | "failed"} = what the gateway answers when the backend asks about this cart's
   // payment ("failed" = declined or cancelled on the gateway's page);
   // "problem" = the cart cannot be completed for a reason that is not the payment;
-  // "received" = paid long ago, seen by somebody who is not its customer.
+  // "received" = paid long ago, seen by somebody who is not its customer;
+  // "silent" = the gateway does not say when the shopper cancels.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -564,7 +574,7 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy", "received"] as const).find(
+        (["paid", "failed", "problem", "busy", "received", "silent"] as const).find(
           (s) => s === body.state,
         ) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
@@ -631,6 +641,7 @@ export function handleCarts(
       }
       const c = [...carts.values()].find((x) => x.payment_collection_id === pc[1]);
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
+      if (isGateway(c.provider_id) && c.gateway !== "failed") return json(res, 409, PAYMENT_OPEN);
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
       if (isGateway(providerId)) {
@@ -880,7 +891,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew|cancel-payment)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -916,6 +927,27 @@ export function handleCarts(
         true
       );
     }
+  }
+  // The shopper's own cart stays as it is while its payment is open (issue 1887).
+  const held = isGateway(c.provider_id) && c.gateway !== "failed" && !c.completed_order_id;
+  if (held && method !== "GET" && !["renew", "complete", "cancel-payment"].includes(sub ?? "")) {
+    return (json(res, 409, PAYMENT_OPEN), true);
+  }
+  if (sub === "cancel-payment" && method === "POST") {
+    const status = c.completed_order_id
+      ? isGateway(c.provider_id)
+        ? "paid"
+        : "ordered"
+      : !held || c.gateway === "unpaid"
+        ? "cancelled"
+        : c.gateway === "silent"
+          ? "unknown"
+          : "paid";
+    if (status === "cancelled") {
+      c.provider_id = undefined;
+      c.fee = undefined;
+    }
+    return (json(res, 200, { status }), true);
   }
   if (sub === "renew" && method === "POST") {
     if (!foreign) {

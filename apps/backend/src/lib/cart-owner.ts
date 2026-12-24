@@ -20,9 +20,13 @@ import {
   completeCartWorkflowId,
   createCartWorkflow,
 } from "@medusajs/medusa/core-flows";
+import { recordAudit } from "./audit/record";
 import { packageOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
+import { askGateway, inTime } from "./payments/ask-gateway";
 import { sessionRef } from "./payments/gateway-provider";
+import { GATEWAYS, panelReference } from "./payments/gateways";
+import { removePaymentFee } from "./payments/payment-fee";
 import { paymentFeeOf } from "./settings/schemas";
 import { stopIfRedisLost } from "./redis-outage";
 
@@ -48,12 +52,18 @@ import { stopIfRedisLost } from "./redis-outage";
  *   order is the customer's who started the payment; the answer shows it only to a guest within
  *   `RETURN_MS` of the payment's start.
  *
- * A guest's cart (no customer, or a customer record without an account) is not touched: its id is
- * the only thing a guest has.
+ * A guest's cart (no customer, or a customer record without an account) answers whoever has its id:
+ * that is the only thing a guest has.
+ *
+ * The shopper's own cart, a guest's too, stays as it is while a payment for it is open at a gateway
+ * or taken (issue 1887): a change would drop the payment, and money that arrives later would have
+ * no order. Every change gets 409 `cart_payment_open`. Reading, completing and
+ * `POST /store/carts/:id/cancel-payment` (`cancelOpenPayment`) go on.
  */
 
 export const CART_NOT_YOURS = "This cart belongs to another customer.";
 export const CART_PAYING = "A payment for this cart is in progress.";
+export const CART_PAYMENT_OPEN = "An online payment for this cart is open.";
 export const CART_PAID = "The payment for this cart was received.";
 
 /** How long after a payment was started somebody may still be paying it, or coming back from it. */
@@ -147,8 +157,12 @@ export function cartAccess(
   return { access: held ? "paying" : "other", mayComplete: payments.length > 0, showOrder };
 }
 
-/** The two routes another shopper may still use, marked by their own matchers in middlewares.ts. */
-type CartRoute = "renew" | "complete";
+/**
+ * Routes with rules of their own, marked by their own matchers in middlewares.ts. `renew` and
+ * `complete`: also for another shopper. `cancel`, and `ask` (a delivery price is only worked out):
+ * also while a payment is open.
+ */
+type CartRoute = "renew" | "complete" | "cancel" | "ask";
 const marked = new WeakMap<object, CartRoute>();
 const mark =
   (route: CartRoute) => (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
@@ -157,6 +171,8 @@ const mark =
   };
 export const markCartRenew = mark("renew");
 export const markCartComplete = mark("complete");
+export const markCartCancelPayment = mark("cancel");
+export const markCartQuestion = mark("ask");
 
 const actorOf = (req: MedusaRequest) =>
   (req as AuthenticatedMedusaRequest).auth_context?.actor_id || undefined;
@@ -167,9 +183,14 @@ const REFUSED = {
   other: { code: "cart_not_yours", message: CART_NOT_YOURS },
   paying: { code: "cart_paying", message: CART_PAYING },
   paid: { code: "cart_paid", message: CART_PAID },
+  open: { code: "cart_payment_open", message: CART_PAYMENT_OPEN },
 };
 
-export function refuseCart(res: MedusaResponse, id: string, access: Exclude<CartAccess, "own">) {
+export function refuseCart(
+  res: MedusaResponse,
+  id: string,
+  access: Exclude<CartAccess, "own"> | "open",
+) {
   if (access === "gone") return void res.status(404).json(notFound(id));
   res.status(409).json({ type: "not_allowed", ...REFUSED[access] });
 }
@@ -184,7 +205,14 @@ const guard =
       if (!cart) return next();
       const { access, mayComplete, showOrder } = cartAccess(cart, actorOf(req));
       const route = marked.get(req);
-      if (access === "own" || route === "renew") return next();
+      if (access === "own") {
+        const changes = req.method !== "GET" && req.method !== "HEAD" && !route;
+        if (changes && !cart.completed_at && gatewayPayments(cart).length) {
+          return refuseCart(res, cart.id, "open");
+        }
+        return next();
+      }
+      if (route === "renew") return next();
       if (route === "complete" && mayComplete) {
         const json = res.json.bind(res);
         res.json = (body: unknown) => {
@@ -251,32 +279,6 @@ type Completed = {
   errors?: { error?: { message?: string } }[];
 };
 
-/** `work`'s answer, or null when it takes longer than `SETTLE_MS`. */
-async function inTime<T>(work: Promise<T>): Promise<T | null> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), SETTLE_MS);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
-/** Is this session paid at its gateway? Only a question; null when the gateway does not say. */
-async function paidAtGateway(scope: MedusaContainer, s: Session): Promise<boolean | null> {
-  // The payment module offers no "only look" of its own, but its provider service does.
-  const { paymentProviderService_: providers } = scope.resolve(Modules.PAYMENT) as unknown as {
-    paymentProviderService_: {
-      getStatus(
-        id: string,
-        input: { data?: Session["data"] },
-      ): Promise<{ status: string; data?: Session["data"] }>;
-    };
-  };
-  const res = await inTime(
-    providers.getStatus(s.provider_id, { data: s.data ?? {} }).catch(() => null),
-  );
-  return !res || res.data?.no_answer ? null : TAKEN.has(res.status);
-}
-
 /** Medusa's answer when the gateway was asked and has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
 
@@ -302,6 +304,7 @@ async function settlePayment(
         (result: Completed) => ({ result }),
         () => ({ result: null }),
       ),
+    SETTLE_MS,
   );
   let sessions: (Session | null)[] = [];
   let asked = false;
@@ -320,20 +323,20 @@ async function settlePayment(
   for (const id of refs) {
     const session = sessions.find((s) => s?.id === id);
     // Refused for another reason, usually before the gateway was asked: it is asked here.
-    const paid = !session
-      ? null
+    const said = !session
+      ? "unknown"
       : asked
         ? session.data?.no_answer
-          ? null
-          : false
-        : await paidAtGateway(scope, session);
-    if (paid) {
+          ? "unknown"
+          : "not_paid"
+        : await askGateway(scope, session, SETTLE_MS);
+    if (said === "paid") {
       unplaced = true;
       logger.error(
         `[payments] PAID, BUT THE ORDER COULD NOT BE PLACED, reference ${sessionRef(id)}: ` +
           `call the customer, then place the order or send the money back`,
       );
-    } else if (paid === null) {
+    } else if (said === "unknown") {
       logger.error(
         `[payments] cart renewed while a payment could not be checked, reference ` +
           `${sessionRef(id)}: check the merchant panel`,
@@ -473,4 +476,69 @@ async function copyLines(
     skipped,
     total_changed: itemsTotalWithoutFee(old) !== itemsTotalWithoutFee(fresh!),
   };
+}
+
+/**
+ * What the shopper's "Cancel payment" came to.
+ * - `cancelled`: nothing is open any more and the cart can be changed (also when nothing was).
+ * - `paid`: the money was taken. Nothing was changed; completing the cart places or returns the
+ *   order.
+ * - `ordered`: the cart became an order with another payment method meanwhile (another tab).
+ * - `unknown`: the gateway did not say. Nothing was changed.
+ */
+export type CancelledPayment = "cancelled" | "paid" | "ordered" | "unknown";
+
+/** How long a cancel waits for the shopper's return or a notification that is placing the order. */
+const CANCEL_LOCK_S = 20;
+
+/**
+ * Gives a cart with an open payment back to its shopper (issue 1887). The gateway is only asked, so
+ * a bKash payment that was approved but not confirmed takes no money: only completing the cart
+ * confirms it, and that needs the session deleted here. It holds the lock under which Medusa places
+ * orders, so of a cancel and a return at the same moment one wins and the other sees the result.
+ */
+export async function cancelOpenPayment(
+  scope: MedusaContainer,
+  id: string,
+): Promise<CancelledPayment> {
+  return scope.resolve(Modules.LOCKING).execute(
+    id,
+    async () => {
+      const cart = await readCart(scope, id, ["payment_collection.payment_sessions.data"]);
+      const open = cart ? gatewayPayments(cart) : [];
+      if (open.some((s) => TAKEN.has(s.status))) return "paid";
+      if (cart?.completed_at) return "ordered";
+      for (const session of open) {
+        const said = await askGateway(scope, session, SETTLE_MS);
+        if (said !== "not_paid") return said;
+      }
+      stopIfRedisLost();
+      const payments = scope.resolve(Modules.PAYMENT);
+      for (const session of open) {
+        const gateway = GATEWAYS.find((g) => g.provider_id === session.provider_id)!.slug;
+        const data = session.data ?? {};
+        // Written first: afterwards the shop has nothing left of this payment. The cart's id leads
+        // staff to the customer; no name, phone or email goes into the activity log.
+        await recordAudit(scope, {
+          actor: { user_id: null, role: null },
+          action: "payment.cancelled_by_shopper",
+          entity_type: "payment",
+          entity_id: session.id,
+          after: {
+            gateway,
+            reference: panelReference(gateway, data),
+            amount: data.amount,
+            cart_id: id,
+          },
+          source: "system",
+        });
+        // Asks the gateway once more, and tells staff if the money arrived just now.
+        await payments.deletePaymentSession(session.id);
+      }
+      // The fee of that payment method (issue 494) is not on the cart without its payment.
+      await removePaymentFee(scope, id);
+      return "cancelled";
+    },
+    { timeout: CANCEL_LOCK_S },
+  );
 }

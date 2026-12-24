@@ -7,7 +7,7 @@ import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { cartId as cartInBrowser } from "../cart.ts";
+import { cartId as cartInBrowser, cartRefusal } from "../cart.ts";
 import { newCart, onOwnCart, renewCart, settlePaymentFirst, usableCart } from "../cart-session.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
@@ -298,6 +298,7 @@ export async function removePackage(_prev: LineState, form: FormData): Promise<L
     refresh();
     return { status: "idle", cart: toCartView(cart) };
   } catch (err) {
+    if (cartRefusal(err) === "open") refresh();
     console.error("remove package failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -354,6 +355,8 @@ async function lineCall(
     return { status: "idle", ...(cart ? { cart: toCartView(cart) } : {}) };
   } catch (err) {
     if (isStockError(err)) return { status: "stock", at: Date.now() };
+    // A payment was opened in another tab: the page now shows it, and what to do.
+    if (cartRefusal(err) === "open") refresh();
     console.error("cart line update failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -467,6 +470,7 @@ async function couponCall(
       code?: unknown;
       minimum?: unknown;
     } | null;
+    if (body?.code === "cart_payment_open") refresh();
     if (body?.code === "cart_not_yours" && !renewed) {
       const { cart_id } = await renewCart(cartId, await backendClientHeaders());
       return await couponCall(method, code, cart_id);

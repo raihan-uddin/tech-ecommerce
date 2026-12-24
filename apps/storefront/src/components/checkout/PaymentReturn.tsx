@@ -126,6 +126,11 @@ export function PaymentReturn({
             >
               {t("payCart")}
             </Button>
+          ) : status === "problem" ? (
+            // The shopper's own cart: its page offers to cancel the payment.
+            <ButtonLink href={cart} size="lg" variant="secondary">
+              {t("payCart")}
+            </ButtonLink>
           ) : null}
         </div>
       ) : status === "none" || status === "received" ? (

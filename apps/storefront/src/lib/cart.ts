@@ -19,22 +19,28 @@ export async function cartId(): Promise<string | undefined> {
   return isId(id) ? id : undefined;
 }
 
+/** The shopper's own cart has a payment open, seen before the backend was asked to change it. */
+export class CartPaymentOpen extends Error {}
+
 /**
  * Why the backend refuses this browser's cart, or null for any other error. "other": it is another
  * customer's, and `renewCart` (lib/cart-session.ts) makes one of the shopper's own with the same
  * products. "paying": the same, with a gateway payment open or taken: only the return page
  * (confirmPayment) goes on with it. "paid": that payment arrived and became the customer's order,
- * which is not shown here: the return page says so. The SDK's error keeps the message, not the
- * `code`.
+ * which is not shown here: the return page says so. "open": the shopper's own cart, which stays as
+ * it is while its payment is open (issue 1887): the cart page says so and offers the ways on. The
+ * SDK's error keeps the message, not the `code`.
  */
-export function cartRefusal(err: unknown): "other" | "paying" | "paid" | null {
+export function cartRefusal(err: unknown): "other" | "paying" | "paid" | "open" | null {
+  if (err instanceof CartPaymentOpen) return "open";
   if (!(err instanceof FetchError) || err.status !== 409) return null;
   if (/belongs to another customer/i.test(err.message)) return "other";
   if (/payment for this cart was received/i.test(err.message)) return "paid";
+  if (/online payment for this cart is open/i.test(err.message)) return "open";
   return /payment for this cart is in progress/i.test(err.message) ? "paying" : null;
 }
 
-/** The cart is refused for its payment, open or received: the payment return page takes over. */
+/** Another customer's cart is refused for its payment, open or received: the payment return page takes over. */
 export const hasPayment = (err: unknown) => ["paying", "paid"].includes(cartRefusal(err) ?? "");
 
 /**

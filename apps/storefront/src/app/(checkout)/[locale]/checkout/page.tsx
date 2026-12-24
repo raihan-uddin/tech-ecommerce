@@ -10,6 +10,7 @@ import {
   CheckoutForm,
   type CheckoutDefaults,
 } from "../../../../components/checkout/CheckoutForm.tsx";
+import { OpenPayment } from "../../../../components/checkout/OpenPayment.tsx";
 import { currentCustomer, listAddresses } from "../../../../lib/account.ts";
 import { groupCartLines } from "../../../../lib/builder/cart-package.ts";
 import { packageInstallations } from "../../../../lib/builder/server.ts";
@@ -29,6 +30,7 @@ import {
   DELIVERY_OUTSIDE,
   failedCheckoutDefaults,
   gatewayPayment,
+  openPaymentUrl,
 } from "../../../../lib/checkout.ts";
 import {
   addressLine,
@@ -86,6 +88,10 @@ export default async function CheckoutPage({ params }: Props) {
   if (!loaded?.items?.length) redirect(href(routes.cart, locale));
   // Read before the failed payment's fee line (and with it the session) goes (issue 494).
   const failed = gatewayPayment(loaded) === "failed";
+  const paying = gatewayPayment(loaded) === "pending";
+  // Only placing an order puts a delivery method on the cart, so the shopper filled the form in
+  // for this cart before: a payment was refused or cancelled, or something had sold out.
+  const typed = failed || !!loaded.shipping_methods?.length;
   const raw = await withoutFailedPaymentFee(loaded);
   const cart = toCartView(raw);
   const [
@@ -160,7 +166,7 @@ export default async function CheckoutPage({ params }: Props) {
             mobileChips
           />
         </div>
-        {!account.signedIn && accountsLive ? (
+        {!paying && !account.signedIn && accountsLive ? (
           <div
             data-testid="returning-customer-banner"
             className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-primary-soft bg-brand-primary-soft px-4 py-2 text-body text-fg-primary"
@@ -177,49 +183,53 @@ export default async function CheckoutPage({ params }: Props) {
             </a>
           </div>
         ) : null}
-        <CheckoutForm
-          locale={locale}
-          items={cart.items}
-          count={cart.count}
-          subtotal={cart.subtotal}
-          discount={cart.discount}
-          coupon={cart.coupon}
-          delivery={inside && outside ? { inside, outside } : undefined}
-          pickups={pickupOn ? choices.filter((c) => c.pickup) : []}
-          pickupAddress={settings ? addressLine(settings, locale) : undefined}
-          pickupHours={
-            settings?.opening_hours
-              ? hoursSummary(settings.opening_hours, (day) => days(day), tFooter("closed"))
-              : undefined
-          }
-          help={checkoutHelp(settings)}
-          payment={{
-            delivery: paymentOptions(payment.by_shipping.delivery),
-            pickup: pickupOn ? paymentOptions(payment.by_shipping.pickup) : [],
-          }}
-          paymentFailed={failed}
-          installationPhone={tBuilder("installationPhone")}
-          packageInstallations={installations}
-          // After a refused payment what the shopper typed for this cart comes first (it is
-          // read before the failed session goes); a guest has nothing else.
-          defaults={
-            failed
-              ? {
-                  name: "",
-                  phone: "",
-                  email: "",
-                  ...account.defaults,
-                  ...failedCheckoutDefaults(loaded, choices),
-                }
-              : account.defaults
-          }
-          vatNote={vat ? tCommon(vat.key, { rate: vat.rate }) : undefined}
-          legalPages={{
-            terms: hasContentPage("terms", locale),
-            refund: hasContentPage("warranty", locale),
-            privacy: hasContentPage("privacy", locale),
-          }}
-        />
+        {paying ? (
+          <OpenPayment locale={locale} url={openPaymentUrl(loaded)} phone={settings?.hotline} />
+        ) : (
+          <CheckoutForm
+            locale={locale}
+            items={cart.items}
+            count={cart.count}
+            subtotal={cart.subtotal}
+            discount={cart.discount}
+            coupon={cart.coupon}
+            delivery={inside && outside ? { inside, outside } : undefined}
+            pickups={pickupOn ? choices.filter((c) => c.pickup) : []}
+            pickupAddress={settings ? addressLine(settings, locale) : undefined}
+            pickupHours={
+              settings?.opening_hours
+                ? hoursSummary(settings.opening_hours, (day) => days(day), tFooter("closed"))
+                : undefined
+            }
+            help={checkoutHelp(settings)}
+            payment={{
+              delivery: paymentOptions(payment.by_shipping.delivery),
+              pickup: pickupOn ? paymentOptions(payment.by_shipping.pickup) : [],
+            }}
+            paymentFailed={failed}
+            installationPhone={tBuilder("installationPhone")}
+            packageInstallations={installations}
+            // What the shopper typed for this cart comes first (it is read before a failed session
+            // goes); a guest has nothing else.
+            defaults={
+              typed
+                ? {
+                    name: "",
+                    phone: "",
+                    email: "",
+                    ...account.defaults,
+                    ...failedCheckoutDefaults(loaded, choices),
+                  }
+                : account.defaults
+            }
+            vatNote={vat ? tCommon(vat.key, { rate: vat.rate }) : undefined}
+            legalPages={{
+              terms: hasContentPage("terms", locale),
+              refund: hasContentPage("warranty", locale),
+              privacy: hasContentPage("privacy", locale),
+            }}
+          />
+        )}
       </main>
     </>
   );

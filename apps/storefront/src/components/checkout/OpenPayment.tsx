@@ -1,0 +1,85 @@
+"use client";
+
+import { Alert, Button, ButtonLink } from "@technova/ui";
+import { useTranslations } from "next-intl";
+import { useActionState, useTransition } from "react";
+import { localePath } from "../../i18n/alternates.ts";
+import {
+  cancelPayment,
+  leavePaidCart,
+  type CancelPaymentState,
+} from "../../lib/actions/checkout.ts";
+import { routes } from "../../lib/routes.ts";
+
+/**
+ * On the cart and the checkout while an online payment for the cart is open (issue 1887): the cart
+ * cannot be changed, and these are the ways on. `url` is the gateway's page. When the gateway does
+ * not say whether it was paid, the shopper can leave this cart as it is and start a new one;
+ * `phone` is the shop's hotline from business settings.
+ */
+export function OpenPayment({
+  locale,
+  url,
+  phone,
+}: {
+  locale: "en" | "bn";
+  url?: string | undefined;
+  phone?: string | undefined;
+}) {
+  const t = useTranslations("checkout");
+  const [state, cancel, cancelling] = useActionState<CancelPaymentState, FormData>(cancelPayment, {
+    status: "idle",
+  });
+  const [leaving, startTransition] = useTransition();
+  const cart = localePath(routes.cart, locale);
+
+  return (
+    <section
+      aria-labelledby="open-payment"
+      className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-4 md:p-5"
+    >
+      <h2 id="open-payment" className="text-h4 text-fg-primary">
+        {t("openTitle")}
+      </h2>
+      <p className="max-w-prose text-body text-fg-secondary">{t("openText")}</p>
+      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap">
+        {url ? (
+          <ButtonLink href={url} size="lg">
+            {t("openContinue")}
+          </ButtonLink>
+        ) : null}
+        <form action={cancel} className="contents">
+          <input type="hidden" name="locale" value={locale} />
+          <Button type="submit" size="lg" variant="secondary" loading={cancelling}>
+            {t("openCancel")}
+          </Button>
+        </form>
+        <ButtonLink href={localePath(routes.paymentReturn, locale)} size="lg" variant="ghost">
+          {t("openCheck")}
+        </ButtonLink>
+      </div>
+      {state.status === "unknown" && !cancelling ? (
+        <Alert variant="warning" live>
+          <span className="flex flex-col items-start gap-3">
+            <span>
+              {t("openUnknown")}
+              {phone ? <> {t("payProblemCall", { phone })}</> : null}
+            </span>
+            <Button
+              variant="secondary"
+              loading={leaving}
+              onClick={() =>
+                startTransition(async () => {
+                  await leavePaidCart();
+                  window.location.assign(cart);
+                })
+              }
+            >
+              {t("openNew")}
+            </Button>
+          </span>
+        </Alert>
+      ) : null}
+    </section>
+  );
+}

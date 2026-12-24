@@ -1,5 +1,5 @@
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
-import { ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
+import { Alert, ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -43,8 +43,10 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export default async function OrderConfirmedPage({ params }: Props) {
+export default async function OrderConfirmedPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
+  // The shopper had cancelled this payment, but it was already taken (issue 1887).
+  const late = (await searchParams).payment === "late";
   setRequestLocale(locale);
   const [t, tAccount, tDays, placed, settings, customer] = await Promise.all([
     getTranslations({ locale, namespace: "order" }),
@@ -110,6 +112,11 @@ export default async function OrderConfirmedPage({ params }: Props) {
         once={purchaseOnceKey(purchase.transaction_id)}
         params={purchase}
       />
+      {late && paid ? (
+        <Alert variant="info">
+          {hotline ? t("latePaidCall", { phone: hotline }) : t("latePaid")}
+        </Alert>
+      ) : null}
       <section
         data-testid="order-hero"
         className="flex flex-col items-center gap-4 rounded-card border border-line-default bg-surface-card px-4 py-8 text-center md:min-h-112.5 md:justify-center md:px-6 md:pt-12 md:pb-10"

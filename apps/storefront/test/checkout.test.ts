@@ -230,6 +230,8 @@ describe("gatewayPayment", () => {
   it("is pending until the gateway says no, for either provider", () => {
     for (const provider of Object.keys(ONLINE_PAYMENTS)) {
       expect(gatewayPayment(cart([[provider, "pending"]]))).toBe("pending");
+      // Paid, but the order is not placed yet: the backend still holds the cart.
+      expect(gatewayPayment(cart([[provider, "captured"]]))).toBe("pending");
       expect(gatewayPayment(cart([[provider, "error"]]))).toBe("failed");
       expect(gatewayPayment(cart([[provider, "canceled"]]))).toBe("failed");
       // A completed cart is never "failed": its order exists.

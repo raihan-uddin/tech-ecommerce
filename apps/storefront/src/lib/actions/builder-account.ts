@@ -209,6 +209,7 @@ export async function acceptQuotation(form: FormData): Promise<void> {
   }
   // The backend only fills the customer's own cart: a guest cart becomes theirs first.
   const owned = await call(`/store/carts/${encodeURIComponent(cartId)}/customer`, "POST");
+  if (owned.body.code === "cart_payment_open") redirect(localePath(routes.cart, locale));
   if (owned.status !== 200) failed(locale, routes.accountQuotations, owned);
   const answer = await call(
     `/store/customers/me/quotations/${encodeURIComponent(id)}/accept`,

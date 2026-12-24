@@ -21,6 +21,7 @@ import { CartPackageGroup } from "../../../components/cart/CartPackageGroup.tsx"
 import { SummaryPackageRow } from "../../../components/cart/SummaryPackageRow.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
+import { OpenPayment } from "../../../components/checkout/OpenPayment.tsx";
 import { CouponField } from "../../../components/cart/CouponField.tsx";
 import { FreeDeliveryStrip } from "../../../components/cart/FreeDeliveryStrip.tsx";
 import { pageCart } from "../../../lib/cart.ts";
@@ -32,7 +33,8 @@ import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
 import { hasContentPage } from "../../../lib/content.ts";
 import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts";
-import { getStorefrontSettings } from "../../../lib/data/settings.ts";
+import { gatewayPayment, openPaymentUrl } from "../../../lib/checkout.ts";
+import { getBusinessSettings, getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
 import { builderOn, packageInstallations } from "../../../lib/builder/server.ts";
@@ -56,12 +58,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CartPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   // "Buy again" (#922) reports the order lines the backend refused.
-  const skippedRaw = (await searchParams).skipped;
+  const query = await searchParams;
+  const skippedRaw = query.skipped;
   const skipped = Number(Array.isArray(skippedRaw) ? skippedRaw[0] : skippedRaw);
   const againSkipped = Number.isInteger(skipped) && skipped > 0 && skipped < 1000 ? skipped : 0;
   setRequestLocale(locale);
-  const [t, tBuilder, tCommon, tCategory, raw, storefront] = await Promise.all([
+  const [t, tCheckout, tBuilder, tCommon, tCategory, raw, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "cart" }),
+    getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "builder" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
@@ -74,6 +78,8 @@ export default async function CartPage({ params, searchParams }: Props) {
   const pdfOn = await builderOn();
   const vat = vatNote(storefront?.tax);
   const cart = raw ? toCartView(raw) : null;
+  // Its payment is open: the cart stays as it is until that is settled (issue 1887).
+  const paying = !!raw && gatewayPayment(raw) === "pending";
 
   const breadcrumb = (
     <Breadcrumb
@@ -200,7 +206,20 @@ export default async function CartPage({ params, searchParams }: Props) {
         />
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[1fr_--spacing(88)] xl:grid-cols-[1fr_--spacing(95)]">
+      {paying ? (
+        <OpenPayment
+          locale={locale}
+          url={openPaymentUrl(raw)}
+          phone={(await getBusinessSettings())?.hotline}
+        />
+      ) : query.payment === "cancelled" ? (
+        <Alert variant="success">{tCheckout("openCancelled")}</Alert>
+      ) : null}
+      {/* A disabled fieldset disables every control in it. */}
+      <fieldset
+        disabled={paying}
+        className="grid min-w-0 grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[1fr_--spacing(88)] xl:grid-cols-[1fr_--spacing(95)]"
+      >
         {/* Left column (T-06 198:6745): the lines, then the cross-sell row. Below lg the wrapper
             dissolves and the row moves under the order summary. */}
         <div className="flex min-w-0 flex-col gap-4 max-lg:contents">
@@ -477,7 +496,13 @@ export default async function CartPage({ params, searchParams }: Props) {
           {/* Desktop only (phones use the sticky bar). A wrapper: the button's own inline-flex
               would beat `hidden`. */}
           <div className="hidden lg:block">
-            <CheckoutLink href={checkoutHref} variant="accent" size="lg" block disabled={blocked}>
+            <CheckoutLink
+              href={checkoutHref}
+              variant="accent"
+              size="lg"
+              block
+              disabled={blocked || paying}
+            >
               {t("checkout")}
             </CheckoutLink>
           </div>
@@ -489,7 +514,7 @@ export default async function CartPage({ params, searchParams }: Props) {
             {t("secure")}
           </p>
         </OrderSummary>
-      </div>
+      </fieldset>
 
       {/* Phones (M07, #911): 84 px sticky total bar at bottom-0, hiding the bottom tab bar. */}
       <div
@@ -506,7 +531,7 @@ export default async function CartPage({ params, searchParams }: Props) {
           size="lg"
           // M07: the button is 262 wide beside the total.
           className="max-w-65.5 min-w-0 flex-1"
-          disabled={blocked}
+          disabled={blocked || paying}
         >
           {t("checkoutShort")}
         </CheckoutLink>

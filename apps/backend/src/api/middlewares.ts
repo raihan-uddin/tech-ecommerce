@@ -108,7 +108,9 @@ import {
   cartIdOwnerGuard,
   cartOwnerGuard,
   collectionOwnerGuard,
+  markCartCancelPayment,
   markCartComplete,
+  markCartQuestion,
   markCartRenew,
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -2174,10 +2176,11 @@ export default defineMiddlewares({
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.
-    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // The marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/cancel-payment", middlewares: [markCartCancelPayment] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
     {
       matcher: "/store/carts/:id",
@@ -2192,7 +2195,10 @@ export default defineMiddlewares({
     { matcher: "/store/payment-collections", middlewares: [cartIdOwnerGuard] },
     { matcher: "/store/payment-collections/:id/*", middlewares: [collectionOwnerGuard] },
     { matcher: "/store/shipping-options", middlewares: [cartIdOwnerGuard] },
-    { matcher: "/store/shipping-options/:id/calculate", middlewares: [cartIdOwnerGuard] },
+    {
+      matcher: "/store/shipping-options/:id/calculate",
+      middlewares: [markCartQuestion, cartIdOwnerGuard],
+    },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
     // A coupon code reaches a cart only through the rate-limited coupon route (issue 912).
