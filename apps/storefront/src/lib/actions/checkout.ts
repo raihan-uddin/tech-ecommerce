@@ -13,6 +13,7 @@ import { getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
 import {
   deliveryCodeFor,
   gatewayPayment,
+  isGatewayPage,
   onlinePaymentCode,
   parseCheckout,
   PICKUP_OFF,
@@ -263,7 +264,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
-      if (typeof url !== "string" || !url.startsWith("https://")) return { status: "gateway" };
+      if (!isGatewayPage(url)) return { status: "gateway" };
       (await cookies()).set(
         PAY_COOKIE,
         option.pickup ? "pickup" : "delivery",

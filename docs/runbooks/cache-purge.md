@@ -24,6 +24,7 @@ Publishing, unpublishing or deleting a guide, an info/policy page or the menus i
 | Normally | up to 60 s (Cloudflare's Edge TTL) |
 | Several saves in a row | up to 20 s more: signals go at most every 20 s, and the last save is always sent |
 | Header and footer menus on page types in `EDGE_STALE_PAGES` | up to about 6 minutes ("Old copy while refreshing" below) |
+| More than about 20 minutes of publishing without a break | up to 10 minutes: the CMS sends up to 3 signals a minute, but the shop takes 60 an hour and then refuses them for a while |
 | The signal fails | up to 10 minutes, when the shop refreshes by itself, plus the time at Cloudflare |
 
 To show it sooner, purge the hostname (step 5) after the shop has the new text.
@@ -39,7 +40,9 @@ To show it sooner, purge the hostname (step 5) after the shop has the new text.
 | `answered 502`, `TypeError`, `TimeoutError` | the `storefront` or `caddy` container is down or starting |
 | `answered 503` | the shop has no usable secret |
 
-**Until the shop reads the CMS (the second half of issue 586)** a live shop shows the info pages and menus that come with the release, whatever is published in the CMS, and the signal changes nothing a visitor can see.
+**While the shop does not read the CMS** (`CMS_SHOP_DB_PASSWORD` is empty, or the `cms` profile is off: [deploy.md](deploy.md) "The shop reads the CMS") it shows the info pages and menus that come with the release, whatever is published in the CMS, and the signal changes nothing a visitor can see.
+
+**After a deploy** `deploy.sh` sends the same signal once, for a shop container that was not made new (the same version again, or after a restore of the CMS database).
 
 ## Does the purge work? (issue 1098)
 
