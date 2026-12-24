@@ -24,6 +24,7 @@
 | Staff cannot open the admin (403 or a Cloudflare login loop) | Cloudflare Access | [cloudflare-access.md](cloudflare-access.md) |
 | Wrong prices or stock after an import or a mistake in admin | data | Find what changed in the audit log (admin API `GET /admin/audit`, `apps/backend/README.md`). Fix it in admin if it is small. [restore.md](restore.md) is the last resort: it also removes every order placed since the backup. |
 | Disk full | host | `df -h`; `docker system df`. Container logs rotate (10 MB × 5). Do **not** remove volumes. |
+| Alert email "no successful backup for N h" | `infra/scripts/backup-freshness.sh` | [backups.md](backups.md): read `backup.log`, fix the cause, run a backup by hand. |
 | Alert email "[audit] ALERT" or many RBAC denies | `infra/scripts/log-alerts.sh` | Read the lines it quotes; treat bulk denies from one account as a possible compromised staff login: switch the account off in admin, then [rotate-secrets.md](rotate-secrets.md) if needed. |
 | Alert email "disk over 80%" | `infra/scripts/disk-alert.sh` | "Disk full" above; one more email comes when it is back under ([monitoring.md](monitoring.md)). |
 | Alert email with "failed job(s)" | `medusa-worker` | An event's subscribers failed 5 times, or a scheduled job failed: [monitoring.md](monitoring.md), "Failed background work". |

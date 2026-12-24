@@ -18,6 +18,7 @@ One Docker Compose stack per client installation and environment, on any Ubuntu 
 | `scripts/deploy.sh`                | Deploy a release: backup → pull → migrate → up → smoke test → rollback on failure                                                                                                                                                                                                         |
 | `scripts/backup.sh` / `restore.sh` | Encrypted `pg_dump` to R2, env file backed up separately / restore one DB                                                                                                                                                                                                                 |
 | `scripts/log-alerts.sh`            | Every 5 min (cron): emails the owner on `[audit] ALERT` log lines and on bulk RBAC denies from medusa-server/worker (any free SMTP account)                                                                                                                                               |
+| `scripts/backup-freshness.sh`      | Every hour (cron): emails the owner when the last successful nightly backup is older than 26 hours (`docs/runbooks/backups.md`) |
 | `scripts/lib.sh`                   | Shared env-file loader: refuses a file that is not mode 600 and never executes it                                                                                                                                                                                                         |
 | `scripts/disk-alert.sh`            | Every 15 min (cron): emails the owner when a disk is over 80% full and when it is back under; keeps the cron logs to 7 days (`docs/runbooks/monitoring.md`)                                                                                                                               |
 
@@ -59,7 +60,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 
 ## 4. Backups and restore
 
-- Nightly (cron) and before every deploy: `pg_dump -Fc` of `medusa` and `payload`, streamed through `age` (owner's public key) to R2 `<project>/db/<kind>/<timestamp>/`; the env file goes to `<project>/env/` separately. Optional `HEARTBEAT_URL` ping on success.
+- Nightly (cron) and before every deploy: `pg_dump -Fc` of `medusa` and `payload`, streamed through `age` (owner's public key) to R2 `<project>/db/<kind>/<timestamp>/`; the env file goes to `<project>/env/` separately. Optional `HEARTBEAT_URL` ping on success. A nightly run that uploaded also writes `backup.last-success` in the env dir; `backup-freshness.sh` (hourly cron) emails `ALERT_EMAIL_TO` when it is older than 26 hours ([runbook](../docs/runbooks/backups.md)).
 - The same run exports new `audit_entry` rows (JSON lines, age-encrypted) to `<project>/audit/<yyyy>/<mm>/`; the watermark is `audit-export.since` in the env dir and only advances after a successful upload.
 - Manual run: `infra/scripts/backup.sh /srv/tmebd-prod manual`.
 - **Restore** (drill #28 on staging before launch; a backup only counts once restored):
