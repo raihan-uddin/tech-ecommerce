@@ -1050,7 +1050,7 @@ test("Google-only account with no password sees notices instead of password/emai
   const email = `google-${Date.now()}@example.com`;
   const created = (await (
     await request.post(`${MOCK}/__mock/google-customer`, {
-      data: { email, first_name: "Nadia", last_name: "Rahman" },
+      data: { email, phone: newPhone(), first_name: "Nadia", last_name: "Rahman" },
     })
   ).json()) as { token: string };
   await page.context().addCookies([
@@ -1063,6 +1063,9 @@ test("Google-only account with no password sees notices instead of password/emai
     main.getByText("You sign in with Google, so this account has no password."),
   ).toBeVisible();
   await expect(main.getByText(/Your email comes from your Google account/)).toBeVisible();
+  // The number is not this account's login, so staff can still change it (#2000).
+  await expect(main.getByText("Call or visit us to change this number.")).toBeVisible();
+  await expect(main.getByText(/Your mobile number is your login/)).toHaveCount(0);
   await expect(main.getByTestId("password-change-form")).toHaveCount(0);
   await expect(main.getByTestId("email-change-form")).toHaveCount(0);
 });

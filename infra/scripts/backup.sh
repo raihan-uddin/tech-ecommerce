@@ -34,6 +34,9 @@ umask 077
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# Ctrl+C or a lost connection ends it here: `docker exec` answers 0 when it is interrupted, and half a
+# backup must never be uploaded as a whole one.
+trap 'exit 130' INT TERM HUP
 mkdir -p "$WORK/db" "$WORK/env"
 
 PG=$(docker ps -qf "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \

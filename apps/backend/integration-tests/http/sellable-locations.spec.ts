@@ -318,6 +318,28 @@ medusaIntegrationTestRunner({
         expect([res.status, res.data.products.length]).toEqual([200, 2]);
       });
 
+      it("an order opened with its token carries no stock numbers either", async () => {
+        await stock(camera.item, main, 57);
+        const { order, order_token } = (await checkout(camera.variant, 2)).data;
+        const at = "items.variant.";
+        for (const fields of [
+          `*${at}inventory_items.inventory.location_levels`,
+          `*${at}inventory`,
+          `+${at}inventory.stocked_quantity`,
+          `+${at}inventory_quantity`,
+        ]) {
+          const res = await api.get(`/store/orders/${order.id}`, {
+            headers: { ...store, "x-order-token": order_token },
+            params: { fields },
+            ...ok,
+          });
+          expect([fields, res.status, res.data.order?.id]).toEqual([fields, 200, order.id]);
+          expect(JSON.stringify(res.data)).not.toMatch(
+            /"(raw_)?(inventory|reservation|location_level|(stocked|reserved|incoming|available)_quantity")/,
+          );
+        }
+      });
+
       async function checkout(variant: string, quantity: number) {
         const cartId = (await newCart(variant, quantity)).data.cart.id;
         const shipping = await getContainer()

@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Payload } from "payload";
 import sharp from "sharp";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // What an editor is told when the image storage fails (issue 2030): with a small S3 stand-in that
 // can answer 500, or never. Skipped unless PAYLOAD_TIMEOUT_DATABASE_URL points at an EMPTY,
@@ -15,11 +15,15 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
   const files = new Map<string, Buffer>();
   /** What the store does with a request; "ok" unless a test says otherwise. */
   let answer: (method: string, file: string) => "ok" | "500" | "silent" = () => "ok";
+  /** Uploads since the test began, with the S3 client's own repeats. */
+  let puts = 0;
   const store = createServer((req, res) => {
-    const file = decodeURIComponent(new URL(req.url!, "http://store").pathname.split("/").pop()!);
+    const { pathname } = new URL(req.url!, "http://store");
+    const file = decodeURIComponent(pathname.replace("/images/", ""));
     const body: Buffer[] = [];
     req.on("data", (chunk: Buffer) => body.push(chunk));
     req.on("end", () => {
+      if (req.method === "PUT") puts++;
       const how = answer(req.method!, file);
       if (how === "silent") return;
       if (how === "500") return res.writeHead(500).end();
@@ -57,6 +61,10 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       { protocol: "http", hostname: "127.0.0.1", port: String(port) },
     ];
   }, 120_000);
+
+  beforeEach(() => {
+    puts = 0;
+  });
 
   afterEach(() => {
     answer = () => "ok";
@@ -131,7 +139,11 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       .execute(statement);
   /** As if the wait of every job were over. */
   const later = () => sql("UPDATE payload_jobs SET wait_until = now() - interval '1 minute'");
+  const releaseImageJobs = async (cms: Payload) =>
+    (await import("../src/payload/image-files.ts")).releaseImageJobs(cms);
   const run = (queue = "images") => payload.jobs.run({ queue, limit: 100 });
+  /** A save fails with its first file; the client still tries the others. */
+  const uploadsEnd = (count: number) => vi.waitFor(() => expect(puts).toBe(count), 10_000);
   const there = (names: string[]) => names.filter((name) => files.has(name));
   const notDeleted = "The image was not deleted. Try again later.";
   const notReplaced = "The image was not saved. The old image is still there. Try again later.";
@@ -234,6 +246,8 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       expect(kept(doc)).toEqual(before);
       expect(await read(doc.id)).toEqual(entry);
       expect(await jobs(doc.id)).toEqual([]);
+      // 3 for the first upload; now 2 that work and 3 tries of the one that fails.
+      await uploadsEnd(3 + 5);
       expect(log()).toMatch(/may be left in the storage: gate.*\.png, gate.*400x/);
     },
     60_000,
@@ -296,6 +310,15 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     }
     expect(await jobs(doc.id)).toMatchObject([{ hasError: true, totalTried: 6 }]);
 
+    // Given up: once more a day later, not before.
+    await releaseImageJobs(payload);
+    expect(await jobs(doc.id)).toMatchObject([{ hasError: true }]);
+    await sql("UPDATE payload_jobs SET updated_at = now() - interval '25 hours'");
+    await releaseImageJobs(payload);
+    expect(await jobs(doc.id)).toMatchObject([{ hasError: false }]);
+    await run();
+    expect(await jobs(doc.id)).toMatchObject([{ hasError: true, totalTried: 7 }]);
+
     // The entry stays while an old file is there, and goes with it.
     const remove = () => payload.delete({ collection: "media", id: doc.id });
     await expect(remove()).rejects.toThrow(notDeleted);
@@ -329,11 +352,10 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     });
     await later();
     await sql("UPDATE payload_jobs SET processing = true, updated_at = now()");
-    const { releaseStuckImageJobs } = await import("../src/payload/image-files.ts");
-    await releaseStuckImageJobs(payload);
+    await releaseImageJobs(payload);
     expect((await jobs(doc.id)).map((job) => job.processing)).toEqual([true, true]);
     await sql("UPDATE payload_jobs SET updated_at = now() - interval '11 minutes'");
-    await releaseStuckImageJobs(payload);
+    await releaseImageJobs(payload);
     await run();
     expect(await jobs(doc.id)).toEqual([]);
     expect(there(old)).toEqual([]);
@@ -369,6 +391,7 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       isPublic: true,
     });
     expect((await payload.count({ collection: "media" })).totalDocs).toBe(totalDocs);
+    await uploadsEnd(3 * 3);
   }, 60_000);
 
   it("two people crop the same image at once: every file has an entry or a job", async () => {
@@ -397,6 +420,90 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     expect(await read(doc.id)).toBeNull();
     expect([...files.keys()].filter((name) => !before.has(name))).toEqual([]);
     expect(namesOf(doc).filter((name) => files.has(name))).toEqual([]);
+  }, 60_000);
+
+  it("an image in a folder of the storage: its files are found there", async () => {
+    const doc = await upload();
+    const move = (name: string) => {
+      files.set(`team/k1/${name}`, files.get(name)!);
+      files.delete(name);
+      return `team/k1/${name}`;
+    };
+    const old = namesOf(doc).map(move);
+    await sql(`UPDATE media SET prefix = 'team', _objectkey = 'k1' WHERE id = ${doc.id}`);
+    const saved = await payload.update({
+      collection: "media",
+      id: doc.id,
+      locale: "en",
+      data: {},
+      file: await png(200),
+    });
+    const now = namesOf(saved).map((name) => `team/k1/${name}`);
+    expect(there(now)).toEqual(now);
+    expect((await jobs(doc.id))[0]!.input.files).toEqual(old);
+    await later();
+    await run();
+    expect(there(old)).toEqual([]);
+    await payload.delete({ collection: "media", id: doc.id });
+    expect(there(now)).toEqual([]);
+  }, 60_000);
+
+  it("a request cannot say which files belong to an image", async () => {
+    const other = await upload(50);
+    const sent = {
+      filename: other.filename,
+      sizes: other.sizes,
+      prefix: "team",
+      _objectKey: "k1",
+    };
+    const doc = await payload.create({
+      collection: "media",
+      locale: "en",
+      data: { alt: "Gate", ...sent },
+      file: await png(10),
+    });
+    const names = namesOf(doc);
+    expect(there(names)).toEqual(names);
+    expect(names.filter((name) => namesOf(other).includes(name))).toEqual([]);
+
+    const changed = { alt: "Door", ...sent };
+    const one = await payload.update({ collection: "media", id: doc.id, data: changed });
+    expect(one.alt).toBe("Door");
+    await payload.update({ collection: "media", where: { id: { equals: doc.id } }, data: changed });
+    const saved = await read(doc.id);
+    expect(namesOf(saved!)).toEqual(names);
+    expect(saved!.prefix || null).toBeNull();
+    expect(saved!._objectKey ?? null).toBeNull();
+
+    await payload.delete({ collection: "media", id: doc.id });
+    expect(there(names)).toEqual([]);
+    expect(there(namesOf(other))).toEqual(namesOf(other));
+  }, 60_000);
+
+  it("several replaced at once, during somebody's crop: every file has an entry or a job", async () => {
+    const doc = await upload();
+    const before = new Set(files.keys());
+    // Comes in while the crop is storing its files, and reads the image before the crop is saved.
+    let replacing: Promise<{ errors: unknown[] }> | undefined;
+    const file = await png(200);
+    answer = (method) => {
+      if (method === "PUT")
+        replacing ??= payload.update({
+          collection: "media",
+          where: { id: { equals: doc.id } },
+          data: {},
+          file,
+        });
+      return "ok";
+    };
+    await crop(doc.id);
+    expect((await replacing)!.errors).toEqual([]);
+    const added = [...files.keys()].filter((name) => !before.has(name));
+    const waiting = (await jobs(doc.id)).flatMap((job) => job.input.files);
+    expect([...namesOf(doc), ...added].sort()).toEqual(
+      [...namesOf((await read(doc.id))!), ...waiting].sort(),
+    );
+    expect(waiting).toHaveLength(6);
   }, 60_000);
 
   it("a store that never answers: the delete ends within a minute, with the message", async () => {

@@ -18,6 +18,7 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { eraseCustomer, readOpenPoints } from "../helpers/erase";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
@@ -481,7 +482,13 @@ medusaIntegrationTestRunner({
             [id, id],
           );
         expect((await noteRows()).map((r) => r.note).sort()).toEqual([NOTE, NOTE, NOTE_2]);
-        const erased = await post(`/admin/customers/${me.customerId}/erase`, { confirm: "ERASE" });
+        // No return is open any more, but the cash for the unit they kept is: the Owner confirms.
+        const unread = await eraseCustomer(api, me.customerId, staff.headers);
+        expect(unread.status).toBe(409);
+        expect(await noteRows()).toHaveLength(3);
+        const { points, tick } = await readOpenPoints(api, me.customerId, staff.headers);
+        expect([points.open_returns, points.unpaid.length]).toEqual([[], 1]);
+        const erased = await eraseCustomer(api, me.customerId, staff.headers, tick);
         expect(erased.status).toBe(200);
         expect(await noteRows()).toEqual([]);
       });
@@ -846,11 +853,10 @@ medusaIntegrationTestRunner({
             updated_at: expect.any(String),
           },
         ]);
-        const erased = await api.post(
-          `/admin/customers/${me.customerId}/erase`,
-          { confirm: "ERASE" },
-          opts(staff.headers),
-        );
+        // A declined request is not an open point; the unpaid cash order is.
+        const { points, tick } = await readOpenPoints(api, me.customerId, staff.headers);
+        expect([points.open_returns, points.unpaid.length]).toEqual([[], 1]);
+        const erased = await eraseCustomer(api, me.customerId, staff.headers, tick);
         expect(erased.data.erased.return_messages).toBe(1);
         expect(await rows("select message from return_notice", [])).toEqual([{ message: null }]);
       });
@@ -979,6 +985,80 @@ medusaIntegrationTestRunner({
           true,
         ]);
         expect(await rows("select count(*)::int as n from return_notice", [])).toEqual([{ n: 1 }]);
+      });
+
+      it("a return that is over does not hold its order in the queue's Returns tab (issue 1900)", async () => {
+        const me = await shopper();
+        const post = async (p: string, body: object = {}) => {
+          const res = await api.post(p, body, opts(staff.headers));
+          expect([p, res.status, res.data.message]).toEqual([p, 200, undefined]);
+        };
+        const requested = async () => {
+          const { id, itemId } = await order(me);
+          resetRateLimits();
+          const res = await api.post(
+            path(id),
+            { items: [{ id: itemId, quantity: 2 }], reason_id: await reason() },
+            opts(headers(me)),
+          );
+          const returnId = res.data.return.id as string;
+          await post(`/admin/returns/${returnId}/request`);
+          return { id, itemId, returnId };
+        };
+        const receiveOne = async (r: { itemId: string; returnId: string }) => {
+          await post(`/admin/returns/${r.returnId}/receive`);
+          await post(`/admin/returns/${r.returnId}/receive-items`, {
+            items: [{ id: r.itemId, quantity: 1 }],
+          });
+          await post(`/admin/returns/${r.returnId}/receive/confirm`);
+        };
+        /** The order ids in the Returns tab; its count and the CSV must say the same. */
+        const inReturnsTab = async () => {
+          const get = async (p: string) => {
+            const res = await api.get(p, opts(staff.headers));
+            expect([p, res.status]).toEqual([p, 200]);
+            return res.data;
+          };
+          const tab = await get("/admin/order-queue?tab=returns");
+          const all = await get("/admin/order-queue?tab=all");
+          const csv = ((await get("/admin/order-queue/export")) as string).trim().split("\r\n");
+          const statuses = csv.slice(1).map((line) => line.split(",")[2]);
+          const n = tab.orders.length as number;
+          expect(tab.counts).toMatchObject({ returns: n, delivered: all.count - n });
+          expect(statuses.filter((s) => s === "returns")).toHaveLength(n);
+          expect(statuses.filter((s) => s === "delivered")).toHaveLength(all.count - n);
+          return (tab.orders as { id: string }[]).map((o) => o.id).sort();
+        };
+
+        // The customer asked and nobody answered yet: in the tab. Staff decline it: out of it.
+        const asked = await order(me);
+        const askedId = await askedFor(asked.id, asked.itemId, me);
+        expect(await inReturnsTab()).toEqual([asked.id]);
+        await api.delete(`/admin/returns/${askedId}/request`, opts(staff.headers));
+        expect(await inReturnsTab()).toEqual([]);
+
+        const parts = await requested();
+        const kept = await requested();
+        const cancelled = await requested();
+        const both = [parts.id, kept.id].sort();
+        expect(await inReturnsTab()).toEqual([...both, cancelled.id].sort());
+        await post(`/admin/returns/${cancelled.returnId}/cancel`);
+        expect(await inReturnsTab()).toEqual(both);
+
+        // One of two arrived: the order still waits.
+        await receiveOne(parts);
+        await receiveOne(kept);
+        expect(await inReturnsTab()).toEqual(both);
+
+        // The other one arrives on another day.
+        await receiveOne(parts);
+        expect(await inReturnsTab()).toEqual([kept.id]);
+
+        // The customer keeps the other one: staff finish the return, and can take that back.
+        expect((await notice(kept.returnId, { finished: true })).status).toBe(200);
+        expect(await inReturnsTab()).toEqual([]);
+        expect((await notice(kept.returnId, { finished: false })).status).toBe(200);
+        expect(await inReturnsTab()).toEqual([kept.id]);
       });
 
       it("an exchange and a claim are not shown as a return, confirmed or received", async () => {

@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { S3, type S3ClientConfig } from "@aws-sdk/client-s3";
 import { type PostgresAdapter, sql } from "@payloadcms/db-postgres";
+import { buildStoragePathData, sanitizePrefix } from "@payloadcms/plugin-cloud-storage/utilities";
 import {
   APIError,
+  NotFound,
   type CollectionAfterChangeHook,
   type CollectionAfterDeleteHook,
   type CollectionBeforeChangeHook,
@@ -24,6 +26,7 @@ import { bilingual, say, type AdminText } from "../lib/cms/admin-text.ts";
 //   because pages with their addresses can be at Cloudflare for some more minutes.
 // - Two changes to one image wait for each other. Otherwise the second would work with the old
 //   names, and the first one's files would stay in the storage without an entry.
+// - Which files belong to an image is never taken from a request.
 
 const notDeleted = bilingual(
   "The image was not deleted. Try again later.",
@@ -41,14 +44,20 @@ const notSaved = bilingual(
 type Image = {
   filename?: string | null;
   prefix?: string | null;
+  _objectKey?: string | null;
   sizes?: Record<string, { filename?: string | null } | null | undefined> | null;
 };
 
-/** The original and every size, as they are called in the bucket. */
-const filesOf = (image: Image | null | undefined): string[] =>
-  [image?.filename, ...Object.values(image?.sizes ?? {}).map((size) => size?.filename)]
+/** The original and every size, as the storage plugin calls them in the bucket. */
+const filesOf = (image: Image | null | undefined): string[] => {
+  const docPrefix = [image?.prefix, image?._objectKey]
+    .map((folder) => sanitizePrefix(folder ?? ""))
+    .filter(Boolean)
+    .join("/");
+  return [image?.filename, ...Object.values(image?.sizes ?? {}).map((size) => size?.filename)]
     .filter((name): name is string => !!name)
-    .map((name) => (image?.prefix ? `${image.prefix}/${name}` : name));
+    .map((filename) => buildStoragePathData({ docPrefix, filename }).storageFilePath);
+};
 
 /** Longer than any page can show an old address: 10 minutes in the shop, 10 at Cloudflare. */
 const OLD_FILES_WAIT_MS = 60 * 60_000;
@@ -68,6 +77,14 @@ async function inTransaction(req: PayloadRequest, statement: ReturnType<typeof s
 const lockImage = (req: PayloadRequest, id: number) =>
   inTransaction(req, sql`SELECT id FROM media WHERE id = ${id} FOR UPDATE`);
 
+/** As it is in the database, in this request's transaction. */
+const readImage = (req: PayloadRequest, id: number) =>
+  req.payload.db.findOne<Image & { id: number }>({
+    collection: "media",
+    where: { id: { equals: id } },
+    req,
+  });
+
 /** Old files of an image that wait for their job, or whose job has given up. */
 async function waitingFiles(req: PayloadRequest, id: number): Promise<string[]> {
   const { rows } = await inTransaction(
@@ -77,11 +94,17 @@ async function waitingFiles(req: PayloadRequest, id: number): Promise<string[]> 
   return (rows as { input: { files: string[] } }[]).flatMap((job) => job.input.files);
 }
 
-/** Give back the jobs of a CMS process that stopped in the middle of one. They may run twice. */
-export async function releaseStuckImageJobs(payload: Payload): Promise<void> {
+/**
+ * Before each check of the queue: give back the jobs of a CMS process that stopped in the middle
+ * of one (they may run twice), and try those that gave up once more every day.
+ */
+export async function releaseImageJobs(payload: Payload): Promise<void> {
   await (payload.db as unknown as PostgresAdapter).drizzle.execute(
-    sql`UPDATE payload_jobs SET processing = false, updated_at = now()
-        WHERE task_slug = ${JOB} AND processing AND updated_at < now() - interval '10 minutes'`,
+    sql`UPDATE payload_jobs SET processing = false, has_error = false, updated_at = now()
+        WHERE task_slug = ${JOB} AND (
+          (processing AND updated_at < now() - interval '10 minutes') OR
+          (has_error AND updated_at < now() - interval '1 day')
+        )`,
   );
 }
 
@@ -133,8 +156,8 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
       { name: "image", type: "number", required: true },
       { name: "files", type: "text", hasMany: true, required: true },
     ],
-    // Tried again after 5, 10, 20, 40 and 80 minutes. Each failure logs the names; after the last
-    // one the job stays in the table, and deleting the image tries its files once more.
+    // Tried again after 5, 10, 20, 40 and 80 minutes. Each failure logs the names. Then
+    // once a day (releaseImageJobs), and when the image is deleted.
     retries: { attempts: 5, backoff: { type: "exponential", delay: 5 * 60_000 } },
     handler: async ({ input, req: { payload } }) => {
       const { files } = input;
@@ -178,11 +201,7 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
   const beforeDelete: CollectionBeforeDeleteHook = async ({ id, req }) => {
     await lockImage(req, Number(id));
     // Read here: the document of afterDelete has only the fields the request asked for.
-    const image = await req.payload.db.findOne<Image & { id: number }>({
-      collection: "media",
-      where: { id: { equals: id } },
-      req,
-    });
+    const image = await readImage(req, Number(id));
     const files = [...new Set([...filesOf(image), ...(await waitingFiles(req, Number(id)))])];
     if (req.context.imagesInBulk) await removeOrFail(req, Number(id), files);
     else req.context.imageFiles = { id, files };
@@ -192,10 +211,32 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
     if (noted && noted.id === id) await removeOrFail(req, Number(id), noted.files);
   };
 
+  /** Files an image had when its save began, by its id. */
+  const oldFiles = (req: PayloadRequest) =>
+    (req.context.oldImageFiles ??= new Map()) as Map<number, string[]>;
+
   // Every upload gets a name that was never used: a crop would write over the old file (Payload
   // keeps the name), and a new image could take the name of an old file that waits for its job.
-  const newNames: CollectionBeforeChangeHook = ({ data, req }) => {
-    if (!req.file || req.context.skipCloudStorage || typeof data.filename !== "string") return data;
+  // The folder, and the names when there is no new file, stay as they are in the database.
+  const setNames: CollectionBeforeChangeHook = async ({ data, operation, originalDoc, req }) => {
+    if (req.context.skipCloudStorage) return data;
+    let stored: Image | null = null;
+    if (operation === "update") {
+      const id = Number(originalDoc.id);
+      // Several at once: Payload read them before anything was locked.
+      await lockImage(req, id);
+      stored = await readImage(req, id);
+      if (!stored) throw new NotFound(req.t);
+      oldFiles(req).set(id, filesOf(stored));
+    }
+    data.prefix = stored?.prefix;
+    data._objectKey = stored?._objectKey;
+    if (!req.file) {
+      data.filename = stored?.filename;
+      data.sizes = stored?.sizes;
+      return data;
+    }
+    if (typeof data.filename !== "string") return data;
     const stem = data.filename.replace(/\.[^.]*$/, "");
     const renamed = `${stem.replace(/-v[0-9a-f]{6}$/, "")}-v${randomBytes(3).toString("hex")}`;
     const rename = (name: string) =>
@@ -210,13 +251,13 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
   const save =
     (upload: CollectionAfterChangeHook): CollectionAfterChangeHook =>
     async (args) => {
-      const { doc, operation, previousDoc, req } = args;
+      const { doc, operation, req } = args;
       // The plugin's save inside the save, or no new file.
       if (req.context.skipCloudStorage || !req.file) return upload(args);
       try {
         // Without the previous document the plugin leaves the old files alone.
         const saved: unknown = await upload({ ...args, previousDoc: undefined });
-        const old = operation === "update" ? filesOf(previousDoc) : [];
+        const old = (operation === "update" && oldFiles(req).get(Number(doc.id))) || [];
         // Saved together with the image, or not at all.
         if (old.length)
           await req.payload.jobs.queue({
@@ -252,7 +293,7 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
             hooks: {
               ...hooks,
               beforeOperation: [begin, ...(hooks?.beforeOperation ?? [])],
-              beforeChange: [newNames, ...(hooks?.beforeChange ?? [])],
+              beforeChange: [setNames, ...(hooks?.beforeChange ?? [])],
               beforeDelete: [...(hooks?.beforeDelete ?? []), beforeDelete],
               // Before the shop is told, and before the plugin's own delete, which finds nothing left.
               afterDelete: [afterDelete, ...(hooks?.afterDelete ?? [])],

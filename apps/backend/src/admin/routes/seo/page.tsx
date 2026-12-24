@@ -712,6 +712,7 @@ function CrawlersSection() {
                   return (
                     <div key={c.id} className="flex items-center gap-x-2">
                       <Switch
+                        className="shrink-0"
                         id={`crawler-${c.id}`}
                         checked={allowed}
                         disabled={!canEdit || !stored.data || save.isPending}

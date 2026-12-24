@@ -161,7 +161,12 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                     bn='দাম ও "কার্টে যোগ করুন" বাটন লুকানো থাকবে; গ্রাহক আপনাকে কল করবেন। চালু করলে ক্যাশে দাম মুছে যাবে; পরে প্রাইস এডিটরে আবার দিন।'
                   />
                 </div>
-                <Switch id="call_for_price" checked={cfp} onCheckedChange={setCfp} />
+                <Switch
+                  className="shrink-0"
+                  id="call_for_price"
+                  checked={cfp}
+                  onCheckedChange={setCfp}
+                />
               </div>
               <div className="flex justify-end">
                 <Button

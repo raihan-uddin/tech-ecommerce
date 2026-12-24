@@ -17,7 +17,7 @@ import { Posts } from "./payload/collections/posts.ts";
 import { shopReadsCms } from "./payload/enabled.ts";
 import { Users } from "./payload/collections/users.ts";
 import { editorBangla } from "./payload/editor-bangla.ts";
-import { IMAGE_QUEUE, imageFiles, releaseStuckImageJobs } from "./payload/image-files.ts";
+import { IMAGE_QUEUE, imageFiles, releaseImageJobs } from "./payload/image-files.ts";
 import { Menus } from "./payload/globals/menus.ts";
 import { migrations } from "./payload/migrations/index.ts";
 import { releaseStuckJobs } from "./payload/scheduled-jobs.ts";
@@ -141,7 +141,7 @@ export default buildConfig({
     tasks: [images.task],
     // Before each check: jobs cut off by a restart go back in the queue.
     shouldAutoRun: async (payload) => {
-      await Promise.all([releaseStuckJobs(payload), releaseStuckImageJobs(payload)]).catch(
+      await Promise.all([releaseStuckJobs(payload), releaseImageJobs(payload)]).catch(
         (err: unknown) =>
           payload.logger.error({ err, msg: "CMS schedule: stuck jobs not checked" }),
       );

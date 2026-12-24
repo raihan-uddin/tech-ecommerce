@@ -10,6 +10,7 @@ import {
   ZONES,
   type DeliveryZone,
 } from "../../lib/delivery-zone.ts";
+import { useEarlyTap } from "../useEarlyTap.ts";
 
 // The zone lives in localStorage and is shared by every card on the page (the phone and the
 // desktop copy), so switching one switches both. The server renders the default zone; the
@@ -118,6 +119,7 @@ export function DeliveryCard({
   const zone = useSyncExternalStore(subscribe, readZone, () => DEFAULT_ZONE);
   const [open, setOpen] = useState(false);
   const chosen = zones?.[zone];
+  const change = useEarlyTap(() => setOpen((o) => !o));
 
   return (
     <section
@@ -139,7 +141,7 @@ export function DeliveryCard({
             type="button"
             aria-expanded={open}
             aria-controls={`${id}-zones`}
-            onClick={() => setOpen((o) => !o)}
+            {...change}
             className="tap-target flex w-full items-center gap-2 rounded-md border border-line-default bg-surface-card px-2.5 py-2 text-left hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
             <IconMapPin size={16} aria-hidden className="shrink-0 text-brand-primary-text" />

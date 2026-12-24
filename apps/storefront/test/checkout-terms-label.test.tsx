@@ -15,7 +15,7 @@ vi.mock("../src/lib/actions/checkout.ts", () => ({
   placeOrder: async () => ({ status: "idle" }),
 }));
 
-type Legal = { terms: boolean; refund: boolean; privacy: boolean };
+type Legal = Parameters<typeof CheckoutForm>[0]["legalPages"];
 
 const line = {
   id: "li_mouse",
@@ -80,6 +80,14 @@ describe("checkout terms checkbox (issue 1549)", () => {
     const html = termsLabel({ terms: true, refund: true, privacy: true }, "bn");
     expect(links(html)).toHaveLength(3);
     expect(text(html)).toContain("আমি শর্তাবলি, রিফান্ড নীতি ও গোপনীয়তা নীতি মেনে নিচ্ছি");
+  });
+
+  it.each(["en", "bn"] as const)("%s: an unpublished page keeps its words, no link", (locale) => {
+    const all = termsLabel({ terms: true, refund: true, privacy: true }, locale);
+    const html = termsLabel({ terms: "words", refund: true, privacy: "words" }, locale);
+    expect(text(html)).toBe(text(all));
+    expect(links(html)).toHaveLength(1);
+    expect(html).not.toMatch(/href="[^"]*\/(terms|privacy)"/);
   });
 
   it("with no page keeps the plain sentence, no links, and a named checkbox", () => {
