@@ -12,6 +12,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { currentAuditActor } from "../../lib/audit/actor";
+import type { AuditInput } from "../../lib/audit/record";
 import { listFilterPageViews } from "../../lib/filter-pages";
 import { descriptionOutdatesStatus } from "../../lib/product-text-guard";
 import {
@@ -258,6 +259,27 @@ export async function applyPendingProductSlugRedirects(
   });
 }
 
+/** Sent with the activity log entry as its data; `subscribers/content-marks-cleared.ts` writes it. */
+export const CONTENT_MARKS_CLEARED = "product.content_marks_cleared";
+/** Most product ids one entry names; `count` is always the full number. */
+export const MAX_AUDITED_MARKS = 200;
+
+/** The activity log entry for the marks one update cleared: the products under their old mark. */
+export function contentMarksEntry(marks: ContentMark[]): Omit<AuditInput, "actor"> {
+  const was: Record<string, string[]> = {};
+  for (const { id, mark } of marks.slice(0, MAX_AUDITED_MARKS)) (was[String(mark)] ??= []).push(id);
+  return {
+    action: "product.content_mark.clear",
+    entity_type: "product",
+    // One product: the entry is part of that product's own history.
+    entity_id: marks.length === 1 ? marks[0]!.id : null,
+    before: { content_status: was },
+    after: { content_status: null, count: marks.length, reason: "description changed" },
+  };
+}
+
+type HookRun = { runId?: string; transactionId?: string; eventGroupId?: string };
+
 /**
  * Called from `updateProductsWorkflow.hooks.productsUpdated`, so every writer of a description
  * follows one rule: the core product routes, the batch route, Medusa's CSV import and our own
@@ -267,21 +289,36 @@ export async function applyPendingProductSlugRedirects(
  */
 export async function clearOutdatedContentMarks(
   container: MedusaContainer,
-  ctx: { runId?: string; transactionId?: string },
+  ctx: HookRun,
   approved = false,
 ): Promise<ContentMark[] | undefined> {
   const key = runKey(ctx);
   const marks = pendingContentMarks.get(key);
   pendingContentMarks.delete(key);
   if (!marks || approved) return undefined;
+  // Before the write: when either fails, the workflow fails and Medusa drops the event.
+  await container.resolve(Modules.EVENT_BUS).emit({
+    name: CONTENT_MARKS_CLEARED,
+    data: { ...contentMarksEntry(marks), actor: currentAuditActor() },
+    metadata: { eventGroupId: ctx.eventGroupId },
+  });
   await container
     .resolve(Modules.PRODUCT)
     .updateProducts({ id: marks.map((m) => m.id) }, { metadata: { content_status: "" } });
   return marks;
 }
 
-/** Puts the marks back when the workflow fails after the hook. */
-export async function restoreContentMarks(container: MedusaContainer, marks: ContentMark[]) {
+/** Puts the marks back when the workflow fails after the hook, and takes back the log entry. */
+export async function restoreContentMarks(
+  container: MedusaContainer,
+  marks: ContentMark[],
+  ctx: HookRun,
+) {
+  if (ctx.eventGroupId) {
+    await container
+      .resolve(Modules.EVENT_BUS)
+      .clearGroupedEvents(ctx.eventGroupId, { eventNames: [CONTENT_MARKS_CLEARED] });
+  }
   for (const mark of new Set(marks.map((m) => m.mark))) {
     await container
       .resolve(Modules.PRODUCT)

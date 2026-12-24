@@ -734,6 +734,21 @@ medusaIntegrationTestRunner({
           expect(after.description).toBe("New words.");
           expect(after.metadata).not.toHaveProperty("content_status");
           expect(after.metadata.title_bn).toBe("ক\u09cbড নাম");
+          // The activity log says why the mark is gone, and who changed the text.
+          const cleared = () => entries("product.content_mark.clear");
+          for (let i = 0; i < 50 && !(await cleared()).length; i++) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          expect(await cleared()).toEqual([
+            expect.objectContaining({
+              entity_type: "product",
+              entity_id: productId,
+              actor_role: "owner",
+              actor_user_id: expect.any(String),
+              before: { content_status: { unique: [productId] } },
+              after: { content_status: null, count: 1, reason: "description changed" },
+            }),
+          ]);
           // A write that changes the description and marks it keeps its mark.
           const marked = await post(
             core,
@@ -765,6 +780,21 @@ medusaIntegrationTestRunner({
           expect((await update(both)).status).toBe(200);
           expect((await product()).metadata.content_status).toBe("unique");
           expect((await update({ ...both, description: "Other words." })).status).toBe(200);
+          expect((await product()).metadata).not.toHaveProperty("content_status");
+
+          // Only the catalogue loader may say that a text was approved: from staff the product
+          // route ignores it and clears the mark, the batch route refuses the whole request.
+          const claim = {
+            description: "Claims approval.",
+            metadata: { content_status: "unique" },
+            additional_data: { description_approved: true },
+          };
+          expect((await single({ metadata: claim.metadata })).status).toBe(200);
+          const { description: stored } = await product();
+          expect((await update(claim)).status).toBe(400);
+          expect(await product()).toMatchObject({ description: stored, metadata: claim.metadata });
+          expect((await single(claim)).status).toBe(200);
+          expect((await product()).description).toBe(claim.description);
           expect((await product()).metadata).not.toHaveProperty("content_status");
         });
 

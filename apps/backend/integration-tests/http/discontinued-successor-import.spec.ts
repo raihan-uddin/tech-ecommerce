@@ -93,6 +93,22 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "products.import.keys_stripped" });
 
+      const markAudits = () =>
+        getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "product.content_mark.clear" });
+
+      /** Entries are written just after the workflow: waits for `n`, then a moment for too many. */
+      const markEntries = async (n: number) => {
+        for (let i = 0; i < 50 && (await markAudits()).length < n; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        await new Promise((r) => setTimeout(r, 300));
+        const entries = await markAudits();
+        expect(entries).toHaveLength(n);
+        return entries;
+      };
+
       /** The import runs in the background after the confirm call returns. */
       const imported = async (handle: string, existingId: string, title: string) => {
         for (let i = 0; i < 100; i++) {
@@ -294,6 +310,18 @@ medusaIntegrationTestRunner({
             "New words.",
             { note: "before", content_status: "distributor_copy" },
           ]);
+          // One entry for the file, with exactly the products that lost their mark.
+          const [entry] = await markEntries(1);
+          expect(entry).toMatchObject({
+            entity_type: "product",
+            entity_id: null,
+            after: { content_status: null, count: 3 },
+          });
+          const was = entry!.before as { content_status: Record<string, string[]> };
+          expect(Object.keys(was.content_status)).toEqual(["unique"]);
+          expect([...was.content_status.unique!].sort()).toEqual(
+            [ids.changed, ids["changed-no-metadata"], ids["mark-sent-back"]].sort(),
+          );
         },
       );
 
@@ -328,6 +356,11 @@ medusaIntegrationTestRunner({
           await update((_id, i) => ({ description: i < 250 ? "New words." : "Old words." }));
           expect(await marks()).toBe(50);
           expect(calls).toHaveBeenCalledTimes(1);
+          // One entry however many products: the full count, and the first 200 ids.
+          const [entry] = await markEntries(1);
+          expect(entry).toMatchObject({ entity_id: null, after: { count: 250 } });
+          const was = entry!.before as { content_status: { unique: string[] } };
+          expect(new Set(was.content_status.unique).size).toBe(200);
         } finally {
           calls.mockRestore();
         }
@@ -373,6 +406,8 @@ medusaIntegrationTestRunner({
             metadata: { content_status: p.title, note: "before" },
           });
         }
+        // The log cannot be corrected, so it says nothing about marks that are still there.
+        await markEntries(0);
       });
     });
   },

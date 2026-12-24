@@ -72,7 +72,7 @@ updateProductsWorkflow.hooks.productsUpdated(
       brandUndo = { productIds, brandId, previous };
     }
 
-    const run = ctx as { runId?: string; transactionId?: string };
+    const run = ctx as { runId?: string; transactionId?: string; eventGroupId?: string };
     const redirectUndo: SlugRedirectUndo | undefined = await applyPendingProductSlugRedirects(
       container,
       run,
@@ -86,9 +86,10 @@ updateProductsWorkflow.hooks.productsUpdated(
     if (!brandUndo && !redirectUndo && !contentMarks) return new StepResponse(undefined);
     return new StepResponse(undefined, { brandUndo, redirectUndo, contentMarks });
   },
-  async (undo, { container }) => {
+  async (undo, ctx) => {
     if (!undo) return;
-    if (undo.contentMarks) await restoreContentMarks(container, undo.contentMarks);
+    const { container } = ctx;
+    if (undo.contentMarks) await restoreContentMarks(container, undo.contentMarks, ctx);
     if (undo.redirectUndo) {
       await undoSlugRedirects(container, undo.redirectUndo);
     }
