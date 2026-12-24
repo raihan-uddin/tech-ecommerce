@@ -1526,6 +1526,7 @@ for (const bn of [false, true]) {
           pickup_ready: false,
         },
       ],
+      money: { to_return: 5000, paid: 5080, due: 2000 },
     });
     await signIn(page, phone, `${bn ? "/bn" : ""}/account/orders/${order.id}`, bn);
     const main = page.locator("main");
@@ -1543,7 +1544,15 @@ for (const bn of [false, true]) {
     await expect(lines.nth(0)).toContainText(bn ? "ফেরত দিতে হবে: 1" : "To return: 1");
     await expect(lines.nth(1)).toContainText(bn ? "রিপ্লেসমেন্ট পণ্য" : "Replacement");
     await expect(lines.nth(0)).not.toContainText(bn ? "রিপ্লেসমেন্ট" : "Replacement");
+    // What is paid and still to pay, under the total.
+    const totals = main.locator("section[aria-labelledby=payment]");
+    await expect(totals).toContainText(
+      bn ? "যে পণ্য ফেরত দেবেন− ৳5,000" : "Items to return− ৳5,000",
+    );
+    await expect(totals).toContainText(bn ? "পেমেন্ট হয়েছে৳5,080" : "Paid৳5,080");
+    await expect(totals).toContainText(bn ? "দেওয়া বাকি৳2,000" : "Still to pay৳2,000");
     expect(await axeViolations(page)).toEqual([]);
     expect(await lowContrast(page, "[data-testid=exchange-states]")).toEqual([]);
+    expect(await lowContrast(page, "section[aria-labelledby=payment]")).toEqual([]);
   });
 }

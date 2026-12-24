@@ -1,8 +1,17 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import {
+  balanceOf,
+  deliveredCod,
+  PARCEL_COD_FIELDS,
+  parcelCod,
+  uncollectedCod,
+  type CodOrder,
+} from "./courier-api/booking";
 import { trackingTemplates } from "./couriers";
 import { fulfilmentType } from "./email/order-emails";
 import { receivedUnits } from "./order-return";
+import { COD_PROVIDER } from "./seed-store";
 import { shipmentView, type ShipmentView } from "./shipments";
 
 /**
@@ -174,5 +183,64 @@ export async function exchangeViews(
         pickup_ready: pickup && typeof readyAt === "string" && readyAt > e.begun_at,
       };
     }),
+  );
+}
+
+/** The money of an order with an exchange, as its invoice says it. */
+export type ExchangeMoney = {
+  /** What the products still to be returned are worth: in the order's total, but not owed. */
+  to_return: number;
+  /** Recorded as received, less what is recorded as refunded. */
+  paid: number;
+  due: number;
+};
+
+/**
+ * null when our records do not say for certain what the customer still owes. The rules are the ones
+ * of the parcels' cash: staff read "Check" for a parcel, or a delivered one has cash that is not
+ * recorded. Then "Paid" would be wrong too. The same for an open amount that no courier collects
+ * (paid online or in the showroom).
+ */
+export function exchangeMoney(order: CodOrder): ExchangeMoney | null {
+  const balance = Math.round(balanceOf(order));
+  const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
+  if (
+    Number.isNaN(balance) ||
+    uncollectedCod(order) === null ||
+    deliveredCod(order) ||
+    parcels.some((f) => parcelCod(order, f) === null)
+  )
+    return null;
+  const sum = (rows?: { amount: unknown }[] | null) =>
+    (rows ?? []).reduce((n, r) => n + Number(r.amount), 0);
+  let paid = 0;
+  let open = 0;
+  for (const p of (order.payment_collections ?? []).flatMap((c) => c.payments ?? [])) {
+    const got = p.captured_at ? Number(p.amount) : sum(p.captures);
+    paid += got - sum(p.refunds);
+    if (p.provider_id === COD_PROVIDER && !p.canceled_at) open += Number(p.amount) - got;
+  }
+  const due = Math.max(0, balance);
+  if (due !== Math.round(open)) return null;
+  return {
+    to_return: Math.round(Number(order.summary?.pending_difference)) - balance,
+    paid: Math.round(paid),
+    due,
+  };
+}
+
+/** `exchangeMoney` of the orders that have an exchange, by order id. */
+export async function exchangeMoneyOf(
+  container: MedusaContainer,
+  exchanges: Pick<OrderExchange, "order_id">[],
+): Promise<Map<string, ExchangeMoney | null>> {
+  if (!exchanges.length) return new Map();
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: PARCEL_COD_FIELDS,
+    filters: { id: [...new Set(exchanges.map((e) => e.order_id))] },
+  });
+  return new Map(
+    (data as unknown as (CodOrder & { id: string })[]).map((o) => [o.id, exchangeMoney(o)]),
   );
 }

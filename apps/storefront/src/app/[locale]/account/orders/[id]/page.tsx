@@ -113,6 +113,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const number = String(order.display_id);
   const status = trackingStatus(tracking);
   const pickup = tracking.fulfilment === "pickup";
+  const { money } = tracking;
   const payment = paidOnline(order) ? t("paidOnline") : pickup ? t("showroom") : t("cod");
   const ready = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
   const steps = timeline(
@@ -387,6 +388,28 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 {formatPrice(order.total)}
               </dd>
             </div>
+            {money ? (
+              <>
+                {money.to_return > 0 ? (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-fg-secondary">{tExchange("toReturnValue")}</dt>
+                    <dd className="tabular-nums">{`− ${formatPrice(money.to_return)}`}</dd>
+                  </div>
+                ) : null}
+                <div className="flex justify-between gap-4">
+                  <dt className="text-fg-secondary">{tExchange("paid")}</dt>
+                  <dd className="tabular-nums" data-testid="order-paid">
+                    {formatPrice(money.paid)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4 font-semibold text-fg-primary">
+                  <dt>{tExchange("due")}</dt>
+                  <dd className="tabular-nums" data-testid="order-due">
+                    {formatPrice(money.due)}
+                  </dd>
+                </div>
+              </>
+            ) : null}
           </dl>
         </section>
       </div>

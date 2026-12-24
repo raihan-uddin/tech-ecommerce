@@ -262,6 +262,15 @@ export interface Tracking {
   returns?: OrderReturn[];
   /** Its accepted exchanges, newest first (issue 2098). */
   exchanges?: Exchange[];
+  /** With an exchange, when the shop's records are certain; never for a guest. */
+  money?: ExchangeMoney | null;
+}
+
+/** What is paid and still to pay; `to_return`: products in the total that are to come back. */
+export interface ExchangeMoney {
+  to_return: number;
+  paid: number;
+  due: number;
 }
 
 /** One exchange of an order; `item_id` and `title` only for the signed-in customer. */

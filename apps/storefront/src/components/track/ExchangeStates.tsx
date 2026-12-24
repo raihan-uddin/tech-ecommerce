@@ -6,7 +6,8 @@ import { CourierStatusLine } from "./CourierStatusLine.tsx";
 /**
  * The accepted exchanges of an order (issue 2098), on the account order page and in the guest
  * lookup: what the customer returns, and the replacement with the state of each of its parcels. The
- * guest reads no product names (the backend sends none). Nothing here speaks of money.
+ * guest reads no product names (the backend sends none). Nothing here speaks of money: that is
+ * in the totals of the order page.
  */
 export function ExchangeStates({ exchanges, locale }: { exchanges: Exchange[]; locale: Locale }) {
   const t = useTranslations("exchange");

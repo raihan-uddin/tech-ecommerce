@@ -90,6 +90,11 @@ Signed in, each product also has `item_id` and `title`. The guest answer has nei
 a phone number are not enough to read what somebody bought. A parcel with replacements only is not in
 `shipments`, and does not change `status` or `delivered_at`.
 
+Signed in, an order with an exchange also has `money`: `paid` (recorded, less recorded refunds), `due` and
+`to_return` (the value of products still to come back, which the order's total has but the customer does not
+owe). It is null when our records are not certain: staff read "Check" for a parcel, or a delivered parcel's cash
+is not recorded. The guest answer never has it. The invoice shows the same amounts.
+
 Each shipment:
 
 | Field               | Type             | Meaning                                                                                                                                                                                                                  |

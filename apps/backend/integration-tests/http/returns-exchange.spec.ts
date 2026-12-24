@@ -8,7 +8,7 @@ import {
 import { buildOrderEmailData } from "../../src/lib/email/order-emails";
 import { buildInvoices, type InvoiceData } from "../../src/lib/invoice/data";
 import { invoiceTotals } from "../../src/lib/invoice/pdf";
-import { exchangeViews, orderExchanges } from "../../src/lib/order-exchange";
+import { exchangeMoneyOf, exchangeViews, orderExchanges } from "../../src/lib/order-exchange";
 import { orderReturnStates } from "../../src/lib/order-return";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
@@ -449,6 +449,7 @@ medusaIntegrationTestRunner({
         };
         const looked = await order.lookup();
         expect(looked).toMatchObject({ status: "delivered", exchanges: [waiting] });
+        expect(looked).not.toHaveProperty("money");
         const title = "Camera with counted stock";
         const [accepted] = await orderExchanges(container, [order.id]);
         expect(accepted!.shipping_methods).toEqual([
@@ -469,6 +470,17 @@ medusaIntegrationTestRunner({
           [false, 1, 0],
           [true, 0, 0],
         ]);
+        // The old unit is in the total until it is back, but is not owed: the lines add up.
+        const money = async () => {
+          const [invoice] = await buildInvoices(container, [order.id], "en");
+          const { to_return, paid, due } = invoice!.money!;
+          expect(invoice!.total - to_return - paid).toBe(due);
+          expect((await exchangeMoneyOf(container, [accepted!])).get(order.id)).toEqual(
+            invoice!.money,
+          );
+          return { to_return, due };
+        };
+        expect(await money()).toEqual({ to_return: PRICE, due: 0 });
 
         // Same product, same price: nothing to pay or refund. The replacement is reserved.
         const exchange = (
@@ -513,6 +525,7 @@ medusaIntegrationTestRunner({
           [false, 0, 1],
           [true, 0, 0],
         ]);
+        expect(await money()).toEqual({ to_return: 0, due: 0 });
 
         // The replacement's own parcel; the order's timeline keeps its first delivery (issue 2098).
         const { fulfillments } = (

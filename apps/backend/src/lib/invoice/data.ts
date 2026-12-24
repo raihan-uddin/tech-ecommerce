@@ -2,7 +2,12 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { contactLines, fulfilmentType, orderCoupon } from "../email/order-emails";
 import type { Locale } from "../email/templates";
-import { orderExchanges, type OrderExchange } from "../order-exchange";
+import {
+  exchangeMoneyOf,
+  orderExchanges,
+  type ExchangeMoney,
+  type OrderExchange,
+} from "../order-exchange";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { returnedItems, withoutPaymentFee } from "../settings/schemas";
 
@@ -60,6 +65,8 @@ export type InvoiceData = {
   /** null when the shop's VAT rate is 0: the invoice then has no VAT line. */
   vat: { rate_pct: number; amount: number; included: boolean } | null;
   total: number;
+  /** After an exchange (issue 2098); null without one, or when our records are not certain. */
+  money: ExchangeMoney | null;
 };
 
 export type LegalId = "trade_licence" | "tin" | "bin" | "dbid";
@@ -181,6 +188,7 @@ export function invoiceOf(
   tax: TaxSetting,
   locale: Locale,
   exchanges: OrderExchange[] = [],
+  money: ExchangeMoney | null = null,
 ): InvoiceData {
   const a = order.shipping_address ?? {};
   const providers = (order.payment_collections ?? []).flatMap((c) =>
@@ -250,6 +258,7 @@ export function invoiceOf(
         ? { rate_pct: rate, amount: Number(order.tax_total), included: !!tax?.prices_include_tax }
         : null,
     total: Number(order.total),
+    money,
   };
 }
 
@@ -284,6 +293,7 @@ export async function buildInvoices(
         orders.map((o) => o.id),
       )
     : [];
+  const money = await exchangeMoneyOf(container, exchanges);
   const byId = new Map(orders.map((o) => [o.id, o]));
   const invoices: InvoiceData[] = [];
   for (const id of orderIds) {
@@ -297,6 +307,7 @@ export async function buildInvoices(
         tax,
         locale,
         exchanges.filter((e) => e.order_id === id),
+        money.get(id),
       ),
     );
   }

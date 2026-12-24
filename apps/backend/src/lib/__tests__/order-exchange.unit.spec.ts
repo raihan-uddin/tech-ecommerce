@@ -10,7 +10,13 @@ jest.mock("../email/order-emails", () => ({
 }));
 
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { exchangeViews, onlyReplacements, type OrderExchange } from "../order-exchange";
+import type { CodOrder } from "../courier-api/booking";
+import {
+  exchangeMoney,
+  exchangeViews,
+  onlyReplacements,
+  type OrderExchange,
+} from "../order-exchange";
 import { trackingView, type TrackingOrderRow } from "../order-tracking";
 
 // Exchanges as the customer sees them (issue 2098): which parcel is the replacement's.
@@ -111,4 +117,59 @@ it("a guest reads quantities, never which product or line it is", async () => {
   expect(JSON.stringify(guest)).not.toMatch(/camera|item_id|title/);
   const own = await exchangeViews(container, order(first), [exchange()], true);
   expect(own[0]!.replacement).toEqual([{ item_id: "new", title: "New camera", quantity: 2 }]);
+});
+
+describe("exchangeMoney: total 12,080 with the old product of 5,000 and the new one of 7,000", () => {
+  const paid = { provider_id: "pp_system_default", amount: 5080, captured_at: T };
+  const open = { provider_id: "pp_system_default", amount: 2000 };
+  const gone = (cod_amount: number, over: object = {}) => ({
+    id: "f1",
+    created_at: T,
+    shipped_at: T,
+    delivered_at: T,
+    requires_shipping: true,
+    metadata: { cod_amount },
+    ...over,
+  });
+  const money = (payments: object[], fulfillments: object[], over: object = {}) =>
+    exchangeMoney({
+      version: 2,
+      summary: { pending_difference: 7000 },
+      items: [
+        {
+          id: "old",
+          quantity: 1,
+          unit_price: 5000,
+          is_tax_inclusive: true,
+          requires_shipping: true,
+          detail: { return_requested_quantity: 1 },
+        },
+      ],
+      returns: [{ status: "requested", exchange_id: "e", items: [{ item_id: "old" }] }],
+      fulfillments,
+      payment_collections: [{ payments }],
+      ...over,
+    } as unknown as CodOrder);
+
+  it("paid before the first parcel: what is paid and what the replacement costs more", () => {
+    expect(money([paid, open], [gone(0)])).toEqual({ to_return: 5000, paid: 5080, due: 2000 });
+  });
+  it("the shop owes the customer: nothing to pay", () => {
+    expect(money([paid], [gone(0)], { summary: { pending_difference: 3000 } })).toEqual({
+      to_return: 5000,
+      paid: 5080,
+      due: 0,
+    });
+  });
+  it("nothing is said when our records are not certain", () => {
+    // The first parcel brought cash and a new amount is open: staff read "Check".
+    expect(money([paid, open], [gone(5080)])).toBeNull();
+    // Delivered, its cash not recorded.
+    expect(
+      money([{ ...open, amount: 7080 }], [gone(5080)], { summary: { pending_difference: 12080 } }),
+    ).toBeNull();
+    // Open, but not with a courier.
+    expect(money([paid, { ...open, provider_id: "pp_other" }], [gone(0)])).toBeNull();
+    expect(money([paid, open], [gone(0)], { summary: null })).toBeNull();
+  });
 });
