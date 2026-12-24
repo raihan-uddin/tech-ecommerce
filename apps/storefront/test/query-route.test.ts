@@ -11,11 +11,15 @@ import {
   isCleanQuery,
   isInternalPath,
   isProductHandle,
+  missingRoute,
+  NOT_FOUND_SEGMENT,
   OWN_ROUTES,
   PRODUCT_SEGMENT,
   QUERY_SEGMENT,
 } from "../src/lib/query-route.ts";
 import {
+  allCategoryHandles,
+  categoryHandles,
   forgetTopCategories,
   getTopCategoryHandles,
   topCategoryHandles,
@@ -226,6 +230,68 @@ describe("catalogueRoutePath (issue 1274)", () => {
   });
 });
 
+describe("missingRoute (issue 1482)", () => {
+  const categories = new Set(["cctv-camera", "ip-camera", "network", "ক্যামেরা"]);
+  const missing = (
+    path: string,
+    known: ReadonlySet<string> | null = products,
+    all: ReadonlySet<string> | null = categories,
+  ) => missingRoute(path, locales, "en", all, known);
+
+  it("is sure of a path too deep, or with no category in its last two segments", () => {
+    for (const path of ["/a/b/c/d", "/cctv-camera/ip-camera/dahua/x", "/product/x", "/a/b/c"]) {
+      expect(missing(path), path).toEqual({ locale: "en", lookup: null });
+    }
+    expect(missing("/bn/old-shop/item")).toEqual({ locale: "bn", lookup: null });
+    // Four segments need no list.
+    expect(missing("/a/b/c/d", null, null)).toEqual({ locale: "en", lookup: null });
+  });
+
+  it("leaves a path that may be a category, a redirect to one or a landing page to the page", () => {
+    for (const path of [
+      "/cctv-camera",
+      "/bn/network",
+      "/ip-camera",
+      "/cctv-camera/ip-camera",
+      "/wrong-parent/ip-camera",
+      "/cctv-camera/dahua",
+      "/cctv-camera/ip-camera/dahua",
+      "/%E0%A6%95%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%AE%E0%A7%87%E0%A6%B0%E0%A6%BE",
+    ]) {
+      expect(missing(path), path).toBeNull();
+    }
+  });
+
+  it("asks for a product lookup for a one-segment path that is not in the list", () => {
+    expect(missing("/no-such-page")).toEqual({ locale: "en", lookup: "no-such-page" });
+    expect(missing("/bn/no-such-page")).toEqual({ locale: "bn", lookup: "no-such-page" });
+    // Not a handle's shape: the page looks nothing up once there is a list, nor does the proxy.
+    expect(missing("/wp_admin_x")).toEqual({ locale: "en", lookup: null });
+    expect(missing("/Admin")).toEqual({ locale: "en", lookup: null });
+    // No list yet: any segment may be a product (a staff-typed or Unicode handle).
+    expect(missing("/wp_admin_x", null)).toEqual({ locale: "en", lookup: "wp_admin_x" });
+    // A known product is served by its twin, never looked up here.
+    expect(missing("/hikvision-ipc2102-4mp")).toBeNull();
+  });
+
+  it("judges nothing without the category list, on the shop's other routes or a bad path", () => {
+    for (const path of ["/no-such-page", "/product/x", "/a/b/c"]) {
+      expect(missing(path, products, null), path).toBeNull();
+    }
+    for (const path of [
+      "/",
+      "/bn",
+      "/brand/x",
+      "/guides/a/b/c/d",
+      "/bn/account/x/y",
+      "/%E0%A4%A",
+    ]) {
+      expect(missing(path), path).toBeNull();
+    }
+    expect(NOT_FOUND_SEGMENT).toBe("not-found");
+  });
+});
+
 describe("hasPageQuery, isCleanQuery, isInternalPath, topCategoryHandles", () => {
   it("tells a page query from tags", () => {
     expect(hasPageQuery(new URLSearchParams("UTM_Source=x"))).toBe(false);
@@ -260,6 +326,23 @@ describe("hasPageQuery, isCleanQuery, isInternalPath, topCategoryHandles", () =>
     expect([...topCategoryHandles(feed)]).toEqual(["cctv-camera", "network"]);
     expect(topCategoryHandles(null).size).toBe(0);
   });
+
+  it("lists every category's handle, or nothing when the list is not whole (issue 1482)", () => {
+    const feed = {
+      product_categories: [
+        { handle: "cctv-camera", parent_category_id: null },
+        { handle: "ip-camera", parent_category_id: "pcat_1" },
+      ],
+    };
+    expect([...allCategoryHandles(feed)!]).toEqual(["cctv-camera", "ip-camera"]);
+    expect(allCategoryHandles(null)).toBeNull();
+    expect(allCategoryHandles({ product_categories: [{ handle: "a" }, {}] })).toBeNull();
+    // A full page of results may have more behind it.
+    const full = {
+      product_categories: Array.from({ length: 500 }, (_, i) => ({ handle: `c${i}` })),
+    };
+    expect(allCategoryHandles(full)).toBeNull();
+  });
 });
 
 describe("getTopCategoryHandles", () => {
@@ -279,7 +362,32 @@ describe("getTopCategoryHandles", () => {
     expect([...(await getTopCategoryHandles())]).toEqual(["cctv-camera"]);
     expect(second).not.toHaveBeenCalled();
     forgetTopCategories();
+    // From a revalidation until the fresh list arrives, no category is known to be missing.
+    expect(categoryHandles()).toBeNull();
     expect([...(await getTopCategoryHandles())]).toEqual(["cctv-camera", "solar"]);
+    expect([...categoryHandles()!]).toEqual(["cctv-camera", "solar"]);
+  });
+
+  it("knows no category handles after a failed load (issue 1482)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 503 })),
+    );
+    forgetTopCategories();
+    // The old top-level list stays; the full list is unknown.
+    expect([...(await getTopCategoryHandles())]).toEqual(["cctv-camera", "solar"]);
+    expect(categoryHandles()).toBeNull();
+    vi.restoreAllMocks();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ product_categories: [{ handle: "cctv-camera" }, { handle: "solar" }] }),
+      ),
+    );
+    forgetTopCategories();
+    await getTopCategoryHandles();
+    expect([...categoryHandles()!]).toEqual(["cctv-camera", "solar"]);
   });
 
   it("never holds a request on a slow backend: the old list answers, the new one follows (issue 1306)", async () => {

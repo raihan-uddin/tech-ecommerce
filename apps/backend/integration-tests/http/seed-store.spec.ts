@@ -10,6 +10,7 @@ import {
   DELIVERY_DHAKA,
   DELIVERY_OUTSIDE,
   PAYMENT_PROVIDERS,
+  RETURN_REASONS,
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
   locationKey,
@@ -164,8 +165,35 @@ medusaIntegrationTestRunner({
               ...pickups.map(() => [STORE_PICKUP, [0, 0]] as const),
             ].sort(([a], [b]) => String(a).localeCompare(String(b))),
           );
+
+          // Return reasons (issue 348), each with its Bangla label
+          const reasons = await container.resolve(Modules.ORDER).listReturnReasons({});
+          expect(reasons.map((r) => r.value).sort()).toEqual(
+            RETURN_REASONS.map((r) => r.value).sort(),
+          );
+          for (const r of RETURN_REASONS) {
+            expect(reasons.find((x) => x.value === r.value)).toMatchObject({
+              label: r.label,
+              metadata: { label_bn: r.label_bn },
+            });
+          }
         },
       );
+
+      it("issue 348: a return reason staff renamed or deleted is not seeded again", async () => {
+        const container = getContainer();
+        await seedStore(container, clients[0]!);
+        const orders = container.resolve(Modules.ORDER);
+        const reasons = await orders.listReturnReasons({});
+        const [renamed, deleted] = reasons;
+        await orders.updateReturnReasons(renamed!.id, { value: "faulty", label: "Faulty" });
+        await orders.softDeleteReturnReasons([deleted!.id]);
+
+        expect((await seedStore(container, clients[0]!)).created).toEqual([]);
+        const after = await orders.listReturnReasons({});
+        expect(after).toHaveLength(RETURN_REASONS.length - 1);
+        expect(after.find((r) => r.id === renamed!.id)).toMatchObject({ label: "Faulty" });
+      });
 
       it("keeps staff edits and renames: no duplicates after renaming store, sets and key", async () => {
         const container = getContainer();

@@ -1,6 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { catalogueChanged } from "../lib/builder/catalogue-version";
 import { syncSearchProducts } from "../lib/search/sync";
 import { revalidateProducts } from "../lib/storefront-revalidate";
 
@@ -105,6 +106,8 @@ export default async function searchSync({
   event: { name, data },
   container,
 }: SubscriberArgs<Data>) {
+  // The Package Builder's kept catalogue is made of the same data (issue 1582).
+  catalogueChanged();
   let products: string[] = [];
   try {
     products = await affectedProducts(container, name, data);

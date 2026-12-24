@@ -9,6 +9,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { demandSettings } from "../../lib/demand-settings";
+import { sendableAlerts } from "../../lib/email-confirmation";
 import { currentPrices } from "../../lib/price-history";
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
@@ -120,13 +121,18 @@ const markStep = createStep(
     const alerts = await demand.listPriceAlerts(
       { variant_id: variant_ids, status: "active" },
       {
-        select: ["id", "variant_id", "product_id", "email", "target_amount"],
+        select: ["id", "variant_id", "product_id", "email", "target_amount", "customer_id"],
         order: { created_at: "ASC" },
       },
     );
     if (!alerts.length) return new StepResponse(none, [] as string[]);
     const prices = await currentPrices(container, [...new Set(alerts.map((a) => a.product_id))]);
-    const reached = alerts.filter((a) => (prices.get(a.variant_id) ?? Infinity) <= a.target_amount);
+    // An account's alert goes only to its confirmed address (issue 1588): until then it stays
+    // `active` and goes out with a later run.
+    const reached = await sendableAlerts(
+      container,
+      alerts.filter((a) => (prices.get(a.variant_id) ?? Infinity) <= a.target_amount),
+    );
     const ids = reached.map((a) => a.id);
     if (!ids.length) return new StepResponse(none, [] as string[]);
     const seen = new Set<string>();

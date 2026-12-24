@@ -38,6 +38,8 @@ The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regi
 
 `MEDUSA_WORKER_MODE` = `shared` (local default), `server` (HTTP + admin) or `worker` (subscribers, jobs; admin disabled). With `REDIS_URL` set, the event bus, workflow engine and locking use Redis; without it (tests) Medusa's in-memory modules are used.
 
+**Retries and failed background work (issue 25).** On Redis, an event whose subscriber throws is tried 5 times in all (5, 10, 20 and 40 seconds apart); only the subscribers that failed run again. So a subscriber must be safe to run twice: queue emails with an `idempotency_key` (`queueEmail`), claim rows in one statement, and check before writing. Do not catch an error just to hide it: throw, and the event bus tries again. After the last attempt our event bus module (`src/modules/event-bus-redis`, Medusa's with a report on top) logs one `[jobs] ALERT …` line at error level with the event, the subscribers and the record ids (`id`, `ids`; never the payload). A scheduled job is not tried again: it runs at its next time, and Medusa logs `Scheduled job <name> failed with error: …` at error level. Error level goes to the error tracker; `infra/scripts/log-alerts.sh` emails both lines (`docs/runbooks/monitoring.md`). Redis keeps no finished event and at most 500 failed ones for 7 days (`medusa-config.ts`). The in-memory event bus (no `REDIS_URL`) never retries.
+
 ## Catalogue import (#64, `src/lib/import-catalogue.ts`)
 
 ```sh
