@@ -5,7 +5,7 @@
 // Safe to re-run: users that exist are left alone (their role is set again).
 // Also three spec attributes (`e2e_filter_a|b|c`) for the category filters spec: the store seed
 // has none, and attribute definitions otherwise come only from a catalogue import.
-// Also ten waiting reviews for the Reviews screen.
+// Also ten waiting reviews for the Reviews screen, and a customer deleted from the list with an order.
 // Plain CommonJS with no imports: `medusa exec` requires this from outside the backend package,
 // so modules are resolved from the container by their registration keys.
 
@@ -72,6 +72,35 @@ async function seedStaff({ container }) {
   if (missing.length) await attributes.createAttributes(missing);
   console.log(`attributes: ${FILTER_ATTRIBUTES.map((a) => a.key).join(", ")}`);
   await seedReviews(container);
+  await seedDeletedCustomer(container);
+}
+
+// A customer who was deleted from the list, with a cancelled order (tests/changes/
+// account-deletion.spec.ts, issue 2010). The server refuses that delete now, so it is made here.
+const DELETED_EMAIL = "deleted-customer@e2e.invalid";
+
+async function seedDeletedCustomer(container) {
+  const orders = container.resolve("order");
+  const existing = await orders.listOrders({ email: DELETED_EMAIL });
+  if (existing.length) return;
+  const customers = container.resolve("customer");
+  const customer = await customers.createCustomers({ email: DELETED_EMAIL, first_name: "Deleted" });
+  const [region] = await container.resolve("region").listRegions({}, { take: 1 });
+  const [channel] = await container.resolve("sales_channel").listSalesChannels({}, { take: 1 });
+  const address = { first_name: "Deleted", address_1: "Road 1", city: "Dhaka", country_code: "bd" };
+  await orders.createOrders({
+    status: "canceled",
+    customer_id: customer.id,
+    email: DELETED_EMAIL,
+    currency_code: "bdt",
+    region_id: region?.id,
+    sales_channel_id: channel?.id,
+    shipping_address: address,
+    billing_address: address,
+    items: [{ title: "E2E deleted customer", quantity: 1, unit_price: 100 }],
+  });
+  await customers.softDeleteCustomers([customer.id]);
+  console.log("customer: 1 deleted, with an order");
 }
 
 // Ten waiting reviews for the Reviews screen (tests/changes/reviews.spec.ts, issue 326). The

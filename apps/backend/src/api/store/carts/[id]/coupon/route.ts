@@ -22,7 +22,7 @@ type CartRow = {
   email?: string | null;
   completed_at?: string | Date | null;
   promotions?: ({ code?: string | null; is_automatic?: boolean } | null)[] | null;
-  items?: { metadata?: Record<string, unknown> | null; original_total?: number | null }[] | null;
+  items?: Parameters<typeof couponRefusal>[1] | null;
 };
 
 /** The open cart's coupon codes (automatic promotions are not coupons) and its lines. */
@@ -37,6 +37,13 @@ async function openCart(req: MedusaRequest) {
       "promotions.is_automatic",
       "items.metadata",
       "items.original_total",
+      "items.quantity",
+      "items.product.id",
+      "items.product.collection_id",
+      "items.product.type_id",
+      "items.product.categories.id",
+      "items.product.tags.id",
+      "items.is_discountable",
     ],
     filters: { id: req.params.id! },
   });
@@ -65,7 +72,9 @@ const oneAtATime = <T>(req: MedusaRequest, fn: () => Promise<T>) =>
  * 200 `{ coupon: { code } }` (the code as staff wrote it); read the cart again for the totals.
  * 400 `{ type, code, message, minimum? }` with `code` one of `coupon_invalid` (unknown or not
  * live), `coupon_expired`, `coupon_min_spend` (+ `minimum` in taka), `coupon_not_applicable`,
- * `coupon_login` (limited per customer and the cart is a guest's, or per email and it has none), `coupon_already_applied`.
+ * `coupon_quotation` (only products of an accepted quotation, issue 2054), `coupon_buy_get` (a
+ * "Buy X Get Y" code, and not all its products are in the cart), `coupon_login` (limited per
+ * customer and the cart is a guest's, or per email and it has none), `coupon_already_applied`.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof ApplyCouponBody>>,
