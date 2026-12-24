@@ -74,8 +74,9 @@ longer asked about until the courier is switched on again.
 ## Tracking numbers a customer cannot look up
 
 Track order finds a parcel by a number of 6 to 64 English letters, digits and signs, without
-spaces, on an order of the last 60 days. The admin refuses any other number. This read-only query
-lists parcels saved before that rule (`dc`: [README.md](README.md)):
+spaces, on an order of the last 60 days; capital or small letters do not matter. The admin refuses
+any other number **typed by hand**. A parcel booked through a courier's API skips that check: its
+number is saved as the courier gave it. This read-only query lists parcels with another number (`dc`: [README.md](README.md)):
 
 ```sh
 dc exec -T postgres psql -U postgres -d medusa -c "

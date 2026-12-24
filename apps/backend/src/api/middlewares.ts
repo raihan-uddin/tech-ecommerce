@@ -91,6 +91,7 @@ import {
   refuseWhileBooking,
 } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
+import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import {
@@ -147,7 +148,7 @@ import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/rout
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
-import { plainPathOnly } from "../lib/plain-path";
+import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
@@ -158,9 +159,8 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
-import { checkProductText, descriptionOutdatesStatus } from "../lib/product-text-guard";
+import { checkProductText } from "../lib/product-text-guard";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
 /**
@@ -260,23 +260,30 @@ export function requireTrackingNumber(
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
+  if (!(req.body as { labels?: unknown[] } | undefined)?.labels?.length) {
+    return refuseTrackingNumber(res);
+  }
+  checkLabels(req, res, next);
+}
+
+const refuseTrackingNumber = (res: MedusaResponse) =>
+  void res.status(400).json({
+    type: "invalid_data",
+    message: `Enter the courier's tracking number (at least ${TRACKING_NUMBER_MIN} characters) before marking the order shipped.`,
+  });
+
+/** The same rules for the labels of a new fulfilment, which may have none yet. */
+export function checkLabels(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   type Label = { tracking_number?: unknown; tracking_url?: unknown };
-  const labels = (req.body as { labels?: Label[] } | undefined)?.labels;
+  const labels = (req.body as { labels?: Label[] } | undefined)?.labels ?? [];
   const ok =
     Array.isArray(labels) &&
-    labels.length > 0 &&
     labels.every(
       (l) =>
         typeof l?.tracking_number === "string" &&
         l.tracking_number.trim().length >= TRACKING_NUMBER_MIN,
     );
-  if (!ok) {
-    res.status(400).json({
-      type: "invalid_data",
-      message: `Enter the courier's tracking number (at least ${TRACKING_NUMBER_MIN} characters) before marking the order shipped.`,
-    });
-    return;
-  }
+  if (!ok) return refuseTrackingNumber(res);
   if (!labels.every((l) => TRACKING_NUMBER.test((l.tracking_number as string).trim()))) {
     res.status(400).json({
       type: "invalid_data",
@@ -655,45 +662,6 @@ export function guardProductText(
   next();
 }
 
-/**
- * `content_status` says whose text the description is, so a core product update, single or batch,
- * that changes the description clears the mark unless it sets one itself (issue 303). Medusa's
- * edit form resends the description unchanged, hence the comparison with the stored one.
- */
-export async function clearOutdatedContentStatus(
-  req: MedusaRequest,
-  _res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  try {
-    type Write = { id?: unknown; description?: unknown; metadata?: Record<string, unknown> | null };
-    const writes = [req.body, req.validatedBody]
-      .flatMap<{ id: unknown; write: Write | undefined }>((b) => {
-        const body = b as (Write & { update?: unknown }) | undefined;
-        return Array.isArray(body?.update)
-          ? (body.update as Write[]).map((write) => ({ id: write?.id, write }))
-          : [{ id: req.params.id as unknown, write: body }];
-      })
-      .filter(({ write }) => write && typeof write === "object" && "description" in write);
-    const ids = [...new Set(writes.map((w) => w.id))].filter((id) => typeof id === "string");
-    if (ids.length) {
-      const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
-        entity: "product",
-        fields: ["id", "description", "metadata"],
-        filters: { id: ids },
-      });
-      const stored = new Map<unknown, (typeof data)[number]>(data.map((p) => [p.id, p]));
-      for (const { id, write } of writes) {
-        if (write && descriptionOutdatesStatus(stored.get(id), write))
-          write.metadata = { ...write.metadata, content_status: "" };
-      }
-    }
-    next();
-  } catch (e) {
-    next(e as Error);
-  }
-}
-
 /** Invoice PDFs: 30 per staff member and 120 per IP in 15 minutes. */
 const invoiceLimit = (name: string) =>
   rateLimit({
@@ -765,7 +733,10 @@ const leadDayLimit = rateLimit({
 });
 
 export default defineMiddlewares({
+  errorHandler: handleError,
   routes: [
+    // Stays first: request paths must be valid, on every route.
+    { matcher: "/", middlewares: [validPathOnly] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     // customerFacingAnswers: store answers carry only customer-facing order fields and product
@@ -953,17 +924,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch, guardProductText, clearOutdatedContentStatus],
+      middlewares: [guardSuccessorMetadataBatch, guardProductText],
     },
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      middlewares: [
-        staffOwnsNoindex,
-        guardSuccessorMetadata,
-        guardProductText,
-        clearOutdatedContentStatus,
-      ],
+      middlewares: [staffOwnsNoindex, guardSuccessorMetadata, guardProductText],
     },
     // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
     { matcher: "/admin/products/import", methods: ["POST"], middlewares: [auditImportStrips] },
@@ -1201,7 +1167,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [dropServerParcelKeys, holdOrderLock(orderInPath)],
     },
-    { matcher: "/admin/fulfillments", methods: ["POST"], middlewares: [dropServerParcelKeys] },
+    {
+      matcher: "/admin/fulfillments",
+      methods: ["POST"],
+      middlewares: [checkLabels, dropServerParcelKeys],
+    },
     ...["/admin/fulfillments/:id/shipment", "/admin/fulfillments/:id/cancel"].map((matcher) => ({
       matcher,
       methods: ["POST" as const],
@@ -1219,6 +1189,13 @@ export default defineMiddlewares({
       methods: ["POST" as const],
       middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
     })),
+    // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
+    // after the order lock above (same path, registered first).
+    {
+      matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [packFromReservedLocation],
+    },
     {
       // Core's cancel refunds what is captured: a capture must not land between the customer's or
       // the pickup hold's last check and that cancel, or a refund would start with no staff.
@@ -1265,7 +1242,9 @@ export default defineMiddlewares({
           identifiers: (req) => {
             // Issue 505: a courier tracking number is counted the same way ("t:" keeps it apart).
             const { displayId, trackingNumber } = lookupInput(req.body);
-            return [displayId ? String(displayId) : trackingNumber && `t:${trackingNumber}`];
+            // Its spellings share one counter, as the lookup finds them all.
+            const tracking = trackingNumber && `t:${trackingNumber.toUpperCase()}`;
+            return [displayId ? String(displayId) : tracking];
           },
         }),
         rateLimit({

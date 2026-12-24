@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { shortDate } from "../../lib/dates";
 import {
   ALERT_STATUS,
@@ -219,7 +220,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Product requests", bn: "পণ্যের অনুরোধ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -279,7 +280,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
               );
             })}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       <Pager count={q.data?.count ?? 0} offset={offset} setOffset={setOffset} />
     </>
@@ -356,7 +357,7 @@ function AlertsTable({ contacts, canEdit }: { contacts: boolean; canEdit: boolea
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <Table>
+        <ScrollTable label={{ en: "Notify me", bn: "স্টকে এলে জানান" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -403,7 +404,7 @@ function AlertsTable({ contacts, canEdit }: { contacts: boolean; canEdit: boolea
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       <Pager count={q.data?.count ?? 0} offset={offset} setOffset={setOffset} />
     </>
