@@ -113,7 +113,8 @@ Where: **Orders → Draft Orders**. Your role needs *Create phone and showroom o
 
 From here on it is the same as an order from the website: pack it, send it, and record the money when it is in the shop's hands. After the conversion the way of paying cannot be changed.
 
-- **The customer pays something in advance** (bKash by hand, bank): choose **Cash on delivery**, convert the draft, and then record the advance on the order. The courier collects only the rest.
+- **The customer pays something in advance** (bKash by hand, bank), **home delivery**: choose **Cash on delivery** and convert the draft. When the money is in the shop, and before you send or book the parcel, record it as described in "The customer pays an advance". The courier then collects only the rest. Never use it for cash that was taken at the delivery.
+- **In advance, with Store pickup:** an advance cannot be recorded there. Write the amount in a note on the order and take only the rest at the counter. When the shop has all the money, record it once with **Payment received**.
 - **Store pickup switched off** in Theme & layout is only for customers on the website. You can still choose **Pay at showroom** for somebody who is in the showroom.
 - A draft holds no stock, and no money can be recorded on it.
 
