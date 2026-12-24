@@ -2,6 +2,7 @@ import { Button, Container, Input, Label, Text, toast, usePrompt } from "@medusa
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { SENT_NOT_RECORDED } from "../../lib/payments/section-titles";
 import { shortDate } from "../lib/dates";
 import { useLang } from "../lib/i18n";
 import { formatTakaExact } from "../lib/money";
@@ -235,8 +236,8 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
           }),
       description: r.refund_reference
         ? t({
-            en: `${r.gateway} confirmed that it sent this refund. No money is sent from here, and it cannot be undone.`,
-            bn: `${r.gateway} নিশ্চিত করেছে যে রিফান্ডটি পাঠানো হয়েছে। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।`,
+            en: `${r.gateway} confirmed that it already sent this refund. This only records it. No money is sent from here, and it cannot be undone.`,
+            bn: `${r.gateway} নিশ্চিত করেছে যে রিফান্ডটি আগেই পাঠানো হয়েছে। এতে শুধু সেটি রেকর্ড হবে। এখান থেকে কোনো টাকা পাঠানো হয় না, আর এটি ফেরানো যাবে না।`,
           })
         : sent
           ? t({
@@ -417,13 +418,10 @@ export function UnsettledPayments() {
       rows: refundRows((r) => !r.refund_reference),
     },
     {
-      title: {
-        en: "Refund sent, but not recorded",
-        bn: "রিফান্ড পাঠানো হয়েছে, কিন্তু রেকর্ড হয়নি",
-      },
+      title: SENT_NOT_RECORDED,
       help: {
-        en: "The gateway sent these refunds, but the shop could not save them. Record them here. Until then nothing else of the payment is refunded.",
-        bn: "গেটওয়ে এই রিফান্ডগুলো পাঠিয়েছে, কিন্তু শপ সেভ করতে পারেনি। এখানে রেকর্ড করুন। তার আগে এই পেমেন্টের আর কোনো রিফান্ড হবে না।",
+        en: "The gateway already sent these refunds, but the shop could not save them. Do not send them again, or the customer gets the money twice. Record them here. Until then nothing else of the payment is refunded.",
+        bn: "গেটওয়ে এই রিফান্ডগুলো আগেই পাঠিয়েছে, কিন্তু শপ সেভ করতে পারেনি। আবার পাঠাবেন না, তাহলে গ্রাহক দুবার টাকা পাবেন। এখানে রেকর্ড করুন। তার আগে এই পেমেন্টের আর কোনো রিফান্ড হবে না।",
       },
       rows: refundRows((r) => !!r.refund_reference),
     },

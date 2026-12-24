@@ -5,6 +5,7 @@ import {
   refundSentByHand,
   type RefundSentResult,
 } from "../../../../../lib/payments/unsettled-payments";
+import { SENT_NOT_RECORDED } from "../../../../../lib/payments/section-titles";
 import { refuseUnlessStaff } from "../../staff-only";
 
 export const RefundSentBody = z
@@ -25,8 +26,8 @@ export const REFUND_SENT_REFUSED: Record<Exclude<RefundSentResult, "recorded">, 
     "A refund with this reference is already recorded for this payment. / " +
     "এই রেফারেন্সের রিফান্ড এই পেমেন্টে আগেই রেকর্ড করা হয়েছে।",
   already_sent:
-    "The gateway already sent an earlier refund of this payment. Record that one first, on this page under “Refund sent, but not recorded”. Nothing was recorded now. / " +
-    "গেটওয়ে এই পেমেন্টের আগের একটি রিফান্ড পাঠিয়েছে। আগে এই পেজে “রিফান্ড পাঠানো হয়েছে, কিন্তু রেকর্ড হয়নি” অংশে সেটি রেকর্ড করুন। এখন কিছু রেকর্ড করা হয়নি।",
+    `Nothing was recorded now. The gateway already sent an earlier refund of this payment. Do not send it again: record it first, on this page under “${SENT_NOT_RECORDED.en}”. / ` +
+    `এখন কিছু রেকর্ড করা হয়নি। গেটওয়ে এই পেমেন্টের একটি রিফান্ড আগেই পাঠিয়েছে। সেটি আবার পাঠাবেন না: আগে এই পেজে “${SENT_NOT_RECORDED.bn}” অংশে রেকর্ড করুন।`,
   unclear:
     "It is not known whether an earlier refund of this payment was sent. Answer that first, on this page under “Was this refund sent?”. Nothing was recorded now. / " +
     "এই পেমেন্টের আগের একটি রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি। আগে এই পেজে “এই রিফান্ড কি পাঠানো হয়েছে?” অংশে উত্তর দিন। এখন কিছু রেকর্ড করা হয়নি।",

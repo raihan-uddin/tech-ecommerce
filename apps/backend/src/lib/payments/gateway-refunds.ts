@@ -353,8 +353,8 @@ const REFUND_REPEATED =
   "Another refund of this payment was just made, so this one was not sent or recorded. Reload the order and check. If you really mean a second refund, wait a minute and try again. / " +
   "এই পেমেন্টের একটি রিফান্ড এইমাত্র করা হয়েছে, তাই এটি পাঠানো বা রেকর্ড করা হয়নি। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।";
 const REFUND_ANSWERED =
-  "A colleague has just answered for an earlier refund of this payment. Nothing was sent or recorded now. Reload the order and check before you refund. / " +
-  "এইমাত্র একজন সহকর্মী এই পেমেন্টের আগের একটি রিফান্ডের উত্তর দিয়েছেন। এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। রিফান্ড করার আগে অর্ডারটি রিলোড করে দেখুন।";
+  "Nothing was sent or recorded now: somebody has just recorded whether an earlier refund of this payment was sent. Reload the order and check what is already refunded before you refund again. / " +
+  "এখন কিছু পাঠানো বা রেকর্ড করা হয়নি: এই পেমেন্টের আগের একটি রিফান্ড পাঠানো হয়েছে কি না, তা এইমাত্র কেউ রেকর্ড করেছেন। আবার রিফান্ড করার আগে অর্ডারটি রিলোড করে দেখুন কত টাকা আগেই রিফান্ড হয়েছে।";
 const REFUND_RUNNING =
   "An earlier refund of this payment has not finished. Nothing was sent or recorded now. Reload the order in 10 minutes and check before you try again. / " +
   "এই পেমেন্টের আগের একটি রিফান্ড এখনো শেষ হয়নি। এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। 10 মিনিট পরে অর্ডারটি রিলোড করে দেখুন, তারপর আবার চেষ্টা করুন।";

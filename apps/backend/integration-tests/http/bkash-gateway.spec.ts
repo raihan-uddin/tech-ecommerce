@@ -684,7 +684,7 @@ medusaIntegrationTestRunner({
                   expect(res.data.message).toContain(
                     "already sent an earlier refund of 500.00 BDT",
                   );
-                  expect(res.data.message).toContain("আগে অর্ডার কিউ পেজে সেই রিফান্ডটি রেকর্ড করুন");
+                  expect(res.data.message).toContain("সেই রিফান্ড আবার পাঠাবেন না");
                   expect(res.data.message).not.toContain("First refund exactly");
                 }
               }

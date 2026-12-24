@@ -1,3 +1,4 @@
+import { SENT_NOT_RECORDED } from "./section-titles";
 import {
   AbstractPaymentProvider,
   MedusaError,
@@ -107,10 +108,10 @@ const refundBlocked = (unknown: string) =>
   `মার্চেন্ট প্যানেল দেখুন, তারপর অর্ডার কিউ পেজে উত্তর দিন: পাঠানো হয়েছে, নাকি পাঠানো হয়নি।`;
 
 const refundUnrecorded = (sent: string) =>
-  `The gateway already sent an earlier refund of ${sent} BDT on this payment, but the shop could ` +
-  `not record it. Nothing was sent or recorded now. Record that refund first, on the order queue page. / ` +
-  `গেটওয়ে এই পেমেন্টে আগের ${sent} টাকার একটি রিফান্ড পাঠিয়েছে, কিন্তু শপ তা রেকর্ড করতে পারেনি। ` +
-  `এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। আগে অর্ডার কিউ পেজে সেই রিফান্ডটি রেকর্ড করুন।`;
+  `The gateway already sent an earlier refund of ${sent} BDT on this payment, but the shop could not record it. ` +
+  `Nothing was sent or recorded now. Do not send that refund again: record it on the order queue page under “${SENT_NOT_RECORDED.en}”. / ` +
+  `গেটওয়ে এই পেমেন্টের ${sent} টাকার একটি রিফান্ড আগেই পাঠিয়েছে, কিন্তু শপ তা রেকর্ড করতে পারেনি। ` +
+  `এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। সেই রিফান্ড আবার পাঠাবেন না: অর্ডার কিউ পেজে “${SENT_NOT_RECORDED.bn}” অংশে সেটি রেকর্ড করুন।`;
 
 /** The gateway was asked and what became of it is not known. */
 const isOpen = (g: GatewayRefund | null): g is GatewayRefund =>
