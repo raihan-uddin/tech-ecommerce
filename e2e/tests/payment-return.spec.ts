@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage, areaField, axeViolations, newCustomer, typeArea } from "./helpers.ts";
+import {
+  addFromProductPage,
+  areaField,
+  axeViolations,
+  newCustomer,
+  signIn,
+  typeArea,
+} from "./helpers.ts";
 
 // Where a payment gateway sends the shopper back to (issues 210 and 512), on the mock Store API,
 // which like every installation has no online gateway switched on. The page must never place an
@@ -457,6 +464,49 @@ test("a payment is open: the cart is locked, and the shopper cancels it, changes
   await expect(page).toHaveURL(/\/order-confirmed$/);
   await expect(page.getByText("Paid online")).toHaveCount(0);
   expect(await orders()).toBe(1);
+});
+
+test("signing in while a payment is open: signed in, the cart stays as it is, the paid order is confirmed", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  test.setTimeout(90_000);
+  const { gateway, orders, phone } = await toGateway(page, isMobile);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await newCustomer(request, phone);
+  await signIn(page, phone, "/account/orders");
+  await expect(page.getByText("No orders yet")).toBeVisible();
+
+  expect((await page.context().cookies()).find((c) => c.name === "tn_cart")!.value).toBe(cartId);
+  await page.goto("/cart");
+  await expect(openPayment(page)).toBeVisible();
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  // Still a guest's cart: it answers without a session.
+  expect((await request.get(`${MOCK}/store/carts/${cartId}`)).status()).toBe(200);
+
+  await gateway("paid");
+  await page.goto("/checkout/payment/return");
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  await expect(page.getByText("Paid online")).toBeVisible();
+  expect(await orders()).toBe(1);
+});
+
+test("signing in after the payment failed: the cart becomes the customer's", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, phone } = await toGateway(page, isMobile);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  await gateway("failed");
+  await newCustomer(request, phone);
+  await signIn(page, phone, "/account/orders");
+  // Theirs alone now, and in this browser as before.
+  expect((await request.get(`${MOCK}/store/carts/${cartId}`)).status()).toBe(409);
+  await page.goto("/cart");
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
 });
 
 test("paid in another tab, then cancelled in the shop: the paid order, and the page says why", async ({

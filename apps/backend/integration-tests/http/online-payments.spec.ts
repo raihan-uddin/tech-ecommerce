@@ -969,6 +969,7 @@ medusaIntegrationTestRunner({
               ["post", `${own}/coupon`, { code: "SAVE10" }],
               ["delete", `${own}/coupon`],
               ["post", `${own}/shipping-methods`, { option_id: "so_x" }],
+              ["post", own, { customer_id: "cus_other" }],
               ["post", `${own}/customer`],
               ["post", `${own}/packages`, {}],
               ["delete", `${own}/packages/pkg_12345678`],
@@ -979,6 +980,14 @@ medusaIntegrationTestRunner({
                 { provider_id: COD_PROVIDER },
               ],
             ];
+            if (who === "account") {
+              // Refused for the cart, before the quotation is looked for.
+              changes.push([
+                "post",
+                "/store/customers/me/quotations/quo_x/accept",
+                { cart_id: cart.cartId },
+              ]);
+            }
             const send = ([method, url, data]: (typeof changes)[number]) =>
               api.request({
                 method,
@@ -1018,6 +1027,65 @@ medusaIntegrationTestRunner({
             expect((await send(["post", own, { email: "new@example.test" }])).status).toBe(200);
           },
         );
+
+        it.each(["sslcommerz", "bkash"] as const)(
+          "%s: a guest signs in while the payment is open: the cart stays a guest's, and so does its order",
+          async (gateway) => {
+            const cart = await paying(gateway);
+            const before = await cart.state();
+            const own = `/store/carts/${cart.cartId}`;
+            // An account with the very email of the cart, made while the payment is open.
+            const me = await newCustomer(api, cart.headers, "shopper@example.test");
+            const as = { headers: me.headers, validateStatus: () => true };
+            for (const [path, body] of [
+              ["/customer", {}],
+              ["", { email: "me@example.test" }],
+              ["", { customer_id: me.id }],
+            ] as const) {
+              const res = await api.post(own + path, body, as);
+              expect([path, res.status, res.data]).toEqual([path, 409, OPEN]);
+            }
+            expect(await cart.state()).toEqual(before);
+
+            await cart.pay();
+            const done = await api.post(`${own}/complete`, {}, as);
+            expect([done.status, done.data.type]).toEqual([200, "order"]);
+            const { id, display_id } = done.data.order;
+            // The confirmation opens it with the order's token, and it can be tracked.
+            const shown = await api.get(`/store/orders/${id}`, {
+              ...as,
+              headers: { ...me.headers, "x-order-token": done.data.order_token },
+            });
+            expect(shown.status).toBe(200);
+            const found = await api.post(
+              "/store/orders/lookup",
+              { display_id, phone: "01700000000" },
+              as,
+            );
+            expect(found.status).toBe(200);
+            // The account does not list it, although the email is the same.
+            expect((await api.get("/store/orders", as)).data.orders).toEqual([]);
+            expect((await api.get(`/store/orders/${id}`, as)).status).toBe(404);
+          },
+        );
+
+        it("the payment ended without success: signing in takes the cart over", async () => {
+          const cart = await paying("sslcommerz");
+          const me = await newCustomer(api, cart.headers, "me@example.test");
+          const take = () =>
+            api.post(
+              `/store/carts/${cart.cartId}/customer`,
+              {},
+              { headers: me.headers, validateStatus: () => true },
+            );
+          expect((await take()).status).toBe(409);
+          expect(await cart.cancel()).toBe("cancelled");
+          expect((await take()).status).toBe(200);
+          expect(await cart.state()).toMatchObject({
+            email: "me@example.test",
+            customer: { id: me.id },
+          });
+        });
 
         it("already paid at SSLCOMMERZ: the cancel changes nothing, and the cart becomes the order", async () => {
           const cart = await paying("sslcommerz");

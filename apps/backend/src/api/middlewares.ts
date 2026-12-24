@@ -1764,6 +1764,7 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(AcceptQuotationBody),
+        cartIdOwnerGuard,
         builderBurst,
         rateLimit(wishlistLimit("quotation-accept")),
       ],

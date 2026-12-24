@@ -23,8 +23,10 @@ const REFUSED = {
  *   `accept_total` = today's total to confirm;
  * - 409 `quotation_expired` / `quotation_accepted` / `quotation_cancelled`, `package_not_ready`,
  *   or `lines_unavailable` (a quoted product is gone, has no price or not enough stock);
- * - 404 for another customer's quotation or cart, and for a builder quotation while the builder
- *   is off.
+ * - 409 from the cart guard (lib/cart-owner.ts): `cart_payment_open` while an online payment for
+ *   the cart is open, `cart_not_yours` for another customer's cart;
+ * - 404 for another customer's quotation, a cart that is not the customer's yet or is gone, and
+ *   for a builder quotation while the builder is off.
  */
 export async function POST(
   req: AuthenticatedMedusaRequest<z.infer<typeof AcceptQuotationBody>>,
