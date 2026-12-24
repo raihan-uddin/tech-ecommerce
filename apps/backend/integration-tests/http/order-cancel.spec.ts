@@ -11,6 +11,7 @@ import {
 import {
   cancelOrderWorkflow,
   cancelOrderWorkflowId,
+  confirmOrderEditRequestWorkflow,
   createInventoryLevelsWorkflow,
   createProductsWorkflow,
   markPaymentCollectionAsPaid,
@@ -462,7 +463,11 @@ medusaIntegrationTestRunner({
         }
       });
 
-      /** Staff lower the quantity to 1: the order's payment is closed, a new amount is due. */
+      /**
+       * An order that an earlier release edited: the quantity is 1, its payment is closed and a new
+       * amount is due without a payment. Confirmed by Medusa's workflow, not our route, which opens
+       * the payment again (issue 1845, cod-open-payment.spec.ts).
+       */
       const lowerQuantity = async (
         order: { id: string },
         post: (p: string, body?: object) => Promise<{ status: number }>,
@@ -473,10 +478,12 @@ medusaIntegrationTestRunner({
           ["/admin/order-edits", { order_id: order.id }],
           [`${edit}/items/item/${item!.item_id}`, { quantity: 1 }],
           [`${edit}/request`, {}],
-          [`${edit}/confirm`, {}],
         ] as const) {
           expect((await post(path, body)).status).toBe(200);
         }
+        await confirmOrderEditRequestWorkflow(getContainer()).run({
+          input: { order_id: order.id, confirmed_by: "" },
+        });
       };
       const collectionsOf = (id: string) =>
         sql(
@@ -895,7 +902,7 @@ medusaIntegrationTestRunner({
         }
       });
 
-      it("an order edited before payment, marked as paid while the customer cancels: never a refund", async () => {
+      it("an order edited before payment, paid while the customer cancels: never a refund", async () => {
         const container = getContainer();
         const staff = (await staffUser(container, "owner")).headers;
         const refunds = jest.spyOn(container.resolve(Modules.PAYMENT), "refundPayment");
@@ -904,7 +911,12 @@ medusaIntegrationTestRunner({
           expect(res.status).toBe(200);
           return res.data;
         };
-        for (const cancelFirst of [true, false]) {
+        for (const [cancelFirst, earlierRelease] of [
+          [true, true],
+          [false, true],
+          [true, false],
+          [false, false],
+        ]) {
           resetRateLimits();
           const { order, owner, cancel } = await setup();
           const { items } = await container
@@ -913,23 +925,33 @@ medusaIntegrationTestRunner({
           await post("/admin/order-edits", { order_id: order.id });
           await post(`/admin/order-edits/${order.id}/items/item/${items![0]!.id}`, { quantity: 3 });
           await post(`/admin/order-edits/${order.id}/request`);
-          await post(`/admin/order-edits/${order.id}/confirm`);
-          // Medusa asks for the money in a collection that has no payment yet.
-          const open = await sql(
-            `select pc.id from order_payment_collection opc
-               join payment_collection pc on pc.id = opc.payment_collection_id
-              where opc.order_id = ? and opc.deleted_at is null and pc.status = 'not_paid'
-                and not exists (select 1 from payment p where p.payment_collection_id = pc.id)`,
-            [order.id],
-          );
-          expect(open).toHaveLength(1);
-
-          const pay = () =>
-            api.post(
-              `/admin/payment-collections/${open[0]!.id}/mark-as-paid`,
-              { order_id: order.id },
-              opts(staff),
+          let pay: () => Promise<{ status: number }>;
+          if (earlierRelease) {
+            await confirmOrderEditRequestWorkflow(container).run({
+              input: { order_id: order.id, confirmed_by: "" },
+            });
+            // Medusa asks for the money in a collection that has no payment yet.
+            const open = await sql(
+              `select pc.id from order_payment_collection opc
+                 join payment_collection pc on pc.id = opc.payment_collection_id
+                where opc.order_id = ? and opc.deleted_at is null and pc.status = 'not_paid'
+                  and not exists (select 1 from payment p where p.payment_collection_id = pc.id)`,
+              [order.id],
             );
+            expect(open).toHaveLength(1);
+            pay = () =>
+              api.post(
+                `/admin/payment-collections/${open[0]!.id}/mark-as-paid`,
+                { order_id: order.id },
+                opts(staff),
+              );
+          } else {
+            // Our route opens the cash payment for the new total (issue 1845).
+            await post(`/admin/order-edits/${order.id}/confirm`);
+            const open = (await trace(order.id)).payments.filter((p) => !p.canceled_at);
+            expect(open).toHaveLength(1);
+            pay = () => api.post(`/admin/payments/${open[0]!.id}/capture`, {}, opts(staff));
+          }
           const stop = () => cancel(owner.headers);
           const [cancelled, paid] = cancelFirst
             ? await Promise.all([stop(), pay()])
