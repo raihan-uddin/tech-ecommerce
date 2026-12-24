@@ -42,6 +42,7 @@ Your order and account information is kept in our own store system, on a server 
 - **Courier services**, only the name, phone number and address needed to deliver your parcel.
 - **Brevo**, the email service that sends our emails: your email address and the content of the email.
 - **Google Analytics**: how the website is used, anonymously and without cookies unless you accept analytics cookies. We do not send it your name, phone number, email or address.
+- **Meta** (Facebook and Instagram), only if we use Meta's advertising tools and only after you choose **Accept** in the cookie banner: the pages you open, the products you view or add to the cart and the orders you place, with your IP address, your browser details and Meta's own cookies. For an order we also send your email address and mobile number in a scrambled (hashed) form, never as plain text, so that Meta can match the order to an advertisement. If you choose **Reject**, nothing is sent to Meta.
 - **YouTube** (Google), only when you play a product video: the video loads from YouTube in its privacy-enhanced mode, so YouTube receives your IP address and device information. Nothing is loaded from YouTube until you press play.
 - **An error-monitoring service**: when the website has a technical error, a report about the error is sent so that we can fix it. Personal data is removed from these reports.
 - When the law requires it.
@@ -50,7 +51,7 @@ We do not sell your personal information.
 
 ## Cookies
 
-We use necessary cookies to keep your cart and your sign-in working. Your cookie choice is saved in your browser. Google Analytics runs on every visit, but its cookies are set only if you choose **Accept** in the cookie banner; until then it sends anonymous signals without cookies. You can change your choice at any time with the **Cookie settings** link at the bottom of the page.
+We use necessary cookies to keep your cart and your sign-in working. Your cookie choice is saved in your browser. Google Analytics runs on every visit, but its cookies are set only if you choose **Accept** in the cookie banner; until then it sends anonymous signals without cookies. You can change your choice at any time with the **Cookie settings** link at the bottom of the page. If we use Meta's advertising tools, the same **Accept** also allows the Meta Pixel and its cookies; until you accept, nothing from Meta is loaded.
 
 ## How long we keep it
 

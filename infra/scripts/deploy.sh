@@ -66,14 +66,15 @@ expect() { # <version> <expected status, or several as 200|302> <host> <path> [e
   if [[ -n $got && "|$want|" == *"|$got|"* ]]; then log "  ✔ $host$path → $got"; else log "  ✖ $host$path → ${got:-no answer}, expected $want"; return 1; fi
 }
 
-# True when Caddy passed the request to an upstream (reverse_proxy adds "Via: … Caddy"),
-# whatever status the upstream answered; Caddy's own `respond 404` has no Via header.
+# True when Caddy passed the request to the storefront, whatever status it answered: the
+# storefront sends a Content-Security-Policy on every response, its 404 included, and Caddy's own
+# `respond 404` on the shop host has none. (Caddy's Via header is stripped, so it cannot tell.)
 # Asked from medusa-server with Node: busybox wget in the Caddy image prints no headers when the
 # answer is an error status, and the storefront answers this check with its own 404.
 proxied() { # <version> <host> <path>
   compose "$1" exec -T medusa-server node -e "require('node:http').get(
     { host: 'caddy', port: 8080, path: process.argv[2], headers: { host: process.argv[1] } },
-    (r) => process.exit(/caddy/i.test(r.headers.via || '') ? 0 : 1),
+    (r) => process.exit(r.headers['content-security-policy'] ? 0 : 1),
   ).on('error', () => process.exit(1))" "$2" "$3"
 }
 

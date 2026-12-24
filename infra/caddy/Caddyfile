@@ -10,14 +10,15 @@
 	# Caddy's error line for a failed request (http.log.error.*, e.g. a 502 from a stopped
 	# storefront) and reverse_proxy's own warnings (http.handlers.reverse_proxy, e.g. "aborting
 	# with incomplete response"). Both carry the request with its uri and headers, so the
-	# maintenance bypass link and a query string (e.g. a reset token) would be written in clear
+	# maintenance bypass link, a shared quotation's code (/b/{code}, /bn/b/{code}: whoever has the
+	# code can open the quotation) and a query string (e.g. a reset token) would be written in clear
 	# (issue 1613). Same uri mask as the access log (the two lines must stay identical), and no
 	# Referer: a page opened from a /_staff/ link sends that link as the Referer of what it loads.
 	# The message, host, status and duration stay; Caddy itself writes Cookie and Authorization as
 	# REDACTED. A line without these fields is written unchanged.
 	log {
 		format filter {
-			request>uri regexp (\?|^/_staff/).*$ ${1}…
+			request>uri regexp (\?|^/_staff/|^(/bn)?/b/).*$ ${1}…
 			request>headers>Referer delete
 		}
 	}
@@ -27,12 +28,36 @@
 # TLS), and the header then lives in git instead of a dashboard setting (keep Cloudflare's own
 # HSTS setting off). One year, this host only: includeSubDomains and preload wait until every
 # sub-domain of the client's domain is known to be HTTPS (owner's call; slow to undo).
+# Nothing in a response names the software behind it: no Server, no Via (reverse_proxy adds
+# "Via: 1.1 Caddy" itself, after its own header_down, so only this deferred delete removes it)
+# and no X-Powered-By (Medusa's Express; Next has poweredByHeader off).
 (common) {
 	encode zstd gzip
 	header {
 		-Server
+		-Via
+		-X-Powered-By
 		Strict-Transport-Security "max-age=31536000"
 	}
+}
+
+# Next.js's internal response headers never leave the origin. Two are read by nothing outside the
+# server and go from every response. The other x-nextjs-* (stale-time, prerender, postponed,
+# rewritten-path, deployment-id, action-not-found) are read by Next's own router in the browser on
+# the requests it makes itself (RSC: 1 navigations and prefetches, Next-Action form posts), so
+# they stay on those and go from everything else (documents, files, route handlers). Response
+# headers only: nothing sent to the app changes. To see x-nextjs-cache, ask the container
+# directly (http://storefront:3000 inside the Docker network).
+(next_internal) {
+	header {
+		-X-Middleware-Rewrite
+		-X-Nextjs-Cache
+	}
+	@not_next_router {
+		not header RSC *
+		not header Next-Action *
+	}
+	header @not_next_router -X-Nextjs-*
 }
 
 # Security headers for the hosts that do not serve the storefront (the storefront sets its own
@@ -95,12 +120,14 @@ http://www.{$DOMAIN}:8080 {
 
 http://{$DOMAIN}:8080 {
 	import common
+	import next_internal
 	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):
 	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
 	# No personal data and no secrets: client address, request and response headers (cookies, user
-	# agent), the query string (e.g. a reset token) and everything after /_staff/ (the maintenance
-	# bypass secret, below) are dropped before the line is written. Caddy's separate error line
+	# agent), the query string (e.g. a reset token), everything after /_staff/ (the maintenance
+	# bypass secret, below) and after /b/ or /bn/b/ (a shared quotation's code) are dropped before
+	# the line is written. Caddy's separate error line
 	# for a failed upstream (http.log.error) is masked by the global log block at the top.
 	log {
 		output stderr
@@ -109,7 +136,7 @@ http://{$DOMAIN}:8080 {
 			request>remote_port delete
 			request>client_ip delete
 			request>headers delete
-			request>uri regexp (\?|^/_staff/).*$ ${1}…
+			request>uri regexp (\?|^/_staff/|^(/bn)?/b/).*$ ${1}…
 			resp_headers delete
 		}
 	}
@@ -218,10 +245,11 @@ http://api.{$DOMAIN}:8080 {
 	handle @customer_auth_not_post {
 		respond 405
 	}
-	# The redirect list, the 404 log, the builder's insights counter and the theme preview draft and session (issue 358) are for the
+	# The redirect list, the 404 log, the builder's insights counter, the theme preview draft and session (issue 358) and the Meta
+	# Conversions API relay (issue 558) are for the
 	# storefront only, which asks Medusa over the Docker network. A regexp, so a trailing slash
 	# (which Medusa serves the same) is closed too.
-	@internal path_regexp (?i)^/store/(redirects|not-found|builder/metrics|theme/preview|theme/preview/session)/?$
+	@internal path_regexp (?i)^/store/(redirects|not-found|builder/metrics|meta/events|theme/preview|theme/preview/session)/?$
 	handle @internal {
 		respond 404
 	}
@@ -267,6 +295,7 @@ http://admin.{$DOMAIN}:8080 {
 	# Access check as everything on this host. Without the cms profile this answers 502.
 	@cms path /cms /cms/* /_next/*
 	handle @cms {
+		import next_internal
 		import upstream storefront-cms:3000
 	}
 	handle /robots.txt {

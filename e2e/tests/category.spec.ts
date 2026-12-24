@@ -26,11 +26,12 @@ test("sub-category page: H1, breadcrumb, JSON-LD, in-stock first, self-canonical
   // No "(Month Year)" until a real "prices updated" stamp exists.
   await expect(page).toHaveTitle(/^IP Camera Price in Bangladesh \| /);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("IP Camera Price in Bangladesh");
-  // The trail is in the page at every width; phones do not show it (TM-02 198:10812, issue 890).
+  // The trail shows at every width; phones get its parents on one line (issue 1640,
+  // breadcrumb-mobile.spec.ts).
   const crumbs = page.locator('main nav[aria-label="Breadcrumb"]');
   await expect(crumbs.locator("a")).toHaveCount(2);
-  if (isMobile) await expect(crumbs).toBeHidden();
-  else await expect(crumbs).toBeVisible();
+  await expect(crumbs).toBeVisible();
+  await expect(crumbs.locator('[aria-current="page"]')).toBeVisible({ visible: !isMobile });
   const types = await page
     .locator('script[type="application/ld+json"]')
     .evaluateAll((els) => els.map((e) => JSON.parse(e.textContent ?? "{}")["@type"]));
@@ -476,7 +477,10 @@ test("mobile listing: short title with the count, 28 px chips, one 38 px toolbar
   // Geometry below is exact pixels. Measure after webfonts, not at the first paint (issue 952).
   await page.evaluate(() => document.fonts.ready);
   const main = page.getByRole("main");
-  await expect(main.getByRole("navigation", { name: "Breadcrumb" })).toBeHidden();
+  // One line of parents above the title (issue 1640): here, the home page alone.
+  await expect(main.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveText([
+    "Home",
+  ]);
   // The h1 keeps its full text; a phone shows the name, with the count beside it.
   const h1 = main.getByRole("heading", { level: 1 });
   await expect(h1).toHaveText("CCTV Camera Price in Bangladesh");
