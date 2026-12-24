@@ -1,3 +1,4 @@
+import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
 
@@ -55,6 +56,10 @@ export function errorMessage(err: unknown): string {
 const KNOWN_BN: Record<string, string> = {
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
+  "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.":
+    "এই অর্ডারের একটি পার্সেলের বুকিং কুরিয়ারের কাছে এখনো থাকতে পারে। আগে কুরিয়ার পোর্টালে দেখুন, দরকার হলে সেখানে বাতিল করুন। তারপর এখানে নিশ্চিত করে নিজেদের টিম দিয়ে পাঠান।",
+  "A parcel your own team brings has no tracking number. Leave it out.":
+    "নিজেদের টিম যে পার্সেল নিয়ে যায় তার কোনো ট্র্যাকিং নম্বর নেই। ঘরটি ফাঁকা রাখুন।",
   // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).
   "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
     "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি কুরিয়ারের ওয়েবসাইটে বুক করুন।",
@@ -118,6 +123,11 @@ const KNOWN_BN: Record<string, string> = {
   "The customer has asked for this meanwhile. Reload the page and check the request.":
     "এর মধ্যে গ্রাহক নিজেই অনুরোধ করেছেন। পেজটি রিলোড করে অনুরোধটি দেখুন।",
   "This request is not open any more.": "এই অনুরোধটি আর চলমান নেই।",
+  // src/lib/payments/open-sessions.ts
+  "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
+  // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
+  "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
+    "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
   // The public staff name (issue 1736): api/admin/reviews/helpers.ts, lib/comparisons.ts
   "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.":
     "আগে আপনার প্রোফাইলে নাম দিন (সর্বোচ্চ 80 অক্ষর): পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
@@ -201,6 +211,11 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
     (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
+  ],
+  // src/lib/payments/open-sessions.ts
+  [
+    /^A customer may still be paying\. Try again after (\d+ [A-Z][a-z]{2} \d{4}, \d\d:\d\d)\.$/,
+    (time) => `কোনো গ্রাহক হয়তো এখনও পেমেন্ট করছেন। ${bnMonth(time)}-এর পরে আবার চেষ্টা করুন।`,
   ],
   [
     /^You can stop emails for (\d+) addresses an hour\. Try again later\.$/,
