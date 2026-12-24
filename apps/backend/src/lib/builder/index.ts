@@ -110,6 +110,8 @@ export async function builderSettings(container: MedusaContainer): Promise<Build
     accessories: { ...d.accessories, ...saved?.accessories },
     // A saved value from before this field falls back to the client's preset (client.json `builder`).
     installation: { ...d.installation, pricing: installationPricing, ...saved?.installation },
+    // Saved whole by the settings route; absent in values from before it (issue 606).
+    security: saved?.security ?? d.security,
   };
 }
 
