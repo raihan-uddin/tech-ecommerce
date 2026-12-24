@@ -101,7 +101,7 @@ test("no good page: the visitor reads that the shop is unavailable, with an erro
   // A product that no spec opens.
   for (const [path, title] of [
     ["/dahua-nvr4135-8p", "The shop is temporarily unavailable"],
-    ["/bn/dahua-nvr4135-8p", "শপটি সাময়িকভাবে খোলা যাচ্ছে না"],
+    ["/bn/dahua-nvr4135-8p", "ওয়েবসাইটটি সাময়িকভাবে খোলা যাচ্ছে না"],
   ] as const) {
     const res = await page.goto(path);
     expect(res!.status(), path).toBe(500);
