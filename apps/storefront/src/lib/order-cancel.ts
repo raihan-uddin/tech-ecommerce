@@ -1,6 +1,8 @@
 import "server-only";
 import { waitMinutes } from "./auth.ts";
 import { serverEnv } from "./env.ts";
+import { backendUrl } from "./backend-path.ts";
+import { isId } from "./id.ts";
 
 // Customer self-cancel (issue 1554): POST /store/orders/:id/cancel on the backend, for the
 // signed-in customer (bearer) or a guest (the order lookup's `x-order-cancel-token`). The
@@ -46,24 +48,21 @@ export async function postCancel(
   headers: Record<string, string>,
   reason: string | null,
 ): Promise<CancelResult> {
-  if (!/^[\w-]{1,64}$/.test(id)) return { status: "notFound" };
+  if (!isId(id)) return { status: "notFound" };
   const env = serverEnv();
   try {
-    const res = await fetch(
-      `${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}/store/orders/${id}/cancel`,
-      {
-        method: "POST",
-        cache: "no-store",
-        headers: {
-          "content-type": "application/json",
-          ...(env.MEDUSA_PUBLISHABLE_KEY
-            ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
-            : {}),
-          ...headers,
-        },
-        body: JSON.stringify({ reason }),
+    const res = await fetch(backendUrl(`/store/orders/${id}/cancel`), {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        "content-type": "application/json",
+        ...(env.MEDUSA_PUBLISHABLE_KEY
+          ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
+          : {}),
+        ...headers,
       },
-    );
+      body: JSON.stringify({ reason }),
+    });
     return await cancelResultOf(res);
   } catch (err) {
     console.error("order cancel failed", err);

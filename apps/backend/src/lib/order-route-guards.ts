@@ -1,6 +1,6 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { refuseHandShipping } from "./courier-api/booking";
+import { bookingUnderWay, CANCEL_WHILE_BOOKING, refuseHandShipping } from "./courier-api/booking";
 import { withOrderMetadataLock } from "./order-metadata";
 import { openOrderChange } from "./order-return";
 
@@ -35,6 +35,12 @@ export const orderOfPayment: OrderIdOf = async (req) =>
       { payment_collection?: { order?: { id: string } | null } | null } | undefined
   )?.payment_collection?.order?.id;
 
+export const orderOfPaymentCollection: OrderIdOf = async (req) =>
+  (
+    (await read(req, "payment_collection", "order.id")) as
+      { order?: { id: string } | null } | undefined
+  )?.order?.id;
+
 /** Fulfilment metadata only the server writes (the parcel's cash and its courier booking). */
 const SERVER_PARCEL_KEYS = ["cod_amount", "courier_booking", "courier_booking_pending"];
 
@@ -62,7 +68,8 @@ export function dropServerParcelKeys(
  * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
  *   transfer): core checks for an open change and then writes without a lock, so two at once
  *   could both open and one confirm the other (security review of PR 1680);
- * - payment capture: core's cancel would refund a capture that lands during a customer's cancel;
+ * - payment capture and marking a collection as paid: no money is taken between a cancel's check
+ *   and its end;
  * - refunds, credit lines, the staff cancel and the transfer to a guest, with `refuseOpenChange`
  *   after it.
  * A request takes this key once, and after any stock lock (`holdStockLock` runs first); the core
@@ -153,12 +160,33 @@ export async function refuseWhileBooking(
 }
 
 /**
- * Core routes nothing of ours uses. `POST /admin/fulfillments/:id/shipment` marks a parcel shipped
- * past the order's lock and `refuseWhileBooking` (#495); the admin ships through the order's route.
+ * Cancelling a parcel, after `holdOrderLock`: refused while a courier books it, or the courier
+ * would hold a parcel, with the cash on it, that the store no longer has (#495). A shipped one:
+ * core says so.
+ */
+export async function refuseCancelWhileBooking(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const [f] = await req.scope
+    .resolve(Modules.FULFILLMENT)
+    .listFulfillments(
+      { id: req.params.fulfillment_id! },
+      { select: ["id", "metadata", "shipped_at"] },
+    );
+  if (!f || f.shipped_at || !bookingUnderWay(f)) return next();
+  res.status(400).json({ type: "invalid_data", message: CANCEL_WHILE_BOOKING });
+}
+
+/**
+ * Core routes nothing of ours uses. `POST /admin/fulfillments/:id/shipment` and `.../cancel` act on
+ * a parcel past the order's lock, `refuseWhileBooking` and `refuseCancelWhileBooking` (#495); the
+ * admin ships and cancels through the order's routes.
  * The other two are store routes that act on an order by id alone (security review H1): order
  * transfer (`POST /store/orders/:id/transfer/*` needs only some signed-in customer and answers with
  * the whole order) and returns (`POST /store/returns`, no sign-in at all). An order id is no secret
- * (the guest lookup hands it out while the order can be cancelled), so all three answer 404 as if
+ * (the guest lookup hands it out while the order can be cancelled), so all of these answer 404 as if
  * they did not exist.
  */
 export function refuseUnusedOrderRoute(_req: MedusaRequest, res: MedusaResponse) {
