@@ -16,6 +16,12 @@ Changes on this page reach the shop within minutes. There is no draft, so read y
 
 To change the order later: **Categories → Edit ranking**.
 
+## Move, hide or delete a category
+
+- **Move it or change its address:** the old addresses lead to the new ones by themselves.
+- **Hide it:** press **Edit** in the menu of the first box and set **Status** to **Inactive**. The category and everything under it then leave the shop. The old address shows "page not found" until you make it active again.
+- **Delete it:** do not delete a category that customers know. If you must, move its products to another category first. After deleting, add a redirect from the old address (see below). A category with sub-categories cannot be deleted.
+
 ## Fill in a category
 
 Open the category. Save each card after you change it.
@@ -55,6 +61,8 @@ Where: **Redirects**. A redirect sends an old page address to a new one, so that
 
 The shop adds many redirects by itself, for example when you change the address of a product, a brand or a category. Look in the list first.
 
+**Open the old address on the shop before you add anything.** If the page still works, do not add a redirect and do not choose **Gone for good (410)**: customers would lose the page at once.
+
 1. Fill in **Old path** and **New path**. A path starts with `/` and has no domain: `/old-page` and `/new-page`.
 2. Press **Add redirect**. It works on the shop within a minute.
 
@@ -69,7 +77,7 @@ If you delete a redirect, the old address shows "page not found" again.
 1. Under **Import from a CSV file**, choose a file or paste the lines. One redirect per line, at most 2000 lines:
    - `/old-page,/new-page` for a page that moved
    - `/removed-page,,410` for a page that is gone for good
-2. Press **Check the file**. Nothing is saved yet. The admin shows which lines it refuses, and why.
+2. Press **Check the file**. Nothing is saved yet. The admin shows which lines it refuses, and why. Check yourself that no old address in the file still works on the shop.
 3. Correct the refused lines. Then press **Import the good lines**.
 
 ### Pages visitors could not find

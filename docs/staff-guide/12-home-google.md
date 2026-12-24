@@ -48,6 +48,8 @@ Where: **Campaign pages**. A campaign page is a page for a season or an event, f
 6. Switch on **Published** when the page is ready. As long as it is off, it is a draft.
 7. Press **Save**. Open the page and check the prices. `[screenshot]`
 
+The start and the end can take about 10 minutes to show. Somebody who has the address can open a published page before its start too.
+
 A live campaign is also on the offers page. After the end, the page stays and says that the campaign is over.
 
 ## Comparisons
@@ -74,12 +76,12 @@ Where: **SEO Center**. You do not need this page every day. Look at it once a we
 | Missing meta description | Write one or two sentences about the product or category, in its card for Google |
 | Images without saved alt text | Write what is in the photo |
 
-**Indexing** shows for each product whether Google may list it, and why not. A product without a photo is hidden, for example.
+**Indexing** shows for each product whether Google may list it, and why not. A product is hidden when it has no photo, when its own text is not approved, or when **Hide from Google** is on. A category without products is hidden too. The Bangla page of a product is hidden until its text is translated.
 
 Leave these cards alone, unless we agreed on it with you:
 
-- **Title and meta templates:** one change here changes the titles of all pages at once.
-- **Crawlers (robots.txt):** if you switch off **Googlebot allowed**, the shop disappears from Google.
+- **Title and meta templates:** one change here changes the titles of many pages at once. Only pages with their own text for Google keep it.
+- **Crawlers (robots.txt):** leave everything under **Search and AI answers** on. Each switch you turn off takes the shop out of that service, for example Google or Bing.
 - **Search engines:** the codes for Google and Bing.
 
 "Not connected" beside a number means that the shop does not get these numbers from Google yet. It is not a fault.

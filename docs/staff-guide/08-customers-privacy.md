@@ -22,7 +22,8 @@ Does the customer have many cancelled orders or returns? Phone them before you s
 
 **The account has only a phone number:** the customer cannot get a new password yet. Do not promise it.
 
-- Look up the orders for them by phone number, after you have checked who it is.
+- Look up the orders for them by phone number. First hang up and call the number saved on the account: only then do you know who it is. Do not tell a caller anything about orders or addresses before that.
+- Is the saved number lost, or no longer theirs? Then you cannot confirm who it is. Tell nothing and change nothing.
 - They can still order without an account.
 - They can make a new account with **another** mobile number and an email address. The old number is refused, because it already has an account. Their old orders do not appear in the new account.
 
@@ -49,9 +50,11 @@ The Owner, Manager, Order manager, Sales / Showroom and Developer / our support 
 
 A customer may ask for a copy of their data, or ask you to delete it. Answer every request. The page `docs/runbooks/personal-data-requests.md` says exactly what is deleted and what is kept.
 
-**First check who is asking.** Reply to the email saved on the account, or call the saved phone number back. Never use a number or an address that the person gives you now. Write down who asked, how and when.
+**Does the request come by phone or email? First check who is asking.** Reply to the email saved on the account, or call the saved phone number back. Never use a number or an address that the person gives you now. Write down who asked, how and when.
 
-Then search **Customers** by phone and by email. Somebody who also ordered without an account can be in the list more than once. Do the steps below for each entry.
+Then search **Customers** by phone and by email. Somebody who also ordered without an account can be in the list more than once. Do the steps below for each entry that belongs to this person, and only for those. Compare the name, phone and email each time. Not sure about an entry? Do not touch it.
+
+**The customer can also ask in their own account**, under Profile & Security. You see these requests in **Demand → Account deletion** and on the page of the customer. You need not check who is asking: they confirmed it with their password or Google login. Nothing is deleted by itself, and the customer can still withdraw it. Did they change their mind? Press **Close without deleting** in the card **Personal data**. No email is sent, so tell the customer yourself.
 
 **A copy of the data**
 
@@ -62,13 +65,27 @@ Then search **Customers** by phone and by email. Somebody who also ordered witho
 
 **Delete the data**
 
-1. Is an order still open? Finish or cancel it first. The admin refuses to delete until then and names the orders.
-2. In the card **Personal data**, press **Erase customer**.
-3. Type `ERASE` and confirm. **This cannot be undone.**
-4. Tell the customer that the data is deleted. Say what stays: orders and amounts for the accounts, and the text of reviews without the name.
-5. Did the customer send a message through the contact form or the builder? A copy is in the shop's inbox. Delete that email by hand.
+Never use **Delete** in the menu of the customer for this. It does not remove the details from the orders, and **Erase customer** no longer works after it.
 
-Both actions are written in the Activity log, without personal details.
+Does the customer also want a copy? Make and send it first.
+
+1. Write down the email address or phone number that you checked. The shop does not have it any more afterwards.
+2. Open the customer and read the card **Personal data**. Is an order still open? Finish or cancel it first. The button stays grey until then.
+3. Read the notes on the orders. They are deleted too, so first settle what you still need them for.
+4. Does the card list open returns, amounts or products under warranty? Settle what you can. Then tick **I have read these points and want to erase anyway.**
+5. Press **Erase customer**. Does the window say that no email will be sent? Then press **Cancel** and tell the customer first.
+6. Is this the right customer? Type `ERASE` and press **Erase**. **This cannot be undone.**
+7. Tell the customer that the data is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself.
+8. Did the customer send a message through the contact form or the builder? A copy is in the shop's inbox. Delete that email by hand.
+9. Delete your note from step 1.
+
+**Say what stays:** orders and amounts for the accounts, the text of reviews without the name, the records of the payment company, notes on refunds, and old backups until they expire.
+
+**The admin refuses?** Then nothing was deleted. Read the message. Mostly it is enough to wait: a minute while the customer is ordering or an email is being sent, an hour after an online payment was started. Does it say that the customer paid, but no order was made? Tell our support.
+
+**Erase remaining data:** a customer who was erased before has this button. The shop now deletes more than it used to. Press it once for every customer you erased before this button was there. Not sure who they are? Ask our support.
+
+Exports and deletions are written in the Activity log, without personal details.
 
 ## Never
 
