@@ -244,9 +244,9 @@ medusaIntegrationTestRunner({
       expect((await rowOf(id)).disabled).toBe(false); // the job has not run yet
       // Not a way round it: the role stays until the access is closed.
       const ownerNow = await staffHeaders(getContainer(), owner.user.id);
-      expect(
-        (await post(`/admin/users/${id}/role`, { role: "manager" }, ownerNow)).status,
-      ).toBe(400);
+      expect((await post(`/admin/users/${id}/role`, { role: "manager" }, ownerNow)).status).toBe(
+        400,
+      );
 
       await endSupportAccessJob(getContainer());
       await endSupportAccessJob(getContainer());

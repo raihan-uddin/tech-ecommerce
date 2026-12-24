@@ -1,7 +1,5 @@
 {
-  "namespaces": [
-    "public"
-  ],
+  "namespaces": ["public"],
   "name": "public",
   "tables": [
     {
@@ -174,9 +172,7 @@
         },
         {
           "keyName": "staff_role_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -318,9 +314,7 @@
         },
         {
           "keyName": "staff_role_permission_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -331,13 +325,9 @@
       "foreignKeys": {
         "staff_role_permission_role_id_foreign": {
           "constraintName": "staff_role_permission_role_id_foreign",
-          "columnNames": [
-            "role_id"
-          ],
+          "columnNames": ["role_id"],
           "localTableName": "public.staff_role_permission",
-          "referencedColumnNames": [
-            "id"
-          ],
+          "referencedColumnNames": ["id"],
           "referencedTableName": "public.staff_role",
           "updateRule": "cascade"
         }
@@ -562,9 +552,7 @@
         },
         {
           "keyName": "staff_security_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -728,9 +716,7 @@
         },
         {
           "keyName": "staff_user_role_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -741,13 +727,9 @@
       "foreignKeys": {
         "staff_user_role_role_id_foreign": {
           "constraintName": "staff_user_role_role_id_foreign",
-          "columnNames": [
-            "role_id"
-          ],
+          "columnNames": ["role_id"],
           "localTableName": "public.staff_user_role",
-          "referencedColumnNames": [
-            "id"
-          ],
+          "referencedColumnNames": ["id"],
           "referencedTableName": "public.staff_role",
           "updateRule": "cascade"
         }
@@ -924,9 +906,7 @@
         },
         {
           "keyName": "staff_login_lock_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -1059,9 +1039,7 @@
         },
         {
           "keyName": "staff_password_history_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -1242,9 +1220,7 @@
         },
         {
           "keyName": "staff_session_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -1450,9 +1426,7 @@
         },
         {
           "keyName": "staff_sign_in_log_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,

@@ -29,5 +29,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       skip: q.offset,
     });
   const access = staffAccess(req);
-  res.json({ entries: entries.map((e) => auditEntryFor(access, e)), count, limit: q.limit, offset: q.offset });
+  res.json({
+    entries: entries.map((e) => auditEntryFor(access, e)),
+    count,
+    limit: q.limit,
+    offset: q.offset,
+  });
 }

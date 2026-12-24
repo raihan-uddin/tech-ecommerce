@@ -154,11 +154,8 @@ const recordEndStep = createStep(
 );
 
 /** Ends support access, audited as `breakglass.end`. The result is false when nothing was due. */
-export const endSupportAccessWorkflow = createWorkflow(
-  "end-support-access",
-  (input: EndInput) => {
-    const ended = endStep(input);
-    recordEndStep(transform({ input, ended }, ({ input, ended }) => ({ ...input, ended })));
-    return new WorkflowResponse(transform({ ended }, ({ ended }) => !!ended));
-  },
-);
+export const endSupportAccessWorkflow = createWorkflow("end-support-access", (input: EndInput) => {
+  const ended = endStep(input);
+  recordEndStep(transform({ input, ended }, ({ input, ended }) => ({ ...input, ended })));
+  return new WorkflowResponse(transform({ ended }, ({ ended }) => !!ended));
+});
