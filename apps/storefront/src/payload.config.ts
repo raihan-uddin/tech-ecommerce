@@ -22,6 +22,7 @@ import { Menus } from "./payload/globals/menus.ts";
 import { migrations } from "./payload/migrations/index.ts";
 import { releaseStuckJobs } from "./payload/scheduled-jobs.ts";
 import { seedMissingPages } from "./payload/seed-pages.ts";
+import { fileTooLarge, MAX_UPLOAD_MB } from "./payload/upload-limit.ts";
 
 // Payload CMS inside the storefront (ADR 0003, issue 1303). Off unless PAYLOAD_ENABLED=on
 // (payload/enabled.ts). Admin at /cms and REST at /cms/api/<collection> (owner, 16 Dec 2026):
@@ -207,9 +208,11 @@ export default buildConfig({
     ...(!readOnly && { prodMigrations: migrations }),
   }),
   sharp,
-  // A phone photo of 50 megapixels has 10 to 25 MB. Larger files are refused before they are read
-  // into memory. next.config.ts lets a little more through (`proxyClientMaxBodySize`).
-  upload: { limits: { fileSize: 30_000_000 } },
+  // proxy.ts refuses most of these before, in the editor's language (payload/upload-limit.ts).
+  upload: {
+    limits: { fileSize: MAX_UPLOAD_MB * 1e6 },
+    responseOnLimit: `${fileTooLarge.en} ${fileTooLarge["bn-BD"]}`,
+  },
   plugins: [r2 ? images.strict(storage) : storage],
   typescript: { outputFile: path.resolve(dirname, "payload-types.ts") },
   telemetry: false,

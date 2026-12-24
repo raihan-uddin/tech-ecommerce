@@ -152,8 +152,17 @@ http://{$DOMAIN}:8080 {
 	import edge_stale
 	# Next.js keeps a request's body in memory. It takes 32 MB for the CMS's photos (issue 2028),
 	# which come through admin. only; nothing sent to the shop is near this.
+	# The contact form checks its attachment (5 MB) before it sends it: this is for a browser
+	# without JavaScript. The same 10 MiB as Next.js's own limit before.
 	request_body {
-		max_size 10MB
+		max_size 10MiB
+	}
+	handle_errors 413 {
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control no-store
+		respond "That file is larger than 5 MB. Choose a smaller PNG, JPEG, WebP or PDF.
+
+ফাইলটি 5 MB-এর বেশি। আরও ছোট PNG, JPEG, WebP বা PDF বেছে নিন।"
 	}
 	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):

@@ -58,9 +58,13 @@ describe("CMS routing in Caddy", () => {
   });
 
   it("only the admin host takes bodies as large as a photo", async () => {
-    expect(shop).toMatch(/^\trequest_body \{\s*max_size 10MB\s*\}$/m);
+    expect(shop).toMatch(/^\trequest_body \{\s*max_size 10MiB\s*\}$/m);
+    // Nothing on the CMS's host or the backend's: photos and the import file keep their limits.
     expect(admin).not.toMatch(/request_body/);
+    expect(site("http://api.{$DOMAIN}:8080")).not.toMatch(/request_body/);
+    vi.stubEnv("CLIENT", process.env.CLIENT || "tmebd");
     const { default: config } = await import("../next.config.ts");
+    vi.unstubAllEnvs();
     expect((config as NextConfig).experimental?.proxyClientMaxBodySize).toBe("32mb");
   });
 
