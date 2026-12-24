@@ -1,0 +1,142 @@
+# Payment check job (issue 521)
+
+**Status:** design accepted, 24 Dec 2026. Not built. Build it after #1826, #1841, #1696, #1701 and #1703 are on `main`, and have it live before the first payment gateway is switched on.
+
+A shopper can pay on a gateway's page while the shop never hears of it. This job asks the gateway about every payment that was started, places the order when the payment arrived and the order is missing, and tells staff about everything it cannot settle.
+
+## Rules
+
+- The job only asks. It never takes money, and never refunds or cancels anything. Staff decide on every refund.
+- An unclear answer never counts as "not paid". Staff see it.
+- An order is placed by the job in the first 24 hours after the payment was started, and only when the cart's total equals the amount the gateway confirmed. Otherwise staff are told and call the customer.
+- A payment that arrives for an order already paid another way goes to staff. Nothing happens by itself.
+- Once staff were told about a payment, the job never touches it again.
+
+## What happens today
+
+There is no order and no reserved stock before the payment: an open payment is a payment session on a cart. So an unpaid payment needs no clean-up; the job stops asking and the cart stays the customer's.
+
+A payment is settled today when the shopper returns or presses "Check again", when SSLCOMMERZ's notification arrives, or when somebody else renews the cart (`lib/cart-owner.ts`). All of them run Medusa's `complete-cart`, which holds the cart's lock and returns the existing order the second time. The job uses the same workflow.
+
+Two cases are left:
+
+1. bKash and Nagad send no notification: a shopper who pays and never comes back leaves nothing in the shop.
+2. Medusa deletes the session when the cart or the method changes. The shopper can still pay on the page that is open. #1887 stops most cart changes while a payment is open, and asks the gateway before it cancels one; a page that stays open after that cancel can still be paid.
+
+So the reference is kept outside the session, in the table below, from the moment the payment starts. **This table is the one place for it.** The activity entry #1887 writes on a cancel is a record for people; the job never reads it. Every started payment ends as exactly one order, or as one entry on the staff list, or was not paid.
+
+## What each gateway can answer
+
+`lookAtPayment(slug, data)` (`lib/payments/look.ts`, shared with #1820) only asks. It returns the existing `Verdict` and throws `GatewayError` without a clear answer.
+
+| Gateway | Asked by | Paid | Not paid | Unclear |
+|---|---|---|---|---|
+| SSLCOMMERZ | our `tran_id` | `VALID`, `VALIDATED` | every attempt failed, or no attempt | keys refused, any other status |
+| bKash | its payment id, query only | `Completed` | `Initiated`, `Expired`, `Cancelled` and similar | an error code, any other status |
+| Nagad | its payment reference | `Success` | its failed end states | any other status |
+
+- bKash takes the money when `execute` is called, and the job never calls it for an unpaid payment. Completing the cart calls it again only after the query said `Completed`; bKash then answers that it is already completed.
+- `pending` covers both "nobody has paid yet" and "a status we do not know". This job separates the two, and refused keys from other errors.
+- **To confirm in each gateway's sandbox:** the answer about a payment that was abandoned a day ago. If that is an error code, it needs its own rule, or every abandoned payment would reach staff as unclear.
+
+## Table `payment_check`
+
+In the `integrations` module, next to `webhook_event`. One row per payment started at a gateway.
+
+| Column | Type |
+|---|---|
+| `id` | text, prefix `paychk` |
+| `gateway` | text, no check: a new gateway needs no migration |
+| `mode` | text, check `sandbox`, `live` |
+| `reference` | text, unique (our session's own random id) |
+| `cart_id` | text, null, no foreign key |
+| `amount` | `model.bigNumber()`: `numeric` and `raw_amount` |
+| `gateway_ids` | jsonb: only `payment_id` or `payment_ref_id`; never the page's address or the shopper's data |
+| `state` | text, check `waiting`, `settled`, `not_paid`, `paid_without_order`, `unclear` |
+| `asks` | integer, default 0: answered asks only |
+| `last_asked_at`, `next_check_at`, `emailed_at` | timestamptz, null |
+| `created_at`, `updated_at`, `deleted_at` | Medusa's own; `created_at` starts the 24 and 72 hours |
+
+- Check: `(state = 'waiting') = (next_check_at is not null)`.
+- One partial index on `next_check_at` where it is not null. Medusa adds `deleted_at is null` to it, so every query must say that too. No other index.
+- Rows are created through the module service, which fills `raw_amount`.
+- `execute_sent_at` of #1820 stays in the session and is not stored here.
+
+**When the row is written.** In `initiatePayment`, after the gateway answered and before its page is returned: only then are the gateway's ids known. One look-up (session to cart, through `cart_payment_collection`) and one insert, with a lock timeout of 2 seconds. If the insert fails, no page is returned and the shopper sees the normal "try again" message, so nothing can have been paid. Without a cart the job only looks, then tells staff.
+
+**Migration.** A new table only. Its time stamp must be later than `Migration20261224221740`; check open branches just before the PR. `down` drops the table and every open check with it: run it only after the older code is back, because the new code cannot start a payment without the table. No backfill while every gateway is off; if one is switched on first, its open sessions need one.
+
+## One run
+
+Every 5 minutes, on the worker. At most 50 payments per gateway, one at a time, 4 minutes in all. No run while Redis is not reachable.
+
+**1. Claim**, committed before any gateway is called:
+
+```sql
+with due as materialized (
+  select id from payment_check
+   where next_check_at <= now() and deleted_at is null and gateway = ?
+   order by next_check_at limit ? for update skip locked)
+update payment_check p
+   set next_check_at = now() + interval '10 minutes', updated_at = now()
+  from due where p.id = due.id
+returning p.*, p.next_check_at::text as leased
+```
+
+The ten minutes are a lease. Every result is saved `where id = ? and next_check_at = ?::timestamptz` with the leased value as text, because a JavaScript `Date` loses its microseconds. A worker that outlives its lease changes nothing. A run that stops early sets the rows it did not ask about back to `now()`.
+
+**2. Already settled?** An order on the cart does not close a payment. Only what happened to **this** payment does:
+
+- captured, and its cart has the order: `settled`;
+- refunded or cancelled: `settled`;
+- a `payment.refund_needed` entry exists: `paid_without_order` without asking. It is on the staff list, and the next email names it, also when this job stopped right after writing it.
+
+`paymentStanding` (#1703) does not answer this alone: it says `unknown` for a deleted session and `ordered` for any order on the cart. If the order was paid another way, the job goes on asking.
+
+**3. Same account?** The gateway is asked only when the row's `mode` is the connector's mode now. A cancel by the shopper (#1887) closes nothing either: the row goes on waiting, because the gateway's page may still be open. A sandbox row in a live shop closes silently as `not_paid`. A live row while the shop is in sandbox becomes `unclear`.
+
+**4. Ask, then act:**
+
+| Answer | What happens |
+|---|---|
+| Paid, session there, no order on the cart, younger than 24 hours, same total | `complete-cart`. A session in `error` is first set back to `pending`, or Medusa refuses it. If it fails: once more at the next run, then `paid_without_order` |
+| Paid in any other case: session gone, order paid another way, another total, older than 24 hours | `paid_without_order` at once |
+| Paid, but another amount or currency than was asked for | `paid_without_order` at once |
+| Not paid | Asked again at the next step; after the last one `not_paid`, silently |
+| Unclear, or no answer | Asked again; at the end of the window `unclear` |
+
+If completing the cart captured the payment and failed afterwards, #1689 has written `payment.refund_needed`. `tellRefundNeeded()` writes no second entry.
+
+**When a payment is asked about:** 5, 15, 30 and 60 minutes after it was started, then after 3, 12, 24, 48 and 72 hours.
+
+- An ask without an answer does not use up a step. The first one stops that gateway for this run; the other gateways go on.
+- Refused keys: that gateway is not asked for an hour. bKash blocks an app that asks for more than two tokens an hour, which would stop checkout too.
+- The gateway is asked while it is switched off, as long as its keys are saved.
+
+## Telling staff
+
+There is one staff list for payments that need a person, on the order queue: `staffNotes()` in the admin, fed by `payment.refund_needed`. This job adds to it and makes no list of its own.
+
+- **Paid without an order:** `tellRefundNeeded()` (`lib/payments/refund-needed.ts`) with the gateway, reference, amount and the row's `cart_id`. It writes once per reference, whoever calls it. It does not throw when the write fails, so the job sets `paid_without_order` only once the entry is there; otherwise the next run does both.
+- **Unclear:** the shop may hold money, but nobody knows, so "refund needed" would be wrong. One activity entry `payment.unclear` with the same fields, in the same transaction as the state (`recordAuditInTransaction`), shown in the same list with its own sentence: check this reference in the gateway's merchant panel.
+- **Email:** each run emails the "order alerts" addresses about every `paid_without_order` and `unclear` row whose `emailed_at` is empty, then sets it. So a server that stops in between tells them at the next run. One email per run, up to 10 payments, sent with the retries of the other staff emails (#1864).
+- Once a day, one log line with the counts per gateway: orders placed, not paid, told to staff, still waiting, no answer.
+
+## Keeping and deleting
+
+- A daily job deletes rows that are not `waiting` and were last changed more than 90 days ago, but never a staff row whose `emailed_at` is empty. The activity entry stays.
+- Privacy: no name, phone or email, but the cart and gateway ids lead to a person. It is personal data, kept 90 days after closing (a line in `privacy-data-map.md`). An erase leaves these rows alone.
+- Runbook: do not change a gateway's merchant account until 72 hours after its last payment. The new account answers "no such payment" about the old one's.
+
+## Tests, against the mock gateways
+
+- The callback never arrives: the order is placed once. The job against the shopper's return and against a notification; two workers.
+- A stop after the claim: asked again after the lease. A worker that outlives its lease changes nothing.
+- bKash is not executed while unpaid. A session in `error` that was paid after all.
+- Session deleted and paid later; cash order placed, then the old page is paid: staff told once, no second order.
+- Another amount; the cart's total changed; paid after 24 hours: staff, no order.
+- Gateway down for the whole window; refused keys; mode switched while a row waits.
+- Nagad paid and the shopper never comes back: one order. The same with the session deleted, and after #1887's cancel: one entry on the staff list.
+- The staff entry cannot be written: the row stays open and the next run writes it, once.
+- Completing fails twice. A stop between the final state and the email: the email goes out at the next run.
+- The insert fails: no gateway page is returned.
