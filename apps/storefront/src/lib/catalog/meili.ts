@@ -74,21 +74,6 @@ const FIELDS = [
 ] as const satisfies readonly (keyof IndexDoc)[];
 
 /**
- * Where a query without Bangla letters is searched: every searchable attribute of the index
- * (backend lib/search/settings.ts) except `title_bn`. The index's synonyms link English and Bangla
- * words ("camera", "ক্যামেরা"), so without this a Bangla name could change what an English query
- * finds and in which order (issue 1714).
- */
-export const LATIN_QUERY_FIELDS = [
-  "category_names_en",
-  "category_names_bn",
-  "model_number",
-  "model_compact",
-  "brand",
-  "title",
-];
-
-/**
  * Caller sorts from §2.1; `recommended` is relevance (stock_rank is already a ranking rule).
  * Price and newest are one order across in-stock and low-stock products (both can be bought),
  * with out of stock last (issue 797).
@@ -186,7 +171,6 @@ export function searchBody({
     page: state.page,
     hitsPerPage: state.limit,
     attributesToRetrieve: [...FIELDS],
-    ...(q && !/\p{Script=Bengali}/u.test(q) ? { attributesToSearchOn: LATIN_QUERY_FIELDS } : {}),
     ...(filter.length ? { filter } : {}),
     ...(sort ? { sort } : {}),
     ...(facets.length ? { facets } : {}),

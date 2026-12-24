@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stockOf } from "../../stock-state";
@@ -6,6 +6,7 @@ import { stripQuantity, withStock } from "../../store-stock";
 import {
   attrValue,
   banglaTitle,
+  banglaWords,
   compactModel,
   cardPrice,
   hasOptions,
@@ -16,7 +17,13 @@ import {
   warrantyMonths,
 } from "../documents";
 import { meiliConfig } from "../meili";
-import { DEFAULT_SYNONYMS, indexSettings, loadSynonyms, rankingRules } from "../settings";
+import {
+  DEFAULT_SYNONYMS,
+  indexSettings,
+  loadSynonyms,
+  rankingRules,
+  withoutBanglaForLatin,
+} from "../settings";
 
 describe("stock state (#182)", () => {
   it("in ≥ min, low 1 … min−1 with the count, out at 0; untracked is in stock", () => {
@@ -81,6 +88,13 @@ describe("search documents (#161)", () => {
     for (const none of [{ title_bn: "" }, { title_bn: "  " }, { title_bn: 5 }, {}, null]) {
       expect(banglaTitle(none)).toBeUndefined();
     }
+  });
+
+  it("the searched part of a Bangla name holds nothing an English query can match (issue 1714)", () => {
+    const words = banglaWords("ইউনিভিউ IPC2126-4MP 4 মেগাপিক্সেল (বুলেট) Wi-Fi ক্যামেরা, 2.8 mm 16টি");
+    expect(words).toBe("ইউনিভিউ ৪ মেগাপিক্সেল বুলেট ক্যামেরা টি");
+    expect(banglaWords("র\u200d্যাম ৮ জিবি")).toBe("র\u200d্যাম ৮ জিবি");
+    expect(banglaWords("Hikvision DS-2CD 4MP")).toBeUndefined();
   });
 
   it("warranty months: a number above 0, else null", () => {
@@ -154,13 +168,18 @@ describe("search documents (#161)", () => {
     expect(s.sortableAttributes).toContain("in_stock");
   });
 
-  it("the Bangla name is searched last, and never for an English query (issue 1714)", () => {
-    const fields = indexSettings({}).searchableAttributes;
-    expect(fields.at(-1)).toBe("title_bn");
-    // The storefront names the fields of an English query itself: every other one, in step.
-    const storefront = path.join(__dirname, "../../../../../storefront/src/lib/catalog/meili.ts");
-    const list = /LATIN_QUERY_FIELDS = \[([^\]]*)\]/.exec(readFileSync(storefront, "utf8"))![1]!;
-    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual(fields.slice(0, -1));
+  it("the Bangla name is searched last; an English term has no Bangla synonym (issue 1714)", () => {
+    const s = indexSettings();
+    expect(s.searchableAttributes.slice(-2)).toEqual(["title", "title_bn_words"]);
+    for (const [term, words] of Object.entries(s.synonyms)) {
+      if (/[ঀ-৿]/.test(term)) expect(words).toEqual(DEFAULT_SYNONYMS[term]);
+      else expect([term, words.join()]).toEqual([term, expect.not.stringMatching(/[ঀ-৿]/)]);
+    }
+    expect(s.synonyms.camera).toEqual(["cam"]);
+    // A client's own list as well; a term left with nothing goes.
+    expect(withoutBanglaForLatin({ kvm: ["কেভিএম"], কেভিএম: ["kvm"] })).toEqual({
+      কেভিএম: ["kvm"],
+    });
   });
 
   it("ranking: the stock step goes only with the natural listing order (issue 817)", () => {

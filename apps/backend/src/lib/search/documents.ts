@@ -16,6 +16,8 @@ export type SearchDocument = {
   title: string;
   /** `metadata.title_bn` (issue 303), composed Unicode; absent when the product has none. */
   title_bn?: string;
+  /** What a search reads of `title_bn` (`banglaWords`): never shown. */
+  title_bn_words?: string;
   model_number: string | null;
   /** model without `-`, `/`, `.` and spaces, lower case: `ipc3612` finds `IPC3612LB-AF28K-DL`. */
   model_compact: string | null;
@@ -191,6 +193,21 @@ export function banglaTitle(
   return typeof title === "string" ? title.normalize("NFC").trim() || undefined : undefined;
 }
 
+/**
+ * The Bangla words of a Bangla name, the only part of it that is searched (issue 1714). Its Latin
+ * words ("4MP", a model) are left out: the English title has them, and Meilisearch ranks by a
+ * word's place whatever field it is in, so a second copy would move products in English searches.
+ * A number on its own is indexed in Bangla digits for the same reason ("8" is in "8 port switch").
+ */
+export function banglaWords(title: string): string | undefined {
+  const words = title
+    .replace(/(?<![\p{L}\p{M}\p{N}.-])\d+(?![\p{L}\p{M}\p{N}.-])/gu, (n) =>
+      n.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]!),
+    )
+    .match(/[\p{Script=Bengali}\u200c\u200d]+/gu);
+  return words?.join(" ");
+}
+
 /** `metadata.warranty` in months, or null when there is none. */
 export function warrantyMonths(
   metadata: Record<string, unknown> | null | undefined,
@@ -333,11 +350,13 @@ export async function buildSearchDocuments(
     const unit = cardSaleUnit(p.variants, meta);
     const quantity = quantityRule(unit);
     const titleBn = banglaTitle(meta);
+    const titleBnWords = titleBn && banglaWords(titleBn);
     return {
       id: p.id,
       handle: p.handle,
       title: p.title,
       ...(titleBn ? { title_bn: titleBn } : {}),
+      ...(titleBnWords ? { title_bn_words: titleBnWords } : {}),
       model_number: model,
       model_compact: compactModel(model),
       brand: p.brand?.name ?? null,

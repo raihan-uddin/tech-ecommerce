@@ -75,6 +75,21 @@ export function rankingRules(outOfStock: OutOfStockListing = "last") {
   ];
 }
 
+const BANGLA = /\p{Script=Bengali}/u;
+
+/**
+ * A term without Bangla letters gets no Bangla synonyms ("camera" does not search "ক্যামেরা"): the
+ * product's English text answers it, and a word of a Bangla name must not move products in an
+ * English search (issue 1714). Bangla terms keep their English synonyms.
+ */
+export function withoutBanglaForLatin(synonyms: Record<string, string[]>) {
+  return Object.fromEntries(
+    Object.entries(synonyms)
+      .map(([k, v]) => [k, BANGLA.test(k) ? v : v.filter((x) => !BANGLA.test(x))] as const)
+      .filter(([, v]) => v.length),
+  );
+}
+
 /** Index settings (ADR 0007 §2). Facets and filters are the contract in modules-and-apis §2.1. */
 export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockListing = "last") {
   return {
@@ -82,9 +97,8 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
     // product whose model or title holds a word starting the same ("DS-1LN6UU/CCA", "CCTV
     // camera stand"). A model number still finds its product first, because its words match
     // that product only (search.spec: "relevance"). Then the brand, then the title. The Bangla
-    // name comes last (issue 1714). The storefront searches it only for a query with Bangla
-    // letters (`LATIN_QUERY_FIELDS` in its lib/catalog/meili.ts lists the others: keep in step),
-    // so the order of English searches does not depend on it.
+    // name comes last (issue 1714): its Bangla words only, which no English query reaches
+    // (`banglaWords`, `withoutBanglaForLatin`), so it never changes an English search.
     searchableAttributes: [
       "category_names_en",
       "category_names_bn",
@@ -92,7 +106,7 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
       "model_compact",
       "brand",
       "title",
-      "title_bn",
+      "title_bn_words",
     ],
     filterableAttributes: [
       "brand_handle",
@@ -117,6 +131,6 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
     },
     faceting: { maxValuesPerFacet: 100 },
     pagination: { maxTotalHits: 5000 },
-    synonyms,
+    synonyms: withoutBanglaForLatin(synonyms),
   };
 }

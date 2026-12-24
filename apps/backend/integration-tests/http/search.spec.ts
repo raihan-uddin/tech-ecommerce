@@ -10,7 +10,6 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
-import { indexSettings } from "../../src/lib/search/settings";
 import importPageContent from "../../src/scripts/import-page-content";
 import { reindexSearch } from "../../src/lib/search/sync";
 import { BRAND_MODULE } from "../../src/modules/brand";
@@ -300,12 +299,6 @@ medusaIntegrationTestRunner({
 
       describe("Bangla product names (issue 1714)", () => {
         const NAME = "ইউনিভিউ ৪ মেগাপিক্সেল বুলেট আইপি ক্যামেরা";
-        /** As the storefront asks for a query without Bangla letters (LATIN_QUERY_FIELDS). */
-        const english = {
-          attributesToSearchOn: indexSettings().searchableAttributes.filter(
-            (f) => f !== "title_bn",
-          ),
-        };
         const named = (id: string, name: string | undefined) =>
           waitFor(async () => {
             const d = await doc(id);
@@ -368,7 +361,7 @@ medusaIntegrationTestRunner({
                 products: [{ handle: "uniview-ipc3612lb-af28k-dl", content: { title_bn: NAME } }],
               }),
             );
-            await importPageContent({ container, args: [file] });
+            await importPageContent({ container, args: [`file=${file}`] });
             await named(productId, NAME.normalize("NFC"));
             await pagesRefreshed();
             // Cleared: the field goes and the product is no longer found by it.
@@ -479,15 +472,12 @@ medusaIntegrationTestRunner({
             "ds-2cd1123",
             "hikvison dome",
           ];
-          const answers = async (extra: object) => {
+          const answers = async () => {
             const out: [string, unknown[]][] = [];
-            for (const q of queries)
-              out.push([q, (await search(q, extra)).hits.map((h) => h.title)]);
+            for (const q of queries) out.push([q, (await search(q)).hits.map((h) => h.title)]);
             return out;
           };
-          // Without any Bangla name, naming the fields changes nothing.
-          const before = await answers({});
-          expect(await answers(english)).toEqual(before);
+          const before = await answers();
           expect(before.every(([, titles]) => titles.length > 0)).toBe(true);
 
           for (const [i, p] of result.entries())
@@ -496,7 +486,7 @@ medusaIntegrationTestRunner({
             });
           await reindexSearch(container);
           expect((await doc(result[0]!.id))?.title_bn).toBe(rows[0]![3].normalize("NFC"));
-          expect(await answers(english)).toEqual(before);
+          expect(await answers()).toEqual(before);
           // The Bangla name does find its product.
           expect((await search("সিগেট")).hits.map((h) => h.id)).toEqual([result[5]!.id]);
         });

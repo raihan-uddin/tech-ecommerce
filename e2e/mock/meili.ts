@@ -120,19 +120,18 @@ export interface SearchBody {
   sort?: string[];
   facets?: string[];
   attributesToRetrieve?: string[];
-  attributesToSearchOn?: string[];
 }
 
 export function search(body: SearchBody) {
   const text = (body.q ?? "").toLowerCase();
-  // The title, and the Bangla name unless the query names its fields without it (issue 1714).
-  const names = (d: Doc) => [
-    d.title,
-    body.attributesToSearchOn?.includes("title_bn") === false ? "" : (d.title_bn ?? ""),
-  ];
   let hits = docs.filter(
     (d) =>
-      (!text || names(d).some((n) => String(n).toLowerCase().includes(text))) &&
+      (!text ||
+        [d.title, d.title_bn].some((n) =>
+          String(n ?? "")
+            .toLowerCase()
+            .includes(text),
+        )) &&
       (body.filter ?? []).every((f) => matches(d, f)),
   );
   const facetDistribution: Record<string, Record<string, number>> = {};
