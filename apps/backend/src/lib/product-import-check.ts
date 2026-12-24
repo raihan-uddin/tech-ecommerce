@@ -53,8 +53,10 @@ export type FileRows = {
   /** Header names in lower case. */
   columns: string[];
   examples: number[];
-  /** Prices that are not a number. */
+  /** Prices that the shop can't use. */
   noNumbers: ({ row: number; column: string; value: string } & VariantName)[];
+  /** Cells that a spreadsheet program damaged. */
+  damaged: Omit<Extract<ImportProblem, { kind: "damaged" }>, "kind">[];
   rows: {
     row: number;
     id?: string;
@@ -235,6 +237,12 @@ function doubles({ create, update }: FileProducts, read?: FileRows): ImportProbl
     ...unique(handles).map(problem("Product Handle")),
     ...twice(variants.map((v) => v.sku)).map(problem("Variant Sku")),
     ...twice(variants.map((v) => v.barcode)).map(problem("Variant Barcode")),
+    ...twice(update.flatMap((p) => p.variants ?? []).map((v) => v.id)).map((value) => ({
+      kind: "twice" as const,
+      column: "Variant Id" as const,
+      value,
+      rows: read?.rows.filter((r) => r.variantId === value).map((r) => r.row),
+    })),
   ];
 }
 
@@ -387,6 +395,10 @@ async function unknownAndOptions(
     const unknown = (what: UnknownId, id: string, canBeEmpty = true) =>
       ({ kind: "unknown", what, id, ...place, canBeEmpty }) as const;
     if (p.id && !now) return [unknown("product", p.id, false)];
+    // Medusa would make a new variant with such an id, or change the variant of another product.
+    const strangers = unique((p.variants ?? []).map((v) => v.id)).filter(
+      (id) => !now?.variants?.some((v) => v.id === id),
+    );
 
     const wrong = (p.categories ?? []).filter((c) => !categories.has(c.id));
     // An empty cell would take the categories of the product away.
@@ -419,6 +431,10 @@ async function unknownAndOptions(
     let free = 1;
     while (numbers.has(free)) free++;
     return [
+      ...strangers.map((id) => {
+        const row = rows?.find((r) => r.variantId === id)?.row;
+        return { ...unknown("variant", id), ...(row && { row }) };
+      }),
       ...wrong.map((c) => unknown("category", c.id, canBeEmpty)),
       ...(p.collection_id && !collections.has(p.collection_id)
         ? [unknown("collection", p.collection_id)]
@@ -536,6 +552,7 @@ export async function checkProductImport(
     ...(create.length && update.length ? [{ kind: "mixed" as const }] : []),
     ...(read?.examples ?? []).map((row) => ({ kind: "example" as const, row })),
     ...(read?.noNumbers ?? []).map((x) => ({ kind: "number" as const, ...x })),
+    ...(read?.damaged ?? []).map((x) => ({ kind: "damaged" as const, ...x })),
     ...doubles(file, read),
     // A product id that the shop does not know has its own text.
     ...(await taken(

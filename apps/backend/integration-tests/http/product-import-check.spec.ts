@@ -172,7 +172,17 @@ medusaIntegrationTestRunner({
               "variants.price_set.prices.currency_code",
             ],
           });
-        return data;
+        return data as unknown as {
+          handle: string;
+          title: string;
+          tags: { id: string }[];
+          variants: {
+            id: string;
+            title: string;
+            sku: string;
+            price_set: { prices: unknown[] };
+          }[];
+        }[];
       };
       const wait = async (done: () => Promise<boolean>) => {
         for (let i = 0; i < 300; i++) {
@@ -264,7 +274,7 @@ medusaIntegrationTestRunner({
           await locking.release("product-csv-import", { ownerId: "another" });
 
           const prices = async () =>
-            (await find("dome"))!.variants.map((v) => v!.price_set!.prices!.length);
+            (await find("dome"))!.variants.map((v) => v.price_set.prices.length);
           expect((await confirm(first.data.transaction_id, route)).status).toBe(202);
           await wait(async () => (await find("dome"))?.title === "Dome 2");
           expect(await prices()).toEqual([2, 2]);
@@ -655,8 +665,8 @@ medusaIntegrationTestRunner({
         );
         expect((await confirm(data.transaction_id)).status).toBe(202);
         await ended(data.transaction_id);
-        expect((await find("dome"))!.tags!.length).toBe(2);
-        expect((await find("dome"))!.tags!.map((t) => t!.id).sort()).toEqual(
+        expect((await find("dome"))!.tags.length).toBe(2);
+        expect((await find("dome"))!.tags.map((t) => t.id).sort()).toEqual(
           [sun!.id, rain!.id].sort(),
         );
         const [product] = await products.listProducts(
@@ -758,9 +768,9 @@ medusaIntegrationTestRunner({
         // Without the option columns.
         const three = (await find("dome"))!.variants.map((v) => ({
           ...domeRows()[0]!,
-          "Variant Id": v!.id,
-          "Variant Title": v!.title!,
-          "Variant Sku": v!.sku!,
+          "Variant Id": v.id,
+          "Variant Title": v.title,
+          "Variant Sku": v.sku,
         }));
         const bare = [
           ...three,
@@ -826,6 +836,125 @@ medusaIntegrationTestRunner({
           ],
           [no(2, "5,000"), no(3, "Tk 5000"), cellsEmpty("USD")[1]],
         );
+      });
+
+      describe.each(ROUTES)("cells of a spreadsheet, on %s", (route) => {
+        it("takes only prices above 0 with at most two decimals", async () => {
+          const wrong = ["5.000", "-5", "0", "1e3", "0x10", "0.00", "5000.555", "৫০০০"];
+          const rows = wrong.map((price, i) => newRow(`p${i}`, { "Variant Price BDT": price }));
+          await refused(
+            rows,
+            wrong.map((value, i) => ({
+              kind: "number",
+              row: i + 2,
+              product: `New p${i}`,
+              sku: `NEW-p${i}`,
+              column: "Variant Price BDT",
+              value,
+            })),
+            route,
+          );
+          const good = ["5000.5", "5000.50", "7"].map((price, i) =>
+            newRow(`p${i}`, { "Variant Price BDT": price }),
+          );
+          expect((await upload(good, route)).status).toBe(202);
+        });
+
+        it("refuses a shortened number and a text with lost letters", async () => {
+          const rows = [
+            newRow("a", { "Variant Barcode": "8.80E+12" }),
+            newRow("b", { "Variant Barcode": "8.80E+12", "Variant Sku": "1.2e+15" }),
+            newRow("9E+11", { "Variant Sku": "NEW-c", "Product Title": "C" }),
+            // The rows of a product repeat its title: one problem.
+            ...["One", "Two"].map((title) =>
+              newRow("d", {
+                "Product Title": "???????? 1",
+                "Product Description": `${"x".repeat(100)}\uFFFD\uFFFD`,
+                "Variant Title": title,
+                "Variant Option 1 Value": title,
+                "Variant Sku": `NEW-d-${title}`,
+              }),
+            ),
+            newRow("e", { "Product Title": "???????? 1" }),
+          ];
+          const damaged = (row: number, column: string, what: string, value: string) =>
+            expect.objectContaining({ kind: "damaged", row, column, what, value });
+          await refused(
+            rows,
+            [
+              damaged(2, "Variant Barcode", "number", "8.80E+12"),
+              damaged(3, "Variant Sku", "number", "1.2e+15"),
+              damaged(3, "Variant Barcode", "number", "8.80E+12"),
+              damaged(4, "Product Handle", "number", "9E+11"),
+              damaged(5, "Product Title", "text", "???????? 1"),
+              damaged(5, "Product Description", "text", `${"x".repeat(20)}\uFFFD\uFFFD`),
+              damaged(7, "Product Title", "text", "???????? 1"),
+            ],
+            route,
+          );
+        });
+
+        it("keeps cells of only digits, and what looks like a number, as they are", async () => {
+          const rows = ["12", "007"].map((value) =>
+            newRow("lens", {
+              "Product Title": '2.80 "mm", new',
+              "Product Description": "One; two\nthree",
+              "Variant Title": value,
+              "Variant Option 1 Value": value,
+              "Variant Sku": `${value}0`,
+              "Variant Barcode": `8801000000${value}`,
+            }),
+          );
+          const { status, data } = await upload(rows, route);
+          expect([status, data.message]).toEqual([202, undefined]);
+          expect((await confirm(data.transaction_id, route)).status).toBe(202);
+          await ended(data.transaction_id);
+          const lens = (await find("lens"))!;
+          expect(lens.title).toBe('2.80 "mm", new');
+          expect(lens.variants.map((v) => [v.title, v.sku]).sort()).toEqual([
+            ["007", "0070"],
+            ["12", "120"],
+          ]);
+        });
+
+        it("refuses a Variant Id that the product does not have, or that is there twice", async () => {
+          const other = await make({
+            title: "Bullet",
+            handle: "bullet",
+            options: [{ title: "Size", values: ["A"] }],
+            variants: [{ title: "A", options: { Size: "A" }, prices: [] }],
+          });
+          const [a, b] = domeRows();
+          const option = (size: string) => ({
+            "Variant Option 1 Name": "Size",
+            "Variant Option 1 Value": size,
+          });
+          for (const id of ["variant_x", other.variants[0]!.id]) {
+            await refused(
+              [
+                { ...a!, ...option("A") },
+                { ...b!, ...option("B") },
+                { ...b!, ...option("B"), "Variant Id": id, "Variant Sku": "" },
+              ],
+              [
+                {
+                  kind: "unknown",
+                  what: "variant",
+                  id,
+                  row: 4,
+                  product: "Dome / camera",
+                  canBeEmpty: true,
+                },
+              ],
+              route,
+            );
+          }
+          await refused(
+            [a!, b!, { ...b!, "Variant Sku": "" }],
+            [{ kind: "twice", column: "Variant Id", value: b!["Variant Id"], rows: [3, 4] }],
+            route,
+          );
+        });
       });
 
       it("refuses a product of the shop whose Product Id was emptied", async () => {

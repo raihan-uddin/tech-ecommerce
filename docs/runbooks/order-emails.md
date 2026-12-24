@@ -5,7 +5,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 **First: orders are safe.** Sending never blocks checkout. An order without an email is still in the admin. Staff confirm cash-on-delivery orders by phone anyway, so keep doing that while you look.
 
 ## How it works
-- The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
+- The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day). Email is optional at checkout: an order without one sends only the staff emails.
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email, by the Owner. They are not in the env file.
 - A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed.
 - **Cut off while sending** (the worker stopped, or Brevo gave no clear answer): the job sends the email again 4 minutes later at the earliest, with the same idempotency key. Brevo sends one email per key and [remembers a key for 30 minutes](https://developers.brevo.com/docs/heterogenous-versions-batch-emails), so the customer gets it once. After 25 minutes nobody can tell any more: an **order email**, a **staff email** or a **stock or price alert** then takes its next step in the table below, so the customer **can get it twice**; a **review request** is not sent again.
@@ -31,7 +31,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | `staff-return-request` | up to 12 hours | staff confirmed or cancelled the customer's return request |
 | `staff-contact-message`, `staff-builder-lead` | up to 12 hours | a colleague took it up or closed it (its status is no longer Open), or it was erased |
 | `staff-product-requests` | up to 12 hours | none of these requests is open any more |
-| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one (other alerts for that product and address then go back to waiting) |
+| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one (then a new alert waits for the account's address, and other alerts for that product and address go back to waiting) |
 | `review-request` | up to 12 hours, only 09:00 to 21:00 | nothing is left to review, reviews are off, or the address stopped these emails |
 | Customer password reset (link, 30 minutes) | never | |
 | Staff password reset (link, 15 minutes) | never | |

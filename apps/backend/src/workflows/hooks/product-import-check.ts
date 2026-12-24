@@ -41,6 +41,7 @@ const IMPORTS = [
   {
     workflowId: importProductsWorkflowId,
     readStepId: normalizeCsvStepId,
+    readsText: true,
     writeStepId: "batch-products-as-step",
   },
 ];
@@ -50,6 +51,41 @@ const reading = new AsyncLocalStorage<FileRows>();
 const uploads = new AsyncLocalStorage<{ refusal?: ImportRefusal }>();
 
 const PRICE = "variant price ";
+/** A price above 0, as the shop shows it. `Number()` would also take "5.000", "1e3" and "-5". */
+const isPrice = (value: string) => /^\d+(\.\d{1,2})?$/.test(value) && Number(value) > 0;
+
+/** What a spreadsheet makes of a long number, and of Bangla in a file that is not UTF-8. */
+const SHORTENED = /^\d+(\.\d+)?E\+\d+$/i;
+const LOST_LETTERS = /\uFFFD|\?\?\?/;
+const DAMAGED = [
+  { key: "product handle", column: "Product Handle", what: "number", pattern: SHORTENED },
+  { key: "variant sku", column: "Variant Sku", what: "number", pattern: SHORTENED },
+  { key: "variant barcode", column: "Variant Barcode", what: "number", pattern: SHORTENED },
+  { key: "product title", column: "Product Title", what: "text", pattern: LOST_LETTERS },
+  {
+    key: "product description",
+    column: "Product Description",
+    what: "text",
+    pattern: LOST_LETTERS,
+  },
+  { key: "variant title", column: "Variant Title", what: "text", pattern: LOST_LETTERS },
+] as const;
+/** A description is long: this much of it, from just before the damage. */
+const DAMAGED_CHARACTERS = 40;
+
+/**
+ * The reader of the older route turns "5.000" into 5 and an option value "12" into a number. A
+ * no-break space keeps every cell the text that is in the file; `preProcess` trims it off.
+ */
+const keepText = (csv: string) => {
+  const text = csv.replace(/^\uFEFF/, "");
+  const header = text.split("\n")[0]!;
+  const delimiter = [",", ";", "|"].find((d) => header.includes(d)) ?? ",";
+  const cells = new RegExp(`"([^"]*(?:""[^"]*)*)"|[^${delimiter}\\n]+`, "g");
+  return text.replace(cells, (cell, quoted?: string) =>
+    quoted === undefined ? `\u00A0${cell}` : `"\u00A0${quoted}"`,
+  );
+};
 const { preProcess } = CSVNormalizer;
 const { proccess } = CSVNormalizer.prototype;
 
@@ -76,6 +112,8 @@ CSVNormalizer.preProcess = function (this: unknown, raw, rowNumber) {
       }),
     });
   }
+  // Such a file is refused for its rows only.
+  if (read.count > MAX_IMPORT_ROWS) return cells;
   const example = Object.keys(cells).filter(
     (key) => key.startsWith(PRICE) && /example/i.test(String(cells[key])),
   );
@@ -83,15 +121,38 @@ CSVNormalizer.preProcess = function (this: unknown, raw, rowNumber) {
     read.examples.push(row);
     for (const key of example) cells[key] = "";
   }
+  const name = {
+    product: cells["product title"] ?? cells["product handle"] ?? cells["product id"] ?? "",
+    ...(cells["variant sku"] ? { sku: cells["variant sku"] } : { variant: cells["variant title"] }),
+  };
+  for (const { key, column, what, pattern } of DAMAGED) {
+    const cell = cells[key] ?? "";
+    const at = cell.search(pattern);
+    if (at < 0) continue;
+    const from = Math.max(0, at - DAMAGED_CHARACTERS / 2);
+    const value = cell.slice(from, from + DAMAGED_CHARACTERS);
+    // The rows of a product repeat its texts: named once.
+    const known =
+      what === "text" &&
+      read.damaged.some((d) => {
+        const other = read.rows[d.row - 2];
+        return (
+          d.column === column &&
+          d.value === value &&
+          other?.id === cells["product id"] &&
+          other?.handle === cells["product handle"]
+        );
+      });
+    if (!known) read.damaged.push({ row, ...name, column, what, value });
+    // Two shortened barcodes look the same: that would be a second problem for the same cell.
+    if (key === "variant sku" || key === "variant barcode") cells[key] = "";
+  }
   for (const key of Object.keys(cells)) {
     const value = cells[key];
-    if (!key.startsWith(PRICE) || !value || !Number.isNaN(Number(value))) continue;
+    if (!key.startsWith(PRICE) || !value || isPrice(value)) continue;
     read.noNumbers.push({
       row,
-      product: cells["product title"] ?? cells["product handle"] ?? cells["product id"] ?? "",
-      ...(cells["variant sku"]
-        ? { sku: cells["variant sku"] }
-        : { variant: cells["variant title"] }),
+      ...name,
       column: `Variant Price ${key.slice(PRICE.length).toUpperCase()}`,
       value,
     });
@@ -138,14 +199,25 @@ const LOCK_SECONDS = 30 * 60;
 type Args = Parameters<ReturnType<typeof requireStepHandler>["invoke"]>[0];
 const WRAPPED = Symbol.for("technova.productImportCheck.wrapped");
 
-for (const { workflowId, readStepId, writeStepId } of IMPORTS) {
+for (const { workflowId, readStepId, writeStepId, readsText } of IMPORTS) {
   const read = requireStepHandler(workflowId, readStepId);
   if ((read as Record<symbol, boolean>)[WRAPPED]) continue;
   (read as Record<symbol, boolean>)[WRAPPED] = true;
   const readFile = read.invoke;
   read.invoke = async (args: Args) => {
-    const rows: FileRows = { count: 0, columns: [], examples: [], noNumbers: [], rows: [] };
-    const res = await reading.run(rows, () => readFile(args));
+    const rows: FileRows = {
+      count: 0,
+      columns: [],
+      examples: [],
+      noNumbers: [],
+      damaged: [],
+      rows: [],
+    };
+    const input = args.payload as { fileContent: string };
+    const file = readsText
+      ? { ...args, payload: { ...input, fileContent: keepText(input.fileContent) } }
+      : args;
+    const res = await reading.run(rows, () => readFile(file));
     const output = (res as { output: { output: Chunks | FileProducts } }).output.output;
     const files = args.container.resolve(Modules.FILE);
     const parts = "chunks" in output ? output.chunks.map((c) => c.id) : [];
@@ -155,12 +227,12 @@ for (const { workflowId, readStepId, writeStepId } of IMPORTS) {
       await fillImportIds(args.container, products);
       refusal = await checkProductImport(args.container, products, rows);
       if (!refusal && "chunks" in output) {
-        const file = await files.createFiles({
+        const checked = await files.createFiles({
           filename: "product-import.json",
           content: JSON.stringify(products),
           mimeType: "application/json",
         });
-        output.chunks = [{ ...output.chunks[0], id: file.id }];
+        output.chunks = [{ ...output.chunks[0], id: checked.id }];
       }
     } finally {
       // Medusa's own part: replaced by the one above, or refused.
