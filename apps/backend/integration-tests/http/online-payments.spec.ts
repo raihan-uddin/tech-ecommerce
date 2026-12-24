@@ -673,11 +673,10 @@ medusaIntegrationTestRunner({
           // Refusing here would leave money taken with no order.
           const { type, order } = await cart.complete();
           expect(type).toBe("order");
-          for (let i = 0; i < 20 && !(await paidWithoutStock()).length; i++) {
-            await new Promise((r) => setTimeout(r, 500));
-          }
-          // The event bus may deliver an event twice.
-          await orderPaidWithoutStock({ event: { data: { id: order!.id } }, container } as never);
+          // The event bus may deliver an event more than once, also at the same moment.
+          const again = { event: { data: { id: order!.id } }, container } as never;
+          await Promise.all([1, 2, 3].map(() => orderPaidWithoutStock(again)));
+          await new Promise((r) => setTimeout(r, 1500));
           const { display_id } = await container.resolve(Modules.ORDER).retrieveOrder(order!.id);
           expect(await paidWithoutStock()).toEqual([
             expect.objectContaining({

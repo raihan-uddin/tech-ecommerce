@@ -1,6 +1,11 @@
 import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  createStockLocationsWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { assertStockBeforePayment } from "../../src/lib/cart-stock";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
@@ -21,7 +26,7 @@ medusaIntegrationTestRunner({
     describe("stock of a product on several cart lines (issue 1775)", () => {
       let headers: Record<string, string>;
       let seeded: Awaited<ReturnType<typeof seedStore>>;
-      let cam: string, cable: string, item: string;
+      let cam: string, cable: string, item: string, cableItem: string;
       /** A set of 2 cameras and 1 cable. */
       let set: string;
 
@@ -46,7 +51,8 @@ medusaIntegrationTestRunner({
         seeded = await seedStore(container, client!);
         headers = { "x-publishable-api-key": seeded.publishableKey };
         const items = await inventory().createInventoryItems([{ sku: "CAM" }, { sku: "CABLE" }]);
-        const [camItem, cableItem] = items.map((i) => i.id) as [string, string];
+        const camItem = items[0]!.id;
+        cableItem = items[1]!.id;
         item = camItem;
         await inventory().createInventoryLevels(
           [camItem, cableItem].map((inventory_item_id, i) => ({
@@ -140,6 +146,36 @@ medusaIntegrationTestRunner({
       };
       const gift = { gift: "x" };
 
+      let second: string;
+      /** `[cameras, cables]` at the shop's location and at a second one. */
+      const stockAt = (first: number[], other: number[]) =>
+        inventory().updateInventoryLevels(
+          [first, other].flatMap((stock, l) =>
+            [item, cableItem].map((inventory_item_id, i) => ({
+              inventory_item_id,
+              location_id: l ? second : seeded.locationIds[0]!,
+              stocked_quantity: stock[i]!,
+            })),
+          ),
+        );
+      async function twoLocations(first: number[], other: number[]) {
+        const container = getContainer();
+        const { result } = await createStockLocationsWorkflow(container).run({
+          input: { locations: [{ name: "Second shop" }] },
+        });
+        second = result[0]!.id;
+        await linkSalesChannelsToStockLocationWorkflow(container).run({
+          input: { id: second, add: [seeded.salesChannelId] },
+        });
+        await inventory().createInventoryLevels(
+          [item, cableItem].map((inventory_item_id) => ({
+            inventory_item_id,
+            location_id: second,
+          })),
+        );
+        await stockAt(first, other);
+      }
+
       async function checkout(cart: string) {
         const options = await getContainer()
           .resolve(Modules.FULFILLMENT)
@@ -154,7 +190,10 @@ medusaIntegrationTestRunner({
           { provider_id: COD_PROVIDER },
           { headers },
         );
-        return () => api.post(`/store/carts/${cart}/complete`, {}, { headers, ...ok });
+        return Object.assign(
+          () => api.post(`/store/carts/${cart}/complete`, {}, { headers, ...ok }),
+          { collection: payment_collection.id as string },
+        );
       }
 
       it("adds the lines up before the cart takes more: new cart, added line, higher quantity", async () => {
@@ -269,6 +308,58 @@ medusaIntegrationTestRunner({
         }
         expect(await camera()).toEqual({ stocked: 3, reserved: placed * 2 });
         expect(await orders.listOrders({})).toHaveLength(placed);
+      });
+
+      // Medusa reserves each line at one location. A cart that cannot be reserved must be refused
+      // before an online payment, not after it (issue 1795).
+      it.each([
+        ["one line, no location with enough", [["cam", 2]], [1, 50], [1, 50], false],
+        ["one line, enough at the second location", [["cam", 2]], [1, 50], [2, 50], true],
+        ["a set of 2 cameras, no location with 2", [["set", 1]], [1, 50], [1, 50], false],
+        ["a set, each part at a location of its own", [["set", 1]], [0, 1], [2, 0], true],
+        [
+          "two lines, enough for both at one location",
+          [
+            ["cam", 2],
+            ["cam", 1],
+          ],
+          [3, 0],
+          [1, 0],
+          true,
+        ],
+      ] as [string, [string, number][], number[], number[], boolean][])(
+        "before an online payment: %s",
+        async (_, wanted, main, second, fits) => {
+          await twoLocations([9, 9], [9, 9]);
+          const cart = await cartOf(
+            wanted.map(([v, quantity], i) => ({
+              variant_id: v === "set" ? set : cam,
+              quantity,
+              ...(i && { metadata: gift }),
+            })),
+          );
+          const complete = await checkout(cart);
+          await stockAt(main, second);
+          const allowed = await assertStockBeforePayment(getContainer(), complete.collection).then(
+            () => true,
+            () => false,
+          );
+          const ordered = (await complete()).data.type === "order";
+          // The check and Medusa agree.
+          expect([allowed, ordered]).toEqual([fits, fits]);
+        },
+      );
+
+      it("before an online payment: two lines Medusa would take from one location that has too few", async () => {
+        await twoLocations([2, 0], [2, 0]);
+        const cart = await cartOf([
+          { variant_id: cam, quantity: 2 },
+          { variant_id: cam, quantity: 2, metadata: gift },
+        ]);
+        const { collection } = await checkout(cart);
+        await expect(assertStockBeforePayment(getContainer(), collection)).rejects.toThrow(
+          "required inventory",
+        );
       });
 
       it("a checkout sent twice answers with the same order, though its stock is gone", async () => {

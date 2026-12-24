@@ -490,11 +490,8 @@ async function gatewayStockGuard(
   next: MedusaNextFunction,
 ) {
   try {
-    const collectionId = /\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1];
     const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-    if (collectionId && isGatewayProvider(provider)) {
-      await assertStockBeforePayment(req.scope, decodeURIComponent(collectionId));
-    }
+    if (isGatewayProvider(provider)) await assertStockBeforePayment(req.scope, req.params.id!);
     next();
   } catch (err) {
     next(err);
