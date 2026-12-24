@@ -1,4 +1,3 @@
-import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import {
   createStep,
@@ -18,6 +17,7 @@ import {
   type CustomerCancel,
 } from "../../lib/order-cancel";
 import { restoreOrderMetadataKey, writeOrderMetadataKey } from "../../lib/order-metadata";
+import { cancelOrderPayableWorkflow } from "./cancel-order";
 
 // Customer self-cancel (issue 1554). The route checks ownership and `cancelBlock` inside the
 // order's metadata lock (issue 1539) and then runs this: it records who cancelled and why in
@@ -95,7 +95,7 @@ export const customerCancelOrderWorkflow = createWorkflow(
     const recorded = recordCustomerCancelStep(input);
     when({ input }, ({ input }) => input.outcome === "cancelled").then(() => {
       validateCustomerCancelStep({ order_id: input.order_id });
-      cancelOrderWorkflow.runAsStep({
+      cancelOrderPayableWorkflow.runAsStep({
         input: transform({ input }, ({ input }) => ({
           order_id: input.order_id,
           canceled_by: input.customer_id,

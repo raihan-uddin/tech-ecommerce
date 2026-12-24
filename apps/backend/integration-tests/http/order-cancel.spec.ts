@@ -391,6 +391,115 @@ medusaIntegrationTestRunner({
         return { refunds: ids(refunds), payments: ids(payments) };
       };
 
+      const collectionOf = async (id: string) =>
+        (
+          await sql(
+            `select pc.id, pc.status, pc.amount::float8 as amount,
+                    pc.authorized_amount::float8 as authorized
+               from order_payment_collection opc
+               join payment_collection pc on pc.id = opc.payment_collection_id
+              where opc.order_id = ?`,
+            [id],
+          )
+        )[0]!;
+
+      it("a cancel by staff or the customer that is undone leaves the order payable, with no refund", async () => {
+        const container = getContainer();
+        const staff = (await staffUser(container, "owner")).headers;
+        for (const by of ["staff", "customer"]) {
+          resetRateLimits();
+          const { order, owner, cancel, reserved, saved } = await setup();
+          const stop = () =>
+            by === "staff"
+              ? api.post(`/admin/orders/${order.id}/cancel`, {}, opts(staff))
+              : cancel(owner.headers);
+          const pay = (id: string) => api.post(`/admin/payments/${id}/capture`, {}, opts(staff));
+          const old = await paymentOf(order.id);
+          const { amount } = await collectionOf(order.id);
+          // The last step of Medusa's cancel fails, after it closed the payment.
+          const failing = jest
+            .spyOn(container.resolve(Modules.ORDER), "cancel")
+            .mockRejectedValueOnce(new Error("database is away"));
+          expect((await stop()).status).toBe(500);
+          expect(failing).toHaveBeenCalledTimes(1);
+          failing.mockRestore();
+
+          const undone = await saved();
+          expect(undone.status).toBe("pending");
+          expect(undone.metadata).not.toHaveProperty("customer_cancel");
+          expect(await reserved()).toBe(2);
+          expect(await collectionOf(order.id)).toMatchObject({
+            status: "authorized",
+            amount,
+            authorized: amount,
+          });
+          const { payments } = await trace(order.id);
+          expect(payments).toHaveLength(2);
+          const open = payments.find((p) => p.id !== old)!;
+          expect(open).toMatchObject({ canceled_at: null, captured_at: null });
+          expect(await halfDone()).toEqual({ refunds: [], payments: [] });
+
+          if (by === "staff") {
+            // The money comes in at the door, once and in full.
+            expect((await pay(old)).status).toBe(400);
+            expect((await pay(open.id as string)).status).toBe(200);
+            const paid = await trace(order.id);
+            expect(await collectionOf(order.id)).toMatchObject({ status: "completed" });
+            expect(paid.payments.map((p) => p.refunds)).toEqual([0, 0]);
+            expect(paid.ledger).toHaveLength(1);
+          } else {
+            // Cancelling again works, and closes the new payment too.
+            const again = await stop();
+            expect(again.status).toBe(200);
+            const now = await trace(order.id);
+            expect(now.order[0]).toMatchObject({ status: "canceled" });
+            expect(now.payments.every((p) => p.canceled_at && !p.refunds)).toBe(true);
+          }
+        }
+      });
+
+      it("the repair never touches a gateway payment, captured or not", async () => {
+        const container = getContainer();
+        const staff = (await staffUser(container, "owner")).headers;
+        const module = container.resolve(Modules.PAYMENT);
+        for (const captured of [true, false]) {
+          const { order } = await setup();
+          const gateway = await paymentOf(order.id);
+          if (captured) {
+            const res = await api.post(`/admin/payments/${gateway}/capture`, {}, opts(staff));
+            expect(res.status).toBe(200);
+          }
+          // As an online payment, with 100 more due in cash.
+          await sql(`update payment set provider_id = 'pp_gateway_test' where id = ?`, [gateway]);
+          const session = await module.createPaymentSession(
+            (await collectionOf(order.id)).id as string,
+            { provider_id: COD_PROVIDER, amount: 100, currency_code: "bdt", data: {} },
+          );
+          const cash = (await module.authorizePaymentSession(session.id, {}))!;
+          const row = () => sql(`select * from payment where id = ?`, [gateway]);
+          const before = await row();
+          const failing = jest
+            .spyOn(container.resolve(Modules.ORDER), "cancel")
+            .mockRejectedValue(new Error("database is away"));
+          const res = await api.post(`/admin/orders/${order.id}/cancel`, {}, opts(staff));
+          failing.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+
+          expect(await row()).toEqual(before);
+          const { order: now, payments } = await trace(order.id);
+          expect(now[0]).toMatchObject({ status: "pending" });
+          expect(payments).toHaveLength(3); // the gateway's, the closed cash one and its successor
+          const open = payments.filter((p) => ![gateway, cash.id].includes(p.id as string));
+          expect(open).toEqual([
+            expect.objectContaining({ canceled_at: null, captured_at: null, refunds: 0 }),
+          ]);
+          const [added] = await sql(`select provider_id, amount::int from payment where id = ?`, [
+            open[0]!.id,
+          ]);
+          expect(added).toEqual({ provider_id: COD_PROVIDER, amount: 100 });
+        }
+      });
+
       it("staff cancel with a change open: 409 and nothing written; then staff refund the paid order and cancel it, and the ledger agrees", async () => {
         const { order, reserved } = await setup();
         const staff = (await staffUser(getContainer(), "owner")).headers;
