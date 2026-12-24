@@ -61,7 +61,7 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
-import { resolveContentPage } from "../../lib/data/cms-pages.ts";
+import { quotedContentPage } from "../../lib/data/cms-pages.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
@@ -609,12 +609,12 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   });
   // Client-written About summary and first 4 FAQ items (198:369). A CMS draft is omitted
   // (the page 404s). No CMS document keeps the Markdown file (issue 530).
-  const aboutResolved = await resolveContentPage("about", locale);
+  const aboutResolved = await quotedContentPage("about", locale);
   const aboutDoc = asContentDoc(aboutResolved);
   const aboutFromDoc = aboutDoc ? extractAboutSummary(aboutDoc.body, placeholders) : [];
   const aboutFallback = ownL10n(settings?.about, locale);
   const aboutParagraphs = aboutFromDoc.length ? aboutFromDoc : aboutFallback ? [aboutFallback] : [];
-  const faqResolved = await resolveContentPage("faq", locale);
+  const faqResolved = await quotedContentPage("faq", locale);
   const faqDoc = asContentDoc(faqResolved);
   const faqItems = faqDoc
     ? renderFaq(faqDoc, placeholders)

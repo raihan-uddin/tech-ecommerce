@@ -77,6 +77,15 @@ export function cmsEnabled(env: Env = process.env, domains = siteDomains()): boo
   return enabledWith(env, domains);
 }
 
+/**
+ * The shop's container reads published CMS content (issue 586): with its own read-only role
+ * (infra/postgres/payload-shop.sql), so without the CMS's secret, and for the three readers in
+ * lib/data only. The staff preview and everything of the admin need `cmsEnabled` and stay off.
+ */
+export function shopReadsCms(env: Env = process.env): boolean {
+  return Boolean(env.CMS_SHOP_DATABASE_URL) && env.PAYLOAD_ADMIN !== "on";
+}
+
 /** This process serves the CMS admin, REST API and server functions. */
 export function cmsAdminEnabled(env: Env = process.env, domains = siteDomains()): boolean {
   return env.PAYLOAD_ADMIN === "on" && enabledWith(env, domains);
