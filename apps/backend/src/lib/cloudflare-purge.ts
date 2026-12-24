@@ -22,6 +22,8 @@ export const URLS_PER_CALL = 100;
 export const MAX_URL_CALLS = 5;
 /** Send once no new URL arrived for this long … */
 export const PURGE_QUIET_MS = 3000;
+/** The quiet time in use. Only tests change it. */
+export const purgeTiming = { quietMs: PURGE_QUIET_MS };
 /** … or at the latest this long after the first one (well inside the 60 s promise). */
 export const PURGE_MAX_WAIT_MS = 20_000;
 
@@ -50,7 +52,7 @@ export function queuePurge(
   const now = Date.now();
   if (!timer) firstAt = now;
   else clearTimeout(timer);
-  const delay = Math.min(PURGE_QUIET_MS, firstAt + PURGE_MAX_WAIT_MS - now);
+  const delay = Math.min(purgeTiming.quietMs, firstAt + PURGE_MAX_WAIT_MS - now);
   timer = setTimeout(() => void flushPurge(), Math.max(0, delay));
 }
 

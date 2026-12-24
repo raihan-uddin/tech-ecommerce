@@ -210,10 +210,10 @@ export function enumDisplay(value: string): string {
 }
 
 /**
- * Attributes kept off product pages: what a lock does in a power cut (issue 606) is shown only
- * once the shop's owner has approved the wording.
+ * Attributes kept off product pages (issue 606): what a lock does in a power cut, until the shop's
+ * owner has approved the wording, and `door_part`, which only the Security builder reads.
  */
-const NOT_SHOWN = new Set(["lock_fail_mode"]);
+const NOT_SHOWN = new Set(["lock_fail_mode", "door_part"]);
 
 function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   return (p.attribute_values ?? []).flatMap((v): SpecRow[] => {
@@ -607,6 +607,7 @@ export function productJsonLd(
     imageBase,
     seller,
     reviews,
+    customer,
     delivery,
     returnDays,
   }: {
@@ -619,6 +620,8 @@ export function productJsonLd(
     returnDays?: number | null;
     /** The approved reviews (issue 903): adds `aggregateRating` and `review` when there are any. */
     reviews?: ReviewPage;
+    /** The word for a reviewer without a public name, in the page's language. */
+    customer?: string;
   },
 ) {
   // Several variants: one Offer each with its own price, stock and SKU (issue 849). Call-for-price
@@ -657,7 +660,7 @@ export function productJsonLd(
     ...(p.gtin ? { [`gtin${p.gtin.length}`]: p.gtin } : {}),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
     offers: variants.length ? variants.map((v) => offer(v, true)) : offer(p, false),
-    ...(reviews ? reviewJsonLd(reviews) : {}),
+    ...(reviews ? reviewJsonLd(reviews, customer) : {}),
   };
 }
 

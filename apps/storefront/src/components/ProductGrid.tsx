@@ -212,7 +212,7 @@ function ProductItem({
                   full: t("wishlistFull"),
                   error: t("wishlistError"),
                 }}
-                refreshOnRemove={!!saved}
+                onWishlistPage={!!saved}
                 className={saved ? undefined : "max-md:hidden"}
               />
             ) : null}
