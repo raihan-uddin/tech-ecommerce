@@ -1,14 +1,10 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { openCash, recordCollected } from "../../../../../lib/cash-payment";
+import { CASH_CHANGED, openCash, recordCollected } from "../../../../../lib/cash-payment";
 
 /** Whole taka; 0 = the customer paid nothing, when the order owes nothing any more. */
 export const CashCollectedBody = z.object({ amount: z.number().int().min(0) }).strict();
-
-const NOTHING_RECORDED =
-  "Nothing was recorded. The amounts of this order have changed, or the money is already recorded. Load this page again. / " +
-  "কিছু রেকর্ড হয়নি। এই অর্ডারের টাকার অঙ্ক বদলেছে, অথবা টাকা আগেই রেকর্ড হয়েছে। পেজটি আবার লোড করুন।";
 
 /**
  * GET /admin/orders/:id/cash-collected (`orders.view`, issue 1845) — `cash`: what is `open` to record
@@ -31,5 +27,5 @@ export async function POST(
   if (await recordCollected(req.scope, req.params.id!, amount, auditActor(req))) {
     return res.json({ recorded: amount });
   }
-  res.status(409).json({ type: "not_allowed", code: "cash_changed", message: NOTHING_RECORDED });
+  res.status(409).json({ type: "not_allowed", code: "cash_changed", message: CASH_CHANGED });
 }
