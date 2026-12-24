@@ -2,7 +2,7 @@ import { ButtonLink, formatPrice } from "@technova/ui";
 import { IconCheck, IconInfo, IconPackage, IconWrench } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
-import type { PackageGroup } from "../../lib/builder/cart-package.ts";
+import { installShown, type PackageGroup } from "../../lib/builder/cart-package.ts";
 import { byMetre } from "../../lib/builder/state.ts";
 import type { LineStockIssue } from "../../lib/cart-view.ts";
 import { localePath } from "../../i18n/alternates.ts";
@@ -107,7 +107,7 @@ export async function CartPackageGroup({
             </li>
           );
         })}
-        {group.install === "phone" ? (
+        {installShown(group) === "phone" ? (
           // Installation priced over the phone (#1328): said, never an amount or in the total.
           <li
             data-testid="cart-package-installation"
@@ -136,7 +136,7 @@ export async function CartPackageGroup({
           {t("packageTotal")} {formatPrice(group.total)}
         </p>
       </footer>
-      {group.install === "band" && installation ? (
+      {(group.install === "band" || group.install === "per_door") && installation ? (
         // Priced by bands (issue 592): said with its amount, never in the total or on the order.
         <div
           data-testid="cart-package-installation"

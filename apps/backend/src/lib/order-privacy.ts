@@ -16,7 +16,8 @@ const asSent = (v: unknown): unknown =>
  * anything added later stay private by default: every other `metadata` key is removed.
  * `courier` is the courier name on a fulfilment (tracking); `pickup_ready` keeps only `at`, so no
  * staff id or email leaves the API; `sale_unit` is how an order line was sold (metre or piece);
- * `tracking` keeps the delivery milestones' times and ETA, without the staff ids.
+ * `tracking` keeps the delivery milestones' times and ETA, without the staff ids; `package` keeps
+ * a builder package's id, name and installation.
  */
 const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
   courier: (v) => v,
@@ -30,6 +31,29 @@ const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
           percent: Number((v as { percent?: unknown }).percent ?? 0),
         }
       : null,
+  // On a line of a builder package (issue 2106): which package it is, its name, and what its
+  // installation costs (paid when installed, never in the total). Not `edit` (the builder's
+  // state) and not `role`. Each value is checked: a text, and a whole number above 0 or null.
+  package: (v) => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+    const p = v as Record<string, unknown>;
+    const label = p.label as { en?: unknown; bn?: unknown } | null | undefined;
+    const amount = p.install_amount;
+    if (typeof p.id !== "string") return null;
+    return {
+      id: p.id,
+      label: {
+        en: typeof label?.en === "string" ? label.en : "",
+        bn: typeof label?.bn === "string" ? label.bn : "",
+      },
+      install: typeof p.install === "string" ? p.install : "",
+      // The key stays away when the order has none: "not known" is not "no amount".
+      ...(Object.hasOwn(p, "install_amount") && {
+        install_amount:
+          typeof amount === "number" && Number.isInteger(amount) && amount > 0 ? amount : null,
+      }),
+    };
+  },
   pickup_ready: (v) =>
     v && typeof v === "object" && "at" in v ? { at: (v as { at: unknown }).at } : null,
   // Delivery milestones (issue 789): the times and the ETA only, never who set them (`*_by`).

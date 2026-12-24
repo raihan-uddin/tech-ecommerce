@@ -11,8 +11,7 @@ import {
   type CheckoutDefaults,
 } from "../../../../components/checkout/CheckoutForm.tsx";
 import { currentCustomer, listAddresses } from "../../../../lib/account.ts";
-import { groupCartLines } from "../../../../lib/builder/cart-package.ts";
-import { packageInstallations } from "../../../../lib/builder/server.ts";
+import { groupCartLines, packageInstallations } from "../../../../lib/builder/cart-package.ts";
 import { pageCart } from "../../../../lib/cart.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
@@ -102,7 +101,6 @@ export default async function CheckoutPage({ params }: Props) {
     settings,
     storefront,
     account,
-    installations,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "cart" }),
@@ -116,9 +114,9 @@ export default async function CheckoutPage({ params }: Props) {
     getBusinessSettings(),
     getStorefrontSettings(),
     customerDefaults(locale),
-    // A package priced by bands says its installation amount in the summary (issue 592).
-    packageInstallations(groupCartLines(cart.items)),
   ]);
+  // The installation amount kept with each package (issues 592, 2106), said in the summary.
+  const installations = packageInstallations(groupCartLines(cart.items));
   // Store pickup switched off in Theme & layout (issue 1434): home delivery only. The backend
   // already leaves the published switch's pickup options out; this also follows a preview.
   const pickupOn = (await currentTheme()).flags.store_pickup;

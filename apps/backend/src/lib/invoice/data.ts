@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { installationRows, orderInstallations } from "../builder/order-installation";
 import { contactLines, fulfilmentType, orderCoupon } from "../email/order-emails";
 import type { Locale } from "../email/templates";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
@@ -45,6 +46,11 @@ export type InvoiceData = {
   /** null when the shop's VAT rate is 0: the invoice then has no VAT line. */
   vat: { rate_pct: number; amount: number; included: boolean } | null;
   total: number;
+  /**
+   * The installation of the order's builder packages (issue 2106), [label, text] in the
+   * invoice's language: printed under the totals, never in them.
+   */
+  installations: [string, string][];
 };
 
 export type LegalId = "trade_licence" | "tin" | "bin" | "dbid";
@@ -211,6 +217,7 @@ export function invoiceOf(
         ? { rate_pct: rate, amount: Number(order.tax_total), included: !!tax?.prices_include_tax }
         : null,
     total: Number(order.total),
+    installations: installationRows(orderInstallations(order.items), locale),
   };
 }
 

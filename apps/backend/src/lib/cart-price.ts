@@ -9,6 +9,7 @@ import {
 import { z } from "@medusajs/framework/zod";
 import { refreshCartItemsWorkflow } from "@medusajs/medusa/core-flows";
 import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
+import { refreshPackageInstallations } from "./builder/cart-installation";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { isGatewayProvider } from "./payments/gateways";
@@ -64,6 +65,7 @@ const FIELDS = [
 type Line = {
   id: string;
   variant_id?: string | null;
+  quantity?: BigNumberInput;
   title?: string | null;
   product_title?: string | null;
   unit_price: BigNumberInput;
@@ -164,13 +166,57 @@ const Seen = z.object({
   items_total: z.number(),
   lines: z.record(z.string(), z.number()),
 });
+/** The installation amount the page showed per package id (issue 2106); null: none shown. */
+const SeenInstallations = z.record(z.string(), z.number().nullable());
+
+export type InstallationChange = {
+  package_id: string;
+  label: { en: string; bn: string };
+  /** What the customer saw; left out when they saw none (a cart from before the amount). */
+  from?: number | null;
+  to: number | null;
+  /** How it is priced now: without an amount, the page says "by phone" or "after a survey". */
+  mode: string;
+};
+
+/**
+ * Works the packages' installation out again, stores it, and names the ones the customer has not
+ * seen: compared with what the page sent, else with what the cart held. What the page sent is
+ * only compared, never stored. It is never part of a total; a change is still confirmed.
+ */
+async function installationChanges(
+  container: MedusaContainer,
+  cart: CartRow,
+  seen: unknown,
+): Promise<InstallationChange[]> {
+  const told = SeenInstallations.safeParse(
+    (seen as { installations?: unknown } | null)?.installations,
+  );
+  const now = await refreshPackageInstallations(container, cart.items);
+  return now.flatMap((p): InstallationChange[] => {
+    const was =
+      told.success && Object.hasOwn(told.data, p.package_id) ? told.data[p.package_id] : p.stored;
+    if (was === p.amount) return [];
+    return [
+      {
+        package_id: p.package_id,
+        label: p.label,
+        ...(was !== undefined && { from: was }),
+        to: p.amount,
+        mode: p.mode,
+      },
+    ];
+  });
+}
 export const CartPricesBody = z.object({ seen: z.unknown().optional() });
 
 /**
  * Puts today's prices on the cart and answers 200 `{ items_total }` when the customer has seen
  * them, else 409:
  * - `price_changed` with `changes` (per line the price they saw and today's), `items_total`
- *   `{ from, to }` after any coupon, and `coupon_removed` when the coupon no longer applies;
+ *   `{ from, to }` after any coupon, `coupon_removed` when the coupon no longer applies, and
+ *   `installations` when a package's installation amount is another one now (also when no
+ *   price changed);
  * - `lines_unavailable` with `lines`: no longer sold, or without a price. Nothing is changed.
  *
  * `seen` that is missing or not ours: the prices saved on the cart stand in for it, so a page
@@ -213,7 +259,8 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
         : { total: itemsTotalWithoutFee(before), lines: saved };
       const items_total = itemsTotalWithoutFee(cart);
       const changes = changesOf(cart.items, was.lines, savedPrices(cart));
-      if (!changes.length && was.total === items_total) {
+      const installations = await installationChanges(container, cart, seen);
+      if (!changes.length && was.total === items_total && !installations.length) {
         return { status: 200 as const, body: { items_total } };
       }
       const dropped = codes(before).find((code) => !codes(cart).includes(code));
@@ -221,6 +268,7 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
         changes,
         items_total: { from: was.total, to: items_total },
         ...(dropped && { coupon_removed: dropped }),
+        ...(installations.length && { installations }),
       });
     },
     { timeout: 10 },

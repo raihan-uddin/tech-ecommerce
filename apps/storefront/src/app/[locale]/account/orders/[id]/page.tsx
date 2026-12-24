@@ -6,6 +6,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { AccountShell } from "../../../../../components/account/AccountShell.tsx";
 import { CancelOrder } from "../../../../../components/account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../../../../../components/account/OrderStatusBadge.tsx";
+import { OrderInstallations } from "../../../../../components/order/OrderInstallations.tsx";
 import { TrackingTimeline } from "../../../../../components/account/TrackingTimeline.tsx";
 import { FocusedAlert } from "../../../../../components/FocusedAlert.tsx";
 import { ReturnStates } from "../../../../../components/track/ReturnStates.tsx";
@@ -343,6 +344,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
               </dd>
             </div>
           </dl>
+          <OrderInstallations items={order.items} locale={locale} />
         </section>
       </div>
       {/* Clears the phone bar, which sits above the bottom nav (h-16). */}

@@ -160,6 +160,45 @@ describe("invoice data", () => {
     }
   });
 
+  it("a package's installation is a line under the totals and in no amount (issue 2106)", async () => {
+    const pkg = (extra: object) => ({
+      package: {
+        id: "pkg_0123456789abcdef",
+        label: {
+          en: "CCTV package · Home · 2 cameras",
+          bn: "সিসিটিভি প্যাকেজ · বাসা · 2টি ক্যামেরা",
+        },
+        install: "band",
+        ...extra,
+      },
+    });
+    const withPackage = (extra: object): InvoiceOrder => ({
+      ...order,
+      items: order.items!.map((i) => ({ ...i, metadata: pkg(extra) })),
+    });
+    const plain = invoiceOf(order, "delivery", business, null, "en");
+    const inv = invoiceOf(withPackage({ install_amount: 2600 }), "delivery", business, null, "en");
+    expect(inv.installations).toEqual([
+      [
+        "Installation (CCTV package · Home · 2 cameras)",
+        "৳2,600. Pay at installation. Not part of this order.",
+      ],
+    ]);
+    expect({ ...inv, installations: [] }).toEqual(plain);
+    expect(invoiceTotals(inv, "en")).toEqual(invoiceTotals(plain, "en"));
+    // An order from before the amount was kept, and one without a package: no line, same PDF path.
+    const old = invoiceOf(withPackage({}), "delivery", business, null, "bn");
+    expect(old.installations).toEqual([]);
+    expect(plain.installations).toEqual([]);
+    for (const [one, locale] of [
+      [inv, "en"],
+      [invoiceOf(withPackage({ install_amount: null }), "delivery", business, null, "bn"), "bn"],
+      [old, "bn"],
+    ] as const) {
+      expect((await renderInvoices([one], locale)).subarray(0, 5).toString()).toBe("%PDF-");
+    }
+  });
+
   /** The amounts of the lines above the total add up to it. */
   const addsUp = (lines: [string, number, boolean][]) =>
     lines.slice(0, -1).reduce((sum, [, amount]) => sum + amount, 0) === lines.at(-1)![1];

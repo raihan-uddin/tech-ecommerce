@@ -39,6 +39,8 @@ export function PriceChanged({
   busy: boolean;
 }) {
   const t = useTranslations("checkout");
+  const tCart = useTranslations("cart");
+  const tBuilder = useTranslations("builder");
   const locale = useLocale();
   const ref = useRef<HTMLElement>(null);
   // It appears above the button that was pressed: bring it into view, and to a screen reader.
@@ -82,6 +84,32 @@ export function PriceChanged({
             <FromTo from={changes.was} to={total} />
           )}
         </li>
+        {/* A package's installation (issue 2106): under the total, since it is not part of it. */}
+        {changes.installations?.map((c, i) => (
+          <li key={`install-${i}`} data-testid="price-changed-installation">
+            <span className={row}>
+              <span className="min-w-0 wrap-anywhere">
+                {t("priceInstallation", {
+                  label: locale === "bn" ? c.label.bn || c.label.en : c.label.en,
+                })}
+              </span>
+              {c.to === null ? (
+                <span className="shrink-0 text-right">
+                  {tBuilder(c.mode === "survey" ? "installationSurvey" : "installationPhoneShort")}
+                </span>
+              ) : typeof c.from === "number" ? (
+                <FromTo from={c.from} to={c.to} />
+              ) : (
+                <span className="shrink-0 text-right font-semibold tabular-nums">
+                  {formatPrice(c.to)}
+                </span>
+              )}
+            </span>
+            <span className="text-caption text-fg-secondary">
+              {tCart("packageInstallationNote")}
+            </span>
+          </li>
+        ))}
       </ul>
       <div className="flex flex-col gap-3 md:flex-row">
         <Button type="submit" variant="accent" size="lg" loading={busy} disabled={busy}>

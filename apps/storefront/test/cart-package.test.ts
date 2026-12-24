@@ -1,10 +1,12 @@
 import type { BuildResult } from "@technova/clients/builder";
 import { describe, expect, it } from "vitest";
 import {
-  bandInstallation,
   groupCartLines,
+  installShown,
+  packageInstallations,
   packageMeta,
   picksOf,
+  seenInstallations,
 } from "../src/lib/builder/cart-package.ts";
 import { decodeState } from "../src/lib/builder/state.ts";
 import { toCartView, type CartLineView } from "../src/lib/cart-view.ts";
@@ -142,29 +144,54 @@ describe("picks and Edit in builder", () => {
   });
 });
 
-describe("bandInstallation (issue 592)", () => {
-  const priced = (mode: string, amount: number | null, items = 6200) =>
-    ({
-      installation: { mode, amount, extras: [], quoted_separately: [] },
-      totals: { currency: "BDT", items, installation: amount, total: items + (amount ?? 0) },
-    }) as unknown as BuildResult;
-  const group = { install: "band", total: 6200 };
-
-  it("is the engine's amount (band plus extras) for a package priced by bands", () => {
-    expect(bandInstallation(group, priced("band", 2600))).toBe(2600);
+describe("the installation amount kept with the package (issue 2106)", () => {
+  const withAmount = (install: string, amount?: unknown) => ({
+    package: {
+      ...meta("camera").package,
+      install,
+      ...(amount !== undefined && { install_amount: amount }),
+    },
   });
+  const line = (metadata: object, id = "l1") =>
+    ({ id, quantity: 1, total: 100, pkg: packageMeta(metadata)! }) as CartLineView;
 
-  it("is nothing when the cart line or the engine does not say band, or has no amount", () => {
-    expect(bandInstallation({ ...group, install: "phone" }, priced("band", 2600))).toBeNull();
-    expect(bandInstallation({ ...group, install: "self" }, priced("band", 2600))).toBeNull();
-    for (const mode of ["phone", "survey", "self", "off"]) {
-      expect(bandInstallation(group, priced(mode, null))).toBeNull();
+  it("is whole taka, null for no amount, and absent when the cart has no word on it", () => {
+    expect(packageMeta(withAmount("band", 2600))?.installAmount).toBe(2600);
+    expect(packageMeta(withAmount("phone", null))?.installAmount).toBeNull();
+    for (const odd of [0, -5, 12.5, "2600", {}]) {
+      expect(packageMeta(withAmount("band", odd))?.installAmount).toBeNull();
     }
-    expect(bandInstallation(group, priced("band", 0))).toBeNull();
-    expect(bandInstallation(group, null)).toBeNull();
+    expect(packageMeta(withAmount("band"))).not.toHaveProperty("installAmount");
   });
 
-  it("is nothing when the engine's parts are not the cart's: the sum would not be the PDF total", () => {
-    expect(bandInstallation(group, priced("band", 2600, 6500))).toBeNull();
+  it("the pages say the amount, 'by phone', or nothing", () => {
+    expect(installShown({ install: "band", installAmount: 2600 })).toEqual({ amount: 2600 });
+    expect(installShown({ install: "per_door", installAmount: 900 })).toEqual({ amount: 900 });
+    expect(installShown({ install: "phone", installAmount: null })).toBe("phone");
+    // A cart from before the amount was kept still says "by phone" for that mode.
+    expect(installShown({ install: "phone" })).toBe("phone");
+    // Priced by value, and no amount now.
+    expect(installShown({ install: "band", installAmount: null })).toBe("phone");
+    expect(installShown({ install: "band" })).toBeNull();
+    for (const install of ["survey", "self", "off", ""]) {
+      expect(installShown({ install, installAmount: null })).toBeNull();
+    }
+  });
+
+  it("once per package: the amounts for the pages, and what the page showed for the order", () => {
+    const other = "pkg_fedcba9876543210";
+    const items = [
+      line(withAmount("band", 2600), "a"),
+      line(withAmount("band", 2600), "b"),
+      line(
+        { package: { ...meta("camera", other).package, install: "phone", install_amount: null } },
+        "c",
+      ),
+      { id: "d", quantity: 1, total: 50 } as CartLineView,
+    ];
+    expect(packageInstallations(groupCartLines(items))).toEqual({ [PKG]: 2600 });
+    expect(seenInstallations(items)).toEqual({ [PKG]: 2600, [other]: null });
+    // Not known reads as "none shown".
+    expect(seenInstallations([line(withAmount("band"))])).toEqual({ [PKG]: null });
   });
 });

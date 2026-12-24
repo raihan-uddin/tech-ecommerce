@@ -284,6 +284,10 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
     y = write(doc, formatPrice(amount), x.total, y, { bold, size, width: col.total, right: true });
     y += 3;
   }
+  // The packages' installation (issue 2106): beside the totals, in no amount of this invoice.
+  for (const [label, text] of inv.installations) {
+    y = write(doc, `${label}: ${text}`, MARGIN, y + 8, { width: full, muted: true });
+  }
   write(doc, t.keep, MARGIN, y + 20, { width: full, muted: true });
 }
 

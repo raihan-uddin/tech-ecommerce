@@ -823,7 +823,7 @@
     "packageStockIssue": "A part of this package can no longer be ordered as it is. Edit the package in the builder: it swaps the part and shows why.",
     "packageTotal": "Package total",
     "packageInstallation": "Installation",
-    "packageInstallationNote": "Paid at installation. Not part of this order.",
+    "packageInstallationNote": "Pay at installation. Not part of this order.",
     "packageWithInstallation": "Package with installation",
     "packageMetres": "{n} m",
     "packageQty": "× {n}",
@@ -1052,6 +1052,7 @@
     "priceFromTo": "was {from}, now {to}",
     "priceCouponGone": "Coupon {code} no longer applies to this order.",
     "priceNewTotal": "New total",
+    "priceInstallation": "Installation: {label}",
     "priceConfirm": "Order at {total}",
     "priceBackToCart": "Back to cart",
     "rights": "© {year} {name}"

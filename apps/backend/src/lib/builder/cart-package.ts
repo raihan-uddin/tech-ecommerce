@@ -41,7 +41,28 @@ export type CartPackageMeta = {
   edit: string;
   /** How the package's installation is priced (the result's `installation.mode`); never a line. */
   install: string;
+  /** What it costs (`installAmount`); the key is missing on carts and orders from before it. */
+  install_amount?: number | null;
 };
+
+/**
+ * What a package's installation costs, kept with the package (issue 2106): `install_amount` on
+ * every line's `metadata.package`, beside `install` (how it is priced). It is paid when the shop
+ * installs: never a cart line, never in a total, never in what a courier collects. The order's
+ * lines carry it as the customer confirmed it, and nothing writes it after the order.
+ *
+ * Whole taka above 0, or null: the engine answered and names no amount (confirmed by phone, a
+ * site survey, the customer installs). The key missing (older carts and orders): not known.
+ */
+export const installAmount = (installation: { amount: number | null }): number | null =>
+  Number.isInteger(installation.amount) && installation.amount! > 0 ? installation.amount : null;
+
+/** The stored amount: a whole number above 0, null, or undefined when the key is not there. */
+export function storedInstallAmount(pkg: Partial<CartPackageMeta>): number | null | undefined {
+  if (!Object.hasOwn(pkg, "install_amount")) return undefined;
+  const amount = pkg.install_amount;
+  return typeof amount === "number" && Number.isInteger(amount) && amount > 0 ? amount : null;
+}
 
 /** The id the package route makes (`pkg_` + 16 hex); the storefront reads the same pattern. */
 export const PACKAGE_ID = /^pkg_[a-f0-9]{8,32}$/;
@@ -135,6 +156,7 @@ export async function addPackage(
       body.source.kind === "evaluate" ? body.source.request.picks : undefined,
     ),
     install: result.installation.mode,
+    install_amount: installAmount(result.installation),
   };
   await addLines(container, cartId, pkg, result.lines, body.replace);
   return { package_id: id, requested: [] };
@@ -169,6 +191,7 @@ async function addSecurityPackage(
     label: securityLabel(answers),
     edit: Buffer.from(JSON.stringify(state)).toString("base64url"),
     install: result.installation.mode,
+    install_amount: installAmount(result.installation),
   };
   await addLines(container, cartId, pkg, lines, replace);
   return { package_id: id, requested };

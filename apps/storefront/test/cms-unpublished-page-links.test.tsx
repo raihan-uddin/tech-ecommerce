@@ -70,7 +70,6 @@ vi.mock("../src/lib/data/products.ts", async (original) => ({
 }));
 vi.mock("../src/lib/builder/server.ts", () => ({
   builderOn: async () => false,
-  packageInstallations: async () => ({}),
 }));
 vi.mock("../src/lib/theme-preview.ts", () => ({
   themeFlags: async () => ({}),

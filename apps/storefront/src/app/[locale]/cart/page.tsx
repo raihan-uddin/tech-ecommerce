@@ -26,7 +26,11 @@ import { FreeDeliveryStrip } from "../../../components/cart/FreeDeliveryStrip.ts
 import { pageCart } from "../../../lib/cart.ts";
 import { cartParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
-import { groupCartLines, type PackageGroup } from "../../../lib/builder/cart-package.ts";
+import {
+  groupCartLines,
+  packageInstallations,
+  type PackageGroup,
+} from "../../../lib/builder/cart-package.ts";
 import { cartStockIssues, isFreeDelivery, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
@@ -35,7 +39,7 @@ import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts"
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
-import { builderOn, packageInstallations } from "../../../lib/builder/server.ts";
+import { builderOn } from "../../../lib/builder/server.ts";
 import { themeFlags } from "../../../lib/theme-preview.ts";
 import { vatNote } from "../../../lib/vat.ts";
 
@@ -147,12 +151,10 @@ export default async function CartPage({ params, searchParams }: Props) {
   const productIds = [...new Set(cart.items.map((i) => i.productId).filter(Boolean))];
   // Builder packages (issue 594, P-09) are one card each; the other lines stay in the table.
   const entries = groupCartLines(cart.items);
-  // With the stock: the installation amount of a package priced by bands (issue 592), said in
-  // the group and the summary, never charged here.
-  const [stock, installations] = await Promise.all([
-    getStockStates(productIds),
-    packageInstallations(entries),
-  ]);
+  // The installation amount kept with each package (issues 592, 2106), said in the group and
+  // the summary, never charged here.
+  const installations = packageInstallations(entries);
+  const stock = await getStockStates(productIds);
   const issues = cartStockIssues(cart.items, stock);
   const blocked = cart.items.some((i) => issues.get(i.id));
   const packages = entries.filter((e): e is PackageGroup => e.kind === "package");

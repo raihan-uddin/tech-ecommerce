@@ -1,3 +1,4 @@
+import { installationRows, type OrderInstallation } from "../builder/order-installation";
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
 
@@ -36,6 +37,8 @@ export type OrderEmailData = {
     items: { title: string; quantity: number; total: number }[];
     subtotal: number;
     shipping_total: number;
+    /** The installation of the order's builder packages (issue 2106): under the totals. */
+    installations?: OrderInstallation[];
     /** The online-payment fee (issue 494); null when the order has none. */
     payment_fee?: { amount: number; percent: number } | null;
     /** What a coupon took off the items (issue 912); 0 or absent when the order has none. */
@@ -396,6 +399,7 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
 }
 
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
+  const installed = installationRows(o.installations ?? [], t === T.bn ? "bn" : "en");
   const items: [string, string][] = o.items.map((i) => [
     `${i.title} × ${i.quantity}`,
     formatPrice(i.total),
@@ -432,6 +436,8 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
     { rows: [[t.orderNumber, `#${o.display_id}`]] },
     { rows: items },
     { rows: totals },
+    // In this email's own language: a staff alert is English whatever the customer reads.
+    ...(installed.length ? [{ rows: installed }] : []),
     { rows: method },
   ];
 }

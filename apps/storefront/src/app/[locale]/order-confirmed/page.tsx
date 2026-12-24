@@ -10,6 +10,7 @@ import { storedAddressText } from "../../../lib/addresses.ts";
 import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
+import { OrderInstallations } from "../../../components/order/OrderInstallations.tsx";
 import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
@@ -266,7 +267,9 @@ export default async function OrderConfirmedPage({ params }: Props) {
           ]}
           totalLabel={t("total")}
           total={order.total}
-        />
+        >
+          <OrderInstallations items={order.items} locale={locale} />
+        </OrderSummary>
       </div>
 
       {showroom ? (

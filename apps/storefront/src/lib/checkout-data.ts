@@ -76,7 +76,15 @@ export async function checkCartPrices(
         "content-type": "application/json",
       },
       body: JSON.stringify(
-        seen ? { seen: { items_total: seen.items_total, lines: seen.lines } } : {},
+        seen
+          ? {
+              seen: {
+                items_total: seen.items_total,
+                lines: seen.lines,
+                ...(seen.installations && { installations: seen.installations }),
+              },
+            }
+          : {},
       ),
       cache: "no-store",
       signal: AbortSignal.timeout(PRICES_TIMEOUT_MS),

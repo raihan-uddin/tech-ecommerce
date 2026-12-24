@@ -21,6 +21,7 @@ import {
   type OrderRow as BookingOrder,
   type PackLine,
 } from "../courier-api/booking";
+import { orderInstallations } from "../builder/order-installation";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
@@ -287,6 +288,7 @@ export async function buildOrderEmailData(
       })),
       subtotal: Number(order.item_subtotal) - fee,
       shipping_total: Number(order.shipping_total),
+      installations: orderInstallations(order.items),
       payment_fee: fee > 0 ? { amount: fee, percent } : null,
       discount,
       coupon,

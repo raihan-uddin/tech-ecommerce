@@ -1052,6 +1052,7 @@
     "priceFromTo": "আগে {from}, এখন {to}",
     "priceCouponGone": "কুপন {code} এই অর্ডারে আর প্রযোজ্য নয়।",
     "priceNewTotal": "নতুন মোট",
+    "priceInstallation": "ইনস্টলেশন: {label}",
     "priceConfirm": "{total}-এ অর্ডার করুন",
     "priceBackToCart": "কার্টে ফিরে যান",
     "rights": "© {year} {name}"

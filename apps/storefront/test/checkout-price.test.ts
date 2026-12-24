@@ -77,6 +77,54 @@ describe("priceChanges", () => {
     });
     expect(priceChanges(null, null, now)).toBeNull();
   });
+
+  // A package's installation (issue 2106): in no total, and still confirmed when it changes.
+  const PKG = "pkg_0123456789abcdef";
+  const label = { en: "CCTV package", bn: "সিসিটিভি প্যাকেজ" };
+  const withPackage = (installAmount?: number | null) => {
+    const c = cart(2500, 60);
+    const pkg = { id: PKG, role: "camera", label, edit: "", install: "band", installAmount };
+    return { ...c, items: c.items.map((i) => ({ ...i, pkg })) } as CartView;
+  };
+
+  it("an installation amount that is another one now, with the total unchanged", () => {
+    const told = { ...seen, installations: { [PKG]: 1000 } };
+    expect(priceChanges(told, null, { ...now, cart: withPackage(1000) })).toBeNull();
+    expect(priceChanges(told, null, { ...now, cart: withPackage(2500) })).toEqual({
+      lines: [],
+      installations: [{ label, from: 1000, to: 2500, mode: "band" }],
+      lower: false,
+    });
+    // "Lower" is about the order's total: a lower installation alone is told as a change.
+    expect(priceChanges(told, null, { ...now, cart: withPackage(800) })).toMatchObject({
+      lower: false,
+    });
+    expect(priceChanges(told, null, { ...now, cart: withPackage(null) })).toEqual({
+      lines: [],
+      installations: [{ label, from: 1000, to: null, mode: "band" }],
+      lower: false,
+    });
+    // The page showed none (a cart from before the amount was kept).
+    expect(
+      priceChanges({ ...seen, installations: { [PKG]: null } }, null, {
+        ...now,
+        cart: withPackage(1000),
+      }),
+    ).toMatchObject({ installations: [{ label, from: null, to: 1000 }], lower: false });
+  });
+
+  it("a page that did not say what it showed takes the backend's word", () => {
+    const answer = {
+      changes: [],
+      items_total: { from: 5000, to: 5000 },
+      installations: [{ package_id: PKG, label, to: 1000, mode: "band" }],
+    };
+    expect(priceChanges(null, answer, { ...now, cart: withPackage(1000) })).toEqual({
+      lines: [],
+      installations: [{ label, to: 1000, mode: "band" }],
+      lower: false,
+    });
+  });
 });
 
 describe("shownNow", () => {

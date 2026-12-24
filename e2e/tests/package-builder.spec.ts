@@ -1149,7 +1149,7 @@ test.describe("on", () => {
       await expect(page.getByRole("dialog")).toBeVisible();
 
       const words = [
-        ["", "Installation", "Paid at installation. Not part of this order.", "Total"],
+        ["", "Installation", "Pay at installation. Not part of this order.", "Total"],
         ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।", "মোট"],
       ] as const;
       for (const [prefix, label, note, totalLabel] of words) {
@@ -1215,6 +1215,112 @@ test.describe("on", () => {
       expect(orders[0]!.item_total).toBe(parts);
       expect(orders[0]!.total - orders[0]!.shipping_total).toBe(parts);
       expect(orders[0]!.items).toHaveLength(cart.items.length);
+      // The confirmation says what the installation costs, under the total and outside it
+      // (issue 2106).
+      const told = page.getByTestId("order-installations");
+      await expect(told).toContainText("Pay at installation. Not part of this order.");
+      expect(taka((await told.innerText()).match(/৳[\d,]+/)![0])).toBe(installation);
+    } finally {
+      await page.goto("/cart");
+      const remove = page.getByTestId("cart-package").getByRole("button", {
+        name: /^Remove package/,
+      });
+      if (await remove.count()) await remove.click();
+    }
+  });
+
+  test("checkout (issue 2106): an installation amount that changed is confirmed before the order, outside the total; the order page says the confirmed one, EN and বাংলা", async ({
+    page,
+  }) => {
+    const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const read = async () =>
+      (
+        (await (await page.request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+          cart: {
+            item_total: number;
+            items: { metadata: { package: { install_amount: number | null } } }[];
+          };
+        }
+      ).cart;
+    const before = await read();
+    const was = before.items[0]!.metadata.package.install_amount!;
+    expect(was).toBeGreaterThan(0);
+    const today = (installation: number | null) =>
+      page.request.post(`${MOCK}/__mock/carts/${cartId}/prices`, { data: { installation } });
+    try {
+      await page.goto("/checkout");
+      const row = page.getByTestId("summary-package");
+      expect(
+        taka(
+          (await row.getByTestId("summary-package-installation").innerText()).match(/৳[\d,]+/)![0],
+        ),
+      ).toBe(was);
+      await page.getByLabel("Full name").fill("Rahim Ahmed");
+      await page.getByLabel("Mobile number").fill(phone);
+      await page.getByRole("radio", { name: /Store pickup/i }).check();
+      await page.getByLabel(/I agree to the/).check();
+      await today(was + 700);
+      await page.getByRole("button", { name: "Place Order" }).click();
+
+      // Asked, with the old and the new amount; the order's total is the same as before.
+      const notice = page.getByTestId("price-changed");
+      await expect(notice.getByRole("heading", { name: "Prices have changed" })).toBeVisible();
+      const changed = notice.getByTestId("price-changed-installation");
+      await expect(changed).toHaveCount(1);
+      await expect(changed).toContainText("Installation: CCTV package");
+      await expect(changed).toContainText(
+        `was ৳${was.toLocaleString("en-IN")}, now ৳${(was + 700).toLocaleString("en-IN")}`,
+      );
+      await expect(changed).toContainText("Pay at installation. Not part of this order.");
+      const orders = async () =>
+        (
+          (await (await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`)).json()) as {
+            orders: { id: string; item_total: number; total: number; shipping_total: number }[];
+          }
+        ).orders;
+      expect(await orders()).toEqual([]);
+      // The summary shows today's amount too.
+      expect(
+        taka(
+          (await row.getByTestId("summary-package-installation").innerText()).match(/৳[\d,]+/)![0],
+        ),
+      ).toBe(was + 700);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        page.viewportSize()!.width,
+      );
+      expect(await axeViolations(page)).toEqual([]);
+
+      // It changes once more before the confirmation: asked again, now with no amount.
+      await today(null);
+      await notice.getByRole("button", { name: /^Order at ৳/ }).click();
+      await expect(changed).toContainText("price confirmed over the phone", { ignoreCase: true });
+      expect(await orders()).toEqual([]);
+      await today(was + 900);
+      await notice.getByRole("button", { name: /^Order at ৳/ }).click();
+      await expect(changed).toContainText(`৳${(was + 900).toLocaleString("en-IN")}`);
+      await notice.getByRole("button", { name: /^Order at ৳/ }).click();
+
+      await expect(page).toHaveURL(/order-confirmed/);
+      const placed = await orders();
+      expect(placed).toHaveLength(1);
+      // In no total: what the order charges is the parts.
+      expect(placed[0]!.item_total).toBe(before.item_total);
+      expect(placed[0]!.total - placed[0]!.shipping_total).toBe(before.item_total);
+      const told = page.getByTestId("order-installations");
+      await expect(told).toContainText("CCTV package");
+      await expect(told).toContainText(`৳${(was + 900).toLocaleString("en-IN")}`);
+      await expect(told).toContainText("Pay at installation. Not part of this order.");
+      expect(await axeViolations(page)).toEqual([]);
+      await page.goto(page.url().replace(/\/order-confirmed/, "/bn/order-confirmed"));
+      await expect(page.getByTestId("order-installations")).toContainText(
+        "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।",
+      );
     } finally {
       await page.goto("/cart");
       const remove = page.getByTestId("cart-package").getByRole("button", {

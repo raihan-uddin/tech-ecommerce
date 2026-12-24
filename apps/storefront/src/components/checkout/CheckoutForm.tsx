@@ -41,7 +41,7 @@ import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
 import { dropUnsent, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
-import { groupCartLines } from "../../lib/builder/cart-package.ts";
+import { groupCartLines, seenInstallations } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
@@ -580,6 +580,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     delivery: fee,
     payment: paymentCode ?? null,
     total,
+    installations: seenInstallations(p.items),
   };
   const place = (className: string) => (
     <Button

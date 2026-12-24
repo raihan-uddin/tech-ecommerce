@@ -83,6 +83,37 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", base).text).not.toContain("Payment fee");
   });
 
+  it("says a package's installation under the totals, in the email's own language (issue 2106)", () => {
+    const withInstall: OrderEmailData = {
+      ...bn(base),
+      order: {
+        ...base.order,
+        installations: [
+          {
+            package_id: "pkg_0123456789abcdef",
+            label: { en: "CCTV package", bn: "সিসিটিভি প্যাকেজ" },
+            mode: "band",
+            amount: 2600,
+          },
+        ],
+      },
+    };
+    expect(renderEmail("order-placed", withInstall).text).toContain(
+      "ইনস্টলেশন (সিসিটিভি প্যাকেজ): ৳2,600। ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।",
+    );
+    // The total is the order's: the same with and without the line.
+    expect(renderEmail("order-placed", withInstall).text).toContain("৳1,25,060");
+    // An order from before the amount was kept has no list: nothing is said, nothing breaks.
+    for (const t of TEMPLATES) {
+      const text = renderEmail(t, withInstall).text;
+      if (t.startsWith("staff-") && text.includes("Installation (")) {
+        expect(text).toContain("Installation (CCTV package): ৳2,600. Pay at installation.");
+        expect(text).not.toContain("ইনস্টলেশন (");
+      }
+      expect(renderEmail(t, base).text).not.toMatch(/Installation \(|ইনস্টলেশন \(/);
+    }
+  });
+
   it("shows the coupon discount line only when the order has one (issue 912)", () => {
     const withCoupon: OrderEmailData = {
       ...base,

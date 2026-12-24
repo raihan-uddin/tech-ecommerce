@@ -1,6 +1,6 @@
 import { formatPrice } from "@technova/ui";
 import { IconPackage } from "@technova/ui/icons";
-import type { PackageGroup } from "../../lib/builder/cart-package.ts";
+import { installShown, type PackageGroup } from "../../lib/builder/cart-package.ts";
 
 /**
  * One builder package as a single line in the Order Summary (cart sidebar and checkout,
@@ -50,7 +50,7 @@ export function SummaryPackageRow({
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-caption text-fg-primary">{text}</span>
-        {group.install === "phone" && installationPhone ? (
+        {installShown(group) === "phone" && installationPhone ? (
           <span
             data-testid="summary-package-installation"
             className="text-caption text-fg-secondary"
@@ -58,7 +58,7 @@ export function SummaryPackageRow({
             {installationPhone}
           </span>
         ) : null}
-        {group.install === "band" && installation ? (
+        {(group.install === "band" || group.install === "per_door") && installation ? (
           <span
             data-testid="summary-package-installation"
             className="flex flex-col gap-0.5 text-caption text-fg-secondary"

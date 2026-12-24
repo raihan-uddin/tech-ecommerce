@@ -75,6 +75,11 @@ type Cart = {
   not_sold?: string[];
   prices_down?: boolean;
   /**
+   * What the installation of this cart's packages costs today (issue 2106), null for "by phone";
+   * the price check puts it on the package's lines, like the backend.
+   */
+  installation_today?: number | null;
+  /**
    * The coupon is used up or over: Medusa drops it at the price check, or when the address comes,
    * or ("order") refuses the order, and drops it at the next price check.
    */
@@ -278,6 +283,20 @@ const fulfillmentStatus = (o: Order) =>
  * shipments are its `fulfillments` (delivery days, issue 925) and each item's
  * `detail.delivered_quantity` is its quantity once something was delivered.
  */
+function publicLineMetadata(metadata: Json | null | undefined) {
+  const p = metadata?.package as Json | undefined;
+  if (!metadata || !p) return metadata ?? null;
+  return {
+    ...metadata,
+    package: {
+      id: p.id,
+      label: p.label,
+      install: p.install,
+      ...("install_amount" in p && { install_amount: p.install_amount }),
+    },
+  };
+}
+
 function publicOrder(o: Order) {
   const ready = (o.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
   const delivered = o._shipments.some((s) => s.delivered_at);
@@ -293,6 +312,8 @@ function publicOrder(o: Order) {
     })),
     items: ((o.items ?? []) as (Json & { quantity: number })[]).map((item) => ({
       ...item,
+      // Like the backend (issue 2106): of a package, the id, name and installation only.
+      metadata: publicLineMetadata(item.metadata as Json | null | undefined),
       detail: { delivered_quantity: delivered ? item.quantity : 0 },
     })),
   };
@@ -664,6 +685,7 @@ export function handleCarts(
       if (body.later) c.today_later = body.later as Record<string, number>;
       if (Array.isArray(body.not_sold)) c.not_sold = body.not_sold.map(String);
       c.prices_down = body.down === true;
+      if ("installation" in body) c.installation_today = body.installation as number | null;
       if (typeof body.delivery_off === "number") c.delivery_off = body.delivery_off;
       if (body.coupon_ends) c.coupon_ends = body.coupon_ends as typeof c.coupon_ends;
       json(res, 200, { ok: true });
@@ -1090,7 +1112,13 @@ export function handleCarts(
         const { item_total } = serialize(c);
         return item_total - (c.fee?.amount ?? 0);
       };
-      const seen = body.seen as { items_total: number; lines: Record<string, number> } | undefined;
+      const seen = body.seen as
+        | {
+            items_total: number;
+            lines: Record<string, number>;
+            installations?: Record<string, number | null>;
+          }
+        | undefined;
       const from = seen?.items_total ?? itemsTotal();
       const was = new Map(c.items.map((l) => [l.id, savedPrice(c, l.variant_id)]));
       const coupon = c.coupon;
@@ -1109,12 +1137,42 @@ export function handleCarts(
       });
       if (c.today_later) c.today = c.today_later;
       c.today_later = undefined;
-      if (!changes.length && from === to) return json(res, 200, { items_total: to });
+      // A package's installation (issue 2106): today's goes on its lines, and is compared with
+      // what the page showed, or with what the lines had.
+      const installations: Json[] = [];
+      const today = c.installation_today;
+      if (today !== undefined) {
+        const done = new Set<string>();
+        for (const l of c.items) {
+          const p = l.metadata?.package as Json | undefined;
+          if (!p) continue;
+          const id = String(p.id);
+          const stored = p.install_amount as number | null | undefined;
+          l.metadata = { ...l.metadata, package: { ...p, install_amount: today } };
+          if (done.has(id)) continue;
+          done.add(id);
+          const told = seen?.installations;
+          const before = told && id in told ? told[id] : stored;
+          if (before !== today) {
+            installations.push({
+              package_id: id,
+              label: p.label,
+              ...(before !== undefined && { from: before }),
+              to: today,
+              mode: p.install,
+            });
+          }
+        }
+      }
+      if (!changes.length && from === to && !installations.length) {
+        return json(res, 200, { items_total: to });
+      }
       json(res, 409, {
         ...PRICE_CHANGED,
         changes,
         items_total: { from, to },
         ...(coupon && !c.coupon && { coupon_removed: coupon }),
+        ...(installations.length && { installations }),
       });
     });
   }
@@ -1148,6 +1206,8 @@ export function handleCarts(
           label: result.label,
           edit: result.edit(id),
           install: result.installation.mode,
+          // Whole taka, or null: no amount (issue 2106).
+          install_amount: result.installation.amount || null,
         },
       });
       for (const l of result.lines) {
