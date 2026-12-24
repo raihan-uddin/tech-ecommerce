@@ -66,9 +66,10 @@ case "$*" in
   "compose version --short") echo "\${COMPOSE:-5.8.1}" ;;
   "version --format "*) echo "\${ENGINE:-29.1.3}" ;;
   *'count(*) from public."user"'*) echo "\${USERS:-0}" ;;
-  *" ps -q --status running postgres") echo "\${DB_RUNS:-}" ;;
+  *" ps -q --status running postgres") [ -z "\${PS_FAILS:-}" ] || exit 1; echo "\${DB_RUNS:-}" ;;
   *"up -d --wait "*" postgres redis meilisearch")
-    if [ "$RELEASE" = "\${DB_FAILS:-}" ]; then echo "postgres is unhealthy"; exit 1; fi ;;
+    case " \${DB_FAILS:-} " in *" $RELEASE "*) echo "postgres is unhealthy"; exit 1 ;; esac ;;
+  *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || exit 1 ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
     echo "Publishable key (MEDUSA_PUBLISHABLE_KEY): pk_0a1b2c" ;;
@@ -180,7 +181,9 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
       const back = shop(KEYS);
       writeFileSync(join(back.dir, "current-release"), "v1.2\n");
       expect(back.run(old)).toMatchObject({ code: 0 });
-      expect(log(back)).toMatch(/⚠⚠⚠ this server has Docker .* Going on.*may then say "failed"/);
+      expect(log(back)).toMatch(
+        /⚠⚠⚠ this server has Docker .* .*probably fail and start v1\.2 again\. Update/,
+      );
     }
   });
 
@@ -196,6 +199,7 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     const script = await hangUp(s, { SLOW: "30" }, "UP ");
     const stop = /To stop it on purpose: (pkill -TERM -s \d+)\n/i.exec(log(s))![1]!;
     expect(spawnSync("bash", ["-c", stop]).status).toBe(0);
+    await vi.waitFor(() => expect(log(s)).toMatch(/→ ⚠⚠⚠ THE SHOP MAY BE OFF\. Run/), 30_000);
     await vi.waitFor(() => {
       const next = spawnSync("bash", [script, s.dir, "v1"], { encoding: "utf8", env: s.env() });
       expect(next.status).toBe(0);
@@ -271,6 +275,39 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(res.calls).not.toMatch(/db:migrate/);
     expect(log(s)).toMatch(/✖ v1 failed: the database, .*\n.*starting previous release v0 again/);
     expect(readFileSync(join(s.dir, "current-release"), "utf8")).toBe("v0\n");
+  });
+
+  it("changes nothing when it cannot see whether the database runs", () => {
+    const res = shop(KEYS).run({ PS_FAILS: "1" });
+    expect(res.code).toBe(1);
+    expect(res.out).toContain("✖ could not see whether Postgres runs. Nothing was changed");
+    expect(steps(res.calls)).toEqual([]);
+  });
+
+  it("after a stop, the last line says what runs now and what to do", () => {
+    const last = (env: Record<string, string>, before = "v0") => {
+      const s = shop(KEYS);
+      writeFileSync(join(s.dir, "current-release"), `${before}\n`);
+      cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
+      const res = s.run({ DB_RUNS: "3f2a", ...env });
+      expect(res.code).toBe(1);
+      const said = res.out.trim().split("\n").at(-1)!;
+      expect(said.split(" → ")[0]).toMatch(/^\S+Z$/);
+      // In the file too, before the exit code.
+      expect(log(s).trim().split("\n").at(-2)).toBe(said);
+      return said.split(" → ")[1]!.replaceAll(s.dir, "DIR");
+    };
+    const now = (v: string) =>
+      `⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: DIR/repo/infra/scripts/deploy.sh DIR ${v}`;
+    expect(last({ PS_FAILS: "1" })).toMatch(/^Nothing was changed\. .*same command again$/);
+    expect(last({ MIGRATE_FAILS: "1" })).toMatch(/^The shop still runs v0\. .*same command again$/);
+    // The server was off: only the database runs now.
+    expect(last({ MIGRATE_FAILS: "1", DB_RUNS: "" })).toBe(now("v0"));
+    expect(last({ DB_FAILS: "v1" })).toMatch(/^The shop runs v0 again\. Do not try v1 again/);
+    expect(last({ HOME_PAGE: "500" })).toMatch(/^The shop runs v0 again\. /);
+    expect(last({ DB_FAILS: "v1 v0" })).toBe(now("v0"));
+    // The same release again: there is no older one to go back to.
+    expect(last({ HOME_PAGE: "500" }, "v1")).toBe(now("v1"));
   });
 
   it("--first-install without keys: sets up, installs the jobs, prints the next command", () => {

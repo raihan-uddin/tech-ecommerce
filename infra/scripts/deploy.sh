@@ -62,6 +62,31 @@ load_env "$ENV_FILE"
 # A full disk must not end the script here: a rollback still has to start the previous release.
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
 
+# After every stop: one line that says what runs now and what to do (issue 1948). `state` is how far
+# it got: nothing -> data (Postgres, Redis, Meilisearch are the new release's) -> switch -> live, or
+# back / back-failed / no-way-back after `rollback`.
+state=nothing
+say_state() { # <exit code>
+  [ "$1" != 0 ] || return 0
+  local again="$0 $ENV_DIR" old="${PREVIOUS:-the old release}" say
+  case "$state" in
+    nothing) say="Nothing was changed. Fix what is said above, then run the same command again" ;;
+    data) say="The shop still runs $old. Fix what is said above, then run the same command again" ;;
+    back) say="The shop runs $old again. Do not try $VERSION again before the cause is found: look at the lines above" ;;
+    live) say="The shop runs $VERSION. Look at the lines above" ;;
+    *) say="⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: $again ${PREVIOUS:-$VERSION}" ;;
+  esac
+  if [ "$FIRST_INSTALL" = true ]; then
+    say="The shop does not run yet. Fix what is said above, then run the same command again"
+  fi
+  # To the file first: after a stop on purpose nobody reads the output any more.
+  say="$(date -u +%FT%TZ) → $say"
+  echo "$say" >> "$LOG" || true
+  echo "$say" || true
+}
+trap 'say_state $?' EXIT
+trap 'exit 143' TERM  # stopped on purpose: with this the line comes too
+
 # The infra/ folder of the release itself, so compose files always match the images.
 release_dir() { echo "$ENV_DIR/releases/$1"; }
 fetch_release() {
@@ -298,7 +323,7 @@ check_tunnel() { # <version>
 problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)" \
   "$(docker version --format '{{.Server.Version}}' 2>/dev/null)") || {
   if [ -n "$PREVIOUS" ] && [ "$(printf '%s\n' "$PREVIOUS" "$VERSION" | sort -V | tail -n 1)" = "$PREVIOUS" ]; then
-    log "  ⚠⚠⚠ $problem. Going on: this is not a newer release. The end may then say \"failed\" although the shop runs: open it and look"
+    log "  ⚠⚠⚠ $problem. This will probably fail and start $PREVIOUS again. Update Docker first"
   else
     die "$problem. Nothing was changed"
   fi
@@ -326,9 +351,13 @@ rollback() {
   shift
   # The shop may be down: nothing about the logs may stop or hold up the way back.
   keep_logs 20 2>/dev/null || true
+  state=no-way-back
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
-    compose "$PREVIOUS" up -d --wait --remove-orphans "$@" || log "✖ previous release did not come up either"
+    if compose "$PREVIOUS" up -d --wait --remove-orphans "$@"; then state=back; else
+      log "✖ previous release did not come up either"
+      state=back-failed
+    fi
     if [ "${CMS_SHOP:-false}" != false ]; then cms_rolled_back "$PREVIOUS"; fi
     # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
     # the table. compose() spelled out: `timeout` cannot run a shell function.
@@ -348,7 +377,9 @@ rollback() {
 # server that was off) it has to be started for it.
 backup_due=true
 [ "$FIRST_INSTALL" = false ] || backup_due=false
-if [ "$backup_due" = true ] && [ -n "$(compose "$VERSION" ps -q --status running postgres)" ]; then
+running=$(compose "$VERSION" ps -q --status running postgres) \
+  || die "could not see whether Postgres runs. Nothing was changed"
+if [ "$backup_due" = true ] && [ -n "$running" ]; then
   take_backup
   backup_due=false
 fi
@@ -357,8 +388,10 @@ fi
 # folder, or the image changed): the old shop still serves and is without its database for some
 # seconds. If they do not come up, it gets its own ones back; nothing else was touched yet.
 data=(postgres redis meilisearch)
+state=switch
 compose "$VERSION" up -d --wait --wait-timeout 300 "${data[@]}" \
   || rollback "the database, Redis or Meilisearch did not start" "${data[@]}"
+[ -z "$running" ] || state=data
 if [ "$backup_due" = true ]; then take_backup; fi
 
 # Medusa's admin without Cloudflare Access (ADMIN_ACCESS=off): refuse while staff cannot enrol
@@ -421,6 +454,7 @@ cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 
 keep_logs 120
 outside_before=$(outside_status)
+state=switch
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
@@ -429,6 +463,7 @@ check_outside "$outside_before" || rollback "not reachable from outside any more
 warm_up "$VERSION"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
+state=live
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
