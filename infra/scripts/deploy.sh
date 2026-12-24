@@ -27,14 +27,19 @@ if [ -z "${DEPLOY_SESSION:-}" ]; then
   flock -n 9 || die "another deploy of $ENV_DIR is still running (tail -f $ENV_DIR/deploy.log). Nothing was changed"
   # The rest runs in a session of its own: a lost SSH connection (or Ctrl+C) must not stop it in the
   # middle of the switch or of a roll back, with the shop off (issue 1897). `tee -p` goes on with
-  # the file when the terminal is gone. A first install prints keys: those go to no file.
+  # the file when the terminal is gone. A first install prints keys: those go to no file. The exit
+  # code is deploy.sh's own, whatever happens to that file, and the last line of deploy.log.
   output="$ENV_DIR/deploy-output.log"
   [ "${3:-}" != "--first-install" ] || output=/dev/null
-  trap 'echo; echo "The deploy goes on without this terminal. Follow it: tail -f $ENV_DIR/deploy.log"; exit 130' INT
   # shellcheck disable=SC2016
-  DEPLOY_SESSION=1 setsid bash -o pipefail -c \
-    'bash "$@" 2>&1 < /dev/null | (umask 077; exec tee -p "$0")' "$output" "$0" "$@" &
-  wait $! && exit 0 || exit $?
+  DEPLOY_SESSION=1 setsid bash -c \
+    'bash "$@" 2>&1 < /dev/null | (umask 077; exec tee -p "$0"); code=${PIPESTATUS[0]}
+     echo "$(date -u +%FT%TZ) deploy.sh ended, exit code $code" >> "$2/deploy.log"; exit "$code"' \
+    "$output" "$0" "$ENV_DIR" "${@:2}" &
+  session=$!
+  trap 'echo; echo "The deploy GOES ON without this terminal. Follow it: tail -f $ENV_DIR/deploy.log"
+        echo "To stop it on purpose: pkill -TERM -s $session   (docs/runbooks/deploy.md, \"Stop a deploy\")"; exit 130' INT
+  wait "$session" && exit 0 || exit $?
 fi
 
 VERSION=$2
@@ -54,7 +59,8 @@ load_env "$ENV_FILE"
 [[ ${DATABASE_URL:-} == *[?\&]sslmode=disable* ]] \
   || die "DATABASE_URL in $ENV_FILE must end in ?sslmode=disable (see production.env.example)"
 
-log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
+# A full disk must not end the script here: a rollback still has to start the previous release.
+log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
 
 # The infra/ folder of the release itself, so compose files always match the images.
 release_dir() { echo "$ENV_DIR/releases/$1"; }
@@ -235,6 +241,7 @@ stop_for_keys() { # <version> <missing keys> <publishable key>
 
 PREVIOUS=$(cat "$ENV_DIR/current-release" 2>/dev/null || true)
 log "deploy $VERSION to $COMPOSE_PROJECT_NAME (previous: ${PREVIOUS:-none}, first install: $FIRST_INSTALL)"
+log "  closing this window does not stop it. To stop it on purpose: pkill -TERM -s $(ps -o sid= -p $$ | tr -d ' ')"
 
 # Cloudflare Access check at the origin (#676): refuse placeholder or malformed values here, with
 # a clear message, instead of a stack whose admin answers 403 to everyone (it fails closed).
@@ -287,7 +294,15 @@ check_tunnel() { # <version>
   esac
 }
 
-problem=$(compose_version_problem "$(docker compose version --short 2>/dev/null)") || die "$problem"
+# An old Docker stops a new release, but never the way back to an older one (or the same again).
+problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)" \
+  "$(docker version --format '{{.Server.Version}}' 2>/dev/null)") || {
+  if [ -n "$PREVIOUS" ] && [ "$(printf '%s\n' "$PREVIOUS" "$VERSION" | sort -V | tail -n 1)" = "$PREVIOUS" ]; then
+    log "  ⚠⚠⚠ $problem. Going on: this is not a newer release"
+  else
+    die "$problem. Nothing was changed"
+  fi
+}
 fetch_release "$VERSION"
 check_access_env
 compose "$VERSION" config --quiet
@@ -358,8 +373,16 @@ if [ "$FIRST_INSTALL" = true ]; then
   fi
 fi
 
+# Container logs are gone with the container: save them first (#31). Never stops a deploy.
+keep_logs() { # <seconds it may take>
+  timeout -k 5 "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
+    || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
+}
+
 rollback() {
   log "✖ $VERSION failed: $1"
+  # The shop may be down: nothing about the logs may stop or hold up the way back.
+  keep_logs 20 2>/dev/null || true
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
@@ -380,6 +403,7 @@ rollback() {
 
 cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
 
+keep_logs 120
 outside_before=$(outside_status)
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi

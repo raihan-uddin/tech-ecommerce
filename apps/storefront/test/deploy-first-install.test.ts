@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 // deploy.sh from start to end with docker, crontab and curl stubbed:
-// - compose_version_problem (issue 1897): an old Docker Compose stops the deploy before any change.
+// - docker_version_problem (issue 1897): an old Docker stops a new release before any change, and
+//   only warns on the way back to an older one.
 // - a lost connection does not stop it, and a second deploy at the same time is refused.
 // - --first-install (issue 1898): stops at the known point with the next command, never without the
 //   cron jobs, and a normal deploy still rolls back when the shop does not answer.
@@ -29,19 +30,29 @@ const lib = (script: string) =>
     encoding: "utf8",
   });
 
-describe("compose_version_problem", () => {
-  it.each(["5.0.2", "v5.0.2", "5.8.1", "5.3.1-desktop.1", "5.10.0+ds1", "6.0.0", "10.0.0"])(
-    "goes ahead with %s",
-    (v) => {
-      expect(lib(`compose_version_problem ${v}`)).toMatchObject({ status: 0, stdout: "" });
-    },
-  );
-  it.each(["2.39.4", "2.40.3", "5.0.0", "v5.0.1", "1.29.2", "dev", ""])("stops with '%s'", (v) => {
-    const res = lib(`compose_version_problem "${v}"`);
+describe("docker_version_problem", () => {
+  it.each([
+    ["5.0.2", "25.0.0"],
+    ["v5.8.1", "29.1.3"],
+    ["5.3.1-desktop.1", "28.5.1-rd"],
+    ["5.10.0+ds1", "25"],
+    ["10.0.0", "101.2.0"],
+  ])("goes ahead with Compose %s and Engine %s", (compose, engine) => {
+    const res = lib(`docker_version_problem "${compose}" "${engine}"`);
+    expect(res).toMatchObject({ status: 0, stdout: "" });
+  });
+  it.each([
+    ["2.40.3", "29.1.3", /Docker Compose 2\.40\.3, needed is 5\.0\.2 or newer/],
+    ["5.0.1", "29.1.3", /Docker Compose 5\.0\.1,/],
+    ["", "29.1.3", /Docker Compose \(none found\),/],
+    ["dev", "29.1.3", /Docker Compose dev,/],
+    ["5.8.1", "24.0.9", /has Docker Engine 24\.0\.9, needed is 25 or newer/],
+    ["5.8.1", "", /Docker Engine \(no answer\),/],
+    ["2.39.4", "24.0.9", /Docker Compose 2\.39\.4, .*; Docker Engine 24\.0\.9,/],
+  ])("stops with Compose '%s' and Engine '%s'", (compose, engine, said) => {
+    const res = lib(`docker_version_problem "${compose}" "${engine}"`);
     expect(res.status).toBe(1);
-    expect(res.stdout).toContain(
-      `has Docker Compose ${v || "(none found)"}, the deploy needs 5.0.2`,
-    );
+    expect(res.stdout).toMatch(said);
     expect(res.stdout.trim().split("\n")).toHaveLength(1);
   });
 });
@@ -51,6 +62,7 @@ const DOCKER = `#!/usr/bin/env bash
 echo "docker $*" >> "$ROOT/calls"
 case "$*" in
   "compose version --short") echo "\${COMPOSE:-5.8.1}" ;;
+  "version --format "*) echo "\${ENGINE:-29.1.3}" ;;
   *'count(*) from public."user"'*) echo "\${USERS:-0}" ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
@@ -143,12 +155,43 @@ const BOOTSTRAP = {
 const KEYS = { MEDUSA_PUBLISHABLE_KEY: "pk_0a1b2c", MEILI_SEARCH_KEY: "s1", MEILI_ADMIN_KEY: "a1" };
 const START = "--wait-timeout 300";
 
-describe("deploy.sh", () => {
-  it("changes nothing with an old Docker Compose", () => {
-    const res = shop(KEYS).run({ COMPOSE: "2.40.3" });
-    expect(res.code).toBe(1);
-    expect(res.out).toContain("has Docker Compose 2.40.3, the deploy needs 5.0.2 or newer");
-    expect(res.calls).toBe("docker compose version --short\n");
+// Each run starts some hundred small programs: slow on a busy machine.
+describe("deploy.sh", { timeout: 60_000 }, () => {
+  it("changes nothing with an old Docker, but still goes back to an older release", () => {
+    const olds: Record<string, string>[] = [{ COMPOSE: "2.40.3" }, { ENGINE: "24.0.9" }];
+    for (const old of olds) {
+      const res = shop(KEYS).run(old);
+      expect(res.code).toBe(1);
+      expect(res.out).toMatch(
+        /✖ this server has Docker (Compose 2\.40\.3|Engine 24\.0\.9), needed/,
+      );
+      expect(res.calls.trim().split("\n")).toEqual([
+        "docker compose version --short",
+        "docker version --format {{.Server.Version}}",
+      ]);
+      const back = shop(KEYS);
+      writeFileSync(join(back.dir, "current-release"), "v1.2\n");
+      expect(back.run(old)).toMatchObject({ code: 0 });
+      expect(log(back)).toMatch(/⚠⚠⚠ this server has Docker .* Going on/);
+    }
+  });
+
+  it("a good deploy is good, also when its output cannot be written to the file", () => {
+    const s = shop(KEYS);
+    mkdirSync(join(s.dir, "deploy-output.log"));
+    expect(s.run().code).toBe(0);
+    expect(log(s)).toMatch(/is live on shop\n.*deploy\.sh ended, exit code 0\n$/);
+  });
+
+  it("prints how to stop it on purpose: that ends it and frees the lock", async () => {
+    const s = shop(KEYS);
+    const script = await hangUp(s, { SLOW: "30" }, "UP ");
+    const stop = /To stop it on purpose: (pkill -TERM -s \d+)\n/i.exec(log(s))![1]!;
+    expect(spawnSync("bash", ["-c", stop]).status).toBe(0);
+    await vi.waitFor(() => {
+      const next = spawnSync("bash", [script, s.dir, "v1"], { encoding: "utf8", env: s.env() });
+      expect(next.status).toBe(0);
+    }, 30_000);
   });
 
   // As sshd does it: the terminal is closed and everything in its session gets a hang-up.
@@ -177,10 +220,11 @@ describe("deploy.sh", () => {
     const second = spawnSync("bash", [script, s.dir, "v1"], { encoding: "utf8", env: s.env() });
     expect(second.status).toBe(1);
     expect(second.stderr).toMatch(/another deploy of .* is still running .*Nothing was changed/);
-    await vi.waitFor(() => expect(log(s)).toContain("v1 is live on shop"), 10_000);
+    await vi.waitFor(() => expect(log(s)).toContain("v1 is live on shop"), 30_000);
     expect(output(s)).toContain("v1 is live on shop");
+    await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 0\n$/), 30_000);
     // The lock is free again.
-    await vi.waitFor(() => expect(s.run().code).toBe(0), 10_000);
+    await vi.waitFor(() => expect(s.run().code).toBe(0), 30_000);
   });
 
   it("a lost connection in the middle of a roll back: the old release is started", async () => {
@@ -188,7 +232,8 @@ describe("deploy.sh", () => {
     writeFileSync(join(s.dir, "current-release"), "v0\n");
     cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
     await hangUp(s, { HOME_PAGE: "500" }, "starting previous release v0 again");
-    await vi.waitFor(() => expect(output(s)).toMatch(/v0 again\nUP [^\n]*\nafter/), 10_000);
+    await vi.waitFor(() => expect(output(s)).toMatch(/v0 again\nUP [^\n]*\nafter/), 30_000);
+    await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 1\n$/), 30_000);
   });
 
   it("--first-install without keys: sets up, installs the jobs, prints the next command", () => {
