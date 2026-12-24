@@ -1,6 +1,7 @@
 {
   "meta": {
     "homeTitle": "{store} | CCTV, security and IT products in Bangladesh",
+    "titleShort": "{name} Price",
     "description": "CCTV, security and IT products with prices in Bangladesh at {store}."
   },
   "common": {
@@ -406,6 +407,7 @@
   },
   "priceList": {
     "title": "{category} Price List in Bangladesh ({month})",
+    "titleShort": "{category} Price List ({month})",
     "metaDescription": "{category} price list in Bangladesh for {month} from {store}: model, key specs, price and stock status of {count}.",
     "crumb": "{category} Price List",
     "quickAnswer": "Quick answer",
@@ -468,6 +470,7 @@
   "pdp": {
     "title": "{name} Price in Bangladesh",
     "metaDescription": "{name} price in Bangladesh at {store}. See specifications, stock and delivery options.",
+    "metaDescriptionShort": "{name} price in Bangladesh at {store}.",
     "breadcrumb": "Breadcrumb",
     "englishNotice": "Some product details are shown in English for now.",
     "model": "Model: {model}",
@@ -674,8 +677,10 @@
     "priceAlertAmount": "Alert price in taka",
     "priceAlertSubmit": "Set alert",
     "priceAlertSent": "We'll email you once, when the price is {price} or lower.",
-    "alertHeld": "You're signed in, so we send this only to your account's confirmed email address. Check that this email is on your account and confirmed.",
-    "alertHeldLink": "Open account details",
+    "alertUnconfirmed": "You're signed in, so we send this only to your account's email address, once it is confirmed.",
+    "alertOff": "You turned off price and stock alert emails, so this alert waits until you turn them on again.",
+    "alertTo": "You're signed in, so this goes to your account's email, {email}.",
+    "alertAccountLink": "Open account details",
     "errorAlertPrice": "Enter a whole amount below {price}",
     "requestCta": "Request this product (quantity / project)",
     "requestShort": "Request",
@@ -1622,7 +1627,20 @@
     "connectGoogleHelp": "For your security, enter your password before connecting Google.",
     "eta": "Estimated delivery: {date}",
     "packageShare": "Share",
-    "packageShareFor": "Share {name} as a read-only link"
+    "packageShareFor": "Share {name} as a read-only link",
+    "emails": "Emails from us",
+    "alertEmails": "Price and stock alerts",
+    "alertEmailsOn": "On: we email you when a product you follow is back in stock or its price drops.",
+    "alertEmailsOff": "Off: we don't send you these emails. Alerts you set while signed in wait until you turn this on again.",
+    "alertEmailsTurnOff": "Turn off price and stock alert emails",
+    "alertEmailsTurnOn": "Turn on price and stock alert emails",
+    "turnOff": "Turn off",
+    "turnOn": "Turn on",
+    "emails_saved": "Saved.",
+    "emails_confirm": "Confirm your account's email address first. Then you can turn price and stock alert emails on or off here.",
+    "emails_error": "We couldn't save this. Please try again.",
+    "emailsUnavailable": "We can't show this right now. Please try again later.",
+    "emailsOrders": "Emails about your orders and your account always come."
   },
   "confirmEmail": {
     "noticeTitle": "Confirm your email address",

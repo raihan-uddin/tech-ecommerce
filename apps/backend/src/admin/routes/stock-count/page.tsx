@@ -3,6 +3,7 @@ import { Badge, Button, Container, Table, Text, toast, usePrompt } from "@medusa
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText, isConflict } from "../../lib/sdk";
@@ -249,7 +250,9 @@ const StockCountPage = () => {
                   bn: `${done.not_applied.length}টি সারি আপডেট হয়নি:`,
                 })}
               </Text>
-              <Table>
+              <ScrollTable
+                label={{ en: "Rows that were not updated", bn: "যে সারিগুলো আপডেট হয়নি" }}
+              >
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
@@ -268,7 +271,7 @@ const StockCountPage = () => {
                     </Table.Row>
                   ))}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
               <More shown={SHOWN_ROWS} total={done.not_applied.length} />
               <div>
                 <Button
@@ -299,7 +302,7 @@ const StockCountPage = () => {
               bn: `এই ${recount.length}টি সারি আবার গুনুন এবং শুধু এগুলো আপলোড করুন:`,
             })}
           </Text>
-          <Table>
+          <ScrollTable label={{ en: "Rows to count again", bn: "যে সারিগুলো আবার গুনতে হবে" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>SKU</Table.HeaderCell>
@@ -309,14 +312,14 @@ const StockCountPage = () => {
             </Table.Header>
             <Table.Body>
               {recount.slice(0, SHOWN_ROWS).map((r) => (
-                <Table.Row key={`${r.sku}-${r.location}`}>
+                <Table.Row key={`${r.sku}-${r.location_id}`}>
                   <Table.Cell>{r.sku}</Table.Cell>
                   <Table.Cell>{r.location}</Table.Cell>
                   <Table.Cell>{t(problemText(r.problem))}</Table.Cell>
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
           <More shown={SHOWN_ROWS} total={recount.length} />
           <div>
             <Button size="small" variant="secondary" onClick={() => setRecount([])}>
@@ -333,7 +336,9 @@ const StockCountPage = () => {
             langSwitch={false}
             level="h2"
           />
-          <Table>
+          <ScrollTable
+            label={{ en: "Rows with a problem (skipped)", bn: "সমস্যাযুক্ত সারি (বাদ যাবে)" }}
+          >
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
@@ -352,7 +357,7 @@ const StockCountPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
           <More shown={SHOWN_ROWS} total={issues.length} />
         </Container>
       )}
@@ -429,7 +434,7 @@ const StockCountPage = () => {
                 langSwitch={false}
                 level="h2"
               />
-              <Table>
+              <ScrollTable label={{ en: "Changes", bn: "যা বদলাবে" }}>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>SKU</Table.HeaderCell>
@@ -448,13 +453,13 @@ const StockCountPage = () => {
                 </Table.Header>
                 <Table.Body>
                   {p.changes.slice(0, SHOWN_ROWS).map((c) => (
-                    <Table.Row key={`${c.sku}-${c.location}`}>
+                    <Table.Row key={`${c.sku}-${c.location_id}`}>
                       <Table.Cell>{c.sku}</Table.Cell>
                       <Table.Cell>{c.title}</Table.Cell>
                       <Table.Cell>
                         <span className="flex flex-wrap items-center gap-x-2">
                           {c.location}
-                          {p.not_sold.includes(c.location) && (
+                          {p.not_sold.includes(c.location_id) && (
                             <Badge size="2xsmall" color="orange">
                               {t(NOT_SOLD)}
                             </Badge>
@@ -478,7 +483,7 @@ const StockCountPage = () => {
                     </Table.Row>
                   ))}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
               <More shown={SHOWN_ROWS} total={p.changes.length} />
             </Container>
           )}

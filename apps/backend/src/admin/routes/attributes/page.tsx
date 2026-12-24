@@ -16,6 +16,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { NoAccess, PageHeader } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { useLang, type Text as Copy } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -406,7 +407,7 @@ const AttributesPage = () => {
           bn: "পণ্যের যে স্পেসিফিকেশন থাকতে পারে এবং ক্যাটাগরি যেগুলো দিয়ে ফিল্টার করে। নাম, একক বা অপশনের তালিকা এখানে এডিট করুন; ক্যাটাগরির পেজে ফিল্টার যোগ বা সরান।",
         }}
       />
-      <Table>
+      <ScrollTable label={{ en: "Spec attributes", bn: "স্পেসিফিকেশন অ্যাট্রিবিউট" }}>
         <Table.Header>
           <Table.Row>
             <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>
@@ -461,7 +462,7 @@ const AttributesPage = () => {
             </Table.Row>
           ))}
         </Table.Body>
-      </Table>
+      </ScrollTable>
       {editing && (
         <AttributeDrawer
           attribute={editing}

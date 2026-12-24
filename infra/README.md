@@ -114,13 +114,34 @@ A new Access application in front of this host (for example a path-scoped one fo
 
 Two layers. **In the backend** (`apps/backend/src/api/middlewares.ts`, per shopper IP, Redis): coupon refusals, logins, forms, order lookup, payment start, and since the 12 Dec review the heavier public reads and cart creation: `GET /store/products/:id/quantity-prices` and `/price-history` and `GET /store/filter-pages` (`/resolve`) 120 a minute each, `POST /store/carts` 60 in 10 minutes. The builder's quotes: `POST /store/builder/cctv/quote` (PDF) 20 per IP in 10 minutes, and `POST /store/builder/cctv/quote/email` ("Email me this quote", issue 603, signed in only) 5 sent emails per customer and 20 per IP an hour; both render at most 2 PDFs at once. The storefront server's own calls over the Docker network (cached pages) are not counted; public requests always reach Medusa through Caddy with the shopper's address from Cloudflare, so they never look private.
 
-**At Cloudflare** (one rule per zone, set by hand; the Free plan allows one rate-limiting rule with a 10-second period): Security → WAF → Rate limiting rules → Create:
+**At Cloudflare** (issue 709; set by hand in the dashboard). The Free plan allows **one** rate limiting rule per zone, so one rule covers search, the public API and the sign-in paths. Checked against Cloudflare's documentation on 24 Dec 2026 ([availability per plan](https://developers.cloudflare.com/waf/rate-limiting-rules/), [parameters](https://developers.cloudflare.com/waf/rate-limiting-rules/parameters/), [operators](https://developers.cloudflare.com/ruleset-engine/rules-language/operators/)): on Free a rule may look only at the **path** (and at "verified bot"), not at the host or the method; it counts per IP, over 10 seconds, and blocks for 10 seconds; answers from Cloudflare's cache count too.
 
-- Name: `api store`. If incoming requests match: `(http.host eq "api.<domain>" and starts_with(http.request.uri.path, "/store/"))`.
-- Characteristics: IP. When rate exceeds: **50 requests per 10 seconds** (300 a minute). Action: Block, duration 10 seconds (the longest on Free).
-- On a paid plan, add a second rule for `/store/carts/` paths containing `/coupon`: 10 requests per minute per IP, block 10 minutes.
-- The builder's quote routes (`/store/builder/cctv/quote` and `/store/builder/cctv/quote/email`) sit under `/store/`, so this rule covers them; the storefront's PDF download (`/api/builder/quote`) and the "Email me this quote" form post on the storefront host are limited by the backend only.
-  After a change, open the shop and a product page with the browser's network tab: no 429 from `api.`. The shop's own pages are served by the storefront host, which this rule does not cover; the storefront calls the backend over the Docker network, never through Cloudflare.
+Dashboard: the zone → **Security rules** → Create rule → **Rate limiting rules** (menu names as in Cloudflare's documentation). If the older rule `api store` exists, edit it: a second one is not possible.
+
+- **Rule name:** `search, api and sign-in`
+- **When incoming requests match** (Edit expression, paste as it is; nothing to fill in):
+
+  ```
+  (http.request.uri.path wildcard "/search") or (http.request.uri.path wildcard "/bn/search") or (http.request.uri.path wildcard "/store/*") or (http.request.uri.path wildcard "/auth/*")
+  ```
+- **With the same characteristics:** IP. **When rate exceeds:** `50` requests per `10 seconds`. **Then take action:** Block, duration `10 seconds`.
+
+What each part covers: `/search` and `/bn/search` are the results pages, never cached (#700). `/store/*` is the public API on `api.<domain>`, with the builder's quote routes. `/auth/*` is the staff sign-in on `admin.<domain>` (`/auth/user/*`, `/auth/session`, `/auth/mfa/*`) and the customer sign-in API on `api.<domain>`. No other host uses these paths, so the missing host condition changes nothing. `wildcard` ignores capital letters, as Caddy and Medusa do.
+
+Why 50 in 10 seconds: all the paths share one counter per IP, and only these paths are blocked, never the rest of the shop.
+
+- **A shopper** makes one or two of these requests per search. **An office or a mobile network behind one address** would need about 25 searches in the same 10 seconds.
+- **Staff** make a handful at sign-in. The admin itself works on `/admin/*` and `/app`, which the rule does not touch.
+- **Payment gateways and couriers** post to `/hooks/*`, and a shopper returns from a payment to `/checkout/*`: not in the rule.
+- **Our own servers:** the shop calls Medusa over the Docker network, never through Cloudflare. The uptime check asks `/health` and pages outside the rule; `speed-check.sh` searches three times, a second apart.
+
+This rule only stops a flood. The strict limits stay in the backend and count by what is asked (staff sign-in: 10 a minute per IP).
+
+Not in the rule on purpose: `/api/search/suggest` (the header's suggestions). It sends a request at almost every pause while typing, and on Free the cached answers count too, so a few people typing in one office could use up the counter and lose the results page. Cloudflare and the storefront both keep its answers for a short time.
+
+- **Check after saving:** search twice on the shop, open a product, sign in to the admin: no error page. Then Security → Events lists what the rule blocked; the owner looks there on the first days.
+- **If the dashboard refuses the expression**, change nothing else and tell the lead: Cloudflare's documentation names the allowed fields per plan, but does not say in words that `or` is allowed on Free.
+- On a paid plan (Pro allows the host and two rules), add a rule for `/store/carts/` paths containing `/coupon`: 10 requests per minute per IP.
 
 ## 5b-2. Turnstile bot check (#34)
 
@@ -190,16 +211,16 @@ Unexpected server errors from the storefront and from Medusa (server and worker)
 
 ## Cloudflare cache purge (#23)
 
-Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On top of that, when a price, stock, product, review or settings change revalidates the storefront, the backend purges the changed pages at the edge (`apps/backend/src/lib/cloudflare-purge.ts`). It is **off until `CF_ZONE_ID` and `CF_PURGE_TOKEN` are set**; without them pages still refresh within the Edge TTL.
+Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On top of that, when a price, stock, product, review or settings change revalidates the storefront, the backend purges the changed pages at the edge (`apps/backend/src/lib/cloudflare-purge.ts`). It is **off until `CF_ZONE_ID` and `CF_PURGE_TOKEN` are set**; without them pages still refresh within the Edge TTL. **The zone's "Shop pages" cache rule must match `GET or PURGE`**: with a rule for GET alone Cloudflare answers success and removes nothing (`docs/runbooks/cache-purge.md` "Does the purge work?").
 
-**What is purged.** By URL (all plans, 800 URLs a second; at most 100 URLs per request): the product page, the home page and the product's category pages, each in English and `/bn`. A settings change (header and footer are on every page), and a burst that would need more than 5 URL requests (a 500-row stock count, an import), purge the **storefront host** in one request instead. No cache-tag purge: it needs a `Cache-Tag` header from the origin and is limited to 5 requests a minute on the Free plan. Changes are collected until 3 s pass without a new one (at most 20 s), then sent; a 500-row stock count measured one host purge, a price change one URL purge about 4 s after the save.
+**What is purged.** By URL (all plans, 800 URLs a second; at most 100 URLs per request): the product page, the home page, the product's category pages, their price lists and its brand page, each in English and `/bn`. A brand's or a category's text purges its own page. A settings change (header and footer are on every page), and a burst that would need more than 5 URL requests (a 500-row stock count, an import), purge the **storefront host** in one request instead. No cache-tag purge: it needs a `Cache-Tag` header from the origin and is limited to 5 requests a minute on the Free plan. Changes are collected until 3 s pass without a new one (at most 20 s), then sent; a 500-row stock count measured one host purge, a price change one URL purge about 4 s after the save.
 
 **Set it up (once per client zone, per environment):**
 
 1. Zone ID: Cloudflare dashboard → the client's zone → Overview → API → Zone ID.
 2. Token: My Profile → API Tokens → Create Token → Custom token. Name `<project> cache purge`. Permissions: **Zone → Cache Purge → Purge**, nothing else. Zone Resources: **Include → Specific zone → the client's zone**. No account permissions, no other zones. Optional: Client IP Address Filtering to the host's egress IP.
 3. Put `CF_ZONE_ID=…` and `CF_PURGE_TOKEN=…` into `/srv/<project>/.env` and the vault, then deploy the current version again. Staging and production on the same zone may share the token; a second client never does.
-4. Check: change a price in the admin, then within a minute `curl -sI https://<DOMAIN>/<product-handle>` shows `cf-cache-status: MISS` or `EXPIRED` once, and the new price. Failures are logged by the worker as `[purge] …` (`dc logs --since 15m medusa-worker | grep purge`).
+4. Check that the purge really removes a page: `docs/runbooks/cache-purge.md` "Does the purge work?". Failures are tried once more after 2 s, then logged by the worker as `[purge] …` (`dc logs --since 15m medusa-worker | grep purge`).
 
 Rotate the token like the other secrets (`docs/runbooks/rotate-secrets.md`); a leaked purge token can only empty the cache of that one zone.
 
