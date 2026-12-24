@@ -8,7 +8,7 @@ export const Role = model.define("staff_role", {
   key: model.text().unique(), // owner, manager, … or custom_<n>
   name: model.json(), // {en, bn}
   description: model.json(), // {en, bn}
-  is_default: model.boolean().default(false), // default roles are updated by the seed; custom never
+  is_default: model.boolean().default(false), // default roles: written by the seed, later changed only by a step (lib/rbac/default-role-changes.ts); custom never
   base_role_key: model.text().nullable(), // for duplicated (custom) roles
   permissions: model.hasMany(() => RolePermission, { mappedBy: "role" }),
   users: model.hasMany(() => UserRole, { mappedBy: "role" }),

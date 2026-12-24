@@ -4,6 +4,7 @@ import { Alert, Button, cx, Input, PhoneInput, Select, useKeptForm } from "@tech
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useState, type ChangeEvent } from "react";
 import { sendContact, type ContactState } from "../../lib/actions/contact.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import {
   CONTACT_LIMITS,
   MAX_CONTACT_ATTACHMENT_BYTES,
@@ -25,7 +26,10 @@ export function ContactForm({ hotline }: { hotline?: string }) {
   const messageId = useId();
   const fileId = useId();
   const [fileError, setFileError] = useState<string | undefined>();
-  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(sendContact, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
+    safeAction(sendContact, () => ({ status: "failed" }), keepTyped),
+    IDLE,
+  );
   // GA4 generate_lead (issue 552): a message the shop received. Nothing the shopper typed is sent.
   useEffect(() => {
     if (state.status === "sent") track("generate_lead", { lead_source: "contact" });

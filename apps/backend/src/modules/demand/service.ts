@@ -7,6 +7,7 @@ import {
   BuilderLead,
   ContactTicket,
   PriceAlert,
+  PrivateFileDeletion,
   ProductRequest,
   StockAlert,
 } from "./models/demand";
@@ -26,6 +27,7 @@ class DemandModuleService extends MedusaService({
   ContactTicket,
   BuilderLead,
   AccountDeletionRequest,
+  PrivateFileDeletion,
 }) {
   /**
    * The next contact ticket number (`C-YYYY-NNNNN`, #851). The sequence is global; the year is

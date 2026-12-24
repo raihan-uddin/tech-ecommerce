@@ -1164,6 +1164,7 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
           {t({ en: "Ready for pickup at the showroom", bn: "শোরুম থেকে নেওয়ার জন্য প্রস্তুত" })}
         </Label>
         <Switch
+          className="shrink-0"
           id="pickup-ready"
           checked={!!ready}
           disabled={!canEdit || save.isPending}
@@ -1228,6 +1229,7 @@ function TimelineSection({
       <div className="flex items-center justify-between">
         <Label htmlFor={id}>{t(label)}</Label>
         <Switch
+          className="shrink-0"
           id={id}
           checked={!!at}
           disabled={disabled}

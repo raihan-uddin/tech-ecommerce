@@ -25,6 +25,7 @@
     "node": ">=26 <27"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1184.0",
     "@fontsource/hind-siliguri": "5.3.0",
     "@medusajs/admin-sdk": "2.23.1",
     "@medusajs/cli": "2.23.1",

@@ -21,6 +21,8 @@ type OpenPoints = {
   unpaid: { order: number; amount: number }[];
   owed: { order: number; amount: number }[];
   other_records: { id: string; has_account: boolean }[];
+  /** Names exactly the points to confirm; null when there are none. */
+  fingerprint: string | null;
   can_email: boolean;
   email_unconfirmed: boolean;
 };
@@ -39,8 +41,8 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
   const prompt = usePrompt();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  /** The warnings the Owner ticked; a change in them takes the tick away. */
-  const [ticked, setTicked] = useState("");
+  /** The fingerprint of the points the Owner ticked; a change in them takes the tick away. */
+  const [ticked, setTicked] = useState<string | null>(null);
   const [doneEmail, setDoneEmail] = useState<DoneEmail>(null);
   const owner = me?.role === OWNER_ROLE;
   const erased = !!(customer.metadata as { erased_at?: string } | null)?.erased_at;
@@ -73,8 +75,7 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
       ]
     : [];
   const warnings = all.filter(([, text]) => text);
-  const shown = warnings.map(([, text]) => text).join("\n");
-  const seen = warnings.length > 0 && ticked === shown;
+  const seen = !!points?.fingerprint && ticked === points.fingerprint;
   const blocked = !points || points.open_orders.length > 0 || (warnings.length > 0 && !seen);
 
   const download = async () => {
@@ -124,17 +125,17 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
         {
           confirm: "ERASE",
           ...(request ? { request_id: request.id } : {}),
-          ...(warnings.length ? { open_points_seen: seen } : {}),
+          ...(seen ? { open_points_seen: ticked } : {}),
         },
       );
       setDoneEmail(res.done_email);
-      setTicked("");
+      setTicked(null);
       toast.success(t({ en: "Personal data erased", bn: "ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে" }));
       await queryClient.invalidateQueries();
     } catch (err) {
       toast.error(t(errorText(err)));
       // The request or an open point may have changed: show what is true now.
-      setTicked("");
+      setTicked(null);
       await q.refetch();
     } finally {
       setBusy(false);
@@ -258,7 +259,9 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
                 <Checkbox
                   id="open-points-seen"
                   checked={seen}
-                  onCheckedChange={(v) => setTicked(v === true ? shown : "")}
+                  onCheckedChange={(v) =>
+                    setTicked(v === true ? (points?.fingerprint ?? null) : null)
+                  }
                 />
                 <Label htmlFor="open-points-seen" size="small">
                   {t({
