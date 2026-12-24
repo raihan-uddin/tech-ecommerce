@@ -60,7 +60,7 @@ const block = (() => {
 })();
 const deploy = (env?: Record<string, string>) =>
   bash(
-    `VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; rollback() { echo ROLLBACK; exit 1; }
+    `VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { :; }; rollback() { echo ROLLBACK; exit 1; }
      trap 'echo "END read=$CMS_SHOP password=\${CMS_SHOP_DB_PASSWORD:+set}"' EXIT
      ${block}`,
     env,

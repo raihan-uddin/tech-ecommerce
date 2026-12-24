@@ -3,9 +3,9 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { formatPrice } from "./email/format";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
-import { openAmount } from "./cash-out";
 import { type Cash, cashOutBefore, openExactly, readCash } from "./cash-payment";
 import { canHoldCash, cashMayBeOut, sentCod } from "./courier-api/booking";
+import { openAmount } from "./open-amount";
 import { COD_PROVIDER } from "./seed-store";
 
 // Money on a cash on delivery order before its delivery (issue 1921): only an advance that staff

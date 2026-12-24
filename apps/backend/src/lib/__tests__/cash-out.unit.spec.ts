@@ -1,25 +1,71 @@
-import { amountToRecord, cashOut, openAmount } from "../cash-out";
+import { cashOut, cashOutOf, nextToRecord } from "../cash-out";
 import { cashMayBeOut, type FulfilmentRow } from "../courier-api/booking";
 
-const pay = (amount: number, cash_out?: number, ...captures: number[]) => ({
-  amount,
-  captures: captures.map((amount) => ({ amount })),
-  payment_session: { metadata: cash_out === undefined ? null : { cash_out } },
-});
-
 describe("cash out with a parcel (issue 1845)", () => {
-  it("records the whole payment when the order did not change while a parcel was out", () => {
-    expect(cashOut(pay(10080))).toBeNull();
-    expect(amountToRecord(pay(10080))).toBe(10080);
-    expect(amountToRecord(pay(10080, undefined, 1000))).toBe(9080);
+  const T = "2026-12-24T04:00:00.000Z";
+  const sent = (id: string, cod: number | null, over: Partial<FulfilmentRow> = {}) => ({
+    id,
+    created_at: T,
+    shipped_at: T,
+    metadata: cod === null ? {} : { cod_amount: cod },
+    ...over,
+  });
+  const order = (...fulfillments: FulfilmentRow[]) => ({ fulfillments });
+  /** `amount` is open, and 10,080 of it was saved when the parcels of `then` were out. */
+  const pay = (amount: number, then: ReturnType<typeof order> | null, ...captures: number[]) => ({
+    amount,
+    captures: captures.map((amount) => ({ amount })),
+    payment_session: { metadata: then && { ...cashOutOf(then, 10080) } },
+  });
+  const one = order(sent("ful_1", 10080));
+
+  it("nothing was saved: all that is open, less what was recorded", () => {
+    expect(cashOut(one, pay(10080, null))).toBeNull();
+    expect(nextToRecord(one, pay(10080, null, 1000))).toEqual({ kind: "all", amount: 9080 });
   });
 
-  it("records what was collected first, then the rest", () => {
-    expect(amountToRecord(pay(15080, 10080))).toBe(10080);
-    expect(cashOut(pay(15080, 10080, 10080))).toBe(0);
-    expect(amountToRecord(pay(15080, 10080, 10080))).toBe(5000);
-    expect(openAmount(pay(15080, 10080, 10080))).toBe(5000);
-    expect(amountToRecord(pay(5000, 0))).toBe(5000);
+  it("the total went up: what was collected first, then the rest", () => {
+    expect(cashOut(one, pay(15080, one))).toBe(10080);
+    expect(nextToRecord(one, pay(15080, one))).toEqual({ kind: "first", amount: 10080 });
+    expect(cashOut(one, pay(15080, one, 10080))).toBe(0);
+    expect(nextToRecord(one, pay(15080, one, 10080))).toEqual({ kind: "rest", amount: 5000 });
+  });
+
+  it("another parcel left later: not known any more; its delivery ends the first amount", () => {
+    const way = order(sent("ful_1", 10080, { delivered_at: T }), sent("ful_2", null));
+    expect(cashOut(way, pay(15080, one))).toBeNull();
+    expect(nextToRecord(way, pay(15080, one))).toEqual({ kind: "first", amount: 10080 });
+    // Not "collect the rest from the customer": the second parcel may do that.
+    expect(nextToRecord(way, pay(15080, one, 10080))).toEqual({ kind: "all", amount: 5000 });
+    const both = order(...way.fulfillments.map((f) => ({ ...f, delivered_at: T })));
+    expect(nextToRecord(both, pay(15080, one))).toEqual({ kind: "all", amount: 15080 });
+    // One that collects nothing changes nothing.
+    const free = order(one.fulfillments[0]!, sent("ful_2", 0, { delivered_at: T }));
+    expect(cashOut(free, pay(15080, one))).toBe(10080);
+  });
+
+  it("its parcel was cancelled, comes back or was sent again: the saved amount does not count", () => {
+    const booking = (status: string) => ({
+      courier_booking: { courier: "pathao", consignment_id: "C1", status, booked_at: T },
+    });
+    for (const now of [
+      order(sent("ful_1", 10080, { canceled_at: T }), sent("ful_2", 15080, { delivered_at: T })),
+      order(sent("ful_1", 15080, { delivered_at: T })),
+      order(sent("ful_1", 10080, { metadata: { cod_amount: 10080, ...booking("returning") } })),
+    ]) {
+      expect(cashOut(now, pay(15080, one))).toBeNull();
+      expect(nextToRecord(now, pay(15080, one))).toEqual({ kind: "all", amount: 15080 });
+    }
+  });
+
+  it("a booking without an answer when the order changed: it still counts once it is booked", () => {
+    const asked = order({
+      id: "ful_1",
+      created_at: T,
+      metadata: { courier_booking_pending: { reference: "1", at: T } },
+    });
+    expect(cashOut(one, pay(15080, asked))).toBe(10080);
+    expect(cashOut(order(sent("ful_1", 15080)), pay(15080, asked))).toBeNull();
   });
 });
 

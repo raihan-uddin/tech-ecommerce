@@ -41,9 +41,9 @@ export async function POST(req: MedusaRequest<ContactMessageBody>, res: MedusaRe
     }
   }
 
-  let ticketNumber: string;
+  let ticket: Awaited<ReturnType<typeof saveContactTicket>>;
   try {
-    ticketNumber = (await saveContactTicket(req.scope, body, attachment)).ticket_number;
+    ticket = await saveContactTicket(req.scope, body, attachment);
   } catch (e) {
     if (attachment) await deleteContactAttachment(req.scope, attachment.key);
     logger.error(`contact form: ticket store failed: ${(e as Error).name}`);
@@ -51,10 +51,6 @@ export async function POST(req: MedusaRequest<ContactMessageBody>, res: MedusaRe
     return;
   }
 
-  try {
-    await sendContactMessage(req.scope, body, ticketNumber);
-  } catch (e) {
-    logger.error(`contact form: send failed: ${(e as Error).message}`);
-  }
-  res.status(201).json({ ok: true, ticket_number: ticketNumber });
+  await sendContactMessage(req.scope, ticket.id);
+  res.status(201).json({ ok: true, ticket_number: ticket.ticket_number });
 }

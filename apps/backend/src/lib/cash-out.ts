@@ -1,27 +1,79 @@
-// The cash of an order whose total changed while a parcel was out with it (issue 1845). No imports:
-// the order page and the server read it the same way.
+import { canHoldCash, cashParcels, sentCod, type FulfilmentRow } from "./courier-api/booking";
+import { openAmount, type PaymentWithCash } from "./open-amount";
 
-export type PaymentWithCash = {
-  amount: unknown;
-  captures?: { amount: unknown }[] | null;
-  payment_session?: { metadata?: Record<string, unknown> | null } | null;
+// The cash of an order whose total changed while a parcel was out with it (issue 1845): what the
+// courier was told to collect, and which parcel that was.
+
+type CashOrder = Parameters<typeof canHoldCash>[0];
+
+/** What `keepCashOpen` saves on the open payment's session. */
+export type CashOut = {
+  cash_out: number;
+  /** The parcels out with it: fulfilment id, and the amount each was sent to collect. */
+  cash_out_parcels: Record<string, number | null>;
 };
 
-/** What is not recorded yet of a payment. */
-export const openAmount = (p: PaymentWithCash) =>
-  Number(p.amount) - (p.captures ?? []).reduce((sum, c) => sum + Number(c.amount), 0);
+export const cashOutOf = (order: CashOrder, cash_out: number): CashOut => ({
+  cash_out,
+  cash_out_parcels: Object.fromEntries(cashParcels(order).map((f) => [f.id, sentCod(f)])),
+});
 
 /**
- * How much of an open payment is cash that a parcel already left to collect: `keepCashOpen` saves
- * it (`cash_out`) when the order changes after that. What was recorded since is taken off. null =
- * the order did not change while a parcel was out.
+ * The amount saved on an open payment, less what was recorded since, and the parcels with cash that
+ * it does not know. null = nothing was saved, or it counts no more: one of its parcels was cancelled,
+ * is coming back, or was sent again with another amount.
  */
-export function cashOut(p: PaymentWithCash): number | null {
-  const out = p.payment_session?.metadata?.cash_out;
-  if (typeof out !== "number") return null;
-  return Math.max(0, out - (Number(p.amount) - openAmount(p)));
+function savedOut(order: CashOrder, p: PaymentWithCash) {
+  const { cash_out, cash_out_parcels: was } = (p.payment_session?.metadata ??
+    {}) as Partial<CashOut>;
+  if (typeof cash_out !== "number" || !was) return null;
+  const now = cashParcels(order);
+  for (const [id, amount] of Object.entries(was)) {
+    const parcel = now.find((f) => f.id === id);
+    if (!parcel) return null;
+    // A booking without an answer has no amount yet; it gets this one when the answer comes.
+    const sent = sentCod(parcel);
+    if (sent !== amount && !(amount === null && sent === cash_out)) return null;
+  }
+  const recorded = Number(p.amount) - openAmount(p);
+  return {
+    amount: Math.max(0, cash_out - recorded),
+    recorded,
+    others: now.filter((f) => !(f.id in was)),
+  };
 }
 
-/** The next amount to record on an open payment: the cash that was collected, before the rest. */
-export const amountToRecord = (p: PaymentWithCash) =>
-  Math.min(cashOut(p) || Infinity, openAmount(p));
+export const hasSavedOut = (p: PaymentWithCash) =>
+  typeof p.payment_session?.metadata?.cash_out === "number";
+
+/**
+ * How much of an open payment is cash that parcels are out with, or brought in. null = not known from
+ * the payment: nothing was saved, or another parcel with cash left later.
+ */
+export function cashOut(order: CashOrder, p: PaymentWithCash): number | null {
+  const saved = savedOut(order, p);
+  return saved && !saved.others.length ? saved.amount : null;
+}
+
+/**
+ * What to record next on an open payment, after a delivery:
+ * - `first`: what was to be collected when the parcel left; the total went up later.
+ * - `rest`: that is recorded; the rest was added later and no parcel is there to collect it.
+ * - `all`: everything that is open. Also when a parcel that left later is delivered: which of them
+ *   brought how much is not known.
+ */
+export function nextToRecord(
+  order: CashOrder,
+  p: PaymentWithCash,
+): { kind: "first" | "rest" | "all"; amount: number } {
+  const all = openAmount(p);
+  const saved = savedOut(order, p);
+  if (!saved || saved.others.some((f) => f.delivered_at)) return { kind: "all", amount: all };
+  if (saved.amount > 0) return { kind: "first", amount: Math.min(saved.amount, all) };
+  const known = (f: FulfilmentRow) =>
+    f.id in (p.payment_session!.metadata!.cash_out_parcels as object);
+  const another = (order.fulfillments ?? []).some(
+    (f) => !known(f) && !f.canceled_at && sentCod(f) !== 0 && canHoldCash(order, f),
+  );
+  return { kind: saved.recorded > 0 && !another ? "rest" : "all", amount: all };
+}

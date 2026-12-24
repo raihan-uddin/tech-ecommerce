@@ -216,41 +216,37 @@ describe("cashToRecord", () => {
 });
 
 describe("cashChange (issue 1845)", () => {
-  const pay = (amount: number, cash_out?: number, ...captures: number[]) => ({
-    id: "pay_1",
-    amount,
-    captures: captures.map((amount) => ({ amount })),
-    payment_session: { metadata: cash_out === undefined ? null : { cash_out } },
+  const pay = { id: "pay_1", amount: 15080, captures: [{ amount: 10080 }] };
+  const cash = (open: number, owed: number, kind: "first" | "rest" | "all", amount: number) => ({
+    open,
+    owed,
+    record: { kind, amount },
+    waiting: false,
   });
   it("no change of the total after the parcel left: the usual texts", () => {
-    expect(cashChange(pay(10080), { open: 10080, owed: 10080 })).toBeNull();
-    expect(cashChange(pay(10080, 10080), { open: 10080, owed: 10080 })).toBeNull();
-    // An advance was recorded before; nothing changed later.
-    expect(cashChange(pay(10080, undefined, 1000), { open: 9080, owed: 9080 })).toBeNull();
-    expect(cashChange(pay(10080), null)).toBeNull();
+    expect(cashChange(pay, cash(10080, 10080, "all", 10080))).toBeNull();
+    expect(cashChange(pay, cash(10080, 10080, "first", 10080))).toBeNull();
   });
   it("up: what was to be collected first, then the rest", () => {
-    expect(cashChange(pay(15080, 10080), { open: 15080, owed: 15080 })).toEqual({
+    expect(cashChange(pay, cash(15080, 15080, "first", 10080))).toEqual({
       kind: "up",
       amount: 10080,
       other: 5000,
     });
-    expect(cashChange(pay(15080, 10080, 10080), { open: 5000, owed: 5000 })).toEqual({
+    expect(cashChange(pay, cash(5000, 5000, "rest", 5000))).toEqual({
       kind: "rest",
       amount: 5000,
       other: 10080,
     });
   });
-  it("down: all of it with a refund, or only what is owed now", () => {
-    for (const p of [pay(10080, 10080), pay(10080)]) {
-      expect(cashChange(p, { open: 10080, owed: 5080 })).toEqual({
-        kind: "down",
-        amount: 10080,
-        other: 5000,
-        lower: 5080,
-      });
-      expect(cashChange(p, { open: 10080, owed: 0 })).toMatchObject({ other: 10080, lower: 0 });
-    }
+  it("down: all that is open with a refund, or only what is owed now", () => {
+    expect(cashChange(pay, cash(15080, 5080, "first", 10080))).toEqual({
+      kind: "down",
+      amount: 15080,
+      other: 10000,
+      lower: 5080,
+    });
+    expect(cashChange(pay, cash(10080, 0, "all", 10080))).toMatchObject({ other: 10080, lower: 0 });
   });
 });
 
