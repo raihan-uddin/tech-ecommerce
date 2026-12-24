@@ -9,7 +9,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { WorkflowManager } from "@medusajs/framework/orchestration";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { currentAuditActor } from "../../lib/audit/actor";
 import type { AuditInput } from "../../lib/audit/record";
@@ -24,6 +24,7 @@ import {
   type RedirectPair,
   type RedirectRow,
 } from "../../lib/redirects";
+import { setMissingShippingProfiles } from "../../lib/shop-shipping-profile";
 import { REDIRECT_MODULE } from "../../modules/redirect";
 import type RedirectModuleService from "../../modules/redirect/service";
 import {
@@ -331,22 +332,29 @@ export async function restoreContentMarks(
 
 // 2. Product creates: a published product reuses an old path and removes that redirect.
 //    A draft has no page yet, so the redirect stays until the product is published.
+//    Medusa allows one handler per hook, so the shop's shipping profile is set here too: every
+//    way to create a product (admin form, API, batch, CSV, our import) runs this workflow, and
+//    an error here creates nothing.
 createProductsWorkflow.hooks.productsCreated(
   async ({ products }, { container }) => {
+    const profiles = await setMissingShippingProfiles(
+      container,
+      products.map((p) => p.id),
+    );
     const livePaths = products
       .filter((p) => p.status === "published")
       .map((p) => (p.handle ? normalizeRedirectPath(`/${p.handle}`) : null))
       .filter((p): p is string => Boolean(p));
-    if (!livePaths.length) return new StepResponse(undefined);
-    const undo = await syncSlugRedirects(container, {
-      moves: [],
-      livePaths,
-      actor: currentAuditActor(),
-    });
-    return new StepResponse(undefined, undo);
+    const redirects = livePaths.length
+      ? await syncSlugRedirects(container, { moves: [], livePaths, actor: currentAuditActor() })
+      : undefined;
+    return new StepResponse(undefined, { redirects, profiles });
   },
   async (undo, { container }) => {
-    await undoSlugRedirects(container, undo);
+    await undoSlugRedirects(container, undo?.redirects);
+    if (undo?.profiles.length) {
+      await container.resolve(ContainerRegistrationKeys.LINK).dismiss(undo.profiles);
+    }
   },
 );
 

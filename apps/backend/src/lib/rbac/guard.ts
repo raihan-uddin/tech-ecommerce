@@ -259,6 +259,10 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     : { owner: true };
   if (!satisfies(access, need)) {
     if ("atLocations" in need && satisfies(access, need.need)) {
+      if (need.invalid) {
+        res.status(400).json({ type: "invalid_data", message: need.invalid });
+        return;
+      }
       // The keys are there; the location is not theirs (issue 1541). Kept in the activity log.
       await recordAuditWithRetry(req.scope, {
         actor: auditActor(req),
