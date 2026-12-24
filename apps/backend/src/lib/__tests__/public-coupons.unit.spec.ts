@@ -51,6 +51,13 @@ describe("public coupons on the offers hub (issue 243)", () => {
     ).toMatchObject({ type: "percentage", value: 10, selected_products: true, ends_at: null });
   });
 
+  it("keeps a code limited per customer when others have used it", () => {
+    const budget = { type: "use_by_attribute", attribute: "customer_id", limit: 1, used: 40 };
+    expect(
+      publicCoupon(promo({ metadata: { show_on_offers: true }, campaign: { budget } }), NOW, "bdt"),
+    ).not.toBeNull();
+  });
+
   it("hides drafts, automatic promotions, codes outside their dates and private codes", () => {
     const hidden: Partial<PromotionRow>[] = [
       { status: "draft" },
