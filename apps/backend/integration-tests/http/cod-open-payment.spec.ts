@@ -479,6 +479,30 @@ medusaIntegrationTestRunner({
         expect(await offered(id)).toBeNull();
       });
 
+      it("the same with a discount on the goods: the lines still add up to 0", async () => {
+        await getContainer()
+          .resolve(Modules.PROMOTION)
+          .createPromotions({
+            code: "GOODS10",
+            type: "standard",
+            status: "active",
+            is_automatic: true,
+            application_method: {
+              type: "percentage",
+              target_type: "order",
+              allocation: "across",
+              value: 10,
+              currency_code: "bdt",
+            },
+          });
+        const id = await lowered(1, 0);
+        expect(await money(id)).toMatchObject({ owed: 80, open: [4580] });
+        expect((await giveUp(id, { amount: 80, note: NOTE })).status).toBe(200);
+        const [i] = await buildInvoices(getContainer(), [id], "en");
+        expect(i).toMatchObject({ discount: 500, shipping: 80, adjustment: -80, total: 0 });
+        expect(i!.subtotal - i!.discount - i!.returned + i!.shipping + i!.adjustment).toBe(0);
+      });
+
       it("giving up is not offered with money received, a parcel on its way, or for a showroom order", async () => {
         const paid = await newOrder(1);
         expect((await advance(paid, 50)).status).toBe(200);
