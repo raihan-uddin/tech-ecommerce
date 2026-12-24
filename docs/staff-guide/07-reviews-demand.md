@@ -42,7 +42,7 @@ Where: **Demand**. It has five tabs. Look at **Product requests**, **Tickets** a
 - **Product requests** ("Request this product" and quote requests): customers asking for something you do not list. Phone them, then change the **Status** to *Called back*, and to *Done* when it is finished. A request whose note starts with "Door access package" comes from the Security builder: the customer may have that package in the cart, but the lock is out of stock and not charged.
 - **Tickets**: messages from the contact form, with a ticket number, a topic and sometimes a file. Answer the customer by phone or email. Write what you did in **Staff note** and press **Save note**. Then change the status from **Open** to **In progress** or **Closed**. Customers do not see your note.
 - **Builder requests**: customers who made a package in the package builder and want a site survey or a talk with an engineer. You see the package and the day they prefer. Call them, write a staff note, and change the status from **New** to **In progress** or **Done**. "Has a problem" or "Incomplete" beside the package means that parts do not fit together or are missing: let an engineer look before you give a price.
-- **Account deletion**: customers who asked for their account to be deleted. Only the Owner can do it: see [chapter 8](08-customers-privacy.md).
+- **Account deletion**: customers who asked for their account to be deleted. You see this tab only if your role can open Customers. Only the Owner can do it: see [chapter 8](08-customers-privacy.md).
 
 Price alerts (a customer waiting for a lower price) are sent by email automatically. They do not show in this board yet.
 

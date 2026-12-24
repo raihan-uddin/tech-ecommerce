@@ -54,7 +54,7 @@ A customer may ask for a copy of their data, or ask you to delete it. Answer eve
 
 Then search **Customers** by phone and by email. Somebody who also ordered without an account can be in the list more than once. Do the steps below for each entry that belongs to this person, and only for those. Compare the name, phone and email each time. Not sure about an entry? Do not touch it.
 
-**The customer can also ask in their own account**, under Profile & Security. You see these requests in **Demand → Account deletion** and on the page of the customer. You need not check who is asking: they confirmed it with their password or Google login. Nothing is deleted by itself, and the customer can still withdraw it. Did they change their mind? Press **Close without deleting** in the card **Personal data**. No email is sent, so tell the customer yourself.
+**The customer can also ask in their own account**, under Profile & Security. You see these requests in **Demand → Account deletion** and on the page of the customer. You need not check who is asking: they confirmed it with their password or Google login. Nothing is deleted by itself, and the customer can still withdraw it. Did they change their mind? Press **Close without deleting** in the card **Personal data**. Confirm with **Close request**. No email is sent, so tell the customer yourself.
 
 **A copy of the data**
 
@@ -69,11 +69,11 @@ Never use **Delete** in the menu of the customer for this. It does not remove th
 
 Does the customer also want a copy? Make and send it first.
 
-1. Write down the email address or phone number that you checked. The shop does not have it any more afterwards.
+1. Write down the customer's phone number and email address. The shop does not have them any more afterwards.
 2. Open the customer and read the card **Personal data**. Is an order still open? Finish or cancel it first. The button stays grey until then.
 3. Read the notes on the orders. They are deleted too, so first settle what you still need them for.
 4. Does the card list open returns, amounts or products under warranty? Settle what you can. Then tick **I have read these points and want to erase anyway.**
-5. Press **Erase customer**. Does the window say that no email will be sent? Then press **Cancel** and tell the customer first.
+5. Press **Erase customer**. Does the window say that no email will be sent, and have you not told the customer yet? Then press **Cancel**, tell them, and press **Erase customer** again.
 6. Is this the right customer? Type `ERASE` and press **Erase**. **This cannot be undone.**
 7. Tell the customer that the data is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself.
 8. Did the customer send a message through the contact form or the builder? A copy is in the shop's inbox. Delete that email by hand.
@@ -83,7 +83,7 @@ Does the customer also want a copy? Make and send it first.
 
 **The admin refuses?** Then nothing was deleted. Read the message. Mostly it is enough to wait: a minute while the customer is ordering or an email is being sent, an hour after an online payment was started. Does it say that the customer paid, but no order was made? Tell our support.
 
-**Erase remaining data:** a customer who was erased before has this button. The shop now deletes more than it used to. Press it once for every customer you erased before this button was there. Not sure who they are? Ask our support.
+**Erase remaining data:** a customer who was erased before has this button. The shop now deletes more than it used to. Press it once for every customer you erased before this button was there. You do not need to know who they are: they were all erased once already.
 
 Exports and deletions are written in the Activity log, without personal details.
 
