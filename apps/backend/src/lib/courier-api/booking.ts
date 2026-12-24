@@ -8,7 +8,7 @@ import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/record";
 import { normalizeBdMobile } from "../bd-mobile";
-import { COURIERS } from "../couriers";
+import { COURIERS, isOwnDelivery } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
 import { COD_PROVIDER } from "../seed-store";
 import { withOrderMetadataLock } from "../order-metadata";
@@ -175,7 +175,13 @@ const ORDER_FIELDS = [
 
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
 
+/**
+ * The parcel's booking with a courier's API, or null. A booking left on an own delivery was
+ * cancelled at the courier before the shop's own people took the parcel: it no longer counts, for
+ * the cash either.
+ */
 export function bookingOf(f: { metadata?: Record<string, unknown> | null }): CourierBooking | null {
+  if (isOwnDelivery(f.metadata?.courier)) return null;
   const b = f.metadata?.courier_booking as CourierBooking | undefined;
   return b && typeof b === "object" && typeof b.consignment_id === "string" ? b : null;
 }
@@ -228,7 +234,7 @@ export const OTHER_MODE =
  * A parcel booked for a fulfilment that was cancelled since, which the courier may still hold: its
  * booking got no answer, or was never cancelled there. Booking the goods again could send two.
  */
-function maybeThere(order: OrderRow, f: { id: string }) {
+function maybeThere(order: Pick<OrderRow, "fulfillments">, f: { id: string }) {
   for (const x of order.fulfillments ?? []) {
     if (x.id === f.id || !x.canceled_at) continue;
     const pending = pendingOf(x);
@@ -239,6 +245,28 @@ function maybeThere(order: OrderRow, f: { id: string }) {
     }
   }
   return null;
+}
+
+/** Shown in Bangla too: admin/lib/sdk.ts has the same sentence as a key. */
+export const OWN_UNCHECKED =
+  "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.";
+
+/**
+ * What a courier may still hold when this parcel is to be sent another way: its own booking
+ * without an answer, or an earlier parcel of the order (`maybeThere`). null = nothing.
+ */
+export async function courierMayHold(
+  container: MedusaContainer,
+  orderId: string,
+  f: Pick<FulfilmentRow, "id" | "metadata">,
+) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: ["fulfillments.id", "fulfillments.canceled_at", "fulfillments.metadata"],
+    filters: { id: orderId },
+  });
+  const order = data[0] as unknown as Pick<OrderRow, "fulfillments"> | undefined;
+  return pendingOf(f) ?? (order ? maybeThere(order, f) : null);
 }
 
 /** Shown in Bangla too: admin/lib/sdk.ts has the same sentence as a key. */

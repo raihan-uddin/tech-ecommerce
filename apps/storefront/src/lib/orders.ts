@@ -194,6 +194,8 @@ export interface Shipment {
   courier: string | null;
   tracking_number: string | null;
   tracking_url: string | null;
+  /** The shop's own people bring it: no courier to name and no tracking number (issue 483). */
+  own_delivery?: boolean;
   shipped_at: string | null;
   delivered_at: string | null;
   /** Last status from the courier's API and when it changed; null for a parcel booked by hand. */
@@ -289,7 +291,15 @@ export const trackingStatus = (t: Pick<Tracking, "status">): OrderStatus =>
         : t.status;
 
 export interface TimelineStep {
-  key: "placed" | "packed" | "ready" | "shipped" | "out_for_delivery" | "delivered" | "collected";
+  key:
+    | "placed"
+    | "packed"
+    | "ready"
+    | "shipped"
+    | "sent"
+    | "out_for_delivery"
+    | "delivered"
+    | "collected";
   /** ISO time, when the backend has one. */
   at: string | null;
   done: boolean;
@@ -347,7 +357,8 @@ export function timeline(
     placed,
     ...(packed ? [{ key: "packed", at: packed, done: true } as const] : []),
     {
-      key: "shipped",
+      // "Handed to courier" only once a courier has it: the shop's own people may bring it.
+      key: t.shipments.some((s) => !s.own_delivery) ? "shipped" : "sent",
       at: first(t.shipments.map((s) => s.shipped_at)),
       done: t.shipments.length > 0 || !!out,
     },
@@ -415,6 +426,7 @@ export const TRACKING_MESSAGE_KEYS = [
   "shipments",
   "tracking",
   "courier",
+  "ownDelivery",
   "trackingNumber",
   "trackOnCourier",
   "courierStatusLine",
