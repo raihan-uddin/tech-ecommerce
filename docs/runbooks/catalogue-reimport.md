@@ -8,15 +8,19 @@ Source: `apps/backend/README.md` "Catalogue import", `packages/catalogue-import`
 The loader treats the ERP file as the truth for existing products:
 - **cash price**: replaced by the file's price, and **removed** when the file has none (the product then cannot be bought);
 - **cost** and **call for price**: replaced. A product with no cost in the file keeps its cost in the store (a client that sells another client's catalogue has no cost in its file at all, #113);
-- **attribute values (specs)**: written again for every product in the file (step 8 of `apps/backend/src/lib/import-catalogue.ts`). **Unverified** whether a value staff changed survives; assume it does not.
+- **attribute values (specs)**: a valid value in the file replaces a different one in the shop, **also one staff changed**. The product's row in the report says `spec changed: resolution_mp 8 → 4` (old → new) and the log warns with the total. A spec the file does not have for that product stays as it is.
 
 Name and copy (title, description, key specs, features): refreshed from the file only while the product still shows the text the loader last wrote; a staff edit is kept (the dry-run report says `copy refreshed` or `kept: staff copy`). Handles are never changed.
 
 **Names of the specs** (admin: Products → Spec attributes). "No Bangla" there means the Bangla name is empty: `/bn` shows the glossary's word for the English name, or the English name itself. An import fills in a Bangla name, of a spec or of one of its options, only when it was **never there** and the English name is still ours: a name staff changed in English does not get the old name's Bangla. A Bangla name staff typed is kept, and one they removed stays removed: the import knows it from the activity log (an `attribute.update` whose old values had Bangla). The import's summary counts them as "attribute Bangla labels"; options that stay Latin (`12V DC`, `PoE`, `IP`) have no Bangla on purpose.
 
-A spec value that is not one of the attribute's options (such as `indoor_outdoor` other than `indoor`, `outdoor` or `both`) does not stop an import: it is left out, the product keeps its other specs and the valid value it had, the log warns with the number, and the product's row in the report says `attribute refused`. A product that already holds such a value shows it on its page in the admin with a request to choose an option.
+A spec value that is not one of the attribute's options (such as `indoor_outdoor` other than `indoor`, `outdoor` or `both`) does not stop an import: it is left out, the product keeps every spec it had, the log warns with the number, and the product's row in the report says `attribute refused`. A product that already holds such a value keeps it until the file has a valid one or staff choose an option: its page in the admin shows it as "not in the list".
 
-**Correct those before the import**, once per shop: a value stored before `indoor_outdoor` had its three options, and refused by them, is taken off the product when the file gives no valid one. Set `P`, `V` and `dc()` as in [README.md](README.md). This only reads; no rows means nothing to correct:
+**An import never removes a spec**: taking a value out of the file leaves it in the shop. Clear it on the product's page in the admin, or for many products with the spec CSV import in the admin (`-` in the cell).
+
+The dry run shows added, changed and refused specs exactly as the load does.
+
+**Find those once per shop**: values stored before `indoor_outdoor` had its three options, for staff to correct. Set `P`, `V` and `dc()` as in [README.md](README.md). This only reads; no rows means nothing to correct:
 
 ```sh
 dc exec -T -e PGOPTIONS="-c default_transaction_read_only=on" postgres psql -U postgres -d medusa -c "
@@ -30,7 +34,7 @@ select v.value_text as stored, p.handle
 
 Kept: handles, a status staff changed, a brand staff changed, staff-uploaded photos, stock levels.
 
-So the order on the launch timeline is: **final re-import → tell staff the admin is now the source → staff edit prices and specs → stock count → launch.** After that point the ERP and the shop are independent (HANDOFF §2): a later re-import would undo staff price changes. If one is ever needed, take a backup first ([restore.md](restore.md)) and read the dry-run report line by line.
+So the order on the launch timeline is: **final re-import → tell staff the admin is now the source → staff edit prices and specs → stock count → launch.** After that point the ERP and the shop are independent (HANDOFF §2): a later re-import would undo staff price changes, and spec changes where the file has another value. If one is ever needed, take a backup first ([restore.md](restore.md)) and read the dry-run report line by line.
 
 ## Steps
 All commands run from a checkout of the repo, with Homebrew Node (`export PATH=/opt/homebrew/bin:$PATH`). The files under `data/<id>/` are git-ignored: they hold prices and cost. Never commit them.

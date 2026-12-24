@@ -11,7 +11,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { ATTRIBUTE_MODULE } from "../modules/attribute";
 import type AttributeModuleService from "../modules/attribute/service";
-import { toTypedValue, type AttributeDef } from "../modules/attribute/typed-value";
+import { toTypedValue, type AttributeDef, type TypedValue } from "../modules/attribute/typed-value";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
 import { BRAND_MODULE } from "../modules/brand";
@@ -248,6 +248,8 @@ export type ImportResult = {
     attributes_bn: number;
     /** Values the shop refused (e.g. not one of the options): in the report, not on the product. */
     attribute_values_refused: number;
+    /** Stored values the file replaced with another one: old and new are in the report. */
+    attribute_values_changed: number;
     /** Options added to existing enum / enum_multi attributes (never removed or renamed). */
     attribute_options: number;
     /** New category → facet attribute links (#759). */
@@ -370,6 +372,7 @@ export async function importCatalogue(
     brands: 0,
     attributes_bn: 0,
     attribute_values_refused: 0,
+    attribute_values_changed: 0,
     attribute_options: 0,
     category_facets: 0,
     filter_pages: 0,
@@ -857,6 +860,72 @@ export async function importCatalogue(
       })),
     );
   }
+
+  // 5c. What step 8 writes, planned here so a dry run reports the same. The file adds a spec or
+  //     replaces its value; it never removes one. A spec only the product has stays, also a value
+  //     that is no option any more, and so does the stored value when the file's is refused.
+  const attrDefs = new Map(
+    [
+      ...missingAttrs,
+      ...existingAttrs.map((a) => {
+        const adds = optionAdds.find((o) => o.id === a.id);
+        return adds ? { ...a, options: [...adds.have, ...adds.add] } : a;
+      }),
+    ].map((a) => [a.key, a as AttributeDef]),
+  );
+  const isNew = new Set(creates.map((p) => p.external_id));
+  const newValues: { p: ImportProduct; key: string; value: TypedValue }[] = [];
+  const changedValues: ({ id: string } & TypedValue)[] = [];
+  for (const batch of chunks(toImport)) {
+    const productIds = batch.flatMap((p) =>
+      isNew.has(p.external_id) ? [] : [existing.get(p.external_id)!.id],
+    );
+    const stored = productIds.length
+      ? await attributes.listProductAttributeValues(
+          { product_id: productIds },
+          { relations: ["attribute"], take: null },
+        )
+      : [];
+    const storedBy = new Map(stored.map((v) => [`${v.product_id}/${v.attribute.key}`, v]));
+    for (const p of batch) {
+      const productId = existing.get(p.external_id)?.id;
+      const notes: string[] = [];
+      let specsChanged = false;
+      for (const [key, raw] of Object.entries(toAttributeInput(p.attributes))) {
+        let value: TypedValue;
+        try {
+          value = toTypedValue(attrDefs.get(key)!, raw);
+        } catch (err) {
+          counts.attribute_values_refused++;
+          notes.push(`attribute refused: ${(err as Error).message}`);
+          continue;
+        }
+        const old = storedBy.get(`${productId}/${key}`);
+        if (!old) {
+          newValues.push({ p, key, value });
+          if (isNew.has(p.external_id)) continue;
+          notes.push(`spec added: ${key}=${specText(value)}`);
+        } else if (specText(old) !== specText(value)) {
+          changedValues.push({ id: old.id, ...value });
+          counts.attribute_values_changed++;
+          notes.push(`spec changed: ${key} ${specText(old)} → ${specText(value)}`);
+        } else continue;
+        specsChanged = true;
+      }
+      const unknown = Object.keys(p.attributes).filter(
+        (k) => !CATALOGUE_ATTRIBUTES.some((a) => a.key === k),
+      );
+      if (unknown.length) notes.push(`unknown attributes skipped: ${unknown.join(" ")}`);
+      if (!notes.length) continue;
+      const row = rows.find((x) => x.erp_id === p.erp_id)!;
+      row.notes = [row.notes, ...notes].filter(Boolean).join("; ");
+      if (specsChanged && row.action === "unchanged") {
+        row.action = "update";
+        counts.unchanged--;
+        counts.update++;
+      }
+    }
+  }
   if (dryRun) return { dryRun, counts, rows, attributeOptions };
 
   const all = toImport.map((p) => ({ p, ...existing.get(p.external_id)! }));
@@ -915,52 +984,24 @@ export async function importCatalogue(
     }
   }
 
-  // 8. Typed attribute values. A refused value is reported and left out: the product keeps the one
-  //    it had, if that is valid, and its other values are still imported.
-  const attrDefs = new Map(
-    (await attributes.listAttributes({}, { take: null })).map((a) => [
+  // 8. Typed attribute values, as planned in step 5c.
+  const attributeId = new Map(
+    (await attributes.listAttributes({}, { select: ["id", "key"], take: null })).map((a) => [
       a.key,
-      a as AttributeDef & { id: string },
+      a.id,
     ]),
   );
-  /** Why the shop refuses this value, or null. */
-  const refusal = (key: string, value: unknown): string | null => {
-    try {
-      toTypedValue(attrDefs.get(key)!, value);
-      return null;
-    } catch (err) {
-      return (err as Error).message;
-    }
-  };
-  for (const { p, id } of all) {
-    const unknown = Object.keys(p.attributes).filter(
-      (k) => !CATALOGUE_ATTRIBUTES.some((a) => a.key === k),
+  for (const batch of chunks(newValues, 500)) {
+    await attributes.createProductAttributeValues(
+      batch.map(({ p, key, value }) => ({
+        product_id: existing.get(p.external_id)!.id,
+        attribute_id: attributeId.get(key)!,
+        ...value,
+      })),
     );
-    const values = toAttributeInput(p.attributes);
-    const refused = Object.entries(values).flatMap(([key, value]) => {
-      const why = refusal(key, value);
-      if (!why) return [];
-      delete values[key];
-      counts.attribute_values_refused++;
-      appendNote(rows, p, `attribute refused: ${why}`);
-      return [attrDefs.get(key)!.id];
-    });
-    if (refused.length) {
-      const had = await attributes.listProductAttributeValues(
-        { product_id: id, attribute_id: refused },
-        { relations: ["attribute"] },
-      );
-      for (const v of had) {
-        const old = v.value_list ?? v.value_text ?? v.value_bool ?? Number(v.value_number);
-        if (!refusal(v.attribute.key, old)) values[v.attribute.key] = old;
-      }
-    }
-    try {
-      await attributes.setProductAttributeValues(id, values);
-      if (unknown.length) appendNote(rows, p, `unknown attributes skipped: ${unknown.join(" ")}`);
-    } catch (err) {
-      appendNote(rows, p, `attributes not set: ${(err as Error).message}`);
-    }
+  }
+  for (const batch of chunks(changedValues, 500)) {
+    await attributes.updateProductAttributeValues(batch);
   }
 
   // 9. Cost (role-protected) and price info (call for price; no card price at launch).
@@ -1039,10 +1080,11 @@ export async function importCatalogue(
   return { dryRun, counts, rows, attributeOptions };
 }
 
-function appendNote(rows: ImportReportRow[], p: ImportProduct, note: string) {
-  const row = rows.find((r) => r.erp_id === p.erp_id);
-  if (row) row.notes = [row.notes, note].filter(Boolean).join("; ");
-}
+/** A spec value as the report shows it; the order of a list says nothing. */
+const specText = (v: { [K in keyof TypedValue]: unknown }) =>
+  Array.isArray(v.value_list)
+    ? [...v.value_list].sort().join("/")
+    : String(v.value_text ?? v.value_bool ?? Number(v.value_number));
 
 /** The report as CSV (one row per product). */
 export function reportCsv(rows: ImportReportRow[]): string {
