@@ -1,9 +1,10 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Container, Heading, StatusBadge, Text } from "@medusajs/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../../components/notices";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
-import { usePermissions } from "../../../lib/permissions";
+import { askWhoAgain, usePermissions } from "../../../lib/permissions";
 import { apiGet } from "../../../lib/sdk";
 import {
   checkedLine,
@@ -16,6 +17,7 @@ import {
 
 /** While Redis is away the server cannot read a sign-in and never answers: do not wait for it. */
 const ANSWER_MS = 10_000;
+const AGAIN_MS = 60_000;
 
 const TITLE: Pair = { en: "System status", bn: "সিস্টেম স্ট্যাটাস" };
 
@@ -67,19 +69,33 @@ export default function SystemStatusPage() {
       apiGet<SystemStatus>("/admin/system-status", undefined, AbortSignal.timeout(ANSWER_MS)),
     enabled: allowed,
     retry: false,
-    refetchInterval: 60_000,
+    refetchInterval: AGAIN_MS,
   });
+  // The states are asked for once the server has said who this is: that question too is asked
+  // again by itself. While it hangs, the page says so after a few seconds.
+  const queries = useQueryClient();
+  const [waitedLong, setWaitedLong] = useState(false);
+  useEffect(() => {
+    if (me) return;
+    const stopAsking = askWhoAgain(queries, AGAIN_MS);
+    const timer = setTimeout(() => setWaitedLong(true), ANSWER_MS);
+    return () => {
+      stopAsking();
+      clearTimeout(timer);
+    };
+  }, [me, queries]);
   if (me && !allowed) return <NoAccess />;
   const { data, error } = status;
-  const notices = noticeLines(error, { unknownStaff: !isLoading && !me, hasStates: !!data });
+  const unknownStaff = !me && (waitedLong || !isLoading);
+  const notices = noticeLines(error, { unknownStaff, hasStates: !!data });
   const emails = data?.emails;
   return (
     <Container className="divide-y p-0">
       <PageHeader
         title={TITLE}
         help={{
-          en: "Whether the parts of the shop are working, and which emails could not be sent.",
-          bn: "শপের অংশগুলো ঠিকমতো চলছে কি না, আর কোন ইমেইল পাঠানো যায়নি।",
+          en: "Whether the parts of the shop are working, how many emails are waiting or could not be sent, and how many private files still have to be deleted.",
+          bn: "শপের অংশগুলো ঠিকমতো চলছে কি না, কতগুলো ইমেইল অপেক্ষায় আছে বা পাঠানো যায়নি, আর কতগুলো ব্যক্তিগত ফাইল এখনো মোছা বাকি।",
         }}
       />
       {notices.length > 0 && (
@@ -137,6 +153,31 @@ export default function SystemStatusPage() {
             }}
           />
         </>
+      )}
+      {data && (
+        <div className="px-6 py-4">
+          <Heading level="h2">{t({ en: "Private files", bn: "ব্যক্তিগত ফাইল" })}</Heading>
+          {data.private_files === null && (
+            <Help
+              en="The number of private files could not be read just now."
+              bn="ব্যক্তিগত ফাইলের সংখ্যা এখন পাওয়া যায়নি।"
+            />
+          )}
+        </div>
+      )}
+      {typeof data?.private_files === "number" && (
+        <Count
+          n={data.private_files}
+          bad="orange"
+          label={{
+            en: "Private files waiting to be deleted",
+            bn: "মুছে ফেলার অপেক্ষায় থাকা ব্যক্তিগত ফাইল",
+          }}
+          help={{
+            en: "Files from customers' messages and quotations that could not be deleted for more than a day. The shop tries again every hour. If the number does not go down, tell the developer.",
+            bn: "গ্রাহকদের মেসেজ ও কোটেশনের যে ফাইলগুলো এক দিনের বেশি সময়েও মোছা যায়নি। শপ প্রতি ঘণ্টায় আবার চেষ্টা করে। সংখ্যা না কমলে ডেভেলপারকে জানান।",
+          }}
+        />
       )}
     </Container>
   );
