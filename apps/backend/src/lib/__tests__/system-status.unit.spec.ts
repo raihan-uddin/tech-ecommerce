@@ -1,6 +1,8 @@
+import { randomBytes } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
+import { encryptField } from "../../modules/integrations/service";
 import { flushPurge, queuePurge } from "../cloudflare-purge";
 import { CHECK_MS, forgetSystemStatus, KEEP_MS, systemStatus } from "../system-status";
 
@@ -16,6 +18,7 @@ let raw: jest.Mock;
 let emailOn: boolean;
 let emailMode: string;
 let keyReadable: boolean;
+let credentials: Record<string, string>;
 const calls: string[] = [];
 
 const scope = {
@@ -23,9 +26,15 @@ const scope = {
     ({
       [ContainerRegistrationKeys.PG_CONNECTION]: { raw },
       [INTEGRATIONS_MODULE]: {
-        getConfig: async () => {
+        getRow: async () => {
           if (!keyReadable) throw new Error("connect ECONNREFUSED 10.0.0.5:5432");
-          return emailOn ? { slug: "email", values: { api_key: KEY, mode: emailMode } } : null;
+          const settings = {
+            provider: "brevo",
+            mode: emailMode,
+            from_email: "a@shop.example",
+            from_name: "Shop",
+          };
+          return emailOn ? { slug: "email", settings, credentials } : null;
         },
       },
       [Modules.FILE]: {
@@ -50,6 +59,8 @@ beforeEach(() => {
   calls.length = 0;
   emailOn = keyReadable = true;
   emailMode = "live";
+  process.env.SETTINGS_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  credentials = { api_key: encryptField("email", "api_key", KEY) };
   raw = jest.fn(async () => ({ rows: [{ waiting: "2", failed: "1", n: 3 }] }));
   search = async () => Response.json({ results: [] });
   brevo = async () => Response.json({ email: "owner@example.test" });
@@ -120,6 +131,22 @@ describe("system status (#1821)", () => {
     raw.mockRejectedValue(new Error("connect ECONNREFUSED 10.0.0.5:5432"));
     expect((await systemStatus(scope)).parts).toMatchObject({ database: "down", email: "unknown" });
     expect(calls.some((url) => url.includes("brevo"))).toBe(false);
+  });
+
+  it("the database works but the saved key cannot be read: no email goes out, so email is down", async () => {
+    expect((await systemStatus(scope)).email_key_unreadable).toBe(false);
+    forgetSystemStatus();
+    calls.length = 0;
+    credentials = { api_key: "enc:v1:not-an-envelope" };
+    const { parts, email_key_unreadable } = await systemStatus(scope);
+    expect([parts.database, parts.email, email_key_unreadable]).toEqual(["ok", "down", true]);
+    expect(calls.some((url) => url.includes("brevo"))).toBe(false);
+  });
+
+  it("the key was not read this time, but the database answers: not known, never a false alarm", async () => {
+    keyReadable = false;
+    const { parts, email_key_unreadable } = await systemStatus(scope);
+    expect([parts.database, parts.email, email_key_unreadable]).toEqual(["ok", "unknown", false]);
   });
 
   it("test mode is told apart from real sending", async () => {
