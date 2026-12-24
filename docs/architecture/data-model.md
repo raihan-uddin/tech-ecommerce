@@ -322,8 +322,8 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | network | text | IPv4 /24 or IPv6 /64 of the client; `*` = all networks. Unique with account_key |
 | | failures | int | wrong passwords in the running window |
 | | window_started_at | timestamptz | the window is `lock_minutes` long |
-| | locked_until | timestamptz, null | set when `failures` reaches the threshold; a sign-in that works deletes the row of its own network and the `*` row; an Owner unlock deletes all of the account's; the rest is pruned by a daily job once it ended more than a day ago (so within two days) |
-| `staff_password_history` (#288) | account_key | text | as above |
+| | locked_until | timestamptz, null | set when `failures` reaches the threshold; a sign-in with the account's own login that works deletes the row of its own network and the `*` row; an Owner unlock deletes all of the account's; the rest is pruned by a daily job once it ended more than a day ago (so within two days) |
+| `staff_password_history` (#288) | account_key | text | keyed hash of the login's address exactly as stored: each login has a history of its own |
 | | password_hash | text | scrypt hash of an earlier password; the newest `password_history` are kept; rows older than 30 days of a login that is no current staff member's are deleted daily |
 | `staff_session` (#288) | id | text | one row per staff sign-in; the `sid` claim of its tokens and cookie session |
 | | user_id | text | |

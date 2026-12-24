@@ -30,6 +30,8 @@ const ok = { validateStatus: () => true };
 // Built at run time: throwaway logins for the throwaway test database, never real secrets.
 const RIGHT = "right-pw-" + randomUUID();
 const WRONG = "wrong-pw-" + randomUUID();
+/** What the reset links set. */
+const CHANGED = `${randomUUID()}-changed`;
 const MINUTE = 60_000;
 // Encrypts the two-factor secrets; read when medusa-config.ts loads, so set before the runner.
 process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
@@ -952,7 +954,7 @@ medusaIntegrationTestRunner({
         const event = { entity_id: email, actor_type: "user", token: result };
         const env = { STOREFRONT_URL: "https://shop.example" };
         expect(await sendStaffPasswordReset(container, event, env)).toBe("no_connector");
-        const next = "next-pw-" + randomUUID();
+        const next = CHANGED;
         const done = await api.post(
           "/auth/user/emailpass/update",
           { password: next },
@@ -1010,7 +1012,7 @@ medusaIntegrationTestRunner({
         });
         const done = await api.post(
           "/auth/user/emailpass/update",
-          { password: "next-pw-" + randomUUID() },
+          { password: CHANGED },
           {
             headers: { authorization: `Bearer ${result}`, "x-forwarded-for": from("192.0.2") },
             ...ok,
@@ -1020,6 +1022,89 @@ medusaIntegrationTestRunner({
         expect((await me(sessions.upper)).status).toBe(401);
         expect((await me(sessions.lower)).status).toBe(200);
       });
+
+      for (const [what, email, variant] of [
+        ["in capitals", "guarded1@shop.test", "GUARDED1@shop.test"],
+        ["with a space before it", "guarded2@shop.test", " guarded2@shop.test"],
+      ] as const) {
+        it(`another login whose address is the same ${what} earns nothing for the staff account`, async () => {
+          const container = getContainer();
+          const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+            .projectConfig.http as { jwtSecret: string };
+          const user = await staffLogin(email);
+          const reg = await api.post(
+            "/auth/user/emailpass/register",
+            { email: variant, password: RIGHT },
+            { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+          );
+          expect(reg.status).toBe(200);
+          // The history of the staff login holds its own password only.
+          const history = () =>
+            pg()("staff_password_history").where({ account_key: accountKey(email) });
+          expect(await history()).toHaveLength(1);
+
+          // One network: a sign-in of the other login does not start the count again.
+          for (let i = 0; i < 4; i++) await login(email, WRONG);
+          expect((await login(variant, RIGHT)).status).toBe(200);
+          expect(await lockRows(email)).toMatchObject([
+            { network: "*", failures: 4 },
+            { failures: 4, locked_until: null },
+          ]);
+          await login(email, WRONG);
+          expect((await login(email, RIGHT)).status).toBe(401);
+
+          // Many networks: 50 wrong passwords lock the account everywhere, whatever happens between.
+          for (let net = 0; net < 15; net++) {
+            const network = `10.9.${net}`;
+            for (let i = 0; i < 3; i++) await login(email, WRONG, network);
+            await login(variant, RIGHT, network);
+          }
+          expect((await login(email, RIGHT, "10.8.1")).status).toBe(401);
+
+          // The log: the other login is nobody of the staff.
+          await signInLogWritten();
+          const mine = await signIns("auth.login");
+          expect(mine.length).toBeGreaterThan(1);
+          expect(new Set(mine.map((r) => r.user_id))).toEqual(new Set([null]));
+          expect(new Set(mine.map((r) => r.email_hash))).toEqual(new Set([accountKey(email)]));
+
+          // A reset link of the other login: no email, no lock cleared, no name, no session ended.
+          const { result } = await generateResetPasswordTokenWorkflow(container).run({
+            input: {
+              entityId: variant,
+              actorType: "user",
+              provider: "emailpass",
+              secret: jwtSecret,
+            },
+          });
+          const event = { entity_id: variant, actor_type: "user", token: result };
+          expect(await sendStaffPasswordReset(container, event)).toBe("skipped");
+          const locks = await lockRows(email);
+          const done = await api.post(
+            "/auth/user/emailpass/update",
+            { password: CHANGED },
+            {
+              headers: { authorization: `Bearer ${result}`, "x-forwarded-for": from("192.0.2") },
+              ...ok,
+            },
+          );
+          expect(done.status).toBe(200);
+          expect(await lockRows(email)).toEqual(locks);
+          expect(await signIns("auth.password_reset_completed")).toMatchObject([
+            { user_id: null, email_hash: accountKey(email) },
+          ]);
+          const access = await container
+            .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+            .getAccess(user.id);
+          expect(access.sessions_revoked_at ?? null).toBeNull();
+          expect(await history()).toHaveLength(1);
+
+          // The staff member's own sign-in still starts the count again.
+          later(16 * MINUTE);
+          expect((await login(email, RIGHT, "10.8.2")).status).toBe(200);
+          expect((await signIns("auth.login")).at(-1)).toMatchObject({ user_id: user.id });
+        });
+      }
 
       it("rows that are always written do not use up the waiting room of the others", async () => {
         const errors: string[] = [];
@@ -1163,7 +1248,7 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(stored)).not.toContain(token.split(".")[2]);
 
         // It works while the sign-in is locked.
-        const next = "next-pw-" + randomUUID();
+        const next = CHANGED;
         expect((await update(first, next)).status).toBe(200);
         expect(await lockRows(email)).toEqual([]);
         expect(await liveLinks()).toHaveLength(0);

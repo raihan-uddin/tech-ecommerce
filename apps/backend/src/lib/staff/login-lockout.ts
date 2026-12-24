@@ -180,7 +180,10 @@ export async function lockIfReached(
   return set;
 }
 
-/** A sign-in that worked: this network's count and the all-networks count start again. */
+/**
+ * A sign-in with the account's own login worked: this network's count and the all-networks count
+ * start again.
+ */
 export async function clearFailures(pg: Pg, account: string, network: string) {
   // `deleted_at is null` lets it use the unique index, which is partial.
   await pg.raw(
@@ -300,9 +303,22 @@ export async function staffUsersOf(scope: MedusaContainer, email: string) {
 }
 
 /**
- * The staff user of a sign-in email, as typed: the one its login signs in, else the one with
- * exactly this email, else the only one with it in another case. Null when several are left:
- * never a guess.
+ * The staff user the login with exactly this address signs in, or null: also when the address
+ * looks like a staff member's but its login is another one. What a sign-in or a reset link
+ * earned (a cleared count, a name in the log, ended sessions, the email) goes to this user only.
+ */
+export async function loginUserOf(
+  scope: MedusaContainer,
+  email: string,
+): Promise<StaffUser | null> {
+  return (await staffUsersOf(scope, email)).find((u) => u.own_login) ?? null;
+}
+
+/**
+ * Whose account an address was probably meant for: only to name a row about something that did
+ * not work. The staff user of a sign-in email, as typed: the one its login signs in, else the
+ * one with exactly this email, else the only one with it in another case. Null when several are
+ * left: never a guess.
  */
 export async function staffUserOf(
   scope: MedusaContainer,
@@ -318,10 +334,11 @@ export async function staffUserOf(
 
 /**
  * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: the
- * attempt is counted on the way in, a locked sign-in is refused with core's own 401 even when the password
- * was right, and a sign-in that works clears the counts. Every sign-in goes to the sign-in log
- * (`auth.login`, `auth.login_failed`, and `auth.lockout` when a lock is set) with the client
- * address and browser: the user id when the address is a staff account, else only the keyed hash.
+ * attempt is counted on the way in, a locked sign-in is refused with core's own 401 even when the
+ * password was right, and a sign-in that works clears the counts of the account it signs in. Every
+ * sign-in goes to the sign-in log (`auth.login`, `auth.login_failed`, and `auth.lockout` when a
+ * lock is set) with the client address and browser: the user id when it is a staff account, else
+ * only the keyed hash. `auth.login` names only the user the login signs in.
  */
 export async function staffLoginLockout(
   req: MedusaRequest,
@@ -360,9 +377,16 @@ export async function staffLoginLockout(
         await log("auth.login_failed", "locked");
         return REFUSED;
       }
-      await clearFailures(pg, account, network);
+      // The count belongs to the login that signed in: any other login takes back this attempt only.
+      const user = await loginUserOf(scope, email);
+      if (user) await clearFailures(pg, account, network);
+      else await giveBack(pg, attempt.rows);
       const pending = !!(body as { mfa_required?: unknown } | null)?.mfa_required;
-      await log("auth.login", pending ? "two_factor_pending" : undefined);
+      recordSignIn(req, "auth.login", {
+        userId: user?.id ?? null,
+        emailHash: account,
+        detail: pending ? "two_factor_pending" : null,
+      });
       return body;
     }
     if (attempt.refused) {
