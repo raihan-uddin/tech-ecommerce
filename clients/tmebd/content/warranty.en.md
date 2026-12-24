@@ -5,6 +5,7 @@ locale: en
 status: approved
 seo_title: "Returns and warranty"
 seo_description: "How {{business.tradingName}} replaces a product that arrives faulty, when a refund is given, and how to claim the manufacturer's warranty."
+return_form_note: "Have your unboxing video ready: we need it for any claim about a faulty, wrong, damaged or missing item."
 ---
 
 # Returns and warranty
