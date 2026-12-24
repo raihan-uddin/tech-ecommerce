@@ -64,7 +64,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       {found.groups.map((g) => (
         <div key={g.lines[0]!.id} lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
           <Text weight="plus" className="break-words">
-            {g.location.name ?? t(DELETED)}
+            {g.location.name ?? t({ en: "Deleted location", bn: "মুছে ফেলা লোকেশন" })}
           </Text>
           <ul className="flex flex-col gap-y-1">
             {g.lines.map((l) => (
