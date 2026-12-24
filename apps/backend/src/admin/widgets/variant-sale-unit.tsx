@@ -25,7 +25,8 @@ function parseMetres(text: string): number | undefined {
 /**
  * "Sold by" for one variant (issue 840): by the metre (the price is per metre; the shopper
  * enters a length, from a minimum upwards in steps) or as one piece (a box or coil). Saved with
- * `catalogue.edit` through POST /admin/variants/:id/sale-unit, audited, live on the website at
+ * `catalogue.edit` and `prices.edit` through POST /admin/variants/:id/sale-unit, audited, live on
+ * the website at
  * once. A cable sold both ways has two variants, one of each.
  */
 const VariantSaleUnitWidget = ({ data: variant }: DetailWidgetProps<AdminProductVariant>) => {
@@ -66,7 +67,7 @@ const VariantSaleUnitWidget = ({ data: variant }: DetailWidgetProps<AdminProduct
   });
 
   if (!can("catalogue.view")) return null;
-  const canEdit = can("catalogue.edit");
+  const canEdit = can("catalogue.edit") && can("prices.edit");
   const valid = minParsed !== undefined && stepParsed !== undefined;
   // A variant that still follows its product can be saved as it is, to pin the setting.
   const changed =

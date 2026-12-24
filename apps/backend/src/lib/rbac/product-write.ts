@@ -5,13 +5,14 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
  * Prices and stock settings need their own right, on every way to save a product (#287): a role
  * made by the shop can have `catalogue.edit` without `prices.edit` or `stock.edit`. Every product
  * and variant write, and both steps of a product import, ask `extraRights` what else they need.
- * Only a change counts: Medusa's edit forms send back values nobody touched.
+ * Only a change counts: Medusa's edit forms send back values nobody touched. Piece or metre
+ * (lib/sale-unit.ts) counts as a price: the same amount then buys something else.
  */
 export const PRICES = "prices.edit";
 export const STOCK = "stock.edit";
 
 type Fields = Record<string, unknown>;
-export type Variants = { create: Fields[]; update: Fields[] };
+export type Variants = { create: Fields[]; update: Fields[]; products?: Fields[] };
 /** The body of `POST /admin/products/batch`, and what a product import file is read into. */
 export type ProductBatch = { create?: unknown; update?: unknown };
 
@@ -30,7 +31,10 @@ export const newProduct = (body: unknown): Variants => ({
   create: list(fields(body).variants),
   update: [],
 });
-export const productEdit = (body: unknown): Variants => inUpdate(fields(body).variants);
+export const productEdit = (body: unknown, id: string): Variants => ({
+  ...inUpdate(fields(body).variants),
+  products: [{ ...fields(body), id }],
+});
 export const newVariant = (body: unknown): Variants => ({ create: [fields(body)], update: [] });
 export const variantEdit = (body: unknown, id: string): Variants => ({
   create: [],
@@ -48,6 +52,7 @@ export function productBatch(body: ProductBatch | null | undefined): Variants {
       ...updates.flatMap((v) => v.create),
     ],
     update: updates.flatMap((v) => v.update),
+    products: list(body?.update),
   };
 }
 
@@ -64,6 +69,7 @@ type StoredVariant = {
   id: string;
   manage_inventory: boolean;
   allow_backorder: boolean;
+  metadata?: Fields | null;
   price_set?: { prices?: StoredPrice[] | null } | null;
 };
 
@@ -109,10 +115,18 @@ function pricesChanged(sent: unknown, stored: StoredPrice[]): boolean {
 const flagChanged = (sent: unknown, stored: boolean | undefined) =>
   sent !== undefined && String(sent).toLowerCase() !== String(stored);
 
+/** Medusa merges metadata: a key left out stays, an empty text removes it. */
+function metadataChanged(sent: unknown, stored: Fields | null | undefined, key: string): boolean {
+  const now = stored?.[key] ?? "";
+  if (sent === undefined) return false;
+  if (!sent || typeof sent !== "object") return now !== "";
+  return key in sent && ((sent as Fields)[key] ?? "") !== now;
+}
+
 const hasEntries = (value: unknown) =>
   value !== undefined && (!Array.isArray(value) || value.length > 0);
 
-/** `prices.edit` and/or `stock.edit`, when these new and changed variants need them. */
+/** `prices.edit` and/or `stock.edit`, when these products and variants need them. */
 export async function extraRights(scope: MedusaContainer, variants: Variants): Promise<string[]> {
   const rights = new Set<string>();
   for (const v of variants.create) {
@@ -121,20 +135,36 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
     if (hasEntries(v.prices)) rights.add(PRICES);
     if (flagChanged(v.allow_backorder, false) || hasEntries(v.inventory_items)) rights.add(STOCK);
   }
+  const query = scope.resolve(ContainerRegistrationKeys.QUERY);
+  const products = (variants.products ?? []).filter((p) => p.metadata !== undefined);
+  if (products.length) {
+    const { data } = await query.graph({
+      entity: "product",
+      fields: ["id", "metadata"],
+      filters: { id: [...new Set(products.map((p) => String(p.id)))] },
+    });
+    const stored = new Map(data.map((p) => [p.id, p.metadata]));
+    // Variants without a `sold_by` of their own follow it.
+    if (products.some((p) => metadataChanged(p.metadata, stored.get(String(p.id)), "unit"))) {
+      rights.add(PRICES);
+    }
+  }
   const asked = variants.update.filter(
     (v) =>
       v.prices !== undefined ||
+      v.metadata !== undefined ||
       v.manage_inventory !== undefined ||
       v.allow_backorder !== undefined ||
       v.inventory_items !== undefined,
   );
   if (!asked.length) return [...rights];
-  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+  const { data } = await query.graph({
     entity: "product_variant",
     fields: [
       "id",
       "manage_inventory",
       "allow_backorder",
+      "metadata",
       "price_set.prices.*",
       "price_set.prices.price_rules.*",
     ],
@@ -145,7 +175,9 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
     // A variant that is not found has nothing to compare with: every value counts as changed.
     const old = stored.get(String(v.id));
     const own = (old?.price_set?.prices ?? []).filter((p) => p && !p.price_list_id);
-    if (pricesChanged(v.prices, own)) rights.add(PRICES);
+    if (pricesChanged(v.prices, own) || metadataChanged(v.metadata, old?.metadata, "sold_by")) {
+      rights.add(PRICES);
+    }
     if (
       flagChanged(v.manage_inventory, old?.manage_inventory) ||
       flagChanged(v.allow_backorder, old?.allow_backorder) ||

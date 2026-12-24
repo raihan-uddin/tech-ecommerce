@@ -326,6 +326,7 @@ medusaIntegrationTestRunner({
             [{ prices: [{ id: price.id, amount: 1 }] }, "prices.edit"],
             [{ prices: [] }, "prices.edit"],
             [{ prices: [...taka(5000), { ...taka(4000)[0], min_quantity: 10 }] }, "prices.edit"],
+            [{ metadata: { sold_by: "metre" } }, "prices.edit"],
             [{ manage_inventory: false }, "stock.edit"],
             [{ manage_inventory: "FALSE" }, "stock.edit"],
             [{ allow_backorder: true }, "stock.edit"],
@@ -340,6 +341,17 @@ medusaIntegrationTestRunner({
             { prices: taka(1), allow_backorder: true },
             ["prices.edit", "stock.edit"],
           );
+          // Piece or metre changes what the same price buys: also on the product, and on its own
+          // route.
+          const unit = { metadata: { unit: "m" } };
+          await refused(who, base, unit, ["prices.edit"]);
+          await refused(who, "/admin/products/batch", { update: [{ id: product.id, ...unit }] }, [
+            "prices.edit",
+          ]);
+          const saleUnit = `/admin/variants/${variant}/sale-unit`;
+          const metre = { sold_by: "metre", metre_min: 1, metre_step: 1 };
+          expect((await who.post(saleUnit, metre)).status).toBe(403);
+          expect((await who.get(saleUnit)).data.sale_unit.sold_by).toBe("piece");
           const link = { inventory_item_id: item, required_quantity: 1 };
           for (const url of [
             `${base}/variants/${variant}/inventory-items`,
@@ -361,6 +373,7 @@ medusaIntegrationTestRunner({
           for (const same of [
             { prices: [{ id: price.id, currency_code: "bdt", amount: 5000 }] },
             { prices: taka(5000), manage_inventory: true, allow_backorder: false },
+            { metadata: { note: "a", sold_by: "" } },
             {},
           ]) {
             for (const [url, body] of edits(base, product.id, variant, {
@@ -437,6 +450,9 @@ medusaIntegrationTestRunner({
           const path = `${prices.base}/variants/${prices.variant}`;
           expect((await prices.who.post(path, { prices: taka(1) })).status).toBe(200);
           await refused(prices.who, path, { allow_backorder: true }, ["stock.edit"]);
+          const metre = { sold_by: "metre", metre_min: 5, metre_step: 5 };
+          const unit = await prices.who.post(`/admin/variants/${prices.variant}/sale-unit`, metre);
+          expect([unit.status, unit.data.sale_unit?.sold_by]).toEqual([200, "metre"]);
           const { headers } = await staffUser(getContainer(), "manager");
           const change = { prices: taka(2), allow_backorder: true, manage_inventory: false };
           for (const [url, body] of edits(prices.base, prices.product.id, prices.variant, change)) {

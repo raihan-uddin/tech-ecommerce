@@ -384,7 +384,7 @@ export const productUpdate: Need = {
       fields.length > 0 &&
       fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f) || f === "metadata") &&
       (!("metadata" in b) || (metaKeys !== null && metaKeys.every((k) => k === "seo_noindex")));
-    if (!contentOnly) return productWrite((ctx) => productEdit(ctx.body));
+    if (!contentOnly) return productWrite((c) => productEdit(c.body, c.params.id ?? ""));
     return metaKeys?.includes("seo_noindex")
       ? { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] }
       : any("catalogue.edit_content", "catalogue.edit");
@@ -638,7 +638,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/variants/:id/quantity-prices", need: key("prices.edit") },
   // Sold by the metre or as one piece (issue 840): a variant edit, like Medusa's own.
   { methods: ["GET"], path: "/admin/variants/:id/sale-unit", need: key("catalogue.view") },
-  { methods: ["POST"], path: "/admin/variants/:id/sale-unit", need: key("catalogue.edit") },
+  // Piece or metre changes what the same price buys (issue 287).
+  {
+    methods: ["POST"],
+    path: "/admin/variants/:id/sale-unit",
+    need: all("catalogue.edit", "prices.edit"),
+  },
   // Flash deal mark and deal quantities of a sale price list (issue 1073).
   { methods: ["GET"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.edit") },
