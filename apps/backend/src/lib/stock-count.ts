@@ -50,7 +50,9 @@ export type CountPreview = {
   /** Rows with a SKU and a quantity. */
   counted: number;
   changes: CountChange[];
+  /** Rows whose stock already is the counted number. */
   unchanged: number;
+  correct: { sku: string; location: string }[];
   /** Rejected rows: never applied. `stock_not_tracked` = the product's stock is not managed. */
   issues: Issue[];
   /** Ties an apply to this exact diff: stock that moved in between is noticed (409). */
@@ -111,7 +113,7 @@ export async function previewStockCount(
   );
   const issues = [...checked.issues];
   const changes: CountChange[] = [];
-  let unchanged = 0;
+  const correct: CountPreview["correct"] = [];
   for (const c of checked.counted) {
     const v = bySku.get(c.sku)!;
     const items = v.inventory_items ?? [];
@@ -129,7 +131,7 @@ export async function previewStockCount(
     const level = items[0]!.inventory?.location_levels?.find((l) => l.location_id === location.id);
     const from = Number(level?.stocked_quantity ?? 0);
     if (from === c.quantity) {
-      unchanged++;
+      correct.push({ sku: c.sku, location: location.name });
       continue;
     }
     changes.push({
@@ -152,7 +154,8 @@ export async function previewStockCount(
     locations: locations.map((l) => l.name),
     counted: checked.counted.length,
     changes,
-    unchanged,
+    unchanged: correct.length,
+    correct,
     issues,
     token,
   };
