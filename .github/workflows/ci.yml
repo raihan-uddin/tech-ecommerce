@@ -106,6 +106,14 @@ jobs:
 
       - run: pnpm typecheck
 
+      # migration-names.unit.spec.ts compares new migration names with every open branch (issue
+      # 1676): tips only, without file contents.
+      - name: Fetch the other branches' file lists
+        run: >-
+          git fetch --quiet --no-tags --depth=1 --filter=blob:none origin
+          '+refs/heads/*:refs/remotes/origin/*'
+          || echo "::warning::Branches not fetched: migration names are checked in this branch only."
+
       - run: pnpm test
 
       # One install, then one build per client folder (tmebd, arvex). CLIENT is a Turborepo
