@@ -21,7 +21,6 @@ export function CardAdd({
   ariaLabel,
   errorLabel,
   stockLabel,
-  addedLabel,
   tall = false,
 }: {
   productId: string;
@@ -37,8 +36,6 @@ export function CardAdd({
   errorLabel: string;
   /** Fewer in stock than the cart would then hold. */
   stockLabel: string;
-  /** Spoken after an add: the drawer says it too, but its script may be late or fail (issue 1098). */
-  addedLabel: string;
   /**
    * Phones: a real 44 px button instead of 40 px with a larger hit area. For cards in a row that
    * scrolls sideways: the tap-target check (e2e) cannot measure enlarged hit areas there.
@@ -52,9 +49,7 @@ export function CardAdd({
     },
   );
   return (
-    // `relative` keeps the hidden status text inside the card: in a row that scrolls sideways it
-    // would widen the page.
-    <form action={action} className="relative flex min-w-0 flex-1 flex-col gap-1">
+    <form action={action} className="flex min-w-0 flex-1 flex-col gap-1">
       {variantId ? (
         <input type="hidden" name="variant_id" value={variantId} />
       ) : (
@@ -74,9 +69,6 @@ export function CardAdd({
       </Button>
       <span role="alert" className="text-caption text-status-danger-text empty:hidden">
         {state.status === "error" ? (state.stock ? stockLabel : errorLabel) : ""}
-      </span>
-      <span role="status" className="sr-only">
-        {state.status === "added" ? addedLabel : ""}
       </span>
       <CartDrawer state={state} />
     </form>

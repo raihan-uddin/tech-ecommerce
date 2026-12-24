@@ -49,9 +49,6 @@ export function QuickAdd({
       >
         {state.status === "added" ? addedLabel : label}
       </Button>
-      <span role="status" className="sr-only">
-        {state.status === "added" ? addedLabel : ""}
-      </span>
       <CartDrawer state={state} />
     </form>
   );
