@@ -1,4 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { Modules } from "@medusajs/framework/utils";
 import { REORDER_POINT_MODULE } from "../modules/reorder-point";
 import type ReorderPointModuleService from "../modules/reorder-point/service";
 import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
@@ -93,10 +94,33 @@ export async function listPoints(container: MedusaContainer): Promise<Point[]> {
   }));
 }
 
+/**
+ * Soft-deletes the points of variants that no longer exist. A variant left out of a product update
+ * is removed without a `product-variant.deleted` event (issue 1736), so the subscriber
+ * `reorder-point-cleanup` does not hear of it; the daily job calls this.
+ */
+export async function removeOrphanPoints(container: MedusaContainer): Promise<number> {
+  const service = container.resolve<ReorderPointModuleService>(REORDER_POINT_MODULE);
+  const points = await service.listReorderPoints({}, { select: ["id", "variant_id"] });
+  const ids = [...new Set(points.map((p) => p.variant_id))];
+  if (!ids.length) return 0;
+  const variants = await container
+    .resolve(Modules.PRODUCT)
+    .listProductVariants({ id: ids }, { select: ["id"], take: null });
+  const known = new Set(variants.map((v) => v.id));
+  const orphans = points.filter((p) => !known.has(p.variant_id)).map((p) => p.id);
+  if (orphans.length) await service.softDeleteReorderPoints(orphans);
+  return orphans.length;
+}
+
 // --- The daily reorder list (job `reorder-report`) ---
 
 export const REORDER_REPORT_KEY = "reorder_report";
-/** The list is for a person to read: past this many lines only the count goes up. */
+/**
+ * The list is for a person to read: past this many lines only the count goes up. The stored list
+ * keeps this many of each location (and of the all-locations points), so the list and count of
+ * staff limited to one location are not cut by the others' lines (issue 1736).
+ */
 export const REORDER_REPORT_MAX = 500;
 
 export type ReorderReportItem = ReorderHit & {
@@ -112,6 +136,20 @@ export type ReorderReport = {
   count: number;
   items: ReorderReportItem[];
 };
+
+/** As stored: how many points are reached per location id ("" = the all-locations points). */
+type StoredReport = ReorderReport & { counts?: Record<string, number> };
+
+/** The counts per location, and the first `max` lines of each, in the list's order. */
+export function capPerLocation<T extends { location_id: string | null }>(items: T[], max: number) {
+  const counts: Record<string, number> = {};
+  const kept = items.filter((i) => {
+    const key = i.location_id ?? "";
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts[key] <= max;
+  });
+  return { counts, items: kept };
+}
 
 const EMPTY: ReorderReport = { generated_at: null, count: 0, items: [] };
 
@@ -142,10 +180,10 @@ export async function runReorderReport(
       sku: row.sku,
     })),
   );
-  const report: ReorderReport = {
+  const report: StoredReport = {
     generated_at: now.toISOString(),
     count: items.length,
-    items: items.slice(0, REORDER_REPORT_MAX),
+    ...capPerLocation(items, REORDER_REPORT_MAX),
   };
   const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
   const [row] = await settings.listShopSettings({ key: REORDER_REPORT_KEY }, { take: 1 });
@@ -169,10 +207,14 @@ export async function readReorderReport(
 ): Promise<ReorderReport> {
   const stored = await container
     .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
-    .getSetting<ReorderReport>(REORDER_REPORT_KEY);
+    .getSetting<StoredReport>(REORDER_REPORT_KEY);
   if (!stored || !Array.isArray(stored.items)) return EMPTY;
   // Limited to a location: any other location (here: none) is outside their own.
-  if (!outsideOwnLocation(access, "")) return stored;
+  const { generated_at, count, counts } = stored;
+  if (!outsideOwnLocation(access, "")) {
+    return { generated_at, count, items: stored.items.slice(0, REORDER_REPORT_MAX) };
+  }
   const items = stored.items.filter((i) => i.location_id === access.location_id);
-  return { generated_at: stored.generated_at, count: items.length, items };
+  // A list stored before the counts existed: the lines are all there is to count.
+  return { generated_at, count: counts ? (counts[access.location_id!] ?? 0) : items.length, items };
 }

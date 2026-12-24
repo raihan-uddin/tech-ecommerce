@@ -1,4 +1,4 @@
-import { reorderHits, withReorderPoints, type Point } from "../reorder-points";
+import { capPerLocation, reorderHits, withReorderPoints, type Point } from "../reorder-points";
 import type { StockRow } from "../stock-by-location";
 
 const row = (
@@ -77,6 +77,15 @@ describe("reorder points on the stock rows (issue 316)", () => {
       { location_id: null, available: 2, reorder_at: 2 },
       { location_id: A, available: 1, reorder_at: 1 },
     ]);
+  });
+
+  it("the stored list is capped per location: one location's lines never push out another's (issue 1736)", () => {
+    const items = [A, A, null, A, null, null, B].map((location_id, n) => ({ location_id, n }));
+    const { counts, items: kept } = capPerLocation(items, 2);
+    expect(counts).toEqual({ [A]: 3, "": 3, [B]: 1 });
+    expect(kept.map((i) => i.n)).toEqual([0, 1, 2, 4, 6]);
+    // The first lines over all locations are always among them, so the whole list reads the same.
+    expect(kept.slice(0, 2)).toEqual(items.slice(0, 2));
   });
 
   it("a point of a location that is not shown is left out", () => {
