@@ -6,17 +6,18 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 // A restart of the same container (issue 2057): a page dropped before it must not come back from
-// the disk. The spec starts and stops the built shop itself, on a port of its own:
+// the disk. The spec starts and stops the built shop itself, on a port of its own. E2E_RESTART is
+// its folder, from the repo root: a copy when another shop runs on the build (shared stored pages).
 //
 //   node e2e/mock/store-api.ts 9100
-//   E2E_RESTART=1 E2E_MOCK=1 REVALIDATE_SECRET=… MEDUSA_PUBLISHABLE_KEY=pk_mock pnpm test:e2e restart --project=desktop
+//   E2E_RESTART=apps/storefront E2E_MOCK=1 REVALIDATE_SECRET=… MEDUSA_PUBLISHABLE_KEY=pk_mock pnpm test:e2e restart --project=desktop
 const SECRET = process.env.REVALIDATE_SECRET;
-test.skip(!process.env.E2E_RESTART || !SECRET, "needs E2E_RESTART=1 and REVALIDATE_SECRET");
+test.skip(!process.env.E2E_RESTART, "needs E2E_RESTART, the folder of a built shop");
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const PORT = process.env.E2E_RESTART_PORT ?? "3005";
 const SHOP = `http://127.0.0.1:${PORT}`;
-const STOREFRONT = new URL("../../apps/storefront/", import.meta.url);
+const STOREFRONT = new URL(`../../${process.env.E2E_RESTART}/`, import.meta.url);
 const HANDLE = "hikvision-ipc2102-4mp";
 
 let shop: ChildProcess | undefined;
@@ -73,7 +74,7 @@ let product = "";
 const stock = (request: APIRequestContext, state = "") =>
   request.post(`${MOCK}/__mock/stock?product=${product}${state && `&state=${state}`}`);
 test.afterAll(async ({ request }) => {
-  await stock(request);
+  if (product) await stock(request);
   if (shop?.exitCode === null) await drop(request);
   await stop();
 });
@@ -81,6 +82,8 @@ test.afterAll(async ({ request }) => {
 test("a product sold out before the restart is sold out at the first visit after it", async ({
   request,
 }) => {
+  // Not a skip: CI must not pass without it.
+  expect(SECRET, "REVALIDATE_SECRET is not set").toBeTruthy();
   test.setTimeout(180_000);
   const found = await request.get(`${MOCK}/store/products?handle=${HANDLE}`);
   product = ((await found.json()) as { products: { id: string }[] }).products[0]!.id;

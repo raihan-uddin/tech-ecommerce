@@ -691,6 +691,7 @@ jobs:
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
           [[ " $PARTS " != *" settings "* ]] || { mkdir settings-shop && cp -a apps/storefront settings-shop/storefront; }
+          [[ " $PARTS " != *" desktop "* ]] || { mkdir restart-shop && cp -a apps/storefront restart-shop/storefront; }
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
           ports=3000
           if [[ " $PARTS " == *" desktop "* ]]; then
@@ -778,11 +779,12 @@ jobs:
           done
           pnpm test:e2e cold-start
 
-      # Issue 2057: the spec stops and starts a storefront of its own (port 3005) on the same build.
+      # Issue 2057: the spec stops and starts a storefront of its own (port 3005) on its own copy of
+      # the build: ports 3000-3003 still run on the first one.
       - name: e2e restart of the shop (dropped pages stay dropped)
         if: contains(matrix.parts, 'desktop')
         env:
-          E2E_RESTART: "1"
+          E2E_RESTART: restart-shop/storefront
         run: pnpm test:e2e restart --project=desktop
 
       - name: Report on failure

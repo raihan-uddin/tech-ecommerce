@@ -124,8 +124,40 @@ describe("tags dropped before a restart", () => {
       expect(console.error).toHaveBeenCalledOnce();
       expect(shop.areTagsExpired(["x", EVERYTHING], Date.now() - 1000)).toBe(true);
       expect(shop.areTagsExpired(["x", EVERYTHING], Date.now() + 1000)).toBe(false);
+      // Saved at once: a page made since stays good at the next start.
+      await new Promise((r) => setTimeout(r, 5));
+      const made = Date.now();
+      await new Promise((r) => setTimeout(r, 5));
+      const again = await start();
+      again.loadDroppedTags();
+      expect(console.error).toHaveBeenCalledOnce();
+      expect(again.areTagsExpired([EVERYTHING], made - 1000)).toBe(true);
+      expect(again.areTagsExpired([EVERYTHING], made)).toBe(false);
     },
   );
+
+  it("a save that fails while an older list exists: every page is old after the restart", async () => {
+    const shop = await start();
+    await shop.drop("a");
+    shop.saveDroppedTags();
+    await shop.drop("b");
+    mkdirSync(`${file}.new`); // the new list cannot be written
+    shop.saveDroppedTags();
+    expect(console.error).toHaveBeenCalledOnce();
+    expect(readFileSync(file, "utf8")).toBe("");
+    expect(readdirSync(join(file, ".."))).toEqual(["dropped-tags.json"]);
+    const after = await start();
+    after.loadDroppedTags();
+    expect(after.areTagsExpired(["b", EVERYTHING], Date.now() - 1000)).toBe(true);
+  });
+
+  it("the clock was set back since the drop: a log line", async () => {
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, JSON.stringify({ a: { expired: Date.now() + 60_000 } }));
+    (await start()).loadDroppedTags();
+    expect(console.error).toHaveBeenCalledOnce();
+    expect(vi.mocked(console.error).mock.calls[0]![0]).toContain("the clock was set back");
+  });
 
   it("a crash in the middle of a save leaves the list before it", async () => {
     const shop = await start();
@@ -153,6 +185,7 @@ describe("tags dropped before a restart", () => {
     expect(shop.areTagsExpired(["a"], Date.now() - 1000)).toBe(true);
     expect(console.error).toHaveBeenCalledOnce();
     shop.loadDroppedTags();
-    expect(console.error).toHaveBeenCalledTimes(2);
+    // The list cannot be read, nor saved again.
+    expect(console.error).toHaveBeenCalledTimes(3);
   });
 });
