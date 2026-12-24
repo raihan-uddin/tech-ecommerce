@@ -137,7 +137,6 @@ import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
-import { hidePrivateProductMetadata } from "../lib/product-privacy";
 import { addStoreStock } from "../lib/store-stock";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
@@ -671,7 +670,8 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    // customerFacingAnswers: store answers carry only customer-facing order fields and product
+    // metadata.
     {
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
@@ -1979,8 +1979,6 @@ export default defineMiddlewares({
     // How each cart line is sold (issue 840): `sale_unit` on every line.
     { matcher: "/store/carts", middlewares: [addStoreSaleUnits] },
     { matcher: "/store/carts/*", middlewares: [addStoreSaleUnits] },
-    // A product can be nested in any answer: its private metadata is hidden on all of them.
-    { matcher: "/store/*", middlewares: [hidePrivateProductMetadata] },
     // Stock state instead of the exact quantity (#182); how each variant is sold (issue 840).
     {
       matcher: "/store/products",

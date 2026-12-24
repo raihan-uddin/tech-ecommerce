@@ -1,14 +1,14 @@
 import { BigNumber } from "@medusajs/framework/utils";
-import { publicProductMetadata } from "../product-privacy";
+import { customerFacing } from "../order-privacy";
 
 const EMAIL = "staff@example.test";
 const product = (metadata: unknown = { features: ["IR"], reviewed_by: EMAIL }) => ({
   id: "prod_1",
   metadata,
 });
-const shown = (v: unknown) => JSON.parse(JSON.stringify(publicProductMetadata(v)));
+const shown = (v: unknown) => JSON.parse(JSON.stringify(customerFacing(v)));
 
-describe("publicProductMetadata (issues 65, 1736)", () => {
+describe("product metadata in store answers (issues 65, 1736)", () => {
   it("cleans a product's metadata wherever the product is nested", () => {
     const clean = { id: "prod_1", metadata: { features: ["IR"] } };
     expect(shown(product())).toEqual(clean);
@@ -19,8 +19,9 @@ describe("publicProductMetadata (issues 65, 1736)", () => {
     expect(shown({ cart: { items: [{ product: product() }] } })).toEqual({
       cart: { items: [{ product: clean }] },
     });
+    // Inside an order every metadata key is private unless named (order-privacy.ts).
     expect(shown({ order: { items: [{ variant: { product: product() } }] } })).toEqual({
-      order: { items: [{ variant: { product: clean } }] },
+      order: { items: [{ variant: { product: { id: "prod_1", metadata: {} } } }] },
     });
   });
 
@@ -71,10 +72,10 @@ describe("publicProductMetadata (issues 65, 1736)", () => {
 
   it("never changes the value it is given, and copies nothing when there is nothing to hide", () => {
     const body = { products: [product(), product({ features: ["IR"] })] };
-    const out = publicProductMetadata(body) as typeof body;
+    const out = customerFacing(body) as typeof body;
     expect(body.products[0]!.metadata).toHaveProperty("reviewed_by", EMAIL);
     expect(out.products[1]).toBe(body.products[1]);
     const clean = { products: [product({ features: ["IR"] })] };
-    expect(publicProductMetadata(clean)).toBe(clean);
+    expect(customerFacing(clean)).toBe(clean);
   });
 });

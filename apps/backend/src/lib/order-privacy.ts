@@ -1,4 +1,5 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { publicProductMetadata } from "./product-privacy";
 
 /**
  * A value as JSON would send it: Medusa's big numbers become numbers and dates their text. An
@@ -94,7 +95,8 @@ const withoutContext = (given: unknown): unknown => {
 /**
  * Any store answer: whatever sits under `order` or `orders`, at any depth, is reduced like an
  * order answer; Medusa's staff-id fields and a payment session's `context` are left out. All
- * other `metadata` (the customer's, the cart's, a product's) is not looked into and stays.
+ * other `metadata` (the customer's, the cart's, a product's) stays, less the few keys that
+ * `publicProductMetadata` names.
  * An object is copied only when something in it changes: long product lists pass through as is.
  */
 export function customerFacing(given: unknown): unknown {
@@ -114,7 +116,7 @@ export function customerFacing(given: unknown): unknown {
 }
 
 function answerField(key: string, v: unknown): unknown {
-  if (key === "metadata") return v;
+  if (key === "metadata") return publicProductMetadata(asSent(v));
   if (key === "order" || key === "orders") return customerFacing(publicOrderMetadata(v));
   if (key === "payment_session" || key === "payment_sessions") {
     return customerFacing(withoutContext(v));
