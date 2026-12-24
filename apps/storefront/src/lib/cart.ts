@@ -2,8 +2,9 @@ import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { backendClientHeaders } from "./backend-headers.ts";
+import type { ShortLine } from "./cart-view.ts";
 import { medusa } from "./medusa.ts";
 
 // The shopper's cart: id in an httpOnly cookie, read uncached on every request (never through
@@ -57,5 +58,23 @@ export async function getCart(): Promise<HttpTypes.StoreCart | null> {
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;
     throw err;
+  }
+}
+
+/**
+ * The cart's lines there is too little stock for (issue 1775), never cached. None when it cannot
+ * be read: the page then lets the shopper go on, and the checkout still refuses.
+ */
+export async function getShortLines(cartId: string): Promise<ShortLine[]> {
+  try {
+    const { lines } = await medusa().client.fetch<{ lines: ShortLine[] }>(
+      `/store/carts/${encodeURIComponent(cartId)}/stock`,
+      { method: "GET", headers: await backendClientHeaders() },
+    );
+    return lines;
+  } catch (err) {
+    unstable_rethrow(err);
+    console.error("cart: stock not read", err);
+    return [];
   }
 }

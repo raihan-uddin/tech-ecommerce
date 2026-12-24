@@ -4,7 +4,7 @@ import {
   freeDeliveryProgress,
   isFreeDelivery,
   cartStockIssues,
-  lineStockIssue,
+  type ShortLine,
   toCartView,
   lineUnits,
 } from "../src/lib/cart-view.ts";
@@ -86,77 +86,34 @@ describe("freeDeliveryProgress (issue 1028)", () => {
   });
 });
 
-describe("cartStockIssues: a product on several lines is added up (issue 1775)", () => {
-  const line = (id: string, variantId: string, quantity: number, more: object = {}) => ({
-    id,
-    productId: "p1",
-    variantId,
-    quantity,
-    ...more,
-  });
-  const pkg = { pkg: { id: "pkg_1" } } as object;
-  const issues = (lines: ReturnType<typeof line>[], left: number) =>
-    Object.fromEntries(
-      cartStockIssues(lines, new Map([["p1", { stock_state: "low", low_stock_qty: left }]])),
-    );
+describe("cartStockIssues: the backend's short lines, for the cart page (issue 1775)", () => {
+  const issue = (short: Partial<ShortLine>, unit: object = {}) =>
+    cartStockIssues([{ id: "a", ...unit }, { id: "b" }], [{ id: "a", state: "short", ...short }]);
 
-  it("names the line on its own, and how far it has to go down next to the package", () => {
-    expect(issues([line("pkg", "v1", 2, pkg), line("own", "v1", 2)], 3)).toEqual({
-      pkg: null,
-      own: { kind: "short", left: 3, max: 1, shared: true },
-    });
-    expect(issues([line("pkg", "v1", 2, pkg), line("own", "v1", 1)], 3)).toEqual({
-      pkg: null,
-      own: null,
-    });
+  it("no short line, or one that is not in the cart any more: no issue", () => {
+    expect(cartStockIssues([{ id: "a" }], []).size).toBe(0);
+    expect(cartStockIssues([{ id: "a" }], [{ id: "gone", state: "out" }]).size).toBe(0);
   });
 
-  it("no `max` (remove it) when the package needs all there is", () => {
-    expect(issues([line("pkg", "v1", 3, pkg), line("own", "v1", 1)], 3)).toEqual({
-      pkg: null,
-      own: { kind: "short", left: 3, shared: true },
-    });
+  it("only the named line, with the count, what it can go down to, and what shares the stock", () => {
+    const issues = issue({ left: 3, max: 1, shared: "package" });
+    expect([...issues]).toEqual([["a", { kind: "short", left: 3, max: 1, shared: "package" }]]);
+    expect(issue({ state: "out" }).get("a")).toEqual({ kind: "out" });
   });
 
-  it("packages that need too many on their own are named, also two of them together", () => {
-    expect(issues([line("a", "v1", 2, pkg), line("b", "v1", 2, pkg)], 3)).toEqual({
-      a: { kind: "short", left: 3 },
-      b: { kind: "short", left: 3 },
+  it("no `max` when the line has to be removed, no count when the backend gives none", () => {
+    expect(issue({ left: 3, max: 0, shared: "cart" }).get("a")).toEqual({
+      kind: "short",
+      left: 3,
+      shared: "cart",
     });
-  });
-
-  it("one line goes down to what is left; other variants and products do not count", () => {
-    expect(
-      issues([line("a", "v1", 5), line("b", "v2", 2), line("c", "v3", 9, { productId: "p2" })], 2),
-    ).toEqual({ a: { kind: "short", left: 2, max: 2 }, b: null, c: null });
+    expect(issue({}).get("a")).toEqual({ kind: "short" });
   });
 
   it("a line sold by the metre goes down to a length that can be ordered", () => {
     const metres = { minQuantity: 5, quantityStep: 5 };
-    expect(issues([line("a", "v1", 20, metres)], 13)).toEqual({
-      a: { kind: "short", left: 13, max: 10 },
-    });
-    expect(issues([line("a", "v1", 20, metres)], 4)).toEqual({ a: { kind: "short", left: 4 } });
-  });
-});
-
-describe("lineStockIssue (cart after a failed checkout, issue 800)", () => {
-  it("out of stock blocks the line", () => {
-    expect(lineStockIssue(1, { stock_state: "out" })).toEqual({ kind: "out" });
-  });
-
-  it("low stock blocks only a quantity above what is left", () => {
-    expect(lineStockIssue(3, { stock_state: "low", low_stock_qty: 2 })).toEqual({
-      kind: "short",
-      left: 2,
-    });
-    expect(lineStockIssue(2, { stock_state: "low", low_stock_qty: 2 })).toBeNull();
-  });
-
-  it("in stock, or unknown stock, is no issue", () => {
-    expect(lineStockIssue(9, { stock_state: "in" })).toBeNull();
-    expect(lineStockIssue(9, {})).toBeNull();
-    expect(lineStockIssue(9, undefined)).toBeNull();
+    expect(issue({ left: 13, max: 13 }, metres).get("a")).toMatchObject({ max: 10 });
+    expect(issue({ left: 4, max: 4 }, metres).get("a")).toEqual({ kind: "short", left: 4 });
   });
 });
 

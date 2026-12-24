@@ -23,7 +23,7 @@ import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { CouponField } from "../../../components/cart/CouponField.tsx";
 import { FreeDeliveryStrip } from "../../../components/cart/FreeDeliveryStrip.tsx";
-import { pageCart } from "../../../lib/cart.ts";
+import { getShortLines, pageCart } from "../../../lib/cart.ts";
 import { cartParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 import { groupCartLines, type PackageGroup } from "../../../lib/builder/cart-package.ts";
@@ -148,11 +148,12 @@ export default async function CartPage({ params, searchParams }: Props) {
   const entries = groupCartLines(cart.items);
   // With the stock: the installation amount of a package priced by bands (issue 592), said in
   // the group and the summary, never charged here.
-  const [stock, installations] = await Promise.all([
+  const [stock, short, installations] = await Promise.all([
     getStockStates(productIds),
+    getShortLines(cart.id),
     packageInstallations(entries),
   ]);
-  const issues = cartStockIssues(cart.items, stock);
+  const issues = cartStockIssues(cart.items, short);
   const blocked = cart.items.some((i) => issues.get(i.id));
   const packages = entries.filter((e): e is PackageGroup => e.kind === "package");
   const plain = cart.items.filter((i) => !i.pkg);
@@ -294,11 +295,17 @@ export default async function CartPage({ params, searchParams }: Props) {
                               >
                                 {issue.kind === "out"
                                   ? t("lineOut")
-                                  : !issue.shared
-                                    ? t("lineShort", { count: issue.left })
-                                    : issue.max
-                                      ? t("lineShared", { count: issue.left, max: issue.max })
-                                      : t("lineSharedRemove", { count: issue.left })}
+                                  : issue.left === undefined
+                                    ? t("stock")
+                                    : issue.shared === "package"
+                                      ? issue.max
+                                        ? t("lineShared", { count: issue.left, max: issue.max })
+                                        : t("lineSharedRemove", { count: issue.left })
+                                      : issue.shared
+                                        ? issue.max
+                                          ? t("lineTogether", { max: issue.max })
+                                          : t("lineTogetherRemove")
+                                        : t("lineShort", { count: issue.left })}
                               </span>
                             ) : null}
                             <span className="text-body font-bold text-fg-primary tabular-nums md:hidden">

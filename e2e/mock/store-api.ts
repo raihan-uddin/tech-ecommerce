@@ -630,6 +630,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
       url,
       (source) => (builderOnNow ? packageForCart(source) : null),
       pickupOnNow,
+      (id) => stockNow.get(id),
     )
   )
     return;
