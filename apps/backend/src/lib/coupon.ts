@@ -27,6 +27,7 @@ export type CouponProblem =
   | "coupon_expired"
   | "coupon_min_spend"
   | "coupon_not_applicable"
+  | "coupon_login"
   | "coupon_already_applied";
 
 const MESSAGES: Record<CouponProblem, string> = {
@@ -34,6 +35,7 @@ const MESSAGES: Record<CouponProblem, string> = {
   coupon_expired: "This coupon has expired.",
   coupon_min_spend: "The cart is below this coupon's minimum order.",
   coupon_not_applicable: "This coupon cannot be used on this cart.",
+  coupon_login: "This coupon is limited per customer. Log in to use it.",
   coupon_already_applied: "The cart already has a coupon. Remove it first.",
 };
 
@@ -50,7 +52,11 @@ type Promotion = {
   code: string;
   status?: string;
   is_automatic?: boolean;
-  campaign?: { starts_at?: string | Date | null; ends_at?: string | Date | null } | null;
+  campaign?: {
+    starts_at?: string | Date | null;
+    ends_at?: string | Date | null;
+    budget?: { type?: string; attribute?: string | null } | null;
+  } | null;
   application_method?: { target_type?: string } | null;
   rules?: { attribute?: string; operator?: string; values?: { value?: string }[] }[];
 };
@@ -72,6 +78,8 @@ export async function findCoupon(
       "is_automatic",
       "campaign.starts_at",
       "campaign.ends_at",
+      "campaign.budget.type",
+      "campaign.budget.attribute",
       "application_method.target_type",
       "rules.attribute",
       "rules.operator",
@@ -100,6 +108,19 @@ export function couponBlock(promotion: Promotion | null, now = new Date()): Coup
     return "coupon_not_applicable";
   }
   return null;
+}
+
+/**
+ * A limit per customer (or per email) needs to know who is buying: Medusa stops with an error on a
+ * cart without that value, and a guest gives an email at checkout only, after the coupon field.
+ */
+export function couponNeedsCustomer(
+  promotion: Promotion,
+  cart: { customer_id?: string | null; email?: string | null },
+): boolean {
+  const { type, attribute } = promotion.campaign?.budget ?? {};
+  if (type !== "use_by_attribute" && type !== "spend_by_attribute") return false;
+  return !(attribute === "customer_id" ? cart.customer_id : cart.email);
 }
 
 /** The promotion's minimum order in taka (its `original_item_total ≥ n` rule), or null. */

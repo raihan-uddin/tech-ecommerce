@@ -405,6 +405,24 @@ export function clearingText(
   };
 }
 
+/**
+ * Whether shoppers are offered this gateway in its test mode now. Read from the saved card, never
+ * from what is picked and not saved yet: checkout follows what is saved.
+ */
+export function testModeAtCheckout(item: {
+  category?: string;
+  configured: boolean;
+  fields: IntegrationField[];
+}): boolean {
+  const saved = (key: string) => item.fields.find((f) => f.key === key)?.value;
+  return (
+    item.category === "payments" &&
+    item.configured &&
+    saved("enabled") === "on" &&
+    saved("mode") === "sandbox"
+  );
+}
+
 /** The confirm box for removing a key: which key, what stops working, and what to do outside. */
 export function keyRemovalText(
   item: { name: string; category?: string },

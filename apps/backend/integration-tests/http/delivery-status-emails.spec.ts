@@ -15,7 +15,7 @@ import {
 } from "../../src/lib/courier-api/__tests__/fake-connector";
 import { fakeCouriers, PATHAO_VALUES } from "../../src/lib/courier-api/__tests__/fixtures";
 import { clearPathaoTokens } from "../../src/lib/courier-api/pathao";
-import { retry } from "../../src/lib/courier-api/provider";
+import { CourierError, retry } from "../../src/lib/courier-api/provider";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { queueParcelStatusEmail } from "../../src/lib/email/delivery-status-emails";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -121,16 +121,19 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "order_manager");
         const query = container.resolve(ContainerRegistrationKeys.QUERY);
         const packed: string[] = [];
-        /** Packs one parcel: everything, or `quantity` of the order's line. Returns its id. */
-        const pack = async (quantity?: number) => {
+        const lines = async (quantity?: number) => {
           const { data } = await query.graph({
             entity: "order",
             fields: ["items.id", "items.quantity"],
             filters: { id: order.id },
           });
-          const items = (
-            data[0] as unknown as { items: { id: string; quantity: number }[] }
-          ).items.map((i) => ({ id: i.id, quantity: quantity ?? Number(i.quantity) }));
+          return (data[0] as unknown as { items: { id: string; quantity: number }[] }).items.map(
+            (i) => ({ id: i.id, quantity: quantity ?? Number(i.quantity) }),
+          );
+        };
+        /** Packs one parcel: everything, or `quantity` of the order's line. Returns its id. */
+        const pack = async (quantity?: number) => {
+          const items = await lines(quantity);
           const res = await api.post(
             `/admin/orders/${order.id}/fulfillments`,
             { items },
@@ -160,7 +163,7 @@ medusaIntegrationTestRunner({
             {},
             opts(manager.headers),
           );
-        return { container, order, manager, pack, outForDelivery, markDelivered };
+        return { container, order, manager, items: lines, pack, outForDelivery, markDelivered };
       }
 
       it("courier statuses on a Bangla order: one email per parcel and status, also on a re-run and with two workers", async () => {
@@ -318,14 +321,7 @@ medusaIntegrationTestRunner({
         await fulfillments.updateFulfillment(parcel, {
           metadata: { courier_booking: { ...booking, status: "cancelled", sandbox: true } },
         });
-        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["items.id", "items.quantity"],
-          filters: { id: o.order.id },
-        });
-        const items = (
-          data[0] as unknown as { items: { id: string; quantity: number }[] }
-        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+        const items = await o.items();
         const states = async (template: string) => (await rows(template)).map((r) => r.status);
         const retryTwice = async () => {
           for (let i = 0; i < 2; i++) {
@@ -370,6 +366,165 @@ medusaIntegrationTestRunner({
         expect(subjects("has been delivered")).toHaveLength(1);
         expect(await rows("order-out-for-delivery")).toEqual([]);
         expect(await rows("order-delivery-failed")).toEqual([]);
+      });
+
+      it.each([
+        ["test", "by hand"],
+        ["live", "by hand"],
+        ["test", "own delivery"],
+        ["live", "own delivery"],
+      ])(
+        "a %s booking cancelled first, then sent %s: every email once; cancelled after that it counts (issue 1882)",
+        async (mode, how) => {
+          const o = await placed({});
+          const parcel = await o.pack();
+          const cancelBooking = () =>
+            o.container.resolve(Modules.FULFILLMENT).updateFulfillment(parcel, {
+              metadata: {
+                courier_booking: {
+                  courier: "pathao",
+                  consignment_id: "DT1",
+                  tracking_number: "DT1",
+                  status: "cancelled",
+                  status_at: new Date().toISOString(),
+                  ...(mode === "test" && { sandbox: true }),
+                },
+              },
+            });
+          await cancelBooking();
+          const own = how === "own delivery";
+          const shipped = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${parcel}/shipments`,
+            {
+              items: await o.items(),
+              labels: own ? [] : [{ tracking_number: "RX123456", tracking_url: "", label_url: "" }],
+              additional_data: own
+                ? { courier: "own_delivery", checked: true }
+                : { courier: "redx" },
+            },
+            opts(o.manager.headers),
+          );
+          expect(shipped.status).toBe(200);
+          await waitFor(() => subjects("is on its way")[0]);
+          expect((await o.outForDelivery(true)).status).toBe(200);
+          await waitFor(() => subjects("out for delivery")[0]);
+
+          // Cancelled now, after it left: as before for a courier's parcel.
+          await cancelBooking();
+          await queueParcelStatusEmail(o.container, parcel, "failed_attempt", "test");
+          expect(await rows("order-delivery-failed")).toHaveLength(own ? 1 : 0);
+
+          expect((await o.markDelivered(parcel)).status).toBe(200);
+          const delivered = own || mode === "live" ? 1 : 0;
+          if (delivered) await waitFor(() => subjects("has been delivered")[0]);
+          await settle();
+          expect(subjects("is on its way")).toHaveLength(1);
+          expect(subjects("out for delivery")).toHaveLength(1);
+          expect(subjects("has been delivered")).toHaveLength(delivered);
+        },
+      );
+
+      it("booked, cancelled, booked again: a new parcel each time, one email with the last number (issue 1882)", async () => {
+        const fake = installFakeCourier();
+        try {
+          const o = await placed({});
+          const parcel = await o.pack();
+          await configure(o.container, FAKE_COURIER, FAKE_VALUES);
+          const url = `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`;
+          const headers = opts(o.manager.headers);
+          const book = (body: object = {}) =>
+            api.post(url, { courier: FAKE_COURIER, ...body }, headers);
+          const cancel = () => api.post(`${url}/cancel`, { reason: "test" }, headers);
+
+          // The server stops between the booking and marking it shipped, twice.
+          const fulfillments = o.container.resolve(Modules.FULFILLMENT);
+          const save = fulfillments.updateFulfillment.bind(fulfillments);
+          const stopped = jest
+            .spyOn(fulfillments, "updateFulfillment")
+            .mockImplementation((id, data, context) =>
+              (data as { shipped_at?: unknown }).shipped_at
+                ? Promise.reject(new Error("stopped"))
+                : save(id, data, context),
+            );
+          for (const count of [1, 2]) {
+            expect((await book()).status).toBe(500);
+            expect(fake.parcels).toHaveLength(count);
+            expect((await cancel()).status).toBe(200);
+          }
+          stopped.mockRestore();
+
+          // An answer that was lost still stops the next attempt until staff have looked.
+          fake.state.fail = new CourierError("Test courier did not answer.");
+          expect((await book()).status).toBe(422);
+          expect((await book()).status).toBe(400);
+          expect(fake.parcels).toHaveLength(2);
+
+          const booked = await book({ checked: true });
+          expect(booked.status).toBe(200);
+          expect(fake.parcels).toHaveLength(3);
+          const numbers = fake.parcels.map((p, i) => `TC${i + 1}-${p.reference}`);
+          expect(booked.data.booking).toMatchObject({
+            tracking_number: numbers[2],
+            status: "packed",
+          });
+          // Each of them was to collect the order's cash.
+          expect(new Set(fake.parcels.map((p) => p.cod_amount)).size).toBe(1);
+          expect(fake.parcels[0]!.cod_amount).toBeGreaterThan(0);
+
+          await waitFor(() => subjects("is on its way")[0]);
+          await settle();
+          const mails = subjects("is on its way");
+          expect(mails).toHaveLength(1);
+          expect(mails[0]!.text).toContain(numbers[2]);
+          for (const old of numbers.slice(0, 2)) expect(mails[0]!.text).not.toContain(old);
+        } finally {
+          fake.remove();
+        }
+      });
+
+      it("booked again after a cancel: the cash another parcel left with is not collected twice (issue 1882)", async () => {
+        const fake = installFakeCourier();
+        try {
+          const o = await placed({ quantity: 2 });
+          const [first, second] = [await o.pack(1), await o.pack(1)];
+          await configure(o.container, FAKE_COURIER, FAKE_VALUES);
+          const fulfillments = o.container.resolve(Modules.FULFILLMENT);
+          const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+            entity: "order",
+            fields: PARCEL_COD_FIELDS,
+            filters: { id: o.order.id },
+          });
+          const cash = parcelCod(data[0] as unknown as OrderRow, { id: first })!;
+          expect(cash).toBeGreaterThan(0);
+          // The first parcel's booking was to collect it and was cancelled; the second left with it.
+          const at = new Date().toISOString();
+          await fulfillments.updateFulfillment(first, {
+            metadata: {
+              cod_amount: cash,
+              courier_booking: {
+                courier: "pathao",
+                consignment_id: "DT1",
+                tracking_number: "DT1",
+                status: "cancelled",
+                booked_at: at,
+                status_at: at,
+              },
+            },
+          });
+          await fulfillments.updateFulfillment(second, {
+            shipped_at: new Date(),
+            metadata: { courier: "redx", cod_amount: cash },
+          });
+          const booked = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${first}/courier-booking`,
+            { courier: FAKE_COURIER }, // another courier than the cancelled booking's
+            opts(o.manager.headers),
+          );
+          expect(booked.status).toBe(200);
+          expect(fake.parcels.map((p) => p.cod_amount)).toEqual([0]);
+        } finally {
+          fake.remove();
+        }
       });
 
       it("a hold is not a failed attempt; old news is not sent, also by the retry job", async () => {

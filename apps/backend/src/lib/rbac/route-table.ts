@@ -651,6 +651,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
   // Whether the checkout finished this order (issue 1976).
   { methods: ["GET"], path: "/admin/orders/:id/unfinished", need: key("orders.view") },
+  // What the customer reads about the returns (issue 1835): the same key as declining one.
+  { methods: ["GET"], path: "/admin/orders/:id/return-notices", need: key("orders.view") },
+  { methods: ["POST"], path: "/admin/returns/:id/notice", need: key("refunds.create") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.
