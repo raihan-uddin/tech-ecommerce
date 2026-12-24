@@ -262,7 +262,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
                   columns={3}
                   // List rows from lg up (198:4970); cards on phones and tablets.
                   view="list-desktop"
-                  quickView={{ cart: messages.cart }}
+                  quickView
                   gaList={{ id: "search", name: "Search results" }}
                 />
               </ListingBusy>

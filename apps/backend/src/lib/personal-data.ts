@@ -63,11 +63,13 @@ const LEAD_MATCH = `(cast(:phone as text) is not null and phone = :phone)`;
 /**
  * The values the matches above bind. Alerts, requests, tickets and leads store a mobile as
  * "01XXXXXXXXX", so a customer saved in another form (+880…, an old import) is matched in that form.
+ * An empty or whitespace-only email or phone binds null, which matches nothing: erased leads and
+ * product requests hold "" (issue 1614).
  */
 export const named = (who: Who) => ({
   id: who.id,
-  email: who.email ?? "",
-  phone: who.phone ? (normalizeBdMobile(who.phone) ?? who.phone) : who.phone,
+  email: who.email?.trim() ? who.email : null,
+  phone: who.phone?.trim() ? (normalizeBdMobile(who.phone) ?? who.phone) : null,
 });
 
 /** Everything this installation holds about the customer, as one JSON document. */
@@ -113,13 +115,18 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     filters: { customer_id: customerId },
   });
   const reviews = await q(
-    `select product_id, author_name, rating, title, text, status, created_at
-       from product_review where customer_id = ? and deleted_at is null order by created_at`,
+    `select product_id, author_name, rating, title, text, status, created_at, deleted_at
+       from product_review where customer_id = ? order by created_at`,
     [customerId],
   );
   const questions = await q(
-    `select product_id, author_name, question, status, answer, created_at
-       from product_question where customer_id = ? and deleted_at is null order by created_at`,
+    `select product_id, author_name, question, status, answer, created_at, deleted_at
+       from product_question where customer_id = ? order by created_at`,
+    [customerId],
+  );
+  // Whether staff stopped the customer from writing reviews and questions (issue 326).
+  const reviewBlocks = await q(
+    `select created_at from review_block where customer_id = ? and deleted_at is null`,
     [customerId],
   );
   const stockAlerts = await q(
@@ -164,6 +171,11 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from email_change_token where customer_id = ? and deleted_at is null order by created_at`,
     [customerId],
   );
+  const emailConfirmation = await q(
+    `select email, confirmed_at, source, token_email, token_expires_at
+       from customer_email_confirmation where customer_id = ? and deleted_at is null`,
+    [customerId],
+  );
   const quotations = await q(
     `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
             accepted_at
@@ -181,6 +193,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     orders,
     reviews,
     questions,
+    review_blocks: reviewBlocks,
     stock_alerts: stockAlerts,
     price_alerts: priceAlerts,
     product_requests: requests,
@@ -190,6 +203,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     saved_packages: savedPackages,
     quotations,
     email_changes: emailChanges,
+    email_confirmation: emailConfirmation,
   };
 }
 
@@ -283,6 +297,16 @@ export async function erasePersonalData(
         where receiver_id = :id or "to" = :email or (cast(:phone as text) is not null and "to" = :phone)`,
       who,
     );
+    // Reviews and questions staff deleted (issue 326) are on no page: they go completely. So does
+    // the block: the account can no longer sign in.
+    for (const table of ["product_review", "product_question"]) {
+      await run(`delete from ${table} where customer_id = :id and deleted_at is not null`, {
+        id: customerId,
+      });
+    }
+    out.review_blocks = await run(`delete from review_block where customer_id = :id`, {
+      id: customerId,
+    });
     out.reviews = await run(
       `update product_review set author_name = null, updated_at = now() where customer_id = :id`,
       { id: customerId },
@@ -330,6 +354,10 @@ export async function erasePersonalData(
     out.email_change_tokens = await run(`delete from email_change_token where customer_id = :id`, {
       id: customerId,
     });
+    out.email_confirmations = await run(
+      `delete from customer_email_confirmation where customer_id = :id`,
+      { id: customerId },
+    );
     out.saved_packages = await run(`delete from saved_package where customer_id = :id`, {
       id: customerId,
     });

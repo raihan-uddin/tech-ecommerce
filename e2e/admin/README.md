@@ -9,7 +9,7 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
 - `seed-staff.cjs`: one user per role in `packages/permissions/default-matrix.json`, named
   `<role>@staff.e2e.invalid`, password from `E2E_ADMIN_PASSWORD`. Location-scoped roles get the
   first stock location. It also adds three spec attributes (`e2e_filter_a|b|c`) for the category
-  filters spec.
+  filters spec and ten waiting reviews (made-up customers) for `tests/changes/reviews.spec.ts`.
 - `tests/sign-in.setup.ts`: the Owner signs in through the login form; the other roles sign in
   through the API. Each role signs in once (staff sign-in allows 10 a minute per IP).
 - `tests/roles.spec.ts`: per role, what it may open comes from the backend's RBAC
