@@ -6,6 +6,8 @@ import { openScreen, staffState } from "../../staff.ts";
 // under that courier's name, a new order under "No courier yet", and neither under the other.
 
 test.use({ storageState: staffState("owner") });
+// It places and packs its own orders first.
+test.setTimeout(60_000);
 
 test("filters the order queue by courier and by no courier yet", async ({ page }) => {
   const owner = await staffApi("owner");
