@@ -910,13 +910,13 @@ const STILL_ON_ITS_WAY: Pair = {
   en: "Another parcel of this order is still on its way with cash to collect. Record the money after that parcel is delivered too.",
   bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে, সেটিতেও ক্যাশ নেওয়ার কথা। ওই পার্সেলটিও ডেলিভারি হওয়ার পরে টাকা রেকর্ড করুন।",
 };
-const LOST_ASK_OWNER: Pair = {
-  en: "If that parcel gets lost or comes back to the shop, tell the Owner: only the Owner can then record what the customer paid.",
-  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে মালিককে বলুন: তখন গ্রাহক কত দিয়েছেন তা শুধু মালিক রেকর্ড করতে পারেন।",
+const CLOSE_IT_FIRST: Pair = {
+  en: 'If that parcel came back or is lost, first press "The parcel came back or is lost" above, under "Courier booking (manual)", and save what happened. After that you can record the money here.',
+  bn: 'ওই পার্সেলটি ফেরত এলে বা হারিয়ে গেলে আগে ওপরে "কুরিয়ার বুকিং (হাতে)" অংশে "পার্সেল ফেরত এসেছে বা হারিয়ে গেছে" চাপুন এবং কী হয়েছে তা সেভ করুন। এরপর এখানে টাকা রেকর্ড করতে পারবেন।',
 };
-const LOST_CHOOSE: Pair = {
-  en: "If that parcel gets lost or comes back to the shop, choose below what the customer paid.",
-  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে নিচে বেছে নিন গ্রাহক কত দিয়েছেন।",
+const NO_BUTTON: Pair = {
+  en: "Don't have the button? Ask the Manager.",
+  bn: "বাটনটি নেই? ম্যানেজারকে বলুন।",
 };
 const LOST_ASK: Pair = {
   en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash. If money still comes later, record it under Orders → Cash on delivery.",
@@ -1009,7 +1009,8 @@ function CashSection({
         </Badge>
       </div>
       <Help {...(cash?.waiting ? STILL_ON_ITS_WAY : (changed?.help ?? text.help))} />
-      {canEdit && cash?.waiting && <Help {...(canChoose ? LOST_CHOOSE : LOST_ASK_OWNER)} />}
+      {canEdit && cash?.waiting && <Help {...CLOSE_IT_FIRST} />}
+      {canEdit && cash?.waiting && !can("orders.fulfil") && <Help {...NO_BUTTON} />}
       {changed?.choice && canChoose && (
         <Help
           en="If it was another amount, record nothing and tell the Owner."

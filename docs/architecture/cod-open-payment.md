@@ -96,7 +96,9 @@ The log has `payment.late_cash_received`. The order can be overpaid afterwards; 
 While another parcel with cash is still on its way, staff cannot choose yet. One that never arrives does
 not lock the order: the Owner (`refunds.create`) can choose in spite of it (`parcel_lost`), after a
 warning and with `parcel_not_delivered` in the log. Medusa cannot cancel a parcel that was marked as
-shipped by hand.
+shipped by hand. When that
+parcel came back or is lost, staff say so on the order page first (issue 1965): it is closed, holds no
+cash any more, and the money can be recorded.
 
 **An accepted exchange or claim** (#2072): Medusa puts the new product on its balance at once and takes
 the old one off only when it arrives. The goods still on their way count as given back everywhere here
