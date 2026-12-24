@@ -1236,6 +1236,7 @@
     "done": "Your order is cancelled.",
     "canceled": "This order is already cancelled.",
     "packed": "This order is already packed, so it can no longer be cancelled here. Call us if you need help.",
+    "changeOpen": "We are already processing a change on this order, so it cannot be cancelled here. Please call us.",
     "paidOnline": "This order was paid online, so we cannot cancel it here. We have told our team: we will call you to cancel it and refund your payment.",
     "notFound": "We could not cancel this order. Look it up again and try once more, or call us.",
     "rate": "Too many attempts. Please wait {minutes} minutes and try again, or call us.",

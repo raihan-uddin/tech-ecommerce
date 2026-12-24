@@ -260,6 +260,42 @@ medusaIntegrationTestRunner({
         expect(await reserved()).toBe(0);
       });
 
+      it("an order staff have a change open on is skipped and logged, then cancelled by the next run", async () => {
+        const { container, owner, place, setHold, switchedOn, reserved, statusOf, audits } =
+          await setup();
+        const editing = await place(true, 30);
+        expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
+        expect(
+          (await api.post("/admin/order-edits", { order_id: editing }, opts(owner.headers))).status,
+        ).toBe(200);
+        const payments = async () =>
+          (
+            await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+              entity: "order",
+              fields: ["payment_collections.payments.canceled_at"],
+              filters: { id: editing },
+            })
+          ).data[0];
+        const before = await payments();
+        const warn = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "warn");
+        expect(await expirePickupHolds(container)).toBe(0);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(`order ${editing} skipped`));
+        warn.mockRestore();
+        expect(await statusOf(editing)).toBe("pending");
+        expect(await payments()).toEqual(before);
+        expect(JSON.stringify(before)).toContain('"canceled_at":null');
+        expect(await reserved()).toBe(2);
+        expect(await audits(editing)).toHaveLength(0);
+        expect(failedHolds.size).toBe(0);
+
+        expect(
+          (await api.delete(`/admin/order-edits/${editing}`, opts(owner.headers))).status,
+        ).toBe(200);
+        expect(await expirePickupHolds(container)).toBe(1);
+        expect(await statusOf(editing)).toBe("canceled");
+      });
+
       it("the hold counts from when the order was placed, at the time of the run", async () => {
         const { container, place, setHold, switchedOn, statusOf } = await setup();
         const order = await place(true, 10);
