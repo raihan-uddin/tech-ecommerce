@@ -497,13 +497,14 @@ medusaIntegrationTestRunner({
           let asked!: () => void;
           const answering = new Promise<void>((resolve) => (answer = resolve));
           const asking = new Promise<void>((resolve) => (asked = resolve));
-          const slow = jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
+          // Not a spy: the mock gateway already is one.
+          global.fetch = async (url, init) => {
             if (String(url).endsWith("/refund/payment/transaction")) {
               asked();
               await answering;
             }
             return real(url, init);
-          });
+          };
           const browser = new AbortController();
           const first = api
             .post(
@@ -521,7 +522,7 @@ medusaIntegrationTestRunner({
           await new Promise((r) => setTimeout(r, 1500));
           answer();
           expect((await again).status).toBe(409);
-          slow.mockRestore();
+          global.fetch = real;
           expect(sentToBkash()).toHaveLength(1);
           expect(bk.only().refunds).toHaveLength(1);
           expect(await offOrder(orderId)).toEqual(["-500.00"]);
@@ -866,7 +867,8 @@ medusaIntegrationTestRunner({
           };
           await refused();
           // An unknown refund and a partial one are not "the money is back".
-          bk.state.failNext.set("/refund/payment/transaction", "drop");
+          bk.state.failNext.set("/refund/payment/transaction", "lost");
+          bk.state.statusDownAfterRefund = true;
           expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
           await refused();
           expect((await refund(payment.id, 500)).status).toBe(200);

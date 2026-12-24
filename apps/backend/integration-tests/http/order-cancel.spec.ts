@@ -553,6 +553,15 @@ medusaIntegrationTestRunner({
             cancelOrderWorkflow(container).run({ input: { order_id: order.id } }),
           ).rejects.toBeDefined();
         }
+        // The paid one now stops before anything is written, so its old refund row is made here.
+        expect(await halfDone()).toEqual({
+          refunds: [],
+          payments: [unpaid.order.display_id],
+        });
+        const payments = container.resolve(Modules.PAYMENT) as unknown as {
+          createRefunds: (data: object) => Promise<unknown>;
+        };
+        await payments.createRefunds({ payment, amount: 100, status: "succeeded" });
         expect(await halfDone()).toEqual({
           refunds: [paid.order.display_id],
           payments: [unpaid.order.display_id],
