@@ -16,6 +16,7 @@ let raw: jest.Mock;
 let emailOn: boolean;
 let emailMode: string;
 let keyReadable: boolean;
+let credentials: Record<string, string>;
 const calls: string[] = [];
 
 const scope = {
@@ -23,6 +24,10 @@ const scope = {
     ({
       [ContainerRegistrationKeys.PG_CONNECTION]: { raw },
       [INTEGRATIONS_MODULE]: {
+        getRow: async () => {
+          if (!keyReadable) throw new Error("connect ECONNREFUSED 10.0.0.5:5432");
+          return { slug: "email", settings: {}, credentials };
+        },
         getConfig: async () => {
           if (!keyReadable) throw new Error("connect ECONNREFUSED 10.0.0.5:5432");
           return emailOn ? { slug: "email", values: { api_key: KEY, mode: emailMode } } : null;
@@ -50,6 +55,7 @@ beforeEach(() => {
   calls.length = 0;
   emailOn = keyReadable = true;
   emailMode = "live";
+  credentials = {};
   raw = jest.fn(async () => ({ rows: [{ waiting: "2", failed: "1" }] }));
   search = async () => Response.json({ results: [] });
   brevo = async () => Response.json({ email: "owner@example.test" });
@@ -124,10 +130,16 @@ describe("system status (#1821)", () => {
     expect((await systemStatus(scope)).email_key_unreadable).toBe(false);
     forgetSystemStatus();
     calls.length = 0;
-    keyReadable = false;
+    credentials = { api_key: "enc:v1:not-an-envelope" };
     const { parts, email_key_unreadable } = await systemStatus(scope);
     expect([parts.database, parts.email, email_key_unreadable]).toEqual(["ok", "down", true]);
     expect(calls.some((url) => url.includes("brevo"))).toBe(false);
+  });
+
+  it("the key was not read this time, but the database answers: not known, never a false alarm", async () => {
+    keyReadable = false;
+    const { parts, email_key_unreadable } = await systemStatus(scope);
+    expect([parts.database, parts.email, email_key_unreadable]).toEqual(["ok", "unknown", false]);
   });
 
   it("test mode is told apart from real sending", async () => {

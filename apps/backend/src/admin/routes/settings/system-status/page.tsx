@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Help, NoAccess, PageHeader } from "../../../components/notices";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
-import { MY_PERMISSIONS, usePermissions } from "../../../lib/permissions";
+import { askWhoAgain, usePermissions } from "../../../lib/permissions";
 import { apiGet } from "../../../lib/sdk";
 import {
   checkedLine,
@@ -72,16 +72,10 @@ export default function SystemStatusPage() {
     refetchInterval: AGAIN_MS,
   });
   // The states are asked for once the server has said who this is: that question too is asked
-  // again by itself, also when the last one still hangs.
+  // again by itself.
   const queries = useQueryClient();
   useEffect(() => {
-    if (me) return;
-    const timer = setInterval(() => {
-      void queries
-        .cancelQueries({ queryKey: MY_PERMISSIONS })
-        .then(() => queries.refetchQueries({ queryKey: MY_PERMISSIONS }));
-    }, AGAIN_MS);
-    return () => clearInterval(timer);
+    if (!me) return askWhoAgain(queries, AGAIN_MS);
   }, [me, queries]);
   if (me && !allowed) return <NoAccess />;
   const { data, error } = status;

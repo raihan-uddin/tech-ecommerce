@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { apiGet } from "./sdk";
 
 export type MyPermissions = {
@@ -75,7 +75,20 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
  */
 export const NEVER_OFFERED_MENU = ["/settings/announcements"];
 
-export const MY_PERMISSIONS = ["me-permissions"];
+const MY_PERMISSIONS = ["me-permissions"];
+
+/**
+ * Asks "who am I?" again every `everyMs` until there is an answer, also when the last question
+ * still hangs. Returns the function that stops it.
+ */
+export function askWhoAgain(queries: QueryClient, everyMs: number): () => void {
+  const query = { queryKey: MY_PERMISSIONS };
+  const timer = setInterval(() => {
+    if (queries.getQueryData(MY_PERMISSIONS)) return clearInterval(timer);
+    void queries.cancelQueries(query).then(() => queries.refetchQueries(query));
+  }, everyMs);
+  return () => clearInterval(timer);
+}
 
 /** The signed-in staff member's role and keys (`GET /admin/me/permissions`). */
 export function usePermissions() {

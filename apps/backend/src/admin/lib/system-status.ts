@@ -82,8 +82,8 @@ const TEST_MODE: Text = {
   bn: "টেস্ট মোড চালু আছে: Brevo ইমেইল গ্রহণ করে, কিন্তু কারও কাছে পৌঁছে দেয় না। এগুলো নিচের সংখ্যায় ধরা হয় না। আসল ইমেইল পাঠাতে মালিককে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo)-তে “মোড” ঘরে “লাইভ” বেছে নিতে হবে।",
 };
 const KEY_UNREADABLE: Text = {
-  en: "The shop can't read the saved Brevo API key, so no emails go out. This can happen after the shop has moved to another server. Waiting doesn't help: tell the developer.",
-  bn: "সেভ করা Brevo API কী শপ পড়তে পারছে না, তাই কোনো ইমেইল যাচ্ছে না। শপ অন্য সার্ভারে নেওয়ার পর এমন হতে পারে। অপেক্ষা করে লাভ নেই, ডেভেলপারকে জানান।",
+  en: "The shop can't read the saved Brevo API key, so no emails go out. This can happen after the shop has moved to another server. Waiting doesn't help: tell the developer at once.",
+  bn: "শপ সেভ করা Brevo API কী পড়তে পারছে না, তাই কোনো ইমেইল যাচ্ছে না। শপ অন্য সার্ভারে নেওয়ার পর এমন হতে পারে। অপেক্ষা করে লাভ নেই, এখনই ডেভেলপারকে জানান।",
 };
 /** This state is the result of the last refresh, not a new check: waiting changes nothing. */
 const NEXT_REFRESH: Text = {
