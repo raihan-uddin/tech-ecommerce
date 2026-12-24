@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
 import { ActionNotices } from "../../components/ActionNotices.tsx";
 import { CartDrawerLazy } from "../../components/cart/CartDrawerLazy.tsx";
+import { EARLY_TAP_SCRIPT } from "../../lib/early-tap.ts";
 import { FontPreload } from "../../lib/font-preload.tsx";
 import { FORM_ONCE_SCRIPT } from "../../lib/form-once.ts";
 import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
@@ -224,6 +225,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                   instead of after the page content (issue 1098). It is fixed to the bottom of the screen. */}
               <FontPreload locale={locale} />
               <script dangerouslySetInnerHTML={{ __html: FORM_ONCE_SCRIPT }} />
+              <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}

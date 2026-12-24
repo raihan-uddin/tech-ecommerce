@@ -100,7 +100,10 @@ export const PAYMENT_CONNECTORS: Record<string, ConnectorDef> = {
         schema: z
           .string()
           .max(5000)
-          .refine((v) => !!readPrivateKey(v), "not a readable RSA private key"),
+          .refine(
+            (v) => !!readPrivateKey(v),
+            "not a readable RSA private key of 2048 bits or more",
+          ),
       },
       {
         key: "nagad_public_key",
@@ -110,7 +113,7 @@ export const PAYMENT_CONNECTORS: Record<string, ConnectorDef> = {
         schema: z
           .string()
           .max(2000)
-          .refine((v) => !!readPublicKey(v), "not a readable RSA public key"),
+          .refine((v) => !!readPublicKey(v), "not a readable RSA public key of 2048 bits or more"),
       },
       // Sent with every call as X-KM-IP-V4. Guide differs, ask Nagad: the guide (5.2.2) calls that
       // header the client's IP; the portal registers the merchant server's address separately.
