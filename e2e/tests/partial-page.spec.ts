@@ -14,8 +14,9 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const MARK = "<i data-whole-end";
 let server: Server;
 let origin: string;
-/** What the server does with the next page: stop before the nth mark, for so long. */
-let stop = { mark: 0, ms: 0 };
+/** What the server does with the next page: stop before the nth mark, until `rest` is called. */
+let stop = 0;
+let rest = () => {};
 let html = "";
 let scripts = true;
 
@@ -27,12 +28,13 @@ test.beforeAll(async () => {
       if (req.url === "/") {
         res.setHeader("content-type", "text/html; charset=utf-8");
         let at = -1;
-        for (let i = 0; i < stop.mark; i++) at = html.indexOf(MARK, at + 1);
-        if (stop.mark) {
+        for (let i = 0; i < stop; i++) at = html.indexOf(MARK, at + 1);
+        if (stop) {
+          const wait = new Promise<void>((resolve) => (rest = resolve));
           res.write(html.slice(0, at));
-          await new Promise((resolve) => setTimeout(resolve, stop.ms));
+          await wait;
         }
-        res.end(html.slice(stop.mark ? at : 0));
+        res.end(html.slice(stop ? at : 0));
         return;
       }
       if (req.method !== "GET" || (!scripts && /\.js(\?|$)/.test(req.url!))) {
@@ -91,7 +93,7 @@ test("a row stays invisible until it is complete, and nothing in it moves", asyn
   expect(marks()).toBeGreaterThanOrEqual(3);
   let seen = 0;
   for (let mark = 1; mark <= marks(); mark++) {
-    stop = { mark, ms: 1200 };
+    stop = mark;
     await page.goto(origin, { waitUntil: "commit" });
     // Half-way: every row on the screen is complete and visible, or neither.
     const open = page.locator("[data-whole]:not(:has(> [data-whole-end]))");
@@ -100,6 +102,7 @@ test("a row stays invisible until it is complete, and nothing in it moves", asyn
       expect(row.visible, `stopped at mark ${mark}`).toBe(row.whole);
       if (!row.whole) seen++;
     }
+    rest();
     await page.waitForLoadState("load");
     await expect(open).toHaveCount(0);
     for (const row of await rows(page)) expect(row.visible).toBe(true);
@@ -116,7 +119,7 @@ test("a row stays invisible until it is complete, and nothing in it moves", asyn
 test("the rest never comes: the row shows as it is after 3 seconds", async ({ page }) => {
   scripts = true;
   // The first mark in the page is in the cookie notice, which every screen has.
-  stop = { mark: 1, ms: 20_000 };
+  stop = 1;
   await page.goto(origin, { waitUntil: "commit" });
   const open = page.locator("[data-whole]:not(:has(> [data-whole-end]))");
   await expect(open).toHaveCSS("visibility", "hidden");
@@ -128,7 +131,7 @@ test("scripts never arrive: the header and the cookie notice show, complete", as
   isMobile,
 }) => {
   scripts = false;
-  stop = { mark: 0, ms: 0 };
+  stop = 0;
   await page.goto(origin);
   await allShown(page, isMobile);
   await expect(page.getByRole("region", { name: "Cookie consent" })).toBeVisible();
