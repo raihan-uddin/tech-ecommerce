@@ -33,7 +33,14 @@ export type OrderEmailData = {
     /** A parcel is on its way or delivered, or the pickup is ready or collected. */
     moved_on?: boolean;
     payment: "cod" | "showroom" | "other";
-    items: { title: string; quantity: number; total: number }[];
+    /** `quantity` and `total` as ordered; `returned` of them came back (issue 2047). */
+    items: {
+      title: string;
+      quantity: number;
+      total: number;
+      returned?: number;
+      remaining?: number;
+    }[];
     subtotal: number;
     shipping_total: number;
     /** The online-payment fee (issue 494); null when the order has none. */
@@ -42,6 +49,10 @@ export type OrderEmailData = {
     discount?: number;
     /** The code the shopper typed (issue 1162): the line reads "Coupon (CODE)", else "Discount". */
     coupon?: string | null;
+    /** What the returned items took off the order (issue 2047); 0 or absent without a return. */
+    returned?: number;
+    /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
+    adjustment?: number;
     total: number;
     address: string | null; // delivery address, one line
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
@@ -114,6 +125,10 @@ const T = {
     subtotal: "Subtotal",
     discount: "Discount",
     coupon: (code: string) => `Coupon (${code})`,
+    returned: "Returned",
+    remaining: "Kept",
+    returnedItems: "Returned items",
+    adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
     paymentFee: "Payment fee",
     total: "Total",
@@ -251,6 +266,10 @@ const T = {
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     coupon: (code: string) => `কুপন (${code})`,
+    returned: "ফেরত দিয়েছেন",
+    remaining: "রেখেছেন",
+    returnedItems: "ফেরত দেওয়া পণ্য",
+    adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
@@ -397,7 +416,8 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
 
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
-    `${i.title} × ${i.quantity}`,
+    `${i.title} × ${i.quantity}` +
+      (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
   const totals: [string, string][] = [
@@ -408,6 +428,9 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
           string,
         ][])
       : []),
+    ...(o.returned
+      ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])
+      : []),
     ...(o.fulfilment === "delivery"
       ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
       : []),
@@ -416,6 +439,11 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
           string,
           string,
         ][])
+      : []),
+    ...(o.adjustment
+      ? ([
+          [t.adjustment, `${o.adjustment < 0 ? "− " : ""}${formatPrice(Math.abs(o.adjustment))}`],
+        ] as [string, string][])
       : []),
     [t.total, formatPrice(o.total)],
   ];
@@ -1109,6 +1137,42 @@ export function renderStaffPasswordReset(data: {
         p: `The link works once, for ${data.ttl_minutes} minutes. The admin first asks you to sign in with this email address and a one-time code.`,
       },
       { p: "Did not ask for this? Ignore this email: your password stays as it is." },
+    ],
+    data.store,
+  );
+}
+
+const OWNER_NOTICES = {
+  "owner-added": {
+    subject: (store: string) => `A new Owner was added to the ${store} admin`,
+    text: (account: string) => `The account ${account} now has the Owner role.`,
+  },
+  "account-off": {
+    subject: (store: string) => `A staff account of the ${store} admin was switched off`,
+    text: (account: string) =>
+      `The account ${account} is switched off. It is signed out everywhere and cannot sign in any more.`,
+  },
+};
+export type OwnerNotice = keyof typeof OWNER_NOTICES;
+
+/** To the other Owners: what a script on the server did with a staff account (English). */
+export function renderOwnerNotice(data: {
+  store: OrderEmailData["store"];
+  notice: OwnerNotice;
+  account: string;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { subject: subjectOf, text } = OWNER_NOTICES[data.notice];
+  const subject = subjectOf(data.store.name);
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      { p: `${text(data.account)} This was done on the server.` },
+      { p: "Did you ask for this, or were you told about it? Then you need to do nothing." },
+      {
+        p: "If not, tell your lead developer at once. You can see and change the staff accounts in the admin, under Settings, Roles & staff.",
+      },
     ],
     data.store,
   );

@@ -1,10 +1,15 @@
-import { APIError, type CollectionBeforeOperationHook, type PayloadRequest } from "payload";
+import {
+  APIError,
+  type CollectionBeforeOperationHook,
+  FileUploadError,
+  type PayloadRequest,
+} from "payload";
 import sharp, { type Metadata } from "sharp";
 import { bilingual, say } from "../lib/cms/admin-text.ts";
 
 // Every uploaded image is made smaller before Payload works on it (issue 2028). Payload makes the
 // sizes from the original, with its database transaction open: a large image took over a minute.
-// The result is WebP without EXIF/GPS data. AVIF is accepted, but takes far too long to write.
+// The result is WebP, upright, in sRGB and without metadata (EXIF, GPS). AVIF is accepted, but takes far too long to write.
 
 /** A phone photo has 12, or 48 to 50, million pixels. */
 export const MAX_MEGAPIXELS = 52;
@@ -33,17 +38,17 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
 /** What the crop dialog sends with an upload: a corner in percent, a size in pixels. */
 type Edits = { widthInPixels?: unknown; heightInPixels?: unknown };
 
-function scaleCrop(req: PayloadRequest, scale: number) {
+function scaleCrop(req: PayloadRequest, across: number, down: number) {
   const edits = req.query?.uploadEdits as Edits | undefined;
-  if (!edits || typeof edits !== "object" || scale === 1) return;
-  const scaled = (pixels: unknown) =>
-    pixels === undefined ? undefined : Math.max(1, Math.floor(Number(pixels) * scale));
+  if (!edits || typeof edits !== "object" || (across === 1 && down === 1)) return;
+  const scaled = (pixels: unknown, scale: number) =>
+    pixels === undefined ? undefined : Math.max(1, Math.round(Number(pixels) * scale));
   req.query = {
     ...req.query,
     uploadEdits: {
       ...edits,
-      widthInPixels: scaled(edits.widthInPixels),
-      heightInPixels: scaled(edits.heightInPixels),
+      widthInPixels: scaled(edits.widthInPixels, across),
+      heightInPixels: scaled(edits.heightInPixels, down),
     },
   };
 }
@@ -79,10 +84,14 @@ export const shrinkImage: CollectionBeforeOperationHook = async ({
       .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true })
       .webp({ quality: 90 })
       .toBuffer({ resolveWithObject: true }),
-  );
+  ).catch((err: unknown) => {
+    req.payload.logger.error({ err, msg: "CMS images: not readable" });
+    throw new FileUploadError(req.t);
+  });
   // Orientation 5 to 8: the camera was held on its side.
-  const width = (meta.orientation ?? 1) >= 5 ? meta.height : meta.width;
-  scaleCrop(req, info.width / width);
+  const [width, height] =
+    (meta.orientation ?? 1) >= 5 ? [meta.height, meta.width] : [meta.width, meta.height];
+  scaleCrop(req, info.width / width, (info.pageHeight ?? info.height) / height);
   req.file = {
     ...file,
     data,

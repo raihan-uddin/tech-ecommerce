@@ -67,6 +67,24 @@ describe("CMS images are made smaller first", () => {
     });
   });
 
+  it("keeps the whole image when the dialog sends no crop, also for a sideways photo", async () => {
+    for (const [orientation, width, height] of [
+      [1, 8160, 6120],
+      [6, 6120, 8160],
+      [1, 4001, 2999],
+    ] as const) {
+      const [w, h] = orientation === 6 ? [height, width] : [width, height];
+      const photo = await plain(w, h).withMetadata({ orientation }).jpeg().toBuffer();
+      const crop = { x: 0, y: 0, width: 100, height: 100, unit: "%" };
+      const { meta, query } = await upload(photo, {
+        query: { uploadEdits: { crop, widthInPixels: width, heightInPixels: height } },
+      });
+      const { widthInPixels, heightInPixels } = (query as { uploadEdits: Record<string, number> })
+        .uploadEdits;
+      expect([widthInPixels, heightInPixels]).toEqual([meta.width, meta.height]);
+    }
+  }, 60_000);
+
   it("refuses more pixels than that, and says the limit", async () => {
     const big = await plain(9000, 6000).jpeg().toBuffer();
     await expect(upload(big)).rejects.toThrow(

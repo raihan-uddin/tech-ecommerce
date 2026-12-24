@@ -245,10 +245,22 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
       await expect(save).rejects.toMatchObject({ message: notReplaced, isPublic: true });
       expect(kept(doc)).toEqual(before);
       expect(await read(doc.id)).toEqual(entry);
-      expect(await jobs(doc.id)).toEqual([]);
       // 3 for the first upload; now 2 that work and 3 tries of the one that fails.
       await uploadsEnd(3 + 5);
-      expect(log()).toMatch(/may be left in the storage: gate.*\.png, gate.*400x/);
+      expect(log()).toMatch(/some may be in the storage: gate.*\.png, gate.*400x/);
+
+      // The new files that were stored go; the image keeps its own.
+      const [job] = await jobs(doc.id);
+      expect(there(job!.input.files)).toHaveLength(2);
+      const minutes = (Date.parse(job!.waitUntil) - Date.now()) / 60_000;
+      expect(minutes).toBeGreaterThan(3);
+      expect(minutes).toBeLessThanOrEqual(5);
+      answer = () => "ok";
+      await later();
+      await run();
+      expect(there(job!.input.files)).toEqual([]);
+      expect(kept(doc)).toEqual(before);
+      expect(await jobs(doc.id)).toEqual([]);
     },
     60_000,
   );
@@ -385,13 +397,21 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
 
   it("a new image that cannot be stored leaves no entry", async () => {
     const { totalDocs } = await payload.count({ collection: "media" });
-    answer = (method) => (method === "PUT" ? "500" : "ok");
+    const before = new Set(files.keys());
+    answer = (method, file) => (method === "PUT" && file.includes("400x") ? "500" : "ok");
     await expect(upload()).rejects.toMatchObject({
       message: "The image was not saved. Try again later.",
       isPublic: true,
     });
     expect((await payload.count({ collection: "media" })).totalDocs).toBe(totalDocs);
-    await uploadsEnd(3 * 3);
+    await uploadsEnd(2 + 3);
+    // Two of its files were stored: the job deletes them.
+    const stored = [...files.keys()].filter((name) => !before.has(name));
+    expect(stored).toHaveLength(2);
+    answer = () => "ok";
+    await later();
+    await run();
+    expect(there(stored)).toEqual([]);
   }, 60_000);
 
   it("two people crop the same image at once: every file has an entry or a job", async () => {

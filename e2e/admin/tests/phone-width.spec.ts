@@ -63,6 +63,9 @@ for (const lang of ["en", "bn"]) {
     const found: string[] = [];
     for (const screen of extensionScreens()) {
       await openScreen(page, screen);
+      // squeezed() also finds nothing when there is no switch, so one must be there on this screen.
+      if (screen === "/settings/theme")
+        await expect(page.locator("main [role=switch]").first()).toBeVisible();
       const tabs = page.locator("main").getByRole("tab");
       const count = await tabs.count();
       for (let i = 0; i < Math.max(count, 1); i++) {

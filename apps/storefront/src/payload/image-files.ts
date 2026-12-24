@@ -24,6 +24,7 @@ import { bilingual, say, type AdminText } from "../lib/cms/admin-text.ts";
 // - Delete: the entry goes only when its files are gone.
 // - Replace or crop: new files get new names; the old ones are deleted an hour later, by a job,
 //   because pages with their addresses can be at Cloudflare for some more minutes.
+// - A save that fails: the same job deletes the new files that were already stored.
 // - Two changes to one image wait for each other. Otherwise the second would work with the old
 //   names, and the first one's files would stay in the storage without an entry.
 // - Which files belong to an image is never taken from a request.
@@ -61,6 +62,8 @@ const filesOf = (image: Image | null | undefined): string[] => {
 
 /** Longer than any page can show an old address: 10 minutes in the shop, 10 at Cloudflare. */
 const OLD_FILES_WAIT_MS = 60 * 60_000;
+/** After a save that failed. The client may still be sending the other files, for up to 47 s. */
+const FAILED_FILES_WAIT_MS = 5 * 60_000;
 const JOB = "deleteOldImageFiles";
 /** Not "default": a release from before this job marks a job it does not know as failed. */
 export const IMAGE_QUEUE = "images";
@@ -269,11 +272,22 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
           });
         return saved;
       } catch (err) {
-        const files = filesOf(doc).join(", ");
+        const files = filesOf(doc);
         req.payload.logger.error({
           err,
-          msg: `CMS images: not saved, may be left in the storage: ${files}`,
+          msg: `CMS images: not saved, some may be in the storage: ${files.join(", ")}`,
         });
+        // Without `req`: its transaction is undone. No entry has these names, now or later.
+        await req.payload.jobs
+          .queue({
+            task: JOB,
+            queue: IMAGE_QUEUE,
+            input: { image: Number(doc.id), files },
+            waitUntil: new Date(Date.now() + FAILED_FILES_WAIT_MS),
+          })
+          .catch((error: unknown) =>
+            req.payload.logger.error({ err: error, msg: "CMS images: these files stay there" }),
+          );
         throw publicError(req, operation === "update" ? notReplaced : notSaved);
       }
     };

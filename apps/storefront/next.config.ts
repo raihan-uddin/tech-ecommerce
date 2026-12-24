@@ -5,6 +5,7 @@ import createNextIntlPlugin from "next-intl/plugin";
 import en from "./messages/en.json" with { type: "json" };
 import { mergeMessages } from "./src/i18n/message-overrides.ts";
 import { cmsEdgeCacheRules, edgeCacheRules } from "./src/lib/query-route.ts";
+import { checkActionKey } from "./src/lib/action-key.ts";
 import { dottedPathRewrites } from "./src/lib/dotted-paths.ts";
 import { securityHeaders } from "./src/lib/security-headers.ts";
 import { siteForBrowser } from "./src/lib/site-config.ts";
@@ -19,6 +20,7 @@ import {
 // The client is chosen at build time (CLIENT=<id>). Only the public subset is inlined into the
 // app; business details (phone, address) come from admin settings at runtime (issue 367).
 const site = loadSite();
+checkActionKey(process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY);
 const messageOverrides = loadMessageOverrides(site.id);
 // Checked by loadMessageOverrides (message-checks.ts).
 const enMessages = mergeMessages(en, messageOverrides.en as Parameters<typeof mergeMessages>[1]);

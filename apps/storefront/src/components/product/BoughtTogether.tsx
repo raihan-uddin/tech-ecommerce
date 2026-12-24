@@ -5,6 +5,7 @@ import { useLocale } from "next-intl";
 import Image from "next/image";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addBundleToCart, type BundleState } from "../../lib/actions/cart.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
 import { bundleTotal, type BundleItem } from "../../lib/catalog/bought-together.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 import { itemFromLine, itemsParams } from "../../lib/analytics.ts";
@@ -48,7 +49,7 @@ export function BoughtTogether({
   );
   const outId = useId();
   const locale = useLocale();
-  const [state, action, pending] = useActionState<BundleState, FormData>(addBundleToCart, {
+  const [state, action, pending] = useActionState<BundleState, FormData>(safeAdd(addBundleToCart), {
     status: "idle",
   });
   const chosen = items.filter((i) => ticked.has(i.id));
