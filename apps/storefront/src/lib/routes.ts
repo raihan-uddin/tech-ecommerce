@@ -79,3 +79,5 @@ export const priceListPath = (handle: string) => `/price-list/${handle}`;
 
 /** A–Z brand index (F-09 252:44101). */
 export const brandsPath = "/brands";
+
+export   const brokenOnPurpose = 1
