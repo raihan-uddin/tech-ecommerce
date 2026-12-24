@@ -203,7 +203,7 @@ describe("delivery milestones (issue 789)", () => {
     ]) {
       expect(timeline(t, PLACED, null).map((s) => s.key)).toEqual([
         "placed",
-        "sent",
+        t.shipments.length ? "shipped" : "sent",
         "delivered",
       ]);
       expect(etaDate(t, "en")).toBeNull();
