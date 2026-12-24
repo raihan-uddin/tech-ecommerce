@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
 import { errorText } from "../sdk";
 
@@ -16,6 +18,32 @@ describe("errorText (server errors in the chosen language)", () => {
     const { bn } = errorText(new FetchError(en, "Bad Request", 400));
     expect(bn).toContain("(DD241226ABC123)");
     expect(bn).toMatch(/^এই পার্সেলটি/);
+  });
+
+  it.each([
+    "SteadFast did not answer. The parcel may still have been booked: check the courier portal for reference TM-1042-P2 before booking again.",
+    "An earlier booking got no clear answer. Check the courier portal for reference TM-1042-P2 before booking again.",
+  ])("keeps the parcel's reference in বাংলা: %s", (en) => {
+    const text = errorText(new FetchError(en, "Bad Request", 400));
+    expect(text.en).toBe(en);
+    expect(text.bn).toContain("কুরিয়ার পোর্টালে TM-1042-P2 রেফারেন্সটি");
+  });
+
+  it.each([
+    ["This parcel is already shipped or cancelled.", "আগেই কুরিয়ারে দেওয়া হয়েছে"],
+    [
+      "The delivery address has no valid mobile number. Book this parcel by hand.",
+      "সঠিক মোবাইল নম্বর নেই",
+    ],
+    ["This courier is not set up for booking from here. Book by hand.", "বুক করার জন্য সেট করা হয়নি"],
+    [
+      "This courier cannot cancel a parcel from here. Cancel it on its website.",
+      "বাতিল করা যায় না",
+    ],
+  ])("translates a courier message the server really sends: %s", (en, bn) => {
+    const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
+    expect(booking).toContain(`"${en}"`);
+    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toContain(bn);
   });
 
   it("gives বাংলা by status when the message is new, keeping the server's English", () => {
