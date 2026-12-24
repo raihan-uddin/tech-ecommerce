@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
+import { ConfirmEmailNotice } from "../../../../components/account/ConfirmEmailNotice.tsx";
 import { OrderStatusBadge } from "../../../../components/account/OrderStatusBadge.tsx";
 import { CartThumb } from "../../../../components/cart/CartThumb.tsx";
 import { listOrders, MAX_ORDERS, requireCustomer } from "../../../../lib/account.ts";
@@ -105,6 +106,8 @@ export default async function OrdersPage({ params, searchParams }: Props) {
           </form>
         ) : null}
       </header>
+
+      <ConfirmEmailNotice locale={locale} path={routes.accountOrders} orders />
 
       {all.length ? (
         <nav aria-label={t("tabs")}>

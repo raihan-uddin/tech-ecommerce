@@ -406,7 +406,9 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
   if (state.status === "changed" || state.status === "confirmed") {
     return (
       <ConfirmResult variant="success" action={toProfile}>
-        {state.status === "changed" ? t("emailConfirmed") : tConfirm("done")}
+        {state.status === "changed"
+          ? t("emailConfirmed")
+          : tConfirm(state.holder ? "done" : "doneSignedOut")}
       </ConfirmResult>
     );
   }
