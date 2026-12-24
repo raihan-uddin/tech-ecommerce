@@ -5,8 +5,10 @@ import { IconTruck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { cancelGuestOrder, lookupOrder, type LookupState } from "../../lib/actions/track.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import {
   etaDate,
+  orderReturns,
   parseLookup,
   timeline,
   trackingStatus,
@@ -17,21 +19,26 @@ import {
 import { CancelOrder } from "../account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../account/OrderStatusBadge.tsx";
 import { GuestStepper } from "./GuestStepper.tsx";
+import { ReturnStates } from "./ReturnStates.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 
 // Guest order lookup (#710, Figma 252:51403), by order number or by a parcel's courier tracking
 // number (issue 1619; the switch is not in the Figma frame yet). The page stays static: the answer lives only in
 // this component's state. Needs the "track" messages and the "account" messages in
-// TRACKING_MESSAGE_KEYS (lib/orders.ts) and "cancelOrder" (issue 1554) in a NextIntlClientProvider.
+// TRACKING_MESSAGE_KEYS, the "returnRequest" ones in RETURN_STATE_MESSAGE_KEYS (lib/orders.ts) and
+// "cancelOrder" (issue 1554) in a NextIntlClientProvider.
 
 export function TrackOrderForm() {
   const t = useTranslations("track");
   const tAccount = useTranslations("account");
   const tBot = useTranslations("turnstile");
   const locale = useLocale();
-  const [state, dispatch, pending] = useActionState<LookupState, FormData>(lookupOrder, {
-    status: "idle",
-  });
+  const [state, dispatch, pending] = useActionState<LookupState, FormData>(
+    safeAction(lookupOrder, () => ({ status: "error" }), keepTyped),
+    {
+      status: "idle",
+    },
+  );
   const [local, setLocal] = useState<LookupErrors | null>(null);
   const [by, setBy] = useState<LookupBy>("order");
   const choose = (next: LookupBy) => {
@@ -205,6 +212,7 @@ export function TrackOrderForm() {
               locale={locale}
               eta={etaDate(order, locale)}
             />
+            <ReturnStates returns={orderReturns(order)} locale={locale} />
             {found?.cancel ? (
               <CancelOrder
                 key={found.cancel.token}

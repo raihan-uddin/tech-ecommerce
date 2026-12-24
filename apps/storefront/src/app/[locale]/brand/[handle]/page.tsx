@@ -45,6 +45,7 @@ import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
 import type { SitemapProduct } from "../../../../lib/sitemap.ts";
 import { seoOverrides, socialMetadata } from "../../../../lib/seo-metadata.ts";
+import { fitDescription, fitTitle } from "../../../../lib/seo-fit.ts";
 import { seoTemplates } from "../../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd, itemListJsonLd } from "../../../../lib/structured-data.ts";
@@ -103,10 +104,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const overrides = seoOverrides(brand.content, locale, { localizeText: true });
   // Own SEO text ?? the shop's template (issue 514) ?? the built-in text.
   const template = await seoTemplates("brand", locale);
-  const page1Title =
-    overrides.title ??
-    template("title", { brand: brand.name }) ??
-    t("title", { brand: brand.name });
+  const ownTitle = overrides.title ?? template("title", { brand: brand.name });
+  // The built-in text gives up its less important parts until it fits (issue 1645).
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
   // Otherwise only what the catalogue shows: the brand, its product count and the categories they are in.
   const top = brandTopCategories({
     brand: brand.handle,
@@ -115,32 +115,49 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     products: catalogue.map(hubProduct),
   });
   const categoriesText = new Intl.ListFormat(locale, { type: "conjunction" }).format(top);
-  const page1Description =
+  const counted = {
+    brand: brand.name,
+    store: site.name,
+    count: listing.total,
+    n: formatNumber(listing.total),
+  };
+  const ownDescription =
     overrides.description ??
     template("description", {
       brand: brand.name,
       store: site.name,
       count: formatNumber(listing.total),
       categories: categoriesText,
-    }) ??
-    t(top.length ? "metaDescriptionCategories" : "metaDescription", {
-      brand: brand.name,
-      store: site.name,
-      count: listing.total,
-      n: formatNumber(listing.total),
-      categories: categoriesText,
     });
   // Page 2+ get their own title and description (issue 547).
-  const { title, description } = pagedSeo(
-    { title: page1Title, description: page1Description },
+  const { titles, descriptions } = pagedSeo(
+    {
+      titles: ownTitle
+        ? [ownTitle]
+        : [
+            t("title", { brand: brand.name }),
+            tMeta("titleShort", { name: brand.name }),
+            brand.name,
+          ],
+      descriptions: ownDescription
+        ? [ownDescription]
+        : top.length
+          ? [
+              t("metaDescriptionCategories", { ...counted, categories: categoriesText }),
+              t("metaDescription", counted),
+            ]
+          : [t("metaDescription", counted)],
+    },
     state.page,
     tCategory("page"),
   );
+  const { text: title, title: titleTag } = fitTitle(titles, site.name);
+  const description = fitDescription(descriptions);
   const origin = siteUrl();
   const canonicalUrl =
     localeUrl(path, locale, origin) + (seo.canonicalQuery ? `?${seo.canonicalQuery}` : "");
   return {
-    title,
+    title: titleTag,
     description,
     // No hreflang set on a noindex page.
     alternates: await siteAlternates(

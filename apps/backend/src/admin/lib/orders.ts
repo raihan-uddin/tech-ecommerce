@@ -60,6 +60,9 @@ export function sandboxNumber(f: Fulfillment): string | null {
   return b?.sandbox ? (b.tracking_number ?? "") : null;
 }
 export const OTHER_COURIER = "other";
+/** The shop's own people bring it (lib/couriers.ts OWN_DELIVERY): no tracking number. */
+export const OWN_DELIVERY = "own_delivery";
+export const OWN_DELIVERY_NAME: Text = { en: "Own delivery", bn: "নিজস্ব ডেলিভারি" };
 
 /** The courier chosen when the form opens: the first one bookable by API, else the first. */
 export function defaultCourier(couriers: Courier[]): string {
@@ -306,7 +309,10 @@ export function trackingUrlError(url: string): Text | null {
   }
 }
 
-/** The server refuses other tracking numbers (issues 1619, 1710; lib/order-tracking.ts). */
+/**
+ * The server refuses other tracking numbers (issues 1619, 1710; lib/order-tracking.ts). A test there
+ * holds the two together: src/lib/__tests__/order-tracking.unit.spec.ts.
+ */
 const TRACKING_NUMBER_MIN = 6;
 const TRACKING_NUMBER = /^[\x21-\x7e]{1,64}$/;
 
@@ -347,10 +353,36 @@ export function shipmentBody(f: Fulfillment, courier: string, tracking: string, 
   };
 }
 
+/** A courier's name as the server gives it: a brand name, except for own delivery. */
+export const courierText = (name: string): Text =>
+  name === OWN_DELIVERY_NAME.en ? OWN_DELIVERY_NAME : { en: name, bn: name };
+
+/** Body for the same route when the shop's own people bring it: no label, who carries it if known. */
+export function ownDeliveryBody(f: Fulfillment, carriedBy: string, checked = false) {
+  const { items } = shipmentBody(f, "", "", "");
+  const carried_by = carriedBy.trim();
+  return {
+    items,
+    labels: [],
+    additional_data: {
+      courier: OWN_DELIVERY,
+      ...(carried_by && { carried_by }),
+      ...(checked && { checked }),
+    },
+  };
+}
+
 /** The courier name saved on a shipped fulfilment, if any. */
 export function courierName(f: Fulfillment): string | null {
   const v = f.metadata?.courier;
   return typeof v === "string" && v ? v : null;
+}
+
+/** A parcel the shop's own people bring: who carries it ("" when not entered); null otherwise. */
+export function ownCarrier(f: Fulfillment): string | null {
+  if (f.metadata?.courier !== OWN_DELIVERY) return null;
+  const v = f.metadata.carried_by;
+  return typeof v === "string" ? v : "";
 }
 
 /** What the shopper typed under "Special instructions" at checkout (`metadata.note`), or null. */

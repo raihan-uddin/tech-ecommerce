@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import type { CancelResult } from "../../lib/order-cancel.ts";
+import { keepTyped, settle } from "../../lib/safe-action.ts";
 
 // Customer self-cancel (issue 1554): "Cancel order", a confirmation dialog with an optional
 // reason, then the answer. Shown only while the backend says the order can be cancelled
@@ -48,7 +49,11 @@ export function CancelOrder({
   const submit = () => {
     const reason = reasonRef.current?.value.trim() || null;
     start(async () => {
-      const r = await cancel(reason);
+      const r = await settle<CancelResult>(
+        () => cancel(reason),
+        () => ({ status: "error" }),
+        keepTyped,
+      );
       setResult(r);
       setOpen(false);
       if (r.status !== "cancelled") return;

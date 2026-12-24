@@ -90,7 +90,7 @@ The owner found the emailed one-time code too much friction and chose to take Ac
 
 **What it costs.** Without Access, anyone on the internet can open Medusa's login page and try passwords. Its own login, with two-factor for every staff account, becomes the door. What stays in place, in both modes:
 - Staff sign-in per IP (an IPv6 client counts by its /64): `POST /auth/user/emailpass` and `POST /auth/session` each allow 10 a minute and 40 an hour (any answer; never below the failed-login limit; on `/auth/session` only requests with a token count, core refuses the rest first).
-- Failed staff logins: 10 per IP, and 5 per email **from one network** (IPv4 /24, IPv6 /64) in 15 minutes; one account takes at most 50 failures in 15 minutes across all networks. So someone failing on purpose from elsewhere cannot lock the owner out from the shop's own connection.
+- Failed staff logins: 10 per IP in 15 minutes (then 429). The lockout (issue 288): 5 wrong passwords for one email **from one network** (IPv4 /24, IPv6 /64) in 15 minutes lock that email for that network for 15 minutes; 50 from all networks together lock it everywhere for 15 minutes. So someone failing on purpose from elsewhere cannot lock the owner out from the shop's own connection. A locked sign-in is answered exactly like a wrong password (never "locked"). The numbers are the Owner-only setting `staff_login`; an Owner sees and clears a lock in Roles & staff (**Unlock**).
 - Two-factor (`POST /auth/mfa/*`): 5 a minute and 20 an hour per IP. Medusa voids a sign-in's two-factor challenge after 5 wrong codes and after 5 minutes (pinned in `apps/backend/medusa-config.ts`).
 - "Forgot password" (`POST /auth/user/emailpass/reset-password`): 10 per IP and 3 per email in 15 minutes. Creating a sign-in (`POST /auth/user/emailpass/register`, used when accepting an invite): 5 per IP an hour. `POST /auth/verification/*`: 10 per IP in 15 minutes. All in `apps/backend/src/api/middlewares.ts`.
 - CMS (behind Access anyway): login 5 a minute and 20 an hour per IP, "Forgot password" 10 per IP and 3 per email in 15 minutes (`apps/storefront/src/payload/login-limit.ts`), plus Payload's lock of an account after 5 failed attempts.
@@ -107,7 +107,8 @@ The owner found the emailed one-time code too much friction and chose to take Ac
 - [ ] Unused accounts are switched off or deleted (Admin → Settings → Staff), waiting invites that are not needed are cancelled.
 - [ ] Every staff account has two-factor (above).
 - [ ] The CMS has the owner's account (`deploy.sh` refuses `ADMIN_ACCESS=off` while the CMS runs with no account: its first visitor could create the owner).
-- [ ] Cloudflare rate-limit rule (free plan: one rule) on the admin's sign-in paths, as a first line in front of ours: Security → WAF → Rate limiting rules → *hostname equals `admin.<domain>` and URI path is in `/auth/user/emailpass`, `/auth/session`, `/auth/mfa/`* (starts with), method POST → e.g. 10 requests per 10 seconds per IP → Block. **Menu names unverified.** If the zone already uses its one free rule (API search, #709), combine the paths into that rule's expression or ask the lead.
+- [ ] The zone's one Cloudflare rate limiting rule is set exactly as in `infra/README.md` §5b (it covers search, the public API and the sign-in paths together: 50 requests in 10 seconds per IP → Block for 10 seconds). It is a first line against a flood in front of our own, stricter limits; the Free plan has no room for a second rule:
+      `(http.request.uri.path wildcard "/search") or (http.request.uri.path wildcard "/bn/search") or (http.request.uri.path wildcard "/store/*") or (http.request.uri.path wildcard "/auth/*")`
 
 **Order (do not change it: the wrong order locks everyone out, or leaves the admin open without warning).**
 1. **Deploy a release that has the switch** (this change) with `AUTH_MFA_ENCRYPTION_KEY` set. Nothing changes yet: `ADMIN_ACCESS` defaults to `on`. Staff enrol two-factor (through Access, as today).
@@ -120,13 +121,20 @@ Keep `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file: the CMS still 
 
 **The staff sync (#1416) keeps running:** it keeps the **Shop staff** group in step with staff and invites (the `/cms` application can keep using that group) and logs `cloudflare access sync: ADMIN_ACCESS=off …` on each run. Leave it configured.
 
-**When the owner (or anyone) is locked out by the limits.** The counters end on their own: 15 minutes for failed logins, at most an hour for the sign-in limits. The account-wide lock (50 failed logins from all networks in 15 minutes) is the Redis key `rl:staff-login-account:id:<digest>`, where `<digest>` is the first 32 hex characters of HMAC-SHA256 of the lower-cased email, keyed with SHA-256 of `technova:rate-limit:<COOKIE_SECRET>` (`digest` in `apps/backend/src/lib/rate-limit.ts`). To clear it for one account, on the server:
+**The Owner's sign-in is locked (issue 288).** Anyone who knows a staff email can lock that email for their own network by typing five wrong passwords, and for every network with 50 (from many networks, since one address is stopped after 10). Accepted by the lead on 24 Dec 2026: it costs the Owner at most 15 minutes, the same as the limits before it. The ways out, quickest first:
+
+1. Wait 15 minutes: the lock ends on its own and attempts made meanwhile do not extend it.
+2. A second Owner (or anyone with `staff.manage`) clicks **Unlock** in Roles & staff. Keep two Owner accounts for this.
+3. "Forgot password" on the sign-in page: the reset link works while the sign-in is locked and clears the lock. **It needs the email connector**: with no connector saved (Settings → Integrations → Email) or email switched off, no mail is sent and this way is closed.
+4. On the server: `infra/scripts/clear-staff-lock.sh` (below).
+
+**When the owner (or anyone) is locked out by the limits.** The counters end on their own: 15 minutes for failed logins, at most an hour for the sign-in limits. A sign-in lock (issue 288) is cleared by any Owner who can still sign in: Roles & staff → **Unlock**. When nobody can, the locks are the rows of the table `staff_login_lock` with `account_key = <digest>`, where `<digest>` is the first 32 hex characters of HMAC-SHA256 of the lower-cased email, keyed with SHA-256 of `technova:rate-limit:<COOKIE_SECRET>` (`digest` in `apps/backend/src/lib/rate-limit.ts`). To clear them for one account, on the server:
 
 ```sh
 ~/tech-ecommerce/infra/scripts/clear-staff-lock.sh /srv/<project> owner@<domain>
 ```
 
-It computes the digest inside the backend container (which has the secret), then deletes `rl:staff-login-account:id:<digest>` and `rl:staff-reset:id:<digest>` ("Forgot password"). The per-network counters (`rl:staff-login:id:<digest of email|network>`) and the per-IP ones end within 15 minutes, or clear every staff counter at once: `dc exec redis sh -c "redis-cli --scan --pattern 'rl:staff-*' | xargs -r redis-cli del"` (customers' counters are not touched). CMS counters live in the `storefront-cms` process: `dc restart storefront-cms` clears them.
+It computes the digest inside the backend container (which has the secret), then deletes that account's `staff_login_lock` rows (every network) and the Redis key `rl:staff-reset:id:<digest>` ("Forgot password"). The per-IP counters end within 15 minutes, or clear every staff counter in Redis at once: `dc exec redis sh -c "redis-cli --scan --pattern 'rl:staff-*' | xargs -r redis-cli del"` (customers' counters are not touched). CMS counters live in the `storefront-cms` process: `dc restart storefront-cms` clears them.
 
 ## Turning it back on
 The reverse order: Cloudflare first, then the origin.

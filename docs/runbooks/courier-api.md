@@ -45,12 +45,19 @@ longer asked about until the courier is switched on again.
   not, click "I checked the courier portal: book again" (recorded in the activity log).
 - "This parcel is already booked with a courier" when marking it shipped by hand: the booking went
   through but the server stopped before it marked the parcel shipped. Enter the number in the
-  message as the tracking number, or click **Book** again (it does not book twice).
+  message as the tracking number, or click **Book** again (it does not book twice). The parcel
+  keeps the courier it was booked with, whatever courier is typed.
+- While a parcel is being booked, and for about two minutes after an attempt without a clear
+  answer, it can be neither marked shipped by hand nor cancelled. Wait, open the order again, then
+  decide.
 - Every 15 minutes the store asks the courier for the status of parcels booked by API. The status
-  shows beside the tracking number. "Delivered" marks the parcel delivered, which starts the Cash
+  shows beside the tracking number. A courier status the store does not know keeps the parcel's
+  last status and leaves one log line, `[courier] unknown status`, with the courier, its parcel
+  id and its wording: send that to the lead. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.
-- Cash on Delivery: the unpaid amount goes on the first parcel of an order; later parcels of the
-  same order collect nothing. If the parcel that collects it was cancelled, returned or got no
+- Cash on Delivery: the unpaid amount goes on the first parcel of an order that is delivered; the
+  others collect nothing. A service or licence packed without delivery in the same order
+  collects nothing. If the parcel that collects it was cancelled, returned or got no
   clear answer while money is due, the store refuses and asks you to book by hand with the right
   amount.
 - In sandbox mode the buttons say "(test)" and the customer gets no email or tracking number.
@@ -62,14 +69,13 @@ longer asked about until the courier is switched on again.
   no callback, status is asked every 15 minutes.
 - Partial deliveries, returns and Steadfast's "approval pending" statuses are shown as the
   courier reports them; staff handle them by hand.
-- Booking several parcels at once and the price and area lookups have no screen yet: they are
-  admin API routes only.
 
 ## Tracking numbers a customer cannot look up
 
 Track order finds a parcel by a number of 6 to 64 English letters, digits and signs, without
-spaces, on an order of the last 60 days. The admin refuses any other number. This read-only query
-lists parcels saved before that rule (`dc`: [README.md](README.md)):
+spaces, on an order of the last 60 days; capital or small letters do not matter. The admin refuses
+any other number **typed by hand**. A parcel booked through a courier's API skips that check: its
+number is saved as the courier gave it. This read-only query lists parcels with another number (`dc`: [README.md](README.md)):
 
 ```sh
 dc exec -T postgres psql -U postgres -d medusa -c "

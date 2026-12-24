@@ -4,7 +4,12 @@ import type {
   ProviderSendNotificationDTO,
   ProviderSendNotificationResultsDTO,
 } from "@medusajs/framework/types";
-import { sendBrevoEmail, type BrevoConfig, type EmailMessage } from "../../lib/email/brevo";
+import {
+  BrevoOutcomeUnknown,
+  sendBrevoEmail,
+  type BrevoConfig,
+  type EmailMessage,
+} from "../../lib/email/brevo";
 import { backInStockData, settleStockAlert } from "../../lib/email/back-in-stock";
 import {
   emailDataFor,
@@ -13,7 +18,8 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
-import { stillWanted } from "../../lib/alert-emails";
+import { OUTDATED_ID, sendKey, type SendMarks } from "../../lib/email/interrupted";
+import { alertEmailState, cancelMovedAlert } from "../../lib/alert-emails";
 import { EmailStopped, stoppedEmails } from "../../lib/email-opt-out";
 import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
@@ -91,10 +97,33 @@ const ALERT_EMAILS: Record<
   },
 };
 
+/** The address is no longer the one of the account the alert belongs to. */
+class AddressMoved extends Error {}
+
 class BrevoNotificationProvider extends AbstractNotificationProviderService {
   static identifier = "brevo";
 
+  /**
+   * Keeps `data._sending` right: the module saves `n.data` with the outcome. It stays while
+   * nobody knows whether the email went out (lib/email/interrupted.ts), and goes once it did.
+   */
   async send(n: ProviderSendNotificationDTO): Promise<ProviderSendNotificationResultsDTO> {
+    const started = new Date().toISOString();
+    try {
+      const result = await this.sendOrSkip(n);
+      if ((n.data as SendMarks | null)?._sending) n.data = { ...n.data, _sending: null };
+      return result;
+    } catch (err) {
+      if (err instanceof BrevoOutcomeUnknown) {
+        n.data = { ...n.data, _sending: (n.data as SendMarks | null)?._sending ?? started };
+      }
+      throw err;
+    }
+  }
+
+  private async sendOrSkip(
+    n: ProviderSendNotificationDTO,
+  ): Promise<ProviderSendNotificationResultsDTO> {
     const alert = ALERT_EMAILS[n.template];
     // A stock or price alert (#496, issue 905) follows its email: `notified` when it is out,
     // `failed` when the last retry failed, so it never stays in `sending`. A channel that was
@@ -103,7 +132,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     const alertId = alert?.id(data);
     // The order moved on while the email waited (cancelled, delivered, collected): done, not sent.
     if (await orderEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
-      return { id: "skipped" };
+      return { id: OUTDATED_ID };
     }
     try {
       const result = await this.sendEmail(n);
@@ -112,8 +141,12 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     } catch (err) {
       // Nothing left to review (issue 559): cancelled, returned or reviewed since it was queued.
       if (err instanceof ChannelOff || err instanceof NothingToReview) return { id: "skipped" };
-      // Stopped, or the account's email changed, since it was queued (issue 1718): never sent and
-      // never retried. Not `active` again: its idempotency key is used up.
+      // The account's email changed, or the address stopped them, since it was queued (issue
+      // 1718): never sent and never retried. Not `active` again: its idempotency key is used up.
+      if (err instanceof AddressMoved) {
+        if (alert && alertId) await cancelMovedAlert(appContainer, alert.kind, alertId);
+        return { id: "skipped" };
+      }
       if (err instanceof EmailStopped) {
         if (alert && alertId) await alert.settle(appContainer, alertId, "cancelled");
         return { id: "skipped" };
@@ -136,8 +169,13 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // On every try, before anything that can fail for another reason, so that an email nobody
     // wants any more ends here and is not retried for hours.
     const alertId = alert?.id((n.data ?? {}) as AlertData) ?? "";
-    if (alert && !(await stillWanted(appContainer, alert.kind, alertId, n.to))) {
-      throw new EmailStopped("alerts");
+    if (alert) {
+      const state = await alertEmailState(appContainer, alert.kind, alertId, n.to);
+      if (state === "stopped") throw new EmailStopped("alerts");
+      if (state === "moved") throw new AddressMoved();
+    }
+    if (review && (await stoppedEmails(appContainer, [n.to], "reviews")).size) {
+      throw new EmailStopped("reviews");
     }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
@@ -157,24 +195,20 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // Last, so that a stop made a moment ago still counts. An error here leaves the email failed
     // for the retry job: it is never sent unchecked or without its link. Only alerts and review
     // requests: every other template belongs to an order and always goes out.
-    if (review && (await stoppedEmails(appContainer, [n.to], "reviews")).size) {
-      throw new EmailStopped("reviews");
-    }
     const locale = (n.data as { locale?: string } | undefined)?.locale === "bn" ? "bn" : "en";
-    const stop = alert
-      ? await stopLink(appContainer, {
-          ref: alert.ref,
-          id: alertId,
-          to: n.to,
-          locale,
-        })
-      : null;
-    if (stop) message = withStopLink(message, locale, "alerts", stop.href);
+    const about = alert
+      ? { ref: alert.ref, id: alertId }
+      : review
+        ? { ref: "o" as const, id: (n.data as Partial<EmailRef> | null)?.order_id ?? "" }
+        : null;
+    const stop = about && (await stopLink(appContainer, { ...about, to: n.to, locale }));
+    if (stop) message = withStopLink(message, locale, alert ? "alerts" : "reviews", stop.href);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
       to: [{ email: n.to }],
       ...message,
       ...(stop && { unsubscribe: stop.unsubscribe }),
       tags: [n.template],
+      idempotency_key: sendKey(n),
     });
     return { id: messageId };
   }

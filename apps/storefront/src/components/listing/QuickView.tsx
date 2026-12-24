@@ -19,6 +19,7 @@ import Image from "next/image";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
 import { productPhotos, type QuickViewFacts } from "../../lib/actions/product.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 export interface QuickViewLabels {
@@ -92,7 +93,7 @@ export function QuickView({
   labels: QuickViewLabels;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(safeAdd(addToCart), {
     status: "idle",
   });
   const [buying, setBuying] = useState(false);
@@ -131,7 +132,8 @@ export function QuickView({
   const photo = photos?.[current];
   // Added: the cart drawer takes over (focus goes back to the button first, then into the drawer).
   useEffect(() => {
-    if (state.status === "added") setOpen(false);
+    // No answer: the toast that says so is not drawn on a phone while a dialog is open.
+    if (state.status === "added" || (state.status === "idle" && state.lost)) setOpen(false);
   }, [state]);
   return (
     <>

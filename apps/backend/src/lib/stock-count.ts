@@ -11,14 +11,15 @@ import { sellableLocations } from "./stock-state";
  * its stock.
  */
 type Row = { line: number; sku: string; location: string; quantity: string };
-type Counted = { line: number; sku: string; location: string; quantity: number };
+type Location = { id: string; name: string };
+type Counted = { line: number; sku: string; location_id: string; quantity: number };
 type Issue = { line: number; sku: string; problem: string; value: string };
 type CountPackage = {
   countRowsFromCsv(text: string): Row[];
   checkCountRows(
     rows: Row[],
     skuStatus: (sku: string) => "ok" | "unknown_sku",
-    locations: readonly string[],
+    locations: readonly Location[],
   ): { counted: Counted[]; issues: Issue[] };
 };
 const specifier: string = "@technova/clients/stock-count";
@@ -29,7 +30,15 @@ const pkg = require(specifier) as CountPackage;
 export const TEMPLATE_COLUMNS = ["sku", "location", "quantity", "name"] as const;
 export const MAX_ROWS = 5000;
 
-/** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
+/** Shown to staff, like the message below (বাংলা in src/admin/lib/sdk.ts). */
+export const ambiguousLocationMessage = (line: number, name: string) =>
+  `Line ${line}: more than one location is called "${name}". Nothing was read. Write the location's ID in the location column (the last part of the address of its page in Settings, Locations & Shipping), or give the locations different names.`;
+/** The file names a location that more than one location could be; its message is for staff. */
+export class AmbiguousLocationError extends MedusaError {
+  constructor(line: number, name: string) {
+    super(MedusaError.Types.INVALID_DATA, ambiguousLocationMessage(line, name));
+  }
+}
 export const STOCK_MOVED_MESSAGE =
   "Stock has changed since the preview. Count the products that were sold or received again, then upload.";
 
@@ -37,6 +46,7 @@ export type CountChange = {
   line: number;
   sku: string;
   title: string;
+  /** The name staff see; with its ID when another location has the same name. */
   location: string;
   inventory_item_id: string;
   location_id: string;
@@ -48,14 +58,14 @@ export type CountChange = {
 
 export type CountPreview = {
   locations: string[];
-  /** The names of the locations the shop does not sell from (issue 1761). */
+  /** The IDs of the locations the shop does not sell from (issue 1761). */
   not_sold: string[];
   /** Rows with a SKU and a quantity. */
   counted: number;
   changes: CountChange[];
   /** Rows whose stock already is the counted number. */
   unchanged: number;
-  correct: { sku: string; location: string }[];
+  correct: { sku: string; location: string; location_id: string }[];
   /** Rejected rows: never applied. `stock_not_tracked` = the product's stock is not managed. */
   issues: Issue[];
   /** Ties an apply to this exact diff: stock that moved in between is noticed (409). */
@@ -73,6 +83,20 @@ type Variant = {
     } | null;
   }[];
 };
+
+/**
+ * Says of a location whether its name can mean another one: another has the same name (any case),
+ * or an ID that is this name (an upload looks for the ID first).
+ */
+function sharesName(locations: Location[]) {
+  const count = new Map<string, number>();
+  for (const { name } of locations) {
+    count.set(name.toLowerCase(), (count.get(name.toLowerCase()) ?? 0) + 1);
+  }
+  return ({ id, name }: Location) =>
+    count.get(name.toLowerCase())! > 1 ||
+    locations.some((other) => other.id !== id && other.id === name.trim());
+}
 
 /** The diff a count CSV would make (current → counted). Reads only; the same file gives the same result. */
 export async function previewStockCount(
@@ -113,7 +137,16 @@ export async function previewStockCount(
   const checked = pkg.checkCountRows(
     rows,
     (sku) => (bySku.has(sku) ? "ok" : "unknown_sku"),
-    locations.map((l) => l.name),
+    locations,
+  );
+  // Which location is meant cannot be known, so nothing of the file is used (issue 1813).
+  const unclear = checked.issues.find((i) => i.problem === "ambiguous_location");
+  if (unclear) {
+    throw new AmbiguousLocationError(unclear.line, unclear.value);
+  }
+  const shared = sharesName(locations);
+  const byId = new Map(
+    locations.map((l) => [l.id, shared(l) ? `${l.name} (${l.id})` : l.name] as const),
   );
   const issues = [...checked.issues];
   const changes: CountChange[] = [];
@@ -131,20 +164,21 @@ export async function previewStockCount(
       });
       continue;
     }
-    const location = locations.find((l) => l.name === c.location)!;
-    const level = items[0]!.inventory?.location_levels?.find((l) => l.location_id === location.id);
+    const { location_id } = c;
+    const location = byId.get(location_id)!;
+    const level = items[0]!.inventory?.location_levels?.find((l) => l.location_id === location_id);
     const from = Number(level?.stocked_quantity ?? 0);
     if (from === c.quantity) {
-      correct.push({ sku: c.sku, location: location.name });
+      correct.push({ sku: c.sku, location, location_id });
       continue;
     }
     changes.push({
       line: c.line,
       sku: c.sku,
       title: v.product?.title ?? "",
-      location: location.name,
+      location,
       inventory_item_id: items[0]!.inventory_item_id,
-      location_id: location.id,
+      location_id,
       level_id: level?.id ?? null,
       from,
       to: c.quantity,
@@ -156,7 +190,7 @@ export async function previewStockCount(
     .digest("hex");
   return {
     locations: locations.map((l) => l.name),
-    not_sold: locations.filter((l) => sellable && !sellable.has(l.id)).map((l) => l.name),
+    not_sold: locations.filter((l) => sellable && !sellable.has(l.id)).map((l) => l.id),
     counted: checked.counted.length,
     changes,
     unchanged: correct.length,
@@ -170,12 +204,13 @@ const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"
 
 /**
  * The count sheet as CSV: one row per product with tracked stock and a SKU, per stock location,
- * quantity empty (a blind count: current stock is not shown).
+ * quantity empty (a blind count: current stock is not shown). Locations that share a name are
+ * written by ID, which the upload needs to tell them apart.
  */
 export async function stockCountTemplate(container: MedusaContainer): Promise<string> {
   const locations = await container
     .resolve(Modules.STOCK_LOCATION)
-    .listStockLocations({}, { select: ["name"], order: { name: "ASC" } });
+    .listStockLocations({}, { select: ["id", "name"], order: { name: "ASC" } });
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
     fields: ["sku", "manage_inventory", "product.title"],
@@ -185,9 +220,11 @@ export async function stockCountTemplate(container: MedusaContainer): Promise<st
     .filter((v) => v.sku && v.manage_inventory !== false)
     .sort((a, b) => a.sku.localeCompare(b.sku, "en"));
   const lines = [TEMPLATE_COLUMNS.join(",")];
+  const shared = sharesName(locations);
   for (const l of locations) {
+    const location = shared(l) ? l.id : l.name;
     for (const v of variants) {
-      lines.push([v.sku, l.name, "", v.product?.title ?? ""].map(csvCell).join(","));
+      lines.push([v.sku, location, "", v.product?.title ?? ""].map(csvCell).join(","));
     }
   }
   return lines.join("\n") + "\n";

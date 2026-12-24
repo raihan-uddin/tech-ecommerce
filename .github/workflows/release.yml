@@ -76,6 +76,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       ids: ${{ steps.ids.outputs.ids }}
+      action_keys: ${{ steps.ids.outputs.action_keys }}
       storefront: ${{ steps.ids.outputs.storefront }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -83,6 +84,8 @@ jobs:
       - id: ids
         run: |
           echo "ids=$(ls -d clients/*/ | xargs -n1 basename | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+          # client id -> name of its repository secret: my-shop -> NEXT_ACTIONS_KEY_MY_SHOP
+          echo "action_keys=$(ls -d clients/*/ | xargs -n1 basename | jq -R '{(.): ("NEXT_ACTIONS_KEY_" + (ascii_upcase | gsub("-"; "_")))}' | jq -sc add)" >> "$GITHUB_OUTPUT"
           if [ -f apps/storefront/package.json ]; then s=true; else s=false; fi
           echo "storefront=$s" >> "$GITHUB_OUTPUT"
 
@@ -98,6 +101,8 @@ jobs:
       fail-fast: true
       matrix:
         client: ${{ fromJSON(needs.clients.outputs.ids) }}
+    env:
+      ACTION_KEY_NAME: ${{ fromJSON(needs.clients.outputs.action_keys)[matrix.client] }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: "refs/tags/${{ env.TAG }}" }
@@ -108,6 +113,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The same key in every release keeps the ids of the server actions, so a tab opened before
+      # the deploy still works (issue 1847, docs/runbooks/rotate-secrets.md). Given to the build as a
+      # secret mount: it is not in the image's build history.
+      - name: Key for the server actions
+        env:
+          NEXT_ACTIONS_KEY: ${{ secrets[env.ACTION_KEY_NAME] }}
+        run: |
+          if [ -z "$NEXT_ACTIONS_KEY" ]; then
+            echo "::notice title=No server action key::The repository secret $ACTION_KEY_NAME is not set: this build makes a random key, so tabs opened before the deploy load again once."
+          fi
       # No secret in the image (#124), as in the backend job.
       - name: Fetch the image check
         run: |
@@ -115,9 +130,12 @@ jobs:
           git show FETCH_HEAD:tools/guardrails/check-image-secrets.sh > "$RUNNER_TEMP/check-image-secrets.sh"
           echo "SCAN_PLATFORM=${PLATFORMS%%,*}" >> "$GITHUB_ENV"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        env:
+          NEXT_ACTIONS_KEY: ${{ secrets[env.ACTION_KEY_NAME] }}
         with:
           context: .
           file: infra/docker/storefront.Dockerfile
+          secret-envs: next_actions_key=NEXT_ACTIONS_KEY
           platforms: ${{ env.SCAN_PLATFORM }}
           build-args: CLIENT=${{ matrix.client }}
           load: true
@@ -128,9 +146,12 @@ jobs:
           IMAGE: scan/storefront-${{ matrix.client }}:${{ env.TAG }}
         run: bash "$RUNNER_TEMP/check-image-secrets.sh" "$IMAGE"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        env:
+          NEXT_ACTIONS_KEY: ${{ secrets[env.ACTION_KEY_NAME] }}
         with:
           context: .
           file: infra/docker/storefront.Dockerfile
+          secret-envs: next_actions_key=NEXT_ACTIONS_KEY
           platforms: ${{ env.PLATFORMS }}
           # IMAGE_AVIF_CLIENTS (repository variable, empty by default): the client ids, separated
           # by spaces, whose image also serves AVIF photos (issue 22, docs/runbooks/deploy.md).
@@ -140,7 +161,9 @@ jobs:
           push: true
           tags: ${{ env.REGISTRY }}/storefront-${{ matrix.client }}:${{ env.TAG }}
           cache-from: type=gha,scope=storefront-${{ matrix.client }}
-          cache-to: type=gha,scope=storefront-${{ matrix.client }},mode=max
+          # mode=max also keeps the build stage, with the server action key in it. A tag's cache is
+          # the tag's own; a manual run's would be main's, which every pull request can read.
+          cache-to: ${{ github.event_name == 'push' && format('type=gha,scope=storefront-{0},mode=max', matrix.client) || '' }}
 
   # A GitHub Release with generated notes (merged PRs since the previous tag), once every image
   # is pushed. Re-running a tag (workflow_dispatch) keeps an existing release and its edited notes.

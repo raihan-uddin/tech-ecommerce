@@ -9,10 +9,14 @@ Free, no sign-up. A GitHub Actions workflow (`.github/workflows/uptime.yml`) pro
 | Check        | URL                                 | Passes when                                                                                           |
 | ------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | home         | `https://<domain>/`                 | 200                                                                                                   |
-| cart-summary | `https://<domain>/api/cart/summary` | 200 (it answers 503 when the backend is down, so it also proves the storefront can reach the backend) |
-| api-health   | `https://api.<domain>/health`       | 200                                                                                                   |
+| shop-status  | `https://<domain>/api/status`       | 200 (see below)                                                                                       |
+| api-health   | `https://api.<domain>/health`       | 200 (the backend's process runs; says nothing about the database or Redis)                            |
 | sitemap      | `https://<domain>/sitemap.xml`      | 200                                                                                                   |
 | certificate  | the shop's TLS certificate          | ends in 14 days or more (`UPTIME_CERT_DAYS` changes that; issue 29)                                   |
+
+**`/api/status` (issue 1872) is the check that says whether customers can order.** It answers 200 `ok` only when the shop reaches the backend and the backend reaches its database and Redis; else 503 `unavailable`, after about 4 seconds at most. It is never cached at Cloudflare or in a browser. The shop keeps one answer for 5 seconds for everybody, so calling it often costs the servers nothing. It does not say which part is down, because anyone can open it: look on the server ([incident.md](incident.md), "Admin and checkout fail, pages still show"). It does not cover search, email, payment providers or couriers, and it still answers `ok` while the maintenance page is on (then `home` fails).
+
+A shop on a release from before `/api/status` answers 404 there. `check.sh` then asks `/api/cart/summary` as it did before, and the line is named `cart-summary`. That older check only proves that the shop's own process runs: without a cart it answers 200 without asking the backend.
 
 ## Which shops are watched
 
@@ -37,9 +41,11 @@ GitHub runs scheduled workflows when it has capacity: on 13 Dec the 10-minute sc
    | Type    | URL                                 | Setting                                                               |
    | ------- | ----------------------------------- | --------------------------------------------------------------------- |
    | Keyword | `https://<domain>/`                 | keyword must **exist**: the shop's name as on the page (e.g. `Arvex`) |
-   | HTTP(s) | `https://api.<domain>/health`       |                                                                       |
-   | HTTP(s) | `https://<domain>/api/cart/summary` | (proves the storefront reaches the backend)                           |
+   | HTTP(s) | `https://api.<domain>/health`       | the backend's process runs                                            |
+   | HTTP(s) | `https://<domain>/api/status`       | see `/api/status` above; open it once first, it must say `ok`         |
    | HTTP(s) | `https://<domain>/sitemap.xml`      |                                                                       |
+
+   A monitor made earlier for `/api/cart/summary` is replaced by the `/api/status` one: it stays green while the backend is down.
 
    On the first monitor tick **SSL expiry reminder** (and, if offered, domain expiry).
 
@@ -77,6 +83,8 @@ An installation made before 24 Dec 2026 has only the first line. Add the second 
 **Failed background work (`log-alerts.sh`).** The worker tries an event again when one of its subscribers throws: 5 attempts in all, 5, 10, 20 and 40 seconds apart, and only the subscribers that failed run again. After the last attempt it logs one line, `[jobs] ALERT subscriber failed after 5 attempt(s): event=… subscribers=… ids=…` (names and record ids only), and the next run of the script emails it. A scheduled job is not tried again by Medusa: it runs at its next scheduled time. Each failed run is logged (`Scheduled job <name> failed with error: …`) and the email lists the job names with a count. Both lines are logged at error level, so they also reach the error tracker when `SENTRY_DSN` is set.
 
 **A lost activity log row (`log-alerts.sh`).** When a staff change was saved but its activity log row could not be written after every try, the backend logs `[audit] ALERT: entry lost after 5 attempts: action=… id=…` (the action and the record id only) and the same script emails it. At most one such email an hour, with up to 500 lines: the others wait in `/srv/<project>/log-alerts.audit-held` and go out after the hour. An older release of the script does not read that file: after going back to one, read it by hand (its lines go out when the newer script runs again). The line after it in the log (`[audit] lost entry: …`) names the staff member's id and the kind of error. Check the record in admin and the database's health; the row itself cannot be made afterwards.
+
+**Many email stops by one staff member (issue 1738).** `[audit] ALERT: more than 30 email stops in an hour by staff=…` means that one staff sign-in tried to stop emails for more than 30 addresses in an hour; the rest were refused. It is logged once an hour for each staff member and mailed as above. Find who it is by the id in the Activity log and ask them; if it was not them, switch the account off ([incident.md](incident.md)). Which addresses were stopped is not kept in readable form.
 
 What to do with an email about failed work:
 

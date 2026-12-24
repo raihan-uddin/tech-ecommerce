@@ -5,13 +5,14 @@ import type { BigNumberInput } from "@medusajs/framework/types";
  * Online payment gateways (#491). `slug` is the connector in the integrations store (keys and
  * the on/off switch), `provider_id` the Medusa payment provider, `code` what the storefront
  * shows. A gateway is offered only while its connector is switched on with every key saved.
- * `marks` are the footer's "We accept" marks the gateway stands for (issue 945; names from
+ * `name` is what staff read. `marks` are the footer's "We accept" marks the gateway stands for (issue 945; names from
  * `PAYMENT_MARKS` in @technova/clients/settings); `card_gateway` is its name in the footer's
  * "secured by …" line, for a gateway that takes cards.
  */
 export const GATEWAYS = [
   {
     slug: "sslcommerz",
+    name: "SSLCOMMERZ",
     provider_id: "pp_sslcommerz_default",
     code: "sslcommerz",
     marks: ["visa", "mastercard", "amex"],
@@ -19,6 +20,7 @@ export const GATEWAYS = [
   },
   {
     slug: "bkash",
+    name: "bKash",
     provider_id: "pp_bkash_default",
     code: "bkash",
     marks: ["bkash"],
@@ -28,8 +30,15 @@ export const GATEWAYS = [
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
 
+/** Said to the shopper when the chosen gateway is switched off or has no keys. */
+export const GATEWAY_UNAVAILABLE = "This payment method is not available.";
+
 export const isGatewayProvider = (providerId: unknown) =>
   GATEWAYS.some((g) => g.provider_id === providerId);
+
+/** The order id this gateway's merchant panel shows for a payment: for the log and for staff. */
+export const panelReference = (_slug: GatewaySlug, data: Record<string, unknown>) =>
+  String(data.ref);
 
 /** Gateways answer within 30 s by their own docs; the shopper is waiting, so we stop there. */
 export const GATEWAY_TIMEOUT_MS = 30_000;
@@ -39,6 +48,11 @@ export const GATEWAY_TIMEOUT_MS = 30_000;
  * response body (SSLCOMMERZ takes the store password in the query string).
  */
 export class GatewayError extends Error {}
+/**
+ * The gateway did not answer, or not readably: what was asked may or may not have happened.
+ * For a call that moves money this is "outcome unknown", never "not done".
+ */
+export class GatewayNoAnswer extends GatewayError {}
 
 /** One HTTP call to a gateway; the JSON body whatever the HTTP status. */
 export async function gatewayJson(
@@ -50,7 +64,7 @@ export async function gatewayJson(
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) });
   } catch {
-    throw new GatewayError(`${gateway} did not answer`);
+    throw new GatewayNoAnswer(`${gateway} did not answer`);
   }
   try {
     const body: unknown = await res.json();
@@ -58,7 +72,7 @@ export async function gatewayJson(
   } catch {
     // not JSON: handled below
   }
-  throw new GatewayError(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
+  throw new GatewayNoAnswer(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
 }
 
 /** The session amount as the gateways want it: "5120.00". */
@@ -93,3 +107,9 @@ export const cutText = (value: string, max: number) =>
 /** A display string from the shopper for the gateway's page: trimmed, capped, never trusted. */
 export const text = (value: unknown, max: number, fallback: string) =>
   (typeof value === "string" && cutText(value.trim(), max)) || fallback.slice(0, max);
+
+/** Like `text`, for an email or a phone number: whole, or the fallback. A part is another one. */
+export function whole(value: unknown, max: number, fallback: string) {
+  const own = typeof value === "string" ? value.trim() : "";
+  return own && cutText(own, max) === own ? own : fallback;
+}

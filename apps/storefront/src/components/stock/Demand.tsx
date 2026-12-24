@@ -16,6 +16,7 @@ import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import { dhakaLatest, dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
 import { AlertOwnNote, alertWaits } from "./AlertOwnNote.tsx";
@@ -90,7 +91,10 @@ export function NotifyForm({ variantId }: { variantId: string }) {
   const t = useTranslations("stock");
   const toast = useOptionalToast();
   const err = useErrorText();
-  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(notifyMe, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
+    safeAction(notifyMe, () => ({ status: "failed" }), keepTyped),
+    IDLE,
+  );
   const toasted = useRef(false);
   useEffect(() => {
     if (state.status === "sent" && !toasted.current) {
@@ -179,7 +183,10 @@ function RequestForm({
 }: RequestProductProps & { firstField: RefObject<HTMLInputElement | null>; onDone: () => void }) {
   const t = useTranslations("stock");
   const err = useErrorText();
-  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(requestProduct, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
+    safeAction(requestProduct, () => ({ status: "failed" }), keepTyped),
+    IDLE,
+  );
   const sent = state.status === "sent";
   // The form (and its focused submit button) is removed when sent: hand focus to Keep shopping.
   const sentPanel = useRef<HTMLDivElement>(null);

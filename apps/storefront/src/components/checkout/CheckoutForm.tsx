@@ -39,6 +39,8 @@ import {
 } from "react";
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
+import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
+import { dropUnsent, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
 import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
@@ -165,16 +167,60 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 }
 
 /**
+ * The server does not know this page's action any more: the tab is older than the last deploy, and
+ * no order was placed. The page loads again with what was filled in (issue 1847).
+ */
+function reloadWithDetails(form: FormData): boolean {
+  const text = (name: string) => String(form.get(name) ?? "");
+  const address = {
+    division: text("address.division"),
+    district: text("address.district"),
+    area: text("address.area"),
+    line: text("address.line"),
+  };
+  const details: CheckoutDefaults = {
+    name: text("name"),
+    phone: text("phone"),
+    email: text("email"),
+    note: text("note"),
+    method: text("method"),
+    ...(form.has("payment") ? { payment: text("payment") as PaymentCode } : {}),
+    ...(Object.values(address).every(Boolean) ? { address } : {}),
+  };
+  // Without storage a reload would lose what was typed: the page stays, with the error text.
+  if (keepUnsent(details) && reloadOnce()) return true;
+  dropUnsent();
+  return false;
+}
+
+export function CheckoutForm(p: CheckoutFormProps) {
+  const [unsent, setUnsent] = useState<CheckoutDefaults | null>(null);
+  useEffect(() => {
+    const kept = takeUnsent<CheckoutDefaults>();
+    if (wasReloaded() && kept) setUnsent(kept);
+  }, []);
+  return unsent ? <Form key="unsent" {...p} defaults={unsent} reloaded /> : <Form {...p} />;
+}
+
+/**
  * One-page checkout (T-07 198:7688, M08 30:15107; #205-#209): contact, delivery method, address
  * (home delivery only), the payment method the choice allows, note, summary and Place order.
  * Validated in the browser for instant messages and again by the server action.
  */
-export function CheckoutForm(p: CheckoutFormProps) {
+function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   const t = useTranslations("checkout");
   const tCart = useTranslations("cart");
-  const [state, action, pending] = useActionState<PlaceOrderState, FormData>(placeOrder, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<PlaceOrderState, FormData>(
+    safeAction(
+      placeOrder,
+      // Without an answer the order may exist all the same.
+      (_prev, lost) => ({ status: lost ? "noAnswer" : "error" }),
+      reloadWithDetails,
+    ),
+    {
+      status: "idle",
+    },
+  );
   // Without JavaScript the page is rendered anew with the answer: the fields start with what was
   // typed. With it they never left the screen, so only the first render reads this.
   const [asked] = useState(state.status === "price_changed" ? state.values : null);
@@ -256,7 +302,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const ga = useRef({ shipping: "", payment: "" });
   const gaCart = () => cartParams({ items: p.items, subtotal: p.subtotal, coupon: p.coupon });
   useEffect(() => {
-    track("begin_checkout", gaCart());
+    if (!p.reloaded) track("begin_checkout", gaCart());
     // Once, on arrival.
   }, []);
   const reportShipping = (m: string) => {
@@ -470,13 +516,15 @@ export function CheckoutForm(p: CheckoutFormProps) {
           ? t("error")
           : state.status === "unavailable"
             ? t("unavailable", { products: state.products.join(", ") })
-            : state.status === "gateway"
-              ? t("gateway")
-              : state.status === "empty"
-                ? t("empty")
-                : Object.keys(errors).length
-                  ? t("formError")
-                  : null;
+            : state.status === "noAnswer"
+              ? t("noAnswer")
+              : state.status === "gateway"
+                ? t("gateway")
+                : state.status === "empty"
+                  ? t("empty")
+                  : Object.keys(errors).length
+                    ? t("formError")
+                    : null;
   // The online-payment fee (issue 494) of the chosen method, on items + delivery, as the backend
   // charges it when the payment starts (same formula, `@technova/clients/payment-fee`). Free
   // delivery is already in `fee`, decided before the payment fee. Cash on delivery and pay at
@@ -795,7 +843,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
         >
           <Checkbox
             name="terms"
-            defaultChecked={!!asked}
+            defaultChecked={!!asked || !!p.reloaded}
             aria-invalid={errors.terms ? true : undefined}
             label={termsLabel}
           />
@@ -805,6 +853,10 @@ export function CheckoutForm(p: CheckoutFormProps) {
           {failure ? (
             <Alert variant="error" live>
               {failure}
+            </Alert>
+          ) : p.reloaded ? (
+            <Alert variant="info" live>
+              {t("reloaded")}
             </Alert>
           ) : null}
           {/* Desktop and tablet (TT-04 full-width bottom CTA); phones use the 84 px sticky bar. */}

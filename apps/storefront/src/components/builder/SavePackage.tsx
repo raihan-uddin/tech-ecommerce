@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useId } from "react";
 import { localePath } from "../../i18n/alternates.ts";
 import { saveBuilderPackage, type SaveState } from "../../lib/actions/builder-account.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import { cameraCount, defaultPackageName } from "../../lib/builder/account-view.ts";
 import { encodeState, type BuilderState } from "../../lib/builder/state.ts";
 import { routes } from "../../lib/routes.ts";
@@ -21,9 +22,12 @@ const focus =
 export function SavePackage({ state }: { state: BuilderState }) {
   const t = useTranslations("builder");
   const locale = useLocale() as "en" | "bn";
-  const [saved, action] = useActionState<SaveState, FormData>(saveBuilderPackage, {
-    status: "idle",
-  });
+  const [saved, action] = useActionState<SaveState, FormData>(
+    safeAction(saveBuilderPackage, () => ({ status: "error" }), keepTyped),
+    {
+      status: "idle",
+    },
+  );
   const id = useId();
   const n = cameraCount(state.answers);
   const suggested = defaultPackageName(

@@ -227,7 +227,10 @@ describe("applyFacetedListing", () => {
 });
 
 describe("paginated listing titles (issue 547)", () => {
-  const text = { title: "IP Camera in Bangladesh", description: "Buy IP cameras." };
+  const text = {
+    titles: ["IP Camera in Bangladesh", "IP Camera"],
+    descriptions: ["Buy IP cameras."],
+  } as const;
 
   it("keeps page 1 as it is", () => {
     expect(pagedSeo(text, 1, "Page")).toBe(text);
@@ -235,11 +238,11 @@ describe("paginated listing titles (issue 547)", () => {
 
   it("gives page 2+ its own title and description, in the page's language", () => {
     expect(pagedSeo(text, 2, "Page")).toEqual({
-      title: "IP Camera in Bangladesh – Page 2",
-      description: "Buy IP cameras. (Page 2)",
+      titles: ["IP Camera in Bangladesh – Page 2", "IP Camera – Page 2"],
+      descriptions: ["Buy IP cameras. (Page 2)"],
     });
-    expect(pagedSeo(text, 12, "পেজ").title).toBe("IP Camera in Bangladesh – পেজ 12");
-    const titles = [1, 2, 3].map((n) => pagedSeo(text, n, "Page").title);
+    expect(pagedSeo(text, 12, "পেজ").titles[0]).toBe("IP Camera in Bangladesh – পেজ 12");
+    const titles = [1, 2, 3].map((n) => pagedSeo(text, n, "Page").titles[0]);
     expect(new Set(titles).size).toBe(3);
   });
 });

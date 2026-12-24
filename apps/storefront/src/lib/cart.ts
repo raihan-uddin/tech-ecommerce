@@ -4,6 +4,7 @@ import type { HttpTypes } from "@medusajs/types";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { backendClientHeaders } from "./backend-headers.ts";
+import { isId } from "./id.ts";
 import { medusa } from "./medusa.ts";
 
 // The shopper's cart: id in an httpOnly cookie, read uncached on every request (never through
@@ -11,6 +12,12 @@ import { medusa } from "./medusa.ts";
 // src/lib/cart-owner.ts): once their session has ended, this browser's cart is refused.
 
 export const CART_COOKIE = "tn_cart";
+
+/** The id of the cart in this browser; a cookie that holds anything but an id is no cart. */
+export async function cartId(): Promise<string | undefined> {
+  const id = (await cookies()).get(CART_COOKIE)?.value;
+  return isId(id) ? id : undefined;
+}
 
 /**
  * Why the backend refuses this browser's cart, or null for any other error. "other": it is another
@@ -48,7 +55,7 @@ export async function pageCart(locale: string, page: "cart" | "checkout") {
  * completed (an order was placed from it). Throws when it is refused (`cartRefusal`).
  */
 export async function getCart(): Promise<HttpTypes.StoreCart | null> {
-  const id = (await cookies()).get(CART_COOKIE)?.value;
+  const id = await cartId();
   if (!id) return null;
   try {
     // Default fields: items, shipping methods, payment collection, totals, metadata.

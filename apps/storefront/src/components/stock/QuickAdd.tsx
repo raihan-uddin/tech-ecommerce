@@ -3,6 +3,7 @@
 import { Button } from "@technova/ui";
 import { useActionState, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /**
@@ -24,7 +25,7 @@ export function QuickAdd({
   /** "Add {title} to cart": the visible "Add" alone is ambiguous in a list. */
   ariaLabel: string;
 }) {
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(safeAdd(addToCart), {
     status: "idle",
   });
   return (
@@ -41,9 +42,6 @@ export function QuickAdd({
       >
         {state.status === "added" ? addedLabel : label}
       </Button>
-      <span role="status" className="sr-only">
-        {state.status === "added" ? addedLabel : ""}
-      </span>
       <CartDrawer state={state} />
     </form>
   );

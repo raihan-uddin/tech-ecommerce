@@ -13,6 +13,7 @@ import { IconCheck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { sendLead, type LeadState } from "../../lib/actions/builder-lead.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import type { LeadKind } from "../../lib/builder/lead.ts";
 import { dhakaLatest, dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { encodeState, type BuilderState } from "../../lib/builder/state.ts";
@@ -50,7 +51,10 @@ function LeadForm({
 }) {
   const t = useTranslations("builder");
   const locale = useLocale();
-  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(sendLead, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
+    safeAction(sendLead, () => ({ status: "failed" }), keepTyped),
+    IDLE,
+  );
   const sent = state.status === "sent";
   const sentPanel = useRef<HTMLDivElement>(null);
   const errorText: Record<FieldError, string> = {

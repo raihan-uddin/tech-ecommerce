@@ -1,0 +1,452 @@
+import { execSync } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+import { addFromProductPage, typeArea } from "./helpers.ts";
+
+// Forms of a tab that is older than the last deploy, or without a connection (issue 1847):
+// nothing is lost, nothing happens twice, and no page turns into the error page. Mock Store API
+// (E2E_MOCK=1). "Old" here: the action's id is changed on its way, so the real server answers that
+// it does not know it. The last group swaps the real build under the open tab.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+const PRODUCT = "/hikvision-ipc2102-4mp";
+const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+
+/** The server does not know the page's actions; `until` a reload, or for good. */
+async function oldTab(page: Page, until: "reload" | "forever" = "reload") {
+  let old = true;
+  if (until === "reload") page.on("framenavigated", () => (old = false));
+  await page.route("**/*", async (route) => {
+    const id = route.request().headers()["next-action"];
+    if (!old || !id) return route.fallback();
+    const unknown = id.slice(0, 2) + id.slice(2).replace(/./g, (c) => (c === "0" ? "1" : "0"));
+    await route.continue({ headers: { ...route.request().headers(), "next-action": unknown } });
+  });
+}
+/** Set on the page: gone after a reload. */
+const mark = (page: Page) => page.evaluate(() => void ((window as { same?: 1 }).same = 1));
+const reloaded = (page: Page) => page.evaluate(() => !(window as { same?: 1 }).same);
+const addNamed = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
+const addButton = (page: Page) => addNamed(page, "Add to Cart");
+const count = (page: Page) => page.getByTestId("cart-count").first();
+const errorPage = (page: Page) => page.getByRole("heading", { name: "Something went wrong" });
+
+async function fillCheckout(page: Page, phone: string) {
+  await page.getByLabel("Full name").fill("Rahim Ahmed");
+  await page.getByLabel("Mobile number").fill(phone);
+  await page.getByLabel("Special instructions").fill("Ring twice");
+  await page.getByLabel("Division").selectOption("dhaka");
+  await page.getByLabel("District").selectOption("dhaka");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
+  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  await page.getByLabel(/I agree/).check();
+}
+async function checkFilled(page: Page, phone: string) {
+  await expect(page.locator("[name=name]")).toHaveValue("Rahim Ahmed");
+  await expect(page.locator("[name=phone]")).toHaveValue(new RegExp(`${phone.slice(1)}$`));
+  await expect(page.locator("[name=note]")).toHaveValue("Ring twice");
+  await expect(page.locator("[name='address.division']")).toHaveValue("dhaka");
+  await expect(page.locator("[name='address.district']")).toHaveValue("dhaka");
+  await expect(page.locator("[name='address.line']")).toHaveValue("House 12, Road 4, Section 10");
+  await expect(page.locator("[name=terms]")).toBeChecked();
+}
+const placeOrder = (page: Page) => page.getByRole("button", { name: "Place Order" }).click();
+async function orders(page: Page, phone: string) {
+  const res = await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`);
+  return ((await res.json()) as { orders: unknown[] }).orders.length;
+}
+
+test.describe("old tab", () => {
+  for (const [prefix, button, notice] of [
+    [
+      "",
+      "Add to Cart",
+      "The shop was just updated, so your last step did not go through. Please try again.",
+    ],
+    ["/bn", "কার্টে যোগ করুন", "শপটি এইমাত্র আপডেট হয়েছে, তাই আপনার শেষ কাজটি হয়নি। আবার চেষ্টা করুন।"],
+  ] as const) {
+    test(`${prefix || "/en"}: Add to Cart loads the page again once, says so, and adds once`, async ({
+      page,
+    }) => {
+      await page.goto(`${prefix}${PRODUCT}`, { waitUntil: "networkidle" });
+      await mark(page);
+      await oldTab(page);
+      const add = addNamed(page, button);
+      await add.click();
+      await expect(page.getByTestId("toast").filter({ hasText: notice })).toBeVisible();
+      expect(await reloaded(page)).toBe(true);
+      await expect(count(page)).toHaveCount(0);
+      await add.click();
+      await expect(count(page)).toHaveAttribute("data-count", "1");
+      // The message is for this load only.
+      await page.reload();
+      await expect(count(page)).toHaveAttribute("data-count", "1");
+      await expect(page.getByTestId("toast")).toHaveCount(0);
+    });
+  }
+
+  test("a second unknown action does not load the page again: the form says it failed", async ({
+    page,
+  }) => {
+    await page.goto(PRODUCT, { waitUntil: "networkidle" });
+    await mark(page);
+    await oldTab(page, "forever");
+    await addButton(page).click();
+    await expect(page.getByTestId("toast").filter({ hasText: "just updated" })).toBeVisible();
+    expect(await reloaded(page)).toBe(true);
+    await mark(page);
+    await addButton(page).click();
+    await expect(page.getByText("Could not add to cart").first()).toBeVisible();
+    expect(await reloaded(page)).toBe(false);
+    await expect(count(page)).toHaveCount(0);
+  });
+
+  test("cart: the quantity stays as it was, and changes after the reload", async ({
+    page,
+    isMobile,
+  }) => {
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await page.goto("/cart", { waitUntil: "networkidle" });
+    await mark(page);
+    await oldTab(page);
+    const more = page.getByRole("button", { name: "Increase quantity" }).first();
+    await more.click();
+    await expect.poll(() => reloaded(page).catch(() => false)).toBe(true);
+    await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await more.click();
+    await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+  });
+
+  test("sign-in: what was typed stays, and the message offers the reload", async ({ page }) => {
+    await page.goto("/account/login", { waitUntil: "networkidle" });
+    await mark(page);
+    await oldTab(page);
+    const phone = page.getByRole("textbox", { name: "Mobile number" });
+    const password = page.getByLabel("Password");
+    await phone.fill("01712345678");
+    await password.fill("a password 1");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const toast = page
+      .getByTestId("toast")
+      .filter({ hasText: "Anything you typed here will be lost" });
+    await expect(toast).toBeVisible();
+    await expect(phone).toHaveValue(/1712345678$/);
+    await expect(password).toHaveValue("a password 1");
+    expect(await reloaded(page)).toBe(false);
+    await toast.getByRole("button", { name: "Reload" }).click();
+    await expect.poll(() => reloaded(page).catch(() => false)).toBe(true);
+  });
+
+  test("load more: nothing was typed, so the message does not speak of it", async ({ page }) => {
+    await page.goto("/cctv-camera", { waitUntil: "networkidle" });
+    await mark(page);
+    await oldTab(page);
+    await page.getByTestId("load-more").scrollIntoViewIfNeeded();
+    const toast = page.getByTestId("toast").filter({ hasText: "Please reload this page." });
+    await expect(toast).toBeVisible();
+    await expect(toast).not.toContainText("typed");
+    expect(await reloaded(page)).toBe(false);
+  });
+
+  test("a page opened from an email's link keeps the link's token for the reload", async ({
+    page,
+  }) => {
+    const token = `s.ok${Date.now()}.${"Ab3_-".repeat(9).slice(0, 43)}`;
+    await page.goto(`/email-preferences#token=${token}`, { waitUntil: "networkidle" });
+    await expect(page).toHaveURL((u) => !u.hash);
+    await mark(page);
+    await oldTab(page);
+    const stop = page.getByRole("button", { name: "Stop these emails" });
+    await stop.click();
+    await expect(page.getByTestId("toast").filter({ hasText: "just updated" })).toBeVisible();
+    expect(await reloaded(page)).toBe(true);
+    await expect(page).toHaveURL((u) => !u.hash);
+    await stop.click();
+    await expect(page.locator("main").getByRole("status")).toContainText("We will not email you");
+  });
+
+  test("checkout: everything that was filled in is back, and one order is placed", async ({
+    page,
+    isMobile,
+  }) => {
+    const phone = newPhone();
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await page.goto("/checkout", { waitUntil: "networkidle" });
+    await oldTab(page);
+    await fillCheckout(page, phone);
+    await placeOrder(page);
+    await expect(page.getByText("Your order has not been placed yet")).toBeVisible();
+    await checkFilled(page, phone);
+    expect(await orders(page, phone)).toBe(0);
+    // Nothing of it stays in the browser's storage.
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain("Rahim");
+    await placeOrder(page);
+    await expect(page).toHaveURL(/\/order-confirmed/);
+    expect(await orders(page, phone)).toBe(1);
+  });
+});
+
+test.describe("no connection", () => {
+  for (const [prefix, button, text] of [
+    ["", "Add to Cart", "No answer from the shop. Check your internet connection"],
+    ["/bn", "কার্টে যোগ করুন", "শপ থেকে কোনো উত্তর আসেনি।"],
+  ] as const) {
+    test(`${prefix || "/en"}: Add to Cart says that no answer came, and works once back online`, async ({
+      page,
+      context,
+    }) => {
+      await page.goto(`${prefix}${PRODUCT}`, { waitUntil: "networkidle" });
+      await mark(page);
+      await context.setOffline(true);
+      const add = addNamed(page, button);
+      await add.click();
+      await expect(page.getByText(text).first()).toBeVisible();
+      await expect(add).toBeEnabled();
+      await context.setOffline(false);
+      await add.click();
+      await expect(count(page)).toHaveAttribute("data-count", "1");
+      expect(await reloaded(page)).toBe(false);
+    });
+  }
+
+  test("checkout: the form stays as it was, and the order can be placed once back online", async ({
+    page,
+    context,
+    isMobile,
+  }) => {
+    const phone = newPhone();
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await page.goto("/checkout", { waitUntil: "networkidle" });
+    await fillCheckout(page, phone);
+    await context.setOffline(true);
+    await placeOrder(page);
+    await expect(page.getByText("Your order may already have been placed")).toBeVisible();
+    await expect(page.getByText("We could not place your order")).toHaveCount(0);
+    await checkFilled(page, phone);
+    await context.setOffline(false);
+    await placeOrder(page);
+    await expect(page).toHaveURL(/\/order-confirmed/);
+    expect(await orders(page, phone)).toBe(1);
+  });
+
+  test("cart: the line stays, with a message", async ({ page, context, isMobile }) => {
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await page.goto("/cart", { waitUntil: "networkidle" });
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Increase quantity" }).first().click();
+    await expect(page.getByText("Could not update your cart").first()).toBeVisible();
+    await expect(page.getByTestId("cart-line")).toHaveCount(1);
+    await expect(errorPage(page)).toHaveCount(0);
+  });
+});
+
+// The server does what was asked, and only its answer never arrives.
+/** A page with one item in the cart; the header's count is read once the page's script runs. */
+async function openWithOne(page: Page, path: string) {
+  await page.goto(path);
+  await expect(count(page)).toHaveAttribute("data-count", "1");
+}
+/** The next action runs on the server; the browser gets nothing (or a 502) back. */
+async function loseAnswer(page: Page, how: "cut" | "502" = "cut") {
+  let lost = false;
+  await page.route("**/*", async (route) => {
+    if (lost || !route.request().headers()["next-action"]) return route.fallback();
+    lost = true;
+    await route.fetch({ maxRedirects: 0 });
+    if (how === "cut") await route.abort("connectionreset");
+    else await route.fulfill({ status: 502, contentType: "text/html", body: "Bad gateway" });
+  });
+}
+test.describe("lost answer", () => {
+  const toast = (page: Page, text: string) => page.getByTestId("toast").filter({ hasText: text });
+
+  for (const how of ["cut", "502"] as const) {
+    test(`Add to Cart (${how}): the item is in, and the page says so`, async ({
+      page,
+      isMobile,
+    }) => {
+      await addFromProductPage(page, PRODUCT, isMobile);
+      await openWithOne(page, PRODUCT);
+      await loseAnswer(page, how);
+      await addButton(page).click();
+      await expect(toast(page, "Added to your cart")).toBeVisible();
+      await expect(count(page)).toHaveAttribute("data-count", "2");
+      await expect(page.getByText("Could not add to cart")).toHaveCount(0);
+    });
+  }
+
+  test("Quick view: the dialog closes, so the message can be read", async ({ page, isMobile }) => {
+    test.skip(isMobile, "phones have no Quick view");
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await openWithOne(page, "/cctv-camera");
+    const photos = page.waitForResponse((r) => !!r.request().headers()["next-action"]);
+    await page
+      .getByRole("button", { name: /^Quick view/ })
+      .first()
+      .click();
+    const dialog = page.getByRole("dialog");
+    const add = dialog.getByRole("button", { name: "Add to Cart" });
+    // Its photos are an action too, and must not be the one that is lost.
+    await photos;
+    await loseAnswer(page);
+    await add.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(toast(page, "Added to your cart")).toBeVisible();
+  });
+
+  test("Add to Cart: the count cannot be read either, so nothing is claimed", async ({
+    page,
+    isMobile,
+  }) => {
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await openWithOne(page, PRODUCT);
+    await loseAnswer(page);
+    await page.route("**/api/cart/summary", (r) => r.abort());
+    await addButton(page).click();
+    await expect(toast(page, "No answer from the shop")).toBeVisible();
+    await expect(page.getByText("Could not add to cart")).toHaveCount(0);
+  });
+
+  test("several at once: the cart changed, and the shopper is asked to look", async ({
+    page,
+    isMobile,
+  }) => {
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await openWithOne(page, "/imou-ipc2114-4mp");
+    await loseAnswer(page);
+    await page.getByTestId("bought-together").locator("form button[type=submit]").click();
+    const changed = toast(page, "your cart has changed");
+    await expect(changed).toBeVisible();
+    await changed.getByRole("link", { name: "View Cart" }).click();
+    await expect(page).toHaveURL(/\/cart$/);
+  });
+
+  for (const how of ["cut", "502"] as const) {
+    test(`Place Order (${how}): never says that there is no order, and makes one only`, async ({
+      page,
+      isMobile,
+    }) => {
+      const phone = newPhone();
+      await addFromProductPage(page, PRODUCT, isMobile);
+      await page.goto("/checkout", { waitUntil: "networkidle" });
+      await fillCheckout(page, phone);
+      await loseAnswer(page, how);
+      await placeOrder(page);
+      await expect(page.getByText("Your order may already have been placed")).toBeVisible();
+      await expect(page.getByText("We could not place your order")).toHaveCount(0);
+      expect(await orders(page, phone)).toBe(1);
+      await placeOrder(page);
+      await expect(page.getByText("this order was already placed")).toBeVisible();
+      expect(await orders(page, phone)).toBe(1);
+    });
+  }
+});
+
+test("lost answer, online payment: pressing again opens the payment page, and one order comes of it", async ({
+  page,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await addFromProductPage(page, PRODUCT, isMobile);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const gateway = (state: "unpaid" | "paid") =>
+    page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
+      data: { state, gateways: ["bkash"] },
+    });
+  await gateway("unpaid");
+  await page.route("https://sandbox.payment.bkash.com/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: "<h1>Pay here</h1>" }),
+  );
+  await page.goto("/checkout", { waitUntil: "networkidle" });
+  const site = new URL(page.url()).origin;
+  await fillCheckout(page, phone);
+  await page.getByRole("radio", { name: /bKash/ }).check();
+  await loseAnswer(page);
+  await placeOrder(page);
+  await expect(page.getByText("Your order may already have been placed")).toBeVisible();
+  expect(await orders(page, phone)).toBe(0);
+  await placeOrder(page);
+  await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
+  expect(await orders(page, phone)).toBe(0);
+  await gateway("paid");
+  await page.goto(`${site}/checkout/payment/return`);
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  expect(await orders(page, phone)).toBe(1);
+});
+
+test("checkout: details kept for a reload are gone once another page opens, or when they are old", async ({
+  page,
+  isMobile,
+}) => {
+  await addFromProductPage(page, PRODUCT, isMobile);
+  const keep = (age: number) =>
+    page.evaluate((at) => {
+      sessionStorage.setItem("tn-reloaded", "1");
+      sessionStorage.setItem(
+        "tn-checkout-unsent",
+        JSON.stringify({ at, details: { name: "Rahim Ahmed", phone: "", email: "" } }),
+      );
+    }, Date.now() - age);
+  const kept = () => page.evaluate(() => sessionStorage.getItem("tn-checkout-unsent"));
+  const name = page.locator("[name=name]");
+
+  await page.goto("/checkout");
+  await keep(0);
+  await page.goto("/checkout");
+  await expect(name).toHaveValue("Rahim Ahmed");
+  expect(await kept()).toBeNull();
+
+  await keep(3 * 60_000);
+  await page.goto("/checkout");
+  await expect.poll(kept).toBeNull();
+  await expect(name).toHaveValue("");
+
+  await keep(0);
+  await page.goto("/cart");
+  await expect.poll(kept).toBeNull();
+});
+
+// Two real builds of the same client (e2e/README.md "Swapping the build"). The command swaps the
+// one that is served and returns when it answers. E2E_SWAP_KEY says whether both builds were made
+// with the same key.
+test.describe("the build is swapped under the open tab", () => {
+  const swap = () => execSync(process.env.E2E_SWAP_CMD!, { stdio: "ignore", timeout: 60_000 });
+  const sameKey = process.env.E2E_SWAP_KEY === "same";
+  test.skip(!process.env.E2E_SWAP_CMD, "needs two builds: E2E_SWAP_CMD and E2E_SWAP_KEY");
+  test.describe.configure({ mode: "serial" });
+
+  test("Add to Cart", async ({ page }) => {
+    await page.goto(PRODUCT, { waitUntil: "networkidle" });
+    swap();
+    await addButton(page).click();
+    if (!sameKey) {
+      await expect(page.getByTestId("toast").filter({ hasText: "just updated" })).toBeVisible();
+      await expect(count(page)).toHaveCount(0);
+      await addButton(page).click();
+    }
+    // With the same key the first tap adds. Next may then load the page again by itself, since its
+    // data comes from another build: still one item, and nothing to tap again.
+    await expect(count(page)).toHaveAttribute("data-count", "1");
+    await page.goto("/cart");
+    await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
+    await expect(page.getByTestId("toast").filter({ hasText: "just updated" })).toHaveCount(0);
+  });
+
+  test("checkout", async ({ page, isMobile }) => {
+    const phone = newPhone();
+    await addFromProductPage(page, PRODUCT, isMobile);
+    await page.goto("/checkout", { waitUntil: "networkidle" });
+    await fillCheckout(page, phone);
+    swap();
+    await placeOrder(page);
+    if (!sameKey) {
+      await expect(page.getByText("Your order has not been placed yet")).toBeVisible();
+      await checkFilled(page, phone);
+      await placeOrder(page);
+    }
+    await expect(page).toHaveURL(/\/order-confirmed/);
+    expect(await orders(page, phone)).toBe(1);
+  });
+});

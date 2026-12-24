@@ -6,7 +6,13 @@ import { useLocale, useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { Link } from "../../i18n/navigation.ts";
-import { removeLine, updateLine, type AddedLineInfo } from "../../lib/actions/cart.ts";
+import {
+  removeLine,
+  updateLine,
+  type AddedLineInfo,
+  type LineState,
+} from "../../lib/actions/cart.ts";
+import { settle } from "../../lib/safe-action.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
 import type { AddedState } from "../../lib/cart-drawer-bus.ts";
 import type { CartView } from "../../lib/cart-view.ts";
@@ -41,10 +47,10 @@ function UndoCartButton({
           const fd = new FormData();
           fd.set("line_id", line.lineId);
           if (line.previousQuantity > 0) fd.set("quantity", String(line.previousQuantity));
-          const res =
-            line.previousQuantity > 0
-              ? await updateLine({ status: "idle" }, fd)
-              : await removeLine({ status: "idle" }, fd);
+          const res = await settle<LineState>(
+            () => (line.previousQuantity > 0 ? updateLine : removeLine)({ status: "idle" }, fd),
+            () => ({ status: "error" }),
+          );
           setBusy(false);
           if (res.cart) publishCart(res.cart);
           onUndone(res.cart, res.status === "error");
@@ -90,8 +96,7 @@ export function CartDrawerHost({
   useEffect(() => {
     if (added.at <= shownAt.current) return;
     shownAt.current = added.at;
-    setCart(added.cart);
-    publishCart(added.cart);
+    setCart(added.cart); // the header has it already (CartDrawerLazy)
     setEdited(false);
     setOpen(true);
     dismissAdded.current?.();
