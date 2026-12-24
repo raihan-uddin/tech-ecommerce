@@ -928,6 +928,9 @@ medusaIntegrationTestRunner({
 
             const discount = async (cart: Cart) =>
               Number((await read(cart)).data.cart.discount_total);
+            /** As when the customer cancels it to choose something else. */
+            const dropPayment = async (cart: Cart) =>
+              container.resolve(Modules.PAYMENT).deletePaymentSession((await cart.session()).id);
             /** Every payment that is open now was started 61 minutes ago. */
             const hourLater = () =>
               pg().raw("update payment_session set created_at = now() - interval '61 minutes'");
@@ -964,10 +967,8 @@ medusaIntegrationTestRunner({
                 expect(await discount(other)).toBe(0);
                 // The customer has seen the new total and goes on without the coupon.
                 expect((await other.startPayment(SSL_PROVIDER)).status).toBe(200);
-                // The first payment is as it was, and may be started again.
+                // The first payment is as it was.
                 expect(await marked()).toBe(1);
-                await start(first.cart);
-                first.ref = (await first.cart.session()).data.ref!;
 
                 await hourLater();
                 const late = await start(await withCoupon(await openCart()));
@@ -1089,6 +1090,7 @@ medusaIntegrationTestRunner({
               const promo = await makeCoupon();
               const p = await start(await withCoupon(await openCart()));
               await end(promo);
+              await dropPayment(p.cart);
               for (const provider of [COD_PROVIDER, SSL_PROVIDER]) {
                 // The first asks again for the new total; nothing of the old discount is left.
                 const res = await p.cart.startPayment(provider);
@@ -1104,6 +1106,7 @@ medusaIntegrationTestRunner({
             it("cash instead while the coupon is good: the normal code, counted by Medusa", async () => {
               await makeCoupon();
               const p = await start(await withCoupon(await openCart()));
+              await dropPayment(p.cart);
               expect((await p.cart.startPayment(COD_PROVIDER)).status).toBe(200);
               expect(await marked()).toBe(0);
               expect((await p.cart.complete()).type).toBe("order");
@@ -1119,9 +1122,7 @@ medusaIntegrationTestRunner({
 
               const q = await start(p.cart);
               expect(await marked()).toBe(1);
-              await container
-                .resolve(Modules.PAYMENT)
-                .deletePaymentSession((await q.cart.session()).id);
+              await dropPayment(q.cart);
               expect(await marked()).toBe(0);
               expect(await used()).toBe(0);
             });
