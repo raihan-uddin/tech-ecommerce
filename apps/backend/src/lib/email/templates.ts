@@ -30,6 +30,8 @@ export type OrderEmailData = {
     phone: string | null;
     fulfilment: "delivery" | "pickup";
     pickup_ready: boolean; // order.metadata.pickup_ready (#624)
+    /** A parcel is on its way or delivered, or the pickup is ready or collected. */
+    moved_on?: boolean;
     payment: "cod" | "showroom" | "other";
     items: { title: string; quantity: number; total: number }[];
     subtotal: number;
@@ -441,11 +443,19 @@ export function renderEmail(
         t.placedSubject(o.display_id),
         [
           { h: t.placedHeading },
-          {
-            p: [o.fulfilment === "pickup" ? t.tellWhenReady : t.callToConfirm, paySentence(t, o)]
-              .filter(Boolean)
-              .join(" "),
-          },
+          // Sent late (a retry): the receipt, without next steps that are already done.
+          ...(o.moved_on
+            ? []
+            : [
+                {
+                  p: [
+                    o.fulfilment === "pickup" ? t.tellWhenReady : t.callToConfirm,
+                    paySentence(t, o),
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
+                },
+              ]),
           ...summary(t, o),
           ...contact(t, data.store, o.fulfilment === "pickup"),
         ],
