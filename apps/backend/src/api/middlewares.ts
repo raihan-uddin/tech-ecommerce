@@ -62,6 +62,7 @@ import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
+import { ReturnRequestBody } from "./store/orders/[id]/return-request/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
 import {
   AcceptQuotationBody,
@@ -77,7 +78,15 @@ import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
-import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
+import {
+  holdOrderLock,
+  orderInBody,
+  orderInPath,
+  orderOfPayment,
+  orderOfReturn,
+  refuseOpenChange,
+  refuseUnusedOrderRoute,
+} from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
@@ -886,12 +895,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payments/:id/refund",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create")],
+      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderOfPayment), refuseOpenChange],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create")],
+      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderInPath), refuseOpenChange],
     },
     // Batch invoices hold customers' names, phones and addresses (security review M1): a bound
     // on how many one staff member can pull, counted per user (a showroom shares one IP).
@@ -1150,6 +1159,24 @@ export default defineMiddlewares({
         validateAndTransformBody(CancelOrderBody),
       ],
     },
+    // Customer return request (issue 230): the order's signed-in customer only; the route
+    // answers 404 to anyone else. 10 requests per IP in 15 min, like the self-cancel, and 5 per
+    // customer in an hour whatever the address (after authenticate, which names the customer).
+    {
+      matcher: "/store/orders/:id/return-request",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/orders/:id/return-request",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "order-return-request", windowSec: 900, perIp: 10 }),
+        authenticate("customer", ["session", "bearer"]),
+        perCustomer("order-return-request-customer", 5),
+        validateAndTransformBody(ReturnRequestBody),
+      ],
+    },
     // One order: its customer, or whoever has the token handed out at checkout (security
     // review L3, src/lib/order-access.ts). Core shows it to anyone with the id.
     {
@@ -1172,7 +1199,25 @@ export default defineMiddlewares({
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
       methods: ["POST"],
-      middlewares: [holdOrderLockForFulfilment],
+      middlewares: [holdOrderLock(orderInPath)],
+    },
+    // Whatever begins an order change runs alone per order (security review of PR 1680).
+    ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(
+      (matcher) => ({
+        matcher,
+        methods: ["POST" as const],
+        middlewares: [holdOrderLock(orderInBody)],
+      }),
+    ),
+    {
+      matcher: "/admin/returns/:id/receive",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderOfReturn)],
+    },
+    {
+      matcher: "/admin/orders/:id/transfer",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath)],
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).

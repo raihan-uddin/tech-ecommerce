@@ -55,6 +55,7 @@ export const TEMPLATES = [
   "order-canceled",
   "staff-new-order",
   "staff-customer-cancel",
+  "staff-return-request",
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 
@@ -476,6 +477,22 @@ export function renderEmail(
         data.store,
       );
     }
+    case "staff-return-request":
+      return render(
+        "en",
+        `Order #${o.display_id}: the customer asks to return items`,
+        [
+          { h: `The customer asks to return items from order #${o.display_id}` },
+          {
+            p: 'Nothing was confirmed or refunded. Open the order in the admin: under "Return initiated", choose Continue to see the items, the reason and the customer\'s note. Confirm the return to accept it, or cancel it and tell the customer. Until then no other change can be made to the order.',
+          },
+          {
+            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+          },
+          ...summary(t, o),
+        ],
+        data.store,
+      );
   }
 }
 
