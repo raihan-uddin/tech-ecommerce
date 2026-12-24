@@ -47,14 +47,17 @@ const pgOf = (scope: MedusaContainer) =>
 
 const normal = (email: string) => email.trim().toLowerCase();
 
-/** Plain SHA-256, not keyed: see models/email-opt-out.ts. */
+/**
+ * Plain SHA-256, not keyed: see models/email-opt-out.ts. The only place an address is hashed:
+ * look-ups call this, never a hash in SQL, whose trimming and lower case could differ.
+ */
 export const emailHash = (email: string) =>
   createHash("sha256").update(normal(email)).digest("hex");
 
 /**
  * Own subkey of COOKIE_SECRET (required in production by medusa-config.ts). After the secret is
- * rotated old links answer `invalid_token` and the page names the other ways; stops that were
- * already asked for do not depend on it.
+ * rotated old links answer `invalid_token`; stops that were already asked for do not depend on
+ * it. Restarting then needs an account with the address confirmed: staff cannot do it.
  */
 const mac = (ref: string, id: string, email: string) =>
   createHmac(
@@ -97,10 +100,10 @@ async function setReceive(
 ) {
   const hash = emailHash(email);
   if (receive) {
-    await pgOf(scope).raw(`delete from email_opt_out where email_hash = ? and topic = ?`, [
-      hash,
-      topic,
-    ]);
+    await pgOf(scope).raw(
+      `delete from email_opt_out where email_hash = ? and topic = ? and deleted_at is null`,
+      [hash, topic],
+    );
     return;
   }
   const products = await pgOf(scope).transaction(async (trx) => {
