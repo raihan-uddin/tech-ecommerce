@@ -414,6 +414,15 @@ medusaIntegrationTestRunner({
         expect(await total(two)).toBe(3000 + delivery);
         const rest = await packLine(line("BACK-B"));
         expect(await toCollect(two, rest)).toBe(3000 + delivery);
+
+        // It was the only product: such an order is cancelled, before it is taken off or after.
+        await inStock(1);
+        const three = await sent(1);
+        expect((await notArrived(three.id, three.f, LOST)).status).toBe(200);
+        await edit(three.id, quantityOf((await order(three.id)).items[0].id, 0));
+        expect(await total(three.id)).toBe(delivery);
+        expect((await post(`/admin/orders/${three.id}/cancel`)).status).toBe(200);
+        expect((await order(three.id)).status).toBe("canceled");
       });
 
       it("roles: packing staff say came back; lost is for the Owner and the Manager", async () => {
