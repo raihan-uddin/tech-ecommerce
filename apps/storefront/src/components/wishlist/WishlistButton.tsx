@@ -28,23 +28,24 @@ const focus =
  * the browser, a customer's in the account; lib/wishlist-store.ts). `icon`: the 40 px square of
  * product cards (F-29 252:51821); `link`: the buy box's "Add to Wishlist" (T-03 198:3457).
  * The server renders it unsaved (cached pages); the state comes after hydration.
- * `refreshOnRemove`: the wishlist page reloads its list after a removal.
+ * `onWishlistPage`: every product there is saved, so the heart says so from the start, and the page
+ * reloads its list after a removal.
  */
 export function WishlistButton({
   variantId,
   labels,
   variant = "icon",
-  refreshOnRemove,
+  onWishlistPage = false,
   className,
 }: {
   variantId: string;
   labels: WishlistLabels;
   variant?: "icon" | "link";
-  refreshOnRemove?: boolean;
+  onWishlistPage?: boolean;
   className?: string;
 }) {
   const list = useSyncExternalStore(subscribeWishlist, getWishlist, () => null);
-  const saved = list?.includes(variantId) ?? false;
+  const saved = list?.includes(variantId) ?? onWishlistPage;
   const [busy, setBusy] = useState(false);
   const toast = useOptionalToast();
   const router = useRouter();
@@ -56,11 +57,11 @@ export function WishlistButton({
   async function onClick() {
     if (busy) return;
     setBusy(true);
-    const outcome = await toggleWishlist(variantId);
+    const outcome = await toggleWishlist(variantId, saved);
     setBusy(false);
     if (outcome === "full" || outcome === "error") {
       toast?.({ variant: "error", message: outcome === "full" ? labels.full : labels.error });
-    } else if (outcome === "removed" && refreshOnRemove) {
+    } else if (outcome === "removed" && onWishlistPage) {
       router.refresh();
     }
   }
