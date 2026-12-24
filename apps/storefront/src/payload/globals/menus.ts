@@ -150,7 +150,12 @@ const knownLinks: GlobalBeforeChangeHook = async ({ data, req }) => {
 export const Menus: GlobalConfig = {
   slug: "menus",
   label: bilingual("Menus", "মেনু"),
-  admin: { group: bilingual("Content", "কনটেন্ট") },
+  admin: {
+    group: bilingual("Content", "কনটেন্ট"),
+    components: {
+      elements: { PublishButton: "./payload/admin/publish-button.tsx#PublishFromOpenVersion" },
+    },
+  },
   access: {
     read: readPublished,
     readVersions: contentView,

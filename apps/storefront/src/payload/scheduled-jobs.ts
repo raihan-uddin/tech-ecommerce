@@ -224,8 +224,8 @@ export async function scheduleNotes(
     }),
   ]);
   const publishedAt = Date.parse(live.docs[0]?.updatedAt ?? "") || 0;
-  const bn = language === "bn-BD";
-  const when = new Intl.DateTimeFormat(bn ? "bn-BD-u-nu-latn" : "en-GB", {
+  const reader = { i18n: { language } };
+  const when = new Intl.DateTimeFormat(language === "bn-BD" ? "bn-BD-u-nu-latn" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
     hourCycle: "h23",
@@ -238,22 +238,25 @@ export async function scheduleNotes(
     if (job.hasError) {
       // Published since: the failure is settled.
       if (publishedAt > due) return [];
-      const text = bn
-        ? `নির্ধারিত সময়ে ${publish ? "প্রকাশ করা" : "সাইট থেকে সরানো"} যায়নি (${time})। লেখা দেখে আবার সময় ঠিক করুন।`
-        : `Scheduled ${publish ? "publish" : "unpublish"} failed (${time}). Check the document and schedule it again.`;
-      return [{ state: "failed", text }];
+      const text = bilingual(
+        `Scheduled ${publish ? "publish" : "unpublish"} failed (${time}). Check the document and schedule it again.`,
+        `নির্ধারিত সময়ে ${publish ? "প্রকাশ করা" : "সাইট থেকে সরানো"} যায়নি (${time})। লেখা দেখে আবার সময় ঠিক করুন।`,
+      );
+      return [{ state: "failed", text: say(reader, text) }];
     }
     if (due < now - OVERDUE_MS) {
-      const text = bn
-        ? publish
+      const text = bilingual(
+        `Scheduled ${publish ? "publish" : "unpublish"} is overdue (${time}).`,
+        publish
           ? `নির্ধারিত প্রকাশ এখনও হয়নি (${time})।`
-          : `নির্ধারিত সময় পার হলেও সাইট থেকে সরানো হয়নি (${time})।`
-        : `Scheduled ${publish ? "publish" : "unpublish"} is overdue (${time}).`;
-      return [{ state: "overdue", text }];
+          : `নির্ধারিত সময় পার হলেও সাইট থেকে সরানো হয়নি (${time})।`,
+      );
+      return [{ state: "overdue", text: say(reader, text) }];
     }
-    const text = bn
-      ? `${publish ? "প্রকাশ হবে" : "সাইট থেকে সরানো হবে"}: ${time}।`
-      : `${publish ? "Publishes" : "Unpublishes"} on ${time}.`;
-    return [{ state: "waiting", text }];
+    const text = bilingual(
+      `${publish ? "Publishes" : "Unpublishes"} on ${time}.`,
+      `${publish ? "প্রকাশ হবে" : "সাইট থেকে সরানো হবে"}: ${time}।`,
+    );
+    return [{ state: "waiting", text: say(reader, text) }];
   });
 }
