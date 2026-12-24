@@ -9,7 +9,7 @@ import { getOrderDetail, requireCustomer } from "../../../../../../lib/account.t
 import { requestReturn } from "../../../../../../lib/actions/account.ts";
 import { backendClientHeaders } from "../../../../../../lib/backend-headers.ts";
 import { href } from "../../../../../../lib/catalog/categories.ts";
-import { hasContentPage } from "../../../../../../lib/content.ts";
+import { hasContentPage, returnFormNote } from "../../../../../../lib/content.ts";
 import { getReturnInfo } from "../../../../../../lib/order-return.ts";
 import { routes } from "../../../../../../lib/routes.ts";
 
@@ -73,6 +73,7 @@ export default async function ReturnRequestPage({ params }: Props) {
             policyHref={
               hasContentPage("warranty", locale) ? href(routes.warranty, locale) : undefined
             }
+            policyCondition={returnFormNote(locale)}
             request={requestReturn.bind(null, id)}
           />
         </NextIntlClientProvider>

@@ -141,6 +141,7 @@ import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/co
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
+import { sessionStartData } from "../lib/payments/session-data";
 import { plainPathOnly } from "../lib/plain-path";
 import { rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
@@ -1192,6 +1193,20 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
     },
+    // Core's cancel, and handing the order to a guest, write first and then fail while a change
+    // is open: refused before anything is written.
+    ...["/admin/orders/:id/cancel", "/admin/orders/:id/transfer/guest"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
+    })),
+    {
+      // Core's cancel refunds what is captured: a capture must not land between the customer's or
+      // the pickup hold's last check and that cancel, or a refund would start with no staff.
+      matcher: "/admin/payments/:id/capture",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderOfPayment)],
+    },
     // Whatever begins an order change runs alone per order (security review of PR 1680).
     ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(
       (matcher) => ({
@@ -1366,7 +1381,12 @@ export default defineMiddlewares({
     {
       matcher: "/store/payment-collections/:id/payment-sessions",
       methods: ["POST"],
-      middlewares: [showroomSessionGuard, gatewaySessionGuard, paymentFeeOnSession],
+      middlewares: [
+        showroomSessionGuard,
+        gatewaySessionGuard,
+        sessionStartData,
+        paymentFeeOnSession,
+      ],
     },
     // Store pickup switch (issue 1434, Theme & layout `store_pickup`): while it is off the pickup
     // options are not listed and cannot be chosen, and "Pay at showroom" (above) is refused.

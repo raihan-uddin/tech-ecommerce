@@ -1182,6 +1182,7 @@ for (const bn of [false, true]) {
     const order = await placeOrder(request, token);
     const packed = await placeOrder(request, token);
     const raced = await placeOrder(request, token);
+    const changed = await placeOrder(request, token);
     await staff(request, packed.id, { tracking: { packed_at: "2026-12-02T04:00:00.000Z" } });
     const prefix = bn ? "/bn" : "";
     const words = bn
@@ -1194,6 +1195,7 @@ for (const bn of [false, true]) {
           done: "আপনার অর্ডার বাতিল হয়েছে।",
           cancelled: "বাতিল",
           packed: /অর্ডারটি প্যাক হয়ে গেছে/,
+          changeOpen: /একটি পরিবর্তনের কাজ আগে থেকেই চলছে.*আমাদের কল করুন/,
         }
       : {
           button: "Cancel order",
@@ -1204,6 +1206,7 @@ for (const bn of [false, true]) {
           done: "Your order is cancelled.",
           cancelled: "Cancelled",
           packed: /This order is already packed/,
+          changeOpen: /already processing a change on this order.*Please call us/,
         };
     await signIn(page, phone, `${prefix}/account/orders/${order.id}`, bn);
     const main = page.locator("main");
@@ -1239,6 +1242,14 @@ for (const bn of [false, true]) {
     await page.getByRole("dialog").getByRole("button", { name: words.confirm }).click();
     await expect(main.getByText(words.packed)).toBeVisible();
     await expect(button).toHaveCount(0);
+
+    // Staff have a change open on the order: refused, and the page asks to call.
+    await staff(request, changed.id, { change_open: true });
+    await page.goto(`${prefix}/account/orders/${changed.id}`);
+    await button.click();
+    await page.getByRole("dialog").getByRole("button", { name: words.confirm }).click();
+    await expect(main.getByText(words.changeOpen)).toBeVisible();
+    await expect(main.getByTestId("order-status")).not.toHaveText(words.cancelled);
   });
 }
 
@@ -1329,6 +1340,7 @@ for (const bn of [false, true]) {
     await expect(rows).toHaveCount(2);
     // The shop's own conditions are on its policy page: linked above the button, on both clients.
     await expect(main.getByText(words.policyNote)).toBeVisible();
+    await expect(main.getByText(bn ? /আনবক্সিং ভিডিও/ : /unboxing video/i)).toBeVisible();
     await expect(main.getByRole("link", { name: words.policyLink, exact: true })).toHaveAttribute(
       "href",
       `${prefix}/warranty`,

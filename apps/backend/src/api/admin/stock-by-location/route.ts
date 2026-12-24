@@ -14,9 +14,9 @@ const StockQuery = z.object({
 
 /**
  * GET /admin/stock-by-location (`stock.view`, issue 315): stock per variant and location.
- * Query: q (product name, variant name or SKU), low (`true` = low or out of stock only), limit,
- * offset. → { locations: [{id, name, skus_in_stock, editable}], rows, count, offset, limit }.
- * Every location is shown; `editable` says where this staff member may change stock (their own
+ * Query: q (product name, variant name or SKU), low (`true` = low, out of stock or at a reorder point), limit,
+ * offset. → { locations: [{id, name, skus_in_stock, sells, editable}], rows, count, offset, limit }.
+ * Every location is shown; `sells` says whether the shop sells from it (issue 1761), `editable` says where this staff member may change stock (their own
  * location when limited to one, issue 1615). No price or cost is returned.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
@@ -29,9 +29,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     loadStockByLocation(req.scope, staffAccess(req)),
     listPoints(req.scope),
   ]);
-  // Reorder points (issue 316): each row also carries `reorder_at` (over all locations) and
-  // `reorder_at_by_location`. A row with a point is low when its stock is at or below the point;
-  // a row without one keeps the shop's low-stock level (lib/reorder-points.ts).
+  // Reorder points (issue 316): each row also carries `reorder_at` (over all locations),
+  // `reorder_at_by_location` and `reorder_reached` (which are reached). `status` stays the shop's
+  // stock state whatever the points say (lib/reorder-points.ts).
   const all = withReorderPoints(
     stock,
     points,
