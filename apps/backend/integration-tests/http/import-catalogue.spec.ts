@@ -1028,6 +1028,229 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("#1818: an empty Bangla label counts as removed by staff only when the activity log shows its old text; options too", async () => {
+        const container = getContainer();
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const actor = { user_id: "user_1", role: "manager", ip: null };
+        const edit = (id: string, input: Record<string, unknown>) =>
+          updateAttributeWorkflow(container).run({ input: { id, actor, ...input } });
+        const get = async (key: string) => (await attrs.listAttributes({ key }))[0]!;
+        const stored = (list: unknown) => list as Record<string, unknown>;
+
+        // As an older version stored them: empty Bangla that nobody removed.
+        await attrs.createAttributes([
+          {
+            key: "signal",
+            label: { en: "Signal", bn: "" },
+            type: "enum",
+            options: stored([
+              { value: "hd_analog", label: { en: "HD analog", bn: "" } },
+              { value: "hybrid", label: { en: "Hybrid", bn: "" } },
+            ]),
+          },
+          { key: "audio", label: { en: "Audio", bn: "" }, type: "boolean" },
+          {
+            key: "power",
+            label: { en: "Power", bn: "" },
+            type: "enum_multi",
+            options: stored([
+              { value: "12v", label: { en: "12V DC", bn: "" } },
+              { value: "solar", label: { en: "Solar", bn: "" } },
+              { value: "battery", label: { en: "Battery", bn: "ব্যাটারি" } },
+            ]),
+          },
+        ]);
+        // Staff rename two in English only, and remove the Bangla of an option.
+        await edit((await get("audio")).id, { label: { en: "Sound" } });
+        await edit((await get("signal")).id, {
+          options: [
+            { value: "hd_analog", label: { en: "HD analog" } },
+            { value: "hybrid", label: { en: "HD + IP" } },
+          ],
+        });
+        await edit((await get("power")).id, {
+          options: [
+            { value: "12v", label: { en: "12V DC" } },
+            { value: "solar", label: { en: "Solar" } },
+            { value: "battery", label: { en: "Battery" } },
+          ],
+        });
+
+        // signal and its option hd_analog, power and its option solar. Not the two renamed ones:
+        // the old name's Bangla would not fit.
+        const file = { categories, products: [] };
+        const dry = await importCatalogue(container, file, { dryRun: true });
+        expect(dry.counts.attributes_bn).toBe(4);
+        expect((await get("signal")).label.bn).toBe("");
+        expect((await importCatalogue(container, file)).counts.attributes_bn).toBe(4);
+        expect((await get("signal")).label).toEqual({ en: "Signal", bn: "সিগন্যাল" });
+        expect((await get("audio")).label).toEqual({ en: "Sound", bn: "" });
+        const bangla = async (key: string) =>
+          ((await get(key)).options as unknown as { value: string; label: { bn?: string } }[])
+            .filter((o) => o.label.bn)
+            .map((o) => [o.value, o.label.bn]);
+        expect(await bangla("power")).toEqual([["solar", "সোলার"]]);
+        expect(await bangla("signal")).toEqual([["hd_analog", "HD অ্যানালগ"]]);
+
+        // Staff remove a name the import filled in: it stays removed.
+        await edit((await get("signal")).id, { label: { en: "Signal" } });
+        const again = await importCatalogue(container, file);
+        expect(again.counts).toMatchObject({ attributes_bn: 0, attribute_options: 0 });
+        expect((await get("signal")).label).toEqual({ en: "Signal", bn: "" });
+        expect(await bangla("power")).toEqual([["solar", "সোলার"]]);
+      });
+
+      it("#1818: a value that is not an option never stops the import: it is reported and left out, the product keeps its other values", async () => {
+        const container = getContainer();
+        const attributes = { signal: "ip", resolution_mp: 4 };
+        const run = await importCatalogue(container, {
+          categories,
+          products: [
+            product(31, { attributes: { ...attributes, indoor_outdoor: "semi-outdoor" } }),
+            product(32, { attributes: { ...attributes, indoor_outdoor: "both" } }),
+          ],
+        });
+        expect(run.counts).toMatchObject({ create: 2, attribute_values_refused: 1 });
+        const note = (id: number) => run.rows.find((r) => r.erp_id === id)!.notes;
+        expect(note(31)).toContain('attribute refused: Attribute "indoor_outdoor"');
+        expect(note(31)).toContain("is not one of indoor, outdoor, both");
+        expect(note(32)).not.toContain("refused");
+        const keys = Object.fromEntries(
+          [...(await productRows(container))].map(([id, p]) => [
+            id,
+            (
+              p as unknown as { attribute_values: { attribute: { key: string } }[] }
+            ).attribute_values
+              .map((v) => v.attribute.key)
+              .sort(),
+          ]),
+        );
+        expect(keys).toEqual({
+          "31": ["resolution_mp", "signal"],
+          "32": ["indoor_outdoor", "resolution_mp", "signal"],
+        });
+
+        // A later file with a refused value: the valid one the product has stays.
+        const later = await importCatalogue(container, {
+          categories,
+          products: [product(32, { attributes: { ...attributes, indoor_outdoor: "roof" } })],
+        });
+        expect(later.counts.attribute_values_refused).toBe(1);
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const [place] = await attrs.listAttributes({ key: "indoor_outdoor" });
+        const kept = await attrs.listProductAttributeValues({ attribute_id: place!.id });
+        expect(kept.map((v) => v.value_text)).toEqual(["both"]);
+      });
+
+      it("#1818: a re-import never removes a spec; what the file changes is in the report, also in a dry run; a second import changes nothing", async () => {
+        const container = getContainer();
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const file = { signal: "ip", resolution_mp: 4 };
+        const start = [41, 42, 43, 44, 45, 46].map((id) => product(id, { attributes: file }));
+        await importCatalogue(container, { categories, products: start });
+        const rows = await productRows(container);
+        const id = (erpId: number) => rows.get(String(erpId))!.id;
+        // Staff add and change specs. "Weatherproof" was stored before the options existed.
+        await attrs.setProductAttributeValues(id(41), {
+          ...file,
+          audio: true,
+          channels: 8,
+          indoor_outdoor: "outdoor",
+        });
+        for (const erpId of [42, 43])
+          await attrs.setProductAttributeValues(id(erpId), {
+            ...file,
+            audio: true,
+            indoor_outdoor: "indoor",
+          });
+        const [place] = await attrs.listAttributes({ key: "indoor_outdoor" });
+        const old = await attrs.listProductAttributeValues({
+          product_id: [id(42), id(43)],
+          attribute_id: place!.id,
+        });
+        await attrs.updateProductAttributeValues(
+          old.map((v) => ({ id: v.id, value_text: "Weatherproof" })),
+        );
+        await attrs.setProductAttributeValues(id(44), {
+          signal: "hybrid",
+          resolution_mp: 8,
+          audio: true,
+          indoor_outdoor: "outdoor",
+        });
+        await attrs.setProductAttributeValues(id(45), {
+          ...file,
+          power: ["poe", "12v"],
+          indoor_outdoor: "indoor",
+        });
+
+        const again = [
+          start[0]!,
+          start[1]!,
+          product(43, { attributes: { ...file, indoor_outdoor: "roof" } }),
+          product(44, { attributes: { ...file, indoor_outdoor: "roof" } }),
+          product(45, { attributes: { ...file, power: "poe/laser" } }),
+          product(46, { attributes: { ...file, audio: false } }),
+        ];
+        const specs = async () => {
+          const out: Record<string, Record<string, unknown>> = {};
+          for (const v of await attrs.listProductAttributeValues(
+            {},
+            { relations: ["attribute"], take: null },
+          )) {
+            const erpId = [...rows].find(([, p]) => p.id === v.product_id)![0];
+            (out[erpId] ??= {})[v.attribute.key] =
+              v.value_list ?? v.value_text ?? v.value_bool ?? Number(v.value_number);
+          }
+          return out;
+        };
+        const before = await specs();
+        const dry = await importCatalogue(
+          container,
+          { categories, products: again },
+          { dryRun: true },
+        );
+        expect(await specs()).toEqual(before);
+        const run = await importCatalogue(container, { categories, products: again });
+        const after = await specs();
+        expect(after).toEqual({
+          "41": { ...file, audio: true, channels: 8, indoor_outdoor: "outdoor" },
+          "42": { ...file, audio: true, indoor_outdoor: "Weatherproof" },
+          "43": { ...file, audio: true, indoor_outdoor: "Weatherproof" },
+          "44": { ...file, audio: true, indoor_outdoor: "outdoor" },
+          "45": { ...file, power: ["poe", "12v"], indoor_outdoor: "indoor" },
+          "46": { ...file, audio: false },
+        });
+
+        // The dry run said the same as the import.
+        expect(dry.rows).toEqual(run.rows);
+        for (const { counts } of [dry, run])
+          expect(counts).toMatchObject({
+            update: 2,
+            unchanged: 4,
+            attribute_values_refused: 3,
+            attribute_values_changed: 2,
+          });
+        const row = (erpId: number) => run.rows.find((r) => r.erp_id === erpId)!;
+        expect(row(41)).toMatchObject({ action: "unchanged", notes: "" });
+        expect(row(42)).toMatchObject({ action: "unchanged", notes: "" });
+        expect(row(43)).toMatchObject({ action: "unchanged" });
+        expect(row(43).notes).toMatch(/^attribute refused: Attribute "indoor_outdoor".*roof/);
+        expect(row(44)).toMatchObject({ action: "update" });
+        expect(row(44).notes).toContain("spec changed: signal hybrid → ip");
+        expect(row(44).notes).toContain("spec changed: resolution_mp 8 → 4");
+        expect(row(44).notes).toContain('attribute refused: Attribute "indoor_outdoor"');
+        expect(row(45).notes).toMatch(/^attribute refused: Attribute "power"/);
+        expect(row(46)).toMatchObject({ action: "update", notes: "spec added: audio=false" });
+
+        const second = await importCatalogue(container, { categories, products: again });
+        expect(second.counts).toMatchObject({
+          update: 0,
+          unchanged: 6,
+          attribute_values_changed: 0,
+        });
+        expect(await specs()).toEqual(after);
+      });
+
       it("existing enum attributes get the options they lack (power: solar, battery, usb_5v); a re-run adds nothing", async () => {
         const container = getContainer();
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
