@@ -2,7 +2,7 @@
 
 **Use it when:** staff get the email "… orders were not finished", or an order in the admin says "This order was not finished".
 
-Something went wrong while a customer was ordering: a fault in the database, or the server stopped at that moment. The order is there, but it has no payment record. The customer may have seen an error, may not have got an email, and may have ordered again.
+Something went wrong while a customer was ordering. The order is there, but it has no payment record. The customer may have seen an error, may not have got an email, and may have ordered again.
 
 ## What staff do
 
