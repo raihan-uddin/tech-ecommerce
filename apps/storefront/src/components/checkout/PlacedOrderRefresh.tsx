@@ -2,35 +2,42 @@
 
 import { Button } from "@technova/ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useTransition } from "react";
-
-/** How long after an answer without the order the page asks again. */
-const EVERY_MS = 5000;
-/** After this many tries only the button asks: an open tab does not ask for ever. */
-const TRIES = 60;
+import { useEffect, useRef, useState } from "react";
+import { placedOrderState } from "../../lib/actions/placed-order.ts";
+import { watchPlacedOrder, type PlacedOrderWatch } from "../../lib/placed-order-watch.ts";
 
 /**
- * On the confirmation page while the placed order cannot be read (issue 2109): asks for the page
- * again by itself and with the button, until the backend answers and the details show.
+ * On the confirmation page while the placed order cannot be read (issue 2109): asks by itself and
+ * with the button whether it can be read now, and loads the page again only then
+ * (lib/placed-order-watch.ts).
  */
 export function PlacedOrderRefresh({ label }: { label: string }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
-  const tries = useRef(0);
+  const [busy, setBusy] = useState(false);
+  const watch = useRef<PlacedOrderWatch | null>(null);
   useEffect(() => {
-    if (pending || tries.current >= TRIES) return;
-    const timer = window.setTimeout(() => {
-      tries.current++;
-      start(() => router.refresh());
-    }, EVERY_MS);
-    return () => window.clearTimeout(timer);
-  }, [pending, router]);
+    const started = watchPlacedOrder({
+      ask: placedOrderState,
+      ready: () => router.refresh(),
+      hidden: () => document.hidden,
+    });
+    watch.current = started;
+    document.addEventListener("visibilitychange", started.visibility);
+    return () => {
+      started.stop();
+      document.removeEventListener("visibilitychange", started.visibility);
+    };
+  }, [router]);
   return (
     <Button
       variant="secondary"
       size="lg"
-      loading={pending}
-      onClick={() => start(() => router.refresh())}
+      loading={busy}
+      onClick={async () => {
+        setBusy(true);
+        await watch.current?.askNow();
+        setBusy(false);
+      }}
     >
       {label}
     </Button>

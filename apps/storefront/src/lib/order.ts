@@ -104,7 +104,11 @@ export async function getPlacedOrder(): Promise<PlacedOrder | null> {
       return { order, pickup: placed.pickup };
     } catch (err) {
       if (err instanceof FetchError && err.status === 404) return null;
-      if (noAnswer(err)) return { order: null, pickup: placed.pickup };
+      if (noAnswer(err)) {
+        // Any failure to reach the backend counts, so it is on record what it was.
+        console.error("placed order: not read, the page says its details follow", err);
+        return { order: null, pickup: placed.pickup };
+      }
       throw err;
     }
   });

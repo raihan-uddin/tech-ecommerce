@@ -201,15 +201,15 @@ test("an order was placed and the backend then hangs: 'your order was placed', n
     [
       "/order-confirmed",
       1440,
-      "Your order was placed",
-      "Please do not order again",
+      "We received your order",
+      "do not need to order it again",
       "Show order details",
     ],
     [
       "/bn/order-confirmed",
       390,
-      "আপনার অর্ডার গ্রহণ করা হয়েছে",
-      "আবার অর্ডার করবেন না",
+      "আমরা আপনার অর্ডার পেয়েছি",
+      "আবার করার দরকার নেই",
       "অর্ডারের বিস্তারিত দেখুন",
     ],
   ] as const) {
@@ -225,12 +225,22 @@ test("an order was placed and the backend then hangs: 'your order was placed', n
     );
   }
 
+  // The phone loses its connection for longer than the first two tries: the page stays as it is
+  // (a failed try must never put an error page in its place), with the button too.
+  await page.context().setOffline(true);
+  await wait(18);
+  await waiting.getByRole("button", { name: "অর্ডারের বিস্তারিত দেখুন" }).click();
+  await wait(2);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("আমরা আপনার অর্ডার পেয়েছি");
+  await expect(waiting).toContainText("আবার করার দরকার নেই");
+  await page.context().setOffline(false);
+
   // A visitor without an order is told nothing of the kind.
   const stranger = await browser.newContext();
   const other = await stranger.newPage();
   await other.goto("/order-confirmed");
   await expect(other.getByTestId("order-placed-waiting")).toHaveCount(0);
-  await expect(other.getByRole("heading", { level: 1 })).not.toHaveText("Your order was placed");
+  await expect(other.getByRole("heading", { level: 1 })).toHaveText("No recent order found");
   await stranger.close();
 
   // The backend is back: the open page fills in the order, with nobody touching it.

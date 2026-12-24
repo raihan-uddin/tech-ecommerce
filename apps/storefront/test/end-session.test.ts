@@ -149,6 +149,19 @@ describe("the confirmation page's order while the backend gives no answer (issue
     expect(retrieveOrder).not.toHaveBeenCalled();
   });
 
+  it("the page's own question: waiting while there is no answer, ready once the order or nothing shows", async () => {
+    const { placedOrderState } = await import("../src/lib/actions/placed-order.ts");
+    fill({ tn_order: GUEST_ORDER });
+    retrieveOrder.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await placedOrderState()).toBe("waiting");
+    // A failure that is not an outage is no reason to load the page into an error.
+    retrieveOrder.mockRejectedValueOnce(new FetchError("Bad Request", "Bad Request", 400));
+    expect(await placedOrderState()).toBe("waiting");
+    expect(await placedOrderState()).toBe("ready");
+    retrieveOrder.mockRejectedValueOnce(new FetchError("Not Found", "Not Found", 404));
+    expect(await placedOrderState()).toBe("ready");
+  });
+
   it("another refusal is still an error", async () => {
     fill({ tn_order: GUEST_ORDER });
     await expect(failing(new FetchError("Bad Request", "Bad Request", 400))).rejects.toThrow(
