@@ -8,9 +8,9 @@ import { apiGet } from "../../../lib/sdk";
 import {
   checkedLine,
   noticeLines,
-  PARTS,
+  partBadge,
   partLines,
-  STATES,
+  PARTS,
   type SystemStatus,
 } from "../../../lib/system-status";
 
@@ -21,7 +21,7 @@ const TITLE: Pair = { en: "System status", bn: "সিস্টেম স্ট�
 
 function PartRow({ part, label, help, status }: (typeof PARTS)[number] & { status: SystemStatus }) {
   const { t } = useLang();
-  const state = STATES[status.parts[part]];
+  const badge = partBadge(part, status);
   return (
     <li className="flex items-start justify-between gap-x-4 px-6 py-4">
       <div className="flex flex-col gap-y-1">
@@ -33,8 +33,8 @@ function PartRow({ part, label, help, status }: (typeof PARTS)[number] & { statu
           <Help key={line.en} {...line} />
         ))}
       </div>
-      <StatusBadge className="shrink-0" color={state.color}>
-        {t(state.label)}
+      <StatusBadge className="shrink-0" color={badge.color}>
+        {t(badge.label)}
       </StatusBadge>
     </li>
   );

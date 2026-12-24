@@ -4,6 +4,7 @@ import {
   NO_ANSWER,
   noticeLines,
   OLD_STATES,
+  partBadge,
   partLines,
   type SystemStatus,
 } from "../system-status";
@@ -35,7 +36,15 @@ describe("System status page (#1821)", () => {
 
   it("email in test mode says that nothing is delivered", () => {
     expect(partLines("email", status())).toEqual([]);
-    const lines = partLines("email", { ...status(), email_test_mode: true });
+    expect(partBadge("email", status()).label.en).toBe("Works");
+    const test = { ...status(), email_test_mode: true };
+    expect(partBadge("email", test)).toEqual({
+      label: { en: "Test mode", bn: "টেস্ট মোড" },
+      color: "orange",
+    });
+    const down = { ...status({ email: "down" }), email_test_mode: true };
+    expect(partBadge("email", down).label.en).toBe("Doesn't work");
+    const lines = partLines("email", test);
     expect(en(lines)).toEqual([expect.stringMatching(/^Test mode is on: .* delivers none\./)]);
   });
 

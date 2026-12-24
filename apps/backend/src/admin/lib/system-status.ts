@@ -13,7 +13,8 @@ export type SystemStatus = {
   emails: { waiting: number; failed: number; failed_days: number } | null;
 };
 
-export const STATES: Record<State, { label: Text; color: "green" | "red" | "grey" }> = {
+type Badge = { label: Text; color: "green" | "orange" | "red" | "grey" };
+const STATES: Record<State, Badge> = {
   ok: { label: { en: "Works", bn: "চলছে" }, color: "green" },
   down: { label: { en: "Doesn't work", bn: "চলছে না" }, color: "red" },
   not_configured: { label: { en: "Not set up", bn: "সেট করা হয়নি" }, color: "grey" },
@@ -117,6 +118,14 @@ function purgeTimes({ last_at, last_failed_at }: SystemStatus["purge"]): Text[] 
       : { en: "No failed refresh is known.", bn: "কোনো রিফ্রেশ ব্যর্থ হয়েছে বলে জানা নেই।" },
   );
   return lines;
+}
+
+/** The badge of a part. In test mode the email service works, but no customer gets an email. */
+export function partBadge(part: Part, status: SystemStatus): Badge {
+  const state = status.parts[part];
+  return part === "email" && state === "ok" && status.email_test_mode
+    ? { label: { en: "Test mode", bn: "টেস্ট মোড" }, color: "orange" }
+    : STATES[state];
 }
 
 /** What stands under a part's help line. */
