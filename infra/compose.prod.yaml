@@ -263,6 +263,8 @@ services:
       INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       PAYLOAD_ENABLED: "on"
       PAYLOAD_ADMIN: "on"
+      # "off" only while upgrade-postgres.sh keeps the shop closed: no scheduled publish then.
+      PAYLOAD_JOBS: ${PAYLOAD_JOBS:-on}
       PAYLOAD_SERVER_URL: https://admin.${DOMAIN:?}
       PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}

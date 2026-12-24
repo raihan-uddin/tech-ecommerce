@@ -209,6 +209,63 @@ describe("upgrade-postgres.sh", () => {
     );
   });
 
+  /** Runs the script's own way out, as if it stopped in this phase; its calls to Compose and log. */
+  function stopIn(phase: "closed" | "opened", composeFails = false) {
+    const from = text.indexOf("PHASE=open\n");
+    const block = text.slice(from, text.indexOf("trap on_exit EXIT", from));
+    const stubs = `set -euo pipefail
+      ENV_DIR=${dir} RECORD=${dir}/postgres-upgrade SCRIPTS=/s P=shop NEW=new closed_at=0
+      CURRENT=v1 VERSION=v2 FROM_MAJOR=17 TO_MAJOR=18 FROM_VOLUME=postgres-data TO_VOLUME=postgres-data-18
+      docker() { :; }; keep_output() { :; }; clear_half_made() { :; }
+      sql() { echo "ASKED" ; return 1; } # the database does not answer
+      log() { echo "LOG $*"; }; set_state() { echo "STATE $*"; }
+      compose() { echo "COMPOSE $*"; ${composeFails ? "return 1" : ":"}; }
+      ${block}
+      PHASE=${phase}; (exit 130) || on_exit`;
+    const res = spawnSync("bash", ["-c", stubs, "upgrade"], { encoding: "utf8" });
+    expect(res.stderr).toBe("");
+    expect(res.status).toBe(1);
+    return res.stdout;
+  }
+
+  it("never goes back by itself once the shop was opened, whatever the database answers", () => {
+    const out = stopIn("opened");
+    expect(out).toContain("COMPOSE v2 up -d");
+    expect(out).toContain("STATE postgres-data-18 live");
+    expect(out).toMatch(/it stays on v2 with Postgres 18[^]*--back/);
+    expect(out).not.toMatch(/COMPOSE v1|ASKED|STATE \S+ (left|copying)/);
+    expect(readFileSync(join(dir, "current-release"), "utf8")).toBe("v1\n"); // deploy.sh's to write
+    expect(readFileSync(join(dir, "postgres-upgrade"), "utf8")).toMatch(/^v1 v2 20\S+Z\n$/);
+    const broken = stopIn("opened", true);
+    expect(broken).toContain("Next: /s/deploy.sh");
+    expect(broken).not.toContain("COMPOSE v1");
+  });
+
+  it("goes back by itself while the shop is closed", () => {
+    const out = stopIn("closed");
+    expect(out).toContain("COMPOSE v1 up -d");
+    expect(out).toContain("STATE postgres-data-18 copying");
+    expect(out).not.toContain("COMPOSE v2");
+  });
+
+  it("counts as opened before anything starts that takes jobs or orders", () => {
+    const opening = text.slice(text.indexOf("\nPHASE=opened\n"));
+    expect(opening.indexOf("mark_opened")).toBeLessThan(opening.indexOf('compose "$VERSION" up'));
+    // Until then the worker, the tunnel and the CMS's jobs are off.
+    const deploy = readFileSync(join(infra, "scripts/deploy.sh"), "utf8");
+    expect(deploy).toContain("not_yet=(--scale cloudflared=0 --scale medusa-worker=0)");
+    expect(deploy.indexOf("export PAYLOAD_JOBS=off")).toBeLessThan(
+      deploy.indexOf('\ncms_for_shop "$VERSION"'),
+    );
+    expect(readFileSync(join(infra, "compose.prod.yaml"), "utf8")).toContain(
+      "PAYLOAD_JOBS: ${PAYLOAD_JOBS:-on}",
+    );
+  });
+
+  it("looks for a connection to the old database again right before it is stopped", () => {
+    expect(text).toContain('nobody_connected\nstop_postgres "$OLD"\n');
+  });
+
   it("does not leave deploy.sh running on its own, and shares its lock", () => {
     expect(text).toContain('DEPLOY_SESSION=1 DEPLOY_CLOSED=yes "$SCRIPTS/deploy.sh"');
     expect(text).toContain('exec 9> "$ENV_DIR/deploy.lock"');

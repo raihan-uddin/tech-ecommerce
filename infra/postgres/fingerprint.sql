@@ -79,6 +79,13 @@ FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
 WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND t.typtype IN ('e', 'd', 'r') ORDER BY t.oid::regtype::text COLLATE "C";
 SELECT 'default rights', pg_get_userbyid(defaclrole), defaclnamespace::regnamespace, defaclobjtype, defaclacl FROM pg_default_acl ORDER BY 2, 3, 4;
 SELECT 'large objects', count(*) FROM pg_largeobject_metadata;
+-- How the database really sorts, not only the collation's name.
+SELECT 'sort order', string_agg(word, ' ' ORDER BY word)
+FROM unnest(ARRAY['ক্যামেরা', 'কেবল', 'খাতা', 'অ্যাডাপ্টার', 'আইপি', 'ডিভিআর', 'ড্রাইভ', 'য', 'র', '৪', '১০', '4', '10', 'camera', 'Camera', 'DVR', 'dvr-4', 'dvr 4']) word;
+-- The activity log's chain, calculated again: what it finds must be the same on both sides.
+SELECT $$SELECT 'audit chain', count(*), md5(coalesce(string_agg(v::text, ',' ORDER BY v.seq, v.problem), '')) FROM public.audit_entry_verify_chain() v$$
+WHERE to_regprocedure('public.audit_entry_verify_chain()') IS NOT NULL
+\gexec
 
 SELECT format('SELECT %L, %L, s.last_value, s.is_called, q.seqstart, q.seqincrement, q.seqmin, q.seqmax, q.seqcache, q.seqcycle FROM %s s, pg_sequence q WHERE q.seqrelid = %s',
   'sequence', c.oid::regclass, c.oid::regclass, c.oid)

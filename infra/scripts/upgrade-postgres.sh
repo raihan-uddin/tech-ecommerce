@@ -8,7 +8,8 @@
 #
 # The data is copied (pg_dump | pg_restore) into a new volume. The old volume is only read and
 # stays as it is: it is the way back. Until the new version is compared, started and tested the
-# shop stays closed, so going back then loses nothing, and the script does that by itself.
+# shop stays closed, without Medusa's worker and the CMS's jobs, so going back then loses nothing,
+# and the script does that by itself. Once the shop was opened it never does.
 # Production needs the owner's approval before this runs.
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -198,6 +199,13 @@ echo "The shop will be closed for a few minutes (docs/runbooks/postgres-upgrade.
 confirm "Type the project name ($P) to continue" "$P"
 
 PHASE=open
+opened_at=""
+# From here on the new volume is the shop's.
+mark_opened() {
+  set_state "$TO_VOLUME" live
+  [ -n "$opened_at" ] || opened_at=$(date -u +%FT%TZ)
+  echo "$CURRENT $VERSION $opened_at" > "$RECORD"
+}
 previous=$(cat "$ENV_DIR/previous-release" 2> /dev/null || true)
 # Every way out of this script before the end comes through here, a lost connection too.
 on_exit() {
@@ -211,21 +219,20 @@ on_exit() {
     log "✖ stopped before the shop was closed (exit $code): nothing was changed, $CURRENT keeps running"
     exit 1
   fi
-  # Never away from new orders by itself: they are only in the new volume.
+  # Never back by itself once the shop was opened: orders, payments and jobs are then on the new
+  # version only. It finishes the opening instead and leaves --back to a person.
   if [ "$PHASE" = opened ]; then
-    local since orders
-    since=$(cut -d' ' -f3 "$RECORD")
-    orders=$(sql "$(container)" medusa "select count(*) from public.\"order\" where created_at >= '$since'::timestamptz" 2> /dev/null)
-    if [ "${orders:-0}" -gt 0 ]; then
-      log "✖ the last check failed (exit $code), but $orders new orders came in: the shop stays on $VERSION. Check it now. Back without those orders: $0 $ENV_DIR --back"
-      exit 1
+    mark_opened
+    if compose "$VERSION" up -d --wait --wait-timeout 300; then
+      log "⚠ stopped after the shop was opened (exit $code): it stays on $VERSION with Postgres $TO_MAJOR. All containers were started: check the shop now"
+    else
+      log "✖ $VERSION is not fully running. The shop's data is in Postgres $TO_MAJOR and stays there. Next: $SCRIPTS/deploy.sh $ENV_DIR $VERSION"
     fi
-    mv "$RECORD" "$RECORD.undone"
+    log "  It does not go back by itself any more. Back, without everything new since the opening: $0 $ENV_DIR --back"
+    exit 1
   fi
   log "✖ the upgrade failed (exit $code): starting $CURRENT again on Postgres $FROM_MAJOR"
-  # Only once it was opened can the new volume hold anything the old one does not have.
-  if [ "$PHASE" = opened ]; then set_state "$TO_VOLUME" left; fi
-  if [ "$PHASE" = closed ]; then set_state "$TO_VOLUME" copying; fi
+  set_state "$TO_VOLUME" copying
   echo "$CURRENT" > "$ENV_DIR/current-release"
   if [ -n "$previous" ]; then echo "$previous" > "$ENV_DIR/previous-release"; fi
   clear_half_made
@@ -268,7 +275,8 @@ log "closing the shop"
 close_shop "$CURRENT"
 others="select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()"
 for _ in $(seq 15); do [ "$(sql "$OLD" postgres "$others")" = 0 ] && break; sleep 1; done
-[ "$(sql "$OLD" postgres "$others")" = 0 ] || die "something is still connected to the database"
+nobody_connected() { [ "$(sql "$OLD" postgres "$others")" = 0 ] || die "something is connected to the database of the closed shop"; }
+nobody_connected
 
 log "copying the data"
 in_new "pg_dumpall -h postgres -U postgres --globals-only | grep -v '^CREATE ROLE postgres;\$' | psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qX > /dev/null"
@@ -309,6 +317,7 @@ stop_postgres "$NEW"
 docker rm "$NEW" > /dev/null
 docker run --rm --network none -u postgres -v "${P}_$TO_VOLUME:/var/lib/postgresql" --entrypoint sh "$IMAGE" \
   -c 'initdb --sync-only --sync-method=syncfs -D "$PGDATA"' > /dev/null || die "the copy could not be written to the disk"
+nobody_connected
 stop_postgres "$OLD"
 set_state "$TO_VOLUME" ready
 
@@ -317,12 +326,16 @@ log "starting $VERSION, still closed to visitors"
 DEPLOY_SESSION=1 DEPLOY_CLOSED=yes "$SCRIPTS/deploy.sh" "$ENV_DIR" "$VERSION"
 
 PHASE=opened
-set_state "$TO_VOLUME" live
-echo "$CURRENT $VERSION $(date -u +%FT%TZ)" > "$RECORD"
-log "opening the shop"
+mark_opened
+log "opening the shop, with the worker and the CMS's jobs"
 compose "$VERSION" up -d --wait --wait-timeout 300
+closed_for=$((SECONDS - closed_at))
 check_outside "$outside_before" || die "not reachable from outside any more"
+# The worker has no health check: one that fails at its start is started again and again.
+sleep "${WORKER_WAIT:-30}"
+[ "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$(compose "$VERSION" ps -aq medusa-worker)")" = "running 0" ] \
+  || die "medusa-worker does not keep running: no emails and no courier status until it does (dc logs medusa-worker)"
 PHASE=done
-log "✔ $P runs $VERSION on Postgres $TO_MAJOR; the shop was closed for $((SECONDS - closed_at)) s"
+log "✔ $P runs $VERSION on Postgres $TO_MAJOR; the shop was closed for $closed_for s"
 log "  The old data stays in ${P}_$FROM_VOLUME. Back to it: $0 $ENV_DIR --back (loses what is new since now)."
 log "  After about two weeks without trouble: $0 $ENV_DIR --remove-unused"

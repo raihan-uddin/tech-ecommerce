@@ -13,6 +13,7 @@ import {
 } from "../src/payload/access.ts";
 import {
   cmsAdminEnabled,
+  cmsRunsJobs,
   cmsAdminRequest,
   cmsConfigProblem,
   cmsContainerPath,
@@ -208,5 +209,14 @@ describe("cmsContainerPath", () => {
       "/checkout",
     ])
       expect([p, cmsContainerPath(p)]).toEqual([p, false]);
+  });
+});
+
+describe("the CMS's queued jobs", () => {
+  it("run in the CMS container only, and not while a database upgrade keeps the shop closed", () => {
+    expect(cmsRunsJobs({ PAYLOAD_ADMIN: "on" })).toBe(true);
+    expect(cmsRunsJobs({ PAYLOAD_ADMIN: "on", PAYLOAD_JOBS: "on" })).toBe(true);
+    expect(cmsRunsJobs({ PAYLOAD_ADMIN: "on", PAYLOAD_JOBS: "off" })).toBe(false);
+    expect(cmsRunsJobs({})).toBe(false);
   });
 });

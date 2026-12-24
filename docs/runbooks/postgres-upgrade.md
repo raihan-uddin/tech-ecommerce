@@ -18,7 +18,8 @@ Measured in the rehearsal (made-up data: 21,892 orders, 1,200 products, database
 |---|---|---|
 | 172 and 189 s | busy | upgrade |
 | 429 to 469 s (three runs) | very busy | upgrade |
-| 79 to 443 s (seven runs), 820 s (one) | busy to hardly moving | something failed on purpose, and it went back by itself |
+| 79 to 443 s (six runs), 820 s (one) | busy to hardly moving | something failed on purpose, and it went back by itself |
+| 294 s | busy | a real fault, repaired since: the new Postgres needed longer to stop than Docker waited. It went back by itself |
 | 96 to 212 s (four runs, the whole command) | busy to very busy | `--back` later |
 
 Most of the time goes into stopping and starting the programs, the migrations and the smoke test. Copying the data took 7 to 23 s (89 s in the first run), comparing it 14 to 90 s. Only these two grow with the shop's data.
@@ -49,12 +50,14 @@ What it does:
 1. **Shop open:** checks the versions (Docker's too), the free disk space, that everything runs, and that nothing is in the database which it would not carry over. Then it asks for the project name.
 2. **Shop open:** makes a backup as before every deploy, opens it again and reads it to the end. Starts the new Postgres beside the old one, on a **new volume** (`<project>_postgres-data-18`).
 3. **Shop closed:** stops everything that writes, copies the data, and compares both sides: the rows of every table (number and content), sequences, extensions, roles and their rights (the CMS role and the audit owner too), settings and collation.
-4. **Shop closed:** starts the release on the new Postgres and runs the smoke test, with the tunnel off.
-5. Opens the shop and checks it from outside.
+4. **Shop closed:** starts the release on the new Postgres and runs the smoke test. The tunnel, Medusa's worker and the CMS's scheduled publishing stay off, so no email goes out and no job is taken from the queue.
+5. **Opens the shop** with those three, checks it from outside, and checks half a minute later that the worker keeps running.
 
 It ends with `✔ <project> runs <version> on Postgres 18; the shop was closed for … s`.
 
-**If anything fails, it goes back by itself** and says so: the old version starts again on the old volume, which was only read. Nothing is lost, because nobody could order in between. Read the line with ✖ in `/srv/<client>-prod/deploy.log`, repair the cause, run it again. One exception: when the very last check fails after new orders came in, it does not go back, because that would lose them. It says so and leaves the decision to you.
+**If anything fails before step 5, it goes back by itself** and says so: the old version starts again on the old volume, which was only read. Nothing is lost: nobody could order in between, and waiting jobs are still in the queue. Read the line with ✖ in `/srv/<client>-prod/deploy.log`, repair the cause, run it again. 
+
+**From step 5 on it never goes back by itself**, because orders, payments and emails may already be on the new version. If something fails then, it starts what is missing, stays on Postgres 18 and says so. Look at the shop first; `--back` is your decision.
 
 If the server itself went down in the middle, run `deploy.sh /srv/<client>-prod "$(cat /srv/<client>-prod/current-release)"`: it starts the version that has the shop's data.
 
@@ -80,7 +83,8 @@ It says how many orders would be lost and asks for the project name. Then it clo
 
 1. Rebuild search ([search-reindex.md](search-reindex.md)): it still has the newer products and prices.
 2. Enter the orders again by hand from the list and the staff order emails. Compare the payments with the bKash, Nagad and SSLCOMMERZ accounts, and the parcels with the couriers: those companies still have them. New orders get the same numbers a second time, so tell customers which number counts.
-3. The audit log's chain ends earlier than the last backup noted ([audit-db-role.md](audit-db-role.md)). That is expected here; write down the date and the reason.
+3. Redis is not taken back: jobs from the time on the new version still wait there. They can name an order that the old data does not have; such a job fails and is logged, for up to 7 days. Medusa's lock on migrations stays there too: an upgrade tried again soon after an interrupted one can stop with "Failed to acquire lock" for up to 60 minutes ([deploy.md](deploy.md)).
+4. The audit log's chain ends earlier than the last backup noted ([audit-db-role.md](audit-db-role.md)). That is expected here; write down the date and the reason.
 
 To try the upgrade again later, first delete the volume that was left (next section).
 

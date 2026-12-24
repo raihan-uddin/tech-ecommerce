@@ -496,18 +496,22 @@ if [ "$FIRST_INSTALL" = true ]; then
   fi
 fi
 
+# Closed (upgrade-postgres.sh): nothing may act for the shop before it is opened. A job that ran now
+# would be gone, or run twice, if the upgrade goes back. The CMS only migrates its database.
+if [ "${CLOSED:-no}" = yes ]; then export PAYLOAD_JOBS=off; fi
 cms_for_shop "$VERSION"  # cms-shop.sh: sets CMS_SHOP
+[ "${CLOSED:-no}" = no ] || [ "$CMS_SHOP" != failed ] || die "the shop cannot read the CMS"
 
 keep_logs 120
 outside_before=$(outside_status)
 state=switch
-tunnel=()
+not_yet=()
 if [ "${CLOSED:-no}" = yes ]; then
-  tunnel=(--scale cloudflared=0)
+  not_yet=(--scale cloudflared=0 --scale medusa-worker=0)
   check_outside() { :; } # nobody gets in yet: upgrade-postgres.sh looks from outside itself
   warm_up() { :; }
 fi
-compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans "${tunnel[@]}" || rollback "containers not healthy"
+compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans "${not_yet[@]}" || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
