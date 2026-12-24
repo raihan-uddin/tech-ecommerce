@@ -11,6 +11,8 @@ export type SystemStatus = {
   purge: { last_at: string | null; last_failed_at: string | null };
   email_test_mode: boolean;
   email_key_unreadable: boolean;
+  /** false: no order alert address is set (issue 2135). */
+  order_alerts: boolean | null;
   emails: { waiting: number; failed: number; failed_days: number } | null;
   deleted_locations_linked: string[] | null;
   private_files: number | null;
@@ -81,7 +83,7 @@ const WAIT: Text = {
 };
 const TEST_MODE: Text = {
   en: "Test mode is on: Brevo accepts the emails but delivers none, and they are not counted below. To send real emails, the Owner sets “Mode” to “Live” in Settings → Business & legal → Integrations → Transactional email (Brevo).",
-  bn: "টেস্ট মোড চালু আছে: Brevo ইমেইল গ্রহণ করে, কিন্তু কারও কাছে পৌঁছে দেয় না। এগুলো নিচের সংখ্যায় ধরা হয় না। আসল ইমেইল পাঠাতে মালিককে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo)-তে “মোড” ঘরে “লাইভ” বেছে নিতে হবে।",
+  bn: "টেস্ট মোড চালু আছে: Brevo ইমেইল গ্রহণ করে, কিন্তু কারও কাছে পৌঁছে দেয় না। এগুলো নিচের সংখ্যায় ধরা হয় না। আসল ইমেইল পাঠাতে মালিককে Settings → Business & legal → ইন্টিগ্রেশন ট্যাবে Transactional email (Brevo)-এর “মোড” ঘরে “লাইভ” বেছে নিতে হবে।",
 };
 const KEY_UNREADABLE: Text = {
   en: "The shop can't read the saved Brevo API key, so no emails go out. This can happen after the shop has moved to another server. Waiting doesn't help: tell the developer at once.",
@@ -96,6 +98,10 @@ const stillLinked = (names: string[]): Text => ({
   en: `Deleted stock locations that are still linked: ${names.join(", ")}. Customers can order as usual. Tell the developer to remove the link.`,
   bn: `মুছে ফেলা স্টক লোকেশন, যার লিংক এখনো রয়ে গেছে: ${names.join(", ")}। গ্রাহকরা আগের মতোই অর্ডার করতে পারছেন। লিংকটি সরাতে ডেভেলপারকে বলুন।`,
 });
+export const NO_ALERT_ADDRESS: Text = {
+  en: "No order alert address is set, so nobody in the shop gets an email about new orders. Add one in Settings → Business & legal → Order alerts.",
+  bn: "অর্ডার অ্যালার্টের কোনো ইমেইল ঠিকানা সেট করা নেই, তাই নতুন অর্ডার এলে শপের কেউ ইমেইল পাচ্ছেন না। Settings → Business & legal → অর্ডার অ্যালার্ট ট্যাবে একটি ঠিকানা যোগ করুন।",
+};
 export const NO_ANSWER: Text = {
   en: "The shop's server doesn't answer. The database or Redis may not be working. Keep this page open and don't reload it: it checks again by itself. If there is still no answer after a few minutes, tell the developer.",
   bn: "শপের সার্ভার সাড়া দিচ্ছে না। ডেটাবেস বা Redis হয়তো চলছে না। এই পেজ খোলা রাখুন, রিলোড করবেন না: পেজটি নিজে থেকেই আবার যাচাই করবে। কয়েক মিনিট পরেও সাড়া না পেলে ডেভেলপারকে জানান।",

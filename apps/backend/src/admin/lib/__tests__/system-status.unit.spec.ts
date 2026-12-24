@@ -23,6 +23,7 @@ const status = (over: Partial<SystemStatus["parts"]> = {}, purge = {}): SystemSt
   purge: { last_at: "2026-12-24T12:00:00.000Z", last_failed_at: null, ...purge },
   email_test_mode: false,
   email_key_unreadable: false,
+  order_alerts: true,
   emails: null,
   deleted_locations_linked: [],
   private_files: null,
