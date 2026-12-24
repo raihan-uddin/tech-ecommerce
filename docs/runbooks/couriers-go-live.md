@@ -1,0 +1,85 @@
+# Couriers: going live with a courier API
+
+At launch staff book parcels on the courier's website and type the tracking number on the order
+(manual booking). That keeps working whatever happens here. This page is for the day a courier's
+merchant account exists: which keys to get, where to enter them, and what to check before real
+parcels go through it. Day-to-day use and failures: [courier-api.md](courier-api.md).
+
+Every courier is **off** until its keys are saved and its Mode is not `Off`. While it is off the
+store never calls it, its callback address answers "not found", and nothing about it shows on the
+order page.
+
+## What each courier's API can do from the admin
+
+| Courier | Book | Status | Callback | Cancel | Price | Areas | Test connection | Test server |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Steadfast | yes | every 15 min | no | no | no | no | no | none |
+| Pathao | yes | every 15 min | no | no | no | no | no | sandbox |
+
+"Book" is one parcel from the order page, or up to 50 packed parcels at once through
+`POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
+on the first parcel of an order. A courier not listed here is booked by hand.
+
+## Rules that hold for every courier
+
+- **Who:** keys need `integrations.keys.edit` (Owner, Developer). Booking and cancelling need
+  `orders.fulfil` at the parcel's location. Every booking, cancel and connection test is in the
+  audit log with ids only: no name, phone, address or key.
+- **Where:** Admin → Settings → Business & legal → Integrations. Keys are stored encrypted and
+  are never shown again, logged or sent to a browser. Never put them in an env file, a ticket,
+  a chat or git.
+- **A booking is made once.** If the courier's answer is lost the order page refuses to book
+  again until staff have looked on the courier portal (see courier-api.md).
+- **Customer details** (name, mobile, delivery address, the amount to collect, what is in the
+  parcel) are sent only to the courier chosen for that parcel, only when it is booked.
+- **Status** comes from the courier's API: the store asks every 15 minutes about parcels that
+  are not yet delivered, returned or cancelled.
+- **Callbacks** (where a courier has them) only make the store ask sooner. The store never takes
+  a status from a callback, so nobody who learns the callback secret can change an order. The
+  callback address is `https://api.<domain>/hooks/couriers/<courier>`; it answers "not found"
+  until the courier is on and its callback secret is saved. Of a callback only parcel ids, the status and times are kept (never a name, phone or address), for 90 days.
+- **Switch off:** set Mode to `Off` and save. Parcels already booked are no longer asked about
+  until it is switched on again.
+
+## Checklist for any courier, before real parcels
+
+1. Enter the keys with the Mode on the courier's test server if it has one.
+2. Press **Test connection** (where the table says yes): "the keys work".
+3. On a test order: Fulfill items → **Book with …**. The tracking number appears, the parcel shows
+   on the courier's portal with the right name, mobile, address and amount to collect.
+4. Click the button again: refused, and still one parcel on the portal.
+5. Move the parcel on the courier's side (or wait): within 15 minutes the status shows beside the
+   tracking number, and on the customer's Track order page.
+6. Delivered on the courier's side → the parcel is marked delivered and the Cash on Delivery
+   reminder starts.
+7. Cancel the test parcel (from the order page where the table says yes, else on the portal).
+8. Only then set Mode to `Live` with the live keys, and repeat steps 2 to 4 on one real order.
+9. Book one parcel by hand as before, to see that the manual form is unchanged.
+
+## Steadfast
+
+- **Document:** <https://docs.google.com/document/d/e/2PACX-1vTi0sTyR353xu1AK0nR8E_WKe5onCkUXGEf8ch8uoJy9qxGfgGnboSIkNosjQ0OOdXkJhgGuAsWxnIh/pub> (API v1; read 24 Dec 2026).
+- **Get from the Steadfast panel (API):** API key, Secret key.
+- **Enter:** Mode `Live`, API key, Secret key.
+- **No test server:** `Live` books real parcels. Do checklist step 3 with one real, small order,
+  or cancel the test parcel on the portal straight away.
+
+## Pathao
+
+- **Document:** <https://merchant.pathao.com/courier/developer-api> (read 24 Dec 2026).
+- **Get from the Pathao merchant panel (Developer API):** client ID, client secret; the merchant
+  login email and password; the store ID of the pickup point (Stores).
+- **Enter:** Mode, Client ID, Client secret, Merchant login email, Merchant login password,
+  Pathao store ID; parcel weight is optional (0.5 kg when empty).
+- **Test server:** Mode `Sandbox`, with the sandbox client ID, secret and login shown on Pathao's
+  Developer API page. Test parcels are never collected.
+
+## Couriers without an API connector
+
+| Courier | Why | What is needed |
+| --- | --- | --- |
+| Paperfly | Its merchant API document is not published (checked 24 Dec 2026) | The API document from the Paperfly merchant panel or account manager |
+| Sundarban | No merchant API | Booked by hand |
+
+Code: `apps/backend/src/lib/courier-api/` (one file per courier, `provider.ts` is the shared
+interface), callbacks `apps/backend/src/api/hooks/couriers/[courier]/route.ts`.
