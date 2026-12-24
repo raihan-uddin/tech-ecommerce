@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { apiGet, apiPost, errorText, TRANSFER_DONE } from "../lib/sdk";
 import { NOT_SOLD, transferQuantity, type StockRow } from "../lib/stock-by-location";
 
 type Place = { id: string; name: string; editable?: boolean; sells?: boolean };
@@ -25,6 +25,9 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const [to, setTo] = useState("");
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
+  // One per transfer. Kept after an error, because the transfer may have gone through: trying
+  // again then moves nothing a second time.
+  const [id, setId] = useState(() => crypto.randomUUID());
   // Every location is a possible destination, also those this staff member is not shown.
   const all = useQuery({
     queryKey: ["stock-transfer-locations"],
@@ -51,6 +54,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const move = useMutation({
     mutationFn: () =>
       apiPost("/admin/stock-transfers", {
+        transfer_id: id,
         variant_id: row.variant_id,
         from_location_id: source!.id,
         to_location_id: to,
@@ -63,10 +67,12 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
       setTo("");
       setText("");
       setNote("");
+      setId(crypto.randomUUID());
       return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
     },
     onError: (e) => {
       toast.error(t(errorText(e)));
+      if (e.message === TRANSFER_DONE) setId(crypto.randomUUID());
       // A refusal usually means the figures shown are out of date (sold or moved meanwhile).
       return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
     },

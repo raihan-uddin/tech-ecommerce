@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import {
@@ -7,17 +8,31 @@ import {
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { batchInventoryItemLevelsWorkflow } from "@medusajs/medusa/core-flows";
-import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import {
+  actorEmail,
+  maskSecrets,
+  recordAuditInTransaction,
+  type AuditActor,
+} from "../../lib/audit/record";
 import { withStockLock } from "../../lib/stock-lock";
+import {
+  inStockTransaction,
+  lockLevels,
+  setStocked,
+  type StockTransaction,
+} from "../../lib/stock-transaction";
+import { stockChanged } from "./stock-changed";
 
 // Stock transfer (issue 317, `stock.edit`): moves units of one product from one stock location
-// to another in one step. Both levels are written by one run of Medusa's inventory workflow
-// (so the back-in-stock notices, the search index and the storefront follow), then one audit
-// entry holds both levels before and after. If either write or the audit entry fails, the
-// workflow's compensation puts both levels back: both locations change, or neither.
+// to another. Both levels and the audit entry (both levels before and after) are one database
+// transaction: all or nothing, also when the server stops in the middle (issue 2018). The entry's
+// id comes from the transfer's own id, so sending the same transfer again moves nothing and gets
+// the first one's result. The events follow the transaction, so the back-in-stock notices, the
+// search index and the storefront do too.
 
 export type TransferStockInput = {
+  /** Made by the screen, one per transfer: a second try has the same one. */
+  transfer_id: string;
   variant_id: string;
   from_location_id: string;
   to_location_id: string;
@@ -26,12 +41,6 @@ export type TransferStockInput = {
   actor: AuditActor;
 };
 
-type Level = {
-  id: string;
-  location_id: string;
-  stocked_quantity?: unknown;
-  reserved_quantity?: unknown;
-};
 type Variant = {
   id: string;
   sku?: string | null;
@@ -39,14 +48,13 @@ type Variant = {
   inventory_items?: {
     inventory_item_id: string;
     required_quantity?: number | null;
-    inventory?: { location_levels?: Level[] | null } | null;
   }[];
 };
 
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
 
 /**
- * The variant with its one inventory item and that item's levels. Refused for a product whose
+ * The variant with its one inventory item. Refused for a product whose
  * stock is not tracked and for a kit or bundle (the units of its parts are moved in Inventory).
  */
 async function transferable(container: MedusaContainer, variantId: string) {
@@ -58,10 +66,6 @@ async function transferable(container: MedusaContainer, variantId: string) {
       "manage_inventory",
       "inventory_items.inventory_item_id",
       "inventory_items.required_quantity",
-      "inventory_items.inventory.location_levels.id",
-      "inventory_items.inventory.location_levels.location_id",
-      "inventory_items.inventory.location_levels.stocked_quantity",
-      "inventory_items.inventory.location_levels.reserved_quantity",
     ],
     filters: { id: variantId },
   });
@@ -77,18 +81,46 @@ async function transferable(container: MedusaContainer, variantId: string) {
   return { variant, item: items[0]! };
 }
 
-type Plan = {
+type Transferred = {
   inventory_item_id: string;
   sku: string | null;
-  from: { level_id: string; before: number; after: number };
-  /** `level_id` null: the product has no level at the destination yet. */
-  to: { level_id: string | null; before: number; after: number };
+  from_stocked: number;
+  to_stocked: number;
+  note: string | null;
 };
 
-/** What the transfer will write. Reads only; run under the stock lock (`transferStock`). */
-const planStep = createStep(
-  "plan-stock-transfer",
-  async (input: TransferStockInput, { container }) => {
+const ALREADY_DONE =
+  "An earlier try of this transfer went through with other values. Check the stock, then try again.";
+
+/** One id per staff member and transfer: nobody can take, or ask about, somebody else's. */
+const entryId = ({ actor, transfer_id }: TransferStockInput) =>
+  `audit_${createHash("sha256")
+    .update(`stock.transfer:${actor.user_id ?? ""}:${transfer_id.toLowerCase()}`)
+    .digest("hex")
+    .slice(0, 32)}`;
+
+/** What an earlier try of the same transfer did, or null. */
+async function earlierTry(
+  trx: StockTransaction,
+  input: TransferStockInput,
+): Promise<Transferred | null> {
+  const { rows } = await trx.raw(`select entity_id, after from audit_entry where id = ?`, [
+    entryId(input),
+  ]);
+  if (!rows[0]) return null;
+  const did = rows[0].after as TransferStockInput & Transferred;
+  const same =
+    (["variant_id", "from_location_id", "to_location_id", "quantity"] as const).every(
+      (key) => did[key] === input[key],
+    ) && did.note === maskSecrets(input.note ?? null);
+  if (!same) throw invalid(ALREADY_DONE);
+  return { ...did, inventory_item_id: rows[0].entity_id as string };
+}
+
+/** Moves the units, once per `transfer_id`. Run under the stock lock (`transferStock`). */
+const moveStep = createStep(
+  "move-stock",
+  async (input: TransferStockInput, { container }): Promise<StepResponse<Transferred>> => {
     const { from_location_id: from, to_location_id: to, quantity } = input;
     if (from === to) throw invalid("Pick two different locations.");
     const found = await container
@@ -96,83 +128,75 @@ const planStep = createStep(
       .listStockLocations({ id: [from, to] }, { select: ["id"] });
     if (found.length !== 2) throw invalid("Stock location not found.");
     const { variant, item } = await transferable(container, input.variant_id);
-    const levels = item.inventory?.location_levels ?? [];
-    const source = levels.find((l) => l.location_id === from);
-    const stocked = Number(source?.stocked_quantity ?? 0);
-    const available = stocked - Number(source?.reserved_quantity ?? 0);
-    // Reserved units belong to orders: they stay where the order will be packed.
-    if (!source || quantity > available) {
-      throw invalid(
-        `Only ${Math.max(0, available)} can be moved from this location (stocked minus reserved).`,
+    const email = await actorEmail(container, input.actor.user_id);
+    const { inventory_item_id } = item;
+    const moved = await inStockTransaction(container, async (trx) => {
+      const [source, target] = await lockLevels(trx, inventory_item_id, [from, to]);
+      const done = await earlierTry(trx, input);
+      if (done) return done;
+      // Reserved units belong to orders: they stay where the order will be packed.
+      const available = source!.stocked - source!.reserved;
+      if (quantity > available) {
+        throw invalid(
+          `Only ${Math.max(0, available)} can be moved from this location (stocked minus reserved).`,
+        );
+      }
+      const result: Transferred = {
+        inventory_item_id,
+        sku: variant.sku ?? null,
+        from_stocked: source!.stocked - quantity,
+        to_stocked: target!.stocked + quantity,
+        note: input.note ?? null,
+      };
+      await setStocked(trx, source!, result.from_stocked);
+      await setStocked(trx, target!, result.to_stocked);
+      await recordAuditInTransaction(
+        trx,
+        {
+          actor: input.actor,
+          action: "stock.transfer",
+          entity_type: "inventory_item",
+          entity_id: inventory_item_id,
+          before: { from_stocked: source!.stocked, to_stocked: target!.stocked },
+          after: {
+            from_stocked: result.from_stocked,
+            to_stocked: result.to_stocked,
+            quantity,
+            from_location_id: from,
+            to_location_id: to,
+            variant_id: input.variant_id,
+            sku: result.sku,
+            note: result.note,
+          },
+        },
+        email,
+        entryId(input),
       );
-    }
-    const target = levels.find((l) => l.location_id === to);
-    const targetStocked = Number(target?.stocked_quantity ?? 0);
-    const plan: Plan = {
-      inventory_item_id: item.inventory_item_id,
-      sku: variant.sku ?? null,
-      from: { level_id: source.id, before: stocked, after: stocked - quantity },
-      to: { level_id: target?.id ?? null, before: targetStocked, after: targetStocked + quantity },
-    };
-    return new StepResponse(plan);
+      return result;
+    });
+    return new StepResponse(moved);
   },
 );
 
 export const transferStockWorkflow = createWorkflow(
   "transfer-stock",
   (input: TransferStockInput) => {
-    const plan = planStep(input);
-    batchInventoryItemLevelsWorkflow.runAsStep({
-      input: transform({ input, plan }, ({ input, plan }) => {
-        const item = { inventory_item_id: plan.inventory_item_id };
-        const target = {
-          ...item,
-          location_id: input.to_location_id,
-          stocked_quantity: plan.to.after,
-        };
-        return {
-          create: plan.to.level_id ? [] : [target],
-          update: [
-            {
-              id: plan.from.level_id,
-              ...item,
-              location_id: input.from_location_id,
-              stocked_quantity: plan.from.after,
-            },
-            ...(plan.to.level_id ? [{ id: plan.to.level_id, ...target }] : []),
-          ],
-          delete: [],
-        };
-      }),
-    });
-    recordAuditStep(
-      transform({ input, plan }, ({ input, plan }) => ({
-        actor: input.actor,
-        action: "stock.transfer",
-        entity_type: "inventory_item",
-        entity_id: plan.inventory_item_id,
-        before: { from_stocked: plan.from.before, to_stocked: plan.to.before },
-        after: {
-          from_stocked: plan.from.after,
-          to_stocked: plan.to.after,
-          quantity: input.quantity,
-          from_location_id: input.from_location_id,
-          to_location_id: input.to_location_id,
-          variant_id: input.variant_id,
-          sku: plan.sku,
-          note: input.note ?? null,
-        },
+    const moved = moveStep(input);
+    stockChanged(
+      transform({ input, moved }, ({ input, moved }) => ({
+        inventory_item_id: moved.inventory_item_id,
+        location_id: [input.from_location_id, input.to_location_id],
       })),
     );
     return new WorkflowResponse(
-      transform({ input, plan }, ({ input, plan }) => ({
+      transform({ input, moved }, ({ input, moved }) => ({
         variant_id: input.variant_id,
-        inventory_item_id: plan.inventory_item_id,
-        sku: plan.sku,
+        inventory_item_id: moved.inventory_item_id,
+        sku: moved.sku,
         quantity: input.quantity,
-        from: { location_id: input.from_location_id, stocked_quantity: plan.from.after },
-        to: { location_id: input.to_location_id, stocked_quantity: plan.to.after },
-        note: input.note ?? null,
+        from: { location_id: input.from_location_id, stocked_quantity: moved.from_stocked },
+        to: { location_id: input.to_location_id, stocked_quantity: moved.to_stocked },
+        note: moved.note,
       })),
     );
   },
