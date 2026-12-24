@@ -172,6 +172,7 @@ function ParcelBlock({
                 <Button
                   size="small"
                   variant="transparent"
+                  className="shrink-0"
                   disabled={withdraw.isPending}
                   onClick={() => confirmWithdraw(e)}
                 >

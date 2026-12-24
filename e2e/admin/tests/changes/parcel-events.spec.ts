@@ -55,7 +55,7 @@ test("staff enter where a parcel is, and take a wrong entry back", async ({ page
   await block.getByRole("combobox").click();
   await page.getByRole("option", { name: "At the delivery branch" }).click();
   await block.getByLabel("Branch (optional)").fill("Mirpur");
-  await block.getByLabel("Note (optional)").fill("Arrives tomorrow");
+  await block.getByLabel("Note (optional)").fill("Arrives tomorrow, please call the customer first".repeat(3));
   await block.getByLabel("The customer sees this note").click();
   await expect(block.getByText("Do not write a phone number, address or name.")).toBeVisible();
   const save = block.getByRole("button", { name: "Save" });
@@ -73,7 +73,10 @@ test("staff enter where a parcel is, and take a wrong entry back", async ({ page
   await expect(entry).toContainText("ডেলিভারি ব্রাঞ্চে আছে · Mirpur");
   await page.getByRole("button", { name: "EN", exact: true }).first().click();
 
-  await entry.getByRole("button", { name: "Remove" }).click();
+  // Beside a long note the button keeps its whole word.
+  const remove = entry.getByRole("button", { name: "Remove" });
+  expect(await remove.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await remove.click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(entry).toHaveCount(0);
 });
