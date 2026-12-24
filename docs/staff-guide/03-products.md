@@ -21,7 +21,10 @@ Developer / our support can change prices and products too.
 1. Open the product. In the box **Variants**, open the menu (three dots) and press **Edit prices**.
 2. Type the new price in the column **Price BDT**, in whole taka.
 3. Leave the column **Price Bangladesh** empty.
-4. Press **Save**. `[screenshot]`
+4. Press **Save**.
+
+   ![The price table: numbers under Price BDT, nothing under Price Bangladesh](img/03-prices.webp)
+
 5. Look at the product on the shop.
 
 **Is there already a number under Price Bangladesh?** Then customers pay that number, not the one under **Price BDT**, and our card **Price info** can show a different price. Empty that box, check **Price BDT**, press **Save**, and look at the product on the shop.
@@ -43,7 +46,10 @@ Is there a warning that the price is too low? Then it is below the cost price pl
 ## Change the name, description and photos
 
 1. Open the product. Press **Edit** in the menu of the first box. Change the title or description and press **Save**.
-2. For photos, open the menu of the box **Media** and press **Edit images**. Upload JPEG, PNG, WebP, AVIF or GIF. Put the best photo first. `[screenshot]`
+2. For photos, open the menu of the box **Media** and press **Edit images**. Upload JPEG, PNG, WebP, AVIF or GIF. Put the best photo first.
+
+   ![The window Edit images with three photos and the upload box](img/03-media.webp)
+
 3. Is there a real photo now? In the card **Model, warranty and key specs**, switch off **No real photo yet**. In the card **Search engines (SEO)**, switch off **Hide from Google** when the product is ready to be found.
 
 A new title does not change the web address. The address is the field **Handle**. If you change it, the old address leads to the new one by itself.

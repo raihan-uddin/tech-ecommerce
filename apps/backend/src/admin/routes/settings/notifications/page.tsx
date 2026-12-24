@@ -127,6 +127,7 @@ function ChannelEditor(props: {
       </legend>
       <div className="flex items-center gap-x-2">
         <Switch
+          className="shrink-0"
           id={`${event}-${channel}-on`}
           checked={row.enabled}
           disabled={props.disabled}

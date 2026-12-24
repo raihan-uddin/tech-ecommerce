@@ -8,11 +8,17 @@ The shop shows three stock states: **In stock**, **Low stock** and **Out of stoc
 
 Where: **Inventory → Stock count**. Only Owner, Manager and Warehouse / Stock can open this page.
 
-1. Press the button to **download the count sheet**. It is a CSV file with every product, its SKU and the stock the system believes. `[screenshot]`
+1. Press the button to **download the count sheet**. It is a CSV file with every product, its SKU and the stock the system believes.
+
+   ![The Stock count page with the download and upload buttons](img/02-stock-count-en.webp)
+
 2. Open it in Excel. Type the number you really count on the shelf in the count column. Change only the count column and only rows you counted. **Do not count order parcels that are already packed.** They are already taken off the stock.
 3. Save as **CSV** (File → Save As → CSV). Not `.xlsx`.
 4. Upload the file on the Stock count page.
-5. **Read the preview.** It shows every change as old number, new number and difference. Check the big differences against the shelf. Rows with a problem (wrong SKU, a letter instead of a number, a negative number, more than 1,000,000) are named, and are not applied. If two stock locations have the same name, use the location's ID in the location column (the downloaded sheet already does), or give them different names. `[screenshot]`
+5. **Read the preview.** It shows every change as old number, new number and difference. Check the big differences against the shelf. Rows with a problem (wrong SKU, a letter instead of a number, a negative number, more than 1,000,000) are named, and are not applied. If two stock locations have the same name, use the location's ID in the location column (the downloaded sheet already does), or give them different names.
+
+   ![The preview with the number now, the counted number and the difference](img/02-stock-preview-en.webp)
+
 6. If the preview is right, **apply** it and confirm. Nothing changes before this step.
 7. Check two products on the shop: the badge should match.
 

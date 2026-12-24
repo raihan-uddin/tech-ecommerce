@@ -54,6 +54,16 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  "An email is being sent, try again in a minute.":
+    "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
+  "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক এক ঘণ্টার মধ্যে একটি পেমেন্ট শুরু করেছেন, সেটি এখনো সম্পন্ন হতে পারে। এক ঘণ্টা পরে আবার চেষ্টা করুন।",
+  "Nothing was erased. This customer paid, but no order was made. The money must be dealt with first. You can look it up in Settings → Activity log: under “What changed”, choose “Payments and refunds”. Then tell the developer, who has to close this payment. After that you can erase.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক টাকা দিয়েছেন, কিন্তু কোনো অর্ডার তৈরি হয়নি। আগে এই টাকার ব্যবস্থা করতে হবে। পেমেন্টটি দেখতে সেটিংস → অ্যাক্টিভিটি লগ (Activity log) খুলে “কী বদলেছে” ঘরে “পেমেন্ট ও রিফান্ড” বেছে নিন। তারপর ডেভেলপারকে জানান: পেমেন্টটি শুধু তিনিই বন্ধ করতে পারেন। এরপর তথ্য মুছতে পারবেন।",
+  "Nothing was erased. This customer is placing an order right now. Try again in a minute.":
+    "কিছুই মোছা হয়নি। এই গ্রাহক এই মুহূর্তে একটি অর্ডার করছেন। এক মিনিট পরে আবার চেষ্টা করুন।",
+  "The erase took too long and was stopped. Nothing was erased. Try again later. If it happens again, tell the developer.":
+    "মুছতে বেশি সময় লাগায় কাজটি থামানো হয়েছে। কিছুই মোছা হয়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
   // src/lib/return-notice.ts (issue 1835)
   "The message can have at most 500 characters.": "মেসেজ সর্বোচ্চ 500 অক্ষরের হতে পারে।",
   "A message is only for a return the customer asked for, after it was declined or cancelled.":
@@ -119,6 +129,16 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // api/admin/customers/[id]/erase and lib/personal-data.ts (issue 223)
+  "This customer still has open returns, warranties or amounts. Read them and confirm first.":
+    "এই গ্রাহকের রিটার্ন, ওয়ারেন্টি বা টাকার হিসাব এখনো চলমান। আগে এগুলো দেখে নিশ্চিত করুন।",
+  "This customer's personal data was already erased. Reload the page.":
+    "এই গ্রাহকের ব্যক্তিগত তথ্য আগেই মুছে ফেলা হয়েছে। পেজটি আবার লোড করুন।",
+  "The customer withdrew the request, or it was closed. Nothing was erased.":
+    "গ্রাহক অনুরোধটি ফিরিয়ে নিয়েছেন, অথবা এটি বন্ধ করা হয়েছে। কিছুই মোছা হয়নি।",
+  "The customer has asked for this meanwhile. Reload the page and check the request.":
+    "এর মধ্যে গ্রাহক নিজেই অনুরোধ করেছেন। পেজটি রিলোড করে অনুরোধটি দেখুন।",
+  "This request is not open any more.": "এই অনুরোধটি আর চলমান নেই।",
   // src/lib/payments/open-sessions.ts
   "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
   // src/api/admin/integrations/[slug]/secrets/[field]/route.ts

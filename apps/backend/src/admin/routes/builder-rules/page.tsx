@@ -573,7 +573,7 @@ const BuilderRulesPage = () => {
           >
             {FIXED_RECORDER_RULES.map((rule, i) => (
               <div key={i} className="flex items-center gap-x-2">
-                <Switch id={`fixed-rule-${i}`} checked disabled />
+                <Switch className="shrink-0" id={`fixed-rule-${i}`} checked disabled />
                 <Label htmlFor={`fixed-rule-${i}`} size="small">
                   {t(rule)}
                 </Label>
@@ -605,6 +605,7 @@ const BuilderRulesPage = () => {
               <div key={key} className="flex flex-col gap-y-1">
                 <div className="flex items-center gap-x-2">
                   <Switch
+                    className="shrink-0"
                     id={key}
                     checked={value[key]}
                     disabled={locked}

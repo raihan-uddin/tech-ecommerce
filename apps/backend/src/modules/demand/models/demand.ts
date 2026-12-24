@@ -175,3 +175,16 @@ export const BuilderLead = model
     },
     { on: ["status"] },
   ]);
+
+/**
+ * A customer's open request to delete their account (issue 223). Only open requests are here:
+ * withdrawing, closing and the erase delete the row, and the activity log keeps the history
+ * (lib/account-deletion-request.ts). No name, phone, email or free text.
+ */
+export const AccountDeletionRequest = model
+  .define("account_deletion_request", {
+    id: model.id({ prefix: "acdel" }).primaryKey(),
+    customer_id: model.text(),
+    locale: model.enum([...LOCALES]).default("en"), // of the emails about it
+  })
+  .indexes([{ on: ["customer_id"], unique: true, where: "deleted_at IS NULL" }]);
