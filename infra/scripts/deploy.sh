@@ -21,6 +21,7 @@ usage() { echo "usage: $0 <env-dir> <version> [--first-install]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 ENV_DIR=$(cd "$1" && pwd)
 VERSION=$2
+CMS_SHOP=false  # set by cms_for_shop; a roll back may come before it
 FIRST_INSTALL=false
 [ "${3:-}" = "--first-install" ] && FIRST_INSTALL=true
 
@@ -290,7 +291,7 @@ rollback() {
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
-    if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$PREVIOUS"; fi
+    if [ "${CMS_SHOP:-false}" != false ]; then cms_rolled_back "$PREVIOUS"; fi
     # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
     # the table. compose() spelled out: `timeout` cannot run a shell function.
     off=$(RELEASE="$PREVIOUS" timeout -k 5 "${CMS_COUNT_TIMEOUT:-10}" docker compose -p "$COMPOSE_PROJECT_NAME" \
@@ -300,7 +301,7 @@ rollback() {
       < /dev/null 2>/dev/null || true)
     note=$(cms_switched_off_note "$off" "$PREVIOUS")
     if [ -n "$note" ]; then log "$note"; fi
-    cms_shop_note "$PREVIOUS"
+    if [ "${CMS_SHOP:-false}" != false ]; then cms_shop_note "$PREVIOUS"; fi
   fi
   exit 1
 }

@@ -79,7 +79,11 @@ cms_shop_reads() { # <version>
   return 1
 }
 
-# The whole step. Sets CMS_SHOP to true when the shop will read the CMS, or to "failed" when it
+# A release from before issue 586 has no way to read the CMS.
+cms_shop_known() { grep -q CMS_SHOP_DATABASE_URL "$(release_dir "$1")/infra/compose.prod.yaml"; } # <version>
+
+# The whole step. Sets CMS_SHOP to true when the shop will read the CMS, to "old" when the release
+# (an older one, a roll back) does not know how, or to "failed" when it
 # should but cannot. Reading is then off for this start only (the env file stays as it is): the
 # info pages would all fail otherwise, because they never show the release's text while the CMS
 # counts as on. cms_shop_note says so at the end of the deploy.
@@ -87,6 +91,10 @@ cms_for_shop() { # <version>
   CMS_SHOP=false
   # Without the CMS nothing of this runs.
   if ! cms_on; then export CMS_SHOP_DB_PASSWORD=; return 0; fi
+  if ! cms_shop_known "$1"; then
+    if [ -n "${CMS_SHOP_DB_PASSWORD:-}" ]; then CMS_SHOP=old; fi
+    return 0
+  fi
   log "the shop's access to the CMS (issue 586)"
   cms_before_shop "$1" || true
   if [ -z "${CMS_SHOP_DB_PASSWORD:-}" ]; then
@@ -103,7 +111,7 @@ cms_for_shop() { # <version>
 # The last lines of a deploy whose shop could not read the CMS: what customers see instead, and
 # the command that switches reading on again.
 cms_shop_note() { # <version>
-  [ "${CMS_SHOP:-}" = failed ] || return 0
+  case "${CMS_SHOP:-}" in failed | old) ;; *) return 0 ;; esac
   local pages
   # Every page that was ever published in the CMS; the others show the release's text anyway.
   pages=$(compose "$1" exec -T -e PGOPTIONS="-c search_path=pg_catalog -c statement_timeout=5000" postgres \
@@ -111,7 +119,17 @@ cms_shop_note() { # <version>
     < /dev/null 2>/dev/null) || pages="could not be listed"
   log "⚠⚠⚠ THE SHOP DOES NOT SHOW THE CMS. It shows the texts and menus of the release, and no guides."
   log "⚠⚠⚠ Info pages with another state in the CMS: ${pages:-could not be listed}"
+  if [ "$CMS_SHOP" = old ]; then
+    log "⚠⚠⚠ $1 is older than the shop's CMS reading. Unpublished pages above: docs/runbooks/rollback.md. The next newer release reads the CMS again."
+    return 0
+  fi
   log "⚠⚠⚠ Fix the cause (docs/runbooks/deploy.md, \"The shop reads the CMS\"), then: $SCRIPTS/deploy.sh $ENV_DIR $1"
+}
+
+# After deploy.sh started the previous release again, which may not know how to read the CMS.
+cms_rolled_back() { # <previous version>
+  if ! cms_shop_known "$1"; then CMS_SHOP=old; fi
+  if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$1"; fi
 }
 
 # After the shop started. A new container has no pages yet, but one that was not made new (the

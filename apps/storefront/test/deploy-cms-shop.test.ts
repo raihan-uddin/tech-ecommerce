@@ -20,6 +20,7 @@ function bash(script: string, env: Record<string, string> = {}) {
     REPO_DIR=/repo LOG=/dev/null ENV_FILE=/env SCRIPTS="$1/scripts" COMPOSE_PROJECT_NAME=t
     log() { echo "LOG $*"; }
     release_dir() { echo "$1/.." ; }
+    grep() { [ -z "\${OLD:-}" ] || [ "$2" != CMS_SHOP_DATABASE_URL ] || return 1; command grep "$@"; }
     git() { printf '%s\\n' m/20261216_070545_initial.ts m/20261223_211125_user_disabled.ts \\
       m/20261223_211125_user_disabled.json m/index.ts; }
     compose() {
@@ -59,7 +60,7 @@ const block = (() => {
 })();
 const deploy = (env?: Record<string, string>) =>
   bash(
-    `VERSION=v1 ENV_DIR=/srv/t; rollback() { echo ROLLBACK; exit 1; }
+    `VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; rollback() { echo ROLLBACK; exit 1; }
      trap 'echo "END read=$CMS_SHOP password=\${CMS_SHOP_DB_PASSWORD:+set}"' EXIT
      ${block}`,
     env,
@@ -116,6 +117,21 @@ describe("deploy.sh: the shop reads the CMS", () => {
     }
   });
 
+  it("a release from before the shop could read the CMS: no CMS step, and the same last lines", () => {
+    const { out, err } = deploy({ OLD: "1" });
+    expect(err).toBe("");
+    expect(out).toEqual([
+      SHOP,
+      LIVE,
+      expect.stringMatching(/⚠⚠⚠ THE SHOP DOES NOT SHOW THE CMS/),
+      expect.stringMatching(/⚠⚠⚠ Info pages .*: \/privacy, \/terms \(UNPUBLISHED/),
+      expect.stringMatching(/⚠⚠⚠ v1 is older .*docs\/runbooks\/rollback\.md/),
+      "END read=old password=set",
+    ]);
+    // Reading was never switched on: nothing changes for the customer.
+    expect(deploy({ OLD: "1", CMS_SHOP_DB_PASSWORD: "" }).out.slice(0, 2)).toEqual([SHOP, LIVE]);
+  });
+
   it("one timeout does not switch reading off, five failed logins do", () => {
     const tries = (env: Record<string, string>) => deploy(env).err.match(/TRY/g)?.length;
     expect(tries({})).toBe(1);
@@ -140,10 +156,41 @@ describe("deploy.sh: the shop reads the CMS", () => {
     expect(out.at(-1)).toBe("END read=true password=set");
   });
 
-  it("a roll back sends the signal too", () => {
-    expect(read("scripts/deploy.sh")).toMatch(
-      /compose "\$PREVIOUS" up .*\n +if \[ "\$CMS_SHOP" = true \]; then cms_signal_shop "\$PREVIOUS"; fi/,
+  // rollback() of deploy.sh, after the CMS step left CMS_SHOP as given ("" = it never ran).
+  const rolledBack = (state: string, env: Record<string, string> = {}) => {
+    const script = read("scripts/deploy.sh");
+    const fn = script.slice(script.indexOf("rollback() {"));
+    const { out, err } = bash(
+      `docker() { echo 0; }; cms_switched_off_note() { :; }
+       VERSION=v2 PREVIOUS=v1 ENV_DIR=/srv/t; ${state && `CMS_SHOP=${state}`}
+       ${fn.slice(0, fn.indexOf("\n}\n") + 3)}
+       (rollback "smoke test failed") || echo "EXIT $?"`,
+      env,
     );
+    expect(err).toBe("");
+    expect(out.slice(0, 3)).toEqual([
+      "LOG ✖ v2 failed: smoke test failed",
+      "LOG starting previous release v1 again",
+      "UP up -d --wait --remove-orphans",
+    ]);
+    expect(out.at(-1)).toBe("EXIT 1");
+    return out.slice(3, -1).join("\n");
+  };
+
+  it("a roll back: the signal while the shop reads, the last lines when it no longer does", () => {
+    expect(rolledBack("true")).toMatch(/^SIGNAL .*\nLOG +✔ the shop dropped its copies/);
+    expect(rolledBack("failed")).toMatch(/DOES NOT SHOW THE CMS[\s\S]*Fix the cause/);
+    for (const state of ["true", "failed"]) {
+      const said = rolledBack(state, { OLD: "1" });
+      expect(said).toMatch(/DOES NOT SHOW THE CMS[\s\S]*UNPUBLISHED[\s\S]*v1 is older/);
+      expect(said).not.toMatch(/SIGNAL/);
+    }
+  });
+
+  it("a roll back with the CMS off, or before the CMS step ran, does nothing more", () => {
+    expect(rolledBack("")).toBe("");
+    expect(rolledBack("false")).toBe("");
+    expect(read("scripts/deploy.sh")).toMatch(/^CMS_SHOP=false /m);
   });
 });
 

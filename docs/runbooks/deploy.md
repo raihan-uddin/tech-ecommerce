@@ -61,16 +61,16 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 3. It logs in as that role, up to 5 times. If that keeps failing, the shop starts with CMS reading off: it shows the info pages and menus of the release, **also pages unpublished in the CMS**. The last lines of the deploy then name those pages and the command to run after the cause is fixed. The env file is not changed, so the next deploy tries again.
 4. It starts the rest, sends the shop one signal to drop CMS pages from before, and opens every info page once.
 
-| Message | What to do |
-|---|---|
-| `CMS database is not ready` | `dc logs storefront-cms`; when it runs, deploy the same version again |
-| `CMS role could NOT be set up` | read the `ERROR` line above it. The rights stay as they were. `would have more rights than it should` names what is open: `REVOKE` it from `PUBLIC`, then deploy again |
-| `WARNING: role payload_shop can also connect to database …` | somebody made a database by hand and it is open to every role: `REVOKE ALL ON DATABASE <name> FROM PUBLIC;` |
-| `THE SHOP DOES NOT SHOW THE CMS` (last lines) | the messages further up say why. Fix that, then run the command it names |
-| `signal did not reach the shop` | nothing: after 10 minutes the shop refreshes by itself |
+| Message                                                     | What to do                                                                                                                                                             |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CMS database is not ready`                                 | `dc logs storefront-cms`; when it runs, deploy the same version again                                                                                                  |
+| `CMS role could NOT be set up`                              | read the `ERROR` line above it. The rights stay as they were. `would have more rights than it should` names what is open: `REVOKE` it from `PUBLIC`, then deploy again |
+| `WARNING: role payload_shop can also connect to database …` | somebody made a database by hand and it is open to every role: `REVOKE ALL ON DATABASE <name> FROM PUBLIC;`                                                            |
+| `THE SHOP DOES NOT SHOW THE CMS` (last lines)               | the messages further up say why. Fix that, then run the command it names                                                                                               |
+| `signal did not reach the shop`                             | nothing: after 10 minutes the shop refreshes by itself                                                                                                                 |
 
 - The role setup also closes the databases `postgres` and `template1` to every role but the superuser. A new login for monitoring needs its own `GRANT CONNECT`. Install extensions such as `pg_stat_statements` in another database than `payload`.
-- **CMS database down:** the shop keeps the last guides, pages and menus it has read. It never shows the release's text in place of a page that staff unpublished.
+- **CMS database down:** the shop keeps the last guides, pages and menus it has read. It does not go back to the release's text, so an unpublished page stays away. One rare case: a page unpublished just before the database went down can stay visible until it is back, if the shop had not read the CMS again.
 - **The shop restarts while the CMS database is down:** it has nothing in memory, so the info pages and `/sitemaps/pages.xml` answer 500 until the database is back. Then they work again by themselves. The home page, header and footer work, with the release's menus.
 - **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again, **also the ones unpublished in the CMS**.
 
