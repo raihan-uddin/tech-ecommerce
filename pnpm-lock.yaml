@@ -23,6 +23,9 @@ patchedDependencies:
   '@medusajs/medusa@2.23.1':
     hash: cbe6070b530b26c8552bcdc2cf70285eb63793678b105f325742bcbab9a72111
     path: patches/@medusajs__medusa@2.23.1.patch
+  '@mikro-orm/core@6.6.17':
+    hash: 740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092
+    path: patches/@mikro-orm__core@6.6.17.patch
 
 importers:
 
@@ -12302,10 +12305,10 @@ snapshots:
   '@medusajs/deps@2.23.1(@types/node@26.6.11)':
     dependencies:
       '@mikro-orm/cli': 6.6.17(pg@8.23.1)
-      '@mikro-orm/core': 6.6.17
-      '@mikro-orm/knex': 6.6.17(@mikro-orm/core@6.6.17)(pg@8.23.1)
-      '@mikro-orm/migrations': 6.6.17(@mikro-orm/core@6.6.17)(@types/node@26.6.11)(pg@8.23.1)
-      '@mikro-orm/postgresql': 6.6.17(@mikro-orm/core@6.6.17)
+      '@mikro-orm/core': 6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092)
+      '@mikro-orm/knex': 6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))(pg@8.23.1)
+      '@mikro-orm/migrations': 6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))(@types/node@26.6.11)(pg@8.23.1)
+      '@mikro-orm/postgresql': 6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/instrumentation-pg': 0.78.0(@opentelemetry/api@1.10.0)
       '@opentelemetry/resources': 3.1.2(@opentelemetry/api@1.10.0)
@@ -12945,8 +12948,8 @@ snapshots:
   '@mikro-orm/cli@6.6.17(pg@8.23.1)':
     dependencies:
       '@jercle/yargonaut': 1.1.5
-      '@mikro-orm/core': 6.6.17
-      '@mikro-orm/knex': 6.6.17(@mikro-orm/core@6.6.17)(pg@8.23.1)
+      '@mikro-orm/core': 6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092)
+      '@mikro-orm/knex': 6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))(pg@8.23.1)
       fs-extra: 11.3.3
       tsconfig-paths: 4.2.0
       yargs: 17.7.2
@@ -12963,7 +12966,7 @@ snapshots:
       - supports-color
       - tedious
 
-  '@mikro-orm/core@6.6.17':
+  '@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092)':
     dependencies:
       dataloader: 2.2.3
       dotenv: 17.3.1
@@ -12973,9 +12976,9 @@ snapshots:
       mikro-orm: 6.6.17
       reflect-metadata: 0.2.2
 
-  '@mikro-orm/knex@6.6.17(@mikro-orm/core@6.6.17)(pg@8.20.0)':
+  '@mikro-orm/knex@6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))(pg@8.20.0)':
     dependencies:
-      '@mikro-orm/core': 6.6.17
+      '@mikro-orm/core': 6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092)
       fs-extra: 11.3.3
       knex: 3.2.10(pg@8.20.0)
       sqlstring: 2.3.3
@@ -12989,9 +12992,9 @@ snapshots:
       - supports-color
       - tedious
 
-  '@mikro-orm/knex@6.6.17(@mikro-orm/core@6.6.17)(pg@8.23.1)':
+  '@mikro-orm/knex@6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))(pg@8.23.1)':
     dependencies:
-      '@mikro-orm/core': 6.6.17
+      '@mikro-orm/core': 6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092)
       fs-extra: 11.3.3
       knex: 3.2.10(pg@8.23.1)
       sqlstring: 2.3.3
@@ -13005,10 +13008,10 @@ snapshots:
       - supports-color
       - tedious
 
-  '@mikro-orm/migrations@6.6.17(@mikro-orm/core@6.6.17)(@types/node@26.6.11)(pg@8.23.1)':
+  '@mikro-orm/migrations@6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))(@types/node@26.6.11)(pg@8.23.1)':
     dependencies:
-      '@mikro-orm/core': 6.6.17
-      '@mikro-orm/knex': 6.6.17(@mikro-orm/core@6.6.17)(pg@8.23.1)
+      '@mikro-orm/core': 6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092)
+      '@mikro-orm/knex': 6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))(pg@8.23.1)
       fs-extra: 11.3.3
       umzug: 3.8.2(@types/node@26.6.11)
     transitivePeerDependencies:
@@ -13025,10 +13028,10 @@ snapshots:
       - supports-color
       - tedious
 
-  '@mikro-orm/postgresql@6.6.17(@mikro-orm/core@6.6.17)':
+  '@mikro-orm/postgresql@6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))':
     dependencies:
-      '@mikro-orm/core': 6.6.17
-      '@mikro-orm/knex': 6.6.17(@mikro-orm/core@6.6.17)(pg@8.20.0)
+      '@mikro-orm/core': 6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092)
+      '@mikro-orm/knex': 6.6.17(@mikro-orm/core@6.6.17(patch_hash=740f2c83cf7f3d97b6e0ccb7fe4c5984d6185f26d6bfaadc1dd2d568b2a4c092))(pg@8.20.0)
       pg: 8.20.0
       postgres-array: 3.0.4
       postgres-date: 2.1.0
