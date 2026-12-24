@@ -714,7 +714,8 @@ medusaIntegrationTestRunner({
             cfg,
             "PUT",
             synonymsPath,
-            Object.fromEntries(Object.entries(synonyms).filter(([k]) => !/^[০-৯]+$/.test(k))),
+            // Neither the numbers nor the sizes with a unit ("৪ চ্যানেল", issue 2104).
+            Object.fromEntries(Object.entries(synonyms).filter(([k]) => !/^[০-৯]+( |$)/.test(k))),
           );
           await waitFor(async () =>
             (await titles(banglaQuery(channels))).length ? undefined : true,

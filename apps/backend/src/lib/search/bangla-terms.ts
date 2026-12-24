@@ -40,7 +40,10 @@ export const BANGLA_PRODUCT_WORDS: Readonly<Record<string, readonly string[]>> =
   attendance: ["অ্যাটেনডেন্স", "এটেনডেন্স", "এটেন্ডেন্স", "অ্যাটেন্ডেন্স", "হাজিরা"],
   fingerprint: ["ফিঙ্গারপ্রিন্ট", "ফিঙ্গার প্রিন্ট"],
   lock: ["লক"],
-  cctv: ["সিসি", "সিসি টিভি", "সি সি টিভি", "সি সি ক্যামেরা", "সিসি ক্যাম"],
+  // Not "সিসি" alone: with it, "সিসি ক্যামেরা" also reads as the two words "cctv camera" and a
+  // stand for CCTV cameras came before the cameras. The typed word still finds "সিসিটিভি" by
+  // its beginning.
+  cctv: ["সিসি টিভি", "সি সি টিভি", "সি সি ক্যামেরা", "সিসি ক্যাম"],
   camera: ["ক্যামরা", "কেমেরা", "কামেরা", "ক্যামারা"],
   dome: ["ডোম"],
   bullet: ["বুলেট"],
