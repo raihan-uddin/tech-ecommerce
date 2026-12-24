@@ -27,6 +27,9 @@ export const REFUND_SENT_REFUSED: Record<Exclude<RefundSentResult, "recorded">, 
   unclear:
     "An earlier refund of this payment is unclear. Answer that one first, on this page. / " +
     "এই পেমেন্টের আগের একটি রিফান্ড অস্পষ্ট। আগে এই পেজে সেটির উত্তর দিন।",
+  order_change_open:
+    "Confirm or cancel the open return or change first. / " +
+    "এই অর্ডারে একটি রিটার্ন বা পরিবর্তন এখনো চলমান। আগে সেটি কনফার্ম বা বাতিল করুন।",
 };
 
 /**

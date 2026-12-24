@@ -245,7 +245,8 @@ export const auditPayment = (
     after: { gateway: gatewayOf(row).slug, reference: referenceOf(row), ...after },
   });
 
-export type RefundSentResult = "recorded" | "gone" | "too_much" | "repeated" | "unclear";
+export type RefundSentResult =
+  "recorded" | "gone" | "too_much" | "repeated" | "unclear" | "order_change_open";
 
 /**
  * Staff sent `amount` of this payment back from the merchant panel, which gave `reference`.
@@ -268,6 +269,20 @@ export async function refundSentByHand(
   return result ?? "gone";
 }
 
+/** The workflow Medusa's own refund ends with; not exported, so run by its id. */
+const REFUND_CREDIT_LINE = "create-order-refund-credit-lines";
+
+/** What the order was paid beyond its total, in taka: giving that back leaves nothing to pay. */
+async function overpaid(orderId: string): Promise<number> {
+  const { data } = await appContainer.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: ["summary.*"],
+    filters: { id: orderId },
+  });
+  const { summary } = data[0] as unknown as { summary?: { pending_difference?: unknown } };
+  return Math.max(-Number(money(Number(summary?.pending_difference ?? 0))), 0);
+}
+
 export async function referenceUsed(paymentId: string, reference: string): Promise<boolean> {
   const { rows: same } = await pg().raw(
     `select 1 from refund where payment_id = ? and lower(note) = lower(?) and deleted_at is null`,
@@ -282,7 +297,8 @@ export async function referenceUsed(paymentId: string, reference: string): Promi
  *
  * The order's own books get the part of it that the order counted, 0 when it counted none: a
  * refund without an entry there would be written by the payment's next refund, with that one's
- * amount.
+ * amount. That part also gets a credit line, as in Medusa's own flow: without it the order would
+ * owe the refunded money again, and its courier would ask for it. A cancelled order owes nothing.
  */
 export async function recordRefund(
   row: Row,
@@ -302,6 +318,7 @@ export async function recordRefund(
   );
   if (row.order_id) {
     const counted = Math.max(Number(money(taka - Number(row.uncounted))), 0);
+    const credit = row.order_status === "canceled" ? 0 : counted - (await overpaid(row.order_id));
     await appContainer.resolve(Modules.ORDER).addOrderTransactions({
       order_id: row.order_id,
       amount: counted ? -counted : 0,
@@ -309,6 +326,11 @@ export async function recordRefund(
       reference: "refund",
       reference_id: refund.id,
     });
+    if (credit > 0) {
+      await appContainer.resolve(Modules.WORKFLOW_ENGINE).run(REFUND_CREDIT_LINE, {
+        input: { order_id: row.order_id, amount: credit, created_by: actor.user_id ?? undefined },
+      });
+    }
   }
   await auditPayment("payment.refund_sent_by_hand", row, actor, {
     amount: money(amount),

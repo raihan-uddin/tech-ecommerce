@@ -123,6 +123,7 @@ medusaIntegrationTestRunner({
         const role = await rbac.createRoles({
           key: "refund_desk",
           name: { en: "Refund desk", bn: "রিফান্ড ডেস্ক" },
+          description: { en: "Refunds", bn: "রিফান্ড" },
           is_default: false,
         });
         await rbac.createRolePermissions(
@@ -386,7 +387,7 @@ medusaIntegrationTestRunner({
         // The order's books: 0 for the money it never counted, then only what was refunded now.
         expect((await post(`/admin/payments/${id}/refund`, { amount: 100 })).status).toBe(200);
         expect(await booked(orderId)).toEqual([0, -100]);
-        expect(await due(orderId)).toBe(100);
+        expect(await due(orderId)).toBe(0);
       });
 
       it("sent back instead: two clicks record it once, the cash stays due, and the order can be cancelled", async () => {
@@ -518,6 +519,13 @@ medusaIntegrationTestRunner({
           const { headers } = await refunder();
           const asked = calls();
           const yes = { sent: true, refund_reference: "RF-500" };
+          // A change is open: refused before anything is written, as a refund on the order is.
+          const edit = await post("/admin/order-edits", { order_id: p.orderId });
+          expect(edit.status).toBe(200);
+          expect((await answer(p, yes, headers)).data.code).toBe("order_change_open");
+          expect(await refunds(p.id)).toEqual([]);
+          const undo = await api.delete(`/admin/order-edits/${p.orderId}`, { headers: owner });
+          expect(undo.status).toBe(200);
           expect((await answer(p, yes, headers)).status).toBe(200);
           expect((await answer(p, yes, headers)).data.code).toBe("gone");
           expect(calls()).toBe(asked);
@@ -526,9 +534,12 @@ medusaIntegrationTestRunner({
             { amount: "500.00", status: "succeeded", note: "RF-500" },
           ]);
           expect(await booked(p.orderId)).toEqual([-500]);
+          // The customer does not owe that money again: no courier asks for it.
+          expect(await due(p.orderId)).toBe(0);
           // Free again: the rest is refunded as usual, and booked with its own amount.
           expect((await post(`/admin/payments/${p.id}/refund`, { amount: 300 })).status).toBe(200);
           expect(await booked(p.orderId)).toEqual([-500, -300]);
+          expect(await due(p.orderId)).toBe(0);
         });
 
         it("the server stopped while it was sent: listed once it cannot be running, and answered the same way", async () => {

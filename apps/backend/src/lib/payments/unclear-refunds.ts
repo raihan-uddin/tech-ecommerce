@@ -1,4 +1,6 @@
+import { container as appContainer } from "@medusajs/framework";
 import type { AuditActor } from "../audit/record";
+import { openOrderChange } from "../order-return";
 import { dropUnfinished, markRefund, openRefundsOf, type OpenRefund } from "./gateway-refunds";
 import { GATEWAYS, panelReference } from "./gateways";
 import {
@@ -70,6 +72,10 @@ export async function answerUnclearRefund(
         return "recorded";
       }
       if (await referenceUsed(paymentId, answer.reference)) return "repeated";
+      // Medusa cannot write the refund's credit line while a return or change is open.
+      if (row.order_id && (await openOrderChange(appContainer, row.order_id))) {
+        return "order_change_open";
+      }
       const payment = open.live ? await paymentNow(paymentId) : row;
       if (Number(open.amount) > Number(payment.held)) return "too_much";
       const recorded = await recordRefund(payment, Number(open.amount), answer.reference, actor);
