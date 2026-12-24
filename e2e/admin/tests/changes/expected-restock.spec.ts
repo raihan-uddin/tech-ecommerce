@@ -118,6 +118,28 @@ test.describe("with stock.edit (Owner)", () => {
     expect(after.find((r) => r.id === other.id)!.status).toBe("cancelled");
     expect(await stockAt(owner, item, location.id)).toBe(4);
   });
+
+  // Issue 1706: the date box's `min` (today) made the browser refuse the form of an overdue
+  // record although its date was not touched.
+  test("changes only the quantity of a record whose date has passed", async ({ page }) => {
+    const owner = await staffApi("owner");
+    const { product, variantId } = await soldOutProduct(owner, `E2E-EXO-${Date.now()}`);
+    const record = await addRecord(owner, variantId, 3);
+
+    // The server takes no past date, so the browser's day is moved past the record's instead.
+    await page.clock.setFixedTime(Date.now() + 10 * 86_400_000);
+    const widget = await openWidget(page, product.id);
+    const row = widget.getByRole("listitem").filter({ hasText: "3 units" });
+    await expect(row).toContainText("The date has passed");
+
+    await row.getByRole("button", { name: "Edit" }).click();
+    await row.getByLabel("Quantity").fill("8");
+    await row.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Expected restock saved").first()).toBeVisible();
+    await expect(widget.getByRole("listitem").filter({ hasText: "8 units" })).toBeVisible();
+    const saved = (await records(owner, product.id)).find((r) => r.id === record.id)!;
+    expect(saved).toMatchObject({ quantity: 8, expected_date: record.expected_date });
+  });
 });
 
 test.describe("limited to a location (Warehouse / Stock)", () => {

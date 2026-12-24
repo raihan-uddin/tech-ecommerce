@@ -21,17 +21,43 @@ export interface BreadcrumbProps {
    * to screen readers only (product page, 198:3336).
    */
   home?: "label" | "icon";
+  /**
+   * Below this breakpoint the trail is one line of the parent pages, each cut with an ellipsis
+   * when the line is full; the current page is left out (its name is the heading under the
+   * trail). From the breakpoint up, the whole trail as usual. For pages whose phone frame has no
+   * room for a wrapping trail but whose BreadcrumbList must stay visible (issue 1640).
+   */
+  compact?: "md" | "lg";
   className?: string;
 }
+
+/** Static class names per breakpoint (Tailwind reads them from the source). */
+const COMPACT = {
+  md: {
+    list: "max-md:flex-nowrap",
+    item: "max-md:min-w-0 max-md:last:hidden",
+    link: "max-md:min-w-0",
+    text: "max-md:block max-md:truncate",
+  },
+  lg: {
+    list: "max-lg:flex-nowrap",
+    item: "max-lg:min-w-0 max-lg:last:hidden",
+    link: "max-lg:min-w-0",
+    text: "max-lg:block max-lg:truncate",
+  },
+} as const;
 
 /**
  * Breadcrumb (Figma 3:291): nav > ol, chevron separators, last item is the
  * current page. The app renders BreadcrumbList JSON-LD from the same items.
  */
-export function Breadcrumb({ items, label, home = "label", className }: BreadcrumbProps) {
+export function Breadcrumb({ items, label, home = "label", compact, className }: BreadcrumbProps) {
+  const c = compact ? COMPACT[compact] : undefined;
+  // The ellipsis is on a span inside the link: clipping the link itself would cut its tap area.
+  const text = (label: ReactNode) => (c ? <span className={c.text}>{label}</span> : label);
   return (
     <nav aria-label={label} className={className}>
-      <ol className="flex flex-wrap items-center gap-1.5 text-caption">
+      <ol className={cx("flex flex-wrap items-center gap-1.5 text-caption", c?.list)}>
         {items.map((item, i) => {
           const last = i === items.length - 1;
           if (i === 0 && home === "icon" && item.href) {
@@ -51,15 +77,18 @@ export function Breadcrumb({ items, label, home = "label", className }: Breadcru
             );
           }
           return (
-            <li key={i} className="inline-flex items-center gap-1.5">
+            <li key={i} className={cx("inline-flex items-center gap-1.5", c?.item)}>
               {/* Figma 198:1878: a 14 px home icon, then a 14 px separator before every crumb,
                   the first one (the home page) included. */}
-              {i === 0 ? <IconHome size={14} className="text-fg-secondary" /> : null}
-              <IconChevronRight size={14} className="text-fg-muted" />
+              {i === 0 ? <IconHome size={14} className="shrink-0 text-fg-secondary" /> : null}
+              <IconChevronRight size={14} className="shrink-0 text-fg-muted" />
               {last || !item.href ? (
                 <span
                   aria-current={last ? "page" : undefined}
-                  className={cx(last ? "font-semibold text-fg-primary" : "text-fg-secondary")}
+                  className={cx(
+                    last ? "font-semibold text-fg-primary" : "text-fg-secondary",
+                    c?.text,
+                  )}
                 >
                   {item.label}
                 </span>
@@ -69,9 +98,10 @@ export function Breadcrumb({ items, label, home = "label", className }: Breadcru
                   className={cx(
                     "tap-target rounded-xs text-fg-secondary hover:text-brand-primary-text hover:underline",
                     focusRing,
+                    c?.link,
                   )}
                 >
-                  {item.label}
+                  {text(item.label)}
                 </a>
               )}
             </li>

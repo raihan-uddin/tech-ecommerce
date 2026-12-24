@@ -373,7 +373,8 @@ export default async function ComparisonPage({ params }: Props) {
       {jsonLd(breadcrumbListJsonLd(crumbs, locale, origin))}
       {jsonLd(article)}
       <Breadcrumb
-        className="max-lg:hidden"
+        // Phones and tablets: one line of the parent pages, as the category page (issue 1640).
+        compact="lg"
         label={tCategory("breadcrumb")}
         items={crumbs.map((c, i) =>
           i < crumbs.length - 1 ? { label: c.name, href: href(c.path, locale) } : { label: c.name },

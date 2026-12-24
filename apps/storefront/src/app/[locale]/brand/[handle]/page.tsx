@@ -3,7 +3,7 @@ import { CompareTrayHost } from "../../../../components/compare/CompareTrayHost.
 import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -175,13 +175,12 @@ function jsonLd(data: unknown) {
 export default async function BrandPage({ params, searchParams }: Props) {
   const { locale, state, brand, listing, path } = await load(params, searchParams);
   setRequestLocale(locale);
-  const [t, tCategory, tCommon, tProduct, messages, categories, catalogue, rules, filterPages] =
+  const [t, tCategory, tCommon, tProduct, categories, catalogue, rules, filterPages] =
     await Promise.all([
       getTranslations({ locale, namespace: "brand" }),
       getTranslations({ locale, namespace: "category" }),
       getTranslations({ locale, namespace: "common" }),
       getTranslations({ locale, namespace: "product" }),
-      getMessages({ locale }),
       listCategories(),
       catalogProducts(),
       getCachedRedirectRules(),
@@ -388,7 +387,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
             locale={locale}
             t={tProduct}
             columns={5}
-            quickView={{ cart: messages.cart }}
+            quickView
             gaList={{ id: "brand_best_sellers", name: `${brand.name} best-sellers` }}
             // M27 shows four cards in two rows; T-08 and T47 show all five.
             className="max-md:[&>li:nth-child(5)]:hidden"
@@ -443,7 +442,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
               t={tProduct}
               priorityCount={2}
               columns={5}
-              quickView={{ cart: messages.cart }}
+              quickView
               gaList={{ id: "brand", name: brand.name }}
             />
           </ListingBusy>

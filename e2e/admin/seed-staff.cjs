@@ -5,6 +5,7 @@
 // Safe to re-run: users that exist are left alone (their role is set again).
 // Also three spec attributes (`e2e_filter_a|b|c`) for the category filters spec: the store seed
 // has none, and attribute definitions otherwise come only from a catalogue import.
+// Also ten waiting reviews for the Reviews screen.
 // Plain CommonJS with no imports: `medusa exec` requires this from outside the backend package,
 // so modules are resolved from the container by their registration keys.
 
@@ -70,6 +71,28 @@ async function seedStaff({ container }) {
   const missing = FILTER_ATTRIBUTES.filter((a) => !have.some((h) => h.key === a.key));
   if (missing.length) await attributes.createAttributes(missing);
   console.log(`attributes: ${FILTER_ATTRIBUTES.map((a) => a.key).join(", ")}`);
+  await seedReviews(container);
+}
+
+// Ten waiting reviews for the Reviews screen (tests/changes/reviews.spec.ts, issue 326). The
+// customers are made-up ids: the admin list shows the public name only.
+const REVIEW_CUSTOMERS = Array.from({ length: 10 }, (_, i) => `cus_e2e_review_${i}`);
+
+async function seedReviews(container) {
+  const reviews = container.resolve("reviews");
+  const existing = await reviews.listProductReviews({ customer_id: REVIEW_CUSTOMERS });
+  if (existing.length) return;
+  const [product] = await container.resolve("product").listProducts({}, { take: 1 });
+  await reviews.createProductReviews(
+    REVIEW_CUSTOMERS.map((customer_id, i) => ({
+      product_id: product?.id ?? "prod_e2e_reviews",
+      customer_id,
+      author_name: `Buyer ${i}`,
+      rating: 5,
+      text: `E2E review ${i}: works as described.`,
+    })),
+  );
+  console.log(`reviews: ${REVIEW_CUSTOMERS.length} waiting`);
 }
 
 module.exports = { default: seedStaff };

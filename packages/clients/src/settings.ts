@@ -236,7 +236,21 @@ export type PaymentMethodRule = z.output<typeof paymentMethodRuleSchema>;
  * customer's fee for the online ones (issue 494).
  */
 export const paymentsSettingsSchema = z
-  .strictObject({ methods: z.array(paymentMethodRuleSchema).max(PAYMENT_METHOD_CODES.length) })
+  .strictObject({
+    methods: z.array(paymentMethodRuleSchema).max(PAYMENT_METHOD_CODES.length),
+    /**
+     * Pickup hold time (issue 524): hours an unpaid "Pay at showroom" pickup order is kept from
+     * when it was placed; after that it is cancelled and its stock released. null or absent =
+     * never (the default; values saved before it stay valid). At most 30 days.
+     */
+    pickup_hold_hours: z.number().int().min(1).max(720).nullable().optional(),
+    /**
+     * When the hold time was last switched on (from none to a number), ISO. Written by the
+     * backend on save, never taken from the form: an order's hold counts from this moment when it
+     * was placed before it, so switching the hold on never cancels old orders at once.
+     */
+    pickup_hold_since: z.string().max(40).nullable().optional(),
+  })
   .refine((v) => new Set(v.methods.map((m) => m.code)).size === v.methods.length, {
     message: "a payment method is listed twice",
     path: ["methods"],

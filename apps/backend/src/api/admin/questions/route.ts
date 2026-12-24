@@ -3,7 +3,7 @@ import { REVIEWS_MODULE } from "../../../modules/reviews";
 import { QUESTION_STATUSES } from "../../../modules/reviews/models/review";
 import type ReviewsModuleService from "../../../modules/reviews/service";
 import { likePattern, listParams, productIdsMatching } from "../demand/helpers";
-import { withProduct } from "../reviews/helpers";
+import { withAuthorBlocked, withProduct } from "../reviews/helpers";
 
 export const QUESTION_FIELDS = [
   "id",
@@ -19,7 +19,8 @@ export const QUESTION_FIELDS = [
 /**
  * GET /admin/questions?status&q&limit&offset (`reviews.moderate`, issue 903): newest first.
  * `status` may be a comma list. `q` matches the question, the answer or the product. Rows hold
- * the public name only, no customer id or contact details.
+ * the public name only, no customer id or contact details; `author_blocked` says whether the
+ * author is on the block list (issue 326).
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { status, q, limit, offset } = listParams(req.query, QUESTION_STATUSES);
@@ -32,13 +33,13 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       { product_id: await productIdsMatching(req.scope, q) }, // [] matches nothing
     ];
   }
-  const [rows, count] = await req.scope
-    .resolve<ReviewsModuleService>(REVIEWS_MODULE)
-    .listAndCountProductQuestions(filters, {
-      select: [...QUESTION_FIELDS],
-      order: { created_at: "DESC" },
-      take: limit,
-      skip: offset,
-    });
-  res.json({ questions: await withProduct(req.scope, rows), count, limit, offset });
+  const service = req.scope.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+  const [rows, count] = await service.listAndCountProductQuestions(filters, {
+    select: [...QUESTION_FIELDS, "customer_id"],
+    order: { created_at: "DESC" },
+    take: limit,
+    skip: offset,
+  });
+  const questions = await withProduct(req.scope, await withAuthorBlocked(service, rows));
+  res.json({ questions, count, limit, offset });
 }

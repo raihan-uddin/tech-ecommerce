@@ -265,9 +265,22 @@ describe("discontinued product validation (issue 179)", () => {
     };
     guardSuccessorMetadata({ body } as never, {} as never, () => undefined);
     expect(body).toEqual({ title: "T" });
-    const empty = { metadata: {} };
-    guardSuccessorMetadata({ body: empty } as never, {} as never, () => undefined);
-    expect(empty).toEqual({ metadata: {} }); // an explicit empty object stays the caller's choice
+  });
+
+  it("an empty or null metadata is not sent on: it would replace what is stored (issue 1627)", () => {
+    for (const metadata of [{}, null]) {
+      const body = { metadata, title: "T" };
+      guardSuccessorMetadata({ body } as never, {} as never, () => undefined);
+      expect(body).toEqual({ title: "T" });
+    }
+    // One key is still cleared the way Medusa's merge expects: sent as an empty string.
+    const clear = { metadata: { note: "", successor_id: "prod_x" } };
+    guardSuccessorMetadata({ body: clear } as never, {} as never, () => undefined);
+    expect(clear).toEqual({ metadata: { note: "" } });
+    // Anything that is not a metadata object is left for Medusa's validation to refuse.
+    const text = { metadata: "x" };
+    guardSuccessorMetadata({ body: text } as never, {} as never, () => undefined);
+    expect(text).toEqual({ metadata: "x" });
   });
 
   describe("guardSuccessorMetadataBatch (issue 1316)", () => {

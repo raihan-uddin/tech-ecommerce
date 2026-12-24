@@ -14,6 +14,7 @@ import type ShopSettingsModuleService from "../../src/modules/shop-settings/serv
 import { backInStockWorkflow } from "../../src/workflows/demand/back-in-stock";
 import { DEMAND_EVENTS } from "../../src/workflows/demand/store-demand";
 import { loadAllClients } from "../helpers/clients";
+import { confirmEmail } from "../helpers/email-confirmation";
 import { configureEmail, mockBrevo } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
@@ -639,6 +640,12 @@ medusaIntegrationTestRunner({
           { email: "shared@example.test" },
           { headers: { ...store, authorization: `Bearer ${data.token as string}` } },
         );
+        // The account's address is confirmed (issue 1588); the registration's link is not counted.
+        await confirmEmail(container, "shared@example.test");
+        for (let i = 0; i < 100 && !brevo.sent.length; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        brevo.sent.length = 0;
         const login = await api.post("/auth/customer/phonepass", {
           identifier: "01711000009",
           password: word,
@@ -676,6 +683,63 @@ medusaIntegrationTestRunner({
           .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock);
         expect(events).toHaveLength(1);
         expect(brevo.sent.map((m) => m.to)).toEqual(["shared@example.test"]);
+      });
+
+      /** A signed-in customer with this email; the registration's confirm link is left out. */
+      async function member(phone: string, email: string) {
+        const word = ["gate", "1588", "alerts"].join("-");
+        const { data } = await api.post("/auth/customer/phonepass/register", {
+          phone,
+          password: word,
+        });
+        await api.post(
+          "/store/customers",
+          { email },
+          { headers: { ...store, authorization: `Bearer ${data.token as string}` } },
+        );
+        for (let i = 0; i < 100 && !brevo.sent.length; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        brevo.sent.length = 0;
+        const login = await api.post("/auth/customer/phonepass", {
+          identifier: phone,
+          password: word,
+        });
+        return { ...store, authorization: `Bearer ${login.data.token as string}` };
+      }
+
+      it("back in stock: an account's alert goes only to its confirmed address; it waits, then a sweep sends it (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const me = await member("01711158821", "mine@example.test");
+        const other = await member("01711158822", "other@example.test");
+        await confirmEmail(container, "other@example.test");
+        const post = (email: string, headers: object) =>
+          api.post("/store/demand/alerts", { variant_id: variantId, email }, { headers, ...ok });
+        expect((await post("mine@example.test", me)).status).toBe(201);
+        // A signed-in customer who types another address: that one is not confirmed.
+        expect((await post("typed@example.com", other)).status).toBe(201);
+        expect((await alert({ variant_id: variantId, email: "guest@example.com" })).status).toBe(
+          201,
+        );
+
+        await restock(5);
+        expect(await statuses(noneSending)).toEqual({
+          "mine@example.test": "active",
+          "typed@example.com": "active",
+          "guest@example.com": "notified",
+        });
+        expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com"]);
+
+        // Confirmed: the next sweep (the scheduled job) sends the alert that waited.
+        await confirmEmail(container, "mine@example.test");
+        await sweepStockAlerts(container);
+        expect(await statuses((s) => s["mine@example.test"] === "notified")).toEqual({
+          "mine@example.test": "notified",
+          "typed@example.com": "active",
+          "guest@example.com": "notified",
+        });
+        expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com", "mine@example.test"]);
       });
 
       it("re-arm: a notified alert waits again and gets a fresh email; demand.edit; audited (issue 857)", async () => {
