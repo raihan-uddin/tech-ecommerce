@@ -4,6 +4,7 @@ import { backendClientHeaders } from "../../../../../../lib/backend-headers.ts";
 import { backendUrl } from "../../../../../../lib/backend-path.ts";
 import { serverEnv } from "../../../../../../lib/env.ts";
 import { isId } from "../../../../../../lib/id.ts";
+import { SLOW_READ_LIMIT_MS, withReadLimit } from "../../../../../../lib/read-limit.ts";
 
 // GET /api/account/orders/:id/invoice?locale=en|bn (issue 789): the customer's own invoice PDF.
 // The session token is an httpOnly cookie the browser cannot send to the backend, so this route
@@ -25,9 +26,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!headers.authorization) return new NextResponse(null, { status: 401, headers: NO_STORE });
 
   const env = serverEnv();
-  const upstream = await fetch(
-    backendUrl(`/store/orders/${encodeURIComponent(id)}/invoice.pdf?locale=${locale}`),
-    {
+  const upstream = await withReadLimit(SLOW_READ_LIMIT_MS, () =>
+    fetch(backendUrl(`/store/orders/${encodeURIComponent(id)}/invoice.pdf?locale=${locale}`), {
       headers: {
         ...headers,
         ...(env.MEDUSA_PUBLISHABLE_KEY
@@ -35,7 +35,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           : {}),
       },
       cache: "no-store",
-    },
+    }),
   );
   if (!upstream.ok || !upstream.body) {
     // 401 (session ended) and 404 (not this customer's order) pass through; anything else is 502.

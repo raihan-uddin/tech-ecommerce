@@ -1,10 +1,10 @@
 /** Next sends a server error to the browser as its digest only. */
-const DIGEST = "MEDUSA_UNAVAILABLE";
+export const UNAVAILABLE_DIGEST = "MEDUSA_UNAVAILABLE";
 
 /** Medusa is down, unreachable or not configured. Pages show the "temporarily unavailable" state. */
 export class MedusaUnavailableError extends Error {
   override name = "MedusaUnavailableError";
-  digest = DIGEST;
+  digest = UNAVAILABLE_DIGEST;
   /** Asks the failed read again, uncached (last-good.ts). */
   retry?: () => Promise<unknown>;
 }
@@ -22,4 +22,4 @@ export const madeFromOldAnswers = (): boolean =>
  * DYNAMIC_SERVER_USAGE.
  */
 export const isUnavailable = (error: { digest?: string | undefined }): boolean =>
-  error.digest === DIGEST || error.digest === "DYNAMIC_SERVER_USAGE";
+  error.digest === UNAVAILABLE_DIGEST || error.digest === "DYNAMIC_SERVER_USAGE";

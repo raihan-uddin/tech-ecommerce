@@ -408,6 +408,7 @@ export async function walkProductsForSitemap(): Promise<SitemapProduct[]> {
         offset,
       },
       noStore: true,
+      slow: true,
     });
     // A missing page is a backend hiccup, never "no products": a partial list would empty menus.
     if (!res) throw new MedusaUnavailableError(`Medusa /store/products: no page at ${offset}`);
@@ -457,6 +458,7 @@ export const listPricedCategoryIds = unstable_cache(
           offset,
         },
         noStore: true,
+        slow: true,
       });
       const page = res?.products ?? [];
       seen += page.length;
@@ -492,6 +494,7 @@ const feedPage = unstable_cache(
       {
         query: { fields: FEED_FIELDS, region_id: regionId, limit: SITEMAP_PAGE, offset },
         noStore: true,
+        slow: true,
       },
     );
     return { products: (res?.products ?? []).map(slimFeedProduct), count: res?.count ?? 0 };

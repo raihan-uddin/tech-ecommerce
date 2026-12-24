@@ -23,6 +23,7 @@ import {
 import { ORDER_COOKIE, orderCookieValue, PAY_COOKIE } from "../order.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
+import { withReadLimit } from "../read-limit.ts";
 
 // Place order (#209): save contact + address + locale on the cart, set the delivery method, open
 // the payment session (the launch rule's method by default, #625), then complete. Medusa
@@ -146,7 +147,15 @@ const hasPendingGatewayPayment = (cart: {
     (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
   );
 
-export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
+/**
+ * Its reads have no short limit, here and in `confirmPayment` (read-limit.ts): a cart that could
+ * not be read must not let the shopper go on as if there were no payment to wait for.
+ */
+export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
+  return withReadLimit(null, () => order(prev, form));
+}
+
+async function order(_prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
   const parsed = parseCheckout(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   const v = parsed.value;
@@ -321,6 +330,10 @@ export type ConfirmPaymentState =
  * already completed cart returns its order, which makes refresh and back safe.
  */
 export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
+  return withReadLimit(null, () => confirm(locale));
+}
+
+async function confirm(locale: "en" | "bn"): Promise<ConfirmPaymentState> {
   const jar = await cookies();
   const cartId = await cartInBrowser();
   if (!cartId) {

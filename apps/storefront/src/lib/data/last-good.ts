@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
+import { READ_LIMIT_MS, withReadLimit } from "../read-limit.ts";
 import { MedusaUnavailableError } from "../unavailable.ts";
 import { tags } from "./tags.ts";
 
@@ -115,7 +116,7 @@ export async function checkReturn(drop: () => Promise<void>): Promise<void> {
       [...state.failed].slice(0, PROBES).map(async ([key, retry]) => {
         put(state.failed, key, retry); // to the end: others get their turn
         try {
-          await retry();
+          await withReadLimit(READ_LIMIT_MS, retry);
           return true;
         } catch (err) {
           return !(err instanceof MedusaUnavailableError);
