@@ -8,7 +8,7 @@ import {
   parcelOf,
   type OrderRow,
 } from "../courier-api/booking";
-import { courierName } from "../couriers";
+import { courierName, isOwnDelivery } from "../couriers";
 import type { Locale } from "../email/templates";
 import { sellerOf, type BusinessSetting } from "../invoice/data";
 
@@ -31,6 +31,8 @@ export type ParcelLabel = {
    */
   cod_amount: number | null;
   courier: string | null;
+  /** The shop's own people bring it: the label says so instead of a courier, and not who. */
+  own_delivery: boolean;
   tracking_number: string | null;
   /** What the QR code holds: the tracking number, or the reference before there is one. */
   code: string;
@@ -114,6 +116,7 @@ export function labelsOf(
     .map((f) => {
       const { n, count, reference } = parcelOf(order, f);
       const booking = bookingOf(f);
+      const own = !booking && isOwnDelivery(f.metadata?.courier);
       // A test booking has no real parcel: its number is never printed.
       const tracking =
         (!booking?.sandbox && booking?.tracking_number) ||
@@ -137,8 +140,10 @@ export function labelsOf(
         reference,
         parcel: { n, count },
         cod_amount: parcelCod(order, f),
-        courier:
-          clip(courierName(booking?.courier ?? f.metadata?.courier), MAX_TEXT.courier) || null,
+        courier: own
+          ? null
+          : clip(courierName(booking?.courier ?? f.metadata?.courier), MAX_TEXT.courier) || null,
+        own_delivery: own,
         tracking_number: tracking ? clip(tracking, MAX_TEXT.code) : null,
         code: clip(tracking || reference, MAX_TEXT.code),
       };

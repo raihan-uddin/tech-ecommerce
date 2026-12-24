@@ -1,12 +1,14 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { COURIER_STATUSES, type CourierStatus } from "./courier-api/provider";
-import { courierName, trackingLink, trackingTemplates } from "./couriers";
+import { courierName, isOwnDelivery, trackingLink, trackingTemplates } from "./couriers";
 
 export type ShipmentView = {
   courier: string | null;
   tracking_number: string | null;
   tracking_url: string | null;
+  /** The shop's own people bring it: no courier and no tracking number. */
+  own_delivery: boolean;
   shipped_at: string | null;
   delivered_at: string | null;
   /**
@@ -63,6 +65,7 @@ export function shipmentView(f: FulfillmentRow, templates: Record<string, string
     tracking_url: number
       ? trackingLink(f.metadata?.courier, number, label?.tracking_url, templates)
       : null,
+    own_delivery: isOwnDelivery(f.metadata?.courier),
     shipped_at: iso(f.shipped_at),
     delivered_at: iso(f.delivered_at),
     ...courierStatus(f.metadata),

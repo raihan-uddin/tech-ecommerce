@@ -45,6 +45,10 @@ import {
   isShowroomOrder,
   milestones,
   OTHER_COURIER,
+  OWN_DELIVERY,
+  OWN_DELIVERY_NAME,
+  ownCarrier,
+  ownDeliveryBody,
   earlierParcel,
   pendingBooking,
   pickupReady,
@@ -308,6 +312,15 @@ function CourierForm({
   const [otherName, setOtherName] = useState("");
   const [tracking, setTracking] = useState("");
   const [url, setUrl] = useState("");
+  const [carriedBy, setCarriedBy] = useState("");
+  const own = code === OWN_DELIVERY;
+  // Names to choose from; the field also takes any other name, so a failure here blocks nothing.
+  const people = useQuery({
+    queryKey: ["delivery-people"],
+    queryFn: () => apiGet<{ names: string[] }>("/admin/delivery-people"),
+    enabled: own,
+    staleTime: 5 * 60_000,
+  });
   const [place, setPlace] = useState<Record<string, string>>({});
   const courier = couriers.find((c) => c.code === code);
   const destination = bookingDestination(courier, place);
@@ -322,7 +335,7 @@ function CourierForm({
       </Text>
       <Help
         en="This is saved when the parcel is shipped. If the order or its parcels changed after you printed the label, print it again."
-        bn="পার্সেল কুরিয়ারে দেওয়ার সময় এটি সেভ হয়। লেবেল প্রিন্টের পর অর্ডার বা পার্সেল বদলালে লেবেলটি আবার প্রিন্ট করুন।"
+        bn="পার্সেল পাঠানোর সময় এটি সেভ হয়। লেবেল প্রিন্টের পর অর্ডার বা পার্সেল বদলালে লেবেলটি আবার প্রিন্ট করুন।"
       />
     </div>
   );
@@ -333,7 +346,13 @@ function CourierForm({
   const earlier = earlierParcel(data.order.fulfillments);
   const mustCheck = !!pending || earlier !== null;
   const done = () => {
-    toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
+    toast.success(
+      t(
+        own
+          ? { en: "Marked as sent", bn: "পাঠানো হয়েছে বলে মার্ক হয়েছে" }
+          : { en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" },
+      ),
+    );
     qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
     qc.invalidateQueries({ queryKey: ["orders"] });
   };
@@ -342,7 +361,7 @@ function CourierForm({
     mutationFn: () =>
       apiPost(
         `/admin/orders/${data.order.id}/fulfillments/${f.id}/shipments`,
-        shipmentBody(f, name, tracking, url),
+        own ? ownDeliveryBody(f, carriedBy) : shipmentBody(f, name, tracking, url),
       ),
     onSuccess: done,
     onError: (e) => toast.error(t(errorText(e))),
@@ -447,7 +466,11 @@ function CourierForm({
           <Select.Content>
             {couriers.map((c) => (
               <Select.Item key={c.code} value={c.code}>
-                {c.code === OTHER_COURIER ? t({ en: "Other", bn: "অন্যান্য" }) : c.name}
+                {c.code === OTHER_COURIER
+                  ? t({ en: "Other", bn: "অন্যান্য" })
+                  : c.code === OWN_DELIVERY
+                    ? t(OWN_DELIVERY_NAME)
+                    : c.name}
               </Select.Item>
             ))}
           </Select.Content>
@@ -461,42 +484,83 @@ function CourierForm({
           />
         )}
       </div>
-      <div className="flex flex-col gap-y-1">
-        <Label htmlFor={`trk-${f.id}`}>{t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}</Label>
-        <Input id={`trk-${f.id}`} value={tracking} onChange={(e) => setTracking(e.target.value)} />
-        {numberError && (
-          <Text size="xsmall" className="text-ui-fg-error">
-            {t(numberError)}
-          </Text>
-        )}
-      </div>
-      <div className="flex flex-col gap-y-1">
-        <Label htmlFor={`url-${f.id}`}>
-          {t({ en: "Tracking link (optional)", bn: "ট্র্যাকিং লিংক (ঐচ্ছিক)" })}
-        </Label>
-        <Input id={`url-${f.id}`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} />
-        {courier?.tracking_url_template && !url && (
-          <Help
-            en="Leave empty: the customer gets this courier's tracking link automatically."
-            bn="ফাঁকা রাখুন: গ্রাহক এই কুরিয়ারের ট্র্যাকিং লিংক নিজে থেকেই পাবেন।"
+      {own ? (
+        <div className="flex flex-col gap-y-1">
+          <Label htmlFor={`carrier-${f.id}`}>
+            {t({ en: "Who brings it (optional)", bn: "কে নিয়ে যাচ্ছেন (ঐচ্ছিক)" })}
+          </Label>
+          <Input
+            id={`carrier-${f.id}`}
+            list={`carriers-${f.id}`}
+            maxLength={60}
+            value={carriedBy}
+            onChange={(e) => setCarriedBy(e.target.value)}
           />
-        )}
-        {urlError && (
-          <Text size="xsmall" className="text-ui-fg-error">
-            {t(urlError)}
-          </Text>
-        )}
-      </div>
+          <datalist id={`carriers-${f.id}`}>
+            {people.data?.names.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <Help
+            en="Only staff see this name. The customer reads that your own team brings the parcel; there is no tracking number."
+            bn="এই নাম শুধু স্টাফ দেখতে পান। গ্রাহক জানবেন যে আপনাদের নিজস্ব টিম পার্সেলটি পৌঁছে দেবে; কোনো ট্র্যাকিং নম্বর থাকবে না।"
+          />
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-col gap-y-1">
+            <Label htmlFor={`trk-${f.id}`}>
+              {t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}
+            </Label>
+            <Input
+              id={`trk-${f.id}`}
+              value={tracking}
+              onChange={(e) => setTracking(e.target.value)}
+            />
+            {numberError && (
+              <Text size="xsmall" className="text-ui-fg-error">
+                {t(numberError)}
+              </Text>
+            )}
+          </div>
+          <div className="flex flex-col gap-y-1">
+            <Label htmlFor={`url-${f.id}`}>
+              {t({ en: "Tracking link (optional)", bn: "ট্র্যাকিং লিংক (ঐচ্ছিক)" })}
+            </Label>
+            <Input
+              id={`url-${f.id}`}
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            {courier?.tracking_url_template && !url && (
+              <Help
+                en="Leave empty: the customer gets this courier's tracking link automatically."
+                bn="ফাঁকা রাখুন: গ্রাহক এই কুরিয়ারের ট্র্যাকিং লিংক নিজে থেকেই পাবেন।"
+              />
+            )}
+            {urlError && (
+              <Text size="xsmall" className="text-ui-fg-error">
+                {t(urlError)}
+              </Text>
+            )}
+          </div>
+        </>
+      )}
       {testCash && cashLine}
       <div className="flex justify-end">
         <Button
           size="small"
           data-courier-ship
-          disabled={!name || !tracking.trim() || !!numberError || !!urlError || book.isPending}
+          disabled={
+            book.isPending || (!own && (!name || !tracking.trim() || !!numberError || !!urlError))
+          }
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}
         >
-          {t({ en: "Mark as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন" })}
+          {own
+            ? t({ en: "Mark as sent", bn: "পাঠানো হয়েছে বলে মার্ক করুন" })
+            : t({ en: "Mark as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন" })}
         </Button>
       </div>
     </div>
@@ -566,8 +630,8 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
     <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
       <Text weight="plus">{t({ en: "Courier booking (manual)", bn: "কুরিয়ার বুকিং (হাতে)" })}</Text>
       <Help
-        en="Book on the courier's website, then enter the tracking number here. The customer gets the shipped email."
-        bn='কুরিয়ারের ওয়েবসাইটে বুকিং দিন, তারপর এখানে ট্র্যাকিং নম্বর লিখুন। গ্রাহক "কুরিয়ারে দেওয়া হয়েছে" ইমেইল পাবেন।'
+        en='Book on the courier&apos;s website, then enter the tracking number here. If your own people bring the parcel, choose "Own delivery". The customer gets the shipped email.'
+        bn='কুরিয়ারের ওয়েবসাইটে বুকিং দিন, তারপর এখানে ট্র্যাকিং নম্বর লিখুন। নিজেদের লোক পার্সেল নিয়ে গেলে "নিজস্ব ডেলিভারি" বেছে নিন। গ্রাহক ইমেইলে জানতে পারবেন।'
       />
       {uncollected && (
         <Text size="small" className="text-ui-fg-error" data-uncollected-cash>
@@ -597,6 +661,15 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
           </Text>
         )),
       )}
+      {shipped
+        .filter((f) => ownCarrier(f) !== null)
+        .map((f) => (
+          <Text key={`own-${f.id}`} size="small" data-own-delivery>
+            {t({ en: "Sent", bn: "পাঠানো হয়েছে" })} · {t(OWN_DELIVERY_NAME)}
+            {ownCarrier(f) && ` · ${ownCarrier(f)}`}
+            {cashText(f)}
+          </Text>
+        ))}
       {shipped
         .filter((f) => sandboxNumber(f) !== null)
         .map((f) => (

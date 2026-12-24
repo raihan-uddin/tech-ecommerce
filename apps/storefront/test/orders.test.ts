@@ -154,6 +154,13 @@ describe("timeline", () => {
     ]);
   });
 
+  it("own delivery only: sent, not handed to a courier", () => {
+    const own = shipment({ courier: "Own delivery", own_delivery: true });
+    const key = (shipments: Shipment[]) => timeline(tracking({ shipments }), PLACED, null)[1]!.key;
+    expect(key([own])).toBe("sent");
+    expect(key([own, shipment({})])).toBe("shipped");
+  });
+
   it("pickup: placed, ready, collected", () => {
     const ready = tracking({ fulfilment: "pickup", status: "ready_for_pickup" });
     expect(timeline(ready, PLACED, "2026-12-02T04:00:00.000Z").slice(1)).toEqual([

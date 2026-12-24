@@ -11,6 +11,8 @@ import {
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
 } from "../../src/lib/seed-store";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
@@ -297,6 +299,92 @@ medusaIntegrationTestRunner({
         expect((await track(other)).status).toBe(404);
       });
 
+      it("own delivery (#483): no number; the customer never reads who carries it", async () => {
+        const container = getContainer();
+        const first = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const pk = first.seeded.publishableKey;
+        const customer = await signedInCustomer(pk, "own@example.test");
+        const { order } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          authorization: customer,
+        });
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+        const read = async () =>
+          (
+            await query.graph({
+              entity: "order",
+              fields: ["items.id", "items.quantity", "fulfillments.id", "fulfillments.metadata"],
+              filters: { id: order.id },
+            })
+          ).data[0] as unknown as {
+            items: { id: string; quantity: number }[];
+            fulfillments: { id: string; metadata: Record<string, unknown> }[];
+          };
+        const items = (await read()).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+        const manager = await staffUser(container, "order_manager");
+        const post = (path: string, body: object) =>
+          api.post(`/admin/orders/${order.id}/${path}`, body, opts(manager.headers));
+        expect((await post("fulfillments", { items })).status).toBe(200);
+        const parcel = (await read()).fulfillments[0]!.id;
+        const ship = (labels: object[], additional_data: object) =>
+          post(`fulfillments/${parcel}/shipments`, { items, labels, additional_data });
+
+        const label = { tracking_number: "PA1234", tracking_url: "", label_url: "" };
+        const numbered = await ship([label], { courier: "own_delivery" });
+        expect(numbered.status).toBe(400);
+        expect(numbered.data.message).toMatch(/no tracking number/);
+        // A courier still needs its number.
+        expect((await ship([], { courier: "pathao" })).status).toBe(400);
+        const tooLong = { courier: "own_delivery", carried_by: "x".repeat(61) };
+        expect((await ship([], tooLong)).status).toBe(400);
+
+        const carried = { courier: "own_delivery", carried_by: " Test Carrier " };
+        expect((await ship([], carried)).status).toBe(200);
+        const saved = (await read()).fulfillments[0]!.metadata;
+        expect(saved).toMatchObject({ courier: "own_delivery", carried_by: "Test Carrier" });
+        expect(saved.cod_amount).toBeGreaterThan(0); // the cash our own people collect
+
+        const email = await waitFor(() => sent.find((s) => s.subject.includes("on its way")));
+        expect(email!.text).toContain("Our own team");
+        expect(email!.text).not.toMatch(/Test Carrier|Tracking number:|Courier/);
+
+        const auth = opts({ "x-publishable-api-key": pk, authorization: customer });
+        const tracked = await api.get(`/store/orders/${order.id}/tracking`, auth);
+        expect(tracked.data.order).toMatchObject({
+          status: "shipped",
+          shipments: [{ own_delivery: true, tracking_number: null, tracking_url: null }],
+        });
+        const raw = await api.get(`/store/orders/${order.id}?fields=id,*fulfillments`, auth);
+        expect(raw.status).toBe(200);
+        expect(JSON.stringify([tracked.data, raw.data])).not.toMatch(/carried_by|Test Carrier/);
+      });
+
+      it("GET /admin/delivery-people: names of active staff only, for orders.fulfil", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "order_manager");
+        const sales = await staffUser(container, "sales_showroom");
+        const off = await staffUser(container, "warehouse_stock");
+        const users = container.resolve(Modules.USER);
+        await users.updateUsers([
+          { id: manager.user.id, first_name: "Test", last_name: "Packer" },
+          { id: off.user.id, first_name: "Test", last_name: "Left" },
+        ]);
+        await container
+          .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+          .setUserDisabled(off.user.id, true);
+        const res = await api.get("/admin/delivery-people", opts(manager.headers));
+        expect(res.status).toBe(200);
+        expect(Object.keys(res.data)).toEqual(["names"]);
+        expect(res.data.names).toContain("Test Packer");
+        expect(res.data.names).not.toContain("Test Left");
+        expect(JSON.stringify(res.data)).not.toContain("@");
+        expect((await api.get("/admin/delivery-people", opts(sales.headers))).status).toBe(403);
+      });
+
       // COD after delivery (#801) and pay at showroom after pickup (#823): the same reminder.
       it.each([
         ["COD cash: a delivered order", DELIVERY_DHAKA, COD_PROVIDER],
@@ -398,6 +486,7 @@ medusaIntegrationTestRunner({
           "paperfly",
           "ecourier",
           "sundarban",
+          "own_delivery",
           "other",
         ]);
         expect(res.data.couriers[0]).toEqual({
