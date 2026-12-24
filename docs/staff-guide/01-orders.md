@@ -22,16 +22,16 @@ A cash on delivery (COD) order stays "New" until you record the cash. It can be 
 Open **Orders → Shipments**. Every packed parcel is there, also the ones you booked by hand; showroom pickups are not. The numbers on the tabs count the parcels:
 
 - **Waiting for a courier**: packed, not sent yet.
-- **Booked**, **On the way**, **On hold**, **Failed attempt**, **Returned or cancelled**: what the courier reports. A parcel sent by hand stays **On the way** until you mark the order delivered.
+- **Booked**, **On the way**, **On hold**, **Failed attempt**, **Returned or cancelled**: what the courier reports. A parcel sent by hand, or brought by your own people (**Own delivery**), stays **On the way** until you mark the order delivered.
 - **Delivered**.
 
-Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left; when it says that some amounts are not certain, ask the office.
+Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left with a courier; what your own people still have to collect is on its own line. Some parcels show **Check with the office** instead of an amount: our records do not say how much must be collected, for example because the order changed after it was packed. Ask the office before the parcel leaves.
 
-If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a **Problem**, it was not booked now: the reason is next to it, read it before you try again. **Not certain** means the courier may have the parcel already: look on the courier's website before you book it again. Leaving the page stops the parcels that were not started yet. **Courier price and areas** shows what the courier charges; it books nothing.
+If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a **Problem**, it was not booked now: the reason is next to it, read it before you try again. **Not certain** means the courier has the parcel or may have it: look on the courier's website before you book it again. Leaving the page stops the parcels that were not started yet. **Courier price and areas** shows what the courier charges; it books nothing.
 
 ## When the parcel is delivered
 
-- **COD:** when the courier or the customer has paid the shop, open the order and press **Cash received** in the box **Cash on Delivery money**. This marks the order paid and **cannot be undone here**, so press it only when the money is in the shop's hands.
+- **COD:** when the courier, your own people or the customer has brought the money to the shop, open the order and press **Cash received** in the box **Cash on Delivery money**. This marks the order paid and **cannot be undone here**, so press it only when the money is in the shop's hands.
 - **The order changed after the parcel left** (an edit or a return): the button shows the amount the courier was told to collect. Record that amount in full. If the total went up, a second button then asks for the rest. If something goes back, refund it afterwards.
 - Mark the order **delivered**.
 
