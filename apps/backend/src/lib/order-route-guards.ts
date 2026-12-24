@@ -168,7 +168,7 @@ export const stepOfOpenChange = (
       type: "not_allowed",
       code: "order_change_closed",
       message:
-        "This form is no longer open on the order, so nothing was saved. Reload the order, and begin again if it is still needed. / এই ফর্মটি আর খোলা নেই, তাই কিছু সেভ হয়নি। অর্ডারের পেজটি রিলোড করুন, এখনো দরকার হলে আবার শুরু করুন।",
+        "Nothing was saved: this form is already closed. Reload the page and start again. / কিছু সেভ হয়নি: এই ফর্মটি আগেই বন্ধ হয়ে গেছে। পেজটি আবার লোড করে নতুন করে শুরু করুন।",
     });
   },
 ];

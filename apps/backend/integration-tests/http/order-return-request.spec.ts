@@ -722,7 +722,7 @@ medusaIntegrationTestRunner({
             ]) {
               expect([kind, res.status, res.data.code]).toEqual([kind, 409, "order_change_closed"]);
               expect(res.data.message).toMatch(
-                /^This form is no longer open on the order, .* শুরু করুন।$/,
+                /^Nothing was saved: this form is already closed\. .* শুরু করুন।$/,
               );
             }
           }
