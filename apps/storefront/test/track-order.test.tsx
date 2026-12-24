@@ -9,6 +9,7 @@ import { TrackOrderForm } from "../src/components/track/TrackOrderForm.tsx";
 import {
   COURIER_STATUSES,
   courierStatusOf,
+  RETURN_STATE_MESSAGE_KEYS,
   TRACKING_MESSAGE_KEYS,
   type Shipment,
 } from "../src/lib/orders.ts";
@@ -32,6 +33,9 @@ const messages = (locale: "en" | "bn") => {
     cancelOrder: m.cancelOrder,
     // What the page passes: only the listed "account" messages.
     account: Object.fromEntries(TRACKING_MESSAGE_KEYS.map((k) => [k, m.account[k]])),
+    returnRequest: Object.fromEntries(
+      RETURN_STATE_MESSAGE_KEYS.map((k) => [k, m.returnRequest[k]]),
+    ),
   };
 };
 const render = (locale: "en" | "bn", children: ReturnType<typeof createElement>) =>
