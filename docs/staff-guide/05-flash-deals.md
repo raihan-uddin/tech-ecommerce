@@ -17,7 +17,7 @@ A flash deal is a short sale with a start and an end. It shows on the home page 
 9. If you want a limit, type a **deal quantity** for each product. Empty = no limit.
 10. Press **Save**. The card now says **Live** or **Scheduled**. `[screenshot]`
 
-From the start time, customers pay the deal price, also when you leave **Show as flash deal** off. The switch only decides whether it shows as a flash deal.
+**With Show as flash deal switched off**, customers still pay the deal price from the start time, and the deal quantity does not limit anything. To stop a deal, set the price list to **Draft** (see below).
 
 ## Check it
 
@@ -40,7 +40,7 @@ Only one flash deal is shown at a time.
 ## When the quantity is reached
 
 - The deal price of that product stops by itself. The normal price is back.
-- Only real orders since the start date count. Cancelled orders do not count. Units that are returned later still count.
+- Only real orders since the start date count. Cancelled orders do not count. Units that are returned later still count. All variants of a product count together, also units sold at another price.
 - Do you want to sell more at the deal price? Type a higher quantity in the card and save. Do not add the product to the list again.
 - "Can't cap" beside a product means that the deal price does not stop at the quantity. Watch that product yourself.
 - The limit is not exact to the unit: somebody who already has the product in the cart can sometimes still order it at the deal price.

@@ -8,7 +8,8 @@ Who can do what:
 
 | Job | Who |
 |---|---|
-| Texts, photos, specs, new products | Owner, Manager, Content & SEO, Writer |
+| Texts, photos, specs | Owner, Manager, Content & SEO, Writer |
+| New products, import from a CSV file | Owner, Manager |
 | Prices | Owner, Manager |
 | Cost price | Only the Owner can change it. Manager and Accounts can see it |
 | Stock | Owner, Manager, Warehouse / Stock |
@@ -133,7 +134,7 @@ Where: **Media library** in the menu. Every public photo of the shop is here. Up
 - **Upload:** drop the files on the box or press **Choose files**. Photos: JPEG, PNG, WebP or AVIF, up to 5 MB each. Documents: PDF, up to 10 MB.
 - **Find:** search by file name, tag, alt text or product.
 - **Alt text:** open a file and describe the picture in English and Bangla. This is for people who cannot see it, and for Google.
-- **Delete:** a file that is still used somewhere cannot be deleted. Remove it there first. The file shows **Where it is used**.
+- **Delete:** a file that is still used somewhere cannot be deleted. Remove it there first. The file shows **Where it is used**. Be careful with the shop's logo: it can be deleted by mistake.
 - **Put a photo on a product:** open the product. In the card **Photos from the library**, press **Pick from library**, tick the photos and press **Add to this product**. To change the order or remove a photo, use **Edit images**.
 - **Datasheets, manuals and warranty cards:** upload the PDF here first. Then open the product. In the card **Documents (PDF)**, press **Add a document**, choose it, type a title in English and Bangla and press **Save documents**. Customers find it under **Downloads**.
 
@@ -167,25 +168,34 @@ See [chapter 2](02-stock.md).
 
 ## Change many products with a CSV file
 
-We advise this only for the Owner and the Manager, because the file changes prices too. Do you need to change only a few products? Do it on the product page.
+Only the Owner and the Manager can do this (and our support). Do you need to change only a few products? Do it on the product page.
 
-**While an import is running, nobody edits products.** Tell your colleagues before you start.
+Three rules, so that nothing gets lost:
+
+- **From the export until the import is finished, nobody edits products.** The import writes the old texts, prices and photos of the file over newer ones. Tell your colleagues, and import on the same day. For a later change, make a new export.
+- **Never put new and existing products in one file.** If a new product fails, the existing ones in the same file lose their prices.
+- **Never empty Variant Price BDT, and do not remove columns**, even if you do not change prices. An empty price deletes the price.
 
 1. **Products → Export**. Wait for the message under the bell and download the file. Keep a copy that you do not change.
-2. Open the file in Excel. Delete the rows of products that you do not want to change.
-3. **Does a product have several rows? Delete all of its rows or none.** If you delete only one of them, the import deletes that variant from the shop.
-4. Change only what you need. Do not change the columns with **Id** in the name.
-5. Type prices only under **Variant Price BDT**. Is there a column **Variant Price Bangladesh [BDT]**? Leave it empty.
-6. Save as **CSV**, not `.xlsx`.
-7. **Products → Import**. Choose the file and press **Import**. Read how many products will be created and how many updated. For products that you already have, "created" must be 0. Are the numbers right? Then confirm.
-8. Wait for the message under the bell. Then check a few products on the shop.
+2. In an empty Excel file, press **Data → From Text/CSV** and choose the file. As **File Origin** choose **65001: Unicode (UTF-8)**, and as **Data Type Detection** choose **Do not detect data types**. Then press **Load**. Do not open the file with a double click: Bangla letters, signs such as "°" and long barcodes can then be damaged.
+3. Delete the rows of products that you do not want to change.
+4. **Does a product have several rows? Delete all of its rows or none.** If you delete only some of them, the import deletes those variants from the shop.
+5. Change only what you need. Do not change the columns with **Id** in the name.
+6. Type prices only under **Variant Price BDT**. Is there a column **Variant Price Bangladesh [BDT]**? Leave it empty, and delete any number in it.
+7. Save as **CSV UTF-8**, not as plain **CSV** and not as `.xlsx`. Do you see strange signs such as `â€“`, or a barcode such as `8.9E+12`? Do not import the file: start again from the copy.
+8. **Products → Import**. Choose the file, but do not press **Import** yet. Wait until you see how many products will be created and how many updated. For products that you already have, "created" must be 0. Are the numbers wrong? Press **Cancel**. Are they right? Press **Import**: the import then starts at once, without another question.
+9. Wait for the message under the bell. Then check a few products and their prices on the shop.
 
 Do you have many new products? Ask us for a file to start from. Do not use the template on the import page: it has price columns for euro and dollar, not for taka.
 
 **If it goes wrong:**
 
 - **A message with a row number appears straight after you choose the file:** nothing was saved. Correct that row and choose the file again.
-- **"Failed to import products from file":** if the file has fewer than 1,000 rows, none of the products were saved. Correct the file and import it again. Often a SKU or a **Handle** is in the file twice, or it already belongs to another product. With a larger file, first check in **Products** which ones are already there, take those out of the file, and import the rest. If you can't see the mistake, ask support: the reason is in the server log.
+- **"Failed to import products from file":** first look at a few products from the file. Is a price missing? Type it again: your copy of the file has the old prices. Then look for the mistake. Often a SKU or a **Handle** is in the file twice, or it already belongs to another product. Correct the file and import it again.
+  - Fewer than 1,000 rows: no new product was saved.
+  - More rows, only products that you already had: you can import the whole corrected file again.
+  - More rows, new products: check in **Products** which ones are already there, take those out of the file, and import the rest.
+  - You can't see the mistake? Ask support: the reason is in the server log.
 - **The import worked, but a product is not on the shop:** open the product. Does the box **Sales Channels** say "Not available in any sales channels"? The channel in the file was wrong, and the import does not warn you. Press **Edit** there, tick the channel of the website (**Web**) and press **Save**. Also check that the product is **Published** and has a price.
 
 ### Only specifications
