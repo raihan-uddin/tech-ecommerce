@@ -42,7 +42,7 @@ Your order and account information is kept in our own store system, on a server 
 - **Courier services**, only the name, phone number and address needed to deliver your parcel.
 - **Brevo**, the email service that sends our emails: your email address and the content of the email.
 - **Google Analytics**: how the website is used, anonymously and without cookies unless you accept analytics cookies. We do not send it your name, phone number, email or address.
-- **Meta** (Facebook and Instagram), only if we use Meta's advertising tools and only after you choose **Accept** in the cookie banner: the pages you open, the products you view or add to the cart and the orders you place, with your IP address, your browser details and Meta's own cookies. For an order we also send your email address and mobile number in a scrambled (hashed) form, never as plain text, so that Meta can match the order to an advertisement. If you choose **Reject**, nothing is sent to Meta.
+- **Meta** (Facebook and Instagram), only if we use Meta's advertising tools and only after you choose **Accept** in the cookie banner: the pages you open, the products you view or add to the cart and the orders you place, with your IP address, your browser details and Meta's own cookies. For an order we also send your email address and mobile number in a scrambled (hashed) form, never as plain text, so that Meta can match the order to an advertisement. Meta may also use this information to show you relevant advertisements. If you choose **Reject**, nothing is sent to Meta.
 - **YouTube** (Google), only when you play a product video: the video loads from YouTube in its privacy-enhanced mode, so YouTube receives your IP address and device information. Nothing is loaded from YouTube until you press play.
 - **An error-monitoring service**: when the website has a technical error, a report about the error is sent so that we can fix it. Personal data is removed from these reports.
 - When the law requires it.
@@ -65,4 +65,4 @@ You can ask us to see, correct or delete your personal information. Contact {{co
 
 We may update this policy. The date under the title shows the latest version.
 
-Last updated: 4 December 2026
+Last updated: 24 December 2026

@@ -178,7 +178,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
       {
         key: "pixel_id",
         label: "Pixel (dataset) ID, a 15 or 16 digit number",
-        label_bn: "পিক্সেল (ডেটাসেট) আইডি, ১৫ বা ১৬ সংখ্যার",
+        label_bn: "পিক্সেল (ডেটাসেট) আইডি, 15 বা 16 সংখ্যার",
         required: true,
         schema: z.string().regex(META_PIXEL_ID, "a pixel id is a number of 15 or 16 digits"),
       },
