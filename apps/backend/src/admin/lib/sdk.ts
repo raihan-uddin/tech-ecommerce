@@ -15,8 +15,12 @@ export function apiGet<T>(path: string, query?: Query, signal?: AbortSignal): Pr
   return sdk.client.fetch<T>(path, { method: "GET", query: clean(query), signal });
 }
 
-export function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  return sdk.client.fetch<T>(path, { method: "POST", body });
+export function apiPost<T>(
+  path: string,
+  body: Record<string, unknown>,
+  headers?: Record<string, string>,
+): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "POST", body, headers });
 }
 
 export function apiDelete<T>(path: string): Promise<T> {
