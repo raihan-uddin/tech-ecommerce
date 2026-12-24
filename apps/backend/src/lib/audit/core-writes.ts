@@ -275,6 +275,7 @@ export const SELF_AUDITED = [
   "/admin/stock-count/preview", // reads only
   "/admin/stock-count/apply", // one entry per changed level, in apply-stock-count
   "/admin/stock-transfers", // stock.transfer in its workflow (issue 317)
+  "/admin/reorder-points", // reorder_point.set / clear in its workflow (issue 316)
   "/admin/expected-restocks", // expected_restock.* in their workflows (issue 319)
   "/admin/expected-restocks/:id",
   "/admin/expected-restocks/:id/cancel",
