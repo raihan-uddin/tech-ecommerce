@@ -7,6 +7,7 @@ import {
   raisesStock,
   recountAfter,
   remaining,
+  websiteText,
 } from "../stock-count";
 
 describe("stock count screen (#318)", () => {
@@ -31,6 +32,25 @@ describe("stock count screen (#318)", () => {
       expect(text.bn).not.toBe(text.en);
     }
     expect(fallback.bn).toBeTruthy();
+  });
+
+  it("says when customers see the count: not at a location the shop does not sell from (issue 1674)", () => {
+    const at = (...locations: string[]) => ({
+      not_sold: ["Store room"],
+      changes: locations.map((location, i) => ({
+        line: i + 2,
+        sku: `CAM-${i}`,
+        title: "Camera",
+        location,
+        from: 1,
+        to: 2,
+      })),
+    });
+    expect(websiteText(at("Showroom")).en).toBe("The website shows the new stock right away.");
+    expect(websiteText(at("Store room")).en).toMatch(/^The website does not change/);
+    expect(websiteText(at("Showroom", "Store room")).en).toContain(
+      "except at locations marked “Not sold in the shop”",
+    );
   });
 
   it("shows the difference with a sign", () => {

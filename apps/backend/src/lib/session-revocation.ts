@@ -68,12 +68,14 @@ export function isRevoked(iat: unknown, revokedAtMs: number | null): boolean {
 }
 
 type Ctx = { actor_type?: string; auth_identity_id?: string; iat?: unknown };
-type WithSession = { session?: { auth_context?: Ctx } };
+type WithSession = { session?: { auth_context?: Ctx }; auth_context?: Ctx };
 
 /**
  * /store/*: a customer token or session issued before the login's latest change is dropped, so
  * the request goes on as a guest (security review of PR 1528, M2): the signed-out device keeps its
- * cart and guest checkout, and the customer routes answer 401 as for anyone signed out.
+ * cart and guest checkout, and the customer routes answer 401 as for anyone signed out. Core has
+ * read the token before this runs, so what it found (`auth_context`) goes too: the cart routes
+ * read it as it is, and would go on as the customer.
  */
 export async function rejectRevokedCustomerSession(
   req: MedusaRequest,
@@ -82,7 +84,10 @@ export async function rejectRevokedCustomerSession(
 ) {
   const holder = req as unknown as WithSession;
   const session = holder.session?.auth_context;
-  if (session && (await revoked(req, session))) delete holder.session!.auth_context;
+  if (session && (await revoked(req, session))) {
+    delete holder.session!.auth_context;
+    delete holder.auth_context;
+  }
   if (req.headers.authorization) {
     const { http } = req.scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
     const fromJwt = getAuthContextFromJwtToken(
@@ -93,7 +98,10 @@ export async function rejectRevokedCustomerSession(
       http.jwtPublicKey,
       http.jwtVerifyOptions ?? http.jwtOptions,
     ) as Ctx | null;
-    if (fromJwt && (await revoked(req, fromJwt))) delete req.headers.authorization;
+    if (fromJwt && (await revoked(req, fromJwt))) {
+      delete req.headers.authorization;
+      delete holder.auth_context;
+    }
   }
   next();
 }

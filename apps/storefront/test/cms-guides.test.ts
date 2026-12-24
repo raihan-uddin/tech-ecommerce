@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { articleJsonLd } from "../src/lib/cms/article.ts";
 import { Authors } from "../src/payload/collections/authors.ts";
 import { Media } from "../src/payload/collections/media.ts";
 import { Posts } from "../src/payload/collections/posts.ts";
@@ -79,6 +80,36 @@ describe("guide documents", () => {
     expect(post?.relatedHandles).toEqual(["dahua-ipc2100-2mp"]);
     expect(post?.featured).toBe(true);
     expect(postTranslated(post!, "bn")).toBe(true);
+  });
+
+  it("an author whose name is an email is not shown: no profile, no byline (issue 1736)", () => {
+    for (const name of ["staff@example.test", "Tania (staff@example.test)", " "]) {
+      expect(mapAuthor({ slug: "staff", name })).toBeNull();
+      const post = mapPost({
+        _status: "published",
+        slug: "best-2mp",
+        type: "buying-guide",
+        contentUpdatedAt: "2026-12-10T00:00:00.000Z",
+        author: { slug: "staff", name },
+      });
+      expect(post).toMatchObject({ authorName: null, authorSlug: null });
+    }
+    const signed = (authorName: string | null) =>
+      articleJsonLd({
+        headline: "Best",
+        description: "",
+        path: "/guides/best",
+        locale: "en",
+        origin: "https://shop.test",
+        publishedAt: null,
+        updatedAt: "2026-12-10T00:00:00.000Z",
+        authorName,
+        authorSlug: null,
+        image: null,
+        publisher: "Demo Store",
+      }).author;
+    expect(signed(null)).toEqual({ "@type": "Organization", name: "Demo Store" });
+    expect(signed("Staff Writer")).toEqual({ "@type": "Person", name: "Staff Writer" });
   });
 
   it("keeps a bucket image and a relative image", () => {

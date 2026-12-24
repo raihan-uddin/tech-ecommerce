@@ -131,6 +131,8 @@ export default {
       {
         source: "/cms/:path*",
         headers: [
+          // The admin and its API are never kept by a cache, signed in or not (issue 1741).
+          { key: "Cache-Control", value: "private, no-store" },
           { key: "Accept-CH", value: "Sec-CH-Prefers-Color-Scheme" },
           { key: "Vary", value: "Sec-CH-Prefers-Color-Scheme" },
           { key: "Critical-CH", value: "Sec-CH-Prefers-Color-Scheme" },

@@ -13,8 +13,11 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
-import { parcelEmailOutdated } from "../../lib/email/delivery-status-emails";
+import { stillWanted } from "../../lib/alert-emails";
+import { EmailStopped, stoppedEmails } from "../../lib/email-opt-out";
+import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
+import { stopLink } from "../../lib/email/stop-link";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
 import {
   BACK_IN_STOCK,
@@ -25,6 +28,7 @@ import {
   renderReviewRequest,
   REVIEW_REQUEST,
   TEMPLATES,
+  withStopLink,
   type TemplateId,
 } from "../../lib/email/templates";
 import {
@@ -51,23 +55,36 @@ import type IntegrationsModuleService from "../integrations/service";
  * as failed, for the retry job.
  */
 type AlertData = Partial<StockAlertRef & PriceAlertRef>;
-type Settle = (c: typeof appContainer, id: string, status: "notified" | "failed") => Promise<void>;
+type Settle = (
+  c: typeof appContainer,
+  id: string,
+  status: "notified" | "failed" | "cancelled",
+) => Promise<void>;
 
-/** The alert emails: the alert's id in the row, how to build the message, how to settle it. */
+/**
+ * The alert emails: the alert's letter in a stop link and its id in the row, how to build the
+ * message, how to settle it.
+ */
 const ALERT_EMAILS: Record<
   string,
   {
+    kind: "stock" | "price";
+    ref: "s" | "p";
     id: (d: AlertData) => string | undefined;
     message: (d: AlertData) => Promise<Pick<EmailMessage, "subject" | "html" | "text">>;
     settle: Settle;
   }
 > = {
   [BACK_IN_STOCK]: {
+    kind: "stock",
+    ref: "s",
     id: (d) => d.stock_alert_id,
     message: async (d) => renderBackInStock(await backInStockData(appContainer, d)),
     settle: settleStockAlert,
   },
   [PRICE_DROP]: {
+    kind: "price",
+    ref: "p",
     id: (d) => d.price_alert_id,
     message: async (d) => renderPriceDrop(await priceDropData(appContainer, d)),
     settle: settlePriceAlert,
@@ -84,6 +101,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // switched off after the email was queued sends nothing and is not retried.
     const data = (n.data ?? {}) as AlertData & { _attempts?: number };
     const alertId = alert?.id(data);
+    // The order moved on while the email waited (cancelled, delivered, collected): done, not sent.
+    if (await orderEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
+      return { id: "skipped" };
+    }
     try {
       const result = await this.sendEmail(n);
       if (alert && alertId) await alert.settle(appContainer, alertId, "notified");
@@ -91,6 +112,12 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     } catch (err) {
       // Nothing left to review (issue 559): cancelled, returned or reviewed since it was queued.
       if (err instanceof ChannelOff || err instanceof NothingToReview) return { id: "skipped" };
+      // Stopped, or the account's email changed, since it was queued (issue 1718): never sent and
+      // never retried. Not `active` again: its idempotency key is used up.
+      if (err instanceof EmailStopped) {
+        if (alert && alertId) await alert.settle(appContainer, alertId, "cancelled");
+        return { id: "skipped" };
+      }
       if (alert && alertId && Number(data._attempts ?? 1) >= MAX_EMAIL_ATTEMPTS) {
         await alert.settle(appContainer, alertId, "failed");
       }
@@ -106,9 +133,11 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     if (!alert && !review && !(TEMPLATES as readonly string[]).includes(n.template)) {
       throw new Error(`Unknown email template: ${n.template}`);
     }
-    // "Out for delivery" for a parcel that was delivered meanwhile (issue 508): done, not failed.
-    if (await parcelEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
-      return { id: "skipped" };
+    // On every try, before anything that can fail for another reason, so that an email nobody
+    // wants any more ends here and is not retried for hours.
+    const alertId = alert?.id((n.data ?? {}) as AlertData) ?? "";
+    if (alert && !(await stillWanted(appContainer, alert.kind, alertId, n.to))) {
+      throw new EmailStopped("alerts");
     }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
@@ -125,9 +154,26 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
             await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),
           );
     message = await applyTemplate(n, message);
+    // Last, so that a stop made a moment ago still counts. An error here leaves the email failed
+    // for the retry job: it is never sent unchecked or without its link. Only alerts and review
+    // requests: every other template belongs to an order and always goes out.
+    if (review && (await stoppedEmails(appContainer, [n.to], "reviews")).size) {
+      throw new EmailStopped("reviews");
+    }
+    const locale = (n.data as { locale?: string } | undefined)?.locale === "bn" ? "bn" : "en";
+    const stop = alert
+      ? await stopLink(appContainer, {
+          ref: alert.ref,
+          id: alertId,
+          to: n.to,
+          locale,
+        })
+      : null;
+    if (stop) message = withStopLink(message, locale, "alerts", stop.href);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
       to: [{ email: n.to }],
       ...message,
+      ...(stop && { unsubscribe: stop.unsubscribe }),
       tags: [n.template],
     });
     return { id: messageId };
