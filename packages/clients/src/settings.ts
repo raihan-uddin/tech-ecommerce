@@ -172,7 +172,7 @@ export const checkoutSettingsSchema = z.strictObject({
  * method is offered at all still comes from the launch rule (COD with delivery, showroom with
  * pickup) and, for an online gateway, its switch and keys under Integrations.
  */
-export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash"] as const;
+export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash", "nagad"] as const;
 export type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
 
 /**
@@ -190,7 +190,7 @@ export const uploadedImageSchema = z.strictObject({
 const districtId = z.string().regex(/^[a-z][a-z-]{1,30}$/, "district id");
 const taka = z.number().int().min(1).max(100_000_000);
 /** The online methods a fee can be set on (issue 494); cash on delivery and showroom never. */
-export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash"];
+export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash", "nagad"];
 /** Online-payment fee to the customer: 0–10 %, at most 2 decimals; 0 = no fee. */
 const feePercent = z
   .number()
@@ -266,6 +266,7 @@ export const PAYMENT_METHOD_NAMES: Record<PaymentMethodCode, { en: string; bn: s
     bn: "কার্ড, মোবাইল ব্যাংকিং বা নেট ব্যাংকিং",
   },
   bkash: { en: "bKash", bn: "bKash" },
+  nagad: { en: "Nagad", bn: "Nagad" },
 };
 
 /** Every method with its built-in name and no limits, in the launch order. */
