@@ -1597,8 +1597,10 @@
     "unavailable": "We can't send the link right now. Please try again later.",
     "error": "We couldn't send the link. Please try again.",
     "done": "Your email address is confirmed. We can now email you quotations and alerts.",
+    "doneOther": "The email address for that account is confirmed.",
     "doneAlready": "This link no longer works, but the email on your account, {email}, is already confirmed. If you were changing your email, ask for a new link from Profile & Security.",
-    "invalid": "This link is not complete. Open it from the email again, or copy the whole link into your browser."
+    "invalid": "This link is not complete. Open it from the email again, or copy the whole link into your browser.",
+    "resendTo": "The new link goes to {email}, the email on your account now. If you were changing your email, ask for the change again from Profile & Security."
   },
   "specLabels": {
     "signal": "Signal",
@@ -2061,7 +2063,7 @@
     "emailQuoteSent": "Sent to {to}. Check your inbox.",
     "emailQuoteNoEmail": "Your account has no email address yet. Add one in your account details.",
     "emailQuoteNoEmailLink": "Open account details",
-    "emailQuoteConfirm": "Confirm your email address first: we email quotes only to a confirmed address. Get a link below, open it, then come back and press the button above again.",
+    "emailQuoteConfirm": "Confirm your email address first: we email quotes only to a confirmed address. Press the button below and we'll email you a link. Open it, then come back here and press the button above again.",
     "emailQuoteLimit": "You've emailed many quotes just now. Please try again later.",
     "emailQuoteNotReady": "This package can't be quoted as it is. Fix the checks above first.",
     "emailQuoteError": "We couldn't send the email. Please try again."

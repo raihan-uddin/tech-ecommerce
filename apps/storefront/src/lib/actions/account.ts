@@ -329,10 +329,13 @@ export type EmailConfirmState =
   | { status: "changed" }
   /** A confirm-your-email link (issue 1588). */
   | { status: "confirmed" }
+  /** Either kind of link, for another account than the one signed in here. */
+  | { status: "other" }
   /** The link is refused, and the signed-in customer's own email is confirmed already. */
   | { status: "already"; email: string }
-  /** Used or expired (the backend answers both the same). `resend`: a new link can be sent here. */
-  | { status: "expired"; resend: boolean }
+  /** Used or expired (the backend answers both the same). `resend`: the signed-in customer's own
+   * unconfirmed address, which can be sent a new link. */
+  | { status: "expired"; resend: string | null }
   /** Not a whole token: a cut-off link. */
   | { status: "invalid" }
   | { status: "taken" }
@@ -350,6 +353,7 @@ export async function confirmEmail(
   const raw = form.get("token");
   const token = typeof raw === "string" ? raw : "";
   if (!isEmailToken(token)) return { status: "invalid" };
+  const before = await emailConfirmation();
   try {
     // With the customer's own sign-in when there is one: after an email change the backend then
     // sends a fresh token for this browser, and signs every other session of the customer out.
@@ -359,14 +363,19 @@ export async function confirmEmail(
       await backendClientHeaders(),
     );
     if (res.token) await setSessionCookie(res.token);
-    return { status: res.kind === "confirmed" ? "confirmed" : "changed" };
+    if (res.kind !== "confirmed") {
+      // The fresh session comes only when the link is the signed-in customer's own.
+      return { status: before && !res.token ? "other" : "changed" };
+    }
+    // The account signed in here was confirmed already, or still is not: another one's link.
+    const after = before && (await emailConfirmation());
+    return { status: before?.confirmed || after?.confirmed === false ? "other" : "confirmed" };
   } catch (err) {
     if (err instanceof BackendError) {
       if (err.status === 400) {
-        const own = await emailConfirmation();
-        return own?.email && own.confirmed
-          ? { status: "already", email: own.email }
-          : { status: "expired", resend: !!own?.email };
+        return before?.email && before.confirmed
+          ? { status: "already", email: before.email }
+          : { status: "expired", resend: before?.email ?? null };
       }
       if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
       if (err.status === 429) return { status: "rate", minutes: err.minutes };

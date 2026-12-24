@@ -384,9 +384,10 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
       // state), which is in place once this commit's effects have run.
       queueMicrotask(() => window.history.replaceState(null, "", pathname + search));
     }
-    // Another link pasted into this tab only changes the fragment: start again with it.
+    // Another link pasted into this tab only changes the fragment: start again with it. Any other
+    // fragment ("Skip to content") must not reload the page and lose the token or the answer.
     const onHash = () => {
-      if (window.location.hash) window.location.reload();
+      if (new URLSearchParams(window.location.hash.slice(1)).has("token")) window.location.reload();
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -397,6 +398,13 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
     return (
       <ConfirmResult variant="success" action={toProfile}>
         {state.status === "changed" ? t("emailConfirmed") : tConfirm("done")}
+      </ConfirmResult>
+    );
+  }
+  if (state.status === "other") {
+    return (
+      <ConfirmResult variant="success" action={toProfile}>
+        {tConfirm("doneOther")}
       </ConfirmResult>
     );
   }
@@ -411,7 +419,18 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
     return (
       <ConfirmResult
         variant="error"
-        action={state.resend ? <SendConfirmLink next={profileHref} /> : toProfile}
+        action={
+          state.resend ? (
+            <>
+              <p className="text-body wrap-anywhere text-fg-secondary">
+                {tConfirm("resendTo", { email: state.resend })}
+              </p>
+              <SendConfirmLink next={profileHref} />
+            </>
+          ) : (
+            toProfile
+          )
+        }
       >
         {t("emailConfirmExpired")}
       </ConfirmResult>
