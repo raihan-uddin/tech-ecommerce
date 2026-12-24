@@ -29,10 +29,12 @@
 - **Own delivery** (#483, #492): `metadata.courier` = `own_delivery`; who carries it is in `metadata.carried_by`, for staff only, never in a store answer, an email or on the label. On **Orders → Shipments** it has its own filter and its own cash line: never add it to what couriers owe.
 - **Refund rules for staff** are one list, in this order: the entry `/admin/payments/:id/refund` in `api/middlewares.ts` (right, one at a time, order lock, no open change, no cancelled order, approval last). A new refund rule goes there, not into a gateway.
 - **`settlePaymentFirst`** (`lib/cart-session.ts` in the storefront; comes with #1867, still open): every new way to fill a cart must call it, so that a cart with a payment is settled before it changes.
+- **Door products:** safety words in texts are checked by one list, `safety-wording.ts` (comes with #1874, in the admin with #1881; both still open). Never derive "opens in a power cut" from a text.
 - **Cache purge** (#1823): at most 5 calls a minute to Cloudflare; always through `lib/cloudflare-purge.ts`, never from new code.
 
 **Before you switch something on**
-- **Online payments:** first a release with #1820, #1814, #1797, #521 and the staff list of refunds that are still needed (#518). Then the client's sandbox checks: `docs/runbooks/payments-go-live.md`, #863. Nagad is not merged (#503).
+- **A new release (v0.36.0):** staff sign in once more; server steps are in the runbooks and with the lead.
+- **Online payments:** first a release with #1795 (PR #1841), #1797 (PR #1826), #1814 (PR #1850), #1820, #521 and the staff list of refunds that are still needed (#518), and the staff list of #518 connected with the customer erase (#223). Then the client's sandbox checks: `docs/runbooks/payments-go-live.md`, #863. Nagad is not merged (#503).
 - **A courier's API:** first a release with #1836 and #1873, then #1882. Then the checklist per courier: `docs/runbooks/couriers-go-live.md`.
 - **Review request emails:** first a release with #1851 (the stop link) and the owner's check in #1760. See `docs/runbooks/order-emails.md`.
 - **`EDGE_STALE_PAGES`:** first the Cloudflare rule and the check in `docs/runbooks/cache-purge.md`.
