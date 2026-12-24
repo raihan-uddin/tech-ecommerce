@@ -4,7 +4,12 @@ import type {
   ProviderSendNotificationDTO,
   ProviderSendNotificationResultsDTO,
 } from "@medusajs/framework/types";
-import { sendBrevoEmail, type BrevoConfig, type EmailMessage } from "../../lib/email/brevo";
+import {
+  BrevoOutcomeUnknown,
+  sendBrevoEmail,
+  type BrevoConfig,
+  type EmailMessage,
+} from "../../lib/email/brevo";
 import { backInStockData, settleStockAlert } from "../../lib/email/back-in-stock";
 import {
   emailDataFor,
@@ -13,6 +18,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
+import { OUTDATED_ID, sendKey, type SendMarks } from "../../lib/email/interrupted";
 import { alertEmailState, cancelMovedAlert } from "../../lib/alert-emails";
 import { EmailStopped, stoppedEmails } from "../../lib/email-opt-out";
 import { orderEmailOutdated } from "../../lib/email/outdated";
@@ -97,7 +103,27 @@ class AddressMoved extends Error {}
 class BrevoNotificationProvider extends AbstractNotificationProviderService {
   static identifier = "brevo";
 
+  /**
+   * Keeps `data._sending` right: the module saves `n.data` with the outcome. It stays while
+   * nobody knows whether the email went out (lib/email/interrupted.ts), and goes once it did.
+   */
   async send(n: ProviderSendNotificationDTO): Promise<ProviderSendNotificationResultsDTO> {
+    const started = new Date().toISOString();
+    try {
+      const result = await this.sendOrSkip(n);
+      if ((n.data as SendMarks | null)?._sending) n.data = { ...n.data, _sending: null };
+      return result;
+    } catch (err) {
+      if (err instanceof BrevoOutcomeUnknown) {
+        n.data = { ...n.data, _sending: (n.data as SendMarks | null)?._sending ?? started };
+      }
+      throw err;
+    }
+  }
+
+  private async sendOrSkip(
+    n: ProviderSendNotificationDTO,
+  ): Promise<ProviderSendNotificationResultsDTO> {
     const alert = ALERT_EMAILS[n.template];
     // A stock or price alert (#496, issue 905) follows its email: `notified` when it is out,
     // `failed` when the last retry failed, so it never stays in `sending`. A channel that was
@@ -106,7 +132,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     const alertId = alert?.id(data);
     // The order moved on while the email waited (cancelled, delivered, collected): done, not sent.
     if (await orderEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
-      return { id: "skipped" };
+      return { id: OUTDATED_ID };
     }
     try {
       const result = await this.sendEmail(n);
@@ -182,6 +208,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       ...message,
       ...(stop && { unsubscribe: stop.unsubscribe }),
       tags: [n.template],
+      idempotency_key: sendKey(n),
     });
     return { id: messageId };
   }

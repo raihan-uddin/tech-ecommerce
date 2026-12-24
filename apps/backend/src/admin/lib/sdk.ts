@@ -219,7 +219,7 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^Line (\d+): more than one location is called "(.+)"\. Nothing was read\./,
     (line, name) =>
-      `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। লোকেশনের ঘরে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটির পাতার ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
+      `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। শিটের location কলামে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটি খুললে পেজের ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
   ],
   // src/lib/builder-settings.ts (issue 606): the labels of the `door_part` attribute
   [
