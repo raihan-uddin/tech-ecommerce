@@ -779,6 +779,17 @@ export function CheckoutForm(p: CheckoutFormProps) {
           {failure ? (
             <Alert variant="error" live>
               {failure}
+              {state.status === "unfinished" && p.help?.phone ? (
+                <>
+                  {" "}
+                  <a
+                    href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
+                    className="font-semibold underline"
+                  >
+                    {p.help.phone}
+                  </a>
+                </>
+              ) : null}
             </Alert>
           ) : null}
           {/* Desktop and tablet (TT-04 full-width bottom CTA); phones use the 84 px sticky bar. */}

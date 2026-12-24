@@ -18,7 +18,7 @@ The job `unfinished-orders` runs every 10 minutes and looks at what is older tha
 | Found                                               | What happens                                                                                      | Activity log              |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------- |
 | Stock held for an order line that does not exist    | The stock is released                                                                             | `stock.hold_released`     |
-| A cart that belongs to an order that does not exist | The cart can be ordered again. Not while an online payment of it was started in the last 24 hours | `cart.order_link_removed` |
+| A cart, or its payment, that belongs to an order that does not exist | The cart can be ordered again. Not while an online payment of it was started in the last 24 hours | `cart.order_link_removed` |
 | An order from the shop without a payment record     | Nothing is changed. One email with a list goes to the order-alert addresses, each order once      | –                         |
 
 - At most 50 repairs of each kind per run. The first run in a shop also finds old ones.

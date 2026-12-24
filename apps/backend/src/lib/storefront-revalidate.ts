@@ -58,7 +58,7 @@ async function sendQueued() {
   }
 }
 
-/** Docker kills a stopping container after 45 s, the requests still running included. */
+/** Docker kills a stopping container after 10 s. */
 const SHUTDOWN_MS = 6000;
 
 /**

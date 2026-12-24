@@ -71,27 +71,34 @@ export async function unfinishedBetween(
   };
 }
 
-/** A cart that points to an order that does not exist, and that nobody may be paying for. */
-const DEAD_LINK = `
-  oc.deleted_at is null
-  and not exists (select 1 from "order" o where o.id = oc.order_id)
-  and not exists (
-    select 1 from cart_payment_collection cpc
-      join payment_session ps on ps.payment_collection_id = cpc.payment_collection_id
-     where cpc.cart_id = oc.cart_id and cpc.deleted_at is null and ps.deleted_at is null
-       and ps.provider_id not in (?, ?)
-       and ps.status <> 'canceled'
-       and ps.created_at > now() - interval '${PAYING_HOURS} hours')`;
+/** Links of a cart, or of its payment, to an order that does not exist, unless somebody may be paying. */
+const DEAD_LINKS = `
+  select l.cart_id, l.order_id, l.created_at from (
+    select cart_id, order_id, created_at from order_cart where deleted_at is null
+    union all
+    select cpc.cart_id, opc.order_id, opc.created_at
+      from order_payment_collection opc
+      join cart_payment_collection cpc on cpc.payment_collection_id = opc.payment_collection_id
+     where opc.deleted_at is null and cpc.deleted_at is null) l
+   where l.created_at < ?
+     and not exists (select 1 from "order" o where o.id = l.order_id)
+     and not exists (
+       select 1 from cart_payment_collection cpc
+         join payment_session ps on ps.payment_collection_id = cpc.payment_collection_id
+        where cpc.cart_id = l.cart_id and cpc.deleted_at is null and ps.deleted_at is null
+          and ps.provider_id not in (?, ?)
+          and ps.status <> 'canceled'
+          and ps.created_at > now() - interval '${PAYING_HOURS} hours')`;
 
 /**
- * Such a cart could never be ordered: Medusa answers with the order it points to. Takes the link
- * away under the cart's lock (the one a checkout holds), together with its audit entry.
+ * Such a cart could never be ordered: Medusa answers with the order it points to, or refuses to
+ * link its payment twice. Takes the links away under the cart's lock (the one a checkout holds),
+ * together with the audit entry.
  */
 async function removeDeadLinks(container: MedusaContainer, before: string) {
   const pg = pgOf(container);
   const { rows } = await pg.raw(
-    `select oc.cart_id from order_cart oc where oc.created_at < ? and ${DEAD_LINK}
-      order by oc.created_at limit ?`,
+    `select cart_id from (${DEAD_LINKS}) d group by cart_id order by min(created_at) limit ?`,
     [before, ...OFFLINE, REPAIR_BATCH],
   );
   return each(container, rows as { cart_id: string }[], "cart", async ({ cart_id }) =>
@@ -99,13 +106,18 @@ async function removeDeadLinks(container: MedusaContainer, before: string) {
       cart_id,
       () =>
         pg.transaction(async (trx) => {
-          const { rows: gone } = await trx.raw(
-            `update order_cart oc set deleted_at = now(), updated_at = now()
-              where oc.cart_id = ? and oc.created_at < ? and ${DEAD_LINK}
-              returning oc.order_id`,
-            [cart_id, before, ...OFFLINE],
+          const { rows: dead } = await trx.raw(
+            `select distinct order_id from (${DEAD_LINKS}) d where cart_id = ?`,
+            [before, ...OFFLINE, cart_id],
           );
-          for (const { order_id } of gone) {
+          for (const { order_id } of dead as { order_id: string }[]) {
+            for (const table of ["order_cart", "order_payment_collection"]) {
+              await trx.raw(
+                `update ${table} set deleted_at = now(), updated_at = now()
+                  where order_id = ? and deleted_at is null`,
+                [order_id],
+              );
+            }
             await recordAuditInTransaction(trx, {
               actor: SYSTEM,
               action: "cart.order_link_removed",
@@ -115,7 +127,7 @@ async function removeDeadLinks(container: MedusaContainer, before: string) {
               source: "system",
             });
           }
-          return gone.length > 0;
+          return dead.length > 0;
         }),
       { timeout: 1 },
     ),

@@ -1130,7 +1130,7 @@ function UnfinishedSection() {
       </Text>
       <Help
         en="Call the customer before you pack it. They may have ordered again: look for a second order."
-        bn="প্যাক করার আগে গ্রাহককে ফোন করুন। তিনি আবার অর্ডার করে থাকতে পারেন: দ্বিতীয় কোনো অর্ডার আছে কি না দেখুন।"
+        bn="প্যাক করার আগে গ্রাহককে কল করুন। তিনি আবার অর্ডার করে থাকতে পারেন: দ্বিতীয় কোনো অর্ডার আছে কি না দেখুন।"
       />
     </div>
   );

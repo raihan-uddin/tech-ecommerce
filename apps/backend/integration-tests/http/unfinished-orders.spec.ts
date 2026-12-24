@@ -188,8 +188,12 @@ medusaIntegrationTestRunner({
         expect(await cart.held()).toBe(2);
       });
 
-      it("a cart that points to no order can be ordered again", async () => {
+      it.each([
+        ["a cart", ""],
+        ["only the payment of a cart", "update order_cart set deleted_at = now()"],
+      ])("%s that points to no order can be ordered again", async (_name, alsoGone) => {
         const cart = await broken("link");
+        if (alsoGone) await rows(alsoGone);
         expect((await cart.complete()).order).toBeUndefined();
         expect(await tidyUpUnfinished(container)).toEqual(NOTHING);
         const both = await Promise.all([
