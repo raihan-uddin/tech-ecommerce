@@ -198,12 +198,17 @@ export async function settlePayment(
   cfg: BkashConfig,
   paymentId: string,
   amount: string,
-  /** false = only ask (a session being thrown away must never take the shopper's money). */
-  execute = true,
+  /**
+   * Runs before the money is taken; when it throws, nothing is sent (issue 1820). null = only ask
+   * (a session being thrown away must never take the shopper's money).
+   */
+  beforeExecute: (() => Promise<unknown>) | null,
 ): Promise<BkashVerdict> {
+  const execute = !!beforeExecute;
   /** What execute itself said: undefined when it did not answer (it may still go through). */
   let executed: Record<string, unknown> | undefined;
-  if (execute) {
+  if (beforeExecute) {
+    await beforeExecute();
     try {
       executed = await call(cfg, "/payment/execute", { paymentId });
     } catch (err) {

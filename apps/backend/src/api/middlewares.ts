@@ -103,6 +103,7 @@ import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { STOCK_SHORT } from "../lib/stock-short";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import {
   cartIdOwnerGuard,
@@ -235,7 +236,7 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
  * unchanged on every save, so refusing would block it), and a null, empty or non-object
  * `metadata`, which Medusa would write as the whole object, is refused.
  */
-const SERVER_ORDER_METADATA_KEYS = ["staff_notes", "cod_call", "tracking"];
+const SERVER_ORDER_METADATA_KEYS = ["staff_notes", "cod_call", "tracking", STOCK_SHORT];
 
 export function guardServerOrderMetadata(
   req: MedusaRequest,

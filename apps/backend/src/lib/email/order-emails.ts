@@ -23,6 +23,7 @@ import {
 } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withoutPaymentFee } from "../settings/schemas";
+import { stockShortOf } from "../stock-short";
 import { customerCancelOf } from "../order-cancel";
 import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
@@ -292,6 +293,7 @@ export async function buildOrderEmailData(
           ? [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null
           : null,
       customer_cancel: customerCancelOf(order.metadata),
+      stock_short: stockShortOf(order.metadata),
     },
   };
 }

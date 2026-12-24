@@ -1,5 +1,6 @@
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
+import type { MissingProduct } from "../stock-short";
 
 /**
  * Order email templates, EN + বাংলা (#487). Words follow docs/l10n/glossary.md §4; digits are
@@ -44,6 +45,8 @@ export type OrderEmailData = {
     coupon?: string | null;
     total: number;
     address: string | null; // delivery address, one line
+    /** Missing when the paid order was placed (issue 1820); the customer's emails name no product. */
+    stock_short?: MissingProduct[];
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
   };
@@ -69,6 +72,7 @@ export const TEMPLATES = [
   "staff-new-order",
   "staff-customer-cancel",
   "staff-return-request",
+  "staff-stock-short",
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 
@@ -78,6 +82,7 @@ const T = {
     placedHeading: "Thank you, your order is placed",
     callToConfirm: "We'll call you to confirm your order before we send it.",
     tellWhenReady: "We'll tell you when your order is ready to collect at our showroom.",
+    checkingStock: "We are checking the stock for part of your order and will contact you.",
     payCod: "Pay cash when it is delivered.",
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
@@ -202,6 +207,7 @@ const T = {
     placedHeading: "ধন্যবাদ! আপনার অর্ডারটি গ্রহণ করা হয়েছে",
     callToConfirm: "পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব।",
     tellWhenReady: "অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে জানাব।",
+    checkingStock: "আপনার অর্ডারের কিছু পণ্যের স্টক আমরা যাচাই করছি এবং আপনার সাথে যোগাযোগ করব।",
     payCod: "পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।",
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
@@ -476,7 +482,11 @@ export function renderEmail(
             : [
                 {
                   p: [
-                    o.fulfilment === "pickup" ? t.tellWhenReady : t.callToConfirm,
+                    o.stock_short?.length
+                      ? t.checkingStock
+                      : o.fulfilment === "pickup"
+                        ? t.tellWhenReady
+                        : t.callToConfirm,
                     paySentence(t, o),
                   ]
                     .filter(Boolean)
@@ -606,6 +616,29 @@ export function renderEmail(
         data.store,
       );
     }
+    case "staff-stock-short":
+      return render(
+        "en",
+        `Order #${o.display_id}: paid online, but too little stock`,
+        [
+          { h: `Order #${o.display_id} is paid, but part of it is not in stock` },
+          {
+            p: "The last pieces were sold while the customer was paying. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself.",
+          },
+          ...(o.stock_short?.length
+            ? [
+                {
+                  rows: o.stock_short.map((m): [string, string] => [m.title, `${m.short} missing`]),
+                },
+              ]
+            : []),
+          {
+            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+          },
+          ...summary(t, o),
+        ],
+        data.store,
+      );
     case "staff-return-request":
       return render(
         "en",

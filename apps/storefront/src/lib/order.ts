@@ -68,6 +68,9 @@ export const onlinePayment = (order: HttpTypes.StoreOrder): OnlinePaymentCode | 
 /** Paid through an online gateway (#491): nothing is left to pay on delivery or at the showroom. */
 export const paidOnline = (order: HttpTypes.StoreOrder) => !!onlinePayment(order);
 
+/** Something was missing when the paid order was placed (issue 1820): staff call the customer. */
+export const stockShort = (order: HttpTypes.StoreOrder) => order.metadata?.stock_short === true;
+
 export async function getPlacedOrder(): Promise<PlacedOrder | null> {
   const placed = parseOrderCookie((await cookies()).get(ORDER_COOKIE)?.value);
   if (!placed) return null;

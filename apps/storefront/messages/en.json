@@ -1053,6 +1053,7 @@
       "bkash": "bKash",
       "sslcommerz": "SSLCOMMERZ"
     },
+    "stockCheck": "We are checking the stock for part of your order and will contact you.",
     "codCall": "Our team will call {phone} to confirm your order before it ships.",
     "pickupCall": "We'll call {phone} when your order is ready to collect.",
     "emailSent": "A confirmation is on its way to {email}. We will email you when your order is sent.",
@@ -1367,6 +1368,7 @@
     "placedOn": "Placed on {date}",
     "needHelp": "Get help",
     "downloadInvoice": "Download invoice",
+    "stockCheck": "We are checking the stock for part of your order and will contact you.",
     "cancelledNotice": "This order was cancelled. Call us if you did not expect this.",
     "tracking": "Shipment tracking",
     "step": {

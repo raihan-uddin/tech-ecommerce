@@ -3,6 +3,8 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { noteExecute } from "../../src/lib/payments/execute-note";
+import { shortOrderAllowed } from "../../src/lib/payments/short-order";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import orderPaidWithoutStock from "../../src/subscribers/order-paid-without-stock";
@@ -983,7 +985,6 @@ medusaIntegrationTestRunner({
           const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
           const { id, data } = await cart.session();
           gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
-          expect((await cart.complete()).type).toBe("refused");
           const starts = () => gw.requests.filter((r) => r.url.endsWith("api.php")).length;
           const before = starts();
           for (const res of [
@@ -1106,6 +1107,262 @@ medusaIntegrationTestRunner({
           expect([res.status, res.data.code]).toEqual([400, "insufficient_inventory"]);
           expect(payment!.executed).toBe(0);
           expect(await refundNeeded()).toEqual([]);
+        });
+      });
+
+      describe("the stock runs out while the shopper pays, one line (issue 1820)", () => {
+        const start = async (slug: string, keys: Record<string, string>, provider: string) => {
+          await switchOn(slug, keys);
+          await api.post(
+            "/admin/settings/order_alerts",
+            { value: { emails: ["staff@example.test"] } },
+            { headers: owner },
+          );
+          const cart = await openCart();
+          expect((await cart.startPayment(provider)).status).toBe(200);
+          const setStock = await trackStock(cart, 0);
+          return { ...cart, setStock, data: (await cart.session()).data };
+        };
+        const startSsl = () => start("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+        /** Approved on bKash's page; the next execute takes the money. */
+        const startBkash = async () => {
+          const cart = await start("bkash", BKASH_KEYS, BKASH_PROVIDER);
+          const [payment] = [...gw.bkash.values()];
+          payment!.approved = true;
+          return { ...cart, payment: payment! };
+        };
+        const level = async () => {
+          const inventory = container.resolve(Modules.INVENTORY);
+          const [item] = await inventory.listInventoryItems({ sku: "TRACKED" });
+          const [l] = await inventory.listInventoryLevels({ inventory_item_id: item!.id });
+          return [Number(l!.stocked_quantity), Number(l!.reserved_quantity)];
+        };
+        const orders = () => container.resolve(Modules.ORDER).listOrders({});
+        const raw = (sql: string) =>
+          container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(sql);
+        const note = async () => (await cartNote()).note;
+        const cartNote = async () =>
+          (await raw("select data->>'execute_sent_at' as note, data from payment_session")).rows[0];
+        const staffEmails = () =>
+          container.resolve(Modules.NOTIFICATION).listNotifications({
+            template: "staff-stock-short",
+          } as never);
+        const settled = () => new Promise((r) => setTimeout(r, 1500));
+
+        it("SSLCOMMERZ, paid: one order, staff told once, the piece is not sold twice", async () => {
+          const cart = await startSsl();
+          gw.sslRows.set(cart.data.ref!, [{ status: "VALID", amount: cart.data.amount! }]);
+          const { type, order } = await cart.complete();
+          expect(type).toBe("order");
+          expect((await cart.complete()).order!.id).toBe(order!.id);
+          const again = { event: { name: "x", data: { id: order!.id } }, container } as never;
+          await Promise.all([1, 2].map(() => orderPaidWithoutStock(again)));
+          await settled();
+
+          // Below zero, so nobody else gets a piece that is not there.
+          expect(await level()).toEqual([0, 1]);
+          const missing = [{ title: expect.stringMatching(/^Test camera/), short: 1 }];
+          const { metadata } = await container.resolve(Modules.ORDER).retrieveOrder(order!.id);
+          expect(metadata).toMatchObject({ stock_short: missing });
+          expect((await paidWithoutStock()).map((e) => e.after)).toEqual([
+            expect.objectContaining({ products: missing }),
+          ]);
+          expect(await staffEmails()).toEqual([
+            expect.objectContaining({ to: "staff@example.test" }),
+          ]);
+          // The customer only learns that something is checked, not what or how many.
+          const token = (await api.post(
+            `/store/carts/${cart.cartId}/complete`,
+            {},
+            { headers: cart.headers },
+          )) as { data: { order_token: string } };
+          const seen = await api.get(`/store/orders/${order!.id}`, {
+            headers: { ...cart.headers, "x-order-token": token.data.order_token },
+          });
+          expect(seen.data.order.metadata).toEqual({ stock_short: true });
+          expect(await orderPayment(order!.id)).toHaveLength(1);
+        });
+
+        it("until the piece arrives: sold out for others, and packed early it stays visible", async () => {
+          const cart = await startSsl();
+          gw.sslRows.set(cart.data.ref!, [{ status: "VALID", amount: cart.data.amount! }]);
+          const { order } = await cart.complete();
+          const other = await api.post(
+            "/store/carts",
+            {
+              region_id: (await container.resolve(Modules.REGION).listRegions())[0]!.id,
+              items: [{ variant_id: cart.variantId, quantity: 1 }],
+            },
+            { headers: cart.store, validateStatus: () => true },
+          );
+          expect([other.status, other.data.code]).toEqual([400, "insufficient_inventory"]);
+          // A piece that comes in goes to the order that waits for it, not back on sale.
+          await cart.setStock(1);
+          expect(await level()).toEqual([1, 1]);
+          await cart.setStock(0);
+          const { items } = await container
+            .resolve(Modules.ORDER)
+            .retrieveOrder(order!.id, { relations: ["items"] });
+          const packed = await api.post(
+            `/admin/orders/${order!.id}/fulfillments`,
+            { items: [{ id: items![0]!.id, quantity: 1 }], location_id: cart.locationId },
+            { headers: owner, validateStatus: () => true },
+          );
+          expect([packed.status, packed.data.message]).toEqual([200, undefined]);
+          expect(await level()).toEqual([-1, 0]);
+        });
+
+        it("SSLCOMMERZ, not paid or no answer: no order, nothing held; paid later it is one", async () => {
+          const cart = await startSsl();
+          gw.down = true;
+          expect((await cart.complete()).type).toBe("refused");
+          gw.down = false;
+          expect((await cart.complete()).type).toBe("refused");
+          expect(await orders()).toHaveLength(0);
+          expect(await level()).toEqual([0, 0]);
+          expect((await cart.session()).status).toBe("pending");
+          gw.sslRows.set(cart.data.ref!, [{ status: "VALID", amount: cart.data.amount! }]);
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it("cash on delivery is refused as before", async () => {
+          const cart = await startSsl();
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("refused");
+          expect(await orders()).toHaveLength(0);
+        });
+
+        it("bKash, approved but never confirmed: refused before the money is taken", async () => {
+          const cart = await startBkash();
+          expect(await note()).toBeNull();
+          expect((await cart.complete()).type).toBe("refused");
+          // Also when bKash cannot say: we know that no execute was sent.
+          gw.down = true;
+          expect((await cart.complete()).type).toBe("refused");
+          expect(cart.payment.executed).toBe(0);
+          expect(await note()).toBeNull();
+          expect(await orders()).toHaveLength(0);
+          expect(await level()).toEqual([0, 0]);
+        });
+
+        it("bKash, two lines of the last piece: refused before the money is taken too", async () => {
+          const cart = await startBkash();
+          await cart.setStock(1);
+          await api.post(
+            `/store/carts/${cart.cartId}/line-items`,
+            { variant_id: cart.variantId, quantity: 1 },
+            { headers: cart.headers, validateStatus: () => true },
+          );
+          await cart.setStock(2);
+          const line = { variant_id: cart.variantId, quantity: 1, metadata: { gift: "x" } };
+          await api.post(`/store/carts/${cart.cartId}/line-items`, line, { headers: cart.headers });
+          expect((await cart.startPayment(BKASH_PROVIDER)).status).toBe(200);
+          const payment = [...gw.bkash.values()].at(-1)!;
+          payment.approved = true;
+          await cart.setStock(1);
+          expect((await cart.complete()).type).toBe("refused");
+          expect(payment.executed).toBe(0);
+          expect(await level()).toEqual([1, 0]);
+        });
+
+        it("bKash, the server stopped right after the execute: the order is placed", async () => {
+          const cart = await startBkash();
+          // What such a stop leaves: the note, and the money taken.
+          await noteExecute(cart.data.ref!);
+          cart.payment.executed = 1;
+          const { type, order } = await cart.complete();
+          expect(type).toBe("order");
+          expect((await orderPayment(order!.id))[0].data).toMatchObject({ trx_id: "TRX1" });
+          await settled();
+          expect(await paidWithoutStock()).toHaveLength(1);
+        });
+
+        it("bKash gives no answer: with the note, or a session from before it, not refused for stock", async () => {
+          const cart = await startBkash();
+          await noteExecute(cart.data.ref!);
+          expect(await shortOrderAllowed(container, cart.cartId)).toBe(false); // not paid, it says
+          gw.down = true;
+          expect(await shortOrderAllowed(container, cart.cartId)).toBe(true);
+          await raw("update payment_session set data = data - 'execute_sent_at'");
+          expect(await shortOrderAllowed(container, cart.cartId)).toBe(true);
+          // No answer to the payment itself either: no order yet, the payment stays open.
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("pending");
+          expect(await level()).toEqual([0, 0]);
+          // bKash took it after all.
+          gw.down = false;
+          cart.payment.executed = 1;
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it("the note cannot be saved: no execute is sent, the payment stays open", async () => {
+          const cart = await startBkash();
+          await cart.setStock(1);
+          await raw(
+            "create function no_note() returns trigger language plpgsql as $$ begin raise 'no'; end $$",
+          );
+          await raw(
+            "create trigger no_note before update on payment_session for each row " +
+              "when (new.data->>'execute_sent_at' is not null) execute function no_note()",
+          );
+          try {
+            expect((await cart.complete()).type).toBe("refused");
+          } finally {
+            await raw("drop trigger no_note on payment_session");
+            await raw("drop function no_note()");
+          }
+          expect((await cart.session()).status).toBe("pending");
+          expect(logged().join("\n")).toContain("its note could not be saved");
+          expect(cart.payment.executed).toBe(0);
+          // Somebody else holds the row: it does not wait long, and nothing is sent.
+          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const trx = await pg.transaction();
+          await trx.raw("select 1 from payment_session for update");
+          const began = Date.now();
+          await expect(noteExecute(cart.data.ref!)).rejects.toThrow(/lock timeout/);
+          expect(Date.now() - began).toBeLessThan(6_000);
+          await trx.rollback();
+          expect(cart.payment.executed).toBe(0);
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        // A Medusa upgrade must not break these unnoticed.
+        it("the note is still there after a check without an answer and an updated session", async () => {
+          const cart = await startBkash();
+          await cart.setStock(1);
+          const realFetch = global.fetch;
+          jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
+            if (String(url).includes("/payment/execute")) gw.down = true;
+            return realFetch(url, init);
+          });
+          expect((await cart.complete()).type).toBe("refused");
+          const first = await note();
+          expect(first).toBeTruthy();
+          const payments = container.resolve(Modules.PAYMENT);
+          const { id, data } = await cart.session();
+          await payments.updatePaymentSession({
+            id,
+            data,
+            currency_code: "bdt",
+            amount: Number(cart.total),
+          });
+          expect(await note()).toBe(first);
+          gw.down = false;
+          jest.spyOn(global, "fetch").mockImplementation(realFetch);
+          expect((await cart.complete()).type).toBe("order");
+          // The time of the first one.
+          expect(await note()).toBe(first);
+        });
+
+        it("a new payment does not inherit the note", async () => {
+          const cart = await startBkash();
+          await noteExecute(cart.data.ref!);
+          await cart.setStock(1);
+          expect((await cart.startPayment(BKASH_PROVIDER)).status).toBe(200);
+          const { rows } = await raw(
+            "select data->>'execute_sent_at' as note from payment_session where deleted_at is null",
+          );
+          expect(rows).toEqual([{ note: null }]);
         });
       });
 
@@ -1296,10 +1553,21 @@ medusaIntegrationTestRunner({
               .updateProductVariants(cart.variantId, { manage_inventory: true });
           };
 
-          it("paid, but the order cannot be placed: no new cart, and staff get the reference", async () => {
+          it("paid, and sold out meanwhile: the order is the customer's all the same (issue 1820)", async () => {
             const cart = await old();
             await paid(cart);
             await soldOut(cart);
+            expect((await cart.guest("post", "/renew")).data).toEqual(RECEIVED);
+            expect(await cart.ownOrders()).toHaveLength(1);
+          });
+
+          it("paid, but the order cannot be placed: no new cart, and staff get the reference", async () => {
+            const cart = await old();
+            await paid(cart);
+            // No delivery option any more: a reason of another kind than the stock.
+            await container
+              .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+              .raw("update cart_shipping_method set deleted_at = now()");
             const res = await cart.guest("post", "/renew");
             expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
             expect(await cart.ownOrders()).toHaveLength(0);

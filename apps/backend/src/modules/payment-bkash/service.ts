@@ -8,6 +8,7 @@ import {
   type BkashConfig,
   type BkashRefund,
 } from "../../lib/payments/bkash";
+import { EXECUTE_NOTE, noteExecute } from "../../lib/payments/execute-note";
 import type { GatewayConfig } from "../../lib/payments/gateway-config";
 import {
   GatewayPaymentProvider,
@@ -37,7 +38,7 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
     const { phone } = input.shopper;
-    return createPayment(bkashConfig(cfg), {
+    const payment = await createPayment(bkashConfig(cfg), {
       ref: input.ref,
       amount: input.amount,
       callback_url: storefrontUrl(input.locale, "return"),
@@ -48,11 +49,28 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
         input.ref.slice(0, 20),
       ),
     });
+    // Medusa copies the old data into a session it starts again: a new payment has no note.
+    return { ...payment, [EXECUTE_NOTE]: null };
   }
 
   /** Settling executes the payment (takes the money); looking only queries it. */
   protected async check(cfg: GatewayConfig, data: SessionData, settle: boolean): Promise<Verdict> {
-    return settlePayment(bkashConfig(cfg), String(data.payment_id), String(data.amount), settle);
+    const note = async () => {
+      try {
+        // In `data` too: what this check returns is saved as the session's data.
+        data[EXECUTE_NOTE] = await noteExecute(String(data.ref));
+      } catch (err) {
+        throw new GatewayError(
+          `not confirmed at bKash, its note could not be saved: ${(err as Error).message}`,
+        );
+      }
+    };
+    return settlePayment(
+      bkashConfig(cfg),
+      String(data.payment_id),
+      String(data.amount),
+      settle ? note : null,
+    );
   }
 
   /** The payment and transaction ids are the ones kept when it was paid. */

@@ -47,7 +47,7 @@ let used: string[] = [];
 let grants = 0;
 /** One look at a payment. */
 const ask = () =>
-  settlePayment(cfg, "TR1", "10.00", false).then((v) => expect(v).toEqual({ state: "failed" }));
+  settlePayment(cfg, "TR1", "10.00", null).then((v) => expect(v).toEqual({ state: "failed" }));
 
 const before = process.env.REDIS_URL;
 beforeAll(async () => {
