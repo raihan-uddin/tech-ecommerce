@@ -221,3 +221,29 @@ check_outside() { # <before>
   log "  ⚠⚠⚠ MANUAL CHECK NEEDED: https://api.$DOMAIN/health → ${got:-no answer} from outside (${1:-no answer} before this release). The release stays."
   log "  ⚠⚠⚠ Open it in a browser. No answer: infra/README.md §2, the tunnel's public hostnames."
 }
+
+# --- The databases' files and the images that open them (Dependabot PRs 1720 to 1724) ---
+
+# Why the release's Postgres or Meilisearch cannot open the installation's files, and returns 1;
+# else returns 0. Postgres opens files of its own major version only, Meilisearch of exactly its
+# own version. "" = no files yet (first install), or not known: nothing to say.
+data_version_problem() { # <Postgres of the files> <of the release> <Meilisearch of the files> <of the release>
+  if [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ]; then
+    echo "this shop's database files are from Postgres $1, but this release brings Postgres $2, which cannot open them. Nothing was changed and the shop keeps running. Deploy a release with Postgres $1 (docs/runbooks/deploy.md, \"Database versions\")"
+    return 1
+  fi
+  if [ -n "$3" ] && [ -n "$4" ] && [ "$3" != "$4" ]; then
+    echo "this shop's search files are from Meilisearch $3, but this release brings Meilisearch $4, which cannot open them. Nothing was changed and the shop keeps running. Deploy a release with Meilisearch $3 (docs/runbooks/deploy.md, \"Database versions\")"
+    return 1
+  fi
+}
+
+# A deploy that was stopped in the middle of the switch leaves new containers that were never started,
+# still under Compose's own passing name (<12 characters>_<name>). With them the next `up` removes the
+# new one, does not start the old one, and fails (seen with Compose 5.8.1). So before every `up` that
+# may follow such a stop, the way back too. Never a reason to stop.
+clear_half_made() {
+  docker ps -a --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter status=created \
+    --format '{{.ID}} {{.Names}}' | awk '$2 ~ /^[0-9a-f]+_/ { print $1 }' | xargs -r docker rm > /dev/null \
+    || log "  ⚠ could not remove half-made containers of an earlier deploy"
+}
