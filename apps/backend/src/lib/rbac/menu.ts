@@ -13,6 +13,7 @@ import { findRule, paramsOf, resolveNeed } from "./route-table";
 export const MENU_PAGES: Record<string, string | string[]> = {
   "/orders": "/admin/orders",
   "/order-queue": "/admin/order-queue",
+  "/cash-on-delivery": "/admin/cod-cash",
   "/shipments": "/admin/shipments",
   "/draft-orders": ["/admin/draft-orders", "/admin/customers"],
   "/products": "/admin/products",
