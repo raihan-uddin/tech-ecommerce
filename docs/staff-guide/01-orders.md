@@ -51,15 +51,24 @@ Do not use a refund to undo it. The order does not go back to "unpaid" after a r
 
 ## The morning routine
 
-1. Open **Order queue**. `[screenshot]`
+1. Open **Order queue**.
+
+   ![The Order queue with filters and a list of orders](img/01-order-queue-en.webp)
+
 2. Look at every **New** order. Use the filters (payment method, delivery or pickup, district, dates) to focus.
-3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**. `[screenshot]`
+3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**.
+
+   ![The box COD confirmation call on an order](img/01-cod-call-en.webp)
+
 4. If the customer does not want the order, cancel it (see "Cancel" below).
 5. Pack the confirmed orders. Tick them in the queue and press **Mark packed**, or open an order and create the fulfilment. Do this only when the products are really packed.
    **The order shows the box "Pack this order here"?** Its products are kept at another location, or at more than one. Do not use Medusa's own form. Each location packs its own products with the button **Pack from …** in that box.
 6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed. At most 50 orders at once.
    Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. At most 50 orders at once. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
-7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. `[screenshot]`
+7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details.
+
+   ![The box Courier booking (manual) with courier and tracking number](img/01-courier-en.webp)
+
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
 ## Where is a parcel?
