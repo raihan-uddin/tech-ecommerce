@@ -31,6 +31,7 @@ If the owner has connected a courier, tick the parcels that are ready and press 
 ## When the parcel is delivered
 
 - **COD:** when the courier or the customer has paid the shop, open the order and press **Cash received** in the box **Cash on Delivery money**. This marks the order paid and **cannot be undone here**, so press it only when the money is in the shop's hands.
+- **The order changed after the parcel left** (an edit or a return): the button shows the amount the courier was told to collect. Record that amount in full. If the total went up, a second button then asks for the rest. If something goes back, refund it afterwards.
 - Mark the order **delivered**.
 
 ## Showroom pickup orders

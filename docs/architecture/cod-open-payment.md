@@ -1,6 +1,6 @@
 # Cash orders after an edit or a return: one correct open amount (#1845)
 
-Status: design, not built. Medusa 2.23.1. The states below were read from a test shop on 24 Dec 2026
+Status: approved and built (#1845). Medusa 2.23.1. The states below were read from a test shop on 24 Dec 2026
 (test orders: 2 × ৳5,000 + ৳80 delivery = ৳10,080), not only from Medusa's source.
 
 ## The problem
@@ -21,17 +21,21 @@ when the two differ. That is right, but Medusa itself makes them differ:
 | Edit confirmed (more, less, or **no money change**) | new total    | old payment cancelled; new collection `not_paid`, right amount, **no payment in it**           |
 | Second edit                                         | new total    | the same `not_paid` collection, amount updated                                                 |
 | Edit begun, then dropped                            | 10,080       | nothing changed                                                                                |
-| Return **requested**                                | 5,080        | as an edit: at the request already, not when the goods arrive                                  |
-| Return received                                     | 5,080        | no further change                                                                              |
-| Return request **cancelled**                        | 10,080 again | collection still says **5,080**: "Mark as paid" then records 5,080 and the order shows as paid |
-| All returned, nothing owed (no delivery charge)     | 0            | payment of 5,000 **still open**; the order page keeps asking for it                            |
+| Return asked for, not accepted (all a customer's own request does) | 10,080 | nothing changed |
+| Return **accepted** (staff confirm the request) | 10,080, see below | as an edit: already now, a new collection of **5,080** |
+| Return received | 5,080 | no further change |
+| Accepted return **cancelled** | 10,080 | collection still says **5,080**: "Mark as paid" then records 5,080 and the order shows as paid |
+| All returned, nothing owed (no delivery charge)     | 0            | payment of 5,000 still open                                                                    |
 | Credit line of 500                                  | 9,580        | payment of 10,080 still open                                                                   |
 | 1,000 received, then an edit up to 15,080           | 14,080       | old payment cancelled, but its 1,000 stays on it; new collection `not_paid` 14,080             |
 | 6,000 received, then an edit down to 5,080          | −920         | open payment not touched (4,080 still open); staff refund the 920 as today                     |
 | Order cancelled                                     | not used     | payments and collections cancelled: right, nothing to change                                   |
 
-Claims and exchanges call the same Medusa workflow when they are confirmed (from its source, not
-tried).
+**Two values for owed.** Medusa's stored balance, which all our screens and the query below read, takes
+an accepted return off when the goods are received. When `total` is read with it, as Medusa's order page
+and its payment workflow do, Medusa takes it off at the acceptance. This design uses the stored one.
+
+Claims and exchanges call the same Medusa workflow when they are confirmed (tried).
 
 ## Where each amount comes from
 
@@ -46,61 +50,85 @@ tried).
 
 No screen needs a new source. When open = owed again, all of them are right.
 
+## The rule
+
+The open payment is **what is owed, or the cash a parcel already left to collect if that is more**:
+`max(owed, cash out)`. Cash that was collected is recorded in full. What goes back to the customer is
+a refund that staff approve; nothing here refunds or records money by itself.
+
+**a) Delivered, cash not recorded, then a return.** A customer's own request changes neither the
+owed amount nor the payment. When staff accept it and later receive the goods, owed goes from 10,080 to
+5,080, but the open payment stays 10,080. "Cash received" records 10,080, the order then shows −5,000,
+and staff refund that. "Mark as paid" is not offered, because no collection waits without a payment. The
+lists show 10,080 until the goods are received, then "Check", as owed and open differ: never 5,080.
+
+**b) Accepted after the parcel left, before delivery:** the same. The courier was told 10,080.
+
+**Total up after the parcel left** (owed 15,080, courier collects 10,080): one open payment of 15,080.
+"Cash received" on the order page records the 10,080 first and then asks for the other 5,000. Medusa's
+own "Capture" sends no amount and would record all 15,080: refused (409) with a text that names the
+right button.
+
+**What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
+handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
+nothing to collect, is coming back, or was a test booking. It is saved on the new payment's session
+(`metadata.cash_out`), so a second change still knows it; what is recorded later is taken off. If the
+records do not say (an order with the old fault, whose parcel has no saved amount), nothing is changed
+and it stays "Check".
+
 ## The change
 
-One function, `keepCashOpen(container, orderId)`, next to the repair of #1808. The part that opens a
-payment by hand (close the old session, create, authorise, remember `metadata.replaces`) is taken out
-of #1808's `makePayable` and used by both.
+`lib/cash-payment.ts`, used by the repair of #1808 too (`closeSession`, `openByHand`).
+`keepCashOpenAfter` runs after `holdOrderLock` on these admin routes: confirm an edit; confirm, receive
+or cancel a return; confirm or cancel a claim or exchange; add a credit line. It reads the money before
+Medusa's handler, and puts it right after it, before the answer is sent:
 
 1. Read the order again. Stop if it is cancelled or a draft, or if its payments, cancelled ones
-   included, are not **all** of one by-hand provider (cash on delivery, or showroom). Online or
-   mixed orders are never touched.
-2. `open === max(0, owed)`: stop. So running it twice changes nothing.
-3. Nothing owed: close the open payment. Money received on it stays on it; nothing is refunded.
-4. Else run Medusa's own `createOrUpdateOrderPaymentCollectionWorkflow` again (it corrects a wrong
-   waiting amount, and replaces an open payment that is wrong), then open **one** payment for
-   exactly the waiting amount. It never captures.
-5. Write `payment.cash_due_changed` to the activity log: order, amount before and after, who.
+   included, are not **all** of one by-hand provider (cash on delivery, or showroom). Online or mixed
+   orders are never touched.
+2. One open payment of the right amount already, or none when nothing is due: stop. So running it twice
+   changes nothing.
+3. Else close what is open (money received on it stays on it) and open one payment for the right amount
+   in the collection that Medusa left waiting, or in a new one.
+4. When the open amount changed: `payment.cash_due_changed` in the activity log, with owed and open
+   before and after, and who.
 
-**Received money is never asked for twice:** the amount is always `owed`, which Medusa works out from
-the money recorded. An old payment that Medusa cancelled cannot be captured any more (tried: 400).
-
-**When.** One list of admin routes in `api/middlewares.ts`: confirm an edit; confirm, receive or
-cancel a return; confirm or cancel a claim or exchange; add a credit line. Each takes the order's
-lock (`holdOrderLock`; today only _beginning_ an edit takes it, so a capture or a booking can land in
-the middle of the confirm), and `keepCashOpen` runs under that lock before the answer is sent.
+The lock is new on these routes: before, only _beginning_ a change took it, so a capture or a parcel
+marked shipped could land in the middle of the confirm.
 
 - Not a subscriber: it runs later and without the lock, so staff could print a label in between.
-- Not a workflow step around the core one: if our step failed, the edit would be undone but Medusa
-  cannot undo the cancelled payment, the fault of #1808. So it never throws: three tries, then an
-  error in the log. The order is then as today ("Check", "Mark as paid" works) and the query below
-  finds it. The same holds if the server stops in between.
+- Not a workflow step around the core one: if our step failed, the change would be undone but Medusa
+  cannot undo the cancelled payment, the fault of #1808. For the same reason it also runs when Medusa's
+  handler refuses or fails.
+
+**c) When it fails.** It never throws. After three tries the change stands, the order shows "Check", and
+the log gets `[jobs] ALERT cash payment not opened after an order change: ids=<order>`. The script
+`log-alerts.sh` emails that line to the owner as it is today, also from an older release of the script.
+The next edit puts the order right, and the query below finds it. A server that stops in the middle
+writes no line: only the query finds that one.
 
 **Two small fixes that belong to it**, both for money received before an edit (it stays on a payment
-that is now cancelled):
+that is then cancelled): `openCod` counts it as an advance again, and `cancelBlock` no longer offers the
+customer "Cancel order".
 
-- `openCod` skips cancelled payments completely, so it no longer sees the advance. Count what was
-  received on them, but nothing as open.
-- `cancelBlock` (`lib/order-cancel.ts`) does the same, so the customer is offered "Cancel order"
-  again. The cancel itself is refused later (`cancel-guard.ts`), so no money is lost, but the button
-  is wrong.
+**No column, no table, no migration.**
 
-**No column, no table, no migration.** Everything uses Medusa's payment tables.
+## Known limits
 
-## Tried in the test shop
-
-A trial version of steps 1 to 4 was run (not kept). There was one open payment, equal to what is owed
-(none when nothing is owed), after: a return requested, cancelled, asked again and received;
-everything returned; an edit after a part payment; an edit below the money received; a credit line; an
-order marked as paid too low. A second run changed nothing. Not tried: claims, exchanges, two
-requests at the same time, the lock. All of these become integration tests.
+- A parcel sent by hand that comes back has no "returned" state here. If its order was changed after it
+  left, its open payment stays at the old amount and the order at "Check"; the order page does not ask
+  for the cash, as it was not delivered. A parcel booked by API has that state.
+- Marked delivered, but the cash was never collected, and then everything returned: "Cash received"
+  keeps asking. There is no "not collected" button.
+- A courier booking by API uses its own lock while it asks the courier. A booking in the same second as
+  the change may tell the courier the old amount; that amount is saved with the parcel, so the lists say
+  "Check".
 
 ## Orders that already have the fault
 
 Nothing is repaired automatically, at the release or later. First, once per shop, this **read-only**
 query. It was tried in the test shop: it listed the wrong orders and no longer listed them after the
-repair. It goes in `docs/runbooks/half-cancelled-orders.md`, run with that runbook's read-only `psql`
-command.
+repair. It is run with the read-only `psql` command of `docs/runbooks/half-cancelled-orders.md`.
 
 ```sql
 with owed as (
@@ -129,6 +157,10 @@ select w.display_id, w.created_at, m.paid_by, w.owed, m.open, m.received,
           join payment_collection pc on pc.id = opc.payment_collection_id
          where opc.order_id = w.id and opc.deleted_at is null and pc.deleted_at is null
            and pc.status = 'not_paid') as mark_as_paid_would_record,
+       (select sum((f.metadata->>'cod_amount')::numeric) from order_fulfillment ofl
+          join fulfillment f on f.id = ofl.fulfillment_id
+         where ofl.order_id = w.id and ofl.deleted_at is null and f.canceled_at is null
+           and f.shipped_at is not null) as parcels_sent_to_collect,
        exists (select 1 from order_fulfillment ofl join fulfillment f on f.id = ofl.fulfillment_id
                 where ofl.order_id = w.id and ofl.deleted_at is null and f.canceled_at is null
                   and f.shipped_at is not null) as parcel_left,
@@ -143,14 +175,16 @@ select w.display_id, w.created_at, m.paid_by, w.owed, m.open, m.received,
 
 What staff do with an order on the list:
 
+- `parcels_sent_to_collect` is there and differs from `owed`: the courier collected another amount than
+  the order now says. **Do not** press "Mark as paid"; ask the lead. After the release, a line whose
+  `open` equals `parcels_sent_to_collect` is right as it is (see the rule): "Cash received" records it.
 - `mark_as_paid_would_record` = `owed`: nothing now. "Mark as paid" when the cash arrives, as today.
-- It differs from `owed`: **do not** press "Mark as paid"; it would record the wrong amount.
-- It is empty and `received` is above 0: the order may have been marked as paid too low. Compare with
-  the cash book first.
+- `mark_as_paid_would_record` differs from `owed`: **do not** press it; it would record the wrong amount.
+- It is empty, `open` is 0 and `received` is above 0: the order may have been marked as paid too low.
+  Compare with the cash book first.
 
-An order that staff edit again after the release is put right by that edit. For the others, only if the
-list is long or has undelivered orders: a button on the order page, "Cash to collect: ৳X", that runs
-the same function for one order after staff confirm the amount (`payments.mark_paid`, activity log).
+An order that staff change again after the release is put right by that change. There is no button for the
+others: the query comes first.
 
 ## What may stop saying "Check"
 
@@ -172,21 +206,3 @@ No code changes in the two lists: they read `openCod`. #499 keeps reading cancel
 for the old orders). Its test for a delivered order that is then edited stays "Check"; one is added for
 an order edited before it is packed. In the staff guide the example "because the order changed after it
 was packed" becomes "after the parcel left".
-
-## Tests
-
-Integration: two edits (up, then down) and one without a money change; edit with money already
-received; everything received, then an edit up; edit below the money received; return requested,
-cancelled, received; claim and exchange; credit line; a showroom order; an online-paid order untouched;
-confirm twice, and confirm against capture, at the same time (one open payment); the function fails
-three times (edit stands, error logged); the activity log entry; the label, Shipments and #499 show the
-new amount.
-
-## To decide
-
-1. **Showroom orders too?** Same fault, same function. Recommended: yes.
-2. **Returns and credit lines in the same PR?** The issue names edits only, but the cancelled return is
-   the case where staff record too little without noticing. Recommended: yes, it is the same list.
-3. **The button for old orders?** Recommended: run the query first, build it only if it is needed.
-
-Order of work: after #1808 is on `main`.
