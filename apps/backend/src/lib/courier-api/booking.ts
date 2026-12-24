@@ -702,20 +702,26 @@ export async function bookFulfilment(
   if (missing.length) {
     throw invalid(`This courier needs the parcel's ${missing.join(", ")} in its own names.`);
   }
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "order",
-    fields: ORDER_FIELDS,
-    filters: { id: input.orderId },
-  });
-  const found = data[0] as unknown as OrderRow | undefined;
-  const saved = found?.fulfillments?.find((x) => x.id === input.fulfillmentId);
-  if (!found || !saved) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
-  if (saved.shipped_at || saved.canceled_at) throw invalid(ALREADY_GONE);
-  const f = withoutCancelled(saved);
-  const order: OrderRow = {
-    ...found,
-    fulfillments: found.fulfillments!.map((x) => (x.id === f.id ? f : x)),
+  const read = async () => {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "order",
+      fields: ORDER_FIELDS,
+      filters: { id: input.orderId },
+    });
+    const found = data[0] as unknown as OrderRow | undefined;
+    const saved = found?.fulfillments?.find((x) => x.id === input.fulfillmentId);
+    if (!found || !saved) {
+      throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
+    }
+    if (saved.shipped_at || saved.canceled_at) throw invalid(ALREADY_GONE);
+    const f = withoutCancelled(saved);
+    const order: OrderRow = {
+      ...found,
+      fulfillments: found.fulfillments!.map((x) => (x.id === f.id ? f : x)),
+    };
+    return { order, f };
   };
+  const { order, f } = await read();
 
   const fulfillments = container.resolve(Modules.FULFILLMENT);
   /** Inside the order's lock: it may have been shipped by hand or cancelled since it was read. */
@@ -770,9 +776,13 @@ export async function bookFulfilment(
       at: new Date().toISOString(),
     };
     // Under the lock that shipping by hand takes: a parcel that left meanwhile is not booked too,
-    // and shipping by hand is refused while this booking runs (`refuseHandShipping`).
+    // and shipping by hand is refused while this booking runs (`refuseHandShipping`). The cash is
+    // read again: an advance or an edit may have changed it. After the marker an advance is refused.
     await withOrderMetadataLock(container, order.id, async () => {
-      await refuseGone();
+      const now = await read();
+      const cod_amount = parcelCod(now.order, now.f, provider.sandbox);
+      if (cod_amount === null) throw invalid(COD_UNSURE);
+      parcel.cod_amount = cod_amount;
       await fulfillments.updateFulfillment(f.id, {
         metadata: { ...metadata, courier_booking_pending: marker },
       });
