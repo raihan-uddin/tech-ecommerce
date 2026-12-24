@@ -10,16 +10,23 @@ import {
   APPLY_FAILED,
   COUNT_WARNING,
   countAgain,
+  countCsv,
   difference,
   isCsvFile,
+  movedSince,
   problemText,
   raisesStock,
-  remainingCsv,
+  recountAfter,
+  remaining,
   SHOWN_ROWS,
+  type CountChange,
   type CountPreview,
   type CountResult,
+  type NotApplied,
 } from "../../lib/stock-count";
 
+/** Rows an apply left out, with the stock of their first preview (`from`). */
+type Rest = { name: string; changes: CountChange[] };
 type Sheet = { name: string; csv: string; preview: CountPreview };
 
 function downloadCsv(name: string, csv: string) {
@@ -41,9 +48,10 @@ const StockCountPage = () => {
   const { can, isLoading } = usePermissions();
   const input = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState<Sheet>();
-  const [done, setDone] = useState<CountResult & { rest?: { name: string; csv: string } }>();
-  // Rows whose counted number cannot be used again; kept until another file is uploaded.
-  const [recount, setRecount] = useState<CountResult["not_applied"]>([]);
+  const [done, setDone] = useState<CountResult & { rest?: Rest }>();
+  // Rows whose counted number cannot be used again; kept until a later count applies them or
+  // staff dismiss the list.
+  const [recount, setRecount] = useState<NotApplied[]>([]);
 
   const template = useMutation({
     mutationFn: () => apiGet<{ csv: string }>("/admin/stock-count/template"),
@@ -66,7 +74,6 @@ const StockCountPage = () => {
     },
     onSuccess: (s) => {
       apply.reset();
-      setRecount([]);
       setDone(undefined);
       setSheet(s);
     },
@@ -75,15 +82,29 @@ const StockCountPage = () => {
       toast.error(t(errorText(e)));
     },
   });
-  // The rows an apply left out (issue 1726), as a sheet of their own.
+  // The rows an apply left out (issue 1726), as a sheet of their own. A row whose stock moved
+  // since its first preview must be counted again; the others are previewed without it.
   const previewRest = useMutation({
-    mutationFn: async (rest: { name: string; csv: string }) => ({
-      ...rest,
-      preview: await apiPost<CountPreview>("/admin/stock-count/preview", { csv: rest.csv }),
-    }),
-    onSuccess: (s) => {
+    mutationFn: async ({ name, changes }: Rest) => {
+      const moved: CountChange[] = [];
+      let left = changes;
+      while (left.length) {
+        const csv = countCsv(left);
+        const res = await apiPost<CountPreview>("/admin/stock-count/preview", { csv });
+        const gone = movedSince(left, res.changes);
+        if (!gone.length) return { moved, sheet: { name, csv, preview: res } };
+        moved.push(...gone);
+        left = left.filter((c) => !gone.includes(c));
+      }
+      return { moved, sheet: undefined };
+    },
+    onSuccess: ({ moved, sheet }) => {
       setDone(undefined);
-      setSheet(s);
+      setSheet(sheet);
+      if (!moved.length) return;
+      const again = moved.map((c) => ({ ...c, problem: "stock_changed" }));
+      setRecount((before) => recountAfter(before, [], again));
+      toast.warning(t(problemText("stock_changed")));
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -92,18 +113,18 @@ const StockCountPage = () => {
       apiPost<CountResult>("/admin/stock-count/apply", { csv: s.csv, token: s.preview.token }),
     onSuccess: (r, s) => {
       setSheet(undefined);
+      setRecount((before) => recountAfter(before, s.preview.changes, r.not_applied));
       if (r.not_applied.length) {
-        setRecount((before) => [...before, ...r.not_applied.filter(countAgain)]);
         const not_applied = r.not_applied.filter((row) => !countAgain(row));
-        const csv = remainingCsv(s.preview.changes, not_applied);
-        setDone({ ...r, not_applied, ...(not_applied.length && { rest: { name: s.name, csv } }) });
+        const changes = remaining(s.preview.changes, not_applied);
+        setDone({ ...r, not_applied, ...(changes.length && { rest: { name: s.name, changes } }) });
         toast.warning(t({ en: "Some rows were not updated", bn: "কিছু সারি আপডেট হয়নি" }));
         return;
       }
       setDone(r);
       toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
     },
-    // 409: stock moved since the preview. The message says to preview the file again.
+    // 409: stock moved since the preview. The message says what to count again.
     onError: (e) => toast.error(t(errorText(e))),
   });
 
@@ -274,6 +295,11 @@ const StockCountPage = () => {
               ))}
             </Table.Body>
           </Table>
+          <div>
+            <Button size="small" variant="secondary" onClick={() => setRecount([])}>
+              {t({ en: "Dismiss this list", bn: "এই তালিকা সরিয়ে দিন" })}
+            </Button>
+          </div>
         </Container>
       )}
 

@@ -1,4 +1,13 @@
-import { difference, isCsvFile, problemText, raisesStock, remainingCsv } from "../stock-count";
+import {
+  countCsv,
+  difference,
+  isCsvFile,
+  movedSince,
+  problemText,
+  raisesStock,
+  recountAfter,
+  remaining,
+} from "../stock-count";
 
 describe("stock count screen (#318)", () => {
   it("every server problem code has its own English and বাংলা text", () => {
@@ -34,17 +43,63 @@ describe("stock count screen (#318)", () => {
       { line: 2, sku: "A", location: "Showroom", to: 5 },
       { line: 3, sku: 'B,"1"', location: "Showroom", to: 0 },
       { line: 4, sku: "A", location: "Godown, 2nd floor", to: 7 },
-    ];
+    ].map((c) => ({ ...c, title: "", from: 1 }));
     const left = (line: number) => ({ line, sku: "", location: "", problem: "stock_busy" });
-    expect(remainingCsv(changes, [left(3), left(4)])).toBe(
+    expect(countCsv(remaining(changes, [left(3), left(4)]))).toBe(
       'sku,location,quantity\n"B,""1""",Showroom,0\nA,"Godown, 2nd floor",7\n',
     );
     // Moved, or perhaps saved: the old counted number must not be offered again.
     const again = (line: number, problem: string) => ({ ...left(line), problem });
     expect(
-      remainingCsv(changes, [again(2, "stock_changed"), again(3, "maybe_applied"), left(4)]),
+      countCsv(remaining(changes, [again(2, "stock_changed"), again(3, "maybe_applied"), left(4)])),
     ).toBe('sku,location,quantity\nA,"Godown, 2nd floor",7\n');
     expect(problemText("stock_changed").en).toMatch(/count it again/);
+  });
+
+  const row = (sku: string, from: number, to: number, location = "Showroom") => ({
+    line: 2,
+    sku,
+    title: "",
+    location,
+    from,
+    to,
+  });
+
+  it("finds the rows whose stock moved since the first preview (issue 1726)", () => {
+    // A: 8 in stock, counted 9, two sold. C: one received, so stock now equals the old count.
+    const first = [row("A", 8, 9), row("B", 5, 4), row("C", 8, 9), row("A", 3, 9, "Godown")];
+    const now = [row("A", 6, 9), row("B", 5, 4), row("A", 3, 9, "Godown")];
+    expect(movedSince(first, now)).toEqual([first[0], first[2]]);
+    expect(movedSince(first, first)).toEqual([]);
+  });
+
+  it("keeps the count-again list until a later count applies the product (issue 1726)", () => {
+    const left = (sku: string, problem: string, location = "Showroom") => ({
+      line: 2,
+      sku,
+      location,
+      problem,
+    });
+    const list = [
+      left("A", "stock_changed"),
+      left("A", "stock_changed", "Godown"),
+      left("B", "stock_changed"),
+      left("C", "stock_changed"),
+    ];
+    // A was written in the showroom only, B moved again, C stayed locked, D is new.
+    const changes = [row("A", 6, 7), row("B", 5, 4), row("C", 5, 4), row("D", 5, 4)];
+    const after = recountAfter(list, changes, [
+      left("B", "maybe_applied"),
+      left("C", "stock_busy"),
+      left("D", "stock_changed"),
+    ]);
+    expect(after).toEqual([
+      left("A", "stock_changed", "Godown"),
+      left("C", "stock_changed"),
+      left("B", "maybe_applied"),
+      left("D", "stock_changed"),
+    ]);
+    expect(recountAfter(list, [row("E", 1, 2)], [])).toEqual(list);
   });
 
   it("knows which rows would raise the stock", () => {

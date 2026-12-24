@@ -188,7 +188,9 @@ medusaIntegrationTestRunner({
         } else {
           // The delivery was first, so the count no longer matches its preview: not applied.
           expect(applied.status).toBe(409);
-          expect(applied.data.message).toMatch(/Preview the file again/);
+          expect(applied.data.message).toMatch(
+            /Count the products that were sold or received again/,
+          );
           expect(await stocked("CAM-1")).toBe(15);
           await expectChain("CAM-1", 1);
         }

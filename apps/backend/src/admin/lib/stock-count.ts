@@ -20,13 +20,14 @@ export type CountPreview = {
   issues: CountIssue[];
   token: string;
 };
+export type NotApplied = { line: number; sku: string; location: string; problem: string };
 export type CountResult = {
   batch_id: string | null;
   updated: number;
   unchanged: number;
   issues: CountIssue[];
   /** Previewed changes that were not written, or may not have been (issue 1726). */
-  not_applied: { line: number; sku: string; location: string; problem: string }[];
+  not_applied: NotApplied[];
 };
 
 /** Rows shown per table; the totals above the tables always count every row. */
@@ -114,21 +115,47 @@ export const APPLY_FAILED: Text = {
 export const raisesStock = (c: Pick<CountChange, "from" | "to">) => c.to > c.from;
 
 /** The stock moved, or may have been written: the counted number cannot be used again. */
-export const countAgain = (r: CountResult["not_applied"][number]) =>
+export const countAgain = (r: NotApplied) =>
   r.problem === "stock_changed" || r.problem === "maybe_applied";
 
 /**
- * A count sheet of the changes that were not applied, to preview again (issue 1726). Rows
- * already applied stay out: applying them again would set stock sold since then back to the
- * counted number. So do the rows to count again (`countAgain`), for the same reason.
+ * The previewed changes to preview again after an apply (issue 1726). Rows already applied stay
+ * out: applying them again would set stock sold since then back to the counted number. So do the
+ * rows to count again (`countAgain`), for the same reason.
  */
-export function remainingCsv(
-  changes: Pick<CountChange, "line" | "sku" | "location" | "to">[],
-  notApplied: CountResult["not_applied"],
-): string {
+export function remaining(changes: CountChange[], notApplied: NotApplied[]): CountChange[] {
   const left = new Set(notApplied.filter((r) => !countAgain(r)).map((r) => r.line));
-  const rows = changes
-    .filter((c) => left.has(c.line))
-    .map((c) => [c.sku, c.location, String(c.to)].map(csvCell).join(","));
+  return changes.filter((c) => left.has(c.line));
+}
+
+/** These changes as a count sheet of their own. */
+export function countCsv(changes: Pick<CountChange, "sku" | "location" | "to">[]): string {
+  const rows = changes.map((c) => [c.sku, c.location, String(c.to)].map(csvCell).join(","));
   return ["sku,location,quantity", ...rows].join("\n") + "\n";
+}
+
+const rowKey = (r: { sku: string; location: string }) => JSON.stringify([r.sku, r.location]);
+
+/**
+ * The rows whose stock moved between their first preview and a new one: the counted number is too
+ * old. A row the new preview no longer lists moved too (its stock now equals the counted number).
+ */
+export function movedSince(first: CountChange[], now: CountChange[]): CountChange[] {
+  const from = new Map(now.map((c) => [rowKey(c), c.from]));
+  return first.filter((c) => from.get(rowKey(c)) !== c.from);
+}
+
+/**
+ * The "count again" list after an apply: products it wrote leave the list, and rows it could not
+ * use join it once each.
+ */
+export function recountAfter(
+  list: NotApplied[],
+  changes: CountChange[],
+  notApplied: NotApplied[],
+): NotApplied[] {
+  const again = notApplied.filter(countAgain);
+  const left = new Set(notApplied.map(rowKey));
+  const gone = new Set([...changes.map(rowKey).filter((k) => !left.has(k)), ...again.map(rowKey)]);
+  return [...list.filter((r) => !gone.has(rowKey(r))), ...again];
 }

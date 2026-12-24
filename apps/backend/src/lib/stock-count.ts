@@ -29,7 +29,8 @@ export const TEMPLATE_COLUMNS = ["sku", "location", "quantity", "name"] as const
 export const MAX_ROWS = 5000;
 
 /** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
-export const STOCK_MOVED_MESSAGE = "Stock has changed since the preview. Preview the file again.";
+export const STOCK_MOVED_MESSAGE =
+  "Stock has changed since the preview. Count the products that were sold or received again, then upload.";
 
 export type CountChange = {
   line: number;

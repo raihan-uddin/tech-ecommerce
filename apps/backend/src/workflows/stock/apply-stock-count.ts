@@ -63,7 +63,7 @@ export const applyStockCountWorkflow = createWorkflow("apply-stock-count", (inpu
 /** Changes written under one hold of the stock lock (numbers: issue 1726). */
 export const COUNT_CHUNK = 50;
 
-/** Stop after this many parts in a row whose products stay locked: each one waits 3 s or more. */
+/** Stop after this many parts in all whose products stay locked: each one waits 3 s or more. */
 export const MAX_BUSY_PARTS = 3;
 
 /**
@@ -80,7 +80,7 @@ export type NotApplied = Pick<CountChange, "line" | "sku" | "location"> & {
  * lock (issues 1622, 1726), so a checkout never waits for a whole catalogue. A part is written
  * and audited whole or not at all; parts already written stay. Inside the lock the stock is read
  * again: a change whose level is no longer what staff previewed is left out. A part that stays
- * locked is left out and the next one runs, up to MAX_BUSY_PARTS in a row; any other failure
+ * locked is left out and the next one runs, up to MAX_BUSY_PARTS in all; any other failure
  * stops the count there. A part can also fail after it was saved (the lock was lost or not
  * released), so its levels are read again before anything is said about it. Every change not
  * known to be written is in `not_applied`. Throws when nothing at all was written.
@@ -131,7 +131,6 @@ export async function applyStockCount(
         },
       );
       updated += run.still!.length;
-      busy = 0;
     } catch (err) {
       failure = err;
       if (err instanceof StockBusyError) {

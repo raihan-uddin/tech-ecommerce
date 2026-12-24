@@ -76,8 +76,8 @@ const KNOWN_BN: Record<string, string> = {
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
   // src/lib/stock-count.ts (issue 1726)
-  "Stock has changed since the preview. Preview the file again.":
-    "প্রিভিউ দেখার পর স্টক বদলে গেছে। ফাইলটির প্রিভিউ আবার দেখুন।",
+  "Stock has changed since the preview. Count the products that were sold or received again, then upload.":
+    "প্রিভিউ করার পরে স্টক বদলেছে। যেসব পণ্য বিক্রি হয়েছে বা এসেছে সেগুলো আবার গুনে আপলোড করুন।",
   // src/workflows/stock/transfer-stock.ts (issue 317) and the location rule in src/lib/rbac/guard.ts
   "Pick two different locations.": "দুটি আলাদা লোকেশন বেছে নিন।",
   "Stock location not found.": "স্টক লোকেশনটি পাওয়া যায়নি।",

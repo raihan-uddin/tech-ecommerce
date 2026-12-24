@@ -466,26 +466,33 @@ medusaIntegrationTestRunner({
           );
         });
 
-        it("three busy parts in a row: the count stops and returns the rest", async () => {
-          const { token } = await preview();
-          const held = [1, 2, 3].map((part) => items[ordered[part * COUNT_CHUNK]!]!);
-          for (const key of held) await locking().acquire(key, { ownerId: "test", expire: 60 });
-          const res = await apply(token);
-          for (const key of held) await locking().release(key, { ownerId: "test" });
-          expect(res.status).toBe(200);
-          expect(res.data.updated).toBe(COUNT_CHUNK);
-          const problems = new Map(
-            (res.data.not_applied as { sku: string; problem: string }[]).map((r) => [
-              r.sku,
-              r.problem,
-            ]),
-          );
-          expect(ordered.slice(COUNT_CHUNK).map((sku) => problems.get(sku))).toEqual([
-            ...Array(3 * COUNT_CHUNK).fill("stock_busy"),
-            ...Array(5).fill("write_failed"), // free, but not tried
-          ]);
-          expect(await trail()).toHaveLength(COUNT_CHUNK);
-        });
+        // The free part (`free`) is the one written; the busy ones need not follow each other.
+        it.each([[0, [1, 2, 3]] as const, [2, [0, 1, 3]] as const])(
+          "three busy parts in all: the count stops and returns the rest (part %i free)",
+          async (free, busy) => {
+            const { token } = await preview();
+            const held = busy.map((part) => items[ordered[part * COUNT_CHUNK]!]!);
+            for (const key of held) await locking().acquire(key, { ownerId: "test", expire: 60 });
+            const res = await apply(token);
+            for (const key of held) await locking().release(key, { ownerId: "test" });
+            expect(res.status).toBe(200);
+            expect(res.data.updated).toBe(COUNT_CHUNK);
+            const problems = new Map(
+              (res.data.not_applied as { sku: string; problem: string }[]).map((r) => [
+                r.sku,
+                r.problem,
+              ]),
+            );
+            const written = ordered.slice(free * COUNT_CHUNK, (free + 1) * COUNT_CHUNK);
+            expect(written.some((sku) => problems.has(sku))).toBe(false);
+            const rest = ordered.filter((sku) => !written.includes(sku));
+            expect(rest.map((sku) => problems.get(sku))).toEqual([
+              ...Array(3 * COUNT_CHUNK).fill("stock_busy"),
+              ...Array(5).fill("write_failed"), // free, but not tried
+            ]);
+            expect(await trail()).toHaveLength(COUNT_CHUNK);
+          },
+        );
 
         it("nothing written at all is an error, not an empty success", async () => {
           const { token } = await preview();

@@ -51,19 +51,22 @@ test("a count that stopped half way: the rows left out are shown and previewed a
   const owner = await staffApi("owner");
   const location = await firstLocation(owner);
   const stamp = Date.now();
-  const [saved, left, moved] = ["A", "B", "C"].map((x) => `E2E-PART-${x}-${stamp}`) as [
+  const [saved, left, moved, sold] = ["A", "B", "C", "D"].map((x) => `E2E-PART-${x}-${stamp}`) as [
+    string,
     string,
     string,
     string,
   ];
-  for (const sku of [saved, left, moved]) {
+  let soldItem = "";
+  for (const sku of [saved, left, moved, sold]) {
     await createProduct(owner, { sku, manageInventory: true });
-    await setStock(owner, sku, location.id, 5);
+    soldItem = await setStock(owner, sku, location.id, 5);
   }
   // A time-out first, then the server's answer when only its first part could be written.
   let clicks = 0;
   await page.route("**/admin/stock-count/apply", (route) => {
     if (++clicks === 1) return route.fulfill({ status: 504, json: { message: "Gateway Timeout" } });
+    if (clicks === 3) return route.continue();
     return route.fulfill({
       json: {
         batch_id: "count_e2e",
@@ -73,6 +76,7 @@ test("a count that stopped half way: the rows left out are shown and previewed a
         not_applied: [
           { line: 3, sku: left, location: location.name, problem: "stock_busy" },
           { line: 4, sku: moved, location: location.name, problem: "stock_changed" },
+          { line: 5, sku: sold, location: location.name, problem: "stock_busy" },
         ],
       },
     });
@@ -80,15 +84,22 @@ test("a count that stopped half way: the rows left out are shown and previewed a
 
   await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
   await openScreen(page, "/stock-count");
-  await page.getByLabel("Count sheet file (CSV)").setInputFiles({
-    name: "count.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from(
-      `sku,location,quantity\n${saved},${location.name},12\n${left},${location.name},8\n${moved},${location.name},9\n`,
-    ),
-  });
-  const update = async () => {
-    await page.getByRole("button", { name: "Update 3 stock quantities" }).click();
+  const upload = (rows: [string, number][]) =>
+    page.getByLabel("Count sheet file (CSV)").setInputFiles({
+      name: "count.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        ["sku,location,quantity", ...rows.map(([s, n]) => `${s},${location.name},${n}`)].join("\n"),
+      ),
+    });
+  await upload([
+    [saved, 12],
+    [left, 8],
+    [moved, 9],
+    [sold, 6],
+  ]);
+  const update = async (n = 4) => {
+    await page.getByRole("button", { name: `Update ${n} stock quantities` }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Update stock" }).click();
   };
   const unsure = page.getByText("Some rows may already be saved. Check the Activity log");
@@ -97,7 +108,7 @@ test("a count that stopped half way: the rows left out are shown and previewed a
   await update();
 
   await expect(page.getByText("Stock updated for 1 products.")).toBeVisible();
-  await expect(page.getByText("1 rows were not updated:")).toBeVisible();
+  await expect(page.getByText("2 rows were not updated:")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: left })).toContainText(
     "Someone else was changing this stock",
   );
@@ -106,11 +117,30 @@ test("a count that stopped half way: the rows left out are shown and previewed a
   await expect(page.getByText("Count these 1 rows again")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: moved })).toContainText("count it again");
 
-  // Only the busy row goes into the new preview; the one that moved stays listed to be counted.
+  // Two of `sold` go out before the second preview: its old count is not offered again. Only the
+  // other busy row goes into that preview; the rows that moved stay listed to be counted.
+  const res = await owner.post(
+    `/admin/inventory-items/${soldItem}/location-levels/${location.id}`,
+    { data: { stocked_quantity: 3 } },
+  );
+  expect(res.ok()).toBe(true);
   await page.getByRole("button", { name: "Preview these rows again" }).click();
   await expect(page.getByRole("button", { name: "Update 1 stock quantities" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: left })).toHaveCount(1);
   await expect(page.getByRole("row").filter({ hasText: saved })).toHaveCount(0);
-  await expect(page.getByRole("row").filter({ hasText: moved })).toHaveCount(1);
-  await expect(page.getByRole("row").filter({ hasText: moved })).toContainText("count it again");
+  for (const sku of [moved, sold]) {
+    await expect(page.getByRole("row").filter({ hasText: sku })).toHaveCount(1);
+    await expect(page.getByRole("row").filter({ hasText: sku })).toContainText("count it again");
+  }
+
+  // Another file keeps the list; applying it takes its product off, and staff can dismiss the rest.
+  await upload([[sold, 4]]);
+  await expect(page.getByRole("row").filter({ hasText: sold })).toHaveCount(2);
+  await expect(page.getByText("Count these 2 rows again")).toBeVisible();
+  await update(1);
+  await expect(page.getByText("Count these 1 rows again")).toBeVisible();
+  await expect.poll(() => stockAt(owner, soldItem, location.id)).toBe(4);
+  await expect(page.getByRole("row").filter({ hasText: sold })).toHaveCount(0);
+  await page.getByRole("button", { name: "Dismiss this list" }).click();
+  await expect(page.getByRole("row").filter({ hasText: moved })).toHaveCount(0);
 });
