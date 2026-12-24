@@ -228,7 +228,9 @@ describe("copy-approve", () => {
     });
   });
 
-  describe("the command", () => {
+  // Each test starts the command two or three times, one after the other: about 0.4 s a start, and
+  // several times that on a busy machine. The default 5 s was too little there.
+  describe("the command", { timeout: 30_000 }, () => {
     const cli = fileURLToPath(new URL("../src/copy-approve-cli.ts", import.meta.url));
     const command = (...args: string[]) =>
       spawnSync(

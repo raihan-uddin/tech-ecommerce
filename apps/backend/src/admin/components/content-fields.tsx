@@ -1,4 +1,5 @@
 import { Button, Input, Label, Text, Textarea } from "@medusajs/ui";
+import { useEffect, useState } from "react";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import {
   blankFaq,
@@ -12,6 +13,7 @@ import {
   type Pair as LangPair,
   type SeoText,
 } from "../lib/content";
+import { safetyNote } from "../lib/safety";
 import { Help } from "./notices";
 
 const TONE_CLASS: Record<LengthTone, string> = {
@@ -50,6 +52,30 @@ export function LengthCounter({
       </span>
       {note && <span data-length-note> · {t(note)}</span>}
     </span>
+  );
+}
+
+/**
+ * The warning under a text that makes a safety promise (issue 1881). It follows the text once
+ * typing stops, and its place is always on the page, so a screen reader says it politely and once.
+ * Empty, it is out of the flow and takes no room.
+ */
+export function SafetyNote({ id, text, core }: { id: string; text: string; core?: boolean }) {
+  const { t, lang } = useLang();
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(text), 500);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const note = safetyNote(settled, core);
+  return (
+    <div id={id} aria-live="polite" className={note ? undefined : "absolute"}>
+      {note && (
+        <Text size="xsmall" lang={lang} className="text-ui-tag-orange-text">
+          {t(note)}
+        </Text>
+      )}
+    </div>
   );
 }
 
@@ -98,7 +124,7 @@ export function TextField({
     type,
     max: maxDate,
     "aria-invalid": error ? true : undefined,
-    "aria-describedby": error ? `${id}_error` : undefined,
+    "aria-describedby": error ? `${id}_error ${id}_safety` : `${id}_safety`,
   };
   return (
     <div className="flex flex-col gap-y-1">
@@ -120,6 +146,7 @@ export function TextField({
           {t(error)}
         </Text>
       )}
+      <SafetyNote id={`${id}_safety`} text={value} />
     </div>
   );
 }
