@@ -1,7 +1,15 @@
 import { publicStaffName } from "./staff-name";
 
-/** Our own bookkeeping: the loader's noindex reasons (#65) and the state of the text (#303). */
-const PRIVATE_KEYS = ["seo_noindex_auto", "content_status"];
+/**
+ * Our own bookkeeping: the loader's noindex reasons (#65), the status and text it last set, and the
+ * state of the text (#303). A test names them all, and sorts every key the loader writes.
+ */
+export const PRIVATE_KEYS: readonly string[] = [
+  "seo_noindex_auto",
+  "content_status",
+  "import_status",
+  "import_copy",
+];
 
 /**
  * A `metadata` value as a shopper may see it: without our bookkeeping, and without a reviewer
@@ -11,7 +19,7 @@ const PRIVATE_KEYS = ["seo_noindex_auto", "content_status"];
  */
 export function publicProductMetadata(meta: unknown): unknown {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return meta;
-  const hide = PRIVATE_KEYS.filter((k) => k in meta);
+  const hide: string[] = PRIVATE_KEYS.filter((k) => k in meta);
   if ("reviewed_by" in meta && !publicStaffName(meta.reviewed_by)) hide.push("reviewed_by");
   if (!hide.length) return meta;
   return Object.fromEntries(Object.entries(meta).filter(([k]) => !hide.includes(k)));

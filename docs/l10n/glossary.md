@@ -285,6 +285,21 @@ Our admin extensions show one language at a time (EN / বাংলা switch). 
 | provider / sender / reply-to email (integration fields) | প্রোভাইডার / প্রেরক / উত্তর পাঠানোর ইমেইল | |
 | API key / Measurement ID (integration fields) | API কী / মেজারমেন্ট আইডি | |
 
+CMS (articles, pages, menus; issue 1804):
+
+| English | বাংলা | not |
+| --- | --- | --- |
+| article | লেখা | আর্টিকেল, গাইড |
+| author / an author's role (their job) | লেখক / পেশা | রোল (staff rights), পদবি |
+| title, heading | শিরোনাম | |
+| slug / handle / path | স্লাগ / হ্যান্ডেল / পাথ | |
+| body (main text) | মূল লেখা | |
+| featured | ফিচার্ড | |
+| alt text | অল্ট টেক্সট (ছবির বর্ণনা) | |
+| share image | শেয়ার করার ছবি | |
+| layout (the blocks of a page) | পেজের অংশ | |
+| where a link goes | লিংক কোথায় যাবে | গন্তব্য |
+
 Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Pathao, Steadfast. Medusa's own button names stay in English and are quoted: _আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন_.
 
 ## 10. Emails and messages to customers

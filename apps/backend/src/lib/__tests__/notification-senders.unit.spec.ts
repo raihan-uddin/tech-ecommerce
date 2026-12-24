@@ -50,7 +50,11 @@ function box(
         return { getConfig: async () => (over.connector === false ? null : { values: {} }) };
       }
       if (key === ContainerRegistrationKeys.PG_CONNECTION) {
-        return { raw: async () => ({ rows: [{ id: "user_1", email: "staff@shop.example" }] }) };
+        return {
+          raw: async () => ({
+            rows: [{ id: "user_1", email: "staff@shop.example", own_login: true }],
+          }),
+        };
       }
       if (key === Modules.USER) {
         return {

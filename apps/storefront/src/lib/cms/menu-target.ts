@@ -3,6 +3,7 @@
 // publish is refused (`draftPages`); a never-published draft still has its Markdown file.
 // A page with no CMS document still counts when this client's Markdown file exists.
 
+import { type AdminText, bilingual } from "./admin-text.ts";
 import { parseGuideType } from "./paths.ts";
 import { INFO_PAGES, isInfoSlug } from "./info-pages.ts";
 import { brandPath, brandsPath, routes } from "../routes.ts";
@@ -35,10 +36,17 @@ export interface MenuCatalogue {
   pagesKnown: boolean;
 }
 
-export type MenuTargetResult = { ok: true; path: string } | { ok: false; message: string };
+export type MenuTargetResult = { ok: true; path: string } | { ok: false; message: AdminText };
 
-export const CATALOGUE_UNREACHABLE =
-  "The catalogue is unreachable from the CMS, so this link cannot be checked. Use a page or an internal path such as /contact.";
+export const CATALOGUE_UNREACHABLE = bilingual(
+  "The catalogue is unreachable from the CMS, so this link cannot be checked. Use a page or an internal path such as /contact.",
+  "CMS থেকে ক্যাটালগ পাওয়া যাচ্ছে না, তাই লিংকটি যাচাই করা যাচ্ছে না। কোনো পেজ বা /contact-এর মতো পাথ দিন।",
+);
+
+export const NOT_A_SHOP_PAGE = bilingual(
+  "Choose one of the shop's pages.",
+  "দোকানের পেজগুলো থেকে একটি বেছে নিন।",
+);
 
 const INFO_PATH = new Set(INFO_PAGES.map((page) => `/${page.slug}`));
 const STATIC = new Set<string>([...Object.values(routes), brandsPath]);
@@ -78,23 +86,38 @@ export function markdownPageSlugs(): Set<string> {
   return slugs;
 }
 
-export function normalizeInternalPath(raw: string): { path: string } | { error: string } {
+export function normalizeInternalPath(raw: string): { path: string } | { error: AdminText } {
   const value = raw.trim();
   if (value.includes("://") || value.startsWith("//")) {
-    return { error: "Links stay on this shop. Use a path that starts with /." };
+    return {
+      error: bilingual(
+        "Links stay on this shop. Use a path that starts with /.",
+        "লিংক এই দোকানের ভেতরেই হতে হবে। / দিয়ে শুরু পাথ দিন।",
+      ),
+    };
   }
-  if (!value.startsWith("/")) return { error: "Use a path that starts with /." };
+  if (!value.startsWith("/"))
+    return { error: bilingual("Use a path that starts with /.", "/ দিয়ে শুরু পাথ দিন।") };
   if (value.includes("?") || value.includes("#")) {
-    return { error: "Leave the query and the hash off the path." };
+    return {
+      error: bilingual(
+        "Leave the query and the hash off the path.",
+        "পাথ থেকে ? ও # এবং তার পরের অংশ বাদ দিন।",
+      ),
+    };
   }
   if (value.includes("\\") || value.includes("..")) {
-    return { error: "That path is not a public page." };
+    return {
+      error: bilingual("That path is not a public page.", "এই পাথে সবার জন্য খোলা কোনো পেজ নেই।"),
+    };
   }
   let path = value.length > 1 && value.endsWith("/") ? value.slice(0, -1) : value;
   const locale = /^\/(?:en|bn)(\/.*)?$/.exec(path);
   if (locale) path = locale[1] || "/";
   if (!/^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/.test(path)) {
-    return { error: "That path is not a public page." };
+    return {
+      error: bilingual("That path is not a public page.", "এই পাথে সবার জন্য খোলা কোনো পেজ নেই।"),
+    };
   }
   return { path };
 }
@@ -107,31 +130,57 @@ function pagePublic(slug: string, index: MenuCatalogue): boolean {
   return index.markdownPages.has(slug);
 }
 
-function missing(message: string): MenuTargetResult {
+function missing(message: AdminText): MenuTargetResult {
   return { ok: false, message };
 }
 
+const notAPage = (path: string) =>
+  missing(
+    bilingual(
+      `“${path}” is not a page on this shop, so that link would 404.`,
+      `“${path}” এই দোকানের কোনো পেজ নয়, তাই লিংকে পেজ পাওয়া যাবে না।`,
+    ),
+  );
+
 function checkPage(slug: string, index: MenuCatalogue): MenuTargetResult {
-  if (!isInfoSlug(slug)) return missing("Choose one of the shop's pages.");
+  if (!isInfoSlug(slug)) return missing(NOT_A_SHOP_PAGE);
   if (!pagePublic(slug, index)) {
-    return missing(`“${slug}” is not published, so that link would 404.`);
+    return missing(
+      bilingual(
+        `“${slug}” is not published, so that link would 404.`,
+        `“${slug}” প্রকাশ করা হয়নি, তাই লিংকে পেজ পাওয়া যাবে না।`,
+      ),
+    );
   }
   return { ok: true, path: `/${slug}` };
 }
 
 function checkCategory(handle: string, index: MenuCatalogue): MenuTargetResult {
-  if (!handle) return missing("Choose where this link goes.");
+  if (!handle)
+    return missing(bilingual("Choose where this link goes.", "লিংকটি কোথায় যাবে তা দিন।"));
   if (!index.catalogue) return missing(CATALOGUE_UNREACHABLE);
   const path = index.categories.get(handle);
-  if (!path) return missing(`There is no category “${handle}”, so that link would 404.`);
+  if (!path)
+    return missing(
+      bilingual(
+        `There is no category “${handle}”, so that link would 404.`,
+        `“${handle}” নামে কোনো ক্যাটাগরি নেই, তাই লিংকে পেজ পাওয়া যাবে না।`,
+      ),
+    );
   return { ok: true, path };
 }
 
 function checkBrand(handle: string, index: MenuCatalogue): MenuTargetResult {
-  if (!handle) return missing("Choose where this link goes.");
+  if (!handle)
+    return missing(bilingual("Choose where this link goes.", "লিংকটি কোথায় যাবে তা দিন।"));
   if (!index.catalogue) return missing(CATALOGUE_UNREACHABLE);
   if (!index.brands.has(handle)) {
-    return missing(`There is no brand “${handle}”, so that link would 404.`);
+    return missing(
+      bilingual(
+        `There is no brand “${handle}”, so that link would 404.`,
+        `“${handle}” নামে কোনো ব্র্যান্ড নেই, তাই লিংকে পেজ পাওয়া যাবে না।`,
+      ),
+    );
   }
   return { ok: true, path: brandPath(handle) };
 }
@@ -152,57 +201,81 @@ function checkPath(value: string, index: MenuCatalogue): MenuTargetResult {
     const rest = path.slice("/guides/".length);
     if (rest.startsWith("type/")) {
       const type = rest.slice("type/".length);
-      return parseGuideType(type)
-        ? { ok: true, path }
-        : missing(`“${path}” is not a page on this shop, so that link would 404.`);
+      return parseGuideType(type) ? { ok: true, path } : notAPage(path);
     }
     const slug = oneSegment(path, "/guides/");
-    if (!slug) return missing(`“${path}” is not a page on this shop, so that link would 404.`);
+    if (!slug) return notAPage(path);
     if (index.guides.has(slug)) return { ok: true, path };
-    return missing(`“${path}” is not a published guide, so that link would 404.`);
+    return missing(
+      bilingual(
+        `“${path}” is not a published guide, so that link would 404.`,
+        `“${path}” কোনো প্রকাশিত লেখার পেজ নয়, তাই লিংকে পেজ পাওয়া যাবে না।`,
+      ),
+    );
   }
   if (path.startsWith("/author/")) {
     const slug = oneSegment(path, "/author/");
-    if (!slug) return missing(`“${path}” is not a page on this shop, so that link would 404.`);
+    if (!slug) return notAPage(path);
     if (index.authors.has(slug)) return { ok: true, path };
-    return missing(`“${path}” is not a public author page, so that link would 404.`);
+    return missing(
+      bilingual(
+        `“${path}” is not a public author page, so that link would 404.`,
+        `“${path}” ঠিকানায় কোনো লেখকের পেজ সবার জন্য খোলা নেই, তাই লিংকে পেজ পাওয়া যাবে না।`,
+      ),
+    );
   }
   if (path.startsWith("/brand/")) {
     const handle = oneSegment(path, "/brand/");
-    if (!handle) return missing(`“${path}” is not a page on this shop, so that link would 404.`);
+    if (!handle) return notAPage(path);
     return checkBrand(handle, index);
   }
   if (path.startsWith("/price-list/")) {
     const handle = oneSegment(path, "/price-list/");
-    if (!handle) return missing(`“${path}” is not a page on this shop, so that link would 404.`);
+    if (!handle) return notAPage(path);
     if (!index.catalogue) return missing(CATALOGUE_UNREACHABLE);
     if (!index.categories.has(handle)) {
-      return missing(`There is no category “${handle}”, so that link would 404.`);
+      return missing(
+        bilingual(
+          `There is no category “${handle}”, so that link would 404.`,
+          `“${handle}” নামে কোনো ক্যাটাগরি নেই, তাই লিংকে পেজ পাওয়া যাবে না।`,
+        ),
+      );
     }
     return { ok: true, path };
   }
   if (path.startsWith("/stores/")) {
     const slug = oneSegment(path, "/stores/");
-    if (!slug) return missing(`“${path}” is not a page on this shop, so that link would 404.`);
+    if (!slug) return notAPage(path);
     if (index.stores.has(slug)) return { ok: true, path };
     if (!index.catalogue) return missing(CATALOGUE_UNREACHABLE);
-    return missing(`There is no showroom “${slug}”, so that link would 404.`);
+    return missing(
+      bilingual(
+        `There is no showroom “${slug}”, so that link would 404.`,
+        `“${slug}” নামে কোনো শোরুম নেই, তাই লিংকে পেজ পাওয়া যাবে না।`,
+      ),
+    );
   }
   if (index.categoryPaths.has(path)) return { ok: true, path };
   if (!index.catalogue) return missing(CATALOGUE_UNREACHABLE);
-  return missing(`“${path}” is not a page on this shop, so that link would 404.`);
+  return notAPage(path);
 }
 
 /** Resolve a link to a locale-free path, or the sentence shown when the save is refused. */
 export function checkMenuTarget(link: MenuLink, index: MenuCatalogue): MenuTargetResult {
   const type = link.type.trim();
   const value = link.value.trim();
-  if (!type && !value) return missing("Choose where this link goes.");
+  if (!type && !value)
+    return missing(bilingual("Choose where this link goes.", "লিংকটি কোথায় যাবে তা দিন।"));
   if (type === "category") return checkCategory(value, index);
   if (type === "brand") return checkBrand(value, index);
   if (type === "page") return checkPage(value.replace(/^\//, ""), index);
   if (type === "path") return checkPath(value, index);
-  return missing("Choose a category, a brand, a page, or an internal path.");
+  return missing(
+    bilingual(
+      "Choose a category, a brand, a page, or an internal path.",
+      "ক্যাটাগরি, ব্র্যান্ড, পেজ বা পাথ বেছে নিন।",
+    ),
+  );
 }
 
 /** Category, brand, and catalogue paths need Medusa. Pages and known routes do not. */
