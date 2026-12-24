@@ -399,9 +399,9 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | event_hash | text | sha-256 of source and body; unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
 | | reference | text, null | what it is about on our side (order number); indexed |
 | | payload | json | only the fields the source's code allows (no name, phone or address), text cut to 200 characters |
-| | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unknown_parcel` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
+| | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
 | | deliveries | int, default 1 | how often the same event arrived |
-| | | | written only through `storeInboundEvent` (`insert … on conflict do nothing`); rows not touched for 90 days are deleted daily (`jobs/webhook-events-prune.ts`). No retry queue: the status job re-asks |
+| | | | written only through `storeInboundEvent` (one `insert … on conflict … do update` that also counts a repeat); rows not touched for 90 days are deleted daily (`jobs/webhook-events-prune.ts`). No retry queue: the status job re-asks |
 
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |
