@@ -618,6 +618,15 @@ medusaIntegrationTestRunner({
         expect(listed.status).toBe(200);
         expect(listed.data.count).toBe(all.filter((e) => e.user_id === user.id).length);
         expect(listed.data.entries[0]).toMatchObject({ detail: "locked", user_id: user.id });
+        // Without a staff account: nothing of what was typed, not even the hash (issue 1922).
+        const strangers = await read(owner.headers, "?user_id=none");
+        expect(strangers.data.count).toBe(1);
+        expect(strangers.data.entries[0]).toMatchObject({
+          user_id: null,
+          action: "auth.login_failed",
+        });
+        expect(JSON.stringify(strangers.data)).not.toMatch(/nobody-log|email_hash/);
+        expect((await read(manager.headers, "?user_id=none")).status).toBe(403);
         expect((await read(owner.headers, "?limit=500")).status).toBe(400);
 
         const day = 24 * 3600_000;

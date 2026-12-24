@@ -480,6 +480,7 @@ describe("menu links hidden per role", () => {
         "/settings/business",
         "/settings/staff-roles",
         "/settings/activity-log",
+        "/settings/sign-in-log",
         "/settings/publishable-api-keys",
         "/settings/workflows",
       ]),
