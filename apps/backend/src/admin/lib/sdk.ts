@@ -180,12 +180,12 @@ const KNOWN_BN: Record<string, string> = {
   "Your role cannot change the door fields of a product. Ask the Owner if you need it.":
     "আপনার রোলে পণ্যের দরজার ঘরগুলো বদলানো যায় না। দরকার হলে মালিককে বলুন।",
   // src/lib/rbac/product-write.ts (issue 287)
-  "Nothing was saved: your role cannot change prices, or switch between piece and metre. It needs the permission “Change selling prices”. Ask the Owner if you need it.":
-    "কিছু সেভ হয়নি: আপনার রোলে দাম বদলানো যায় না, পিস ও মিটারের মধ্যেও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change prices, or whether a product is sold by the piece or by the metre. It needs the permission “Change selling prices”. Ask the Owner if you need it.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
   "Nothing was saved: your role cannot change stock settings. It needs the permission “Adjust and count stock”. Ask the Owner if you need it.":
     "কিছু সেভ হয়নি: আপনার রোলে স্টকের সেটিংস বদলানো যায় না। এর জন্য “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
-  "Nothing was saved: your role cannot change prices and stock settings, or switch between piece and metre. It needs the permissions “Change selling prices” and “Adjust and count stock”. Ask the Owner if you need them.":
-    "কিছু সেভ হয়নি: আপনার রোলে দাম ও স্টকের সেটিংস বদলানো যায় না, পিস ও মিটারের মধ্যেও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” ও “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
+  "Nothing was saved: your role cannot change prices, stock settings, or whether a product is sold by the piece or by the metre. It needs the permissions “Change selling prices” and “Adjust and count stock”. Ask the Owner if you need them.":
+    "কিছু সেভ হয়নি: আপনার রোলে দাম ও স্টকের সেটিংস বদলানো যায় না। পণ্য পিস হিসেবে না মিটার হিসেবে বিক্রি হবে, তা-ও বদলানো যায় না। এর জন্য “বিক্রির দাম বদলানো” ও “স্টক সমন্বয় ও গণনা করা” অনুমতি লাগে। দরকার হলে মালিককে বলুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",

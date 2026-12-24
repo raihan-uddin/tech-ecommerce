@@ -193,9 +193,9 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
 export function missingRights(missing: string[]): string {
   const what =
     missing.length > 1
-      ? "prices and stock settings, or switch between piece and metre. It needs the permissions “Change selling prices” and “Adjust and count stock”"
+      ? "prices, stock settings, or whether a product is sold by the piece or by the metre. It needs the permissions “Change selling prices” and “Adjust and count stock”"
       : missing[0] === PRICES
-        ? "prices, or switch between piece and metre. It needs the permission “Change selling prices”"
+        ? "prices, or whether a product is sold by the piece or by the metre. It needs the permission “Change selling prices”"
         : "stock settings. It needs the permission “Adjust and count stock”";
   const them = missing.length > 1 ? "them" : "it";
   return `Nothing was saved: your role cannot change ${what}. Ask the Owner if you need ${them}.`;
