@@ -94,6 +94,10 @@ describe("the backend says: try again in a moment", () => {
     expect(jar.get("tn_cart")).toBe("cart_1");
   });
 
+  it("an earlier press got no answer: it may have placed the order, so nobody says it was not", async () => {
+    expect(await placeOrder({ status: "noAnswer" }, order())).toEqual({ status: "noAnswer" });
+  });
+
   it("back from the payment page: still being confirmed, not a problem", async () => {
     provider = "pp_bkash_default";
     expect(await confirmPayment("en")).toEqual({ status: "pending" });

@@ -42,6 +42,9 @@ type Cart = {
   gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
+  /** Completing takes this long (ms; test hook), and holds the cart meanwhile. */
+  slow?: number;
+  completing?: boolean;
   /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
   sold_out?: string[];
   payment_collection_id?: string;
@@ -64,11 +67,12 @@ type Cart = {
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
 const COUPONS: Record<
   string,
-  { percent?: number; fixed?: number; minimum?: number; expired?: true }
+  { percent?: number; fixed?: number; minimum?: number; expired?: true; perCustomer?: true }
 > = {
   SAVE10: { percent: 10 },
   BIG500: { fixed: 500, minimum: 5000 },
   OLD10: { percent: 10, expired: true },
+  ONCE10: { percent: 10, perCustomer: true },
 };
 const couponProblem = (code: string, message: string, minimum?: number) => ({
   type: "invalid_data",
@@ -99,9 +103,11 @@ type Order = Json & {
   /** Mock-only: the customer's return request is waiting for staff (issue 230). */
   _return_requested?: boolean;
   /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
-  _returns?: { state: string; begun_at: string }[];
+  _returns?: { state: string; begun_at: string; message?: string }[];
   /** Mock-only: staff have a change open on the order (issue 230). */
   _change_open?: boolean;
+  /** Mock-only: staff declined two requests, so the next one is by phone (issue 230). */
+  _return_limit?: boolean;
 };
 
 const carts = new Map<string, Cart>();
@@ -365,9 +371,11 @@ function returnRequest(o: Order) {
         ? "request_pending"
         : Date.now() > end!
           ? "window_closed"
-          : o._change_open
-            ? "change_open"
-            : null;
+          : o._return_limit
+            ? "request_limit"
+            : o._change_open
+              ? "change_open"
+              : null;
   return {
     eligible: block === null,
     block,
@@ -572,6 +580,17 @@ export function handleCarts(
     });
   }
 
+  // Test hook (#1847): completing this cart takes `ms`. GET says whether it is being completed.
+  const slow = /^\/__mock\/carts\/([^/]+)\/slow$/.exec(path);
+  if (slow) {
+    return run((body) => {
+      const c = carts.get(slow[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      if (method === "POST") c.slow = Number(body.ms);
+      json(res, 200, { completing: !!c.completing });
+    });
+  }
+
   // Test hook (QA sweep, #198): the last units of these variants (ids) were sold after the cart
   // was made, so completing it is refused like the backend's "Not enough stock". Body: {variants}.
   const soldOut = /^\/__mock\/carts\/([^/]+)\/sold-out$/.exec(path);
@@ -674,6 +693,7 @@ export function handleCarts(
   // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at,
   // courier_status?, courier_status_at?}],
   // return_state?: "accepted" | "received" | "declined" | "closed" (issue 230),
+  // return_message? (issue 1835), return_limit? (two requests declined),
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
@@ -682,12 +702,15 @@ export function handleCarts(
       if (!o) return json(res, 404, { type: "not_found", message: "order" });
       if (body.canceled) o.status = "canceled";
       if (typeof body.change_open === "boolean") o._change_open = body.change_open;
+      if (typeof body.return_limit === "boolean") o._return_limit = body.return_limit;
       if (typeof body.return_state === "string") {
         // Staff decided on the newest return (or began one): no request waits any more.
         o._return_requested = false;
         const [newest, ...older] = o._returns ?? [];
         const begun_at = newest?.begun_at ?? new Date().toISOString();
-        o._returns = [{ state: body.return_state, begun_at }, ...older];
+        const message =
+          typeof body.return_message === "string" ? { message: body.return_message } : {};
+        o._returns = [{ state: body.return_state, begun_at, ...message }, ...older];
       }
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
@@ -942,6 +965,10 @@ export function handleCarts(
   }
 
   if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
+  // Like Medusa while the cart is being completed: a change gives up waiting for its lock.
+  if (c.completing && sub !== "complete" && method !== "GET") {
+    return (json(res, 500, { type: "unknown_error", message: "An unknown error occurred." }), true);
+  }
   if (!sub && method === "POST") {
     return run((body) => {
       // Like the backend's refresh (issue 494): any cart change drops the payment fee.
@@ -1064,6 +1091,9 @@ export function handleCarts(
       const coupon = COUPONS[code];
       if (!coupon) return json(res, 400, couponProblem("coupon_invalid", "Not valid."));
       if (coupon.expired) return json(res, 400, couponProblem("coupon_expired", "Expired."));
+      if (coupon.perCustomer && !c.customer_id) {
+        return json(res, 400, couponProblem("coupon_login", "Log in to use it."));
+      }
       if (c.coupon && c.coupon !== code) {
         return json(res, 400, couponProblem("coupon_already_applied", "Remove it first."));
       }
@@ -1128,7 +1158,12 @@ export function handleCarts(
   }
 
   if (sub === "complete" && method === "POST") {
-    return run(() => {
+    return run(async () => {
+      if (c.slow && !c.completing) {
+        c.completing = true;
+        await new Promise((resolve) => setTimeout(resolve, c.slow));
+        c.completing = c.slow = undefined;
+      }
       if (c.completed_order_id) {
         return json(res, 200, {
           type: "order",
@@ -1141,10 +1176,12 @@ export function handleCarts(
         shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone.fulfillment_set
           .type === "pickup";
       // Like Medusa while another request (the gateway's notification) holds the cart.
-      if (isGateway(c.provider_id) && c.gateway === "busy") {
+      if (c.completing || (isGateway(c.provider_id) && c.gateway === "busy")) {
         return json(res, 409, {
           type: "conflict",
-          message: "Cart is already being completed by another request",
+          code: "invalid_state_error",
+          message:
+            "The request conflicted with another request. You may retry the request with the provided Idempotency-Key.",
         });
       }
       const error = !c.items.length

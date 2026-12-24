@@ -79,7 +79,7 @@ x-backend-env: &backend-env
 services:
   postgres:
     <<: *service
-    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -164,6 +164,9 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     mem_limit: ${MEDUSA_SERVER_MEM_LIMIT:-1024m}
+    # After SIGTERM it finishes open requests and up to 6 s of last Cloudflare purges (deploy.md);
+    # Docker's own limit is 10 s, then it kills.
+    stop_grace_period: 20s
 
   medusa-worker:
     <<: [*service, *hardened]
@@ -176,6 +179,7 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     mem_limit: ${MEDUSA_WORKER_MEM_LIMIT:-768m}
+    stop_grace_period: 20s
     # The worker serves no HTTP; liveness is "the process is running" (restart: always).
     healthcheck:
       disable: true
@@ -195,8 +199,16 @@ services:
       SITE_URL: https://${DOMAIN:?}
       MEDUSA_BACKEND_URL: http://medusa-server:9000
       MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
-      # No Payload settings here: the shop does not read the CMS until phase 3 (then with a
-      # read-only database role, docs/sprints/cms-payload-plan.md).
+      # The shop reads published CMS content with its own read-only database role
+      # (postgres/payload-shop.sql, issue 586), never with the CMS's settings. Empty = off: the
+      # info pages and menus of the release. It does not depend on storefront-cms: it starts and
+      # sells without it.
+      CMS_SHOP_DATABASE_URL: ${CMS_SHOP_DB_PASSWORD:+postgres://payload_shop:${CMS_SHOP_DB_PASSWORD}@postgres:5432/payload?sslmode=disable}
+      # Set by deploy.sh, not in the env file: the pages that stay 404 while the line above is empty
+      # (issue 1893).
+      CMS_UNPUBLISHED_PAGES: ${CMS_UNPUBLISHED_PAGES:-}
+      # The public address of the CMS's images, no key.
+      PAYLOAD_S3_FILE_URL: ${PAYLOAD_S3_FILE_URL:-}
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       # Signs the CMS's cache signals (issue 586); empty = none are accepted.
       CMS_REVALIDATE_SECRET: ${CMS_REVALIDATE_SECRET:-}
@@ -295,9 +307,11 @@ services:
   # build and no dependencies. Fail closed: unset, unreachable or refusing = no admin access.
   access-verify:
     <<: [*service, *hardened]
-    image: node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
+    image: node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
     user: "65534:65534"
     read_only: true
+    # Without it node, as the first process, ignores the stop signal until Docker kills it.
+    init: true
     command: ["node", "/app/server.mjs"]
     environment:
       NODE_ENV: production
@@ -316,6 +330,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+      # At the start every 2 s: Caddy waits for the first good answer.
+      start_period: 30s
+      start_interval: 2s
 
   caddy:
     <<: [*service, *hardened]
@@ -354,10 +371,13 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+      # At the start every 2 s: cloudflared waits for the first good answer.
+      start_period: 30s
+      start_interval: 2s
 
   cloudflared:
     <<: [*service, *hardened]
-    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     # HTTP/2 over TCP 7844, not QUIC (UDP): on arvex-prod the QUIC connections kept timing out
     # ("failed to dial to edge with quic: timeout: no recent network activity", 233 warnings on
     # 22 Dec, two of four connections down for ~2.5 h) and cloudflared never falls back (issue 1582).

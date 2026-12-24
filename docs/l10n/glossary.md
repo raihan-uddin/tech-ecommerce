@@ -55,7 +55,7 @@ Use these words everywhere we write Bangla: storefront strings (`apps/storefront
 | memory card                        | মেমোরি কার্ড                 |                                              |
 | storage                            | স্টোরেজ                      |                                              |
 | UPS / power supply                 | UPS / পাওয়ার সাপ্লাই         |                                              |
-| signal (spec label)                | সিগন্যাল                     | values stay Latin: _IP_, _HD analog_         |
+| signal (spec label)                | সিগন্যাল                     | values: _IP_, _HD অ্যানালগ_, _হাইব্রিড_         |
 | bitrate (estimate) (spec label)    | বিটরেট (আনুমানিক)            |                                              |
 | compression (spec label)           | কম্প্রেশন                    | values stay Latin: _H.265_                   |
 | protection (spec label)            | সুরক্ষা                      | weather / impact rating, e.g. _IP67_         |

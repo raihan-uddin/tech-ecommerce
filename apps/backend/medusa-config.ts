@@ -177,6 +177,7 @@ export default defineConfig({
     { resolve: "./src/modules/expected-restock" },
     // Reorder points per variant and location (issue 316)
     { resolve: "./src/modules/reorder-point" },
+    { resolve: "./src/modules/return-notice" },
     // Product reviews and questions (issue 903)
     { resolve: "./src/modules/reviews" },
     // Customers' saved products (issue 196)
@@ -239,7 +240,7 @@ export default defineConfig({
     },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
-      // Online gateways (#491): pp_sslcommerz_default and pp_bkash_default. Registered always,
+      // Online gateways (#491): pp_sslcommerz_default, pp_bkash_default, pp_nagad_default. Registered always,
       // switched off until the client saves keys and turns one on in admin (Integrations).
       resolve: "@medusajs/medusa/payment",
       options: {
@@ -247,6 +248,7 @@ export default defineConfig({
           { resolve: "./src/modules/payment-showroom", id: "default" },
           { resolve: "./src/modules/payment-sslcommerz", id: "default" },
           { resolve: "./src/modules/payment-bkash", id: "default" },
+          { resolve: "./src/modules/payment-nagad", id: "default" },
         ],
       },
     },

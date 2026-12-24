@@ -448,7 +448,10 @@ medusaIntegrationTestRunner({
           const delivered = await helper();
           expect(delivered.payment_status).toBe("authorized");
           const [payment] = due(delivered);
-          expect(payment).toMatchObject({ captured_at: null });
+          const [open, ...others] = delivered.payment_collections.flatMap((c) => c.payments ?? []);
+          expect(others).toEqual([]);
+          expect(open).toMatchObject({ captured_at: null });
+          expect(payment).toEqual({ id: open!.id, amount: open!.amount }); // all of it, nothing taken yet
 
           // The Order manager edits orders but may not record money (payments.mark_paid).
           const orders = await staffUser(container, "order_manager");

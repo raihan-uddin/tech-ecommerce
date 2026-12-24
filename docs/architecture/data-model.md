@@ -94,7 +94,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 
 Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
 
-Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label.
+Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label. A courier booking (`metadata.courier_booking`) that was cancelled before the parcel left stays on it but no longer counts for its emails, tracking page and review request (`parcelBooking` in `lib/couriers.ts`, issue 1882).
 
 **Return reason keys (issue 348).** Medusa's `return_reason` has one `label`, so two `metadata` keys go with the four reasons the seed creates:
 
@@ -246,6 +246,9 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | locale | enum `en` \| `bn` | |
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
 | | staff_note | text, null | call-back notes |
+| `account_deletion_request` | customer_id | text, **unique** | an open request to delete the account (issue 223); plain id, no link. Open requests only: withdrawing, closing and the erase delete the row, the audit log keeps the history. No contact details |
+| `private_file_deletion` | file_key | text, **unique** | a private file that still has to be deleted (issue 1927): a contact ticket's attachment or a quotation's PDF, also of the `builder-account` module. Written with the change that takes the file off its record, deleted for good once the file is gone; the hourly job `delete-private-files` tries again. One file, one record: a copy of a quotation stores its own file. No contact details |
+| | locale | enum `en` \| `bn` | language of the emails about it |
 
 Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.
 
@@ -343,7 +346,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 |---|---|---|---|
 | `role` | key | text, unique | `owner`, `manager`, `sales`, … or `custom_<n>` |
 | | name, description | json `{en,bn}` | |
-| | is_default | bool | default roles are updated by the seed; custom ones never |
+| | is_default | bool | default roles are written by the seed, and changed in an installed shop only by a step (below); custom ones never |
 | | base_role_key | text, null | for duplicated roles |
 | | refund_limit | int, null | post-launch (Manager's refund limit when refunds ship) |
 | `role_permission` | role_id | fk | |
@@ -378,7 +381,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 
 Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
 
-Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults.
+Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults. The seed runs once, at the install. A later change to a default role reaches an installed shop through a step in `apps/backend/src/migration-scripts` (issue 2023): `medusa db:migrate` runs each step once per shop (Medusa's own `script_migrations` list), it adds or removes only the rights that changed, and writes `role.defaults_update` to the activity log. A test fails when the matrix changes without a step.
 
 **Launch enforcement (minimal, lead decision 3 Dec):**
 - a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)
@@ -553,6 +556,15 @@ The module's tables are described in its models (`apps/backend/src/modules/build
 | `quotation` | share_code | text, null; indexed (where not deleted) | `shared_package.code` of the link the quotation's PDF opens; plain text, no foreign key; null = the PDF opens the builder. Quotations older than the column got theirs in the same migration where a link matched |
 
 A link not used for 12 months is deleted, except one a stored quotation points at (whatever its status) and one whose package a customer has saved.
+
+### 2.17 `return_notice`: what staff tell the customer about a return (issue 1835)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `return_notice` | return_id | text, **unique** | Medusa's return; plain id, no link and no foreign key (another module's table) |
+| | message | text, null, check 1 to 500 characters | why staff declined the customer's request or cancelled their return, for the customer to read |
+| | finished_at | timestamptz, null | staff marked their work on a received return as finished; says nothing about money |
+
+One row per return at most; no row, or a row with both null, means staff said nothing. The table exists because Medusa soft-deletes a declined request and then no longer updates it, so `return.metadata` cannot hold the message. The order, the customer and the state are read from the return and never copied. Who wrote it is in the audit log (`order.return_notice`), without the text. Rows are never soft-deleted: a removed or erased message is null. Written only by `lib/return-notice.ts`: under the order's lock, the message only on a declined or cancelled return the customer began (never an exchange or a claim), `finished_at` only on a return that is received, fully or partly.
 
 ## 3. Payload (CMS) collections
 Payload stores its data in the same Postgres server, in its **own database** `payload` (ADR 0003). It is not part of the Medusa model and never joins with it; it refers to Medusa records by id or handle only.

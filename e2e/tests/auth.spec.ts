@@ -264,8 +264,10 @@ test("forgot password by email, then a new password; the link works once", async
   const email = `${phone}@example.com`;
   await customer(request, phone, email);
   await page.goto("/account/forgot-password");
-  // Phone-only accounts reset at the showroom: the page says so, with the hotline.
-  await expect(page.getByText(/No email on your account\? Call or visit us/)).toBeVisible();
+  // An account without an email cannot get a new password yet (#2000): the page says so.
+  await expect(
+    page.getByText(/No email on your account\? Then we can't send you a new password yet/),
+  ).toBeVisible();
   await expect(page.locator("main").getByRole("link", { name: /^Call / })).toHaveAttribute(
     "href",
     /^tel:/,

@@ -165,6 +165,18 @@ const T = {
     loginAddedHeading: "Google sign-in was added",
     loginAddedBody:
       "Google sign-in was connected to your account. If you did not do this, change your password and disconnect Google on Profile & Security, or contact us right away.",
+    deletionReceivedSubject: "We received your request to delete your account",
+    deletionReceivedHeading: "Your request was received",
+    deletionReceivedBody:
+      "You asked us to delete your account. Nothing has been deleted yet. Our staff check your orders, returns and payments first. Any open order is finished first, and then your personal data is deleted. Once deleted, it cannot be brought back, so download your invoices for warranty now. We email you when it is done.",
+    deletionReceivedNotYou:
+      "Changed your mind? Withdraw the request on Profile & Security. Not you? Change your password right away and withdraw the request, or contact us.",
+    deletionDoneSubject: "Your account was deleted",
+    deletionDoneHeading: "Your personal data was deleted",
+    deletionDoneBody:
+      "As you asked, we deleted your name, phone number, email, addresses, sign-in, wishlist, saved packages and quotations. You can no longer sign in to this account.",
+    deletionDoneKept:
+      "For our accounts we keep your order and invoice records (products, amounts, payments and returns), but without your name and mobile number. The text of your reviews and questions also stays, without your name. Keep your invoices for warranty.",
     backSubject: (title: string) => `Back in stock: ${title}`,
     backHeading: "It's back in stock",
     backBody: (title: string) => `${title} is available to order again.`,
@@ -290,6 +302,18 @@ const T = {
     loginAddedHeading: "Google লগইন যোগ হয়েছে",
     loginAddedBody:
       "আপনার অ্যাকাউন্টে Google লগইন যুক্ত করা হয়েছে। এটি আপনি না করে থাকলে পাসওয়ার্ড বদলান এবং প্রোফাইল ও নিরাপত্তা থেকে Google বিচ্ছিন্ন করুন, অথবা এখনই আমাদের সাথে যোগাযোগ করুন।",
+    deletionReceivedSubject: "অ্যাকাউন্ট মুছে ফেলার অনুরোধ আমরা পেয়েছি",
+    deletionReceivedHeading: "আপনার অনুরোধ পেয়েছি",
+    deletionReceivedBody:
+      "আপনি আপনার অ্যাকাউন্ট মুছে ফেলতে বলেছেন। এখনো কিছু মোছা হয়নি। আমাদের স্টাফ আগে আপনার অর্ডার, রিটার্ন ও পেমেন্ট দেখবেন। চলমান অর্ডার থাকলে আগে সেটি শেষ হবে, তারপর আপনার ব্যক্তিগত তথ্য মোছা হবে। একবার মোছা হলে আর ফেরানো যাবে না, তাই ওয়ারেন্টির জন্য ইনভয়েসগুলো আগেই ডাউনলোড করে রাখুন। কাজ শেষ হলে আমরা ইমেইলে জানাব।",
+    deletionReceivedNotYou:
+      'মত বদলেছেন? আপনার অ্যাকাউন্টের "প্রোফাইল ও নিরাপত্তা" পেজ থেকে অনুরোধটি ফিরিয়ে নিন। অনুরোধটি আপনি করেননি? তাহলে সেখান থেকে এটি ফিরিয়ে নিন এবং এখনই পাসওয়ার্ড বদলান, অথবা আমাদের সাথে যোগাযোগ করুন।',
+    deletionDoneSubject: "আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে",
+    deletionDoneHeading: "আপনার ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে",
+    deletionDoneBody:
+      "আপনার অনুরোধে আমরা আপনার নাম, মোবাইল নম্বর, ইমেইল, ঠিকানা, লগইন, উইশলিস্ট, সেভ করা প্যাকেজ ও কোটেশন মুছে দিয়েছি। এই অ্যাকাউন্টে আর লগইন করা যাবে না।",
+    deletionDoneKept:
+      "হিসাবের জন্য আপনার অর্ডার ও ইনভয়েসের তথ্য (পণ্য, টাকার অঙ্ক, পেমেন্ট ও রিটার্ন) আমরা রাখি, তবে আপনার নাম ও মোবাইল নম্বর ছাড়া। আপনার রিভিউ ও প্রশ্নের লেখাও নাম ছাড়া থাকে। ওয়ারেন্টির জন্য আপনার ইনভয়েসগুলো রেখে দিন।",
     backSubject: (title: string) => `স্টকে এসেছে: ${title}`,
     backHeading: "পণ্যটি আবার স্টকে এসেছে",
     backBody: (title: string) => `${title} এখন আবার অর্ডার করা যাবে।`,
@@ -743,6 +767,103 @@ export function renderLoginAddedNotice(
   );
 }
 
+/** To the customer who asked for their account to be deleted (issue 223): nothing is deleted yet. */
+export function renderDeletionReceived(
+  locale: Locale,
+  data: { store: OrderEmailData["store"] },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.deletionReceivedSubject,
+    [
+      { h: t.deletionReceivedHeading },
+      { p: t.deletionReceivedBody },
+      { p: t.deletionReceivedNotYou },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** To the same customer after the Owner erased their data: what is gone and what is kept. */
+export function renderDeletionDone(
+  locale: Locale,
+  data: { store: OrderEmailData["store"] },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.deletionDoneSubject,
+    [
+      { h: t.deletionDoneHeading },
+      { p: t.deletionDoneBody },
+      { p: t.deletionDoneKept },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** To the order-alert recipients (English, like every staff alert): no name, phone or email. */
+export function renderStaffDeletionRequest(data: {
+  store: OrderEmailData["store"];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  return render(
+    "en",
+    "A customer asks to delete their account",
+    [
+      { h: "A customer asks to delete their account" },
+      {
+        p: "Nothing was deleted. The request is in the admin under Demand, Account deletion. The Owner checks the open orders, returns and amounts, and then erases the data on the customer's page.",
+      },
+      ...(data.url ? [{ link: { label: "Open the customer in the admin", href: data.url } }] : []),
+    ],
+    data.store,
+  );
+}
+
+/** Staff emails about a contact message, a builder request and new product requests (issue 1831). */
+export const STAFF_CONTACT_MESSAGE = "staff-contact-message";
+export const STAFF_BUILDER_LEAD = "staff-builder-lead";
+export const STAFF_PRODUCT_REQUESTS = "staff-product-requests";
+
+/** New product requests: how many, and which products. Never who asked (English: staff read it). */
+export function renderProductRequests(data: {
+  store: OrderEmailData["store"];
+  count: number;
+  products: { title: string; quantity: number }[];
+  url: string | null;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { count, products, url } = data;
+  const subject = count === 1 ? "New product request" : `${count} new product requests`;
+  const more = count - products.length;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p:
+          count === 1
+            ? "A customer asks for a product. Call them: the name and number are in the admin."
+            : `Customers ask for ${count} products. Call them: the names and numbers are in the admin.`,
+      },
+      {
+        rows: [
+          ...products.map((p): [string, string] => [p.title, `Quantity: ${p.quantity}`]),
+          ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
+        ],
+      },
+      ...(url ? [{ link: { label: "Open the Demand page", href: url } }] : []),
+    ],
+    data.store,
+  );
+}
+
 /** The queued back-in-stock email of a "notify me" sign-up (#496). Not an order template. */
 export const BACK_IN_STOCK = "back-in-stock";
 
@@ -842,7 +963,7 @@ export const REVIEW_REQUEST = "review-request";
  * be sent" in Settings → System status as soon as it fails.
  */
 export const RETRIED: readonly (readonly string[])[] = [
-  TEMPLATES,
+  [...TEMPLATES, STAFF_CONTACT_MESSAGE, STAFF_BUILDER_LEAD, STAFF_PRODUCT_REQUESTS],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],
 ];
@@ -988,6 +1109,27 @@ export function renderStaffPasswordReset(data: {
         p: `The link works once, for ${data.ttl_minutes} minutes. The admin first asks you to sign in with this email address and a one-time code.`,
       },
       { p: "Did not ask for this? Ignore this email: your password stays as it is." },
+    ],
+    data.store,
+  );
+}
+
+/** To the Owners there were before: the server gave another account the Owner role (English). */
+export function renderOwnerAdded(data: {
+  store: OrderEmailData["store"];
+  added: string;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const subject = `A new Owner was added to the ${data.store.name} admin`;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      { p: `The account ${data.added} now has the Owner role. This was done on the server.` },
+      { p: "Did you ask for this, or were you told about it? Then you need to do nothing." },
+      {
+        p: "If not, tell your lead developer at once. You can see and change who is Owner in the admin, under Settings, Roles & staff.",
+      },
     ],
     data.store,
   );

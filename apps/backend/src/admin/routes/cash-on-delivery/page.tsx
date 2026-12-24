@@ -29,6 +29,7 @@ import {
   type Certain,
   type CodCashResult,
   type CodCashRow,
+  type PaidLessRow,
 } from "../../lib/cod-cash";
 import { shortDate } from "../../lib/dates";
 import { useLang } from "../../lib/i18n";
@@ -39,6 +40,11 @@ import { apiGet, apiPost, errorText } from "../../lib/sdk";
 const ALL = "all";
 // 13 px links need 4.5:1 (#738), as on the order queue.
 const LINK = "text-ui-fg-interactive-hover hover:underline";
+
+const PAID_LESS = {
+  en: "Customer paid less than was to be collected",
+  bn: "যত টাকা নেওয়ার কথা ছিল, গ্রাহক তার চেয়ে কম দিয়েছেন",
+};
 
 /**
  * Cash on Delivery money (#499): delivered orders whose cash is not recorded, by courier or
@@ -56,7 +62,7 @@ const CashOnDeliveryPage = () => {
   const allowed = can("payments.mark_paid");
   const q = useQuery({
     queryKey: ["cod-cash"],
-    queryFn: () => apiGet<{ orders: CodCashRow[] }>("/admin/cod-cash"),
+    queryFn: () => apiGet<{ orders: CodCashRow[]; paid_less: PaidLessRow[] }>("/admin/cod-cash"),
     enabled: allowed,
   });
   const receive = useMutation({
@@ -91,6 +97,7 @@ const CashOnDeliveryPage = () => {
   if (!allowed) return <NoAccess />;
 
   const all = q.data?.orders ?? [];
+  const less = q.data?.paid_less ?? [];
   const options = carriers(all);
   // The chosen courier's last order may just have been recorded: then show everything again.
   const active = options.some((o) => o.key === carrier) ? carrier : ALL;
@@ -339,6 +346,58 @@ const CashOnDeliveryPage = () => {
               {r.result !== "recorded" && t(NOT_RECORDED[r.result])}
             </Text>
           ))}
+        </Container>
+      )}
+
+      {less.length > 0 && (
+        <Container className="divide-y p-0">
+          <div className="flex flex-col gap-y-1 px-6 py-4">
+            <Text weight="plus">{t(PAID_LESS)}</Text>
+            <Help
+              en="Compare these orders with the courier's statement. Staff recorded that the customer paid nothing or only a part; the latest are first. If the statement shows more money for one of them than this list, tell the Owner. Did more money come in later? It cannot be recorded any more. Tell the Owner or Manager: they write the amount and the date under “Internal notes” on the order's page."
+              bn="এই অর্ডারগুলো কুরিয়ারের স্টেটমেন্টের সাথে মিলিয়ে দেখুন। স্টাফ রেকর্ড করেছেন যে এগুলোতে গ্রাহক কোনো টাকা দেননি বা কম দিয়েছেন; সবশেষে রেকর্ড করা অর্ডার আগে। কোনো অর্ডারে স্টেটমেন্টের টাকা এই তালিকার চেয়ে বেশি হলে মালিককে বলুন। পরে আরও টাকা এসেছে? তা আর রেকর্ড করা যায় না। মালিক বা ম্যানেজারকে বলুন: তাঁরা অর্ডারের পেজে “অভ্যন্তরীণ নোট” অংশে টাকার অঙ্ক ও তারিখ লিখে রাখবেন।"
+            />
+          </div>
+          <ScrollTable label={PAID_LESS}>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>{t({ en: "Order", bn: "অর্ডার" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Delivered", bn: "ডেলিভারি হয়েছে" })}</Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Courier or person", bn: "কুরিয়ার বা ব্যক্তি" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Was to be collected", bn: "নেওয়ার কথা ছিল" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Customer paid", bn: "গ্রাহক দিয়েছেন" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Recorded by", bn: "রেকর্ড করেছেন" })}</Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {less.map((r) => (
+                <Table.Row key={`${r.order_id} ${r.recorded_at}`}>
+                  <Table.Cell>
+                    <Link to={`/orders/${r.order_id}`} className={LINK}>
+                      #{r.display_id}
+                    </Link>
+                  </Table.Cell>
+                  <Table.Cell>{shortDate(r.delivered_at, lang)}</Table.Cell>
+                  <Table.Cell>{t(carrierText(r))}</Table.Cell>
+                  <Table.Cell>{r.tracking_number ?? "—"}</Table.Cell>
+                  <Table.Cell>{formatTaka(r.to_collect)}</Table.Cell>
+                  <Table.Cell>{formatTaka(r.paid)}</Table.Cell>
+                  <Table.Cell>
+                    {`${r.recorded_by ?? "—"} · ${shortDate(r.recorded_at, lang)}`}
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </ScrollTable>
         </Container>
       )}
     </div>

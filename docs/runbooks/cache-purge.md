@@ -11,6 +11,8 @@ Use it when staff say a new price, stock state or setting does not show on the s
 5. **Still stale after 2 minutes:** Cloudflare dashboard → the zone → Caching → Configuration → **Purge Cache → Custom Purge → Hostname** `<DOMAIN>`. Check the catalogue Cache Rule's Edge TTL is 60 s (ADR 0006 §2) and not longer.
 6. Write down what you found (issue comment or the launch log).
 
+Admin → Settings → System status shows when Cloudflare was last asked and when that last failed ("Page refresh at Cloudflare"). "Works" means Cloudflare accepted the last request, not that it removed the page (step 4).
+
 ## CMS pages, guides and menus (issues 519, 530, 586)
 
 Publishing, unpublishing or deleting a guide, an info/policy page or the menus in the CMS (`/cms`) makes the `storefront-cms` container send the shop a signal as soon as the save is in the database. The shop then drops its own cached copy (`cms:posts`, `cms:pages`, `cms:menus`). **Cloudflare is not purged.** Draft saves and autosaves send nothing.
@@ -22,6 +24,7 @@ Publishing, unpublishing or deleting a guide, an info/policy page or the menus i
 | Normally | up to 60 s (Cloudflare's Edge TTL) |
 | Several saves in a row | up to 20 s more: signals go at most every 20 s, and the last save is always sent |
 | Header and footer menus on page types in `EDGE_STALE_PAGES` | up to about 6 minutes ("Old copy while refreshing" below) |
+| More than about 20 minutes of publishing without a break | up to 10 minutes: the CMS sends up to 3 signals a minute, but the shop takes 60 an hour and then refuses them for a while |
 | The signal fails | up to 10 minutes, when the shop refreshes by itself, plus the time at Cloudflare |
 
 To show it sooner, purge the hostname (step 5) after the shop has the new text.
@@ -37,7 +40,9 @@ To show it sooner, purge the hostname (step 5) after the shop has the new text.
 | `answered 502`, `TypeError`, `TimeoutError` | the `storefront` or `caddy` container is down or starting |
 | `answered 503` | the shop has no usable secret |
 
-**Until the shop reads the CMS (the second half of issue 586)** a live shop shows the info pages and menus that come with the release, whatever is published in the CMS, and the signal changes nothing a visitor can see.
+**While the shop does not read the CMS** (`CMS_SHOP_DB_PASSWORD` is empty, or the `cms` profile is off: [deploy.md](deploy.md) "The shop reads the CMS") it shows the info pages and menus that come with the release, whatever is published in the CMS, and the signal changes nothing a visitor can see.
+
+**After a deploy** `deploy.sh` sends the same signal once, for a shop container that was not made new (the same version again, or after a restore of the CMS database).
 
 ## Does the purge work? (issue 1098)
 
@@ -56,7 +61,7 @@ ask; ask      # repeat until it says HIT, with an age under 40
 
 ## Old copy while refreshing (issue 1098)
 
-**Off by default.** Switch it on only after the check above answered `MISS`, and never without `CF_ZONE_ID` and `CF_PURGE_TOKEN`: otherwise a changed price stays on the page for about 6 minutes instead of one. In the env file: `EDGE_STALE_PAGES=home,category`, then `up -d storefront` (also possible: `product`, `brand`, `price-list`; empty = none).
+**Off by default.** Switch it on only after the check above answered `MISS`, and never without `CF_ZONE_ID` and `CF_PURGE_TOKEN`: otherwise a changed price stays on the page for about 6 minutes instead of one. In the env file: `EDGE_STALE_PAGES=home,category`, then deploy the same version again (also possible: `product`, `brand`, `price-list`; empty = none).
 
 On these page types Cloudflare keeps a page 60 s, and for 5 more minutes answers with the old copy at once while it fetches a new one, so the first visitor after a quiet minute does not wait for the server. The shop sends this in `Cloudflare-CDN-Cache-Control`, only for an address without any query (a purge by URL does not reach the copies with `?utm_source=…`; those keep the 60 s); Caddy drops it from `no-store` pages, errors and redirects.
 
@@ -74,7 +79,7 @@ ask; sleep 90; ask; sleep 5; ask
 - Second answer `EXPIRED`, `REVALIDATED` or `MISS`: Cloudflare still waits for the server, or somebody else's visit refreshed the page (`HIT` with an `age` under 60: try again). Check that the "Shop pages" cache rule uses the origin's cache headers and that its "Serve stale content while revalidating" is on, and that **Always Online** is off for the zone (Caching → Configuration): with it on, Cloudflare ignores `stale-while-revalidate`. Nothing is broken meanwhile: pages behave as with 60 s only.
 - The browser never sees the header (Cloudflare removes it). To see what the shop sends, ask inside the Docker network.
 
-**Switch it off:** empty `EDGE_STALE_PAGES=` in the env file, `up -d storefront`, then purge the hostname (step 5).
+**Switch it off:** empty `EDGE_STALE_PAGES=` in the env file, deploy the same version again (never recreate the storefront by hand, see "Old 404 entries"), then purge the hostname (step 5).
 
 ## Bangla site switched back on, /bn still goes to English (issue 1435)
 
@@ -106,4 +111,4 @@ dc exec -T storefront sh -c 'cd apps/storefront/.next/server/route-cache 2>/dev/
 dc exec -T storefront du -sh apps/storefront/.next/cache/fetch-cache
 ```
 
-The `_p` count is cached product pages plus old 404s; compare it with the number of products. To drop them without a deploy, recreate the container (a plain `restart` keeps its filesystem): `dc up -d --force-recreate storefront`. Every page is then rendered again on its first visit; `deploy.sh`'s warm-up list can be requested by hand afterwards. Do not delete files inside a running container.
+The `_p` count is cached product pages plus old 404s; compare it with the number of products. To drop them before the next release, remove the container (a plain `restart` keeps its filesystem) and **deploy the same version again at once**, because the shop is away until then: `dc rm -sf storefront`, then `deploy.sh /srv/<project> "$(cat /srv/<project>/current-release)"`. Never recreate the storefront by hand with `dc up`: only `deploy.sh` tells it which info pages staff unpublished in the CMS, so their old text would be visible again (issue 1893). Do not delete files inside a running container.

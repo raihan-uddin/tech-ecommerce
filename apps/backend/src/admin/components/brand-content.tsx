@@ -161,6 +161,7 @@ export function BrandContentDrawer({
                 })}
               </Label>
               <Switch
+                className="shrink-0"
                 id="brand_official_partner"
                 checked={form.official_partner}
                 disabled={!canEdit}
@@ -175,6 +176,7 @@ export function BrandContentDrawer({
                 })}
               </Label>
               <Switch
+                className="shrink-0"
                 id="brand_genuine"
                 checked={form.genuine}
                 disabled={!canEdit}
