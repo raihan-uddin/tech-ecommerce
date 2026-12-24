@@ -42,6 +42,8 @@ type Shop = {
   freeKb?: number;
   services?: string;
   tables?: string;
+  /** A database that a restore left. */
+  left?: string;
   compose?: string;
 };
 
@@ -52,6 +54,7 @@ function run(argument: string, answer: string, shop: Shop = {}) {
     freeKb = 50_000_000,
     services = "postgres running healthy",
     tables = "0",
+    left = "",
     compose = "5.0.2",
   } = shop;
   const bin = join(dir, "bin");
@@ -86,6 +89,7 @@ case "$all" in
   exec*pg_file_settings*) ;;
   exec*"from pg_class"*) echo ${tables} ;;
   exec*pg_tablespace*) echo 2 ;;
+  exec*datallowconn*) echo "${left}" ;;
   exec*"select datname"*) printf 'medusa\\npayload\\n' ;;
   exec*pg_database_size*) echo 100000 ;;
   exec*"count(*) from public"*) echo 7 ;;
@@ -125,6 +129,12 @@ describe("upgrade-postgres.sh", () => {
 
   it.each<[string, string, Shop, string]>([
     ["the release has the same Postgres", "v1", {}, "nothing to move. Use deploy.sh"],
+    [
+      "old data of a restore is still there",
+      "v2",
+      { left: "medusa_before_x" },
+      "restore is still here: medusa_before_x",
+    ],
     ["the disk is too small", "v2", { freeKb: 1_100_000 }, "not enough free disk space"],
     [
       "a container is not running",

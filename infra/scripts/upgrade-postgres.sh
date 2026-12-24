@@ -185,6 +185,8 @@ esac
 [ -z "$(sql "$OLD" postgres "select name from pg_file_settings where sourcefile like '%postgresql.auto.conf'")" ] || die "settings made with ALTER SYSTEM: put them in the compose file first"
 [ "$(sql "$OLD" postgres "select count(*) from pg_class where oid >= 16384")" = 0 ] || die "the database \"postgres\" holds tables: move them first"
 [ "$(sql "$OLD" postgres "select count(*) from pg_tablespace")" = 2 ] || die "there are extra tablespaces"
+left=$(sql "$OLD" postgres "select string_agg(datname, ' ') from pg_database where datname ~ '^(medusa|payload)_(before|restore)_' or (not datallowconn and datname <> 'template0')")
+[ -z "$left" ] || die "data from before a restore is still here: $left. Check that nobody needs it, then delete it (docs/runbooks/restore.md, step 9)"
 DBS=$(sql "$OLD" postgres "select datname from pg_database where not datistemplate and datname <> 'postgres' order by datname")
 while read -r db; do [[ $db =~ ^[a-z_][a-z0-9_]*$ ]] || die "a database has an unusual name: $db"; done <<< "$DBS"
 # The new files, once more the same for its log, and 1 GB to spare. Images come on top.
