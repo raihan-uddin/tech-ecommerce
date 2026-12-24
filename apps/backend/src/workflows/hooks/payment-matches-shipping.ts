@@ -1,5 +1,5 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
 import {
   assertCartStock,
@@ -7,6 +7,7 @@ import {
   settleReservations,
   type StockLine,
 } from "../../lib/cart-stock";
+import { writeOrderMetadataKey } from "../../lib/order-metadata";
 import { missingProducts, STOCK_SHORT } from "../../lib/stock-short";
 import { shortOrderAllowed } from "../../lib/payments/short-order";
 import { assertSaleQuantities } from "../../lib/sale-unit";
@@ -209,7 +210,6 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
     fields: [
       "sales_channel_id",
       "order.id",
-      "order.metadata",
       "order.items.id",
       "order.items.title",
       "order.items.variant_id",
@@ -223,7 +223,6 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
     sales_channel_id?: string | null;
     order?: {
       id: string;
-      metadata?: Record<string, unknown> | null;
       items?: (StockLine & { title?: string | null })[] | null;
     } | null;
     payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] };
@@ -244,9 +243,8 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
   });
   if (!short.length) return;
   if (!online || !(await shortOrderAllowed(container, input.id))) throw notEnoughStock();
-  await container.resolve(Modules.ORDER).updateOrders(cart.order!.id, {
-    metadata: { ...cart.order!.metadata, [STOCK_SHORT]: missingProducts(short) },
-  });
+  // Nobody else has this order yet, so no lock.
+  await writeOrderMetadataKey(container, cart.order!.id, STOCK_SHORT, () => missingProducts(short));
 });
 
 // The unit each line was sold in stays on the order (issue 840); runs once the order exists.

@@ -357,6 +357,28 @@ describe("order email templates (#487)", () => {
     expect(m.text).toContain("Nothing was confirmed or refunded");
   });
 
+  it("a paid order with too little stock (issue 1820): staff read what is missing, the customer only that it is checked", () => {
+    const paid = {
+      ...base,
+      order: {
+        ...base.order,
+        payment: "other" as const,
+        stock_short: [{ title: "Hikvision DS-2CD1023G0E-I", short: 2 }],
+      },
+    };
+    const staff = renderEmail("staff-stock-short", bn(paid));
+    expect(staff.subject).toBe("Order #1042: paid online, but too little stock");
+    expect(staff.text).toContain("Hikvision DS-2CD1023G0E-I: 2 missing");
+    expect(staff.text).toContain("01700000000");
+
+    const en = renderEmail("order-placed", paid).text;
+    expect(en).toContain("We are checking the stock for part of your order and will contact you.");
+    expect(en).not.toMatch(/missing|call you to confirm|refund/);
+    expect(renderEmail("order-placed", bn(paid)).text).toContain(
+      "আপনার অর্ডারের কিছু পণ্যের স্টক আমরা যাচাই করছি এবং আপনার সাথে যোগাযোগ করব।",
+    );
+  });
+
   it("payment sentence follows the payment method, not the delivery type", () => {
     expect(renderEmail("order-placed", base).text).toContain("Pay cash when it is delivered.");
     expect(renderEmail("order-placed", bn(base)).text).toContain("ক্যাশে পেমেন্ট করবেন");

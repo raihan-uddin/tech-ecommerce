@@ -256,7 +256,10 @@ function publicOrder(o: Order) {
   return {
     ...Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith("_"))),
     fulfillment_status: fulfillmentStatus(o),
-    metadata: ready ? { pickup_ready: { at: ready } } : {},
+    metadata: {
+      ...(ready && { pickup_ready: { at: ready } }),
+      ...(o.metadata?.stock_short === true && { stock_short: true }),
+    },
     fulfillments: o._shipments.map((s, i) => ({
       id: `ful_${o.id}_${i}`,
       shipped_at: s.shipped_at,
@@ -1218,10 +1221,12 @@ export function handleCarts(
       const code = c.provider_id === COD ? "cod" : c.provider_id === SHOWROOM ? "showroom" : null;
       const blocked = code ? ruleBlocks(c, code) : null;
       if (blocked) return json(res, 400, { type: "not_allowed", message: RULE_ERROR[blocked] });
-      for (const l of c.items) {
-        if (c.sold_out?.includes(l.variant_id) || l.quantity > stockOf(l.variant_id)!.stock) {
-          return invalid(res, `Variant ${l.variant_id} does not have the required inventory`);
-        }
+      const short = c.items.find(
+        (l) => c.sold_out?.includes(l.variant_id) || l.quantity > stockOf(l.variant_id)!.stock,
+      );
+      // Like the backend (issue 1820): paid at a gateway, it becomes an order all the same.
+      if (short && !isGateway(c.provider_id)) {
+        return invalid(res, `Variant ${short.variant_id} does not have the required inventory`);
       }
       const cart = serialize(c);
       const o: Order = {
@@ -1236,7 +1241,7 @@ export function handleCarts(
         items: cart.items,
         shipping_address: cart.shipping_address,
         shipping_methods: cart.shipping_methods,
-        metadata: cart.metadata,
+        metadata: short ? { ...cart.metadata, stock_short: true } : cart.metadata,
         item_total: cart.item_total,
         shipping_total: cart.shipping_total,
         discount_total: cart.discount_total,

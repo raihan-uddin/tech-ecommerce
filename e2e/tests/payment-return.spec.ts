@@ -320,6 +320,37 @@ test("sold out before a new payment: not sent to the gateway, told to look at th
   expect(await orders()).toBe(0);
 });
 
+for (const [prefix, text] of [
+  ["", "We are checking the stock for part of your order and will contact you."],
+  ["/bn", "আপনার অর্ডারের কিছু পণ্যের স্টক আমরা যাচাই করছি এবং আপনার সাথে যোগাযোগ করব।"],
+] as const) {
+  test(`${prefix || "/"}: sold out while paying: the order is placed, and says that the stock is checked (issue 1820)`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile, "sslcommerz");
+    const id = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${id}`)).json()) as {
+      cart: { items: { variant_id: string }[] };
+    };
+    await page.request.post(`${MOCK}/__mock/carts/${id}/sold-out`, {
+      data: { variants: cart.items.map((i) => i.variant_id) },
+    });
+    await gateway("paid");
+    await page.getByText("Pay", { exact: true }).click();
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await page.goto(`${prefix}/order-confirmed`);
+    const hero = page.getByTestId("order-hero");
+    await expect(hero).toContainText(text);
+    // Not also "we will call to confirm before it ships".
+    await expect(hero).not.toContainText(
+      /confirm your order before it ships|নিশ্চিত করতে আমাদের টিম/,
+    );
+    expect(await orders()).toBe(1);
+  });
+}
+
 test("tablet (834): the failed card, the details and the refused method; retry pays", async ({
   page,
   isMobile,
