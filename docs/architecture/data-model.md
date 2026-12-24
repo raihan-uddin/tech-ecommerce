@@ -94,7 +94,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 
 Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left.
 
-Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label.
+Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label. A courier booking (`metadata.courier_booking`) that was cancelled before the parcel left stays on it but no longer counts for its emails, tracking page and review request (`parcelBooking` in `lib/couriers.ts`, issue 1882).
 
 **Return reason keys (issue 348).** Medusa's `return_reason` has one `label`, so two `metadata` keys go with the four reasons the seed creates:
 

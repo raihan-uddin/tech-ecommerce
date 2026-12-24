@@ -397,6 +397,35 @@ medusaIntegrationTestRunner({
         },
       );
 
+      it("a courier booking cancelled before the parcel was sent by hand does not stop it (issue 1882)", async () => {
+        const fulfillments = getContainer().resolve(Modules.FULFILLMENT);
+        await saveSetting("notifications", switchedOn());
+        const { pk } = await order({});
+        const buyer = await account(pk, "buyer@example.test");
+        const daysAgo = (days: number) => new Date(NOON.getTime() - days * DAY_MS);
+        const sentAfterCancel = async (cancelledDaysAgo: number) => {
+          const o = await order({ customer: buyer, deliveredDaysAgo: 4 });
+          await fulfillments.updateFulfillment(o.parcel!, {
+            shipped_at: daysAgo(5),
+            metadata: {
+              courier_booking: {
+                status: "cancelled",
+                status_at: daysAgo(cancelledDaysAgo).toISOString(),
+                sandbox: true,
+              },
+            },
+          });
+          return o;
+        };
+        await sentAfterCancel(4.5); // cancelled after it was marked shipped: it still counts
+        const asked = await sentAfterCancel(5.5);
+        expect(await run()).toBe(1);
+        expect((await rows()).map((r) => r.data)).toEqual([
+          expect.objectContaining({ order_id: asked.id }),
+        ]);
+        expect(requests()).toHaveLength(1);
+      });
+
       it("asks again right before sending: stopped, or another address, sends nothing (issue 1738)", async () => {
         const container = getContainer();
         const { pk } = await order({});

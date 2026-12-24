@@ -1,7 +1,13 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { COURIER_STATUSES, type CourierStatus } from "./courier-api/provider";
-import { courierName, isOwnDelivery, trackingLink, trackingTemplates } from "./couriers";
+import {
+  courierName,
+  isOwnDelivery,
+  parcelBooking,
+  trackingLink,
+  trackingTemplates,
+} from "./couriers";
 
 export type ShipmentView = {
   courier: string | null;
@@ -41,12 +47,11 @@ export const FULFILLMENT_FIELDS = [
 const iso = (d: string | Date | null | undefined) => (d ? new Date(d).toISOString() : null);
 
 /**
- * Status and time from `metadata.courier_booking` (written by courier-api/booking.ts). Only
+ * Status and time from the parcel's booking (`parcelBooking`; written by courier-api/booking.ts). Only
  * these two leave the staff-only booking: no consignment id, no courier wording.
  */
-function courierStatus(metadata: Record<string, unknown> | null | undefined) {
-  const b = metadata?.courier_booking;
-  const { status, status_at } = (b && typeof b === "object" ? b : {}) as Record<string, unknown>;
+function courierStatus(f: FulfillmentRow) {
+  const { status, status_at } = (parcelBooking(f) ?? {}) as Record<string, unknown>;
   const known = COURIER_STATUSES.find((s) => s === status) ?? null;
   const at = typeof status_at === "string" ? Date.parse(status_at) : NaN;
   return {
@@ -59,18 +64,16 @@ function courierStatus(metadata: Record<string, unknown> | null | undefined) {
 export function shipmentView(f: FulfillmentRow, templates: Record<string, string>): ShipmentView {
   const label = (f.labels ?? []).find((l) => l.tracking_number) ?? f.labels?.[0];
   const number = label?.tracking_number ?? null;
-  const own = isOwnDelivery(f.metadata?.courier);
   return {
     courier: courierName(f.metadata?.courier),
     tracking_number: number,
     tracking_url: number
       ? trackingLink(f.metadata?.courier, number, label?.tracking_url, templates)
       : null,
-    own_delivery: own,
+    own_delivery: isOwnDelivery(f.metadata?.courier),
     shipped_at: iso(f.shipped_at),
     delivered_at: iso(f.delivered_at),
-    // A booking left on an own delivery was cancelled at the courier: not this parcel's status.
-    ...courierStatus(own ? null : f.metadata),
+    ...courierStatus(f),
   };
 }
 
@@ -83,15 +86,11 @@ export async function readShipment(container: MedusaContainer, fulfillmentId: st
   });
   const f = data[0] as (FulfillmentRow & { order?: { id: string } | null }) | undefined;
   if (!f?.order?.id) return null;
-  const booking = f.metadata?.courier_booking as { sandbox?: unknown } | null | undefined;
   return {
     orderId: f.order.id,
     canceled: !!f.canceled_at,
-    /**
-     * Booked on a courier's test server: no parcel exists and the customer is told nothing. Not an
-     * own delivery: a booking left on it was cancelled.
-     */
-    test: !!booking?.sandbox && !isOwnDelivery(f.metadata?.courier),
+    /** Booked on a courier's test server: no parcel exists and the customer is told nothing. */
+    test: !!parcelBooking(f)?.sandbox,
     shipment: shipmentView(f, await trackingTemplates(container)),
   };
 }
