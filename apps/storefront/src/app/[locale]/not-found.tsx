@@ -4,9 +4,9 @@ import { NotFoundReporter } from "../../components/status/NotFoundReporter.tsx";
 import { StatusPage, statusPrimaryLink } from "../../components/status/StatusPage.tsx";
 import { statusLinks } from "../../components/status/links.ts";
 import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
+import { linkablePages } from "../../lib/data/cms-pages.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
-import { hasContentPage } from "../../lib/content.ts";
 import { routes } from "../../lib/routes.ts";
 import { site } from "../../lib/site.ts";
 
@@ -21,7 +21,11 @@ async function categoryTree(locale: Locale) {
 
 export default async function NotFound() {
   const locale = await getLocale();
-  const [t, tree] = await Promise.all([getTranslations("notFound"), categoryTree(locale)]);
+  const [t, tree, linkable] = await Promise.all([
+    getTranslations("notFound"),
+    categoryTree(locale),
+    linkablePages(locale),
+  ]);
   return (
     <>
       <NotFoundReporter />
@@ -38,7 +42,7 @@ export default async function NotFound() {
         links={statusLinks(
           locale,
           { builder: t("builder"), track: t("track"), help: t("help") },
-          { tree, builder: site.features.packageBuilder, help: hasContentPage("help", locale) },
+          { tree, builder: site.features.packageBuilder, help: linkable("help") },
         )}
       />
     </>

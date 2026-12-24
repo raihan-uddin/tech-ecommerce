@@ -1,8 +1,15 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
-import { deliveredCod, PARCEL_COD_FIELDS, parcelOf, type OrderRow } from "./courier-api/booking";
+import type { PaidLess } from "./cash-payment";
+import {
+  deliveredCod,
+  PARCEL_COD_FIELDS,
+  parcelOf,
+  type FulfilmentRow,
+  type OrderRow,
+} from "./courier-api/booking";
 import { courierName, isOwnDelivery } from "./couriers";
 import { withOrderMetadataLock } from "./order-metadata";
 import { COD_PROVIDER } from "./seed-store";
@@ -30,6 +37,17 @@ export type CodCashRow = {
   amount: number | null;
 };
 
+/** Staff said that the customer paid less (issue 1845): stays visible, as money may be missing. */
+export type PaidLessRow = Omit<CodCashRow, "amount"> & {
+  /** What the parcel left the shop to collect. */
+  to_collect: number;
+  /** What the customer paid, as staff said; 0 = nothing. */
+  paid: number;
+  recorded_at: string;
+  /** Email of the staff member; null when that account is gone. */
+  recorded_by: string | null;
+};
+
 export type CodCashResult = {
   order_id: string;
   display_id: number | null;
@@ -45,13 +63,14 @@ export type CodCashResult = {
 
 type CodPayment = NonNullable<
   NonNullable<OrderRow["payment_collections"]>[number]["payments"]
->[number];
+>[number] & { payment_session?: { metadata?: { paid_less?: PaidLess } | null } | null };
 
 const FIELDS = [
   ...PARCEL_COD_FIELDS,
   "display_id",
   "fulfillments.labels.tracking_number",
   "payment_collections.payments.id",
+  "payment_collections.payments.payment_session.metadata",
 ];
 const READ_AT_ONCE = 100;
 
@@ -64,36 +83,57 @@ async function readOrders(container: MedusaContainer, ids: string[]): Promise<Or
   return data as unknown as OrderRow[];
 }
 
+const paymentsOf = (order: OrderRow): CodPayment[] =>
+  (order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .filter((p) => p.provider_id === COD_PROVIDER);
+
+function rowOf(order: OrderRow, parcel: FulfilmentRow): Omit<CodCashRow, "amount"> {
+  const own_delivery = isOwnDelivery(parcel.metadata?.courier);
+  const carriedBy = parcel.metadata?.carried_by;
+  return {
+    order_id: order.id,
+    display_id: order.display_id,
+    delivered_at: new Date(parcel.delivered_at as string | Date).toISOString(),
+    courier: courierName(parcel.metadata?.courier),
+    own_delivery,
+    carried_by: own_delivery && typeof carriedBy === "string" ? carriedBy.trim() || null : null,
+    tracking_number: parcel.labels?.find((l) => l.tracking_number)?.tracking_number ?? null,
+    parcels: parcelOf(order, parcel).count,
+  };
+}
+
 /** The order's cash to record: its row, and the one payment it goes on. null = nothing to record. */
 function cashOf(order: OrderRow): { row: CodCashRow; payment?: CodPayment } | null {
   const cash = deliveredCod(order);
   if (!cash) return null;
   const { parcel, amount } = cash;
-  const own_delivery = isOwnDelivery(parcel.metadata?.courier);
-  const carriedBy = parcel.metadata?.carried_by;
-  const open = (order.payment_collections ?? [])
-    .flatMap((c) => c.payments ?? [])
-    .filter((p) => p.provider_id === COD_PROVIDER && !p.captured_at && !p.canceled_at);
+  const open = paymentsOf(order).filter((p) => !p.captured_at && !p.canceled_at);
   // More than one open payment (rare): recorded one by one on the order page.
   const payment = amount !== null && open.length === 1 ? open[0] : undefined;
-  return {
-    row: {
-      order_id: order.id,
-      display_id: order.display_id,
-      delivered_at: new Date(parcel.delivered_at as string | Date).toISOString(),
-      courier: courierName(parcel.metadata?.courier),
-      own_delivery,
-      carried_by: own_delivery && typeof carriedBy === "string" ? carriedBy.trim() || null : null,
-      tracking_number: parcel.labels?.find((l) => l.tracking_number)?.tracking_number ?? null,
-      parcels: parcelOf(order, parcel).count,
-      amount: payment ? amount : null,
-    },
-    payment,
-  };
+  return { row: { ...rowOf(order, parcel), amount: payment ? amount : null }, payment };
 }
 
-/** Every order whose delivered parcel's cash is not recorded, oldest delivery first. */
-export async function codCash(container: MedusaContainer): Promise<CodCashRow[]> {
+/** Each time staff said that this order's customer paid less than was to be collected. */
+function paidLessOf(order: OrderRow): { row: PaidLessRow; by: string | null }[] {
+  const parcel = order.fulfillments?.find((f) => f.delivered_at && !f.canceled_at);
+  if (!parcel) return [];
+  return paymentsOf(order)
+    .filter((p) => p.canceled_at)
+    .flatMap((p) => p.payment_session?.metadata?.paid_less ?? [])
+    .map(({ at, by, to_collect, paid }) => ({
+      row: { ...rowOf(order, parcel), to_collect, paid, recorded_at: at, recorded_by: null },
+      by,
+    }));
+}
+
+/**
+ * `orders`: every order whose delivered parcel's cash is not recorded, oldest delivery first.
+ * `paid_less`: orders whose customer paid less, as staff said, the newest first.
+ */
+export async function codCash(
+  container: MedusaContainer,
+): Promise<{ orders: CodCashRow[]; paid_less: PaidLessRow[] }> {
   // From the payments not captured: every such order, however old, and none that is already paid.
   // Cancelled ones too: an order edit cancels the payment, and the cash is still to be recorded.
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -103,16 +143,30 @@ export async function codCash(container: MedusaContainer): Promise<CodCashRow[]>
   });
   const payments = data as unknown as { payment_collection?: { order?: { id: string } | null } }[];
   const ids = [...new Set(payments.flatMap((p) => p.payment_collection?.order?.id ?? []))];
-  const rows: CodCashRow[] = [];
+  const orders: CodCashRow[] = [];
+  const less: ReturnType<typeof paidLessOf> = [];
   for (let i = 0; i < ids.length; i += READ_AT_ONCE) {
     for (const order of await readOrders(container, ids.slice(i, i + READ_AT_ONCE))) {
       const cash = cashOf(order);
-      if (cash) rows.push(cash.row);
+      if (cash) orders.push(cash.row);
+      less.push(...paidLessOf(order));
     }
   }
-  return rows.sort(
-    (a, b) => a.delivered_at.localeCompare(b.delivered_at) || a.display_id - b.display_id,
-  );
+  const staff = [...new Set(less.flatMap((n) => n.by ?? []))];
+  const users = staff.length
+    ? await container
+        .resolve(Modules.USER)
+        .listUsers({ id: staff }, { select: ["id", "email"], take: staff.length })
+    : [];
+  const email = new Map(users.map((u) => [u.id, u.email]));
+  return {
+    orders: orders.sort(
+      (a, b) => a.delivered_at.localeCompare(b.delivered_at) || a.display_id - b.display_id,
+    ),
+    paid_less: less
+      .map(({ row, by }) => ({ ...row, recorded_by: (by && email.get(by)) || null }))
+      .sort((a, b) => b.recorded_at.localeCompare(a.recorded_at)),
+  };
 }
 
 /** Reads the order again under its lock and records exactly the amount staff confirmed, once. */

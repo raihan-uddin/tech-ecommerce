@@ -7,8 +7,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
  * Signing a customer out everywhere (issue 789). Core Medusa only checks a token against the
  * provider's "credentials updated" time when the token is refreshed, so an old token kept working
  * until it expired (a day). This middleware checks every customer request on /store: a token (or
- * session) issued before the latest `password_updated_at` / `sessions_revoked_at` of its login is
- * dropped, and the request continues as a guest.
+ * session) issued before the latest `password_updated_at` / `sessions_revoked_at` of its login, or
+ * whose login no longer exists, is dropped, and the request continues as a guest.
  *
  * The times are cached per login for `CACHE_MS`; a change made in this process clears its entry
  * at once (`forgetRevocation`), another backend process sees it within `CACHE_MS`.
@@ -32,7 +32,10 @@ export function credentialsTime(meta: Record<string, unknown> | null | undefined
   return latest;
 }
 
-/** The latest credentials time of a login (auth identity), in ms; null when never changed. */
+/**
+ * The latest credentials time of a login (auth identity), in ms; null when never changed. Infinity
+ * when the login no longer exists (the customer's data was erased): every session of it has ended.
+ */
 export async function revokedBefore(
   scope: MedusaContainer,
   authIdentityId: string,
@@ -46,7 +49,7 @@ export async function revokedBefore(
       where auth_identity_id = ? and deleted_at is null`,
     [authIdentityId],
   );
-  let until: number | null = null;
+  let until: number | null = rows.length ? null : Infinity;
   for (const r of rows) {
     const t = credentialsTime(r.provider_metadata as Record<string, unknown> | null);
     if (t !== null && (until === null || t > until)) until = t;
