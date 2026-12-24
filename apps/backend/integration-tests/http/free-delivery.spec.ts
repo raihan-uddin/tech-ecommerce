@@ -56,9 +56,13 @@ medusaIntegrationTestRunner({
       /**
        * Rewrites one option's prices through Medusa's own admin API, as its shipping-option
        * screen does: `change` gets each free-delivery price and returns its new threshold, or
-       * null to delete it.
+       * null to delete it. `filled`: columns that were empty and get an amount.
        */
-      const editWaivers = async (code: string, change: (current: number) => number | null) => {
+      const editWaivers = async (
+        code: string,
+        change: (current: number) => number | null,
+        filled: object[] = [],
+      ) => {
         const id = await optionId(code);
         const got = await api.get(
           `/admin/shipping-options/${id}?fields=id,*prices,*prices.price_rules`,
@@ -82,7 +86,7 @@ medusaIntegrationTestRunner({
         });
         const res = await api.post(
           `/admin/shipping-options/${id}`,
-          { prices },
+          { prices: [...prices, ...filled] },
           opts(owner.headers),
         );
         expect(res.status).toBe(200);
@@ -434,6 +438,29 @@ medusaIntegrationTestRunner({
           [DELIVERY_DHAKA]: 70,
           [DELIVERY_OUTSIDE]: 130,
         });
+      });
+
+      it("a price column filled after free delivery was set: still free, and the shop still says so", async () => {
+        await setColumns(DELIVERY_DHAKA, 90, null);
+        await setColumns(DELIVERY_OUTSIDE, null, 130);
+        await setFreeOver(5000);
+        const keep = (amount: number) => amount;
+        await editWaivers(DELIVERY_DHAKA, keep, [{ region_id: regionId, amount: 70 }]);
+        await editWaivers(DELIVERY_OUTSIDE, keep, [{ currency_code: "bdt", amount: 500 }]);
+        expect(await offered((await cartOf(5000)).id)).toMatchObject({
+          [DELIVERY_DHAKA]: 0,
+          [DELIVERY_OUTSIDE]: 0,
+        });
+        expect(await offered((await cartOf(4999)).id)).toMatchObject({
+          [DELIVERY_DHAKA]: 70,
+          [DELIVERY_OUTSIDE]: 130,
+        });
+        expect(await website()).toMatchObject({
+          inside_dhaka: 70,
+          outside_dhaka: 130,
+          free_over: 5000,
+        });
+        expect(await adminFreeOver()).toBe(5000);
       });
 
       it("admin: names the options whose two price columns differ", async () => {
