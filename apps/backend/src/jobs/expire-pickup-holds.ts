@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { withOrderMetadataLock } from "../lib/order-metadata";
+import { openOrderChange } from "../lib/order-return";
 import { holdBlock, loadHold, pickupHold } from "../lib/pickup-hold";
 import { SHOWROOM_PROVIDER } from "../lib/seed-store";
 import { expirePickupHoldWorkflow, lateHoldBlock } from "../workflows/orders/expire-pickup-hold";
@@ -23,7 +24,8 @@ type Pg = {
  * Cancels the unpaid pickup orders placed more than the hold time ago, oldest first. Returns how
  * many were cancelled. Safe to run twice at once: each order is checked again under its metadata
  * lock (the one staff notes, "ready for pickup" and a customer's own cancel take), so only one
- * run cancels and audits it. An order that fails is logged and tried again a day later.
+ * run cancels and audits it. An order staff have a change open on is skipped until a later run; one
+ * that fails is logged and tried again a day later.
  */
 export async function expirePickupHolds(container: MedusaContainer, now = new Date()) {
   const hold = await pickupHold(container);
@@ -37,8 +39,9 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
     if (now.getTime() - at >= RETRY_AFTER_MS) failedHolds.delete(id);
   }
   const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-  // Paid and packed orders stay pending for good, so they are left out here, not only by the
-  // check below: otherwise they would fill every batch.
+  // Every condition of `holdBlock` is here too, not only in the check below: an order it refuses
+  // stays pending for good (paid, packed, not a pickup, another payment method), and enough of
+  // those would fill every batch.
   const { rows } = await pg.raw(
     `select o.id
        from "order" o
@@ -53,16 +56,29 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
           select 1 from order_payment_collection opc
             join payment p on p.payment_collection_id = opc.payment_collection_id
            where opc.order_id = o.id and opc.deleted_at is null and p.deleted_at is null
-             and (p.captured_at is not null or exists (
+             and (p.provider_id <> ? or p.captured_at is not null or exists (
                select 1 from capture c where c.payment_id = p.id and c.deleted_at is null)))
         and not exists (
           select 1 from order_fulfillment ofl
             join fulfillment f on f.id = ofl.fulfillment_id
            where ofl.order_id = o.id and ofl.deleted_at is null and f.deleted_at is null
              and f.canceled_at is null)
+        and exists (
+          select 1 from order_shipping os
+           where os.order_id = o.id and os.version = o.version and os.deleted_at is null)
+        and not exists (
+          select 1 from order_shipping os
+            join order_shipping_method osm on osm.id = os.shipping_method_id
+           where os.order_id = o.id and os.version = o.version and os.deleted_at is null
+             and not exists (
+               select 1 from shipping_option so
+                 join service_zone sz on sz.id = so.service_zone_id and sz.deleted_at is null
+                 join fulfillment_set fs on fs.id = sz.fulfillment_set_id and fs.deleted_at is null
+                where so.id = osm.shipping_option_id and so.deleted_at is null
+                  and fs.type = 'pickup'))
       order by o.created_at
       limit ?`,
-    [cutoff.toISOString(), SHOWROOM_PROVIDER, HOLD_BATCH + failedHolds.size],
+    [cutoff.toISOString(), SHOWROOM_PROVIDER, SHOWROOM_PROVIDER, HOLD_BATCH + failedHolds.size],
   );
   const due = (rows as { id: string }[]).filter((r) => !failedHolds.has(r.id)).slice(0, HOLD_BATCH);
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
@@ -72,6 +88,11 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
       const done = await withOrderMetadataLock(container, id, async () => {
         const { order, pickup } = await loadHold(container, id);
         if (!order || holdBlock(order, pickup, cutoff)) return false;
+        // Core's cancel would cancel the payment and then fail on the open change.
+        if (await openOrderChange(container, id)) {
+          logger.warn(`[pickup hold] order ${id} skipped: staff have a change open; next run`);
+          return false;
+        }
         try {
           await expirePickupHoldWorkflow(container).run({
             input: {
