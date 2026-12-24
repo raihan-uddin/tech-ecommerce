@@ -24,6 +24,7 @@ export const SETTING_KEYS = [
   "shop_by_need",
   "notifications",
   "quotations",
+  "staff_login",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

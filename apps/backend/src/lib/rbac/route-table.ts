@@ -476,6 +476,8 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // Staff sign-in rules (lockout, session limits, password length; issue 288): Owner only.
+    if (k === "staff_login") return OWNER;
     // The Package Builder rules have their own key (issue 566).
     if (k === "builder") return key("builder.edit");
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
@@ -541,6 +543,7 @@ export const ROUTE_TABLE: Rule[] = [
   // accessory pickers list catalogue products, so they need catalogue.view too. "Test a build"
   // runs the engine with the screen's unsaved values and saves nothing: a reader may use it.
   { methods: ["GET"], path: "/admin/builder/status", need: BUILDER_READ },
+  { methods: ["GET"], path: "/admin/system-status", need: key("settings.view") },
   // Builder insights (issue 569): counts only, for whoever reads the rules.
   { methods: ["GET"], path: "/admin/builder/insights", need: BUILDER_READ },
   {
@@ -599,6 +602,8 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
+  // Clears a staff sign-in lock (issue 288).
+  { methods: ["POST"], path: "/admin/users/:id/unlock", need: key("staff.manage") },
   // Cost and margin are added only with cost.view (in the route and by the response filter).
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
@@ -659,6 +664,9 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
   { methods: ["GET"], path: "/admin/audit/export", need: key("audit.export") },
+  // The staff sign-in log (issue 288): client addresses and browsers, so Owner only, not
+  // everyone with audit.view. Its own table, kept 180 days.
+  { methods: ["GET"], path: "/admin/sign-in-log", need: key("staff.manage") },
   { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
   {
     methods: ["GET"],

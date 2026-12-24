@@ -146,6 +146,29 @@ export async function refuseOpenChange(
 }
 
 /**
+ * POST /admin/orders/:id/payment-sessions/authorize {payment_session_id}: 404 unless the session
+ * belongs to the order in the path. Core never compares them, so the order's lock, and a location
+ * manager's scope, would be checked on one order while another one's payment is written.
+ */
+export async function requireSessionOfOrder(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const id = (req.body as { payment_session_id?: unknown } | undefined)?.payment_session_id;
+  if (typeof id !== "string" || !id) return next(); // core's body check answers
+  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "payment_session",
+    fields: ["payment_collection.order.id"],
+    filters: { id },
+  });
+  const session = data[0] as unknown as
+    { payment_collection?: { order?: { id: string } | null } | null } | undefined;
+  if (session?.payment_collection?.order?.id === req.params.id) return next();
+  res.status(404).json({ type: "not_found", message: "This order has no such payment session" });
+}
+
+/**
  * Marking a parcel shipped by hand, after `holdOrderLock`: refused while a courier
  * books it, and once it is booked accepted with the booking's own number only, or two parcels with
  * the same cash could be on their way (#495). Own delivery has no number that shows staff looked

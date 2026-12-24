@@ -353,10 +353,24 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | `user_location_scope` (post-launch) | user_id | text | |
 | | stock_location_id | text | for `stock.edit_own_location` |
 | `staff_security` | user_id | text | linked 1–1 to `user` |
-| | failed_logins | int | |
-| | locked_until | timestamptz, null | |
 | | disabled | bool | offboarding (#290) |
-| | sessions_revoked_at | timestamptz, null | set on disable; a session or token issued before it gets 401, also after re-enable (#290) |
+| | sessions_revoked_at | timestamptz, null | set on disable and again on re-enable (#1636); a session or token issued before it gets 401 (#290) |
+| `staff_login_lock` (#288) | account_key | text | keyed hash of the lower-cased sign-in email, never the email; rows exist for addresses with no account too |
+| | network | text | IPv4 /24 or IPv6 /64 of the client; `*` = all networks. Unique with account_key |
+| | failures | int | wrong passwords in the running window |
+| | window_started_at | timestamptz | the window is `lock_minutes` long |
+| | locked_until | timestamptz, null | set when `failures` reaches the threshold; a sign-in with the account's own login that works deletes the row of its own network and the `*` row; an Owner unlock deletes all of the account's; the rest is pruned by a daily job once it ended more than a day ago (so within two days) |
+| `staff_password_history` (#288) | account_key | text | keyed hash of the login's address exactly as stored: each login has a history of its own |
+| | password_hash | text | scrypt hash of an earlier password; the newest `password_history` are kept; rows older than 30 days of a login that is no current staff member's are deleted daily |
+| `staff_session` (#288) | id | text | one row per staff sign-in; the `sid` claim of its tokens and cookie session |
+| | user_id | text | |
+| | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
+| | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
+| | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned by the daily job once the sign-in is more than two days ago (so within three days) |
+| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. At most 100 rows an hour, for the whole shop, on each of three counters: every row without a staff user whatever its action (`no_staff_user`), and `auth.login_failed` and `auth.password_reset_requested` of staff accounts; the rest of that hour is one row `auth.entries_left_out` per counter (`detail`: which and how many). Other rows of staff accounts are always written. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
+| | user_id, email_hash | text, null | the staff user; for an address that is no staff account only the keyed hash |
+| | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused) |
+| | ip, user_agent | text, null | of whoever submitted the form |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
 | | reason | text | |
@@ -471,7 +485,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | status_code, summary | | |
 | | payload | json | redacted; 90-day retention |
 | `webhook_event` | source | text | **built (#438, 24 Dec 2026)**: who sent the event, namespaced: `courier:<id>`, `payment:<id>` |
-| | event_hash | text | sha-256 of source and body; unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
+| | event_hash | text | sha-256 of source and body (a payment gateway's: of its signature, which covers every signed field); unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
 | | reference | text, null | what it is about on our side (order number); indexed |
 | | payload | json | only the fields the source's code allows (no name, phone or address), text cut to 200 characters |
 | | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
