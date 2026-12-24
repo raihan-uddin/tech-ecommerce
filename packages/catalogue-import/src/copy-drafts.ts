@@ -1,7 +1,7 @@
 import { DEFAULT_ROLES } from "@technova/permissions";
 import { parseFeatures, parseKeySpecs } from "./copy.ts";
 import { internalWording } from "./internal-wording.ts";
-import { safetyProblem } from "./safety-wording.ts";
+import { safetyProblem } from "./safety-problem.ts";
 
 /**
  * Draft product copy awaiting staff approval (`clients/<id>/import/copy-drafts.csv`, #76, #77).

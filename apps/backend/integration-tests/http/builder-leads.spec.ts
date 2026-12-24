@@ -133,7 +133,7 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(pkg)).not.toMatch(/cost/i);
 
         expect(brevo.sent).toHaveLength(1);
-        expect(brevo.sent[0]!.subject).toBe(`Site survey ${res.data.lead_number} from Rahim Uddin`);
+        expect(brevo.sent[0]!.subject).toBe(`Site survey ${res.data.lead_number}`);
         expect(brevo.sent[0]!.text).toContain("Mobile: 01712345678");
         expect(brevo.sent[0]!.text).toContain("Area: Mirpur 10, Dhaka");
       });

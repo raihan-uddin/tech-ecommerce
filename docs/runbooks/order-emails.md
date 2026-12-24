@@ -8,11 +8,12 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 - The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email, by the Owner. They are not in the env file.
 - A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed.
-- **Cut off while sending** (the worker stopped, or Brevo gave no clear answer): the job sends the email again 4 minutes later at the earliest, with the same idempotency key. Brevo sends one email per key and [remembers a key for 30 minutes](https://developers.brevo.com/docs/heterogenous-versions-batch-emails), so the customer gets it once. After 25 minutes nobody can tell any more: an **order email** or a **stock or price alert** then takes its next step in the table below, so the customer **can get it twice**; a **review request** is not sent again.
+- **Cut off while sending** (the worker stopped, or Brevo gave no clear answer): the job sends the email again 4 minutes later at the earliest, with the same idempotency key. Brevo sends one email per key and [remembers a key for 30 minutes](https://developers.brevo.com/docs/heterogenous-versions-batch-emails), so the customer gets it once. After 25 minutes nobody can tell any more: an **order email**, a **staff email** or a **stock or price alert** then takes its next step in the table below, so the customer **can get it twice**; a **review request** is not sent again.
 - Only one worker runs the retry job at a time. If that worker dies, the lock ends by itself after 60 seconds.
-- One run retries at most 100 emails and stops after 8 minutes: cut off emails first, then order emails, then stock and price alerts, then review requests.
+- One run retries at most 100 emails and stops after 8 minutes: cut off emails first, then order and staff emails, then stock and price alerts, then review requests.
 - An order email that is no longer true when its turn comes is skipped and marked as done (Brevo gets nothing). A back-in-stock email waits while the product is sold out again, and ends as failed after a day.
 - A parcel status email (out for delivery, failed attempt) is lost if the server stops between saving the status and queueing the email. This is accepted.
+- New product requests are told to staff every 30 minutes, in one email per order alert address. **If Brevo was down for more than 12 hours**, such an email is given up like any other and its requests are not told again: staff must then look at the Demand page themselves.
 - The review request (one per delivered order, some days after delivery) is off until staff switch it on. It is queued by the hourly worker job `review-requests` (09:00 to 21:00 Asia/Dhaka, at most 20 a run and 50 in 24 hours, only orders delivered after it was switched on) and counts towards the same daily limit. Its switch and delay are in admin → Settings → Notifications → Review request.
 - Price and stock alerts: at most 3 emails per address in 24 hours, the rest wait for the next run after that. Whoever stopped them (the link in the email, or the switch under account → Profile & Security) gets none. If the stop list cannot be read (`Could not read whether these addresses stopped these emails`), no alert is sent and the job tries again; order emails are not affected.
 - A review request always ends with a "Stop review request emails" link, also with the shop's own text. Whoever stopped them is not asked again.
@@ -28,6 +29,8 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | `order-delivered`, `order-canceled` | up to 12 hours | never |
 | `staff-customer-cancel` | up to 12 hours | a request to cancel, once the order is cancelled |
 | `staff-return-request` | up to 12 hours | staff confirmed or cancelled the customer's return request |
+| `staff-contact-message`, `staff-builder-lead` | up to 12 hours | a colleague took it up or closed it (its status is no longer Open), or it was erased |
+| `staff-product-requests` | up to 12 hours | none of these requests is open any more |
 | `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one (other alerts for that product and address then go back to waiting) |
 | `review-request` | up to 12 hours, only 09:00 to 21:00 | nothing is left to review, reviews are off, or the address stopped these emails |
 | Customer password reset (link, 30 minutes) | never | |
@@ -36,7 +39,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | Confirm your email (link, 60 minutes) | never | |
 | Security notices (email changed, Google sign-in connected) | never | |
 | Staff invite (link, until the invite ends) | never | |
-| Quotation, contact form and builder lead | never | |
+| Quotation | never | |
 
 ## Checks, in order
 0. **How many?** Admin → Settings → System status shows how many emails wait for their next try, and how many of the last 7 days were not sent and will not be tried again. Emails of customers whose data was erased are not counted.
