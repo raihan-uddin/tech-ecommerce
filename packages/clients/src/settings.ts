@@ -170,11 +170,6 @@ export const quotationsSettingsSchema = z.strictObject({
   link_days: z.number().int().min(1).max(365).nullable(),
 });
 
-export const checkoutSettingsSchema = z.strictObject({
-  /** Shown at checkout and in the order email: staff phone to confirm COD orders. */
-  cod_confirm_note: text(400),
-});
-
 /**
  * The payment methods the checkout can offer (#494), by the code the Store API uses. Whether a
  * method is offered at all still comes from the launch rule (COD with delivery, showroom with
@@ -680,7 +675,6 @@ export const SETTINGS_SCHEMAS = {
   stock: stockSettingsSchema,
   pricing: pricingSettingsSchema,
   demand: demandSettingsSchema,
-  checkout: checkoutSettingsSchema,
   tax: taxSettingsSchema,
   order_alerts: orderAlertsSettingsSchema,
   couriers: couriersSettingsSchema,
@@ -771,12 +765,6 @@ export function defaultSettings(client: Client): ShopSettings {
     stock: { in_stock_min: 4, out_of_stock_listing: "last" },
     pricing: { min_margin_pct: 0 },
     demand: { notify_me: true, product_requests: true, waiting_count: false, waiting_count_min: 3 },
-    checkout: {
-      cod_confirm_note: {
-        en: "We will phone you to confirm your order before we ship it.",
-        bn: "পাঠানোর আগে আমরা ফোন করে আপনার অর্ডার নিশ্চিত করব।",
-      },
-    },
     tax: { vat_rate_pct: tax.vatRatePct, prices_include_tax: tax.pricesIncludeTax },
     order_alerts: { emails: contact.email ? [contact.email] : [] },
     couriers: { tracking_url_templates: {} },

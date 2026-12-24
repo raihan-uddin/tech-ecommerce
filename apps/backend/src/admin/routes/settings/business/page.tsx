@@ -713,6 +713,14 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <div className="flex flex-col gap-y-2 px-6 py-4">
+          {q.data?.value.emails.length === 0 && (
+            <Text size="small" className="text-ui-fg-error">
+              {t({
+                en: "No address is set. Nobody in the shop gets an email about new orders, cancellations or requests. Add at least one address.",
+                bn: "কোনো ঠিকানা সেট করা নেই। নতুন অর্ডার, অর্ডার বাতিল বা অনুরোধ এলে শপের কেউ ইমেইল পাচ্ছেন না। অন্তত একটি ঠিকানা যোগ করুন।",
+              })}
+            </Text>
+          )}
           <Textarea
             aria-label={t({ en: "Order alert emails", bn: "অর্ডার অ্যালার্টের ইমেইল" })}
             rows={4}

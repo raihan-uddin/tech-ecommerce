@@ -15,13 +15,13 @@ import { listBrands } from "./data/facets.ts";
 import { getFilterPages } from "./data/filter-pages.ts";
 import { getCachedRedirectRules } from "./data/redirects.ts";
 import type { BusinessSettings } from "./data/settings.ts";
-import { MedusaUnavailableError } from "./data/store.ts";
 import { routes } from "./routes.ts";
 import { showroomFromSettings } from "./showrooms.ts";
 import { site } from "./site.ts";
 import type { SiteTheme } from "./theme.ts";
 import { listedProducts } from "./catalog/listing.ts";
 import { getOutOfStockMode } from "./data/settings.ts";
+import { isMedusaUnavailable } from "./unavailable.ts";
 
 // The shell's category navigation: the bar, the mega menu panels and the CMS menu override
 // (issues 878, 533). Shared by the [locale] layout and the mega menu columns route, which serves
@@ -31,7 +31,7 @@ export async function loadCategories() {
   try {
     return await listCategories();
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     // Backend down: render per request instead of caching a shell without categories.
     await connection();
     console.error(err);
@@ -47,7 +47,7 @@ export async function loadRedirectRules() {
   try {
     return await getCachedRedirectRules();
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     await connection();
     console.error(err);
     return new Map<string, string>();
@@ -59,7 +59,7 @@ export async function loadFilterPages() {
   try {
     return await getFilterPages();
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     await connection();
     console.error(err);
     return [];
@@ -94,7 +94,7 @@ export async function loadMenuCatalog() {
     // With `hide` (issue 817) the counts and links are those of the listings they open.
     return { products: listedProducts(products, mode), brands, hideSoldOut: mode === "hide" };
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) await connection();
+    if (isMedusaUnavailable(err)) await connection();
     console.error("mega menu catalogue load failed", err);
     return { products: [], brands: [], hideSoldOut: false };
   }
