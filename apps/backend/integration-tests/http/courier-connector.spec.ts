@@ -2,12 +2,13 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import pruneJob from "../../src/jobs/webhook-events-prune";
-import { syncCourierStatuses } from "../../src/lib/courier-api/booking";
+import { CANCEL_UNKNOWN, COD_UNSURE, syncCourierStatuses } from "../../src/lib/courier-api/booking";
 import {
   FAKE_COURIER,
   FAKE_VALUES,
   installFakeCourier,
 } from "../../src/lib/courier-api/__tests__/fake-connector";
+import { CourierError } from "../../src/lib/courier-api/provider";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -509,6 +510,168 @@ medusaIntegrationTestRunner({
         expect(courier.calls.filter((c) => c.startsWith("book "))).toHaveLength(2);
         const audit = a.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         expect(await audit.listAuditEntries({ action: "courier.book" })).toHaveLength(2);
+      });
+
+      /** A Cash on Delivery order of two units, packed as two parcels of one unit each. */
+      async function twoParcels() {
+        const container = getContainer();
+        const { order, seeded } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          quantity: 2,
+        });
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+        const read = async (fields: string[]) =>
+          (await query.graph({ entity: "order", fields, filters: { id: order.id } }))
+            .data[0] as unknown as { items: { id: string }[]; fulfillments: FulfilmentView[] };
+        const { items } = await read(["items.id"]);
+        const manager = await staffUser(container, "order_manager");
+        for (let i = 0; i < 2; i++) {
+          const packed = await api.post(
+            `/admin/orders/${order.id}/fulfillments`,
+            { items: [{ id: items[0]!.id, quantity: 1 }] },
+            opts(manager.headers),
+          );
+          expect(packed.status).toBe(200);
+        }
+        const all = async () =>
+          (await read(["fulfillments.id", "fulfillments.shipped_at", "fulfillments.metadata"]))
+            .fulfillments;
+        const [a, b] = (await all()).map((f) => f.id) as [string, string];
+        const url = (id: string) => `/admin/orders/${order.id}/fulfillments/${id}/courier-booking`;
+        const book = (id: string, body: object = {}) =>
+          api.post(url(id), { courier: FAKE_COURIER, ...body }, opts(manager.headers));
+        const cancel = (id: string) =>
+          api.post(`${url(id)}/cancel`, { reason: "test" }, opts(manager.headers));
+        const metadata = async (id: string) => (await all()).find((f) => f.id === id)!.metadata;
+        return { container, order, seeded, manager, a, b, book, cancel, metadata };
+      }
+
+      it("COD: two parcels booked at the same moment collect the money once", async () => {
+        const o = await twoParcels();
+        await configure(o.container, FAKE_VALUES);
+        courier.state.bookMs = 300;
+        const bulk = api.post(
+          "/admin/courier-bookings",
+          { courier: FAKE_COURIER, parcels: [{ order_id: o.order.id, fulfillment_id: o.b }] },
+          opts(o.manager.headers),
+        );
+        const [single, many] = await Promise.all([o.book(o.a), bulk]);
+        expect(single.status).toBe(200);
+        expect(many.data.results).toMatchObject([{ ok: true }]);
+        const amounts = courier.parcels.map((p) => p.cod_amount);
+        expect(amounts).toHaveLength(2);
+        expect(amounts[0]).toBeGreaterThan(0);
+        expect(amounts[1]).toBe(0);
+      });
+
+      it("COD: refused, by hand instead, once the other parcel is cancelled or without an answer", async () => {
+        const o = await twoParcels();
+        await configure(o.container, FAKE_VALUES);
+        // Parcel 1 gets no answer: parcel 2 cannot know whether the money is collected there.
+        courier.state.fail = new CourierError("Test courier did not answer.");
+        expect((await o.book(o.a)).status).toBe(422);
+        const blocked = await o.book(o.b);
+        expect(blocked.status).toBe(400);
+        expect(blocked.data.message).toBe(COD_UNSURE);
+        // Parcel 1 is booked after all, then cancelled: parcel 2 would otherwise collect nothing.
+        expect((await o.book(o.a, { checked: true })).status).toBe(200);
+        expect((await o.cancel(o.a)).status).toBe(200);
+        expect((await o.book(o.b)).data.message).toBe(COD_UNSURE);
+        expect(courier.parcels).toHaveLength(1);
+      });
+
+      it("a cancel waits for a booking of the same order", async () => {
+        const o = await twoParcels();
+        await configure(o.container, FAKE_VALUES);
+        expect((await o.book(o.a)).status).toBe(200);
+        courier.state.bookMs = 400;
+        const booking = o.book(o.b);
+        while (courier.calls.filter((c) => c.startsWith("book ")).length < 2) {
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        const cancel = o.cancel(o.a);
+        await new Promise((r) => setTimeout(r, 200));
+        expect(courier.calls.some((c) => c.startsWith("cancel "))).toBe(false);
+        expect((await booking).status).toBe(200);
+        expect((await cancel).status).toBe(200);
+      });
+
+      it("a clear no after an attempt without an answer keeps that attempt's marker", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const book = (body: object = {}) =>
+          api.post(o.base, { courier: FAKE_COURIER, ...body }, opts(o.manager.headers));
+        const marker = async () => (await o.fulfilment()).metadata?.courier_booking_pending ?? null;
+
+        courier.state.refuse.book = "Not today.";
+        expect((await book()).status).toBe(422);
+        expect(await marker()).toBeNull(); // nothing was open before: nothing to check
+
+        courier.state.refuse = {};
+        courier.state.fail = new CourierError("Test courier did not answer.");
+        expect((await book()).status).toBe(422);
+        const first = await marker();
+        expect(first).toMatchObject({ courier: FAKE_COURIER });
+
+        courier.state.refuse.book = "This invoice was already sent.";
+        expect((await book({ checked: true })).status).toBe(422);
+        expect(await marker()).toEqual(first);
+        expect((await book()).status).toBe(400); // staff must look at the portal again
+      });
+
+      it("a cancel without a clear answer says the outcome is unknown", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const headers = opts(o.manager.headers);
+        expect((await api.post(o.base, { courier: FAKE_COURIER }, headers)).status).toBe(200);
+        courier.state.fail = new CourierError("Did not cancel the parcel. (HTTP 502)");
+        const lost = await api.post(`${o.base}/cancel`, { reason: "test" }, headers);
+        expect(lost.status).toBe(422);
+        expect(lost.data.message).toBe(CANCEL_UNKNOWN);
+        expect(await o.booking()).toMatchObject({ status: "packed" });
+        expect((await api.post(`${o.base}/cancel`, { reason: "test" }, headers)).status).toBe(200);
+      });
+
+      it("sandbox mode: the customer gets no email and no tracking number", async () => {
+        const o = await twoParcels();
+        const emails = async () =>
+          (
+            await o.container
+              .resolve(Modules.NOTIFICATION)
+              .listNotifications({ template: "order-shipped" })
+          ).length;
+        const lookup = async () =>
+          (
+            await api.post(
+              "/store/orders/lookup",
+              { display_id: o.order.display_id, phone: "01700000000" },
+              opts({ "x-publishable-api-key": o.seeded.publishableKey }),
+            )
+          ).data;
+        await configure(o.container, { ...FAKE_VALUES, mode: "sandbox" });
+        const booked = await o.book(o.a);
+        expect(booked.status).toBe(200);
+        expect(booked.data.booking).toMatchObject({ sandbox: true });
+        const number = booked.data.booking.tracking_number;
+        await new Promise((r) => setTimeout(r, 1000)); // subscribers run after the response
+        expect(await emails()).toBe(0);
+        expect((await lookup()).order.shipments).toMatchObject([{ tracking_number: null }]);
+        expect(JSON.stringify(await lookup())).not.toContain(number);
+        expect(await o.metadata(o.a)).toMatchObject({ courier_booking: { sandbox: true } });
+
+        // A live parcel of another order is told as before, so the check above can fail.
+        const live = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        // The test parcel collects nothing at the door: the live one next to it is not guessed.
+        expect((await o.book(o.b)).data.message).toBe(COD_UNSURE);
+        expect(
+          (await api.post(live.base, { courier: FAKE_COURIER }, opts(live.manager.headers))).status,
+        ).toBe(200);
+        for (let i = 0; i < 50 && !(await emails()); i++) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        expect(await emails()).toBe(1);
       });
 
       it("lookups and Test connection: asked from the courier, the result saved without keys", async () => {

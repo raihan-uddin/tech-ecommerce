@@ -75,9 +75,13 @@ export function fakeCouriers(passthrough?: typeof fetch) {
   const spy = jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     if (
-      ![PATHAO_BASE.sandbox, STEADFAST_BASE, REDX_BASE.sandbox, ECOURIER_BASE.sandbox].some((b) =>
-        url.startsWith(b),
-      )
+      ![
+        PATHAO_BASE.sandbox,
+        PATHAO_BASE.live,
+        STEADFAST_BASE,
+        REDX_BASE.sandbox,
+        ECOURIER_BASE.sandbox,
+      ].some((b) => url.startsWith(b))
     ) {
       if (passthrough) return passthrough(input, init);
       throw new Error(`unexpected request to ${url}`);

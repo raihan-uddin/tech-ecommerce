@@ -7,8 +7,9 @@ import { COURIERS, trackingTemplates } from "../../../lib/couriers";
  * whether each has a tracking URL template (else staff paste the tracking URL themselves), and
  * `api`: true when the courier can be booked from the order page (its connector is switched on),
  * and only then `actions`: what else its API can do from here ("check", "cancel", "quote",
- * "areas"), and `destination` when the courier needs the parcel's destination in its own names
- * with every booking. A courier that is off answers exactly as before.
+ * "areas"), `destination` when the courier needs the parcel's destination in its own names with
+ * every booking, and `sandbox`: true while its bookings go to its test server. A courier that is
+ * off answers exactly as before.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const [templates, active] = await Promise.all([

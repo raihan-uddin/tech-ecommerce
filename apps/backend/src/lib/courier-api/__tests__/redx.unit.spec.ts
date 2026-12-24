@@ -87,15 +87,13 @@ describe("RedX (OpenAPI v1.0.0-beta)", () => {
     }
   });
 
-  it("a refusal books nothing and is told in RedX's words: unknown area, a parcel sent twice", async () => {
+  it("a refusal books nothing and is told in RedX's words", async () => {
     courier.state.next = [
       courier.json(400, { message: "delivery_area_id is not valid" }),
-      courier.json(409, { message: "Parcel with this merchant_invoice_id already exists" }),
       courier.json(422, {}),
     ];
     for (const message of [
       "RedX did not book the parcel. delivery_area_id is not valid",
-      "RedX did not book the parcel. Parcel with this merchant_invoice_id already exists",
       "RedX did not book the parcel. (HTTP 422)",
     ]) {
       const err = await provider()
@@ -103,7 +101,23 @@ describe("RedX (OpenAPI v1.0.0-beta)", () => {
         .catch((e: CourierError) => e);
       expect(err).toMatchObject({ message, refused: true });
     }
-    expect(courier.calls).toHaveLength(3); // one try each: a booking is never retried
+    expect(courier.calls).toHaveLength(2); // one try each: a booking is never retried
+  });
+
+  it("408 and 409 leave the outcome open: the parcel may be at RedX already", async () => {
+    courier.state.next = [
+      courier.json(408, {}),
+      courier.json(409, { message: "Parcel with this merchant_invoice_id already exists" }),
+    ];
+    for (const message of [
+      "RedX did not book the parcel. (HTTP 408)",
+      "RedX did not book the parcel. Parcel with this merchant_invoice_id already exists",
+    ]) {
+      const err = await provider()
+        .book(PARCEL)
+        .catch((e: CourierError) => e);
+      expect(err).toMatchObject({ message, refused: false });
+    }
   });
 
   it("a timeout or a server error leaves the outcome open and is not retried when booking", async () => {
@@ -196,6 +210,11 @@ describe("RedX (OpenAPI v1.0.0-beta)", () => {
       message: "RedX did not cancel the parcel. Parcel already picked",
       refused: true,
     });
+    // A server error says nothing about the parcel, even with "success: false".
+    courier.state.next = [courier.json(502, { success: false })];
+    expect(
+      await provider().cancel!(REDX_TRACKING, "x").catch((e: CourierError) => e),
+    ).toMatchObject({ refused: false });
   });
 
   it("areas: all, by post code or by district; an id that is not a number never reaches RedX", async () => {

@@ -24,6 +24,8 @@ export type Courier = {
   actions?: string[];
   /** What the courier needs for every parcel, in its own names, e.g. ["city", "thana"]. */
   destination?: string[];
+  /** Bookings go to the courier's test server: no parcel, nothing told to the customer. */
+  sandbox?: boolean;
 };
 
 /** Labels for the destination fields a courier asks for; an unknown field shows its own name. */
@@ -42,6 +44,20 @@ export function bookingDestination(
   if (!courier?.destination?.length) return undefined;
   const entries = courier.destination.map((k) => [k, (typed[k] ?? "").trim()] as const);
   return entries.every(([, v]) => v) ? Object.fromEntries(entries) : null;
+}
+
+/** The courier's name on the booking and cancel buttons: "RedX (test)" in sandbox mode. */
+export function courierLabel(c: Courier): Text {
+  return c.sandbox
+    ? { en: `${c.name} (test)`, bn: `${c.name} (টেস্ট)` }
+    : { en: c.name, bn: c.name };
+}
+
+/** The tracking number of a parcel booked on a courier's test server; null for a real parcel. */
+export function sandboxNumber(f: Fulfillment): string | null {
+  const b = f.metadata?.courier_booking as
+    { sandbox?: boolean; tracking_number?: string } | undefined;
+  return b?.sandbox ? (b.tracking_number ?? "") : null;
 }
 export const OTHER_COURIER = "other";
 
