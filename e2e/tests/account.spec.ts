@@ -114,6 +114,12 @@ test("dashboard: a new customer sees empty states and the account menu", async (
   await expect(main).toContainText(phone);
   await expect(main.getByText("Total orders")).toBeVisible();
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
+  // An order placed without signing in is not listed here: the way to find it (issue 2112).
+  await expect(main).toContainText("Ordered without signing in?");
+  await expect(main.getByRole("link", { name: "Track it here" })).toHaveAttribute(
+    "href",
+    "/track-order",
+  );
   await expect(main.getByRole("link", { name: "Start Shopping" })).toHaveAttribute("href", "/");
   // One menu is shown: the sidebar from tablet up, the list on phones (M10).
   const menu = main.getByRole("navigation", { name: "Account menu" });
@@ -128,6 +134,10 @@ test("dashboard: a new customer sees empty states and the account menu", async (
   await page.waitForURL((u) => u.pathname === "/account/orders");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("My Orders");
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Track it here" })).toHaveAttribute(
+    "href",
+    "/track-order",
+  );
   if (isMobile) {
     // Phones: back to the account menu.
     await main.getByRole("link", { name: "My Account" }).click();
