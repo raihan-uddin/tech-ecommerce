@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { WorkflowManager } from "@medusajs/framework/orchestration";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { WorkflowManager } from "@medusajs/framework/orchestration";
 import {
   ContainerRegistrationKeys,
   generateJwtToken,
