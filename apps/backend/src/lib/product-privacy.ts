@@ -1,21 +1,21 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { publicStaffName } from "./staff-name";
 
+/** Our own bookkeeping: the loader's noindex reasons (#65) and the state of the text (#303). */
+const PRIVATE_KEYS = ["seo_noindex_auto", "content_status"];
+
 /** `metadata` as a shopper may see it, or the same object when there is nothing to hide. */
 function publicMetadata(meta: Record<string, unknown>) {
-  const loader = "seo_noindex_auto" in meta;
+  const hide = PRIVATE_KEYS.filter((k) => k in meta);
   // An email or a user id saved as the reviewer (issue 1736).
-  const reviewer = "reviewed_by" in meta && !publicStaffName(meta.reviewed_by);
-  if (!loader && !reviewer) return meta;
-  const rest = { ...meta };
-  if (loader) delete rest.seo_noindex_auto;
-  if (reviewer) delete rest.reviewed_by;
-  return rest;
+  if ("reviewed_by" in meta && !publicStaffName(meta.reviewed_by)) hide.push("reviewed_by");
+  if (!hide.length) return meta;
+  return Object.fromEntries(Object.entries(meta).filter(([k]) => !hide.includes(k)));
 }
 
 /**
- * Any store answer without the product metadata that is not for shoppers: the loader's
- * bookkeeping (`seo_noindex_auto`, #65) and a reviewer that is not a public name (issue 1736).
+ * Any store answer without the product metadata that is not for shoppers: our own
+ * bookkeeping (`PRIVATE_KEYS`) and a reviewer that is not a public name (issue 1736).
  * Every `metadata` at any depth, because a product can be nested in any answer (a collection, a
  * category, a cart line, an order). An object is copied only when something in it changes.
  */

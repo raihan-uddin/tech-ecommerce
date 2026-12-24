@@ -539,7 +539,12 @@ medusaIntegrationTestRunner({
           const { metadata } = await products.retrieveProduct(productId);
           await products.updateProducts(productId, {
             collection_id: collection!.id,
-            metadata: { ...metadata, reviewed_by: email, seo_noindex_auto: ["no_photo"] },
+            metadata: {
+              ...metadata,
+              reviewed_by: email,
+              seo_noindex_auto: ["no_photo"],
+              content_status: "unique",
+            },
           });
           const [variant] = await products.listProductVariants({ product_id: productId });
           const headers = { "x-publishable-api-key": seeded.publishableKey };
@@ -582,6 +587,7 @@ medusaIntegrationTestRunner({
             expect([name, text.includes(productId)]).toEqual([name, true]); // the product is there
             expect([name, text.includes(email)]).toEqual([name, false]);
             expect([name, text.includes("seo_noindex_auto")]).toEqual([name, false]);
+            expect([name, text.includes("content_status")]).toEqual([name, false]);
           }
           // What shoppers may see stays, and so do the numbers and dates.
           const shown = answers.cart.data.cart;

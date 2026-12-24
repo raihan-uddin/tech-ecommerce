@@ -24,9 +24,16 @@ describe("publicProductMetadata (issues 65, 1736)", () => {
     });
   });
 
-  it("hides the loader's bookkeeping and keeps a public reviewer and every other key", () => {
+  it("hides our bookkeeping and keeps a public reviewer and every other key", () => {
     expect(
-      shown(product({ seo_noindex_auto: ["no_photo"], seo_noindex: true, reviewed_by: "Sales" })),
+      shown(
+        product({
+          seo_noindex_auto: ["no_photo"],
+          seo_noindex: true,
+          reviewed_by: "Sales",
+          content_status: "unique",
+        }),
+      ),
     ).toEqual({ id: "prod_1", metadata: { seo_noindex: true, reviewed_by: "Sales" } });
     for (const metadata of [null, "text", ["a"], {}]) {
       expect(shown(product(metadata))).toEqual(JSON.parse(JSON.stringify(product(metadata))));
