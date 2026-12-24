@@ -2,7 +2,7 @@
 
 import { Alert, Button, ButtonLink } from "@technova/ui";
 import { useTranslations } from "next-intl";
-import { useActionState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useTransition } from "react";
 import { localePath } from "../../i18n/alternates.ts";
 import {
   cancelPayment,
@@ -13,7 +13,8 @@ import { routes } from "../../lib/routes.ts";
 
 /**
  * On the cart and the checkout while an online payment for the cart is open (issue 1887): the cart
- * cannot be changed, and these are the ways on. `url` is the gateway's page. When the gateway does
+ * cannot be changed, and these are the ways on. It takes focus: who tried to change the cart is
+ * sent here, and goes on from the reason. `url` is the gateway's page. When the gateway does
  * not say whether it was paid, the shopper can leave this cart as it is and start a new one;
  * `phone` is the shop's hotline from business settings.
  */
@@ -32,11 +33,15 @@ export function OpenPayment({
   });
   const [leaving, startTransition] = useTransition();
   const cart = localePath(routes.cart, locale);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => ref.current?.focus(), []);
 
   return (
     <section
+      ref={ref}
+      tabIndex={-1}
       aria-labelledby="open-payment"
-      className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-4 md:p-5"
+      className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:p-5"
     >
       <h2 id="open-payment" className="text-h4 text-fg-primary">
         {t("openTitle")}

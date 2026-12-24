@@ -1,10 +1,11 @@
 import { Alert, Breadcrumb, ButtonLink, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCart, IconChevronLeft, IconLock } from "@technova/ui/icons";
 import type { Metadata } from "next";
-import type { Locale } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider, type Locale } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
+import { FocusedAlert } from "../../../components/FocusedAlert.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { RecentlyViewed } from "../../../components/cart/RecentlyViewed.tsx";
 import { SavedPackageCard } from "../../../components/cart/SavedPackageCard.tsx";
@@ -207,13 +208,16 @@ export default async function CartPage({ params, searchParams }: Props) {
       </div>
 
       {paying ? (
-        <OpenPayment
-          locale={locale}
-          url={openPaymentUrl(raw)}
-          phone={(await getBusinessSettings())?.hotline}
-        />
+        // The shop's layout sends the browser no checkout texts.
+        <NextIntlClientProvider messages={{ checkout: (await getMessages({ locale })).checkout }}>
+          <OpenPayment
+            locale={locale}
+            url={openPaymentUrl(raw)}
+            phone={(await getBusinessSettings())?.hotline}
+          />
+        </NextIntlClientProvider>
       ) : query.payment === "cancelled" ? (
-        <Alert variant="success">{tCheckout("openCancelled")}</Alert>
+        <FocusedAlert variant="success">{tCheckout("openCancelled")}</FocusedAlert>
       ) : null}
       {/* A disabled fieldset disables every control in it. */}
       <fieldset

@@ -1,5 +1,5 @@
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
-import { Alert, ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
+import { ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -14,6 +14,7 @@ import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
+import { FocusedAlert } from "../../../components/FocusedAlert.tsx";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -113,9 +114,9 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
         params={purchase}
       />
       {late && paid ? (
-        <Alert variant="info">
+        <FocusedAlert variant="info">
           {hotline ? t("latePaidCall", { phone: hotline }) : t("latePaid")}
-        </Alert>
+        </FocusedAlert>
       ) : null}
       <section
         data-testid="order-hero"

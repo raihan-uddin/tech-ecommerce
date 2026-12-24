@@ -386,6 +386,7 @@ test("a payment is open: the cart is locked, and the shopper cancels it, changes
   await (isMobile ? add.last() : add.first()).click();
   await page.waitForURL((u) => u.pathname === "/cart");
   const notice = openPayment(page);
+  await expect(notice).toBeFocused();
   await expect(
     notice.getByRole("link", { name: "I have not paid yet: continue to payment" }),
   ).toHaveAttribute("href", /^https:\/\/sandbox\.sslcommerz\.com\//);
@@ -412,7 +413,9 @@ test("a payment is open: the cart is locked, and the shopper cancels it, changes
   await page.goto("/cart");
   await notice.getByRole("button", { name: "Cancel payment and change the cart" }).click();
   await expect(notice).toHaveCount(0);
-  await expect(page.getByText(/The payment is cancelled\./)).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: /The payment is cancelled\./ }),
+  ).toBeFocused();
   await line.getByRole("button", { name: "Increase quantity" }).click();
   await expect(line.getByRole("spinbutton")).toHaveValue("2");
 
