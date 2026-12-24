@@ -2,6 +2,7 @@ import { container as appContainer } from "@medusajs/framework";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { recordAudit, type AuditActor } from "../audit/record";
 import { GATEWAYS } from "./gateways";
+import { newerOrder } from "./unsettled-payments";
 
 // What else about online money needs a person, and that the payments themselves do not show
 // (issue 518): entries of the activity log that stay in the staff list until staff settle them
@@ -9,7 +10,10 @@ import { GATEWAYS } from "./gateways";
 // changed in the log. All kinds carry `gateway`, `reference` and `amount` alike.
 
 const STOCK = "order.paid_without_stock";
-/** Listed only when the shop could not save the payment: a saved one is listed from its data. */
+/**
+ * Listed only when the shop has no such payment (it could not be saved, or its session is gone):
+ * a saved one is listed from its data. The customer is read from the cart, never kept in the log.
+ */
 const UNSAVED = "payment.refund_needed";
 const settledOf = (action: string) => `${action}_settled`;
 
@@ -19,9 +23,14 @@ export type StaffNote = {
   kind: "paid_without_stock" | "payment_not_saved";
   gateway: string;
   reference: string;
-  amount: number;
+  /** Null when the gateway took another amount than was asked: the panel shows it. */
+  amount: number | null;
   at: string;
+  customer: string | null;
+  phone: string | null;
   order: { id: string; display_id: number } | null;
+  /** A later order with the same phone or email. A hint, nothing more. */
+  newer_order: { id: string; display_id: number } | null;
   /** Products of the order that are short. */
   products: { title: string; short: number }[];
 };
@@ -40,6 +49,11 @@ type Row = {
   } | null;
   order_id: string | null;
   display_id: number | null;
+  first_name: string | null;
+  last_name: string | null;
+  phone: string | null;
+  newer_id: string | null;
+  newer_display_id: number | null;
 };
 type Knex = {
   raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: unknown[] }>;
@@ -53,9 +67,17 @@ async function rows(id?: string): Promise<Row[]> {
     `select * from (
        select distinct on (e.action, e.entity_id)
               e.id, e.action, e.entity_type, e.entity_id, e.created_at, e.after,
-              o.id as order_id, o.display_id
+              o.id as order_id, o.display_id,
+              coalesce(sa.first_name, ba.first_name) as first_name,
+              coalesce(sa.last_name, ba.last_name) as last_name,
+              coalesce(sa.phone, ba.phone) as phone,
+              newer.id as newer_id, newer.display_id as newer_display_id
          from audit_entry e
          left join "order" o on e.entity_type = 'order' and o.id = e.entity_id
+         left join cart on e.entity_type = 'payment' and cart.id = e.after ->> 'cart_id'
+         left join cart_address sa on sa.id = cart.shipping_address_id
+         left join cart_address ba on ba.id = cart.billing_address_id
+         ${newerOrder("e.created_at", "e.entity_type = 'payment'")}
         where (e.entity_type, e.action) in (('order', ?), ('payment', ?))
           and (e.entity_type = 'order'
                or not exists (select 1 from payment p where p.payment_session_id = e.entity_id))
@@ -78,9 +100,12 @@ export const staffNotes = async (): Promise<StaffNote[]> =>
     kind: r.action === STOCK ? "paid_without_stock" : "payment_not_saved",
     gateway: GATEWAYS.find((g) => g.slug === r.after?.gateway)?.name ?? "",
     reference: r.after?.reference ?? "",
-    amount: Number(r.after?.amount ?? 0),
+    amount: Number(r.after?.amount) || null,
     at: new Date(r.created_at).toISOString(),
+    customer: [r.first_name, r.last_name].filter(Boolean).join(" ") || null,
+    phone: r.phone,
     order: r.order_id ? { id: r.order_id, display_id: Number(r.display_id) } : null,
+    newer_order: r.newer_id ? { id: r.newer_id, display_id: Number(r.newer_display_id) } : null,
     products: r.after?.products ?? [],
   }));
 

@@ -1,3 +1,4 @@
+import { tellRefundNeeded } from "./refund-needed";
 import { SENT_NOT_RECORDED } from "./section-titles";
 import {
   AbstractPaymentProvider,
@@ -422,12 +423,13 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return panelReference(this.slug, data);
   }
 
-  /** Money the shop holds that no staff member has refunded: told once, in the log and the audit. */
-  private async refundNeeded(data: SessionData, amount: string) {
-    this.refundByHand(data, amount);
-    await this.audit("payment.refund_needed", String(data.ref), {
-      amount,
+  /** Money the shop holds that no staff member has refunded: told once (`tellRefundNeeded`). */
+  private refundNeeded(data: SessionData, amount: string) {
+    return tellRefundNeeded({
+      gateway: this.slug,
+      ref: String(data.ref),
       reference: this.reference(data),
+      amount,
     });
   }
 

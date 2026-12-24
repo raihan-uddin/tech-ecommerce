@@ -982,7 +982,12 @@ medusaIntegrationTestRunner({
             expect(audit.rows).toEqual([
               {
                 action: "payment.refund_needed",
-                after: { gateway: "bkash", reference: ref, amount: total },
+                after: {
+                  gateway: "bkash",
+                  reference: ref,
+                  amount: total,
+                  cart_id: expect.any(String),
+                },
               },
             ]);
             // The books still show the money as taken and not given back.

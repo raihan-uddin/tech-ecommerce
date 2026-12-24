@@ -74,6 +74,23 @@ type Knex = {
 };
 const pg = () => appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
 
+/**
+ * SQL: a later order (`newer`) with the same phone or email as the cart (`cart`, with its
+ * addresses `sa` and `ba`) whose payment has no order.
+ */
+export const newerOrder = (since: string, when: string) => `left join lateral (
+         select n.id, n.display_id
+           from "order" n
+           left join order_address na on na.id = n.shipping_address_id
+          where ${when} and n.created_at > ${since} and n.deleted_at is null
+            and n.status <> 'canceled'
+            and (lower(n.email) = lower(cart.email)
+                 or (length(regexp_replace(na.phone, '[^0-9]', '', 'g')) >= 10
+                     and right(regexp_replace(na.phone, '[^0-9]', '', 'g'), 10)
+                       = right(regexp_replace(coalesce(sa.phone, ba.phone), '[^0-9]', '', 'g'), 10)))
+          order by n.created_at limit 1
+       ) newer on true`;
+
 type Filter = { paymentId?: string; orderIds?: string[]; now?: boolean; settled?: boolean };
 
 /**
@@ -113,18 +130,7 @@ async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise
                            and ot.deleted_at is null), 0), 2) as counted
          ) s
        ) m
-       left join lateral (
-         select n.id, n.display_id
-           from "order" n
-           left join order_address na on na.id = n.shipping_address_id
-          where o.id is null and n.created_at > p.captured_at and n.deleted_at is null
-            and n.status <> 'canceled'
-            and (lower(n.email) = lower(cart.email)
-                 or (length(regexp_replace(na.phone, '[^0-9]', '', 'g')) >= 10
-                     and right(regexp_replace(na.phone, '[^0-9]', '', 'g'), 10)
-                       = right(regexp_replace(coalesce(sa.phone, ba.phone), '[^0-9]', '', 'g'), 10)))
-          order by n.created_at limit 1
-       ) newer on true
+       ${newerOrder("p.captured_at", "o.id is null")}
       where p.provider_id = any(?) and p.deleted_at is null and p.captured_at is not null
         and p.captured_at <= now() - make_interval(mins => case when o.id is null then ?::int else ?::int end)
         and (?::text is null or p.id = ?)

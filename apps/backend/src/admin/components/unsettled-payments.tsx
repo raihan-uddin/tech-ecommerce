@@ -38,8 +38,11 @@ type StaffNote = {
   kind: "paid_without_stock" | "payment_not_saved";
   gateway: string;
   reference: string;
-  amount: number;
+  amount: number | null;
   at: string;
+  customer: string | null;
+  phone: string | null;
+  newer_order: OrderRef | null;
   order: OrderRef | null;
   products: { title: string; short: number }[];
 };
@@ -74,6 +77,20 @@ function OrderLink({ order }: { order: OrderRef }) {
     <Link to={`/orders/${order.id}`} className="text-ui-fg-interactive-hover hover:underline">
       {t({ en: `Order #${order.display_id}`, bn: `অর্ডার #${order.display_id}` })}
     </Link>
+  );
+}
+
+/** Paid, no order: a later order with the same phone or email. */
+function NewerOrder({ order }: { order: OrderRef }) {
+  const { t } = useLang();
+  return (
+    <Text size="small">
+      <OrderLink order={order} />{" "}
+      {t({
+        en: "came later with the same phone or email. Check with the customer.",
+        bn: "পরে একই ফোন বা ইমেইল দিয়ে এসেছে। গ্রাহকের সাথে কথা বলে দেখুন।",
+      })}
+    </Text>
   );
 }
 
@@ -149,15 +166,7 @@ function PaymentRow({ p }: { p: Payment }) {
                 })}
           </Text>
         )}
-        {p.newer_order && (
-          <Text size="small">
-            <OrderLink order={p.newer_order} />{" "}
-            {t({
-              en: "came later with the same phone or email. Check with the customer.",
-              bn: "পরে একই ফোন বা ইমেইল দিয়ে এসেছে। গ্রাহকের সাথে কথা বলে দেখুন।",
-            })}
-          </Text>
-        )}
+        {p.newer_order && <NewerOrder order={p.newer_order} />}
       </div>
       <div className="flex flex-wrap items-end gap-2">
         {p.order && !p.order.cancelled && can("payments.mark_paid") && (
@@ -319,10 +328,12 @@ function NoteRow({ n }: { n: StaffNote }) {
     <li className="flex flex-col gap-y-3 px-6 py-3">
       <div className="flex flex-col">
         <Text size="small" weight="plus">
-          {n.gateway} · {formatTakaExact(n.amount)} · {n.reference}
+          {[n.gateway, n.amount && formatTakaExact(n.amount), n.reference]
+            .filter(Boolean)
+            .join(" · ")}
         </Text>
         <Text size="small" className="text-ui-fg-subtle">
-          {shortDate(n.at, lang)}
+          {[shortDate(n.at, lang), n.customer, n.phone].filter(Boolean).join(" · ")}
         </Text>
         <Text size="small">
           {n.order && (
@@ -345,6 +356,7 @@ function NoteRow({ n }: { n: StaffNote }) {
             )
             .join(", ")}
         </Text>
+        {n.newer_order && <NewerOrder order={n.newer_order} />}
       </div>
       {can("payments.mark_paid") && (
         <div className="flex flex-wrap items-end gap-2">

@@ -60,9 +60,15 @@ export const keepGatewayEvent = (
     }),
   );
 
-/** What the notification ended in. A repeat keeps the outcome of the first one. */
+/**
+ * What the notification ended in. A repeat keeps the outcome of the first one, and writes its
+ * own when that is missing: the server stopped before it was saved.
+ */
 export async function eventOutcome(event: KeptEvent, outcome: WebhookOutcome) {
-  if (event?.created) await quietly(() => store().updateWebhookEvents({ id: event.id, outcome }));
+  if (!event) return;
+  await quietly(() =>
+    store().updateWebhookEvents({ selector: { id: event.id, outcome: null }, data: { outcome } }),
+  );
 }
 
 /** The notification makes the shop ask the gateway: no outcome until `closeHandedOver`. */
@@ -97,7 +103,11 @@ export async function closeHandedOver(
  * - `taken`: captured, neither refunded nor cancelled, and no order: the server stopped between
  *   the two, and completing the cart again places the order.
  * - `ordered`: its cart has an order.
- * - `returned`: refunded, or cancelled because the order could not be created.
+ * - `returned`: refunded, cancelled because the order could not be created, or left to staff to
+ *   refund. Medusa asks for a refund when an order fails; ours is refused until staff approve it
+ *   and its row stays, deleted. From then on staff may be sending the money back, so nothing may
+ *   place an order with it: neither a notification nor the shopper's return (the cart's
+ *   `validate` hook asks this too).
  * - `odd`: settled without an order in any other way.
  */
 export type PaymentStanding = "unknown" | "open" | "taken" | "ordered" | "returned" | "odd";
@@ -113,7 +123,7 @@ export async function paymentStanding(reference: string): Promise<PaymentStandin
             exists (select 1 from capture c
                      where c.payment_id = p.id and c.deleted_at is null) as captured,
             exists (select 1 from refund r
-                     where r.payment_id = p.id and r.deleted_at is null) as refunded,
+                     where r.payment_id = p.id) as refunded,
             exists (select 1 from cart_payment_collection cpc
                       join order_cart oc on oc.cart_id = cpc.cart_id and oc.deleted_at is null
                      where cpc.payment_collection_id = ps.payment_collection_id

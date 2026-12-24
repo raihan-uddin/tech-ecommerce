@@ -5,6 +5,7 @@ import { createApiKeysWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAudit } from "../../src/lib/audit/record";
 import { fakeCouriers, STEADFAST_VALUES } from "../../src/lib/courier-api/__tests__/fixtures";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { tellRefundNeeded } from "../../src/lib/payments/refund-needed";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -629,10 +630,12 @@ medusaIntegrationTestRunner({
           order: 1,
           products: [{ title: "Test camera", short: 2 }],
         });
-        await log("payment.refund_needed", "payment", "payses_LOST", {
-          ...money,
-          reference: "LOST",
-        });
+        // A payment the shop has no session of (any more), told twice: one entry.
+        const { cartId } = await gatewayCart(api, container);
+        const lost = { ...money, gateway: "sslcommerz" as const, ref: "LOST", reference: "LOST" };
+        expect(await tellRefundNeeded({ ...lost, cart_id: cartId })).toBe(true);
+        expect(await tellRefundNeeded({ ...lost, cart_id: cartId })).toBe(false);
+        const later = await paidOrder();
         // The payment behind this one is saved, so its data says whether anything is left to do.
         await log("payment.refund_needed", "payment", `payses_${ref}`, {
           ...money,
@@ -650,7 +653,17 @@ medusaIntegrationTestRunner({
             order: { id: orderId },
             products: [{ title: "Test camera", short: 2 }],
           },
-          { kind: "payment_not_saved", reference: "LOST", order: null, products: [] },
+          {
+            kind: "payment_not_saved",
+            gateway: "SSLCOMMERZ",
+            reference: "LOST",
+            amount: 5060,
+            customer: "Test Shopper",
+            phone: "01700000000",
+            order: null,
+            newer_order: { id: later.orderId },
+            products: [],
+          },
         ]);
         const settle = (note: string, headers: object = owner) =>
           post(`/admin/unsettled-payments/notes/${open[0].id}/settle`, { note }, headers);
