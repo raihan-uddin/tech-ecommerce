@@ -64,6 +64,14 @@ it("the order's own timeline keeps its first delivery", async () => {
   expect(view.shipments).toHaveLength(1);
 });
 
+it("a pickup order stays one when its replacement is delivered", async () => {
+  const pickup = { id: "sm_1", shipping_option_id: "so_pickup" };
+  const sent = { id: "sm_2", shipping_option_id: "so_dhaka" };
+  const o = { ...order(first), shipping_methods: [sent, pickup] };
+  const view = await trackingView(container, o, [exchange({ shipping_methods: [sent] })]);
+  expect(view.fulfilment).toBe("pickup");
+});
+
 it("each of the replacement's parcels, and what is in none of them", async () => {
   const read = async (...f: ReturnType<typeof parcel>[]) =>
     (await exchangeViews(container, order(first, ...f), [exchange()], true))[0]!;

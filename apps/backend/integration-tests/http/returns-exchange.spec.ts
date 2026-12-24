@@ -447,12 +447,11 @@ medusaIntegrationTestRunner({
         const looked = await order.lookup();
         expect(looked).toMatchObject({ status: "delivered", exchanges: [waiting] });
         const title = "Camera with counted stock";
-        const [named] = await exchangeViews(
-          container,
-          { metadata: null },
-          await orderExchanges(container, [order.id]),
-          true,
-        );
+        const [accepted] = await orderExchanges(container, [order.id]);
+        expect(accepted!.shipping_methods).toEqual([
+          { id: expect.any(String), shipping_option_id: deliveryOptionId },
+        ]);
+        const [named] = await exchangeViews(container, { metadata: null }, [accepted!], true);
         expect(named).toMatchObject({
           replacement: [{ title, quantity: 1 }],
           to_return: [{ item_id: order.itemId, title, quantity: 1 }],

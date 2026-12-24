@@ -19,7 +19,7 @@ export type OrderExchange = {
   begun_at: string;
   replacement: Unit[];
   to_return: (Unit & { received: number })[];
-  shipping_methods: { shipping_option_id?: string | null }[];
+  shipping_methods: { id?: string; shipping_option_id?: string | null }[];
 };
 
 type LineRow = {
@@ -34,7 +34,7 @@ type Row = {
   type?: string;
   created_at: string | Date;
   additional_items?: (LineRow | null)[] | null;
-  shipping_methods?: ({ shipping_option_id?: string | null } | null)[] | null;
+  shipping_methods?: ({ id?: string; shipping_option_id?: string | null } | null)[] | null;
   return?: { id: string; canceled_at?: unknown; items?: (LineRow | null)[] | null } | null;
 };
 
@@ -43,6 +43,7 @@ const FIELDS = [
   "id",
   "order_id",
   "created_at",
+  "shipping_methods.id",
   "shipping_methods.shipping_option_id",
   "return.id",
   "return.canceled_at",

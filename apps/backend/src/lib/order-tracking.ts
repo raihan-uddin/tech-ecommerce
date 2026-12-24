@@ -60,6 +60,7 @@ export const TRACKING_FIELDS = [
   "display_id",
   "status",
   "metadata",
+  "shipping_methods.id",
   "shipping_methods.shipping_option_id",
   ...FULFILLMENT_FIELDS.map((f) => `fulfillments.${f}`),
   // Which parcels are a replacement's (issue 2098).
@@ -76,7 +77,7 @@ export type TrackingOrderRow = {
   display_id: number;
   status: string;
   metadata: Record<string, unknown> | null;
-  shipping_methods?: { shipping_option_id?: string | null }[];
+  shipping_methods?: { id?: string; shipping_option_id?: string | null }[];
   fulfillments?: Parameters<typeof onlyReplacements>[0][];
   payment_collections?: {
     payments?: { captured_at?: unknown; canceled_at?: unknown; captures?: unknown[] }[];
@@ -108,7 +109,12 @@ export async function trackingView(
       .filter((d): d is string => !!d)
       .sort()
       .at(-1) ?? null;
-  const fulfilment = await fulfilmentType(container, order);
+  // How the order itself is brought: a replacement may come another way.
+  const others = new Set(exchanges.flatMap((e) => e.shipping_methods.map((m) => m.id)));
+  const fulfilment = await fulfilmentType(container, {
+    ...order,
+    shipping_methods: order.shipping_methods?.filter((m) => !m.id || !others.has(m.id)),
+  });
   const milestones = milestonesOf(order.metadata);
   const status: TrackingStatus =
     order.status === "canceled"
