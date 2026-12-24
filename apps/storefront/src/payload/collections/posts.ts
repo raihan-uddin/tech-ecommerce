@@ -8,7 +8,12 @@ import {
 } from "../access.ts";
 import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
-import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
+import {
+  noteDraftSave,
+  revalidateContent,
+  revalidateContentDelete,
+} from "../revalidate-content.ts";
+import { keepScheduledText } from "../scheduled-jobs.ts";
 import { SLUG, readingMinutes, richTextPlain, slugify, validateGuideSlug } from "../text.ts";
 
 // Articles: buying guides, comparisons, reviews, … (#516; pages /guides and /guides/{slug} in
@@ -46,10 +51,13 @@ export const Posts: CollectionConfig = {
     delete: contentPublish,
   },
   endpoints: [previewLinkEndpoint("posts")],
-  versions: { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 50 },
+  // "Schedule publish" (issue 580): a queued job publishes or unpublishes at the chosen time, as
+  // the person who scheduled it (so it needs content.publish then and when it runs).
+  versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
-    beforeOperation: [draftsOnlyWithoutPublish],
+    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave],
     beforeChange: [
+      keepScheduledText,
       // The first publish stamps the date shown as "Published"; editors may change it.
       ({ data }) =>
         data._status === "published" && !data.publishedAt
@@ -60,6 +68,15 @@ export const Posts: CollectionConfig = {
     afterDelete: [revalidateContentDelete],
   },
   fields: [
+    // Scheduled events, with the failed and overdue ones (issue 580).
+    {
+      name: "scheduleStatus",
+      type: "ui",
+      admin: {
+        position: "sidebar",
+        components: { Field: "./payload/admin/schedule-status.tsx#ScheduleStatus" },
+      },
+    },
     { name: "title", type: "text", required: true, localized: true },
     {
       name: "slug",
