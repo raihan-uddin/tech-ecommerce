@@ -45,15 +45,18 @@ if (env.PAYLOAD_ADMIN === "on") {
  * R2 for uploads: the CMS's OWN bucket and token (PAYLOAD_S3_*), never the product media bucket.
  * R2 tokens are per bucket, so a CMS token cannot touch product photos. Public URLs from
  * PAYLOAD_S3_FILE_URL (e.g. https://cms-media.<domain>). Not set = local files (development).
+ * The shop's container knows that public address only: enough for the images' URLs, and no client
+ * is made before an upload.
  */
 const r2 =
-  env.PAYLOAD_S3_BUCKET &&
-  env.PAYLOAD_S3_ENDPOINT &&
-  env.PAYLOAD_S3_ACCESS_KEY_ID &&
-  env.PAYLOAD_S3_SECRET_ACCESS_KEY
+  (readOnly && env.PAYLOAD_S3_FILE_URL) ||
+  (env.PAYLOAD_S3_BUCKET &&
+    env.PAYLOAD_S3_ENDPOINT &&
+    env.PAYLOAD_S3_ACCESS_KEY_ID &&
+    env.PAYLOAD_S3_SECRET_ACCESS_KEY)
     ? [
         s3Storage({
-          bucket: env.PAYLOAD_S3_BUCKET,
+          bucket: env.PAYLOAD_S3_BUCKET ?? "",
           collections: {
             media: {
               generateFileURL: ({ filename, prefix }) =>
@@ -65,8 +68,8 @@ const r2 =
             region: "auto",
             forcePathStyle: true,
             credentials: {
-              accessKeyId: env.PAYLOAD_S3_ACCESS_KEY_ID,
-              secretAccessKey: env.PAYLOAD_S3_SECRET_ACCESS_KEY,
+              accessKeyId: env.PAYLOAD_S3_ACCESS_KEY_ID ?? "",
+              secretAccessKey: env.PAYLOAD_S3_SECRET_ACCESS_KEY ?? "",
             },
           },
         }),

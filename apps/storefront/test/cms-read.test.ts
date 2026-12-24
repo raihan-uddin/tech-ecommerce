@@ -120,3 +120,19 @@ it("Payload in the shop's container never migrates, seeds, runs jobs or gets the
   expect(config).toMatch(/autoRun: env.PAYLOAD_ADMIN === "on" \?/);
   expect(config).toMatch(/secret: readOnly \? randomBytes/);
 });
+
+it("an image's address in the shop comes from the public address alone, without storage keys", async () => {
+  vi.doUnmock("@payload-config");
+  vi.doUnmock("payload");
+  vi.stubEnv("PAYLOAD_S3_FILE_URL", "https://cms-media.shop.test");
+  vi.resetModules();
+  const config = await (await import("../src/payload.config.ts")).default;
+  const media = config.collections.find(({ slug }) => slug === "media")!;
+  const url = media.fields.find((field) => "name" in field && field.name === "url") as {
+    hooks: { afterRead: ((args: object) => unknown)[] };
+  };
+  let value: unknown = "/cms/api/media/file/camera.webp";
+  for (const hook of url.hooks.afterRead)
+    value = await hook({ value, data: { filename: "camera.webp" }, req: { payload: { config } } });
+  expect(value).toBe("https://cms-media.shop.test/camera.webp");
+}, 30_000);
