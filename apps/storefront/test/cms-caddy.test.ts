@@ -28,7 +28,9 @@ describe("CMS routing in Caddy", () => {
     expect(admin).toMatch(/^\s*import cloudflare_access$/m);
     expect(admin.indexOf("import cloudflare_access")).toBeLessThan(admin.indexOf("handle"));
     expect(admin).toMatch(/^\s*@cms path \/cms \/cms\/\* \/_next\/\*$/m);
-    expect(admin).toMatch(/handle @cms \{\s*import upstream storefront-cms:3000\s*\}/);
+    expect(admin).toMatch(
+      /handle @cms \{\s*import next_internal\s*import upstream storefront-cms:3000\s*\}/,
+    );
   });
 
   it("Medusa's admin keeps its paths, and they do not overlap the CMS", () => {

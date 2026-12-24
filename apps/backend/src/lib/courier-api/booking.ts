@@ -80,7 +80,7 @@ export async function courierActions(
   return actions;
 }
 
-type FulfilmentRow = {
+export type FulfilmentRow = {
   id: string;
   created_at: string | Date;
   shipped_at?: unknown;
@@ -88,7 +88,7 @@ type FulfilmentRow = {
   metadata?: Record<string, unknown> | null;
   items?: { line_item_id?: string | null; quantity: number; title?: string | null }[];
 };
-type OrderRow = {
+export type OrderRow = {
   id: string;
   display_id: number;
   shipping_address?: Record<string, string | null> | null;
@@ -141,15 +141,12 @@ export function pendingOf(f: { metadata?: Record<string, unknown> | null }): Pen
 }
 
 /**
- * The parcel for one fulfilment, from the order's delivery address. Cash on Delivery money not
- * yet recorded goes on the first parcel booked; later parcels of the same order collect nothing.
+ * Where a fulfilment stands among the order's parcels and what its courier collects: `n` of
+ * `count` (cancelled ones left out, oldest first), the reference the courier gets, and the Cash
+ * on Delivery amount. Money not yet recorded goes on the first parcel booked; later parcels of
+ * the same order collect nothing. The booking and the printed label (issue 495) both read this.
  */
-export function parcelFor(order: OrderRow, f: FulfilmentRow): Parcel {
-  const a = order.shipping_address ?? {};
-  const phone = normalizeBdMobile(a.phone ?? "");
-  if (!phone) {
-    throw invalid("The delivery address has no valid mobile number. Book this parcel by hand.");
-  }
+export function parcelOf(order: OrderRow, f: { id: string }) {
   const parcels = (order.fulfillments ?? [])
     .filter((x) => !x.canceled_at)
     .sort((x, y) => +new Date(x.created_at) - +new Date(y.created_at));
@@ -159,15 +156,31 @@ export function parcelFor(order: OrderRow, f: FulfilmentRow): Parcel {
     .filter((p) => p.provider_id === COD_PROVIDER && !p.captured_at && !p.canceled_at)
     .reduce((sum, p) => sum + Number(p.amount), 0);
   const othersBooked = parcels.some((x) => x.id !== f.id && bookingOf(x));
+  return {
+    n,
+    count: parcels.length,
+    reference: n > 1 ? `${order.display_id}-${n}` : String(order.display_id),
+    cod_amount: othersBooked ? 0 : Math.round(due),
+  };
+}
+
+/** The parcel for one fulfilment, from the order's delivery address. */
+export function parcelFor(order: OrderRow, f: FulfilmentRow): Parcel {
+  const a = order.shipping_address ?? {};
+  const phone = normalizeBdMobile(a.phone ?? "");
+  if (!phone) {
+    throw invalid("The delivery address has no valid mobile number. Book this parcel by hand.");
+  }
+  const { reference, cod_amount } = parcelOf(order, f);
   const items = f.items ?? [];
   return {
-    reference: n > 1 ? `${order.display_id}-${n}` : String(order.display_id),
+    reference,
     recipient_name: [a.first_name, a.last_name].filter(Boolean).join(" ").trim(),
     recipient_phone: phone,
     recipient_address: [a.address_1, a.address_2, a.city, a.province, a.postal_code]
       .filter(Boolean)
       .join(", "),
-    cod_amount: othersBooked ? 0 : Math.round(due),
+    cod_amount,
     item_quantity: items.reduce((sum, i) => sum + Number(i.quantity), 0) || 1,
     item_description: items.map((i) => `${i.quantity} × ${i.title ?? "item"}`).join(", "),
   };

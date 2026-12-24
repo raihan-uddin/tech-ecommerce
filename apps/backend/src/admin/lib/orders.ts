@@ -252,6 +252,20 @@ export function trackingUrlError(url: string): Text | null {
   }
 }
 
+/** The server refuses a shorter tracking number (issue 1619, lib/order-tracking.ts). */
+const TRACKING_NUMBER_MIN = 6;
+
+/** Null while the field is empty (the button is off) or the number is long enough. */
+export function trackingNumberError(tracking: string): Text | null {
+  const n = tracking.trim().length;
+  return n > 0 && n < TRACKING_NUMBER_MIN
+    ? {
+        en: `Enter the full tracking number (at least ${TRACKING_NUMBER_MIN} characters)`,
+        bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে ৬ অক্ষর)",
+      }
+    : null;
+}
+
 /**
  * A stored tracking link as an `href`, or null when it is not http(s) (security review L1):
  * labels written before the server check, or through another route, are never made a link.

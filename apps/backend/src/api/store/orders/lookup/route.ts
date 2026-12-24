@@ -20,11 +20,10 @@ export const OrderLookupBody = z.object({
 /** Only recent orders can be looked up: an old order number + phone pair stops working. */
 export const LOOKUP_MAX_AGE_DAYS = 60;
 
-type Row = TrackingOrderRow & {
-  created_at: string | Date;
-  updated_at: string | Date;
-  shipping_address?: { phone?: string | null } | null;
-};
+type Row = TrackingOrderRow & { created_at: string | Date; updated_at: string | Date };
+
+/** An id no order has: the filter for a tracking number that matched no parcel. */
+const NO_ORDER = "-";
 
 /**
  * POST /store/orders/lookup {display_id | tracking_number, phone} (#710, issue 505): a guest's
@@ -35,6 +34,9 @@ type Row = TrackingOrderRow & {
  * - One answer for every failure (unknown number, wrong phone, unusable input, an order older
  *   than LOOKUP_MAX_AGE_DAYS, a draft order): 404, so the route does not tell which order
  *   numbers exist.
+ * - The same queries for every failure too (issue 1619): the phone is checked on a query that
+ *   also runs when the number matched nothing, and the order is only read in full once the
+ *   phone matches. So the response time does not show that a number belongs to this shop.
  * - No personal data: status, courier, tracking number and link, dates. No name, address, email
  *   or items. The order id only while the guest may still cancel it (`cancel`, issue 1554).
  */
@@ -43,31 +45,41 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const { displayId, trackingNumber, phone } = lookupInput(req.validatedBody);
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
   let order: Row | undefined;
-  let orderIds: string[] = [];
-  if (trackingNumber && phone) {
-    const { data } = await query.graph({
-      entity: "fulfillment",
-      fields: ["id", "order.id"],
-      filters: { labels: { tracking_number: trackingNumber }, canceled_at: null },
-    });
-    orderIds = (data as unknown as { order?: { id: string } | null }[])
-      .map((f) => f.order?.id)
-      .filter((id): id is string => !!id);
-  }
-  if (phone && (displayId || orderIds.length)) {
-    const { data } = await query.graph({
+  if (phone && (displayId || trackingNumber)) {
+    let orderIds: string[] = [];
+    if (trackingNumber) {
+      const { data } = await query.graph({
+        entity: "fulfillment",
+        fields: ["id", "order.id"],
+        filters: { labels: { tracking_number: trackingNumber }, canceled_at: null },
+      });
+      orderIds = (data as unknown as { order?: { id: string } | null }[])
+        .map((f) => f.order?.id)
+        .filter((id): id is string => !!id);
+    }
+    const { data: candidates } = await query.graph({
       entity: "order",
-      fields: [...TRACKING_FIELDS, "created_at", "updated_at", "shipping_address.phone"],
+      fields: ["id", "shipping_address.phone"],
       filters: {
         // The generated filter type takes display_id as text; the column is an integer.
-        ...(displayId ? { display_id: displayId as unknown as string } : { id: orderIds }),
+        ...(displayId
+          ? { display_id: displayId as unknown as string }
+          : { id: orderIds.length ? orderIds : [NO_ORDER] }),
         is_draft_order: false,
         created_at: { $gte: new Date(Date.now() - LOOKUP_MAX_AGE_DAYS * 86_400_000) },
       },
     });
-    order = (data as unknown as Row[]).find(
-      (o) => normalizeBdMobile(o.shipping_address?.phone ?? "") === phone,
-    );
+    const match = (
+      candidates as unknown as { id: string; shipping_address?: { phone?: string | null } | null }[]
+    ).find((o) => normalizeBdMobile(o.shipping_address?.phone ?? "") === phone);
+    if (match) {
+      const { data } = await query.graph({
+        entity: "order",
+        fields: [...TRACKING_FIELDS, "created_at", "updated_at"],
+        filters: { id: match.id },
+      });
+      order = (data as unknown as Row[])[0];
+    }
   }
   if (!order) {
     res.status(404).json({ type: "not_found", message: "Order not found" });
