@@ -35,5 +35,5 @@ d=$(dc exec -T -e STAFF_EMAIL="$EMAIL" medusa-server node -e "$DIGEST_JS")
 [[ $d =~ ^[0-9a-f]{32}$ ]] || die "could not compute the key for $EMAIL"
 echo "clearing staff_login_lock rows of account $d and rl:staff-reset:id:$d"
 dc exec -T postgres psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atqc \
-  "delete from public.staff_login_lock where account_key = '$d'"
+  "delete from public.staff_login_lock where account_key = '$d' and deleted_at is null"
 dc exec -T redis redis-cli del "rl:staff-reset:id:$d"

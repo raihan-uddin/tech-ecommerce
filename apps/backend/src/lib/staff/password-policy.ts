@@ -7,7 +7,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import common from "./common-passwords.json";
-import { accountKey } from "./login-lockout";
+import { accountKey, pgOf } from "./login-lockout";
 import { beforeAnswer, staffLoginSettings } from "./login-settings";
 
 /**
@@ -103,6 +103,34 @@ export async function rememberPassword(
   );
   const old = rows.slice(keep).map((r) => r.id);
   if (old.length) await rbac.deleteStaffPasswordHistories(old);
+}
+
+/** Earlier passwords of a login that belongs to no current staff member are kept this long. */
+export const ORPHAN_HISTORY_DAYS = 30;
+
+/**
+ * Deletes history rows older than `ORPHAN_HISTORY_DAYS` whose login is not that of a current
+ * staff member: someone who left (account deleted or switched off), or an address that was
+ * registered without an invite. Without a list of current staff nothing is deleted.
+ */
+export async function prunePasswordHistory(scope: MedusaContainer, now = Date.now()) {
+  const users = await scope
+    .resolve(Modules.USER)
+    .listUsers({}, { select: ["id", "email"], take: null });
+  const off = await rbacOf(scope).listStaffSecurities(
+    { disabled: true },
+    { select: ["user_id"], take: null },
+  );
+  if (!users || !off) return 0;
+  const left = new Set(off.map((s) => s.user_id));
+  const current = users.filter((u) => u.email && !left.has(u.id)).map((u) => accountKey(u.email));
+  if (!current.length) return 0;
+  const { rows } = await pgOf(scope).raw(
+    `delete from staff_password_history
+      where created_at < ? and not (account_key = any(?)) returning id`,
+    [new Date(now - ORPHAN_HISTORY_DAYS * 24 * 3600_000), current],
+  );
+  return rows.length;
 }
 
 /** The email a reset link was issued for, when the request carries a valid one (not consumed). */

@@ -1,18 +1,29 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { pgOf, pruneLocks } from "../lib/staff/login-lockout";
+import { prunePasswordHistory } from "../lib/staff/password-policy";
 
 /**
- * Deletes failed staff sign-in counts (`staff_login_lock`, issue 288) that ended more than a day
- * ago. Rows are kept per account and network, also for addresses with no account.
+ * Daily clean-up of the staff sign-in tables (issue 288). Each runs on its own: one that fails is
+ * logged and does not stop the others.
+ * - `staff_login_lock`: failed sign-in counts that ended more than a day ago (rows are kept per
+ *   account and network, also for addresses with no account);
+ * - `staff_password_history`: rows older than 30 days of logins that are no current staff member's.
  */
+const PRUNES: [string, (container: MedusaContainer) => Promise<unknown>][] = [
+  ["staff_login_lock", (c) => pruneLocks(pgOf(c))],
+  ["staff_password_history", (c) => prunePasswordHistory(c)],
+];
+
 export default async function pruneStaffLoginLocksJob(container: MedusaContainer) {
-  try {
-    await pruneLocks(pgOf(container));
-  } catch (err) {
-    container
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(`[staff login] prune failed: ${(err as Error).message}`);
+  for (const [table, prune] of PRUNES) {
+    try {
+      await prune(container);
+    } catch (err) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`[staff login] prune of ${table} failed: ${(err as Error).message}`);
+    }
   }
 }
 
