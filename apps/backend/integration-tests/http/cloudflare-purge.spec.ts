@@ -20,9 +20,10 @@ import {
   seedStore,
   type SeedStoreResult,
 } from "../../src/lib/seed-store";
-import { flushRevalidation } from "../../src/lib/storefront-revalidate";
+import { flushRevalidation, revalidateProducts } from "../../src/lib/storefront-revalidate";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -355,6 +356,19 @@ medusaIntegrationTestRunner({
         expect(purges).toHaveLength(0);
         expect(await flushPurge()).toBe(1);
         expect(purges.map((c) => c.body)).toEqual([{ hosts: ["127.0.0.1"] }]);
+      });
+
+      it("what is still waiting is sent when the server stops", async () => {
+        const [p] = await products(1);
+        Object.assign(purgeTiming, { quietMs: 3_600_000, maxWaitMs: 3_600_000 });
+        await revalidateProducts(getContainer(), [p!.id]);
+        expect(purges).toHaveLength(0);
+        // As Medusa does on SIGTERM, for this one module.
+        const module = getContainer().resolve(SHOP_SETTINGS_MODULE) as {
+          __hooks: { onApplicationShutdown(): Promise<void> };
+        };
+        await module.__hooks.onApplicationShutdown();
+        expect(purges.flatMap((c) => c.body.files ?? [])).toContain(`${origin}/purge-camera-0`);
       });
 
       it("without CF_ZONE_ID and CF_PURGE_TOKEN nothing is purged", async () => {

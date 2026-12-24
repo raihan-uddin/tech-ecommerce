@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // does not list works in every test and breaks only in production, so every route under
 // src/app/api must be named here, and the public ones must pass Caddy's pattern.
 
-/** Called by the browser: must be in Caddy's @public_api. `[id]` etc. stand for one segment. */
+/** Called from outside, mostly by the browser: must be in Caddy's @public_api. `[id]` etc. stand for one segment. */
 const PUBLIC = [
   "/api/cart/summary",
   // Where a page sends a shopper whose cart is another customer's (lib/cart.ts pageCart).
@@ -33,6 +33,8 @@ const PUBLIC = [
   "/api/compare",
   // A mail app's one-click unsubscribe (issue 1738).
   "/api/email-opt-out",
+  // The uptime check: `ok` or `unavailable`, nothing else (issue 1872).
+  "/api/status",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):
@@ -75,6 +77,7 @@ describe("storefront /api routes and Caddy's allow-list", () => {
       "/api/users/login",
       "/api/graphql",
       "/api/cart/summary/x",
+      "/api/status/x",
       "/api/account/orders/a/b/invoice",
       "/api/account/orders/../revalidate/invoice",
       "/api/mega-menu/xx",

@@ -71,7 +71,7 @@ import {
 } from "../lib/orders";
 import { parcelCashText, uncollectedText, type ParcelCash } from "../lib/parcel-cash";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { apiGet, apiPost, errorText, isRefusal } from "../lib/sdk";
 
 type OrderView = {
   id: string;
@@ -796,6 +796,12 @@ const CASH_TEXT = {
   },
 } as const;
 
+/** `button` is the button's own Bangla text: Cash on Delivery and showroom have different ones. */
+const cashUnsure = (button: string) => ({
+  en: "It is not certain that the cash is recorded. Load this page again. If the button is still here, try again. If the button is gone and the order still shows money to pay, tell the developer.",
+  bn: `ক্যাশ রেকর্ড হয়েছে কি না নিশ্চিত নয়। পেজটি আবার লোড করুন। "${button}" বাটনটি এখনো থাকলে আবার চেষ্টা করুন। বাটনটি আর নেই, কিন্তু অর্ডারে এখনো টাকা বাকি দেখালে ডেভেলপারকে জানান।`,
+});
+
 /**
  * Cash on Delivery money (#801) and pay-at-showroom money (#823): after delivery or pickup the
  * payment is still only authorised, and nothing on Medusa's page asks for it. This records the
@@ -826,7 +832,8 @@ function CashSection({
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    // No clear answer: the payment may be saved without the order's balance (Medusa's own gap).
+    onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
   });
   if (!due.length) return null;
   async function confirm(p: Payment) {
