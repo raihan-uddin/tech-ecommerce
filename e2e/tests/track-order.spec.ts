@@ -418,7 +418,7 @@ for (const prefix of ["", "/bn"] as const) {
     await look();
     await expect(states).toHaveCount(0);
     for (const [state, text] of [
-      ["accepted", prefix ? /এই রিটার্নটি অনুমোদন করা হয়েছে/ : /This return has been accepted/],
+      ["accepted", prefix ? /এই রিটার্নের পণ্য ফেরত দিতে পারবেন/ : /This return has been accepted/],
       ["received", prefix ? /এই রিটার্নের পণ্য আমরা পেয়েছি/ : /We have received products/],
       ["declined", prefix ? /অনুরোধটি আমরা গ্রহণ করতে পারিনি/ : /We could not accept this return/],
     ] as const) {
