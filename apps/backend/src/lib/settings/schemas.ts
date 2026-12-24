@@ -39,7 +39,7 @@ type SettingsPackage = {
   BUILDER_ACCESSORY_KEYS: readonly string[];
   defaultTheme(client: unknown): Record<string, unknown>;
   PAYMENT_MARKS: readonly string[];
-  PAYMENT_METHOD_CODES: readonly ["cod", "showroom", "sslcommerz", "bkash"];
+  PAYMENT_METHOD_CODES: readonly ["cod", "showroom", "sslcommerz", "bkash", "nagad"];
   paymentRules(saved: unknown): PaymentMethodRule[];
   DEFAULT_ON_FLAGS: readonly DefaultOnFlag[];
   themeFlagValue(flags: unknown, flag: string): boolean;
