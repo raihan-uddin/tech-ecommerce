@@ -258,7 +258,7 @@ medusaIntegrationTestRunner({
         expect(refused.data.message).toMatch(
           /^One step on this order is not finished yet: order edit\./,
         );
-        expect((await open()).actions).toHaveLength(1);
+        expect(await open()).toMatchObject({ change_type: "edit" });
         expect((await post(`${edit}/confirm`)).status).toBe(200);
 
         expect((await post(edit)).status).toBe(200); // the second, empty one

@@ -769,8 +769,9 @@ medusaIntegrationTestRunner({
         );
         const parcel = `/admin/orders/${id}/fulfillments/${f!.id}`;
         await begin(id);
-        const labels = [{ tracking_number: "RR-2", tracking_url: "", label_url: "" }];
-        expect((await post(`${parcel}/shipments`, { items, labels })).status).toBe(200);
+        const labels = [{ tracking_number: "RR-123456", tracking_url: "", label_url: "" }];
+        const shipped = await post(`${parcel}/shipments`, { items, labels });
+        expect([shipped.status, shipped.data.message]).toEqual([200, undefined]);
         await begin(id);
         expect((await post(`${parcel}/mark-as-delivered`)).status).toBe(200);
         expect(await openChanges(id)).toBe(0);
