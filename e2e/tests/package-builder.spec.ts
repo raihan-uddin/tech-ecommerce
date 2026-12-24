@@ -2208,6 +2208,13 @@ test.describe("on", () => {
   // Issue 2102: the engine answers late or not at all (the mock's builder-evaluate hook).
   const engine = (request: APIRequestContext, body?: object) =>
     request.post(`${MOCK}/__mock/builder-evaluate`, body ? { data: body } : {});
+  // Also when a test ends early (a time limit closes its own request context before `finally`):
+  // the next test never meets a slow or failing engine.
+  test.afterEach(async ({ playwright }) => {
+    const api = await playwright.request.newContext();
+    await api.post(`${MOCK}/__mock/builder-evaluate`);
+    await api.dispose();
+  });
   /** The price on screen is the engine's price for the answers in the URL, and nothing waits. */
   async function pricedForUrl(page: Page, request: APIRequestContext, phone: boolean) {
     await expect(page.locator('aside[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
@@ -2332,7 +2339,11 @@ test.describe("on", () => {
             await expect(page.locator("aside").getByRole("button", { name: add })).toHaveCount(0);
 
           // Still failing: the message comes back. Working again: the last answers' package.
+          // The engine is put back only after the server answered this try: the button is still
+          // on screen for a moment after the click, so seeing it proves nothing.
+          const answered = page.waitForResponse((r) => !!r.request().headers()["next-action"]);
           await retry.click();
+          await answered;
           await expect(retry).toBeVisible();
           await engine(request);
           await retry.click();
