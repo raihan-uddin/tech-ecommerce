@@ -42,6 +42,8 @@ const NAV_ID = "category-nav";
 const SCRIM_ID = "category-nav-scrim";
 
 export interface HeaderProps {
+  /** Info pages unpublished in the CMS: no link to them (issue 1893). */
+  hiddenPages?: readonly string[];
   locale: Locale;
   t: HeaderT;
   name: string;
@@ -362,7 +364,7 @@ export function Header(p: HeaderProps) {
       ["track-order", routes.trackOrder, t("trackOrder"), IconTruck],
       ["help", routes.help, t("help"), IconHeadset],
     ] as const
-  ).filter(([slug]) => hasContentPage(slug, locale));
+  ).filter(([slug]) => hasContentPage(slug, locale) && !p.hiddenPages?.includes(slug));
   const utility = [
     ...(p.offers ? [["offers", routes.offers, t("offersDeals"), IconGift] as const] : []),
     ...(p.stores ? [["stores", routes.stores, t("storeLocator"), IconMapPin] as const] : []),

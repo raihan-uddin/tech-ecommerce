@@ -79,6 +79,8 @@ export interface FooterProps {
   paymentGateway?: string | null | undefined;
   /** Blog link, only when this language has a published article (issue 519). */
   guides?: boolean;
+  /** Info pages unpublished in the CMS: no link to them (issue 1893). */
+  hiddenPages?: readonly string[];
   /** "Pay at showroom" mark; off while store pickup is switched off (issue 1434). */
   showroomPay?: boolean;
   /**
@@ -109,6 +111,7 @@ export function Footer({
   paymentMarks = [],
   paymentGateway,
   guides = false,
+  hiddenPages = [],
   showroomPay = true,
   columns,
 }: FooterProps) {
@@ -141,7 +144,7 @@ export function Footer({
       ["delivery", routes.delivery, "delivery"],
       ["warranty", routes.warranty, "warranty"],
     ] as const
-  ).filter(([, , slug]) => hasContentPage(slug, locale));
+  ).filter(([, , slug]) => hasContentPage(slug, locale) && !hiddenPages.includes(slug));
   const documented = (
     [
       ["about", routes.about, "about"],
@@ -149,7 +152,7 @@ export function Footer({
       ["terms", routes.terms, "terms"],
       ["privacy", routes.privacy, "privacy"],
     ] as const
-  ).filter(([, , slug]) => hasContentPage(slug, locale));
+  ).filter(([, , slug]) => hasContentPage(slug, locale) && !hiddenPages.includes(slug));
   // The store locator is not a Markdown page: it shows when settings publish an address in this
   // locale (the page is empty and noindex without one).
   const storeLink = s && addressLine(s, locale) ? [["stores", routes.stores] as const] : [];

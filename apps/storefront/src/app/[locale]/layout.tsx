@@ -117,7 +117,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const [theme, preview] = await Promise.all([currentTheme(), themePreview()]);
   // Uploaded logos (issue 357) replace the built-in ones slot by slot.
   const logos = themeLogoSets(theme, logo);
-  const { tree, navCategories, navMenus, footerColumns } = await buildNavMenus({
+  const { tree, navCategories, navMenus, footerColumns, hiddenPages } = await buildNavMenus({
     locale,
     categories,
     menuCatalog,
@@ -245,6 +245,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 megaMenus={navMenus}
                 hotline={hotline}
                 tagline={ownL10n(settings?.tagline, locale)}
+                hiddenPages={hiddenPages}
                 stores={!!settings && !!addressLine(settings, locale)}
                 offers={offers}
                 builder={theme.flags.package_builder}
@@ -269,6 +270,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 paymentMarks={storefront?.payment_marks}
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}
+                hiddenPages={hiddenPages}
                 showroomPay={theme.flags.store_pickup}
                 columns={footerColumns}
               />
