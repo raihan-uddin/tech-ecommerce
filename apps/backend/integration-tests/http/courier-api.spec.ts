@@ -140,7 +140,7 @@ medusaIntegrationTestRunner({
         expect(manual.status).toBe(200);
         const f = await o.fulfilment();
         expect(f.shipped_at).toBeTruthy();
-        expect(f.metadata).toEqual({ courier: "Pathao" });
+        expect(f.metadata).toEqual({ courier: "Pathao", cod_amount: expect.any(Number) });
         // A parcel booked by hand is never asked about, even once the API is on.
         await configure(o.container, "pathao", PATHAO_VALUES);
         expect(await syncCourierStatuses(o.container)).toBe(0);

@@ -65,6 +65,8 @@ metadata: {
 ```
 Anything that is filtered, sorted, faceted or used by the builder is **not** metadata: it is a typed attribute value (§2.3).
 
+Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left.
+
 ## 2. Custom modules
 
 Thirteen small modules. Each one has a single owner (see `modules-and-apis.md`). Names match the issues.

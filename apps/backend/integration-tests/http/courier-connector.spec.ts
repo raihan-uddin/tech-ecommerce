@@ -49,6 +49,7 @@ async function configure(container: MedusaContainer, values: Record<string, stri
 
 type FulfilmentView = {
   id: string;
+  created_at: string;
   shipped_at: string | null;
   delivered_at: string | null;
   metadata: Record<string, unknown> | null;
@@ -541,8 +542,14 @@ medusaIntegrationTestRunner({
           expect(packed.status).toBe(200);
         }
         const all = async () =>
-          (await read(["fulfillments.id", "fulfillments.shipped_at", "fulfillments.metadata"]))
-            .fulfillments;
+          (
+            await read([
+              "fulfillments.id",
+              "fulfillments.created_at",
+              "fulfillments.shipped_at",
+              "fulfillments.metadata",
+            ])
+          ).fulfillments.sort((x, y) => +new Date(x.created_at) - +new Date(y.created_at));
         const [a, b] = (await all()).map((f) => f.id) as [string, string];
         const url = (id: string) => `/admin/orders/${order.id}/fulfillments/${id}/courier-booking`;
         const book = (id: string, body: object = {}) =>
@@ -565,10 +572,12 @@ medusaIntegrationTestRunner({
         const [single, many] = await Promise.all([o.book(o.a), bulk]);
         expect(single.status).toBe(200);
         expect(many.data.results).toMatchObject([{ ok: true }]);
-        const amounts = courier.parcels.map((p) => p.cod_amount);
-        expect(amounts).toHaveLength(2);
+        // The first one packed collects it, whichever was booked first.
+        const amounts = courier.parcels.map((p) => p.cod_amount).sort((x, y) => y - x);
+        expect(amounts).toEqual([expect.any(Number), 0]);
         expect(amounts[0]).toBeGreaterThan(0);
-        expect(amounts[1]).toBe(0);
+        expect(await o.metadata(o.a)).toMatchObject({ cod_amount: amounts[0] });
+        expect(await o.metadata(o.b)).toMatchObject({ cod_amount: 0 });
       });
 
       it("COD: refused, by hand instead, once the other parcel is cancelled or without an answer", async () => {
@@ -606,7 +615,7 @@ medusaIntegrationTestRunner({
         expect(courier.parcels.at(-1)!.cod_amount).toBe(0);
       });
 
-      it("COD: refused once the other parcel was sent by hand", async () => {
+      it("COD: nothing is collected again once the first parcel was sent by hand", async () => {
         const hand = await twoParcels();
         await configure(hand.container, FAKE_VALUES);
         const { items } = (
@@ -626,7 +635,9 @@ medusaIntegrationTestRunner({
           opts(hand.manager.headers),
         );
         expect(shipped.status).toBe(200);
-        expect((await hand.book(hand.b)).data.message).toBe(COD_UNSURE);
+        expect((await hand.metadata(hand.a))!.cod_amount).toBeGreaterThan(0);
+        expect((await hand.book(hand.b)).status).toBe(200);
+        expect(courier.parcels.map((p) => p.cod_amount)).toEqual([0]);
       });
 
       it("a cancelled fulfilment the courier may still hold: `checked` is needed even when paid", async () => {

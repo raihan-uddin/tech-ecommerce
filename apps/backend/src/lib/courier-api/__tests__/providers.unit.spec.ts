@@ -581,7 +581,7 @@ describe("parcelFor: the parcel sent to a courier", () => {
 
   it("a second parcel gets its own reference and no second COD collection", () => {
     const first = f("ful_1", {
-      metadata: { courier_booking: { courier: "pathao", consignment_id: "C1" } },
+      metadata: { courier_booking: { courier: "pathao", consignment_id: "C1" }, cod_amount: 5060 },
     });
     const second = f("ful_2");
     expect(parcelFor(order([second, first]), second)).toMatchObject({
@@ -592,9 +592,15 @@ describe("parcelFor: the parcel sent to a courier", () => {
     expect(bookingOf(second)).toBeNull();
   });
 
+  it("booked before the first parcel: the first one still collects, this one nothing", () => {
+    const second = f("ful_2");
+    expect(parcelFor(order([f("ful_1"), second]), second).cod_amount).toBe(0);
+  });
+
   describe("when it is not certain which parcel collects the cash", () => {
     const booking = (extra: object = {}) => ({
       courier_booking: { courier: "redx", consignment_id: "C1", status: "in_transit", ...extra },
+      cod_amount: 5060,
     });
     const pending = { courier_booking_pending: { courier: "redx", reference: "1042", at: "" } };
     const second = f("ful_2");
@@ -608,7 +614,7 @@ describe("parcelFor: the parcel sent to a courier", () => {
       ["without a clear answer", { metadata: pending }],
       ["booked in test mode", { metadata: booking({ sandbox: true }) }],
       ["whose cancel got no clear answer", { metadata: booking({ cancel_unclear: true }) }],
-      ["shipped by hand", { shipped_at: "2026-12-02" }],
+      ["shipped by hand before the amount was saved", { shipped_at: "2026-12-02" }],
       [
         "still at the courier for a cancelled fulfilment",
         { metadata: booking(), canceled_at: "2026-12-02" },
@@ -622,9 +628,9 @@ describe("parcelFor: the parcel sent to a courier", () => {
     it("the booking sends exactly what the label prints", () => {
       const first = f("ful_1", { metadata: booking() });
       const o = order([first, second]);
-      expect(parcelCod(o, second)).toEqual({ state: "sure", amount: 0 });
+      expect(parcelCod(o, second)).toBe(0);
       expect(parcelFor(o, second).cod_amount).toBe(0);
-      expect(parcelCod(o, first)).toEqual({ state: "sure", amount: 5060 });
+      expect(parcelCod(o, first)).toBe(5060);
       expect(() => parcelFor({ ...o, summary: { pending_difference: 4000 } }, second)).toThrow(
         COD_UNSURE,
       );
@@ -634,7 +640,7 @@ describe("parcelFor: the parcel sent to a courier", () => {
       expect(book(f("ful_1", { metadata: booking() }))).toBe(0);
       expect(book(f("ful_1", { metadata: booking({ status: "delivered" }) }))).toBe(0);
       expect(book(f("ful_1", { metadata: booking({ sandbox: true }) }), [cod], true)).toBe(0);
-      expect(book(f("ful_1"))).toBe(5060); // not booked yet: this one is the first
+      expect(book(f("ful_1", { shipped_at: "x", metadata: { cod_amount: 5060 } }))).toBe(0); // by hand
       expect(book(f("ful_1", { canceled_at: "2026-12-02" }))).toBe(5060); // never sent anywhere
     });
   });

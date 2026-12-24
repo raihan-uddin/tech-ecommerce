@@ -8,10 +8,30 @@ import { orderMetadataLockKey } from "./order-metadata";
 const LOCK_WAIT_MS = 10_000;
 const LOCK_EXPIRE_SECONDS = 30;
 
+/** Fulfilment metadata only the server writes (the parcel's cash and its courier booking). */
+const SERVER_PARCEL_KEYS = ["cod_amount", "courier_booking", "courier_booking_pending"];
+
+/** The core routes that create a fulfilment take any `metadata`: those keys are dropped from it. */
+export function dropServerParcelKeys(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  // The core handler reads `validatedBody`, already filled from the body when this runs.
+  for (const body of [req.body, req.validatedBody] as ({ metadata?: unknown } | undefined)[]) {
+    const meta = body?.metadata;
+    if (!meta || typeof meta !== "object") continue;
+    for (const key of SERVER_PARCEL_KEYS) delete (meta as Record<string, unknown>)[key];
+  }
+  next();
+}
+
 /**
  * POST /admin/orders/:id/fulfillments (core route): holds the order's lock (the one the customer
  * cancel and the packed milestone take) until the core handler has answered, so staff cannot
  * create a fulfilment between the customer cancel's check and its cancel (security review L1).
+ * Marking a parcel shipped and cancelling one take it too: which parcel collects the cash is
+ * saved at that moment and depends on the order's other parcels (#495).
  */
 export async function holdOrderLockForFulfilment(
   req: MedusaRequest,

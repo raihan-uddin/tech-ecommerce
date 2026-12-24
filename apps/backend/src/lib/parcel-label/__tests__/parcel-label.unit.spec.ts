@@ -1,4 +1,5 @@
 import type { BusinessSetting } from "../../invoice/data";
+import { uncollectedCod } from "../../courier-api/booking";
 import { newPdf } from "../../invoice/pdf";
 import { COD_PROVIDER } from "../../seed-store";
 import { labelsUrl, MAX_LABEL_ORDERS as SCREEN_MAX } from "../../../admin/lib/parcel-label";
@@ -76,89 +77,129 @@ describe("parcel label data (issue 495)", () => {
     );
   });
 
-  describe("the cash to collect: a number only when it is certain", () => {
+  describe("the cash to collect: one parcel has it all, a number only when it is certain", () => {
     const one = parcel("ful_1", "2026-12-04");
     const two = parcel("ful_2", "2026-12-05");
-    const booked = (f: object, status = "in_transit", booked_at = "2026-12-06T10:00:00Z") => ({
+    const three = parcel("ful_3", "2026-12-06");
+    /** Left the shop by hand; `cod_amount` is what was saved then (none before #495). */
+    const sent = (f: object, cod_amount?: number) => ({
       ...f,
-      shipped_at: booked_at,
+      shipped_at: "2026-12-06",
+      metadata: { courier: "Pathao", ...(cod_amount !== undefined && { cod_amount }) },
+    });
+    const booked = (f: object, cod_amount: number, status = "in_transit") => ({
+      ...f,
+      shipped_at: "2026-12-06",
       metadata: {
-        courier_booking: {
-          courier: "pathao",
-          consignment_id: "C1",
-          tracking_number: "T1",
-          status,
-          booked_at,
-        },
+        cod_amount,
+        courier_booking: { courier: "pathao", consignment_id: "C1", tracking_number: "T1", status },
       },
     });
-    const byHand = (f: object) => ({ ...f, shipped_at: "2026-12-06", metadata: null });
-    const delivered = (f: object) => ({ ...f, delivered_at: "2026-12-08" });
     const pending = (f: object) => ({
       ...f,
       metadata: { courier_booking_pending: { courier: "pathao", reference: "42", at: "" } },
     });
+    const delivered = (f: object) => ({ ...f, delivered_at: "2026-12-08" });
     const cancelled = (f: object) => ({ ...f, canceled_at: "2026-12-06" });
     const paid = { ...cod, captured_at: "2026-12-04" };
     const advance = { ...cod, captures: [{ amount: 5000 }] };
     const DUE = cod.amount;
+    const REST = DUE - 5000;
     const check = null; // "Check with the office"
 
     it.each<[string, LabelOrder, (number | null)[]]>([
-      // One parcel.
       ["one parcel", order([one]), [DUE]],
-      ["one parcel, reprinted after shipping by hand", order([byHand(one)]), [DUE]],
-      ["one parcel, reprinted after booking", order([booked(one)]), [DUE]],
-      ["one parcel whose booking got no answer", order([pending(one)]), [DUE]],
-      ["one parcel, delivered, cash not recorded", order([delivered(byHand(one))]), [check]],
-      ["one parcel, delivered by API", order([booked(one, "delivered")]), [check]],
-      // Two parcels, none or some of them on their way.
-      ["two packed, none has left", order([one, two]), [check, check]],
-      ["parcel 1 shipped by hand", order([byHand(one), two]), [check, check]],
-      ["both shipped by hand", order([byHand(one), byHand(two)]), [check, check]],
-      ["parcel 1 delivered by hand", order([delivered(byHand(one)), two]), [check, check]],
-      ["parcel 1 booked: it collects it all", order([booked(one), two]), [DUE, 0]],
-      ["parcel 2 booked first", order([one, booked(two)]), [0, DUE]],
+      ["one parcel, printed again after it left", order([sent(one, DUE)]), [DUE]],
+      ["one parcel without an answer from the courier", order([pending(one)]), [DUE]],
+      ["one parcel, delivered, cash not recorded", order([delivered(sent(one, DUE))]), [check]],
+
+      // Several parcels: the first one packed, whichever is printed or leaves first.
+      ["two packed", order([one, two]), [DUE, 0]],
+      ["two packed, listed the other way round", order([two, one]), [DUE, 0]],
+      ["the first one left", order([sent(one, DUE), two]), [DUE, 0]],
+      ["the second one left first", order([one, sent(two, 0)]), [DUE, 0]],
+      ["both left by hand", order([sent(one, DUE), sent(two, 0)]), [DUE, 0]],
+      ["both booked by API", order([booked(one, DUE), booked(two, 0)]), [DUE, 0]],
+      ["the first one delivered", order([delivered(sent(one, DUE)), sent(two, 0)]), [check, 0]],
+
+      // The parcel with the cash drops out.
+      ["the first cancelled before the second left", order([cancelled(one), two]), [DUE]],
       [
-        "both booked, reprinted: the first booked collects",
-        order([booked(one, "packed", "2026-12-07T10:00:00Z"), booked(two)]),
-        [0, DUE],
-      ],
-      ["parcel 1 delivered by API", order([booked(one, "delivered"), two]), [check, 0]],
-      ["parcel 1 booking without an answer", order([pending(one), two]), [check, check]],
-      // Parcel 1 will not collect after all.
-      ["parcel 1 cancelled at the courier", order([booked(one, "cancelled"), two]), [check, check]],
-      ["parcel 1 on its way back", order([booked(one, "returning"), two]), [check, check]],
-      ["parcel 1 returned", order([booked(one, "returned"), two]), [check, check]],
-      ["parcel 1 cancelled before it left", order([cancelled(one), two]), [DUE]],
-      ["parcel 1 cancelled, courier unclear", order([cancelled(pending(one)), two]), [check]],
-      ["parcel 1 cancelled, still booked", order([cancelled(booked(one)), two]), [check]],
-      // Money.
-      ["cash recorded", order([byHand(one), two], [paid]), [0, 0]],
-      ["paid online", order([one], [{ ...paid, provider_id: "pp_online" }]), [0]],
-      ["an advance recorded", order([one], [advance], DUE - 5000), [DUE - 5000]],
-      ["an advance after booking", order([booked(one)], [advance], DUE - 5000), [check]],
-      ["overpaid", order([one], [paid], -500), [0]],
-      [
-        "paid, a part given back: the balance is even",
-        order([one], [{ ...paid, refunds: [{ amount: 500 }] }], 0),
+        "the first cancelled after the second left with 0",
+        order([cancelled(one), sent(two, 0)]),
         [0],
       ],
       [
-        "everything paid was given back",
+        "the same, and a third one is packed",
+        order([cancelled(one), sent(two, 0), three]),
+        [0, DUE],
+      ],
+      ["the second cancelled", order([one, cancelled(two)]), [DUE]],
+      [
+        "the first cancelled at the courier",
+        order([booked(one, DUE, "cancelled"), two]),
+        [DUE, check],
+      ],
+      ["the first on its way back", order([booked(one, DUE, "returning"), two]), [DUE, check]],
+      ["the first returned", order([booked(one, DUE, "returned"), two]), [DUE, check]],
+      ["a parcel with 0 returned", order([one, booked(two, 0, "returned")]), [DUE, 0]],
+      ["the first without an answer", order([pending(one), two]), [DUE, check]],
+      ["cancelled, but maybe at the courier", order([cancelled(pending(one)), two]), [check]],
+      ["cancelled here, still booked", order([cancelled(booked(one, DUE)), two]), [check]],
+
+      // Parcels that left before the amount was saved: never 0 when it is not known.
+      ["one parcel, nothing saved", order([sent(one)]), [DUE]],
+      ["two parcels, nothing saved", order([sent(one), sent(two)]), [check, check]],
+      ["one left, nothing saved, one packed", order([sent(one), two]), [check, check]],
+
+      // Money: what is still open, never the full total.
+      ["cash recorded", order([sent(one, DUE), sent(two, 0)], [paid]), [0, 0]],
+      ["paid online", order([one], [{ ...paid, provider_id: "pp_online" }]), [0]],
+      ["an advance recorded", order([one, two], [advance], REST), [REST, 0]],
+      ["an advance after it left", order([sent(one, DUE)], [advance], REST), [check]],
+      ["the same, nothing saved", order([sent(one)], [advance], REST), [check]],
+      ["an advance before it left", order([sent(one, REST)], [advance], REST), [REST]],
+      ["overpaid", order([one], [paid], -500), [0]],
+      ["the order changed before it left", order([one, two], [cod], DUE - 1000), [check, check]],
+      ["the order changed after it left", order([sent(one, DUE)], [cod], DUE - 1000), [check]],
+      ["a part given back", order([one], [{ ...paid, refunds: [{ amount: 500 }] }], 0), [0]],
+      [
+        "everything given back",
         order([one], [{ ...paid, refunds: [{ amount: DUE }] }], 0),
         [check],
       ],
       [
         "an advance given back",
-        order([one], [{ ...advance, refunds: [{ amount: 1000 }] }], DUE - 5000),
+        order([one], [{ ...advance, refunds: [{ amount: 9 }] }], REST),
         [check],
       ],
-      ["the order was edited or partly returned", order([one], [cod], DUE - 1000), [check]],
       ["the COD payment was cancelled", order([one], [{ ...cod, canceled_at: "x" }], DUE), [check]],
       ["the balance was not read", { ...order([one]), summary: null }, [check]],
     ])("%s", (_name, o, amounts) => {
       expect(labelsOf(o, business, "en").map((l) => l.cod_amount)).toEqual(amounts);
+    });
+
+    it.each<[string, LabelOrder, number | null]>([
+      [
+        "the first cancelled after the second left with 0",
+        order([cancelled(one), sent(two, 0)]),
+        DUE,
+      ],
+      ["the same after an advance", order([cancelled(one), sent(two, 0)], [advance], REST), REST],
+      [
+        "a third parcel is packed: it takes the cash",
+        order([cancelled(one), sent(two, 0), three]),
+        0,
+      ],
+      ["the first is coming back", order([booked(one, DUE, "returning"), sent(two, 0)]), DUE],
+      ["the first is on its way", order([sent(one, DUE), sent(two, 0)]), 0],
+      ["nothing is packed yet", order([]), 0],
+      ["the cash was recorded meanwhile", order([cancelled(one), sent(two, 0)], [paid]), 0],
+      ["a parcel left with nothing saved", order([cancelled(one), sent(two)]), null],
+      ["maybe still at the courier", order([cancelled(pending(one)), sent(two, 0)]), null],
+      ["the order changed", order([cancelled(one), sent(two, 0)], [cod], DUE - 1000), null],
+    ])("cash on no parcel: %s", (_name, o, amount) => {
+      expect(uncollectedCod(o)).toBe(amount);
     });
   });
 
