@@ -4,7 +4,9 @@ import { getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
 import { courierName } from "./couriers";
 import { getStoreStatus, STORE_STATUSES, type StoreStatus } from "./order-status";
+import { linesWithoutStock } from "./packing-location";
 import { paymentFeeOf } from "./settings/schemas";
+import { openStockShort } from "./stock-short";
 import {
   COD_PROVIDER,
   DELIVERY_DHAKA,
@@ -48,6 +50,11 @@ export type QueueRow = {
   courier: string | null;
   tracking_number: string | null;
   status: StoreStatus;
+  /**
+   * Products are missing (issue 2169): it was paid without enough stock and nobody has dealt with
+   * it yet, or pieces reserved for it are not there.
+   */
+  stock_short: boolean;
   /** Lines still to pack, as the core fulfilment route takes them; empty once packed. */
   to_pack: { id: string; quantity: number }[];
 };
@@ -126,7 +133,12 @@ const DELIVERY_BY_CODE: Record<string, QueueRow["delivery"]> = {
 };
 
 /** One queue row from an order; `optionCodes` maps shipping option id → its type code. */
-export function toRow(order: QueueOrder, optionCodes: Map<string, string>): QueueRow {
+export function toRow(
+  order: QueueOrder,
+  optionCodes: Map<string, string>,
+  /** Lines whose reserved pieces are not all there (`linesWithoutStock`). */
+  withoutStock: ReadonlySet<string> = new Set(),
+): QueueRow {
   const a = order.shipping_address ?? {};
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
@@ -175,6 +187,9 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
       shipments.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
       null,
     status,
+    stock_short:
+      status !== "cancelled" &&
+      (openStockShort(order.metadata).length > 0 || products.some((i) => withoutStock.has(i.id))),
     to_pack:
       status === "new" || status === "paid"
         ? products
@@ -275,7 +290,11 @@ export async function loadQueue(
     .resolve(Modules.FULFILLMENT)
     .listShippingOptions({}, { relations: ["type"], take: null });
   const codes = new Map(options.map((o) => [o.id, o.type?.code ?? ""]));
-  return { rows: orders.map((o) => toRow(o, codes)), capped: metadata.count > orders.length };
+  const withoutStock = await linesWithoutStock(container);
+  return {
+    rows: orders.map((o) => toRow(o, codes, withoutStock)),
+    capped: metadata.count > orders.length,
+  };
 }
 
 /** Starts with a character a spreadsheet would run as a formula. */

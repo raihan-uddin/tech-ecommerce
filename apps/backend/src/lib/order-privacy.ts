@@ -1,6 +1,7 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { publicSessionData } from "./payments/session-data";
 import { publicProductMetadata } from "./product-privacy";
+import { STOCK_SHORT, STOCK_SHORT_SOLVED } from "./stock-short";
 
 /**
  * A value as JSON would send it: Medusa's big numbers become numbers and dates their text. An
@@ -73,6 +74,8 @@ export function publicOrderMetadata(value: unknown): unknown {
       const kept = Object.entries(v)
         .filter(([mk]) => Object.hasOwn(PUBLIC_METADATA, mk)) // not `in`: no prototype keys
         .map(([mk, mv]) => [mk, PUBLIC_METADATA[mk]!(mv)]);
+      // Solved (issue 2169): the customer no longer reads that something is checked.
+      if (Object.hasOwn(v, STOCK_SHORT_SOLVED)) kept.push([STOCK_SHORT, false]);
       return [[k, Object.fromEntries(kept)]];
     }),
   );

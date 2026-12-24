@@ -42,6 +42,21 @@ const order = (over: Partial<QueueOrder> = {}): QueueOrder => ({
 });
 
 describe("order queue rows (#342)", () => {
+  it("missing products are marked until it is solved; not on a cancelled order (issue 2169)", () => {
+    const stock_short = [{ title: "Camera", short: 1 }];
+    const marked = (over: Partial<QueueOrder>) => toRow(order(over), codes).stock_short;
+    expect(marked({})).toBe(false);
+    expect(marked({ metadata: { stock_short: [] } })).toBe(false);
+    expect(marked({ metadata: { stock_short } })).toBe(true);
+    expect(marked({ metadata: { stock_short, stock_short_solved: { at: "x", by: null } } })).toBe(
+      false,
+    );
+    expect(marked({ metadata: { stock_short }, status: "canceled" })).toBe(false);
+    // Its reserved pieces went to another order.
+    expect(toRow(order(), codes, new Set(["item_2"])).stock_short).toBe(true);
+    expect(toRow(order(), codes, new Set(["item_9"])).stock_short).toBe(false);
+  });
+
   it("a new COD order inside Dhaka: not called, everything still to pack", () => {
     expect(toRow(order(), codes)).toMatchObject({
       display_id: 7,

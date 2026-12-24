@@ -71,6 +71,7 @@ import {
   type Payment,
 } from "../lib/orders";
 import { parcelCashText, uncollectedText, type ParcelCash } from "../lib/parcel-cash";
+import type { PackingLocations } from "../lib/packing";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText, isRefusal } from "../lib/sdk";
 
@@ -85,6 +86,7 @@ type OrderView = {
   }[];
 };
 type Loaded = {
+  packing: Pick<PackingLocations, "takes_reserved" | "without_stock">;
   order: OrderView;
   pickup: boolean;
   cod: boolean;
@@ -98,10 +100,11 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { payments: refundsByHand }, { user }] = await Promise.all([
+  const [{ order }, { payments: refundsByHand }, { user }, packing] = await Promise.all([
     apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
     apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
     apiGet<{ user: { email: string } }>("/admin/users/me"),
+    apiGet<Loaded["packing"]>(`/admin/orders/${id}/packing-locations`),
   ]);
   const optionIds = (order.shipping_methods ?? [])
     .map((m) => m.shipping_option_id)
@@ -122,6 +125,7 @@ async function load(id: string): Promise<Loaded> {
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
     refundsByHand,
+    packing,
     me: user.email,
   };
 }
@@ -1118,8 +1122,26 @@ function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
 }
 
 /** Paid online while the last pieces were sold (issue 1820): staff must see it before they pack. */
-function StockShortSection({ missing }: { missing: ReturnType<typeof stockShort> }) {
+function StockShortSection({
+  orderId,
+  missing,
+  canEdit,
+}: {
+  orderId: string;
+  missing: ReturnType<typeof stockShort>;
+  canEdit: boolean;
+}) {
   const { lang, t } = useLang();
+  const qc = useQueryClient();
+  const solve = useMutation({
+    mutationFn: () => apiPost(`/admin/orders/${orderId}/stock-short/solved`, {}),
+    onSuccess: () => {
+      toast.success(t({ en: "Marked as solved", bn: "সমাধান হয়েছে বলে মার্ক করা হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+      qc.invalidateQueries({ queryKey: ["order-queue"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
   return (
     <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
       <Text weight="plus" className="text-ui-fg-error">
@@ -1141,6 +1163,89 @@ function StockShortSection({ missing }: { missing: ReturnType<typeof stockShort>
         en="This was the stock when the order was placed. Get the missing products, or call the customer to agree on something else. Nothing is refunded by itself."
         bn="এটি অর্ডার দেওয়ার সময়ের স্টক। কম থাকা পণ্য সংগ্রহ করুন, অথবা গ্রাহককে কল করে কথা বলে নিন, এর বদলে কী করা যায়। নিজে থেকে কোনো রিফান্ড হয় না।"
       />
+      {canEdit && (
+        <>
+          <Help
+            en="Choose Solved when the products are here or you have agreed on something else with the customer. The customer then no longer reads that we are checking the stock. You cannot undo this."
+            bn="পণ্য হাতে এলে বা গ্রাহকের সাথে অন্য কোনো সমাধান ঠিক হলে “সমাধান হয়েছে” চাপুন। এরপর স্টক যাচাইয়ের মেসেজটি গ্রাহক আর দেখবেন না। এটি আর ফেরানো যায় না।"
+          />
+          <Button
+            size="small"
+            variant="secondary"
+            className="self-start"
+            isLoading={solve.isPending}
+            onClick={() => solve.mutate()}
+          >
+            {t({ en: "Solved", bn: "সমাধান হয়েছে" })}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The pieces reserved for this order went to another one, or a count found fewer (issue 2169). */
+function WithoutStockSection({ titles }: { titles: string[] }) {
+  const { lang, t } = useLang();
+  return (
+    <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({ en: "Not enough stock for this order", bn: "এই অর্ডারের জন্য যথেষ্ট স্টক নেই" })}
+      </Text>
+      <Text size="small">{titles.join(", ")}</Text>
+      <Help
+        en="Not all pieces reserved for this order are in stock. Another order may have been packed with them. Get the missing products before you pack."
+        bn="এই অর্ডারের জন্য রিজার্ভ করা সব পণ্য স্টকে নেই। হয়তো অন্য অর্ডারে সেগুলো প্যাক হয়েছে। প্যাক করার আগে কম থাকা পণ্য সংগ্রহ করুন।"
+      />
+    </div>
+  );
+}
+
+/** Packing this order takes pieces of another one: staff allow it here, for this order only. */
+function UseReservedSection({ orderId }: { orderId: string }) {
+  const { lang, t } = useLang();
+  const qc = useQueryClient();
+  const prompt = usePrompt();
+  const use = useMutation({
+    mutationFn: () => apiPost(`/admin/orders/${orderId}/use-reserved-pieces`, {}),
+    onSuccess: () => {
+      toast.success(t({ en: "This order can be packed now", bn: "এই অর্ডার এখন প্যাক করা যাবে" }));
+      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const label = t({ en: "Use reserved pieces", bn: "রিজার্ভ করা পণ্য ব্যবহার করুন" });
+  async function confirm() {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({
+        en: "Use pieces reserved for another order?",
+        bn: "অন্য অর্ডারের জন্য রিজার্ভ করা পণ্য ব্যবহার করবেন?",
+      }),
+      description: t({
+        en: "This order can then be packed with them. The other order waits for new stock. You cannot undo this.",
+        bn: "তাহলে সেগুলো দিয়ে এই অর্ডার প্যাক করা যাবে। অন্য অর্ডারটিকে নতুন স্টকের জন্য অপেক্ষা করতে হবে। এটি আর ফেরানো যায় না।",
+      }),
+      confirmText: label,
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) use.mutate();
+  }
+  return (
+    <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
+      <Help
+        en="The pieces in stock are reserved for another order, so this order cannot be packed yet."
+        bn="স্টকে থাকা পণ্য অন্য অর্ডারের জন্য রিজার্ভ করা, তাই এই অর্ডার এখনো প্যাক করা যাবে না।"
+      />
+      <Button
+        size="small"
+        variant="secondary"
+        className="self-start"
+        isLoading={use.isPending}
+        onClick={confirm}
+      >
+        {label}
+      </Button>
     </div>
   );
 }
@@ -1226,7 +1331,13 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
           </Text>
         </div>
       )}
-      {missing.length > 0 && <StockShortSection missing={missing} />}
+      {missing.length > 0 && (
+        <StockShortSection orderId={order.id} missing={missing} canEdit={can("orders.edit")} />
+      )}
+      {d && !missing.length && d.packing.without_stock.length > 0 && (
+        <WithoutStockSection titles={d.packing.without_stock} />
+      )}
+      {d?.packing.takes_reserved && can("orders.edit") && <UseReservedSection orderId={order.id} />}
       {cancelled && <CustomerCancelSection data={cancelled} />}
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />

@@ -273,7 +273,7 @@ const OrderQueuePage = () => {
   const count = q.data?.count ?? 0;
   const reachable = pagerCount(count, limited);
   const chosen = rows.filter((r) => selected.has(r.id));
-  const toPack = packable(rows, selected);
+  const { toPack, short } = packable(rows, selected);
   const allChecked = rows.length > 0 && chosen.length === rows.length;
   const toggle = (id: string, on: boolean) => {
     const next = new Set(selected);
@@ -286,6 +286,11 @@ const OrderQueuePage = () => {
     lang,
   );
 
+  const numbers = short.map((r) => `#${r.display_id}`).join(", ");
+  const leftOut = {
+    en: `Left out, because products are missing: ${numbers}. When the products are here, open each order to pack it.`,
+    bn: `পণ্য কম থাকায় বাদ রাখা হয়েছে: ${numbers}। পণ্য হাতে এলে প্রতিটি অর্ডার খুলে প্যাক করুন।`,
+  };
   async function confirmPack() {
     const ok = await prompt({
       variant: "confirmation",
@@ -293,10 +298,15 @@ const OrderQueuePage = () => {
         en: `Mark ${toPack.length} orders as packed?`,
         bn: `${toPack.length}টি অর্ডার প্যাক হয়েছে বলে মার্ক করবেন?`,
       }),
-      description: t({
-        en: "Do this only when the products are packed. Each order then waits for its courier booking or pickup.",
-        bn: "পণ্য প্যাক করা হলে তবেই করুন। এরপর প্রতিটি অর্ডার কুরিয়ার বুকিং বা পিকআপের অপেক্ষায় থাকবে।",
-      }),
+      description: [
+        t({
+          en: "Do this only when the products are packed. Each order then waits for its courier booking or pickup.",
+          bn: "পণ্য প্যাক করা হলে তবেই করুন। এরপর প্রতিটি অর্ডার কুরিয়ার বুকিং বা পিকআপের অপেক্ষায় থাকবে।",
+        }),
+        short.length ? t(leftOut) : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       confirmText: t({ en: "Mark packed", bn: "প্যাক হয়েছে" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
     });
@@ -372,6 +382,7 @@ const OrderQueuePage = () => {
               {t({ en: "Mark packed", bn: "প্যাক হয়েছে বলে মার্ক করুন" })}
             </Button>
           )}
+          {can("orders.fulfil") && short.length > 0 && !toPack.length && <Help {...leftOut} />}
           {invoices ? (
             <Button size="small" variant="secondary" asChild>
               <a href={invoices} target="_blank" rel="noreferrer">
@@ -465,9 +476,16 @@ const OrderQueuePage = () => {
                     </div>
                   </Table.Cell>
                   <Table.Cell>
-                    <Badge size="2xsmall" color={STATUS[r.status].color}>
-                      {t(STATUS[r.status].label)}
-                    </Badge>
+                    <div className="flex flex-col items-start gap-y-1">
+                      <Badge size="2xsmall" color={STATUS[r.status].color}>
+                        {t(STATUS[r.status].label)}
+                      </Badge>
+                      {r.stock_short && (
+                        <Badge size="2xsmall" color="red">
+                          {t({ en: "Products missing", bn: "পণ্য কম আছে" })}
+                        </Badge>
+                      )}
+                    </div>
                   </Table.Cell>
                 </Table.Row>
               ))}

@@ -29,6 +29,17 @@ describe("store order metadata allowlist", () => {
     });
   });
 
+  it("stock_short: no once it is solved, without who or when (issue 2169)", () => {
+    const metadata = {
+      stock_short: [{ title: "Camera", short: 2 }],
+      stock_short_solved: { at: "2026-12-25T00:00:00.000Z", by: "user_1" },
+      use_reserved_pieces: { at: "2026-12-25T00:00:00.000Z", by: "user_1" },
+    };
+    const once = publicOrderMetadata({ order: { metadata } });
+    expect(once).toEqual({ order: { metadata: { stock_short: false } } });
+    expect(publicOrderMetadata(once)).toEqual(once);
+  });
+
   it("stock_short: only yes or no, also when the answer is reduced twice (issue 1820)", () => {
     const short = { order: { metadata: { stock_short: [{ title: "Camera", short: 2 }] } } };
     const once = publicOrderMetadata(short);

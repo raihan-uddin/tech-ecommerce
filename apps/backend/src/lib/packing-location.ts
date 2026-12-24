@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { paymentFeeOf } from "./settings/schemas";
+import { stockShortOf, USE_RESERVED } from "./stock-short";
 
 // Where an order is packed (issue 1779): at the stock location that holds its reservations.
 // Medusa's own "Create fulfillment" form starts with the shipping option's location, takes the
@@ -115,7 +116,8 @@ export async function packingPlan(
 }
 
 type Refusal = {
-  code: "reserved_elsewhere" | "split_locations" | "split_set" | "deleted_location";
+  code:
+    "reserved_elsewhere" | "split_locations" | "split_set" | "deleted_location" | "takes_reserved";
   message: string;
 };
 
@@ -193,11 +195,84 @@ export function packingLocation(
 
 type Body = { location_id?: unknown; items?: unknown } | undefined;
 
+const TAKES_RESERVED: Refusal = {
+  code: "takes_reserved",
+  message:
+    "Not packed: this order would take pieces that are reserved for another order. Get the " +
+    "missing products first. Can the other order wait for new stock? Then choose " +
+    '"Use reserved pieces" under Order handling and pack again. If you don\'t see that button, ' +
+    "ask the Owner or Manager. / " +
+    "প্যাক হয়নি: এই অর্ডার প্যাক করলে অন্য অর্ডারের জন্য রাখা পণ্য লেগে যাবে। আগে কম থাকা পণ্য সংগ্রহ করুন। " +
+    "অন্য অর্ডারটি কি নতুন স্টকের জন্য অপেক্ষা করতে পারবে? তাহলে অর্ডার হ্যান্ডলিং-এ “রিজার্ভ করা পণ্য ব্যবহার করুন” " +
+    "চেপে আবার প্যাক করুন। বাটনটি না দেখলে মালিক বা ম্যানেজারকে বলুন।",
+};
+
+/**
+ * Would packing these units take pieces that other orders have reserved (issue 2169)? Asked only
+ * of a paid order that was placed with too little stock, until staff allow it for this order.
+ */
+export async function takesReserved(
+  container: MedusaContainer,
+  orderId: string,
+  /** `packed`: units packed now; without it everything still open. */
+  lines: { id: string; quantity: number; packed?: number }[],
+): Promise<boolean> {
+  const { metadata } = await container
+    .resolve(Modules.ORDER)
+    .retrieveOrder(orderId, { select: ["id", "metadata"] });
+  if (!lines.length || !stockShortOf(metadata).length || metadata?.[USE_RESERVED]) return false;
+  const inventory = container.resolve(Modules.INVENTORY);
+  const own = await inventory.listReservationItems(
+    { line_item_id: lines.map((l) => l.id) },
+    { take: null },
+  );
+  if (!own.length) return false;
+  const at = (r: { inventory_item_id: string; location_id: string }) =>
+    `${r.inventory_item_id} ${r.location_id}`;
+  const held = new Map<string, number>();
+  const taken = new Map<string, number>();
+  for (const r of own) {
+    const { quantity, packed = quantity } = lines.find((l) => l.id === r.line_item_id)!;
+    const n = Number(r.quantity);
+    held.set(at(r), (held.get(at(r)) ?? 0) + n);
+    // A set reserves its parts: they go in the same share as the set.
+    taken.set(at(r), (taken.get(at(r)) ?? 0) + (n * packed) / quantity);
+  }
+  const levels = await inventory.listInventoryLevels(
+    { inventory_item_id: own.map((r) => r.inventory_item_id) },
+    { take: null },
+  );
+  return levels.some((l) => {
+    if (!held.has(at(l))) return false;
+    const others = Number(l.reserved_quantity) - held.get(at(l))!;
+    return others > 0 && Number(l.stocked_quantity) - taken.get(at(l))! < others;
+  });
+}
+
+/**
+ * The order lines whose reserved pieces are not all there (issue 2169): another order was packed
+ * with them, or a count found fewer. First come, first served, so the newest reservations wait.
+ */
+export async function linesWithoutStock(container: MedusaContainer): Promise<Set<string>> {
+  const { rows } = await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).raw(
+    `select distinct line_item_id from (
+       select r.line_item_id, l.stocked_quantity,
+              sum(r.quantity) over (partition by l.id order by r.created_at, r.id) as wanted
+       from inventory_level l
+       join reservation_item r on r.inventory_item_id = l.inventory_item_id
+        and r.location_id = l.location_id and r.deleted_at is null
+       where l.deleted_at is null and l.stocked_quantity < l.reserved_quantity
+     ) x where wanted > stocked_quantity and line_item_id is not null`,
+  );
+  return new Set((rows as { line_item_id: string }[]).map((r) => r.line_item_id));
+}
+
 /**
  * POST /admin/orders/:id/fulfillments, after `holdOrderLock`: every way of packing (Medusa's form,
  * the order queue, the order page). Fills in the location that holds the reservations, so that a
  * later cancel puts the stock back there; 409 and nothing written when another location is asked
- * for or the products are at different locations.
+ * for, the products are at different locations, or a paid order that was short would take pieces
+ * other orders have reserved.
  */
 export async function packFromReservedLocation(
   req: MedusaRequest,
@@ -206,13 +281,23 @@ export async function packFromReservedLocation(
 ) {
   try {
     const body = req.body as Body;
-    const items = Array.isArray(body?.items) ? (body.items as ({ id?: unknown } | null)[]) : [];
+    const items = Array.isArray(body?.items)
+      ? (body.items as ({ id?: unknown; quantity?: unknown } | null)[])
+      : [];
     const ids = items.map((i) => i?.id).filter((id): id is string => typeof id === "string");
     const plan = ids.length ? await packingPlan(req.scope, req.params.id!) : null;
     const asked = typeof body?.location_id === "string" ? body.location_id : undefined;
     const found = plan ? packingLocation(plan, ids, asked) : undefined;
     if (found && "refusal" in found) {
       res.status(409).json({ type: "not_allowed", ...found.refusal });
+      return;
+    }
+    const packing = (plan?.lines ?? []).flatMap((l) => {
+      const item = items.find((i) => i?.id === l.id);
+      return item ? [{ ...l, packed: Number(item.quantity) }] : [];
+    });
+    if (found && (await takesReserved(req.scope, req.params.id!, packing))) {
+      res.status(409).json({ type: "not_allowed", ...TAKES_RESERVED });
       return;
     }
     if (found) {
