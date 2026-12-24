@@ -61,6 +61,21 @@ inside `cancel`, while the order can still be cancelled.
 | `can_cancel`          | boolean              | The customer may still cancel the order (issue 1554)                                              |
 | `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
 | `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |
+| `returns`             | array                | Newest first: `{state, begun_at}` per return to show, see below (issue 230)                       |
+
+Each entry of `returns` (`returnStates` in `lib/order-return.ts`) has the day the return was begun
+and its `state`. It carries no id, item, note or reason: Medusa has no field where staff write a
+reason for the customer, and notes are internal.
+
+- `asked`: the customer's request, not decided yet.
+- `accepted`: staff confirmed the return. It says nothing about a refund.
+- `received`: staff received products from it, all or some.
+- `declined`: staff cancelled the request instead of confirming it.
+- `closed`: staff cancelled the return after accepting it.
+
+A declined or closed one is only shown while it is the newest. Returns that staff began are shown
+once confirmed; their drafts, and the ones they cancelled, are not. The goods coming back in an
+exchange or a claim are never shown as a return.
 
 Each shipment:
 
@@ -69,6 +84,7 @@ Each shipment:
 | `courier`           | string or null   | Courier name                                                                                                                                                                                                             |
 | `tracking_number`   | string or null   |                                                                                                                                                                                                                          |
 | `tracking_url`      | string or null   | https link on the courier's site, when staff entered one or a URL pattern is set in settings                                                                                                                             |
+| `own_delivery`      | boolean          | The shop's own people bring it (issue 483): say so instead of the courier; number and link are null                                                                                                                      |
 | `shipped_at`        | ISO time         |                                                                                                                                                                                                                          |
 | `delivered_at`      | ISO time or null |                                                                                                                                                                                                                          |
 | `courier_status`    | string or null   | Last status from the courier's API: `packed`, `handed_to_courier`, `in_transit`, `at_hub`, `out_for_delivery`, `delivered`, `failed_attempt`, `returning`, `returned`, `cancelled`. **null for a parcel booked by hand** |

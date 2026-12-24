@@ -194,6 +194,8 @@ export interface Shipment {
   courier: string | null;
   tracking_number: string | null;
   tracking_url: string | null;
+  /** The shop's own people bring it: no courier to name and no tracking number (issue 483). */
+  own_delivery?: boolean;
   shipped_at: string | null;
   delivered_at: string | null;
   /** Last status from the courier's API and when it changed; null for a parcel booked by hand. */
@@ -256,7 +258,24 @@ export interface Tracking {
   eta?: string | null;
   /** The customer may still cancel it themselves: not packed yet (issue 1554). */
   can_cancel?: boolean;
+  /** How its returns stand, newest first (issue 230). */
+  returns?: OrderReturn[];
 }
+
+const RETURN_STATES = ["asked", "accepted", "received", "declined", "closed"] as const;
+
+/** One return of an order: its state and the day it was begun (docs/architecture/tracking-feed.md). */
+export interface OrderReturn {
+  state: (typeof RETURN_STATES)[number];
+  begun_at: string;
+}
+
+/** The returns to show; a state this build has no text for is left out. */
+export const orderReturns = (t: Pick<Tracking, "returns">): OrderReturn[] =>
+  (t.returns ?? []).filter((r) => RETURN_STATES.includes(r.state));
+
+/** The "returnRequest" messages ReturnStates needs. */
+export const RETURN_STATE_MESSAGE_KEYS = ["begun", "state"] as const;
 
 /**
  * The badge, tab and progress status. Packed is still being prepared and out for delivery is on
@@ -272,7 +291,15 @@ export const trackingStatus = (t: Pick<Tracking, "status">): OrderStatus =>
         : t.status;
 
 export interface TimelineStep {
-  key: "placed" | "packed" | "ready" | "shipped" | "out_for_delivery" | "delivered" | "collected";
+  key:
+    | "placed"
+    | "packed"
+    | "ready"
+    | "shipped"
+    | "sent"
+    | "out_for_delivery"
+    | "delivered"
+    | "collected";
   /** ISO time, when the backend has one. */
   at: string | null;
   done: boolean;
@@ -330,7 +357,8 @@ export function timeline(
     placed,
     ...(packed ? [{ key: "packed", at: packed, done: true } as const] : []),
     {
-      key: "shipped",
+      // "Handed to courier" only once a courier has it: the shop's own people may bring it.
+      key: t.shipments.some((s) => !s.own_delivery) ? "shipped" : "sent",
       at: first(t.shipments.map((s) => s.shipped_at)),
       done: t.shipments.length > 0 || !!out,
     },
@@ -398,6 +426,7 @@ export const TRACKING_MESSAGE_KEYS = [
   "shipments",
   "tracking",
   "courier",
+  "ownDelivery",
   "trackingNumber",
   "trackOnCourier",
   "courierStatusLine",

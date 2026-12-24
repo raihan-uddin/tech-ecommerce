@@ -18,6 +18,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 |---|---|---|---|
 | Orders | `/orders` | Every order: open one to call the customer, pack, ship, mark paid or delivered. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
 | Order queue | `/order-queue` | Today's work list: new orders to call, pack and hand to the courier, with invoice printing. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
+| Cash on delivery | `/cash-on-delivery` | Delivered parcels whose cash is not recorded yet, by courier or person; record the cash of several orders at once. | Owner, Manager, Accounts |
 | Shipments | `/shipments` | Every parcel and where it is: waiting for a courier, on the way, on hold, delivered or coming back, and the cash couriers still collect. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
 | Draft Orders | `/draft-orders` | Start an order for a phone or showroom customer before it is confirmed. | Owner, Manager, Order manager, Sales / Showroom, Accounts, Support (read-only), Developer / our support |
 
@@ -82,6 +83,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Roles & staff | `/settings/staff-roles` | Invite staff, give each one a role, switch an account off. | Owner, Manager |
 | Users | `/settings/users` | Medusa's own list of staff accounts and pending invites. | Owner, Manager |
 | Activity log | `/settings/activity-log` | Who changed what, and when. | Owner, Manager, Accounts, Developer / our support |
+| System status | `/settings/system-status` | How many emails wait to be sent, and how many could not be sent. | Owner, Manager, Accounts, Developer / our support |
 | Tax Regions | `/settings/tax-regions` | Medusa's tax page. VAT is set in Business & legal. | Owner, Manager, Accounts, Developer / our support |
 | Return Reasons | `/settings/return-reasons` | The reasons staff pick when a product comes back. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
 | Refund Reasons | `/settings/refund-reasons` | The reasons staff pick when money is given back. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |

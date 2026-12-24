@@ -1,12 +1,15 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import Redis from "ioredis";
 import { TRY_AGAIN } from "../../src/lib/redis-outage";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
+import { mockGateway } from "../helpers/gateway-mock";
 import { redisProxy } from "../helpers/redis-proxy";
+import { staffUser } from "../helpers/staff";
 
 /**
  * Cart and checkout while Redis is not reachable (issue 1797), on the Redis modules production
@@ -407,6 +410,80 @@ if (!realUrl) {
           expect(copy.data.cart.items.map((l: { variant_id: string }) => l.variant_id)).toEqual([
             cart.variantId,
           ]);
+        });
+
+        it("lost while an old paid cart becomes an order: no false alarm for staff, and one order", async () => {
+          const cart = await readyCart();
+          const cartId = cart.path.split("/").pop()!;
+          const total = Number((await call("get", cart.path)).data.cart.total).toFixed(2);
+          // SSLCOMMERZ, from its documents: the payment starts, and later its query says "paid".
+          const origin = "https://sandbox.sslcommerz.com";
+          const gateway = await mockGateway([origin], ({ path, query }) => ({
+            json: path.includes("merchantTransID")
+              ? {
+                  APIConnect: "DONE",
+                  no_of_trans_found: 1,
+                  element: [
+                    {
+                      tran_id: query.get("tran_id"),
+                      val_id: "val-1",
+                      bank_tran_id: "bank-1",
+                      status: "VALID",
+                      amount: total,
+                      currency: "BDT",
+                      currency_amount: total,
+                      currency_type: "BDT",
+                      risk_level: "0",
+                    },
+                  ],
+                }
+              : {
+                  status: "SUCCESS",
+                  sessionkey: "S",
+                  GatewayPageURL: `${origin}/EasyCheckOut/test`,
+                },
+          }));
+          const error = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "error");
+          const alarms = () => error.mock.calls.map(String).filter((l) => l.includes("[payments]"));
+          try {
+            await seedRoles(container);
+            const { headers: staff } = await staffUser(container, "owner");
+            // Obviously fake keys: no real one is ever used in tests.
+            const values = {
+              enabled: "on",
+              mode: "sandbox",
+              store_id: "test-store",
+              store_password: ["test", "pw"].join("-"),
+            };
+            await api.post("/admin/integrations/sslcommerz", { values }, { headers: staff });
+            await ok(`/store/payment-collections/${cart.collectionId}/payment-sessions`, {
+              provider_id: "pp_sslcommerz_default",
+            });
+            const owner = await container
+              .resolve(Modules.CUSTOMER)
+              .createCustomers({ email: "owner@example.test", has_account: true });
+            await container
+              .resolve(Modules.CART)
+              .updateCarts([{ id: cartId, customer_id: owner.id }]);
+            await container
+              .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+              .raw("update payment_session set created_at = now() - interval '61 minutes'");
+
+            once(Modules.ORDER, "createOrders", "after", proxy.down);
+            refused(await call("post", `${cart.path}/renew`));
+            expect(alarms()).toEqual([]);
+            await back();
+            await sleep(3000);
+            expect(await state()).toEqual(NOTHING);
+
+            const settled = await call("post", `${cart.path}/renew`);
+            expect([settled.status, settled.data.code]).toEqual([409, "cart_paid"]);
+            await call("post", `${cart.path}/renew`);
+            expect(await state()).toEqual(ONE_ORDER);
+            expect(alarms()).toEqual([]);
+          } finally {
+            await gateway.close();
+          }
         });
       });
     },

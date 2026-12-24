@@ -2,6 +2,13 @@
 
 **Status:** built and **switched off** (#491). Until a gateway is switched on, checkout offers cash on delivery and pay at showroom only, exactly as before.
 
+## Switch a gateway off or change its keys
+
+- **Off:** set the switch to off and save. Payments already started are still confirmed.
+- **A new key** can be saved over the old one at any time (for example when a key leaked). It must belong to the same merchant account.
+- **Removing a key, emptying the store ID or username, or swapping sandbox and live** needs the gateway switched off and saved first.
+- **Those three are also refused for 24 hours after the last unfinished payment.** The message says from when it is possible. Check the merchant panel first: a payment from a changed cart, or a very late one, is not seen by this rule.
+
 ## Switch a gateway on
 
 Who: the Owner only. Every save is in the activity log, with field names only, never the keys.
@@ -53,7 +60,7 @@ The shopper sees a "Payment fee (2%)" line in the checkout summary as soon as th
    If the gateway says the payment failed or was cancelled, no order is placed: the shopper is back at checkout with a "Payment failed" card, the cart kept, and their contact details, address, delivery choice and the refused method filled in again. "Retry Payment" places the order with the method chosen in the payment step (the terms box must be ticked again); "Change Payment Method" goes to that step.
 4. If the shopper closes the browser after paying, SSLCOMMERZ's notification does step 3 a few seconds later. bKash only takes the money in step 3, so there is nothing to recover.
 
-Nothing in the return address or in the notification is trusted. They only tell the server to go and ask.
+Nothing in the return address or in the notification is trusted. They only tell the server to go and ask. SSLCOMMERZ's notification must also carry its signature for our store; one without it is dropped (log line `payment notification without a valid signature was dropped`, at most once a minute with a count). A signed one is kept once in `webhook_event` for 90 days, and one for a payment that is already confirmed stops there: `docs/runbooks/payments-go-live.md`.
 
 ## When something goes wrong
 
@@ -69,7 +76,8 @@ Search the backend log for `[payments]`.
 | `REFUND OUTCOME UNKNOWN` | The gateway did not answer a refund request: the money may or may not have gone | Nothing is recorded and no other refund of that payment is sent. Look in the merchant panel, then refund the same amount again: `docs/runbooks/payments-go-live.md`. |
 | `a paid session was cancelled, reference X: check the merchant panel` | The shop could not read its own database while undoing a payment, so it cannot say whether the payment has an order | Look for the order, and in the merchant panel. Send the money back only if there is no order and the panel shows no refund. |
 | `session closed without an order, reference X: check the merchant panel` | A started payment was dropped (another method chosen, cart changed) while the gateway did not answer, so we do not know whether it was paid | Look up the reference in the merchant panel. Refund it if it was paid. |
-| `cart renewed while a payment could not be checked, reference X: check the merchant panel` | An hour after a payment was started and never finished, somebody else used the same browser and got a new cart. The gateway did not answer, or the order could not be placed | Look up the reference in the merchant panel. If it was paid and there is no order, refund it or call the customer. |
+| `cart renewed while a payment could not be checked, reference X: check the merchant panel` | An hour after a payment was started and never finished, somebody else used the same browser and got a new cart. The gateway did not answer | Look up the reference in the merchant panel. If it was paid and there is no order, refund it or call the customer. |
+| `PAID, BUT THE ORDER COULD NOT BE PLACED, reference X` | The gateway says this payment was received, but no order could be placed (sold out, for example). The browser it was found in was told that the payment is safe and that we will call | Call the customer, then place the order by hand or send the money back from the merchant panel. |
 | `cart <id>: paid at gateway? completion failed: <message>` (storefront log) | The shopper came back from the gateway and the order could not be placed for a reason other than "not paid yet" (out of stock, changed cart, server error). They were told the payment is safe and that we will contact them | Find the cart's payment in the merchant panel. If it was paid, call the customer: place the order by hand or refund. |
 | Activity log entry `order.paid_without_stock` | The stock ran out while the shopper was paying. The order was placed, because the money was already taken. The entry has the gateway, its reference, the amount, the order number, the products and how many are short | Get the missing pieces, or call the customer. A refund is a staff decision; nothing is refunded automatically. |
 | `RISKY PAYMENT, check before shipping, reference X` | SSLCOMMERZ flagged the payment (`risk_level` 1). The order was placed | Call the customer before shipping. |
@@ -84,7 +92,7 @@ Search the backend log for `[payments]`.
 
 **The same refund twice.** A second refund of a payment made at the same moment (a double click, two staff members), or of the same amount within a minute, is refused: "Another refund of this payment was just made". Reload the order and check before trying again.
 
-**Limits on requests** (per 15 minutes): 30 gateway payments started per address and 5 per cart; 60 SSLCOMMERZ notifications per address and 5 per transaction. A shopper over the limit sees "could not reach the payment provider" and can still pay cash on delivery. A refused bKash login is not retried for 10 minutes; saving corrected keys retries at once.
+**Limits on requests** (per 15 minutes): 30 gateway payments started per address and 5 per cart; 300 SSLCOMMERZ notifications per address and 5 per transaction. A shopper over the limit sees "could not reach the payment provider" and can still pay cash on delivery. A refused bKash login is not retried for 10 minutes; saving corrected keys retries at once.
 
 ## Limits at launch
 
