@@ -199,7 +199,7 @@ test("the old product of an exchange was lost: closed with a note, then not char
   await page.getByLabel(/What did the courier say/).fill("Not found");
   await close.click();
   const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("Ask the courier first where it is.");
+  await expect(dialog).toContainText("First ask the courier where it is.");
   await expect(dialog).toContainText("the customer still has to pay ৳5,000");
   await dialog.getByRole("button", { name: "Go back" }).click();
   expect(sent).toEqual([]);

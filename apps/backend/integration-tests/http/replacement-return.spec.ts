@@ -172,7 +172,8 @@ medusaIntegrationTestRunner({
         );
       const mails = async () =>
         (await container.resolve(Modules.NOTIFICATION).listNotifications({}, { take: null }))
-          .length;
+          .map((n) => `${n.template} ${n.trigger_type}`)
+          .sort();
       const audits = (action: string, id: string) =>
         container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
@@ -211,6 +212,11 @@ medusaIntegrationTestRunner({
           expect([packed.status, packed.data.code]).toEqual([409, "not_sent"]);
           expect(packed.data.message).toContain("Then cancel its parcel first.");
           await parcel.ship();
+          // The email about the new parcel is queued a moment later: wait, or it looks like ours.
+          for (let i = 0; i < 100 && (await mails()).length < 4; i++) {
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          expect((await mails()).filter((m) => m.startsWith("order-shipped"))).toHaveLength(2);
 
           const before = {
             stock: await stock(),
@@ -290,7 +296,7 @@ medusaIntegrationTestRunner({
           expect((await audits("order.return_not_charged", o.id)).map((e) => e.after)).toEqual([
             { return_id: o.returnId, reason: "faulty", taken_off: 5000 },
           ]);
-          expect(await mails()).toBe(before.mails);
+          expect(await mails()).toEqual(before.mails);
         },
       );
 

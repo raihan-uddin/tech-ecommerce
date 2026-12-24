@@ -70,7 +70,7 @@ const KNOWN_BN: Record<string, string> = {
     "শুধু গ্রাহকের চাওয়া রিটার্নেই মেসেজ দেওয়া যায়, সেটি নাকচ বা বাতিল হওয়ার পর।",
   "Only a return with received products can be marked as finished.":
     "যে রিটার্নের পণ্য পাওয়া গেছে, শুধু সেটিই কাজ শেষ বলে মার্ক করা যায়।",
-  "Choose why the rest does not come back.": "বাকিগুলো কেন আর আসবে না, তা বেছে নিন।",
+  "Choose why the rest will never arrive.": "বাকিগুলো কেন আর আসবে না, তা বেছে নিন।",
   "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.":
     "এই অর্ডারের একটি পার্সেলের বুকিং কুরিয়ারের কাছে এখনো থাকতে পারে। আগে কুরিয়ার পোর্টালে দেখুন, দরকার হলে সেখানে বাতিল করুন। তারপর এখানে নিশ্চিত করে নিজেদের টিম দিয়ে পাঠান।",
   "A parcel your own team brings has no tracking number. Leave it out.":

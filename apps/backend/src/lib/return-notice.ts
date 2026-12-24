@@ -18,7 +18,7 @@ const TOO_LONG = "The message can have at most 500 characters.";
 const NOT_FOR_THIS =
   "A message is only for a return the customer asked for, after it was declined or cancelled.";
 const NOT_RECEIVED = "Only a return with received products can be marked as finished.";
-const NO_REASON = "Choose why the rest does not come back.";
+const NO_REASON = "Choose why the rest will never arrive.";
 
 type Pg = {
   raw: (sql: string, bindings: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;

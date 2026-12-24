@@ -74,8 +74,8 @@ function step(r: ReplacementReturnView, reason: string, note: string) {
     case "waiting": {
       const check: Pair = r.sent_back
         ? {
-            en: "The parcel with the old product is marked as sent. Ask the courier first where it is. ",
-            bn: "পুরোনো পণ্যের পার্সেলটি পাঠানো হয়েছে বলে মার্ক করা আছে। আগে কুরিয়ারকে জিজ্ঞেস করুন সেটি কোথায়। ",
+            en: "The parcel with the old product is marked as sent back to us. First ask the courier where it is. ",
+            bn: "পুরোনো পণ্যের পার্সেলটি আমাদের কাছে ফেরত পাঠানো হয়েছে বলে মার্ক করা আছে। আগে কুরিয়ারকে জিজ্ঞেস করুন, সেটি কোথায়। ",
           }
         : { en: "", bn: "" };
       const pay: Pair = r.owed

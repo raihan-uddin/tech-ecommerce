@@ -230,8 +230,8 @@ const CHANGED: Refusal = {
 const SENT_BACK: Refusal = {
   code: "sent_back",
   message:
-    "Nothing was changed: the parcel with the old product is marked as sent back to us. If it was lost, choose the reason “It was lost on the way” and write a note. / " +
-    "কিছু বদলানো হয়নি: পুরোনো পণ্যের পার্সেলটি আমাদের কাছে ফেরত পাঠানো হয়েছে বলে মার্ক করা আছে। হারিয়ে গিয়ে থাকলে “পথে হারিয়ে গেছে” কারণটি বেছে নিন এবং নোট লিখুন।",
+    "Nothing was changed: the parcel with the old product is marked as sent back to us. Is it still on its way? Then wait. Was it lost? Choose the reason “It was lost on the way” and write what the courier said. / " +
+    "কিছু বদলানো হয়নি: পুরোনো পণ্যের পার্সেলটি আমাদের কাছে ফেরত পাঠানো হয়েছে বলে মার্ক করা আছে। এখনো পথে আছে? তাহলে অপেক্ষা করুন। হারিয়ে গেছে? তাহলে “পথে হারিয়ে গেছে” কারণটি বেছে নিন এবং কুরিয়ার কী বলেছে তা লিখুন।",
 };
 const notSent = (r: Pick<ReplacementReturn, "kind" | "number">, packed: boolean): Refusal => {
   const en = r.kind;
