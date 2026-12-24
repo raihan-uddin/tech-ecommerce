@@ -440,9 +440,12 @@ test("checkout: details kept for a reload are gone once another page opens, or w
   const name = page.locator("[name=name]");
 
   await page.goto("/checkout");
-  await keep(0);
-  await page.goto("/checkout");
-  await expect(name).toHaveValue("Rahim Ahmed");
+  // The page takes the details once, when its script starts: that may still be the first page's.
+  await expect(async () => {
+    await keep(0);
+    await page.goto("/checkout");
+    await expect(name).toHaveValue("Rahim Ahmed", { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   expect(await kept()).toBeNull();
 
   await keep(3 * 60_000);
