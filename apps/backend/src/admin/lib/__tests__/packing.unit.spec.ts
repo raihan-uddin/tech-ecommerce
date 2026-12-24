@@ -1,4 +1,4 @@
-import { packingGroups, type PackingLocations } from "../packing";
+import { mayMoveStock, packingGroups, type PackingLocations } from "../packing";
 
 const locations = [
   { id: "a", name: "Showroom", editable: true },
@@ -21,6 +21,12 @@ const data = (...lines: PackingLocations["lines"]): PackingLocations => ({
     .filter((l) => lines.some((x) => x.location_ids.includes(l.id)))
     .map((l) => ({ ...l })),
   form_location_id: "a",
+});
+
+it("moving stock needs the right to edit it at every location of the order (issue 1779)", () => {
+  const here = data(line("x", "a"));
+  expect([mayMoveStock(true, here), mayMoveStock(false, here)]).toEqual([true, false]);
+  expect(mayMoveStock(true, data(line("set", "a", "b")))).toBe(false);
 });
 
 describe("packingGroups (issue 1779)", () => {

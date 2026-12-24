@@ -1,5 +1,6 @@
 import type { Logger } from "@medusajs/framework/types";
 import { inFlight } from "./in-flight";
+import { redisClient } from "./redis-check";
 
 /**
  * Cloudflare edge purge after a storefront revalidation (#23, ADR 0006 §2–3). The storefront's
@@ -61,6 +62,34 @@ let log: Logger | null = null;
 
 const configured = (env: NodeJS.ProcessEnv) => Boolean(env.CF_ZONE_ID && env.CF_PURGE_TOKEN);
 
+/** Whether pages are purged at Cloudflare at all. */
+export const purgeConfigured = () => configured(process.env);
+
+/** ISO times of the last purge that ended, and of the last one of which a request failed twice. */
+export type LastPurge = { at: string | null; failed_at: string | null };
+/** Kept in Redis: the worker purges, the server shows it (Settings → System status). */
+const LAST_KEY = "cloudflare-purge:last";
+let lastHere: LastPurge = { at: null, failed_at: null };
+
+/** Throws while Redis is not reachable. */
+export async function lastPurge(): Promise<LastPurge> {
+  const url = process.env.REDIS_URL;
+  if (!url) return lastHere;
+  const [at, failedAt] = await redisClient(url).hmget(LAST_KEY, "at", "failed_at");
+  return { at: at ?? null, failed_at: failedAt ?? null };
+}
+
+/** A note for staff only: a purge never waits for it or fails with it. */
+function noteLast(failed: boolean) {
+  const at = new Date().toISOString();
+  lastHere = { at, failed_at: failed ? at : lastHere.failed_at };
+  const url = process.env.REDIS_URL;
+  if (!url) return;
+  void redisClient(url)
+    .hset(LAST_KEY, failed ? { at, failed_at: at } : { at })
+    .catch(() => undefined);
+}
+
 /** Queues page URLs, or the whole storefront host (`everything`), for one batched purge. */
 export function queuePurge(
   logger: Logger,
@@ -109,15 +138,17 @@ async function sendQueued(env: NodeJS.ProcessEnv, fetchFn: typeof fetch): Promis
       log.warn("[purge] STOREFRONT_URL not set: host purge skipped");
       return 0;
     }
-    await send({ hosts: [hostname] }, env, fetchFn, log);
+    noteLast(!(await send({ hosts: [hostname] }, env, fetchFn, log)));
     return 1;
   }
   const logger = log;
-  const calls: Promise<void>[] = [];
+  const calls: Promise<boolean>[] = [];
   for (let i = 0; i < list.length; i += URLS_PER_CALL) {
     calls.push(send({ files: list.slice(i, i + URLS_PER_CALL) }, env, fetchFn, logger));
   }
-  await Promise.all(calls); // together: one that is refused and waits does not hold up the others
+  // Together: one that is refused and waits does not hold up the others.
+  const done = await Promise.all(calls);
+  noteLast(!done.every(Boolean));
   return calls.length;
 }
 
@@ -129,17 +160,19 @@ function storefrontHost(env: NodeJS.ProcessEnv, list: string[]): string | null {
   }
 }
 
+/** False when it failed twice. */
 async function send(
   body: { files: string[] } | { hosts: string[] },
   env: NodeJS.ProcessEnv,
   fetchFn: typeof fetch,
   logger: Logger,
-) {
+): Promise<boolean> {
   const problem = await attempt(body, env, fetchFn);
-  if (!problem) return;
+  if (!problem) return true;
   await new Promise((r) => setTimeout(r, problem.retryMs));
   const again = await attempt(body, env, fetchFn);
   if (again) logger.warn(`[purge] ${again.text} (tried twice)`);
+  return !again;
 }
 
 /** How long to wait after a 429; `Retry-After` holds seconds. */
