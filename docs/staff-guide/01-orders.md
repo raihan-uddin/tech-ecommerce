@@ -23,7 +23,7 @@ Your role decides which buttons work. If a button is missing or refused, ask a c
 
 ## Never press "Capture payment" on an unpaid order
 
-The order page has a box **Payments** with Medusa's own button **Capture payment**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. The parcel then says "Collect no cash" and the goods are handed over without payment. You cannot undo it here.
+The order page has a box **Payments** with Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. The parcel then says "Collect no cash" and the goods are handed over without payment. You cannot undo it here.
 
 Record the money only like this:
 
