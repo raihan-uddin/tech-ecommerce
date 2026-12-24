@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   WATCH_DELAYS_MS,
   WATCH_TRIES,
+  reloadPlacedOnce,
   watchPlacedOrder,
   type PlacedState,
 } from "../src/lib/placed-order-watch.ts";
@@ -15,8 +16,18 @@ const ask = vi.fn(async () => {
   return answer;
 });
 const ready = vi.fn();
+const reload = vi.fn();
+class Outdated extends Error {}
 /** random 0.5: exactly the listed waits. */
-const start = () => watchPlacedOrder({ ask, ready, hidden: () => hidden, random: () => 0.5 });
+const start = () =>
+  watchPlacedOrder({
+    ask,
+    ready,
+    hidden: () => hidden,
+    random: () => 0.5,
+    outdated: (err) => err instanceof Outdated,
+    reload,
+  });
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
@@ -25,6 +36,7 @@ beforeEach(() => {
   hidden = false;
   ask.mockClear();
   ready.mockClear();
+  reload.mockClear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -71,14 +83,48 @@ describe("watching for the placed order", () => {
     expect(ready).toHaveBeenCalledTimes(1);
   });
 
-  it("stops once the order is ready", async () => {
+  it("ready loads the page and asks on: a load that still waits is not left alone", async () => {
     answer = "ready";
     start();
     await pass(5000);
     expect(ready).toHaveBeenCalledTimes(1);
-    await pass(10 * 60_000);
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(ready).toHaveBeenCalledTimes(1);
+    await pass(10_000);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ready).toHaveBeenCalledTimes(2);
+    answer = "waiting";
+    await pass(20_000);
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(ready).toHaveBeenCalledTimes(2);
+  });
+
+  it("a tab older than the shop loads the whole page once; any other failure never", async () => {
+    answer = new TypeError("Failed to fetch");
+    const watch = start();
+    await pass(5000 + 10_000);
+    expect(reload).not.toHaveBeenCalled();
+    answer = new Outdated();
+    await pass(20_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await pass(30_000 + 30_000);
+    await watch.askNow();
+    expect(ask).toHaveBeenCalledTimes(6);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(ready).not.toHaveBeenCalled();
+  });
+
+  it("that load happens once per tab, and not at all without storage", () => {
+    const kept = new Map<string, string>();
+    const storage = () => ({
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+    });
+    reloadPlacedOnce(storage, reload);
+    reloadPlacedOnce(storage, reload);
+    expect(reload).toHaveBeenCalledTimes(1);
+    reloadPlacedOnce(() => {
+      throw new Error("no storage");
+    }, reload);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("a hidden tab asks nothing; shown again it asks at once and goes on", async () => {

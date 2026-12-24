@@ -1,10 +1,14 @@
 "use client";
 
 import { Button } from "@technova/ui";
-import { useRouter } from "next/navigation";
+import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { placedOrderState } from "../../lib/actions/placed-order.ts";
-import { watchPlacedOrder, type PlacedOrderWatch } from "../../lib/placed-order-watch.ts";
+import {
+  reloadPlacedOnce,
+  watchPlacedOrder,
+  type PlacedOrderWatch,
+} from "../../lib/placed-order-watch.ts";
 
 /**
  * On the confirmation page while the placed order cannot be read (issue 2109): asks by itself and
@@ -20,6 +24,13 @@ export function PlacedOrderRefresh({ label }: { label: string }) {
       ask: placedOrderState,
       ready: () => router.refresh(),
       hidden: () => document.hidden,
+      // The tab is older than the shop: the server no longer knows the question.
+      outdated: unstable_isUnrecognizedActionError,
+      reload: () =>
+        reloadPlacedOnce(
+          () => sessionStorage,
+          () => window.location.reload(),
+        ),
     });
     watch.current = started;
     document.addEventListener("visibilitychange", started.visibility);
