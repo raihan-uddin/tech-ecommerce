@@ -55,10 +55,38 @@ test("the drawer's script waits for the shopper, and a slow one loses no add", a
   });
   const add = page.getByRole("button", { name: "Add to Cart", exact: true });
   await (isMobile ? add.last() : add.first()).click();
+  // The header counts the item at once; the drawer follows with its script.
+  await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "1");
   const drawer = page.getByRole("dialog");
+  await expect(drawer).toHaveCount(0);
   await expect(drawer.getByRole("heading", { name: "Your cart (1)" })).toBeVisible();
   expect(withDrawer).toHaveLength(1);
 });
+
+for (const [path, spoken] of [
+  ["/cctv-camera", "Added to your cart"],
+  ["/bn/cctv-camera", "কার্টে যোগ হয়েছে"],
+] as const) {
+  test(`${path}: without the drawer's script a card's add is still counted and spoken`, async ({
+    page,
+  }) => {
+    await page.goto(path, { waitUntil: "networkidle" });
+    let refused = 0;
+    await page.route(/\/_next\/static\/.+\.js/, (route) => {
+      refused++;
+      return route.fulfill({ status: 404, body: "" });
+    });
+    const card = page.locator("form:has(input[name=variant_id])").first();
+    await card.getByRole("button").click();
+    await expect(card.getByRole("status")).toHaveText(spoken);
+    await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "1");
+    expect(refused).toBeGreaterThan(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // A second add counts too.
+    await card.getByRole("button").click();
+    await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "2");
+  });
+}
 
 // Issue 763: the drawer's lines are the cart page's controls.
 test("drawer: Added line, linked title, stepper, remove, Continue shopping", async ({

@@ -198,13 +198,13 @@ medusaIntegrationTestRunner({
           const all = res.data.order.fulfillments as { id: string; created_at: string }[];
           return all.sort((x, y) => +new Date(y.created_at) - +new Date(x.created_at))[0]!.id;
         };
-        const ship = (id: string, tracking_number = "PA10001") =>
+        const ship = (id: string, tracking_number = "PA10001", courier = "Pathao") =>
           api.post(
             `${base}/${id}/shipments`,
             {
               items,
               labels: [{ tracking_number, tracking_url: "", label_url: "" }],
-              additional_data: { courier: "Pathao" },
+              additional_data: { courier },
             },
             { headers, validateStatus: () => true },
           );
@@ -367,8 +367,9 @@ medusaIntegrationTestRunner({
         const [still] = await o.container.resolve(Modules.FULFILLMENT).listFulfillments({ id: a });
         expect(still!.shipped_at).toBeNull();
 
-        expect((await o.ship(a, " DD241226ABC123 ")).status).toBe(200);
-        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
+        // Its number belongs to the courier it was booked with, whatever staff typed.
+        expect((await o.ship(a, " DD241226ABC123 ", "RedX")).status).toBe(200);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total, courier: "Pathao" });
         expect(await o.amount(b)).toMatchObject({ cod_amount: 0 });
       });
 

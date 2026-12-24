@@ -112,3 +112,52 @@ test("sees another location read-only; a refused save shows the server's reason 
   await expect(page.getByText("Stock updated")).toHaveCount(0);
   expect(await stockAt(owner, item, own.id)).toBe(2);
 });
+
+test("a quantity somebody else changed first: the new number is shown and staff decide again (issue 1813)", async ({
+  page,
+}) => {
+  const owner = await staffApi("owner");
+  const sku = `E2E-SBL-TWO-${Date.now()}`;
+  await createProduct(owner, { sku, manageInventory: true });
+  const location = await firstLocation(owner);
+  const item = await setStock(owner, sku, location.id, 10);
+
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/stock-by-location");
+  await page.getByPlaceholder("Search product name or SKU").fill(sku);
+  const row = page.getByRole("row").filter({ hasText: sku });
+  const box = row.getByRole("textbox", { name: `${sku}, ${location.name}` });
+  const save = row.getByRole("button", { name: "Save" });
+  const change = (n: number) =>
+    row.getByRole("button", { name: `${sku}, ${location.name}: ${n}. Change` });
+  const sell = async (stocked_quantity: number) =>
+    ok(
+      await owner.post(`/admin/inventory-items/${item}/location-levels/${location.id}`, {
+        data: { stocked_quantity },
+      }),
+    );
+
+  await change(10).click();
+  await box.fill("12");
+  await sell(7);
+  await save.click();
+  const note = row.getByRole("alert");
+  await expect(note).toContainText("it is now 7");
+  await expect(box).toHaveValue("12");
+  expect(await stockAt(owner, item, location.id)).toBe(7);
+  // Cancel: the page shows the stock there is.
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await change(7).click();
+  await expect(note).toHaveCount(0);
+
+  // Again, and this time the number is corrected and saved.
+  await box.fill("12");
+  await sell(6);
+  await save.click();
+  await expect(note).toContainText("it is now 6");
+  await box.fill("9");
+  await save.click();
+  await expect(page.getByText("Stock updated").first()).toBeVisible();
+  await expect(change(9)).toBeVisible();
+  expect(await stockAt(owner, item, location.id)).toBe(9);
+});

@@ -108,6 +108,7 @@ import { COMPARE_MAX } from "../../lib/compare.ts";
 import { SimilarSideList } from "./SimilarSideList.tsx";
 import { STAGE } from "./stage.ts";
 import { StickyAnchor, type StickyProduct } from "./StickyBuyBar.tsx";
+import { fitDescription, fitTitle } from "../../lib/seo-fit.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
 import { TrackRecentView } from "./TrackRecentView.tsx";
 import { TrackEvent } from "../analytics/TrackEvent.tsx";
@@ -166,11 +167,18 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
   const noindex = !productIndexable(p.noindex, locale);
   // Own SEO text ?? the shop's template (issue 514) ?? the built-in text.
   const template = await seoTemplates("product", locale);
-  const title = p.seoTitle ?? template("title", { name }) ?? t("title", { name });
+  // The built-in text gives up its less important parts until it fits (issue 1645).
+  const tMeta = await getTranslations({ locale, namespace: "meta" });
+  const ownTitle = p.seoTitle ?? template("title", { name });
+  const { text: title, title: titleTag } = fitTitle(
+    ownTitle ? [ownTitle] : [t("title", { name }), tMeta("titleShort", { name }), name],
+    site.name,
+  );
+  const vars = { name: p.title, store: site.name };
   const description =
     p.seoDescription ??
-    template("description", { name: p.title, store: site.name }) ??
-    t("metaDescription", { name: p.title, store: site.name });
+    template("description", vars) ??
+    fitDescription([t("metaDescription", vars), t("metaDescriptionShort", vars)]);
   const origin = siteUrl();
   // The override is dropped when its target is noindex, redirected or gone (issue 1324).
   const canonical = await usableCanonical(p.canonicalPath, p.handle, {
@@ -178,7 +186,7 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
     product: async (h) => (mayBeProductHandle(h) ? getProduct(h) : null),
   });
   return {
-    title,
+    title: titleTag,
     description,
     // hreflang only between indexable versions (#258): none while /bn product pages are noindex.
     // Staff may point the canonical at another page of the shop (issue 304), in the same locale;
@@ -1578,6 +1586,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                       ariaLabel={tProduct("addToCartFor", { title: s.title })}
                       errorLabel={tProduct("addError")}
                       stockLabel={tCart("stock")}
+                      addedLabel={tCart("added")}
                       // 44 px high here, not the 40 drawn: see CardAdd.
                       tall
                     />

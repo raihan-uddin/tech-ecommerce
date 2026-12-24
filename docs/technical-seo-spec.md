@@ -24,11 +24,13 @@ Rules:
 - one URL per product (no category path in product URLs)
 - trailing slash policy fixed
 - old URLs get 301 redirects (managed in the admin Redirects screen)
+- English has no prefix: `/en/…` answers 308 to the same page without it, query kept, and goes straight to the end of a redirect rule (301)
 
 ## 3. Head tags (per page, editable templates in the admin)
 - `<title>`, from templates such as:
   - `{Model} Price in Bangladesh | {Store}`
   - `{Category} Price in Bangladesh ({Month Year}) | {Store}`
+- Length (issue 1645, `lib/seo-fit.ts`): a title the shop builds itself fits about 60 characters and a description about 160. What does not fit is left out in this order: the shop name, "in Bangladesh", then "Price" (a price list keeps its month; a comparison gives up "which should you buy?", then uses brand and model instead of the full product names). A description gives up its last sentence; a brand page its list of categories. A word or model number is never cut and the page number always stays, so a very long name can still be over. Text that staff wrote (SEO fields and templates) is used as written; only the shop name added after it can go.
 - Meta description, `rel=canonical` (self), Open Graph and Twitter tags, and the product image as `og:image`.
 - `hreflang` for `en` and `bn`, plus `x-default`.
 - Pagination: `?page=2` is self-canonical, not canonical to page 1. Filters handled per §5.
@@ -43,9 +45,12 @@ Rules:
   - `brand`, `sku`, `mpn`
   - `aggregateRating` and `review` **only from real verified reviews** |
 | Category / price list | `ItemList` + `BreadcrumbList` |
-| All pages | `Organization` (logo, contact), `WebSite` + `SearchAction` |
+| Home | `Organization` (logo, contact), `WebSite` |
+| About | `Organization` |
 | Showroom / contact | `LocalBusiness` (`ElectronicsStore`) with address, geo, opening hours, phone |
 | Guides | `Article` with author (real staff profile) |
+
+`Organization` is on the home and about pages only, on purpose (issue 1645): Google asks for it on the home page or on one page that describes the business, and says it is not needed on every page. Other pages name the shop where their own type needs it (`seller`, `publisher`). `WebSite` has no `SearchAction`: Google no longer shows the sitelinks search box.
 
 Every template is validated with Google's Rich Results Test before launch and spot-checked in CI.
 
@@ -56,7 +61,7 @@ Every template is validated with Google's Rich Results Test before launch and sp
 
 ## 6. Sitemaps and indexing
 - A `sitemap.xml` index with child sitemaps for products, categories, brands, price lists, guides and images, plus a Bangla set.
-- `lastmod` comes from the real change date.
+- `lastmod` comes from the real change date, never the time the sitemap was made: a page's last CMS publish or its "Last updated" line, the newest change of a brand's products, the last price change in a price list's category. A URL without a known date (home, `/brands`, showrooms) has none.
 - On publish or price change: an IndexNow ping (Bing, Yandex) and a sitemap refresh. Search Console is connected per client.
 - `robots.txt` per client, generated from admin settings, with switches for AI crawlers.
 

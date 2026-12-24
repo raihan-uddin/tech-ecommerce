@@ -28,11 +28,15 @@ export function CartDrawerLazy({ freeOver }: { freeOver: number | null }) {
     };
     const stop = () => SIGNS.forEach((s) => document.removeEventListener(s, onSign));
     SIGNS.forEach((s) => document.addEventListener(s, onSign, { passive: true }));
+    let newest = 0;
     const unsubscribe = subscribeAdds((next) => {
       // An answer that arrives out of order is ignored.
-      setAdded((shown) => (shown && shown.at >= next.at ? shown : next));
-      // Without the drawer (connection lost) the header still counts the item.
-      fetchDrawer().catch(() => publishCart(next.cart));
+      if (next.at <= newest) return;
+      newest = next.at;
+      setAdded(next);
+      // The header counts the item at once: the drawer's script may be slow, or never come.
+      publishCart(next.cart);
+      fetchDrawer().catch(() => {});
     });
     return () => {
       stop();

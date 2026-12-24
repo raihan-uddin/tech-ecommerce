@@ -4,8 +4,9 @@ import {
   type GlobalBeforeChangeHook,
   type GlobalBeforeOperationHook,
   type GlobalConfig,
+  type PayloadRequest,
 } from "payload";
-import { bilingual, say } from "../../lib/cms/admin-text.ts";
+import { type AdminText, bilingual, say } from "../../lib/cms/admin-text.ts";
 import { can, contentView, contentWrite, readPublished } from "../access.ts";
 import { checkMenuTarget, type MenuLink } from "../../lib/cms/menu-target.ts";
 import { catalogueForLinks } from "../menu-catalogue.ts";
@@ -70,32 +71,55 @@ function asLink(raw: unknown): MenuLink {
   return { type, value };
 }
 
+type Row = [name: AdminText, index: number];
+
 interface CheckedLink {
+  /** Where the field is in the data: Payload marks it on the screen. */
   path: string;
+  /** The same place for staff (issue 1809): the rows it is in, and the link's own label. */
+  rows: Row[];
+  label: string;
   link: MenuLink;
   filled: boolean;
 }
 
+const MENU_ITEM = bilingual("Menu item", "মেনু আইটেম");
+const FOOTER_COLUMN = bilingual("Footer column", "ফুটারের কলাম");
+const COLUMN = bilingual("column", "কলাম");
+const LINK = bilingual("link", "লিংক");
+
+/** "Menu item 1, column 2, link 1": counted from 1. */
+const placeOf = (req: PayloadRequest, rows: Row[], separator: string) =>
+  rows.map(([name, index]) => `${say(req, name)} ${index + 1}`).join(separator);
+
 function linksIn(data: { megaItems?: unknown; footerColumns?: unknown }): CheckedLink[] {
   const out: CheckedLink[] = [];
-  const push = (path: string, raw: unknown) => {
+  const push = (path: string, owner: unknown, rows: Row[]) => {
+    const { link: raw, label } = (owner ?? {}) as { link?: unknown; label?: unknown };
     const link = asLink(raw);
-    out.push({ path, link, filled: !!(link.type.trim() || link.value.trim()) });
+    out.push({
+      path,
+      rows,
+      label: typeof label === "string" ? label.trim() : "",
+      link,
+      filled: !!(link.type.trim() || link.value.trim()),
+    });
   };
   const items = Array.isArray(data.megaItems) ? data.megaItems : [];
   items.forEach((item, i) => {
-    const row = item as { link?: unknown; columns?: unknown };
-    push(`megaItems.${i}.link.value`, row.link);
+    const row = item as { columns?: unknown };
+    push(`megaItems.${i}.link.value`, item, [[MENU_ITEM, i]]);
     const columns = Array.isArray(row.columns) ? row.columns : [];
     columns.forEach((column, c) => {
       const links = Array.isArray((column as { links?: unknown }).links)
         ? (column as { links: unknown[] }).links
         : [];
       links.forEach((entry, l) => {
-        push(
-          `megaItems.${i}.columns.${c}.links.${l}.link.value`,
-          (entry as { link?: unknown }).link,
-        );
+        push(`megaItems.${i}.columns.${c}.links.${l}.link.value`, entry, [
+          [MENU_ITEM, i],
+          [COLUMN, c],
+          [LINK, l],
+        ]);
       });
     });
   });
@@ -105,7 +129,10 @@ function linksIn(data: { megaItems?: unknown; footerColumns?: unknown }): Checke
       ? (column as { links: unknown[] }).links
       : [];
     links.forEach((entry, l) => {
-      push(`footerColumns.${c}.links.${l}.link.value`, (entry as { link?: unknown }).link);
+      push(`footerColumns.${c}.links.${l}.link.value`, entry, [
+        [FOOTER_COLUMN, c],
+        [LINK, l],
+      ]);
     });
   });
   return out;
@@ -132,17 +159,28 @@ const knownLinks: GlobalBeforeChangeHook = async ({ data, req }) => {
         rows.map((row) => row.link),
       )
     : null;
-  const errors = index
+  const problems = index
     ? rows.flatMap((row) => {
         const result = checkMenuTarget(row.link, index);
-        return result.ok ? [] : [{ message: say(req, result.message), path: row.path }];
+        return result.ok ? [] : [{ ...row, message: say(req, result.message) }];
       })
     : [];
-  if (publishing && errors.length) {
+  if (publishing && problems.length) {
+    // Payload's toast makes a list of the labels: it splits them at commas and shows " > " as "→".
+    const errors = problems.map(({ rows, message, path }) => ({
+      label: placeOf(req, rows, " > "),
+      message,
+      path,
+    }));
     throw new ValidationError({ errors, global: "menus" }, req.t);
   }
-  data.linkWarnings = errors.length
-    ? errors.map((e) => `${e.path}: ${e.message}`).join("\n")
+  data.linkWarnings = problems.length
+    ? problems
+        .map(({ rows, label, message }) => {
+          const place = placeOf(req, rows, ", ");
+          return `${label ? `${place} (${label})` : place}: ${message}`;
+        })
+        .join("\n")
     : null;
   return data;
 };

@@ -105,7 +105,7 @@ function lowerRawPath(raw: string): string {
 /**
  * The `Location` for a request path, or null.
  * - A rule is written without a locale and covers the same page under every locale prefix:
- *   `/bn/old → /bn/new`. A trailing slash is ignored.
+ *   `/bn/old → /bn/new`, `/en/old → /new` (in one hop). A trailing slash is ignored.
  * - Uppercase paths 301 to lowercase in one hop (issue 852): if the lowercased path also matches
  *   a redirect rule (e.g. `/OLD-CAMERAS` or `/BN/OLD-CAMERAS`), the visitor goes straight to the
  *   rule's target in one hop. Reserved `%XX` escapes, case-sensitive order ID routes, and
@@ -135,7 +135,7 @@ export function redirectLocation(
   const decodedRestLower = decodedRest.toLowerCase();
   const rawRestLower = lowerRawPath(rawRest);
 
-  if (rules.size && !hasDefaultPrefix) {
+  if (rules.size) {
     // Prefer an exact rule match (for any legacy mixed-case admin rule), then the lowercase path
     // so `/OLD-CAMERAS` resolves directly to `/cctv-camera` in a single 301 hop.
     const target =
@@ -163,11 +163,6 @@ export function redirectLocation(
   if (rawLowered === rawClean) return null;
 
   if (hasDefaultPrefix) {
-    // `/EN/Old-Cameras` resolves straight to the redirect rule target in one hop if one exists.
-    if (rules.size) {
-      const target = redirectTarget(rules, decodedRestLower);
-      if (target !== null) return encodeURI(target);
-    }
     return SITE_PATH.test(rawRestLower) ? rawRestLower : null;
   }
 
