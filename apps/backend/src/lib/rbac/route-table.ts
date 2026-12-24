@@ -257,6 +257,24 @@ const fulfilment = (ctx: CheckContext, id: string) =>
   ctx.scope
     .resolve(Modules.FULFILLMENT)
     .listFulfillments({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+/**
+ * The locations of the parcels named in a bulk courier booking. A parcel that does not exist or
+ * has no location is unknown (fails closed), as for the single booking.
+ */
+async function bulkParcelLocations(ctx: CheckContext): Promise<Named> {
+  const parcels = (ctx.body as { parcels?: unknown } | null)?.parcels;
+  const ids = Array.isArray(parcels)
+    ? parcels.map((p) => (p as { fulfillment_id?: unknown } | null)?.fulfillment_id)
+    : [];
+  if (!ids.length || !ids.every((id): id is string => typeof id === "string" && !!id)) {
+    return { ids: [], unknown: true }; // refused by the route's schema
+  }
+  const found = await ctx.scope
+    .resolve(Modules.FULFILLMENT)
+    .listFulfillments({ id: ids }, { select: ["id", "location_id"], take: ids.length });
+  const locations = found.map((f) => f.location_id).filter((l): l is string => !!l);
+  return { ids: locations, unknown: locations.length !== new Set(ids).size };
+}
 const orderReturn = (ctx: CheckContext, id: string) =>
   ctx.scope
     .resolve(Modules.ORDER)
@@ -585,6 +603,17 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  // Several parcels at once: the same key at every parcel's own location.
+  {
+    methods: ["POST"],
+    path: "/admin/courier-bookings",
+    need: stockAt(key("orders.fulfil"), bulkParcelLocations),
+  },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
@@ -607,7 +636,15 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("integrations.keys.view_status"),
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/integrations/:slug/test",
+    need: key("integrations.keys.edit"),
+  },
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
+  // A courier's own price and area lookups: nothing of the shop's is read.
+  { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.view") },
+  { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.view") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.
   { methods: ["GET"], path: "/admin/brands", need: key("catalogue.view") },
   { methods: ["POST"], path: "/admin/brands", need: key("catalogue.edit") },
