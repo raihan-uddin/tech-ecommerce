@@ -46,8 +46,12 @@ test.describe("Builder rules", () => {
     await expect(drawer).toBeVisible();
     await drawer.getByLabel("Indoor cameras").fill("3");
     await drawer.getByLabel("Outdoor cameras").fill("1");
+    // The installation preview posts to the same address (`quick` instead of `evaluate`) a moment
+    // after the last edit, so its answer can arrive first.
     const answer = page.waitForResponse(
-      (r) => r.url().endsWith("/admin/builder/cctv/run") && r.request().method() === "POST",
+      (r) =>
+        r.url().endsWith("/admin/builder/cctv/run") &&
+        "evaluate" in (r.request().postDataJSON() as object),
     );
     await drawer.getByRole("button", { name: "Run the builder" }).click();
     const res = await answer;

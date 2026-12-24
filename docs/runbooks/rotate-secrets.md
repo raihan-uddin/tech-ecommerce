@@ -16,6 +16,7 @@ Source: `infra/production.env.example`, `docs/architecture/environments.md` §3,
 | Secret | Extra steps and effect |
 |---|---|
 | `JWT_SECRET`, `COOKIE_SECRET` | Everyone is signed out (staff and customers). Login rate-limit counters start again (their keys derive from `COOKIE_SECRET`). Do it at a quiet time and tell staff. |
+| `COOKIE_SECRET_PREVIOUS` | Set with every planned change of `COOKIE_SECRET`: put the **old** value here in the same deploy, so that the "stop these emails" links in emails already sent keep working. Nothing else accepts it. It holds one value; the next rotation replaces it. **If the old secret may have leaked, leave it empty**: whoever has it could stop emails for others. Old links then say that they no longer work, and the people use their account or ask the shop. What people stopped before is kept either way. |
 | `REVALIDATE_SECRET` | Used by backend and storefront from the same env file; one deploy changes both. |
 | `PAYLOAD_SECRET` | CMS sessions end. |
 | `REDIS_PASSWORD` (+ `REDIS_URL`) | Redis restarts with the new password in the same deploy. **Unverified.** |

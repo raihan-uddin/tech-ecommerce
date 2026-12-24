@@ -22,7 +22,7 @@ export function installFakeCourier() {
     status: "packed" as CourierStatus,
     /** Set to make the next call of that kind fail with the courier's wording. */
     refuse: {} as Partial<Record<"book" | "cancel" | "check", string>>,
-    /** While set, a status check waits for it (a slow courier). */
+    /** While set, a status check and a connection test wait for it (a slow courier). */
     hold: null as Promise<void> | null,
   };
   const calls: string[] = [];
@@ -64,6 +64,7 @@ export function installFakeCourier() {
       },
       async check() {
         calls.push("check");
+        await state.hold;
         refuse("check");
       },
       async cancel(id, reason) {

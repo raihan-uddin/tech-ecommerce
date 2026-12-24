@@ -62,6 +62,7 @@ import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
+import { ReturnRequestBody } from "./store/orders/[id]/return-request/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
 import {
   AcceptQuotationBody,
@@ -74,10 +75,18 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
-import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
-import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
+import {
+  holdOrderLock,
+  orderInBody,
+  orderInPath,
+  orderOfPayment,
+  orderOfReturn,
+  refuseOpenChange,
+  refuseUnusedOrderRoute,
+} from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
@@ -114,6 +123,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
+import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import {
@@ -131,6 +141,7 @@ import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
+import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
@@ -696,6 +707,9 @@ const invoiceLimit = (name: string) =>
     ],
   });
 
+/** Banner photo size (issue 329): each call makes one outbound HEAD request. 120 a minute per IP. */
+const bannerImageSizeLimit = rateLimit({ name: "banner-image-size", windowSec: 60, perIp: 120 });
+
 /** Package builder (#551): every call reads the catalogue, so a per-IP cap first. */
 const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 /** …and a per-minute cap, so a burst cannot use the 10-minute budget at once. */
@@ -755,7 +769,11 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    { matcher: "/store/*", middlewares: [rejectRevokedCustomerSession] },
+    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    {
+      matcher: "/store/*",
+      middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
+    },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -866,6 +884,8 @@ export default defineMiddlewares({
       middlewares: [privatePresignedOnly],
     },
     { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
+    // Connectors that need a second permission to change (catalog.ts `edit_requires`).
+    { matcher: "/admin/integrations/*", middlewares: [connectorGuard] },
     // Defence in depth on money and export routes: re-check the key on the exact route (C1).
     {
       matcher: "/admin/customers/export",
@@ -875,12 +895,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payments/:id/refund",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create")],
+      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderOfPayment), refuseOpenChange],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create")],
+      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderInPath), refuseOpenChange],
     },
     // Batch invoices hold customers' names, phones and addresses (security review M1): a bound
     // on how many one staff member can pull, counted per user (a showroom shares one IP).
@@ -894,6 +914,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/invoice.pdf",
       methods: ["GET"],
       middlewares: [invoiceLimit("admin-invoice")],
+    },
+    {
+      matcher: "/admin/home-banners/image-size",
+      methods: ["GET"],
+      middlewares: [bannerImageSizeLimit],
     },
     // Parcel labels (issue 495) hold the same details: the same bound, counted on its own.
     {
@@ -1134,6 +1159,24 @@ export default defineMiddlewares({
         validateAndTransformBody(CancelOrderBody),
       ],
     },
+    // Customer return request (issue 230): the order's signed-in customer only; the route
+    // answers 404 to anyone else. 10 requests per IP in 15 min, like the self-cancel, and 5 per
+    // customer in an hour whatever the address (after authenticate, which names the customer).
+    {
+      matcher: "/store/orders/:id/return-request",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/orders/:id/return-request",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "order-return-request", windowSec: 900, perIp: 10 }),
+        authenticate("customer", ["session", "bearer"]),
+        perCustomer("order-return-request-customer", 5),
+        validateAndTransformBody(ReturnRequestBody),
+      ],
+    },
     // One order: its customer, or whoever has the token handed out at checkout (security
     // review L3, src/lib/order-access.ts). Core shows it to anyone with the id.
     {
@@ -1156,7 +1199,39 @@ export default defineMiddlewares({
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
       methods: ["POST"],
-      middlewares: [holdOrderLockForFulfilment],
+      middlewares: [holdOrderLock(orderInPath)],
+    },
+    // Core's cancel, and handing the order to a guest, write first and then fail while a change
+    // is open: refused before anything is written.
+    ...["/admin/orders/:id/cancel", "/admin/orders/:id/transfer/guest"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
+    })),
+    {
+      // Core's cancel refunds what is captured: a capture must not land between the customer's or
+      // the pickup hold's last check and that cancel, or a refund would start with no staff.
+      matcher: "/admin/payments/:id/capture",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderOfPayment)],
+    },
+    // Whatever begins an order change runs alone per order (security review of PR 1680).
+    ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(
+      (matcher) => ({
+        matcher,
+        methods: ["POST" as const],
+        middlewares: [holdOrderLock(orderInBody)],
+      }),
+    ),
+    {
+      matcher: "/admin/returns/:id/receive",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderOfReturn)],
+    },
+    {
+      matcher: "/admin/orders/:id/transfer",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath)],
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
@@ -1777,6 +1852,37 @@ export default defineMiddlewares({
           identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
         }),
         validateAndTransformBody(RequestEmailConfirmationBody),
+      ],
+    },
+    // Which review and alert emails the account's confirmed address gets (issue 1738).
+    {
+      matcher: "/store/customers/me/email-preferences",
+      methods: ["GET"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/customers/me/email-preferences",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-email-preferences",
+          windowSec: 900,
+          perIp: 60,
+          perIdentifier: 30,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        validateAndTransformBody(EmailPreferenceBody),
+      ],
+    },
+    // The stop link of those emails. Only refused tokens count: a mail provider presses the
+    // unsubscribe button for many people from a few addresses, and those stops must get through.
+    {
+      matcher: "/store/email-opt-out",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "email-opt-out", windowSec: 60, perIp: 60, countStatuses: [400] }),
+        validateAndTransformBody(EmailOptOutBody),
       ],
     },
     {

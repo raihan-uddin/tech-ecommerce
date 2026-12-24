@@ -1,8 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import type { Context } from "@medusajs/framework/types";
 import {
   generateEntityId,
   InjectManager,
+  InjectTransactionManager,
   MedusaContext,
   MedusaService,
 } from "@medusajs/framework/utils";
@@ -97,6 +99,8 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
     slug,
     name: def.name,
     category: def.category,
+    // Lets the admin show the connector read-only; the server enforces it (connectorGuard).
+    edit_requires: def.edit_requires ?? null,
     configured: isConfigured(def, values),
     fields: def.fields.map((f) => ({
       key: f.key,
@@ -127,6 +131,22 @@ class IntegrationsModuleService extends MedusaService({
     return (row as ConnectorRow | undefined) ?? null;
   }
 
+  /**
+   * Writes `settings` and `credentials` as given. Medusa merges a JSON column on update, so a
+   * field left out would stay: both columns are emptied first, in the same transaction.
+   */
+  @InjectTransactionManager()
+  async replaceValues(
+    { id, ...data }: Pick<ConnectorRow, "id" | "settings" | "credentials"> & Partial<ConnectorRow>,
+    @MedusaContext() sharedContext: Context = {},
+  ) {
+    await this.updateIntegrationConnectors(
+      { id, settings: null, credentials: null },
+      sharedContext,
+    );
+    return await this.updateIntegrationConnectors({ id, ...data }, sharedContext);
+  }
+
   /** Decrypted values, or null when the connector is unknown or not fully configured. */
   async getConfig(slug: string): Promise<ConnectorConfig | null> {
     const def = connectorDef(slug);
@@ -147,16 +167,26 @@ class IntegrationsModuleService extends MedusaService({
     return def ? publicView(slug, def, await this.getRow(slug)) : null;
   }
 
-  /** The result of "Test connection" on a saved connector. The message never holds a key. */
-  async saveTest(slug: string, ok: boolean, message: string | null) {
-    const row = await this.getRow(slug);
-    if (!row) return;
+  /**
+   * The result of "Test connection", for the row that was tested. False, and nothing is stored,
+   * when its settings or keys were saved again since: the result is not about the new ones. Call
+   * it under the connector's lock. The message never holds a key.
+   */
+  async saveTest(tested: ConnectorRow, ok: boolean, message: string | null): Promise<boolean> {
+    const row = await this.getRow(tested.slug);
+    if (
+      !row ||
+      !isDeepStrictEqual([row.settings, row.credentials], [tested.settings, tested.credentials])
+    ) {
+      return false;
+    }
     await this.updateIntegrationConnectors({
       id: row.id,
       last_test_at: new Date(),
       last_test_ok: ok,
       last_test_message: message?.slice(0, 300) ?? null,
     });
+    return true;
   }
 
   /**
