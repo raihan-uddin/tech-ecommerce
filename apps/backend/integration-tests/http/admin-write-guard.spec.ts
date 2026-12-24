@@ -116,13 +116,35 @@ medusaIntegrationTestRunner({
         expect(read.status).toBe(200);
 
         // DELETE without a body type passes the guard.
+        const { items } = (
+          await api.post(
+            "/admin/media",
+            { files: [{ filename: "a.png", content: PNG.toString("base64") }] },
+            { headers: owner.headers },
+          )
+        ).data;
+        const del = await api.delete(`/admin/media/${items[0].id}`, { headers, ...ok });
+        expect(del.status).toBe(200);
+      });
+
+      it("the same check for every way to delete a file: Medusa's own route is closed (issue 1970)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
         const { files } = (
           await api.post("/admin/uploads", uploadForm(PNG, "a.png", "image/png"), {
             headers: owner.headers,
           })
         ).data;
-        const del = await api.delete(`/admin/uploads/${files[0].id}`, { headers, ...ok });
-        expect(del.status).toBe(200);
+        const id = encodeURIComponent(files[0].id);
+        for (const path of [
+          `/admin/uploads/${id}`,
+          `/admin/uploads/${id}/`,
+          `/ADMIN/Uploads/${id}`,
+        ]) {
+          const res = await api.delete(path, { headers: owner.headers, ...ok });
+          expect([path, res.status]).toEqual([path, 403]);
+        }
+        const stored = await getContainer().resolve(Modules.FILE).getAsBuffer(files[0].id);
+        expect(stored.equals(PNG)).toBe(true);
       });
 
       function uploadForm(content: Buffer, name: string, type: string) {

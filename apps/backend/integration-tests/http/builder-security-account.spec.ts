@@ -461,6 +461,25 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("no promotion lowers an accepted quotation with doors (issue 2054); added directly, it may", async () => {
+        const me = await signUp("01711060922");
+        const cart = await cartOf(me);
+        const doors = await save(me, door("metal"));
+        const { quotation } = (await quote(me, doors.id, { escape_door: false })).data;
+        const source = { kind: "security", request: door("metal") };
+        expect((await api.post(`/store/carts/${cart}/packages`, { source }, me)).status).toBe(200);
+        const discountable = async () =>
+          (await getContainer().resolve(Modules.CART).listLineItems({ cart_id: cart })).map(
+            (l) => l.is_discountable,
+          );
+        const direct = await discountable();
+        expect(new Set(direct)).toEqual(new Set([true]));
+        expect(said(await accept(me, quotation.id, cart))).toMatch(/^200 /);
+        const all = await discountable();
+        expect(all).toHaveLength(2 * direct.length);
+        expect(all.filter((d) => d === false)).toHaveLength(direct.length);
+      });
+
       it('"yes" after a quotation was accepted: the answer says to take the package out of the cart', async () => {
         const me = await signUp("01711060920");
         const doors = await save(me, door("metal"));
