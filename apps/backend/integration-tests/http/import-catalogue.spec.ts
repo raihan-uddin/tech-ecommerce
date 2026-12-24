@@ -760,8 +760,6 @@ medusaIntegrationTestRunner({
         expect(Object.keys(res.data.product.metadata).sort()).toEqual(
           [
             "features",
-            "import_copy",
-            "import_status",
             "key_specs",
             "model_number",
             "mpn",
