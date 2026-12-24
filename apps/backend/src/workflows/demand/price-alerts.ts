@@ -13,6 +13,7 @@ import {
   alertsToSend,
   giveBack,
   guestAlertAllowed,
+  isUniqueViolation,
   withinDailyLimit,
 } from "../../lib/alert-emails";
 import { currentPrices } from "../../lib/price-history";
@@ -20,7 +21,7 @@ import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
-import { isUniqueViolation, publishedVariant } from "./store-demand";
+import { publishedVariant } from "./store-demand";
 
 // Price alerts (issue 905), built like the stock alerts next door (store-demand.ts,
 // back-in-stock.ts): a sign-up from the product page, then one email when the variant's shown

@@ -64,6 +64,7 @@ test("a count that stopped half way: the rows left out are shown and previewed a
   }
   // A time-out first, then the server's answer when only its first part could be written.
   let clicks = 0;
+  const at = { location: location.name, location_id: location.id };
   await page.route("**/admin/stock-count/apply", async (route) => {
     if (++clicks === 1) {
       await new Promise((r) => setTimeout(r, 1500));
@@ -77,9 +78,9 @@ test("a count that stopped half way: the rows left out are shown and previewed a
         unchanged: 0,
         issues: [],
         not_applied: [
-          { line: 3, sku: left, location: location.name, problem: "stock_busy" },
-          { line: 4, sku: moved, location: location.name, problem: "stock_changed" },
-          { line: 5, sku: sold, location: location.name, problem: "stock_busy" },
+          { line: 3, sku: left, ...at, problem: "stock_busy" },
+          { line: 4, sku: moved, ...at, problem: "stock_changed" },
+          { line: 5, sku: sold, ...at, problem: "stock_busy" },
         ],
       },
     });

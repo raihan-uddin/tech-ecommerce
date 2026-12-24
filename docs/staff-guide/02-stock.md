@@ -10,7 +10,7 @@ Where: **Inventory → Stock count**. You need the permission to edit stock.
 2. Open it in Excel. Type the number you really count on the shelf in the count column. Change only the count column and only rows you counted.
 3. Save as **CSV** (File → Save As → CSV). Not `.xlsx`.
 4. Upload the file on the Stock count page.
-5. **Read the preview.** It shows every change as old number, new number and difference. Check the big differences against the shelf. Rows with a problem (wrong SKU, a letter instead of a number, a negative number) are named, and are not applied. `[screenshot]`
+5. **Read the preview.** It shows every change as old number, new number and difference. Check the big differences against the shelf. Rows with a problem (wrong SKU, a letter instead of a number, a negative number, more than 1,000,000) are named, and are not applied. If two stock locations have the same name, use the location's ID in the location column (the downloaded sheet already does), or give them different names. `[screenshot]`
 6. If the preview is right, **apply** it and confirm. Nothing changes before this step.
 7. Check two products on the shop: the badge should match.
 
