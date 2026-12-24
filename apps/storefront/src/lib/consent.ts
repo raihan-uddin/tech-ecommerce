@@ -70,14 +70,15 @@ type TagWindow = Pick<Window, "history" | "location" | "addEventListener">;
 
 /**
  * gtag.js records page changes inside the site by itself, so it is switched off (Google's
- * `ga-disable-<id>` flag) before the address becomes a private page's, and on again before it
- * becomes another page's. Call it before gtag.js loads: then this runs ahead of its listeners.
+ * `ga-disable-<id>` flag) before the address becomes a private page's. It stays off until the
+ * next page load: this document has seen the private address and would send it as the referrer of
+ * its next page view. Call it before gtag.js loads: then this runs ahead of its listeners.
  */
 export function pauseGaOnPrivatePages(w: TagWindow, id: string): void {
   const flags = w as unknown as Record<string, unknown>;
   const next = (url?: string | URL | null) => {
     const { pathname } = new URL(url ?? w.location.href, w.location.href);
-    flags[`ga-disable-${id}`] = isTagFreePath(pathname);
+    if (isTagFreePath(pathname)) flags[`ga-disable-${id}`] = true;
   };
   for (const method of ["pushState", "replaceState"] as const) {
     const original = w.history[method];

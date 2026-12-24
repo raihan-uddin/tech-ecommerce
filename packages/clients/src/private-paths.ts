@@ -5,7 +5,7 @@
 
 /** Page paths, after the optional locale prefix. */
 const PRIVATE_PAGE =
-  /^(?:\/[a-z]{2})?\/(?:account\/(?:reset-password|confirm-email)|email-preferences|b\/[^/]+)\/?$/;
+  /^(?:\/[a-z]{2})?\/(?:account\/(?:reset-password|confirm-email)|email-preferences|b\/[^/]+)\/?$/i;
 
 /** Whether this page's address must stay out of analytics. */
 export const isPrivatePage = (pathname: string | null | undefined): boolean =>

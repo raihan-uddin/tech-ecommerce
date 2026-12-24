@@ -128,33 +128,52 @@ describe("tag-free pages (PR 736 review, L3)", () => {
       expect(isTagFreePath(p)).toBe(false);
   });
 
-  it("moves inside the site: GA4 is off before the address is a private page's, on after it", () => {
+  /** A page whose moves are noted as "<path> <GA4 on or off at that moment>". */
+  const page = (path: string) => {
     const seen: string[] = [];
-    const off = () => (w as unknown as Record<string, unknown>)[`ga-disable-${ID}`];
     let onPopstate = () => {};
     const go = (_state: unknown, _unused: string, url?: string | URL | null) => {
       if (url) w.location.href = new URL(url, w.location.href).href;
-      seen.push(`${new URL(w.location.href).pathname} ${off() ? "off" : "on"}`);
+      note();
     };
     const w = {
-      location: { href: "https://shop.test/account/packages" },
+      location: { href: `https://shop.test${path}` },
       history: { pushState: go, replaceState: go },
       addEventListener: (_type: string, listener: () => void) => (onPopstate = listener),
     } as unknown as Parameters<typeof pauseGaOnPrivatePages>[0];
+    const note = () => {
+      const off = (w as unknown as Record<string, unknown>)[`ga-disable-${ID}`];
+      seen.push(`${new URL(w.location.href).pathname} ${off ? "off" : "on"}`);
+    };
     pauseGaOnPrivatePages(w, ID);
+    /** Back and forward: the address has changed already when the listener runs. */
+    const back = (to: string) => {
+      w.location.href = `https://shop.test${to}`;
+      onPopstate();
+      note();
+    };
+    return { history: w.history, back, seen };
+  };
 
-    w.history.pushState(null, "", "/bn/b/CODE");
-    w.history.replaceState(null, "", undefined);
-    w.history.pushState(null, "", "/cart?x=1");
-    w.history.replaceState(null, "", "https://shop.test/b/CODE");
-    expect(seen).toEqual(["/bn/b/CODE off", "/bn/b/CODE off", "/cart on", "/b/CODE off"]);
+  it("moves inside the site: GA4 is off before the address is a private page's", () => {
+    const { history, back, seen } = page("/account/packages");
+    history.pushState(null, "", "/cart?x=1");
+    back("/");
+    history.pushState(null, "", "/bn/b/CODE");
+    history.replaceState(null, "", undefined);
+    expect(seen).toEqual(["/cart on", "/ on", "/bn/b/CODE off", "/bn/b/CODE off"]);
+  });
 
-    // Back and forward: the address has changed already.
-    w.location.href = "https://shop.test/";
-    onPopstate();
-    expect(off()).toBe(false);
-    w.location.href = "https://shop.test/b/CODE";
-    onPopstate();
-    expect(off()).toBe(true);
+  it("private page, then Back or a link before the reload: GA4 stays off in this document", () => {
+    const { history, back, seen } = page("/account/packages");
+    history.pushState(null, "", "/b/CODE");
+    back("/account/packages");
+    history.pushState(null, "", "/cart");
+    expect(seen).toEqual(["/b/CODE off", "/account/packages off", "/cart off"]);
+
+    const forward = page("/cart");
+    forward.back("/b/CODE");
+    forward.back("/cart");
+    expect(forward.seen).toEqual(["/b/CODE off", "/cart off"]);
   });
 });

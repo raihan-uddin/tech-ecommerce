@@ -1,5 +1,6 @@
 "use server";
 
+import { maskAddress } from "@technova/clients/private-paths";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { DEFAULT_STATE, decodeState, encodeState } from "../builder/state.ts";
@@ -70,7 +71,7 @@ async function call(
       body: ((await res.json().catch(() => ({}))) ?? {}) as Answer["body"],
     };
   } catch (err) {
-    console.error(`account: ${method} ${path} failed`, err);
+    console.error(`account: ${method} ${maskAddress(path)} failed`, err);
     return { status: 0, body: {} };
   }
 }
