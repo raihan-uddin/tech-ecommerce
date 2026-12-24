@@ -23,6 +23,7 @@
     "./builder": "./src/builder.ts",
     "./builder-settings": "./src/builder-settings.ts",
     "./builder-security": "./src/builder-security.ts",
+    "./builder-security-engine": "./src/builder-security-engine.ts",
     "./builder-parts": "./src/builder-parts.ts",
     "./builder-engine": "./src/builder-engine.ts"
   },

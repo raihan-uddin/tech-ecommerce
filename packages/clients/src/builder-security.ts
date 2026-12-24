@@ -11,6 +11,8 @@
  * - Only the lock may be offered while it is out of stock. It is then in `requested`, never in
  *   `lines`: it has no price there, is in no total and never goes into a cart.
  * - A door type without a lock in the settings is "Ask an engineer", never a guess.
+ * - So is whatever could shut people in: a lock that stays locked in a power cut (or not known to
+ *   open), no exit button, a fire or escape door.
  */
 import type { Check, InstallationAnswer, L10n, Line, Place, Swap, Totals } from "./builder.ts";
 
@@ -56,6 +58,7 @@ export interface SecuritySettings {
   doors: Record<DoorType, DoorHardware>;
   /** Accessories per door (variant ids); null = not added, and the answer says so. */
   accessories: {
+    /** Without one a door is "Ask an engineer": it might not open from the inside. */
     exit_button: string | null;
     power_supply: string | null;
     /** Offered with a fail-safe lock, which opens in a power cut. */
@@ -90,8 +93,7 @@ export type SecurityAnswers = {
       /** Doors by type, each type at most once, 1 to MAX_DOORS in all. */
       doors: { type: DoorType; count: number }[];
       /**
-       * One of the doors is a fire or escape door: always adds advice to have an engineer check
-       * it. Always asked: an unanswered question must not read as "no".
+       * One of the doors is a fire or escape door: always ends in "Ask an engineer". Always asked: an unanswered question must not read as "no".
        */
       escape_door: boolean;
     }
