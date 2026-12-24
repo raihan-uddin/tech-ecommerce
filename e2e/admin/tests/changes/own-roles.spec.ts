@@ -31,13 +31,13 @@ test("duplicates a role, changes the copy and deletes it; default roles only res
 
   await page.getByRole("button", { name: `Actions: ${name}` }).click();
   await page.getByRole("menuitem", { name: "Change permissions" }).click();
-  const media = page.getByRole("switch", { name: "View the media library" });
-  await expect(media).not.toBeChecked();
-  await media.click();
+  const audit = page.getByRole("switch", { name: "View the activity log" });
+  await expect(audit).not.toBeChecked();
+  await audit.click();
   await expect(page.getByRole("switch", { name: "Issue refunds" })).toHaveCount(0);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Permissions saved").first()).toBeVisible();
-  expect((await copy())!.permissions).toContain("media.view");
+  expect((await copy())!.permissions).toContain("audit.view");
 
   await page.getByRole("button", { name: "Actions: Order manager" }).click();
   await page.getByRole("menuitem", { name: "Reset to default" }).click();
