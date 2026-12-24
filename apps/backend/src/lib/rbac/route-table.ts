@@ -257,6 +257,24 @@ const fulfilment = (ctx: CheckContext, id: string) =>
   ctx.scope
     .resolve(Modules.FULFILLMENT)
     .listFulfillments({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+/**
+ * The locations of the parcels named in a bulk courier booking. A parcel that does not exist or
+ * has no location is unknown (fails closed), as for the single booking.
+ */
+async function bulkParcelLocations(ctx: CheckContext): Promise<Named> {
+  const parcels = (ctx.body as { parcels?: unknown } | null)?.parcels;
+  const ids = Array.isArray(parcels)
+    ? parcels.map((p) => (p as { fulfillment_id?: unknown } | null)?.fulfillment_id)
+    : [];
+  if (!ids.length || !ids.every((id): id is string => typeof id === "string" && !!id)) {
+    return { ids: [], unknown: true }; // refused by the route's schema
+  }
+  const found = await ctx.scope
+    .resolve(Modules.FULFILLMENT)
+    .listFulfillments({ id: ids }, { select: ["id", "location_id"], take: ids.length });
+  const locations = found.map((f) => f.location_id).filter((l): l is string => !!l);
+  return { ids: locations, unknown: locations.length !== new Set(ids).size };
+}
 const orderReturn = (ctx: CheckContext, id: string) =>
   ctx.scope
     .resolve(Modules.ORDER)
@@ -437,11 +455,11 @@ const settingsRead: Need = {
 };
 
 /** Notification events whose template only the Owner may change (#368 security review). */
-const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset"];
+const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset", "staff_invite"];
 
 /**
- * Setting writes: `tax` is Owner only (#627); a change to the password-reset notification
- * templates is Owner only (#368); a `business` save that changes nothing but
+ * Setting writes: `tax` is Owner only (#627); a change to the password-reset or staff-invite
+ * notification templates is Owner only (#368); a `business` save that changes nothing but
  * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
  */
 const settingsWrite: Need = {
@@ -462,18 +480,18 @@ const settingsWrite: Need = {
       k === "campaign_pages"
     )
       return any("settings.edit", "content.publish");
-    // Password-reset templates carry the reset link (#368 review): changing them is Owner only.
+    // These templates carry a reset or invite link (#368 review): changing them is Owner only.
     if (k === "notifications") {
       const stored = await scope
         .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
         .getSetting("notifications");
-      const resetTemplates = (raw: unknown) => {
+      const ownerTemplates = (raw: unknown) => {
         const read = validateSetting("notifications", raw);
         const v = (read.ok ? read.value : raw) as { templates?: Record<string, unknown> } | null;
         return OWNER_ONLY_TEMPLATES.map((event) => v?.templates?.[event]);
       };
       const next = (body as { value?: unknown } | null)?.value;
-      return isDeepStrictEqual(resetTemplates(stored), resetTemplates(next))
+      return isDeepStrictEqual(ownerTemplates(stored), ownerTemplates(next))
         ? key("settings.edit")
         : OWNER;
     }
@@ -596,6 +614,17 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  // Several parcels at once: the same key at every parcel's own location.
+  {
+    methods: ["POST"],
+    path: "/admin/courier-bookings",
+    need: stockAt(key("orders.fulfil"), bulkParcelLocations),
+  },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
@@ -618,7 +647,15 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("integrations.keys.view_status"),
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/integrations/:slug/test",
+    need: key("integrations.keys.edit"),
+  },
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
+  // A courier's own price and area lookups: nothing of the shop's is read.
+  { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.view") },
+  { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.view") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.
   { methods: ["GET"], path: "/admin/brands", need: key("catalogue.view") },
   { methods: ["POST"], path: "/admin/brands", need: key("catalogue.edit") },
@@ -636,6 +673,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/seo/overrides", need: key("content.view") },
   // Home banners (issue 1081): the client.json banners the admin starts from.
   { methods: ["GET"], path: "/admin/home-banners/defaults", need: key("content.view") },
+  // The size of one banner photo, for the "heavy photo" warning (issue 329).
+  { methods: ["GET"], path: "/admin/home-banners/image-size", need: key("content.view") },
   // Shop by need (issue 1271): the client.json tiles the admin starts from.
   { methods: ["GET"], path: "/admin/shop-by-need/defaults", need: key("content.view") },
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
@@ -850,6 +889,16 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["POST"],
     path: "/admin/expected-restocks/:id/receive",
+    need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
+  // Reorder points (issue 316). The all-locations point (`location_id: null`) is not a location
+  // of their own for staff limited to one.
+  { methods: ["GET"], path: "/admin/reorder-points", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/reorder-points/report", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/products/:id/reorder-points", need: key("stock.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/reorder-points",
     need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
   },
   // Stock transfer (issue 317). Lead's decision of 24 Dec 2026, recorded on the issue (the owner

@@ -57,6 +57,9 @@ import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
+import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
+import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
@@ -71,7 +74,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
-import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
@@ -111,6 +114,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
+import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import {
@@ -123,10 +127,12 @@ import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/co
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
+import { plainPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
+import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
@@ -692,6 +698,9 @@ const invoiceLimit = (name: string) =>
     ],
   });
 
+/** Banner photo size (issue 329): each call makes one outbound HEAD request. 120 a minute per IP. */
+const bannerImageSizeLimit = rateLimit({ name: "banner-image-size", windowSec: 60, perIp: 120 });
+
 /** Package builder (#551): every call reads the catalogue, so a per-IP cap first. */
 const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 /** …and a per-minute cap, so a burst cannot use the 10-minute budget at once. */
@@ -751,7 +760,11 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    { matcher: "/store/*", middlewares: [rejectRevokedCustomerSession] },
+    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    {
+      matcher: "/store/*",
+      middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
+    },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -851,7 +864,9 @@ export default defineMiddlewares({
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
-    { matcher: "/auth/*", middlewares: [staffSessionRevocation] },
+    // plainPathOnly stays first: auth and webhook paths must be plain.
+    { matcher: "/auth/*", middlewares: [plainPathOnly, staffSessionRevocation] },
+    { matcher: "/hooks/*", middlewares: [plainPathOnly] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
     {
@@ -860,6 +875,8 @@ export default defineMiddlewares({
       middlewares: [privatePresignedOnly],
     },
     { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
+    // Connectors that need a second permission to change (catalog.ts `edit_requires`).
+    { matcher: "/admin/integrations/*", middlewares: [connectorGuard] },
     // Defence in depth on money and export routes: re-check the key on the exact route (C1).
     {
       matcher: "/admin/customers/export",
@@ -888,6 +905,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/invoice.pdf",
       methods: ["GET"],
       middlewares: [invoiceLimit("admin-invoice")],
+    },
+    {
+      matcher: "/admin/home-banners/image-size",
+      methods: ["GET"],
+      middlewares: [bannerImageSizeLimit],
     },
     // Parcel labels (issue 495) hold the same details: the same bound, counted on its own.
     {
@@ -1773,6 +1795,37 @@ export default defineMiddlewares({
         validateAndTransformBody(RequestEmailConfirmationBody),
       ],
     },
+    // Which review and alert emails the account's confirmed address gets (issue 1738).
+    {
+      matcher: "/store/customers/me/email-preferences",
+      methods: ["GET"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/customers/me/email-preferences",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-email-preferences",
+          windowSec: 900,
+          perIp: 60,
+          perIdentifier: 30,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        validateAndTransformBody(EmailPreferenceBody),
+      ],
+    },
+    // The stop link of those emails. Only refused tokens count: a mail provider presses the
+    // unsubscribe button for many people from a few addresses, and those stops must get through.
+    {
+      matcher: "/store/email-opt-out",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "email-opt-out", windowSec: 60, perIp: 60, countStatuses: [400] }),
+        validateAndTransformBody(EmailOptOutBody),
+      ],
+    },
     {
       // No sign-in needed (the link may be opened anywhere); when the same customer is signed in,
       // that browser gets a fresh token and stays signed in.
@@ -1901,6 +1954,24 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CourierBookingBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CourierCancelBody)],
+    },
+    {
+      matcher: "/admin/courier-bookings",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CourierBulkBody)],
+    },
+    // Courier status callbacks: requests without the courier's secret are counted tightly, and
+    // every call is capped per courier and address (CALLBACK_RATE_LIMITS).
+    {
+      matcher: "/hooks/couriers/:courier",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "16kb" },
+      middlewares: CALLBACK_RATE_LIMITS.map(rateLimit),
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },

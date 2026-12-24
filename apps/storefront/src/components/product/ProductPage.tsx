@@ -63,7 +63,8 @@ import {
 } from "../../lib/data/products.ts";
 import { getPriceHistory } from "../../lib/data/price-history.ts";
 import { getQuantityPrices } from "../../lib/data/quantity-prices.ts";
-import { getQuestions, getReviews } from "../../lib/data/reviews.ts";
+import { getProductFaq, getQuestions, getReviews } from "../../lib/data/reviews.ts";
+import { productFaq, productFaqJsonLd } from "../../lib/reviews.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
 import { getWaitingCount } from "../../lib/data/waiting.ts";
@@ -91,6 +92,7 @@ import { Downloads } from "./Downloads.tsx";
 import { DeliveryCard } from "./DeliveryCard.tsx";
 import { PriceAlert } from "./PriceAlert.tsx";
 import { PriceHistory } from "./PriceHistory.tsx";
+import { ProductFaq } from "./ProductFaq.tsx";
 import { Gallery, VideoButton } from "./Gallery.tsx";
 import {
   QUESTIONS_TAB,
@@ -246,6 +248,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     priceHistory,
     reviews,
     questions,
+    faqQuestions,
     waiting,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "pdp" }),
@@ -267,6 +270,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     // Approved reviews and answered questions (issue 903).
     getReviews(found.product.id, found.product.handle),
     getQuestions(found.product.id, found.product.handle),
+    // The answered questions staff marked for the product FAQ (issue 327).
+    getProductFaq(found.product.id, found.product.handle),
     // "N people are waiting for this" (issue 817), only on a sold-out product.
     getWaitingCount(found.product.id, found.product.handle, p.stock === "out_of_stock"),
   ]);
@@ -569,6 +574,10 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       ) : null}
     </div>
   );
+
+  // Product FAQ (issue 327): the block and its FAQPage markup come from the same rows.
+  const faq = productFaq(faqQuestions, site.name);
+  const faqLd = productFaqJsonLd(faq);
 
   // Call for price: BreadcrumbList only (no Offer = no valid Product).
   const productLd = productJsonLd(p, {
@@ -1191,6 +1200,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         ),
       )}
       {productLd ? jsonLd(productLd) : null}
+      {faqLd ? jsonLd(faqLd) : null}
       <TrackRecentView productId={p.id} />
       <TrackEvent
         name="view_item"
@@ -1339,6 +1349,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                         <QuestionsPanel
                           productId={p.id}
                           questions={questions}
+                          store={site.name}
                           locale={locale}
                           messages={messages}
                         />
@@ -1406,6 +1417,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               {priceAlert}
             </div>
           ) : null}
+          <ProductFaq className="mt-3.5 md:mt-6" entries={faq} locale={locale} />
         </section>
 
         <aside className="flex flex-col gap-4">

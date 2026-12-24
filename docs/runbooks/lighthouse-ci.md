@@ -1,6 +1,6 @@
 # Lighthouse CI
 
-Issue #265. A GitHub Actions job (`.github/workflows/lighthouse.yml`) runs Lighthouse on five page templates of one client (TMEBD) and checks them against budgets. Config: `.github/lighthouse/lighthouserc.json`. No external service and no secret: the job builds the storefront, starts it with the mock Store API from `e2e/mock`, and keeps the report as a build artifact.
+Issue #265. A GitHub Actions job (`.github/workflows/lighthouse.yml`) runs Lighthouse on seven page templates of one client (TMEBD), two of them also in বাংলা, and checks them against budgets. Config: `.github/lighthouse/lighthouserc.json`. No external service and no secret: the job builds the storefront, starts it with the mock Store API from `e2e/mock`, and keeps the report as a build artifact.
 
 ## When it runs
 
@@ -10,20 +10,20 @@ Issue #265. A GitHub Actions job (`.github/workflows/lighthouse.yml`) runs Light
 
 ## What it measures
 
-Home, a category (`/cctv-camera/ip-camera`), a product (`/uniview-ipc2101-3mp`), search (`/search?q=camera`) and an info page (`/delivery`), in English, plus the home page with home layouts **B (Editorial)** and **C (Deals-first)** (issue 362: each published through the mock's theme hook, C with a live flash deal, same budgets; the job summary lists their scores). Lighthouse mobile with its simulated 4G, median of 3 runs, on Chrome from the runner image. The pages are opened under the client's production name (mapped to 127.0.0.1 inside Chrome only), so the page sees a production host and the SEO checks are real.
+Home, a category (`/cctv-camera/ip-camera`), a product (`/uniview-ipc2101-3mp`), search (`/search?q=camera`), an info page (`/delivery`), a brand page (`/brand/dahua`) and a price list (`/price-list/cctv-camera`) in English, and the home page and the product in বাংলা (`/bn`, `/bn/uniview-ipc2101-3mp`; added 24 Dec 2026, about 2 minutes more per run), plus the home page with home layouts **B (Editorial)** and **C (Deals-first)** (issue 362: each published through the mock's theme hook, C with a live flash deal, same budgets; the job summary lists their scores). Lighthouse mobile with its simulated 4G, median of 3 runs, on Chrome from the runner image. The pages are opened under the client's production name (mapped to 127.0.0.1 inside Chrome only), so the page sees a production host and the SEO checks are real.
 
 ## Budgets
 
 | Budget                                                                 | Level     | Pages                                           |
 | ---------------------------------------------------------------------- | --------- | ----------------------------------------------- |
-| Accessibility score at least 0.95                                      | **error** | all five                                        |
-| CLS at most 0.1                                                        | **error** | all five                                        |
-| Total blocking time at most 200 ms (the lab stand-in for INP < 200 ms) | **error** | all five                                        |
-| SEO score 1.0                                                          | **error** | all but search (search is `noindex` on purpose) |
-| JS transferred (gzip) at most 270 KB                                   | **error** | all five (a ceiling just above today)           |
-| JS transferred at most 170 KB                                          | warn      | home, category, product (the issue's target)    |
-| LCP at most 2.5 s                                                      | warn      | all five                                        |
-| Performance score at least 0.9                                         | warn      | all five                                        |
+| Accessibility score at least 0.95                                      | **error** | all nine                                        |
+| CLS at most 0.1                                                        | **error** | all nine                                        |
+| Total blocking time at most 200 ms (the lab stand-in for INP < 200 ms) | **error** | all nine                                        |
+| SEO score 1.0                                                          | **error** | all but search and the বাংলা product (both `noindex` on purpose: untranslated product copy is not indexed) |
+| JS transferred (gzip) at most 270 KB                                   | **error** | all nine (a ceiling just above today)           |
+| JS transferred at most 170 KB                                          | warn      | home, category, product, and the বাংলা home and product (the issue's target) |
+| LCP at most 2.5 s                                                      | warn      | all nine                                        |
+| Performance score at least 0.9                                         | warn      | all nine                                        |
 
 **Google's tag is blocked in these runs** (`blockedUrlPatterns`: googletagmanager.com, google-analytics.com), so the JS budgets measure the shop's own code. Since 14 Dec 2026 (Consent Mode for all) every visitor downloads gtag.js, about 110 to 135 KB gzipped, which would put every page over the 270 KB ceiling. It loads with `lazyOnload` (after the page has loaded, when the browser is idle), so it does not touch LCP or the first tap; it still costs data on phones. Check it on the live shop, not here.
 

@@ -1,5 +1,6 @@
 name: Lighthouse
-# Lighthouse CI on five page templates (home, category, product, search, info page) of one
+# Lighthouse CI on seven page templates (home, category, product, search, info page, brand, price
+# list; home and product also in Bangla) of one
 # client (issue 265). Mobile, Lighthouse's simulated 4G, median of 3 runs, against the storefront
 # PRODUCTION build and the mock Store API in e2e/mock (no backend, no database). The budgets are
 # in .github/lighthouse/lighthouserc.json; see "Budgets" in docs/runbooks/lighthouse-ci.md.
