@@ -554,6 +554,7 @@ jobs:
           special E2E_MEILI facets
           special E2E_BULK load-more-hybrid
           special E2E_COLD_BASE_URL cold-start
+          special E2E_INDEX_AWAY index-away
 
       - id: pw
         run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
@@ -665,6 +666,7 @@ jobs:
           failed=0 settings=
           if [[ " $PARTS " == *" settings "* ]]; then
             E2E_BASE_URL=http://127.0.0.1:3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+              E2E_SERVER_LOG=$PWD/storefront-settings.log \
               part settings > settings.log 2>&1 & settings=$!
           fi
           for p in $PARTS; do [ "$p" = settings ] || part "$p" || failed=1; done
@@ -693,6 +695,7 @@ jobs:
 
       # Issue 1996: this one switches the mock index off, so it runs alone.
       - name: e2e with the search index away
+        if: contains(matrix.parts, 'desktop')
         env:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_INDEX_AWAY: "1"

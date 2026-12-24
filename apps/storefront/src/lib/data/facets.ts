@@ -1,6 +1,7 @@
 import "server-only";
-import { MedusaUnavailableError, storeGet } from "./store.ts";
+import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
+import { isMedusaUnavailable } from "../unavailable.ts";
 
 // Facet labels for listings (#155, #156). Brand names come from GET /store/brands; spec facets
 // from GET /store/categories/:handle/facets (modules-and-apis §1.3, #712): `is_facet` attributes
@@ -49,7 +50,7 @@ export async function listBrands(): Promise<Brand[]> {
   try {
     return await readBrands();
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return [];
+    if (isMedusaUnavailable(err)) return [];
     throw err;
   }
 }
@@ -78,7 +79,7 @@ export async function getCategoryMeta(handle: string): Promise<CategoryMeta> {
       pricesUpdatedAt: typeof res?.prices_updated_at === "string" ? res.prices_updated_at : null,
     };
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return { facets: [], pricesUpdatedAt: null };
+    if (isMedusaUnavailable(err)) return { facets: [], pricesUpdatedAt: null };
     throw err;
   }
 }

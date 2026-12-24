@@ -21,7 +21,7 @@ vi.mock("next/dist/server/app-render/work-unit-async-storage.external", async ()
 process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
 
 const { storeGet, MedusaUnavailableError } = await import("../src/lib/data/store.ts");
-const { checkReturn, forgetLastGood } = await import("../src/lib/data/last-good.ts");
+const { checkReturn, forgetLastGood, lastGood } = await import("../src/lib/data/last-good.ts");
 const retryOptions = unstableCache.mock.calls[0]![2];
 const { isUnavailable } = await import("../src/lib/unavailable.ts");
 
@@ -176,6 +176,31 @@ describe("the backend's return", () => {
     });
     await looks(6);
     expect(drop).toHaveBeenCalledOnce();
+  });
+
+  it("knows a failure of another bundle's copy of the error class", async () => {
+    // As in a build: the timer and the pages each have their own class (issue 1940).
+    class Copy extends Error {
+      override name = "MedusaUnavailableError";
+      retry = () => Promise.reject(new Copy("still away"));
+    }
+    await expect(lastGood("copy", () => Promise.reject(new Copy("away")))).rejects.toThrow("away");
+    await looks(4);
+    expect(drop).not.toHaveBeenCalled();
+  });
+
+  it("a read that fails again between the answer and the drop is still watched", async () => {
+    away();
+    await read().catch(() => {});
+    fetchMock.mockResolvedValue({ list: [2] });
+    await looks(1);
+    away();
+    await read().catch(() => {});
+    await looks(3);
+    expect(drop).toHaveBeenCalledOnce();
+    fetchMock.mockResolvedValue({ list: [3] });
+    await looks(4);
+    expect(drop).toHaveBeenCalledTimes(2);
   });
 
   it("a drop that fails is sent again", async () => {
