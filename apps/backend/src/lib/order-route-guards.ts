@@ -1,8 +1,9 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { withOrderMetadataLock } from "./order-metadata";
+import { openOrderChange } from "./order-return";
 
-// Order route guards from the issue 1554 security review.
+// Order route guards from the issue 1554 and issue 230 security reviews.
 
 /** Released after this long even if the handler never answers. */
 const MAX_HOLD_MS = 60_000;
@@ -12,12 +13,20 @@ type OrderIdOf = (req: MedusaRequest) => string | undefined | Promise<string | u
 
 export const orderInPath: OrderIdOf = (req) => req.params.id;
 
+export const orderInBody: OrderIdOf = (req) => {
+  const id = (req.body as { order_id?: unknown } | undefined)?.order_id;
+  return typeof id === "string" && id ? id : undefined;
+};
+
 const read = async (req: MedusaRequest, entity: string, field: string) =>
   (
     await req.scope
       .resolve(ContainerRegistrationKeys.QUERY)
       .graph({ entity, fields: [field], filters: { id: req.params.id! } })
   ).data[0] as unknown;
+
+export const orderOfReturn: OrderIdOf = async (req) =>
+  ((await read(req, "return", "order_id")) as { order_id?: string } | undefined)?.order_id;
 
 export const orderOfPayment: OrderIdOf = async (req) =>
   (
@@ -32,11 +41,16 @@ export const orderOfPaymentCollection: OrderIdOf = async (req) =>
   )?.order?.id;
 
 /**
- * Holds the order's one lock (`orderMetadataLockKey`, the one the customer cancel and the packed
- * milestone take) until the core handler has answered. On:
+ * Holds the order's one lock (`orderMetadataLockKey`, the one the customer cancel, the customer
+ * return request and the packed milestone take) until the core handler has answered. On:
  * - creating a fulfilment: not between the customer cancel's check and its cancel (L1);
- * - the staff cancel, refunds and marking a collection as paid: none starts while another runs,
- *   so no money is taken between the cancel's check and its end.
+ * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
+ *   transfer): core checks for an open change and then writes without a lock, so two at once
+ *   could both open and one confirm the other (security review of PR 1680);
+ * - payment capture and marking a collection as paid: no money is taken between a cancel's check
+ *   and its end;
+ * - refunds, credit lines, the staff cancel and the transfer to a guest, with `refuseOpenChange`
+ *   after it.
  * A request takes this key once, and after any stock lock (`holdStockLock` runs first); the core
  * handlers behind it never take it. `execute` renews the lock while a slow gateway answers.
  */
@@ -69,6 +83,27 @@ export function holdOrderLock(orderIdOf: OrderIdOf) {
       if (!entered) next(err);
     }
   };
+}
+
+/**
+ * After `holdOrderLock` on the core routes that write a refund, a credit line, a cancel or a guest
+ * transfer: 409 while a change is open on the order. Core saves the refund (or cancels the unpaid
+ * payment) first and only then refuses its own order change, with no undo: staff see an error,
+ * the refund row stays and a retry records a second one (security review of PR 1680).
+ */
+export async function refuseOpenChange(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const orderId = res.locals.lockedOrderId as string | undefined;
+  if (!orderId || !(await openOrderChange(req.scope, orderId))) return next();
+  res.status(409).json({
+    type: "not_allowed",
+    code: "order_change_open",
+    message:
+      "Confirm or cancel the open return or change first. / আগে খোলা রিটার্ন বা পরিবর্তনটি নিশ্চিত অথবা বাতিল করুন।",
+  });
 }
 
 /**

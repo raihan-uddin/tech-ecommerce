@@ -4,6 +4,7 @@ import type { ConnectorDef, FieldDef } from "./catalog";
 // Online payment gateways (#494, #500, #506). Every one ships switched off: a method shows at
 // checkout only when its switch is "on" AND every required key is saved. The client enters the
 // keys in Admin → Settings → Business & legal → Integrations; they are never in git or env files.
+// Every gateway is Owner only (`edit_requires`): its keys decide where the money goes.
 
 const gatewaySwitch: FieldDef[] = [
   {
@@ -35,6 +36,7 @@ export const PAYMENT_CONNECTORS: Record<string, ConnectorDef> = {
   sslcommerz: {
     name: "SSLCOMMERZ (cards, mobile and net banking)",
     category: "payments",
+    edit_requires: "staff.manage",
     fields: [
       ...gatewaySwitch,
       credential("store_id", "Store ID", "স্টোর আইডি", false),
@@ -44,6 +46,7 @@ export const PAYMENT_CONNECTORS: Record<string, ConnectorDef> = {
   bkash: {
     name: "bKash (tokenised checkout)",
     category: "payments",
+    edit_requires: "staff.manage",
     fields: [
       ...gatewaySwitch,
       credential("username", "Username", "ইউজারনেম", false),

@@ -25,6 +25,10 @@ The older code now runs against a newer schema. Often that works (new columns ar
 
 Rolling back one module's migration by hand (`npx medusa db:rollback <module>`, `apps/backend/README.md`) exists for our own modules. **Unverified** in the production image; do not try it on production first.
 
+**Emails people stopped (`email_opt_out`, issues 1738, 1718).** Once anyone has used a stop link or the account switch:
+- Never run the `down` of `Migration20261224190000` (module `email_change`): it deletes the table, and with it every person's choice.
+- Do not leave a release running that is older than the one that checks the table before alert and review request emails (issue 1718, part 2): it ignores the stops. If such a roll back cannot be avoided, first switch off email for back in stock, price drop and review request (admin → Settings → Notifications) and keep it off until the newer release is back.
+
 ## Afterwards
 - `previous-release` now names the bad version. Do not "roll back" again without reading both files.
 - Open an issue for the fix. The next release gets a new tag; never move a tag.

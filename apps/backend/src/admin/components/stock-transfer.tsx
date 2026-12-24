@@ -64,7 +64,11 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
       setNote("");
       return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e) => {
+      toast.error(t(errorText(e)));
+      // A refusal usually means the figures shown are out of date (sold or moved meanwhile).
+      return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
+    },
   });
 
   if (!can("stock.edit") || !row.inventory_item_id || !source) return null;

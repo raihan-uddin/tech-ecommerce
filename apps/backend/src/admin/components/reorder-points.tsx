@@ -45,7 +45,7 @@ export function ReorderBadge() {
   });
   const at = q.data?.generated_at;
   if (!q.data || !at) return null;
-  const when = new Date(at).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", {
+  const when = new Date(at).toLocaleString(lang === "bn" ? "bn-BD-u-nu-latn" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
   });

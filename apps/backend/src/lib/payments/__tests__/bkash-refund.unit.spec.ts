@@ -1,6 +1,7 @@
 import { BKASH_KEYS, mockBkash } from "../../../../integration-tests/helpers/bkash-mock";
 import {
   createPayment,
+  findRefund,
   refundPayment,
   refundStatus,
   resetBkashTokens,
@@ -37,7 +38,6 @@ describe("bKash refunds", () => {
       reason: "Order refund",
       known: [],
       by_hand: [],
-      retry: false,
     };
   });
   afterEach(() => bk.close());
@@ -143,40 +143,29 @@ describe("bKash refunds", () => {
     expect(none.message).toBe("bKash did not answer and it does not show the refund yet");
   });
 
-  it("answer lost and Refund Status down too: unknown; a retry adopts what bKash sent", async () => {
+  it("an unknown outcome: looking for it finds what bKash sent, and never sends", async () => {
     const path = "/refund/payment/transaction";
     // Refund Status answers before the refund is sent, and fails after it.
     bk.state.failNext.set(path, "lost");
     bk.state.statusDownAfterRefund = true;
-    const lost = await refundPayment(CFG, { ...refund, amount: "150.00" }).catch((e) => e);
-    expect(lost).toBeInstanceOf(GatewayNoAnswer);
+    const asked = { ...refund, amount: "150.00" };
+    await expect(refundPayment(CFG, asked)).rejects.toThrow(GatewayNoAnswer);
     const [atBkash] = bk.only().refunds;
-    expect(bk.only().refunds).toHaveLength(1);
 
-    // Status still down on the retry: nothing is sent, the outcome stays unknown.
-    const retry = { ...refund, amount: "150.00", retry: true };
+    // Status still down: no answer.
     bk.state.failNext.set("/refund/payment/status", "drop");
-    await expect(refundPayment(CFG, retry)).rejects.toThrow(GatewayNoAnswer);
-    // Status back: the refund bKash already sent is the one, and no second one goes out.
-    expect(await refundPayment(CFG, retry)).toEqual({ refund_trx_id: atBkash!.refundTrxId });
-    expect(bk.sent(path)).toHaveLength(1);
-  });
-
-  it("a retry refused as a duplicate before bKash lists the refund: still unknown, adopted once listed", async () => {
-    const path = "/refund/payment/transaction";
-    bk.state.failNext.set(path, "lost");
+    await expect(findRefund(CFG, asked)).rejects.toThrow(GatewayError);
+    // bKash answers, but does not list it (yet): still unknown.
     bk.state.refundsNotListedYet = true;
-    bk.state.refuseDuplicates = true;
-    const retry = { ...refund, amount: "150.00", retry: true };
-    await expect(refundPayment(CFG, { ...retry, retry: false })).rejects.toThrow(GatewayNoAnswer);
-    const refused = await refundPayment(CFG, retry).catch((e) => e);
-    expect(refused).toBeInstanceOf(GatewayNoAnswer);
-    expect(refused.message).toContain("bKash refused the refund (code 2999)");
+    await expect(findRefund(CFG, asked)).rejects.toThrow(GatewayNoAnswer);
     bk.state.refundsNotListedYet = false;
-    expect(await refundPayment(CFG, retry)).toEqual({
-      refund_trx_id: bk.only().refunds[0]!.refundTrxId,
-    });
-    expect(bk.only().refunds).toHaveLength(1);
+    // It lists one the shop knows, or of another amount: not this one.
+    await expect(findRefund(CFG, { ...asked, known: [atBkash!.refundTrxId] })).rejects.toThrow(
+      "bKash does not show the refund",
+    );
+    await expect(findRefund(CFG, { ...asked, amount: "20.00" })).rejects.toThrow(GatewayNoAnswer);
+    expect(await findRefund(CFG, asked)).toEqual({ refund_trx_id: atBkash!.refundTrxId });
+    expect(bk.sent(path)).toHaveLength(1);
   });
 
   it.each([
