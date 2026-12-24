@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { PHONEPASS } from "../modules/auth-phonepass/policy";
 
 /**
@@ -17,11 +17,19 @@ type Pg = {
   raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: { id: string }[] }>;
 };
 
+/** Nothing is stored on the login: no customer, no staff user. Checked twice below. */
+const NOBODYS = `(a.app_metadata is null or a.app_metadata in ('{}'::jsonb, 'null'::jsonb))`;
+
 /**
  * Deletes phone logins made before the retention that belong to nobody, and returns how many.
  * Never deleted, however old: a login with anything in `app_metadata` (a customer's, a staff
  * user's), and one that has another way to sign in attached (Google, email). The password of a
  * login that stays is never changed.
+ *
+ * One statement checks and deletes: the outer conditions are checked again on a row that changed
+ * while the statement waited for it, so a sign-up that is finished at that moment keeps its
+ * login. The login's rows in `provider_identity` go with it (`on delete cascade` in the auth
+ * module's migration).
  */
 export async function pruneUnfinishedSignups(
   container: MedusaContainer,
@@ -29,27 +37,29 @@ export async function pruneUnfinishedSignups(
   batch = UNFINISHED_SIGNUP_BATCH,
 ) {
   const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-  const auth = container.resolve(Modules.AUTH);
   const cutoff = new Date(now.getTime() - UNFINISHED_SIGNUP_DAYS * 86_400_000);
   let deleted = 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const { rows } = await pg.raw(
-      `select a.id from auth_identity a
-        where a.created_at < ?
+      `delete from auth_identity a
+        where a.id in (
+          select c.id from auth_identity c
+           where c.created_at < ?
+             and c.deleted_at is null
+             and ${NOBODYS.replaceAll("a.", "c.")}
+             and exists (
+               select 1 from provider_identity p
+                where p.auth_identity_id = c.id and p.provider = ?)
+             and not exists (
+               select 1 from provider_identity p
+                where p.auth_identity_id = c.id and p.provider <> ?)
+           order by c.created_at
+           limit ?)
           and a.deleted_at is null
-          and (a.app_metadata is null or a.app_metadata in ('{}'::jsonb, 'null'::jsonb))
-          and exists (
-            select 1 from provider_identity p
-             where p.auth_identity_id = a.id and p.provider = ?)
-          and not exists (
-            select 1 from provider_identity p
-             where p.auth_identity_id = a.id and p.provider <> ?)
-        order by a.created_at
-        limit ?`,
+          and ${NOBODYS}
+       returning a.id`,
       [cutoff, PHONEPASS, PHONEPASS, batch],
     );
-    if (!rows.length) break;
-    await auth.deleteAuthIdentities(rows.map((r) => r.id));
     deleted += rows.length;
     if (rows.length < batch) break;
   }

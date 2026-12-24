@@ -348,6 +348,17 @@ medusaIntegrationTestRunner({
           expect(await logins()).toEqual([]);
         });
 
+        it("a sign-up finished between two runs keeps its login", async () => {
+          expect((await register("01712345678")).status).toBe(200);
+          expect(await pruneUnfinishedSignups(getContainer())).toBe(0);
+          await age(UNFINISHED_SIGNUP_DAYS + 1);
+          // The same number and password go on, days later: the account is made.
+          await signUp("01712345678");
+          expect(await pruneUnfinishedSignups(getContainer())).toBe(0);
+          expect(await logins()).toEqual(["01712345678"]);
+          expect((await login("01712345678")).status).toBe(200);
+        });
+
         it("never a login with an account, a staff user or another way to sign in", async () => {
           const auth = getContainer().resolve(Modules.AUTH);
           await signUp("01712345678", "rahim@example.test");
