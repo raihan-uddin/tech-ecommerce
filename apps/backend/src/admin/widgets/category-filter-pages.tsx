@@ -608,7 +608,7 @@ const CategoryFilterPagesWidget = ({ data: category }: DetailWidgetProps<AdminPr
                 {facet?.type === "boolean" && (
                   <Help
                     en="The heading uses this filter’s name, such as “Audio CCTV Camera Price in Bangladesh”. If the name is a whole phrase, such as “Can drive a door lock”, write your own page title, heading and meta description below, in both languages."
-                    bn="শিরোনামে এই ফিল্টারের নাম বসে, যেমন “বাংলাদেশে অডিওসহ সিসিটিভি ক্যামেরা-এর দাম”। নামটি যদি পুরো একটি বাক্যাংশ হয়, যেমন “দরজার লক চালাতে পারে”, তাহলে নিচে পেজের শিরোনাম, শিরোনাম ও মেটা বিবরণ দুই ভাষায় নিজে লিখুন।"
+                    bn="শিরোনামে এই ফিল্টারের নাম বসে, যেমন “বাংলাদেশে অডিওসহ সিসিটিভি ক্যামেরা-এর দাম”। নামটি যদি পুরো বাক্যের মতো হয়, যেমন “দরজার লক চালাতে পারে”, তাহলে নিচের “পেজের শিরোনাম”, “শিরোনাম” ও “মেটা বিবরণ” ঘরগুলো দুই ভাষাতেই নিজে পূরণ করুন।"
                   />
                 )}
               </div>

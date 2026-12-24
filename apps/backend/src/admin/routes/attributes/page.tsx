@@ -409,8 +409,8 @@ const AttributesPage = () => {
       />
       <Text size="small" className="text-ui-fg-subtle px-6 py-3">
         {t({
-          en: "“No Bangla”: the Bangla site shows the standard Bangla word for this name, or the English name if there is none. A catalogue import adds a Bangla name only where there never was one. It does not change a name you typed, or put back one you removed.",
-          bn: "“বাংলা নেই”: বাংলা সাইটে এই নামের প্রচলিত বাংলা শব্দটি দেখায়, না থাকলে ইংরেজি নাম। ক্যাটালগ ইমপোর্ট শুধু সেখানেই বাংলা নাম বসায় যেখানে আগে কখনো ছিল না। আপনার লেখা নাম বদলায় না, আর আপনি মুছে দিলে আবার বসায় না।",
+          en: "“No Bangla”: the Bangla site shows the standard Bangla word for this name, or the English name if there is none. A catalogue import adds a Bangla name only where there never was one. It does not change a name you typed, or put back one you removed. If you changed the English name, the import adds no Bangla either: type it yourself.",
+          bn: "“বাংলা নেই”: বাংলা সাইটে এই নামের প্রচলিত বাংলা শব্দটি দেখায়, না থাকলে ইংরেজি নাম। ক্যাটালগ ইমপোর্ট শুধু সেখানেই বাংলা নাম বসায় যেখানে আগে কখনো ছিল না। আপনার লেখা নাম বদলায় না, আর আপনি মুছে দিলে আবার বসায় না। ইংরেজি নাম বদলে থাকলেও ইমপোর্ট বাংলা নাম বসায় না: সেটি নিজে লিখুন।",
         })}
       </Text>
       <ScrollTable label={{ en: "Spec attributes", bn: "স্পেসিফিকেশন অ্যাট্রিবিউট" }}>
