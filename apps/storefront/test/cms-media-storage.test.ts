@@ -111,6 +111,9 @@ describe.skipIf(!url)(`CMS images, ${publicUrl ? "object storage" : "local disk"
         collection: "media",
         locale: "en",
         data: { alt: "Linked", filename: "a.png", url: "https://images.example.test/a.png" },
+        // As staff do it: through the access rules, unlike the trusted calls above.
+        user: { id: 1, collection: "users", role: "content_seo" } as never,
+        overrideAccess: false,
       }),
     ).rejects.toThrow(/URLs is disabled/);
   });
