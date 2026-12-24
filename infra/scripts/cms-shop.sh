@@ -126,6 +126,20 @@ cms_shop_note() { # <version>
   log "⚠⚠⚠ Fix the cause (docs/runbooks/deploy.md, \"The shop reads the CMS\"), then: $SCRIPTS/deploy.sh $ENV_DIR $1"
 }
 
+# The last lines of a deploy whose CMS has incomplete storage settings (the same list as in
+# apps/storefront/src/payload/enabled.ts, which logs it when the container starts).
+cms_storage_note() {
+  cms_on || return 0
+  local name missing=
+  for name in PAYLOAD_S3_ENDPOINT PAYLOAD_S3_BUCKET PAYLOAD_S3_ACCESS_KEY_ID \
+    PAYLOAD_S3_SECRET_ACCESS_KEY PAYLOAD_S3_FILE_URL; do
+    [ -n "${!name:-}" ] || missing="$missing $name"
+  done
+  [ -n "$missing" ] || return 0
+  log "⚠⚠⚠ THE IMAGE STORAGE OF THE CMS IS NOT SET UP: images added now can be lost at the next deploy. Not set:$missing"
+  log "⚠⚠⚠ Add no images. Set these values (docs/runbooks/deploy.md, \"The CMS\"), then deploy again."
+}
+
 # After deploy.sh started the previous release again, which may not know how to read the CMS.
 cms_rolled_back() { # <previous version>
   if ! cms_shop_known "$1"; then CMS_SHOP=old; fi

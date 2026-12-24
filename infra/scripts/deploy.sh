@@ -417,3 +417,4 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
 cms_shop_note "$VERSION"
+cms_storage_note

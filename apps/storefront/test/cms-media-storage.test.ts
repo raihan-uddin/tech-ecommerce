@@ -105,6 +105,16 @@ describe.skipIf(!url)(`CMS images, ${publicUrl ? "object storage" : "local disk"
     expect(await stored(copy.filename!)).toBeNull();
   }, 60_000);
 
+  it("takes an image as a file only, never from a web address", async () => {
+    await expect(
+      payload.create({
+        collection: "media",
+        locale: "en",
+        data: { alt: "Linked", filename: "a.png", url: "https://images.example.test/a.png" },
+      }),
+    ).rejects.toThrow(/URLs is disabled/);
+  });
+
   it("keeps existing images when the storage columns go down and up again", async () => {
     const migration =
       await import("../src/payload/migrations/20261224_175850_media_storage_fields.ts");
