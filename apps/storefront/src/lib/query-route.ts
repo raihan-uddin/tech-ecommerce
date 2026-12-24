@@ -183,8 +183,9 @@ const EDGE_PAGES = ["home", "category", "product", "brand", "price-list"] as con
 export type EdgePage = (typeof EDGE_PAGES)[number];
 
 /**
- * The page types in the `EDGE_STALE_PAGES` setting. Unset is none: infra/compose.prod.yaml turns it
- * on, beside the Caddyfile that drops the header from answers that turned out not shareable.
+ * The page types in the `EDGE_STALE_PAGES` setting. Unset is none. Only for a shop behind
+ * infra/caddy/Caddyfile, which drops the header from answers that turned out not shareable, and
+ * with a purge that works (docs/runbooks/cache-purge.md).
  */
 export function edgeStalePages(setting: string | undefined): ReadonlySet<EdgePage> {
   const names = (setting ?? "").split(",").map((s) => s.trim());

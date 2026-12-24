@@ -203,8 +203,9 @@ services:
       MEILISEARCH_HOST: http://meilisearch:7700
       # The env file calls it MEILI_SEARCH_KEY (deploy.sh prints it under that name).
       MEILISEARCH_SEARCH_KEY: ${MEILI_SEARCH_KEY:-}
-      # Pages whose old copy Cloudflare may serve while it fetches a new one (issue 1098).
-      EDGE_STALE_PAGES: ${EDGE_STALE_PAGES:-home,category}
+      # Pages whose old copy Cloudflare may serve while it fetches a new one (issue 1098). Empty =
+      # none, until the purge is checked (docs/runbooks/cache-purge.md).
+      EDGE_STALE_PAGES: ${EDGE_STALE_PAGES:-}
       # Turnstile widget on the public forms (issue 34), read at runtime: empty = off.
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       # Shows "Continue with Google" when the backend has a Google client id (#920): "on" or empty.

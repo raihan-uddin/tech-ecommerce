@@ -190,7 +190,7 @@ Unexpected server errors from the storefront and from Medusa (server and worker)
 
 ## Cloudflare cache purge (#23)
 
-Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On top of that, when a price, stock, product, review or settings change revalidates the storefront, the backend purges the changed pages at the edge (`apps/backend/src/lib/cloudflare-purge.ts`). It is **off until `CF_ZONE_ID` and `CF_PURGE_TOKEN` are set**; without them pages still refresh within the Edge TTL.
+Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On top of that, when a price, stock, product, review or settings change revalidates the storefront, the backend purges the changed pages at the edge (`apps/backend/src/lib/cloudflare-purge.ts`). It is **off until `CF_ZONE_ID` and `CF_PURGE_TOKEN` are set**; without them pages still refresh within the Edge TTL. **The zone's "Shop pages" cache rule must match `GET or PURGE`**: with a rule for GET alone Cloudflare answers success and removes nothing (`docs/runbooks/cache-purge.md` "Does the purge work?").
 
 **What is purged.** By URL (all plans, 800 URLs a second; at most 100 URLs per request): the product page, the home page, the product's category pages, their price lists and its brand page, each in English and `/bn`. A brand's or a category's text purges its own page. A settings change (header and footer are on every page), and a burst that would need more than 5 URL requests (a 500-row stock count, an import), purge the **storefront host** in one request instead. No cache-tag purge: it needs a `Cache-Tag` header from the origin and is limited to 5 requests a minute on the Free plan. Changes are collected until 3 s pass without a new one (at most 20 s), then sent; a 500-row stock count measured one host purge, a price change one URL purge about 4 s after the save.
 
@@ -199,7 +199,7 @@ Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On t
 1. Zone ID: Cloudflare dashboard → the client's zone → Overview → API → Zone ID.
 2. Token: My Profile → API Tokens → Create Token → Custom token. Name `<project> cache purge`. Permissions: **Zone → Cache Purge → Purge**, nothing else. Zone Resources: **Include → Specific zone → the client's zone**. No account permissions, no other zones. Optional: Client IP Address Filtering to the host's egress IP.
 3. Put `CF_ZONE_ID=…` and `CF_PURGE_TOKEN=…` into `/srv/<project>/.env` and the vault, then deploy the current version again. Staging and production on the same zone may share the token; a second client never does.
-4. Check: change a price in the admin, then within a minute `curl -sI https://<DOMAIN>/<product-handle>` shows `cf-cache-status: MISS` or `EXPIRED` once, and the new price. Failures are logged by the worker as `[purge] …` (`dc logs --since 15m medusa-worker | grep purge`).
+4. Check that the purge really removes a page: `docs/runbooks/cache-purge.md` "Does the purge work?". Failures are tried once more after 2 s, then logged by the worker as `[purge] …` (`dc logs --since 15m medusa-worker | grep purge`).
 
 Rotate the token like the other secrets (`docs/runbooks/rotate-secrets.md`); a leaked purge token can only empty the cache of that one zone.
 

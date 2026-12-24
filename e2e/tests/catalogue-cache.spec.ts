@@ -82,6 +82,10 @@ test.describe("cache headers", () => {
       "/brand/dahua",
       "/price-list/cctv-camera",
       "/cctv-camera?sort=price_asc",
+      // Ad tags too: such a copy is one that a purge by URL never reaches.
+      "/?utm_source=x",
+      "/cctv-camera?utm_source=x",
+      "/cctv-camera?fbclid=x",
       "/cctv-camera/made-up",
       "/made-up",
       "/en",
