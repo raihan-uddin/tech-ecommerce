@@ -373,7 +373,7 @@ medusaIntegrationTestRunner({
         expect(await label(orderId)).toContain("before you send the parcel.");
         const refused = await book();
         expect(refused.status).toBe(400);
-        expect(refused.data.message).toContain("also has an online payment");
+        expect(refused.data.message).toContain("is not counted for this order");
         // Medusa's own refund would take money off an order that never had it.
         const onOrder = await post(`/admin/payments/${id}/refund`, { amount: total });
         expect(onOrder.data.code).toBe("payment_unsettled");
