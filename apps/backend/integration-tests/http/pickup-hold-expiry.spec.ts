@@ -544,6 +544,67 @@ medusaIntegrationTestRunner({
         expect((await payments(order)).payments.filter((p) => !p.canceled_at)).toHaveLength(0);
       });
 
+      it("'Mark as paid' on an edited order while the hold cancels it: never a refund, never money on a cancelled order", async () => {
+        const { container, owner, pg, place, setHold, switchedOn, detail, statusOf } =
+          await setup();
+        expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
+        const post = (path: string, body: object = {}) => api.post(path, body, opts(owner.headers));
+        const refund = jest.spyOn(container.resolve(Modules.PAYMENT), "refundPayment");
+        const orders = container.resolve(Modules.ORDER);
+        for (const during of [true, false]) {
+          const id = await place(true, 40);
+          const edit = `/admin/order-edits/${id}`;
+          const item = (await detail(id)).items[0]!.id;
+          for (const [path, body] of [
+            ["/admin/order-edits", { order_id: id }],
+            [`${edit}/items/item/${item}`, { quantity: 1 }],
+            [`${edit}/request`, {}],
+            [`${edit}/confirm`, {}],
+          ] as const) {
+            expect((await post(path, body)).status).toBe(200);
+          }
+          const rows = async (query: string) =>
+            ((await pg.raw(query, [id])) as { rows: Record<string, unknown>[] }).rows;
+          const [due] = await rows(
+            `select pc.id from order_payment_collection opc
+               join payment_collection pc on pc.id = opc.payment_collection_id
+              where opc.order_id = ? and pc.status = 'not_paid'`,
+          );
+          const pay = () =>
+            post(`/admin/payment-collections/${due!.id}/mark-as-paid`, { order_id: id });
+
+          let paid!: ReturnType<typeof pay>;
+          if (during) {
+            // Staff press it in the middle of the cancel; it has to wait for the order's lock.
+            const cancel = orders.cancel.bind(orders) as (...a: unknown[]) => Promise<never>;
+            const spy = jest.spyOn(orders, "cancel").mockImplementationOnce((async (
+              ...args: unknown[]
+            ) => {
+              paid = pay();
+              await new Promise((r) => setTimeout(r, 1000));
+              return cancel(...args);
+            }) as never);
+            expect(await expirePickupHolds(container)).toBe(1);
+            spy.mockRestore();
+            expect((await paid).status).toBeGreaterThanOrEqual(400);
+          } else {
+            paid = pay();
+            await expirePickupHolds(container);
+          }
+          const taken = await rows(
+            `select p.id from order_payment_collection opc
+               join payment p on p.payment_collection_id = opc.payment_collection_id
+              where opc.order_id = ? and p.captured_at is not null`,
+          );
+          const status = await statusOf(id);
+          expect(taken).toHaveLength((await paid).status === 200 ? 1 : 0);
+          expect(status).toBe(taken.length ? "pending" : "canceled");
+        }
+        expect(refund).not.toHaveBeenCalled();
+        refund.mockRestore();
+      });
+
       it("orders that can never expire are not read, so they cannot fill a batch", async () => {
         const { container, pg, place, setHold, switchedOn, payments, statusOf } = await setup();
         const delivery = await place(true, 60);
