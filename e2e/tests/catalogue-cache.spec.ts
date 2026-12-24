@@ -62,8 +62,9 @@ test.describe("cache headers", () => {
     });
   }
 
-  // Issue 1098. Needs the server under test started with EDGE_STALE_PAGES=home,category, as in CI.
-  test("the edge may serve an old copy of the home and category pages only", async ({
+  // Issue 1098. The test and the server under test need the same EDGE_STALE_PAGES: `home,category`
+  // or nothing. CI runs one client with it on and one with it off, as production is.
+  test("the edge may serve an old copy of the home and category pages, only when switched on", async ({
     request,
   }) => {
     const edge = async (path: string, headers: Record<string, string> = {}) => {
@@ -73,8 +74,9 @@ test.describe("cache headers", () => {
       });
       return res.headers()["cloudflare-cdn-cache-control"];
     };
-    test.skip(!process.env.EDGE_STALE_PAGES, "needs EDGE_STALE_PAGES=home,category");
-    const stale = "public, max-age=60, stale-while-revalidate=300";
+    const stale = process.env.EDGE_STALE_PAGES
+      ? "public, max-age=60, stale-while-revalidate=300"
+      : undefined;
     for (const path of ["/", "/bn", "/cctv-camera", "/bn/cctv-camera", "/cctv-camera/ip-camera"])
       expect([path, await edge(path)]).toEqual([path, stale]);
     for (const path of [

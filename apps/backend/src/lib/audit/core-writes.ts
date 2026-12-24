@@ -216,6 +216,7 @@ export const SELF_AUDITED = [
   "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
+  "/admin/integrations/:slug/secrets/:field", // integration.key_removed in its workflow
   "/admin/settings/:key",
   "/admin/theme/draft", // settings.theme_draft.save / discard in its workflow (issue 354)
   "/admin/theme/publish", // settings.theme.publish in publish-theme
