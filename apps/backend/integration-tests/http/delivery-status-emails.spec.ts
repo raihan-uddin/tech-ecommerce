@@ -507,6 +507,31 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("a parcel booked in the courier's test mode: no email, whatever the courier or staff report", async () => {
+        const fake = installFakeCourier();
+        try {
+          const o = await placed({});
+          const parcel = await o.pack();
+          await configure(o.container, FAKE_COURIER, { ...FAKE_VALUES, mode: "sandbox" });
+          const booked = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
+            { courier: FAKE_COURIER },
+            opts(o.manager.headers),
+          );
+          expect(booked.data.booking).toMatchObject({ sandbox: true });
+          for (const status of ["out_for_delivery", "delivered"] as const) {
+            fake.state.status = status;
+            expect(await syncCourierStatuses(o.container)).toBe(1);
+          }
+          await settle();
+          expect(await rows("order-out-for-delivery")).toEqual([]);
+          expect(await rows("order-delivered")).toEqual([]);
+          expect(await rows("order-shipped")).toEqual([]);
+        } finally {
+          fake.remove();
+        }
+      });
+
       it("a switched-off email queues nothing; the others still send", async () => {
         const o = await placed({});
         const blank = { en: "", bn: "" };

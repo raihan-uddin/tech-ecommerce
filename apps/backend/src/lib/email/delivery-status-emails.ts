@@ -55,7 +55,7 @@ export const ORDER_OUT_FOR_DELIVERY = "order.out_for_delivery";
 /**
  * A parcel reached `status` (a store status of COURIER_STATUSES): from the courier status job,
  * from "mark as delivered" and from the staff milestone below. Statuses without an email do
- * nothing.
+ * nothing, and neither does a parcel booked in a courier's test mode.
  */
 export async function queueParcelStatusEmail(
   container: MedusaContainer,
@@ -66,7 +66,7 @@ export async function queueParcelStatusEmail(
   if (!Object.hasOwn(TEMPLATES, status)) return;
   const template = TEMPLATES[status as keyof typeof TEMPLATES];
   const found = await readShipment(container, fulfillmentId);
-  if (!found) return;
+  if (!found || found.test) return;
   if (await parcelEmailOutdated(container, template, { fulfillment_id: fulfillmentId })) return;
   const email = await buildOrderEmailData(container, found.orderId);
   if (!email || email.order.fulfilment === "pickup") return;
