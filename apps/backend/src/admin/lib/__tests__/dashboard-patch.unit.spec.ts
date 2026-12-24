@@ -90,6 +90,12 @@ describe("the invite and reset pages show the shop, not Medusa (issue 2137)", ()
     expect(page("reset-password").match(/getWidgets\("login\.before"\)/g)).toHaveLength(3);
   });
 
+  it("Medusa's own copy of the invite link is gone: the one on Roles & staff is logged", () => {
+    expect(page("user-invite")).toMatch(
+      /if \(false\) \{\s*groups\.push\(\{\s*actions: \[[\s\S]{0,120}users\.copyInviteLink/,
+    );
+  });
+
   it("the English texts do not name Medusa and have the Bangla next to them", () => {
     const texts = files.filter((f) => f.endsWith(".mjs")).map(read);
     const all = (text: string) => texts.reduce((n, code) => n + code.split(text).length - 1, 0);

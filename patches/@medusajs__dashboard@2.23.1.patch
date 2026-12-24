@@ -686,3 +686,17 @@ index ed9817cf98202e333a36bb4a75c03ea98e485d51..fff7776d0f30284a89a2ed4868ada548
      /* @__PURE__ */ jsxs2("div", { className: "mb-4 flex flex-col items-center", children: [
        /* @__PURE__ */ jsx2(Heading, { children: t("resetPassword.resetPassword") }),
        /* @__PURE__ */ jsx2(Text, { size: "small", className: "text-center text-ui-fg-subtle", children: t("resetPassword.hint") })
+diff --git a/dist/user-invite-ZWVI4D7H.mjs b/dist/user-invite-ZWVI4D7H.mjs
+index f268d3609c9338d0faaab57b65f0e9234296eff8..7ea1109d448b7355576a29ee1bdcfa456b1660a7 100644
+--- a/dist/user-invite-ZWVI4D7H.mjs
++++ b/dist/user-invite-ZWVI4D7H.mjs
+@@ -329,7 +329,8 @@ var InviteActions = ({ invite }) => {
+       ]
+     });
+   }
+-  if (invite.token) {
++  // technova patch (issue 2137): "Copy link" on Roles & staff does this, with an activity log entry.
++  if (false) {
+     groups.push({
+       actions: [
+         {

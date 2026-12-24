@@ -148,8 +148,8 @@ export default function SystemStatusPage() {
               bn: `যে ইমেইল পাঠানো যায়নি, গত ${emails.failed_days} দিনে`,
             }}
             help={{
-              en: "These are not tried again. Look at the orders of those days and at the Demand page, and call the customers who need to know something or who are waiting for an answer.",
-              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার ও “চাহিদা” (Demand) পেজ দেখুন। যে গ্রাহকদের কিছু জানানো দরকার বা যাঁরা উত্তরের অপেক্ষায় আছেন, তাঁদের কল করুন।",
+              en: "These are not tried again. Look at the orders of those days and at the Demand page, and call the customers who need to know something or who are waiting for an answer. Emails to staff count here too. For an invite, copy the link under Settings → Roles & staff and send it yourself. For a password reset, the person asks for a new link once emails work again.",
+              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার ও “চাহিদা” (Demand) পেজ দেখুন। যে গ্রাহকদের কিছু জানানো দরকার বা যাঁরা উত্তরের অপেক্ষায় আছেন, তাঁদের কল করুন। স্টাফের ইমেইলও এখানে ধরা হয়। আমন্ত্রণের ইমেইল না গেলে Settings → Roles & staff থেকে লিংক কপি করে নিজে পাঠান। পাসওয়ার্ড রিসেটের ইমেইল না গেলে, ইমেইল আবার চালু হওয়ার পরে ওই ব্যক্তিকে নতুন লিংক নিতে বলুন।",
             }}
           />
         </>
