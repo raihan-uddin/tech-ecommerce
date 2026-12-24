@@ -55,7 +55,7 @@ export function uncollectedText(cash: ParcelCash | undefined): Text | null {
   if (!cash?.uncollected) return null;
   const amount = formatTaka(cash.uncollected);
   return {
-    en: `${amount} is still to be collected and no parcel on its way collects it: the parcel that was to do so was cancelled or is coming back. Arrange with the customer how to pay it, then record the payment.`,
-    bn: `${amount} এখনো নেওয়া বাকি, কিন্তু পথে থাকা কোনো পার্সেল এই টাকা নেবে না: যে পার্সেলের নেওয়ার কথা ছিল সেটি বাতিল হয়েছে বা ফেরত আসছে। গ্রাহক কীভাবে এই টাকা দেবেন, তা তাঁর সাথে কথা বলে ঠিক করুন, তারপর পেমেন্ট রেকর্ড করুন।`,
+    en: `${amount} is still to be collected and no parcel on its way collects it: the parcel that was to do so was cancelled, is coming back or was booked in test mode. Arrange with the customer how to pay it, then record the payment.`,
+    bn: `${amount} এখনো নেওয়া বাকি, কিন্তু পথে থাকা কোনো পার্সেল এই টাকা নেবে না: যে পার্সেলের নেওয়ার কথা ছিল সেটি বাতিল হয়েছে, ফেরত আসছে বা টেস্ট মোডে বুক করা হয়েছিল। গ্রাহক কীভাবে এই টাকা দেবেন, তা তাঁর সাথে কথা বলে ঠিক করুন, তারপর পেমেন্ট রেকর্ড করুন।`,
   };
 }

@@ -1,6 +1,8 @@
 import "server-only";
 import { waitMinutes } from "./auth.ts";
 import { serverEnv } from "./env.ts";
+import { backendUrl } from "./backend-path.ts";
+import { isId } from "./id.ts";
 
 // Customer return request (issue 230): GET and POST /store/orders/:id/return-request on the
 // backend, for the signed-in customer's own delivered order while the shop's return window is
@@ -98,7 +100,7 @@ export async function returnResultOf(res: Response): Promise<ReturnResult> {
 
 function call(id: string, headers: Record<string, string>, body?: ReturnBody) {
   const env = serverEnv();
-  return fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}/store/orders/${id}/return-request`, {
+  return fetch(backendUrl(`/store/orders/${id}/return-request`), {
     method: body ? "POST" : "GET",
     cache: "no-store",
     headers: {
@@ -112,8 +114,6 @@ function call(id: string, headers: Record<string, string>, body?: ReturnBody) {
   });
 }
 
-const ORDER_ID = /^[\w-]{1,64}$/;
-
 /**
  * What the customer may return from this order; null when the backend cannot say (not their
  * order, signed out, an outage): the page then offers nothing.
@@ -122,7 +122,7 @@ export async function getReturnInfo(
   id: string,
   headers: Record<string, string>,
 ): Promise<ReturnInfo | null> {
-  if (!ORDER_ID.test(id)) return null;
+  if (!isId(id)) return null;
   try {
     const res = await call(id, headers);
     if (!res.ok) return null;
@@ -138,7 +138,7 @@ export async function postReturnRequest(
   headers: Record<string, string>,
   body: ReturnBody,
 ): Promise<ReturnResult> {
-  if (!ORDER_ID.test(id)) return { status: "notFound" };
+  if (!isId(id)) return { status: "notFound" };
   try {
     return await returnResultOf(await call(id, headers, body));
   } catch (err) {

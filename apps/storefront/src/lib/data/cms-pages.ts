@@ -104,6 +104,7 @@ export async function sitemapContentDocs(
           title: view.title,
           status: "approved",
           body: view.body,
+          updatedAt: page?.updatedAt,
           seoTitle: view.seoTitle,
           seoDescription: view.seoDescription,
         }

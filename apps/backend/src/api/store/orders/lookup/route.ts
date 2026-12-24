@@ -7,6 +7,7 @@ import { orderReturnStates } from "../../../../lib/order-return";
 import {
   lookupInput,
   TRACKING_FIELDS,
+  trackingSpellings,
   trackingView,
   type TrackingOrderRow,
 } from "../../../../lib/order-tracking";
@@ -42,8 +43,10 @@ const NO_ORDER = "-";
  * - The same queries for every failure too (issue 1619): the phone is checked on a query that
  *   also runs when the number matched nothing, and the order is only read in full once the
  *   phone matches. So the response time does not show that a number belongs to this shop.
- * - No personal data: status, courier, tracking number and link, dates, how a return stands. No name, address, email
- *   or items. The order id only while the guest may still cancel it (`cancel`, issue 1554).
+ * - A tracking number in other letter case is found too; the phone has to match all the same.
+ * - No personal data: status, courier, tracking number and link, dates, how a return stands. No
+ *   name, address, email or items. The order id only while the guest may still cancel it
+ *   (`cancel`, issue 1554).
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -55,11 +58,22 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     if (trackingNumber) {
       const { data } = await query.graph({
         entity: "fulfillment",
-        fields: ["id", "order.id"],
-        filters: { labels: { tracking_number: trackingNumber }, canceled_at: null },
+        fields: ["id", "order.id", "labels.tracking_number"],
+        filters: {
+          labels: { tracking_number: trackingSpellings(trackingNumber) },
+          canceled_at: null,
+        },
       });
-      orderIds = (data as unknown as { order?: { id: string } | null }[])
-        .map((f) => f.order?.id)
+      const parcels = data as unknown as {
+        order?: { id: string } | null;
+        labels?: { tracking_number: string }[];
+      }[];
+      // The number exactly as typed first, should one customer have both spellings.
+      const exact = (p: (typeof parcels)[number]) =>
+        Number(!!p.labels?.some((l) => l.tracking_number === trackingNumber));
+      orderIds = parcels
+        .sort((a, b) => exact(b) - exact(a))
+        .map((p) => p.order?.id)
         .filter((id): id is string => !!id);
     }
     const { data: candidates } = await query.graph({
@@ -74,9 +88,12 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
         created_at: { $gte: new Date(Date.now() - LOOKUP_MAX_AGE_DAYS * 86_400_000) },
       },
     });
-    const match = (
+    // Letter case or a number two couriers gave out: only the phone opens an order.
+    const [match] = (
       candidates as unknown as { id: string; shipping_address?: { phone?: string | null } | null }[]
-    ).find((o) => normalizeBdMobile(o.shipping_address?.phone ?? "") === phone);
+    )
+      .filter((o) => normalizeBdMobile(o.shipping_address?.phone ?? "") === phone)
+      .sort((a, b) => orderIds.indexOf(a.id) - orderIds.indexOf(b.id));
     if (match) {
       const { data } = await query.graph({
         entity: "order",
