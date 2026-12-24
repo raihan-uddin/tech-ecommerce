@@ -32,6 +32,7 @@ import { SearchCategory } from "./SearchCategory.tsx";
 import { SearchSuggest } from "./SearchSuggest.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 import { WishlistLink } from "./WishlistLink.tsx";
+import { WholeEnd } from "./WholeEnd.tsx";
 import { CompareLink } from "./CompareLink.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
@@ -384,7 +385,10 @@ export function Header(p: HeaderProps) {
             className="pointer-events-none invisible fixed inset-0 z-20 bg-overlay opacity-0 transition-opacity data-open:pointer-events-auto data-open:visible data-open:opacity-100 max-lg:hidden"
           />
           <div className="relative z-30 bg-surface-page max-lg:hidden">
-            <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption">
+            <div
+              data-whole
+              className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption"
+            >
               <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-secondary">
                 {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
                 {phone}
@@ -403,6 +407,7 @@ export function Header(p: HeaderProps) {
                 </a>
               ))}
               {p.localeSwitch}
+              <WholeEnd />
             </div>
           </div>
           <div className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
@@ -410,6 +415,7 @@ export function Header(p: HeaderProps) {
                 minimum width (owner, 19 Dec). */}
             <div
               data-header-row
+              data-whole
               className="mx-auto flex max-w-page items-center gap-4 px-gutter py-4 xl:gap-7"
             >
               {/* Logo slot (45:16762): 48 tall and as wide as the logo (owner, 19 Dec: not a
@@ -495,6 +501,7 @@ export function Header(p: HeaderProps) {
                   <span className="max-2xl:sr-only">{t("builder")}</span>
                 </a>
               ) : null}
+              <WholeEnd />
             </div>
           </div>
           <div className="relative z-30 max-lg:hidden">
@@ -633,7 +640,10 @@ async function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[
         className="pointer-events-none invisible fixed inset-0 z-20 bg-overlay opacity-0 transition-opacity data-open:pointer-events-auto data-open:visible data-open:opacity-100 max-lg:hidden"
       />
       <div className="relative z-30 bg-surface-dark text-fg-inverse max-lg:hidden">
-        <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption">
+        <div
+          data-whole
+          className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption"
+        >
           <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-inverse-muted">
             {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
             {p.hotline ? (
@@ -667,11 +677,13 @@ async function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[
               </a>
             ))}
           {p.localeSwitch}
+          <WholeEnd />
         </div>
       </div>
       <div className="sticky top-0 z-40 border-b border-line-default bg-surface-card max-lg:hidden">
         <div
           data-header-row
+          data-whole
           className="mx-auto flex max-w-page items-center gap-4 px-gutter py-4 xl:gap-7"
         >
           <a
@@ -722,6 +734,7 @@ async function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[
               <span className="text-body font-semibold">{t("cart")}</span>
             </CartLink>
           </div>
+          <WholeEnd />
         </div>
       </div>
       <BrowseCategoriesBar

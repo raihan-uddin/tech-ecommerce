@@ -22,6 +22,7 @@ import { aiReferralSource } from "../../lib/ai-referral.ts";
 import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
+import { WholeEnd } from "../shell/WholeEnd.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
 
@@ -177,6 +178,7 @@ export function Consent({
         <section
           aria-label={labels.label}
           data-consent-banner
+          data-whole
           data-consent-pending={pending ? "" : undefined}
           className={cx(
             "fixed inset-x-0 bottom-16 z-50 pb-2 md:bottom-0 lg:pb-4",
@@ -221,6 +223,7 @@ export function Consent({
               </div>
             </div>
           </div>
+          <WholeEnd />
         </section>
       ) : null}
     </>
