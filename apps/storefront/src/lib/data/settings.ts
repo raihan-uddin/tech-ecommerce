@@ -2,6 +2,7 @@ import "server-only";
 import type { PaymentMark } from "@technova/clients/settings";
 import type { Locale } from "next-intl";
 import { unstable_cache } from "next/cache";
+import { lastGood } from "./last-good.ts";
 import { MedusaUnavailableError, SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 import { outOfStockMode, type OutOfStockMode } from "../catalog/listing.ts";
@@ -201,8 +202,7 @@ export async function getOutOfStockMode(): Promise<OutOfStockMode> {
  * `settings` (delivery, payments, business details) still expires at once. A failed read is not
  * cached and gives null.
  */
-/** Throws when Medusa is down and no read is stored. */
-export const readPublishedTheme = unstable_cache(
+const cachedPublishedTheme = unstable_cache(
   async (): Promise<unknown> => {
     const res = await storeGet<{ storefront: StorefrontSettings }>("/store/settings/storefront", {
       noStore: true,
@@ -212,6 +212,9 @@ export const readPublishedTheme = unstable_cache(
   ["published-theme"],
   { tags: [tags.theme], revalidate: SAFETY_REVALIDATE_SECONDS },
 );
+
+/** Throws when Medusa is down and nothing was read before. */
+export const readPublishedTheme = () => lastGood("published-theme", cachedPublishedTheme);
 
 export async function getPublishedTheme(): Promise<unknown> {
   try {

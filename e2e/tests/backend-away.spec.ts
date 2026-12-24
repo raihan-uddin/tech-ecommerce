@@ -109,7 +109,7 @@ test("no good page: the visitor reads that the shop is unavailable, with an erro
   }
 });
 
-test("a change made just before shows within a minute of the backend's return, by itself", async ({
+test("a change made meanwhile shows to the first visitor after the backend's return", async ({
   request,
 }) => {
   test.setTimeout(90_000);
@@ -121,5 +121,7 @@ test("a change made just before shows within a minute of the backend's return, b
   await away(request, "on");
   expect(await soldOut(request)).toBe(false);
   await away(request, "off");
-  await expect.poll(() => soldOut(request), { timeout: 60_000, intervals: [2000] }).toBe(true);
+  // Nobody visits: the page is past its own 10 s, and only the server's own check can drop it.
+  await new Promise((done) => setTimeout(done, 25_000));
+  expect(await soldOut(request)).toBe(true);
 });

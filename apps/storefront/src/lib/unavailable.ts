@@ -5,6 +5,8 @@ const DIGEST = "MEDUSA_UNAVAILABLE";
 export class MedusaUnavailableError extends Error {
   override name = "MedusaUnavailableError";
   digest = DIGEST;
+  /** Asks the failed read again, uncached (last-good.ts). */
+  retry?: () => Promise<unknown>;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { FetchError } from "@medusajs/js-sdk";
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The backend is away after a change dropped the cached reads (issue 1940).
 const fetchMock = vi.fn();
@@ -21,7 +21,7 @@ vi.mock("next/dist/server/app-render/work-unit-async-storage.external", async ()
 process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
 
 const { storeGet, MedusaUnavailableError } = await import("../src/lib/data/store.ts");
-const { forgetLastGood } = await import("../src/lib/data/last-good.ts");
+const { checkReturn, forgetLastGood } = await import("../src/lib/data/last-good.ts");
 const retryOptions = unstableCache.mock.calls[0]![2];
 const { isUnavailable } = await import("../src/lib/unavailable.ts");
 
@@ -37,6 +37,8 @@ beforeEach(() => {
   forgetLastGood();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
+
+afterEach(() => void vi.useRealTimers());
 
 describe("a tagged read while the backend is away", () => {
   it("answers what it answered last, per query, and the new answer once there is one", async () => {
@@ -76,7 +78,7 @@ describe("a tagged read while the backend is away", () => {
   });
 
   it("a cached page made from it is made again soon; a per-request one needs nothing", async () => {
-    expect(retryOptions).toEqual({ revalidate: 10 });
+    expect(retryOptions).toEqual({ revalidate: 10, tags: ["kept"] });
     fetchMock.mockResolvedValueOnce({ list: [1] });
     await read();
     away();
@@ -84,6 +86,23 @@ describe("a tagged read while the backend is away", () => {
     expect(retrySoon).not.toHaveBeenCalled();
     await inScope("prerender-legacy", () => read());
     expect(retrySoon).toHaveBeenCalledOnce();
+  });
+
+  it("a cached page without this read, and without an old answer, is made again soon too", async () => {
+    away();
+    await expect(inScope("prerender-legacy", () => read())).rejects.toThrow();
+    expect(retrySoon).toHaveBeenCalledOnce();
+  });
+
+  it("an answer is shown for a day at most, however often it was used meanwhile", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce({ list: [1] });
+    await read();
+    away();
+    vi.advanceTimersByTime(23 * 3_600_000);
+    expect(await read()).toEqual({ list: [1] });
+    vi.advanceTimersByTime(2 * 3_600_000);
+    await expect(read()).rejects.toBeInstanceOf(MedusaUnavailableError);
   });
 
   it("inside another data-cache entry it fails, so that entry never keeps an old answer", async () => {
@@ -102,6 +121,72 @@ describe("a tagged read while the backend is away", () => {
     await expect(storeGet("/store/x", { noStore: true })).rejects.toBeInstanceOf(
       MedusaUnavailableError,
     );
+  });
+});
+
+describe("the backend's return", () => {
+  const drop = vi.fn(async () => {});
+  const looks = async (n: number) => {
+    for (let i = 0; i < n; i++) await checkReturn(drop);
+  };
+  beforeEach(() => void drop.mockReset().mockResolvedValue());
+
+  it("asks nothing while all is well", async () => {
+    fetchMock.mockResolvedValue({ list: [1] });
+    await read();
+    fetchMock.mockClear();
+    await looks(3);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(drop).not.toHaveBeenCalled();
+  });
+
+  it("drops the pages once, a look after the first answer; one log line each way", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    away();
+    for (let a = 0; a < 40; a++) await read({ a }).catch(() => {});
+    fetchMock.mockClear();
+    await looks(2);
+    expect(fetchMock).toHaveBeenCalledTimes(10); // a few at a time
+    expect(drop).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValue({ list: [2] });
+    await looks(1);
+    expect(drop).not.toHaveBeenCalled(); // pages being rendered are stored first
+    await looks(5);
+    expect(drop).toHaveBeenCalledOnce();
+    expect(console.error).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledOnce();
+  });
+
+  it("works for one failed read, and one that keeps failing does not hold the others back", async () => {
+    const broken = "/store/broken";
+    fetchMock.mockImplementation(async (path: string) => {
+      if (path === broken) throw new TypeError("fetch failed");
+      return { list: [1] };
+    });
+    const readBroken = () => storeGet(broken, { tags: ["listing"] }).catch(() => {});
+    await readBroken();
+    await looks(4);
+    expect(drop).not.toHaveBeenCalled();
+    away();
+    await read().catch(() => {});
+    await readBroken();
+    fetchMock.mockImplementation(async (path: string) => {
+      if (path === broken) throw new TypeError("fetch failed");
+      return { list: [2] };
+    });
+    await looks(6);
+    expect(drop).toHaveBeenCalledOnce();
+  });
+
+  it("a drop that fails is sent again", async () => {
+    away();
+    await read().catch(() => {});
+    fetchMock.mockResolvedValue({ list: [2] });
+    drop.mockRejectedValueOnce(new Error("busy"));
+    await looks(1);
+    await expect(checkReturn(drop)).rejects.toThrow("busy");
+    await looks(3);
+    expect(drop).toHaveBeenCalledTimes(2);
   });
 });
 

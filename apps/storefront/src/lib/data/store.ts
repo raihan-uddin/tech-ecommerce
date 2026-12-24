@@ -8,6 +8,8 @@ import { lastGood } from "./last-good.ts";
 export { MedusaUnavailableError };
 
 export const SAFETY_REVALIDATE_SECONDS = 600;
+/** A failed read asked again (last-good.ts) is given up after this long. */
+const RETRY_TIMEOUT_MS = 5000;
 
 type StoreGetOptions = {
   query?: Record<string, unknown>;
@@ -44,6 +46,12 @@ async function read<T>(path: string, options: StoreGetOptions): Promise<T | null
   if (!serverEnv().MEDUSA_PUBLISHABLE_KEY) {
     throw new MedusaUnavailableError("MEDUSA_PUBLISHABLE_KEY is not set");
   }
+  const unavailable = (message: string, cause: unknown) => {
+    const error = new MedusaUnavailableError(`Medusa ${path}: ${message}`, { cause });
+    error.retry = () =>
+      read(path, { query: options.query, noStore: true, timeoutMs: RETRY_TIMEOUT_MS });
+    return error;
+  };
   try {
     return await medusa().client.fetch<T>(path, {
       method: "GET",
@@ -67,15 +75,13 @@ async function read<T>(path: string, options: StoreGetOptions): Promise<T | null
     if (err instanceof FetchError) {
       if (err.status === 404) return null;
       if (err.status === undefined || err.status >= 500) {
-        throw new MedusaUnavailableError(`Medusa ${path}: ${err.status ?? ""} ${err.message}`, {
-          cause: err,
-        });
+        throw unavailable(`${err.status ?? ""} ${err.message}`, err);
       }
       throw err;
     }
     // fetch() itself failed: DNS, refused connection, timeout.
     if (err instanceof TypeError || (err instanceof DOMException && err.name === "TimeoutError")) {
-      throw new MedusaUnavailableError(`Medusa ${path}: ${err.message}`, { cause: err });
+      throw unavailable(err.message, err);
     }
     throw err;
   }
