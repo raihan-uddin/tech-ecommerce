@@ -233,6 +233,9 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
+  "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
+  "/admin/courier-bookings", // courier.book per parcel
+  "/admin/integrations/:slug/test", // integration.test, slug and result only
   "/admin/staff/invites",
   "/admin/brands",
   "/admin/brands/:id",
@@ -423,7 +426,8 @@ export async function auditCoreWrites(
   res.end = ((...args: unknown[]) => {
     if (!fired) {
       fired = true;
-      if (res.statusCode < 400) void record();
+      // Kept for holdStockLock, which releases the stock lock once "after" has been read.
+      if (res.statusCode < 400) (res.locals as { auditWritten?: unknown }).auditWritten = record();
     }
     return end(...args);
   }) as typeof res.end;
