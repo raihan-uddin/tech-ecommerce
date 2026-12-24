@@ -117,6 +117,7 @@ import {
   markCartRenew,
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { refuseSecondDeliveryCode } from "../lib/delivery-promotions";
 import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
@@ -994,6 +995,17 @@ export default defineMiddlewares({
     // Settings Medusa saves but that never work in the shop (issue 2051).
     { matcher: "/admin/promotions", methods: ["POST"], middlewares: [refuseDeadPromotion] },
     { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [refuseDeadPromotion] },
+    // One discount on the delivery of a staff order (issue 2073).
+    {
+      matcher: "/admin/draft-orders",
+      methods: ["POST"],
+      middlewares: [refuseSecondDeliveryCode],
+    },
+    {
+      matcher: "/admin/draft-orders/:id/edit/promotions",
+      methods: ["POST"],
+      middlewares: [refuseSecondDeliveryCode],
+    },
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
