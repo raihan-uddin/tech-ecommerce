@@ -259,23 +259,30 @@ export function requireTrackingNumber(
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
+  if (!(req.body as { labels?: unknown[] } | undefined)?.labels?.length) {
+    return refuseTrackingNumber(res);
+  }
+  checkLabels(req, res, next);
+}
+
+const refuseTrackingNumber = (res: MedusaResponse) =>
+  void res.status(400).json({
+    type: "invalid_data",
+    message: `Enter the courier's tracking number (at least ${TRACKING_NUMBER_MIN} characters) before marking the order shipped.`,
+  });
+
+/** The same rules for the labels of a new fulfilment, which may have none yet. */
+export function checkLabels(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   type Label = { tracking_number?: unknown; tracking_url?: unknown };
-  const labels = (req.body as { labels?: Label[] } | undefined)?.labels;
+  const labels = (req.body as { labels?: Label[] } | undefined)?.labels ?? [];
   const ok =
     Array.isArray(labels) &&
-    labels.length > 0 &&
     labels.every(
       (l) =>
         typeof l?.tracking_number === "string" &&
         l.tracking_number.trim().length >= TRACKING_NUMBER_MIN,
     );
-  if (!ok) {
-    res.status(400).json({
-      type: "invalid_data",
-      message: `Enter the courier's tracking number (at least ${TRACKING_NUMBER_MIN} characters) before marking the order shipped.`,
-    });
-    return;
-  }
+  if (!ok) return refuseTrackingNumber(res);
   if (!labels.every((l) => TRACKING_NUMBER.test((l.tracking_number as string).trim()))) {
     res.status(400).json({
       type: "invalid_data",
@@ -1159,7 +1166,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [dropServerParcelKeys, holdOrderLock(orderInPath)],
     },
-    { matcher: "/admin/fulfillments", methods: ["POST"], middlewares: [dropServerParcelKeys] },
+    {
+      matcher: "/admin/fulfillments",
+      methods: ["POST"],
+      middlewares: [checkLabels, dropServerParcelKeys],
+    },
     {
       matcher: "/admin/fulfillments/:id/shipment",
       methods: ["POST"],
@@ -1230,7 +1241,9 @@ export default defineMiddlewares({
           identifiers: (req) => {
             // Issue 505: a courier tracking number is counted the same way ("t:" keeps it apart).
             const { displayId, trackingNumber } = lookupInput(req.body);
-            return [displayId ? String(displayId) : trackingNumber && `t:${trackingNumber}`];
+            // Its spellings share one counter, as the lookup finds them all.
+            const tracking = trackingNumber && `t:${trackingNumber.toUpperCase()}`;
+            return [displayId ? String(displayId) : tracking];
           },
         }),
         rateLimit({
