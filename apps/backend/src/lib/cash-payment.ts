@@ -6,12 +6,10 @@ import {
   PaymentCollectionStatus,
   PaymentSessionStatus,
 } from "@medusajs/framework/utils";
-import {
-  capturePaymentWorkflow,
-  createOrderPaymentCollectionWorkflow,
-} from "@medusajs/medusa/core-flows";
+import { createOrderPaymentCollectionWorkflow } from "@medusajs/medusa/core-flows";
 import { auditActor } from "./audit/actor";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
+import { bookCaptures, captureCash } from "./capture-cash";
 import { cashOut, cashOutOf, hasSavedOut, nextToRecord } from "./cash-out";
 import { openAmount, type PaymentWithCash } from "./open-amount";
 import {
@@ -411,6 +409,7 @@ export async function recordCollected(
   actor: AuditActor,
   parcelLost = false,
 ): Promise<boolean> {
+  await bookCaptures(container, orderId);
   const before = await readCash(container, orderId);
   const delivered = before?.order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at);
   if (!before || !delivered || before.open.length !== 1 || !wentDown(before)) return false;
@@ -450,12 +449,10 @@ export async function recordCollected(
     });
   await log("payment.cash_choice");
   if (!payment || amount === 0) return true;
-  await capturePaymentWorkflow(container).run({
-    input: {
-      payment_id: payment.id,
-      amount: openAmount(payment),
-      ...(actor.user_id && { captured_by: actor.user_id }),
-    },
+  await captureCash(container, orderId, {
+    payment_id: payment.id,
+    amount: openAmount(payment),
+    captured_by: actor.user_id,
   });
   await log("payment.cash_received");
   return true;

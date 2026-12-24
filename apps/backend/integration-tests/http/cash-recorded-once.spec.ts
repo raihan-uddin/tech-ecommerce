@@ -1,0 +1,183 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { placeOrder } from "../helpers/checkout";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(300 * 1000);
+
+// A repeated press after an error records cash once, and the order's balance is right. Every order
+// here is 2 × 5,000 + 80 delivery taka. Test data only.
+
+type Order = {
+  summary: { pending_difference: number };
+  items: { id: string }[];
+  fulfillments: { id: string }[];
+  transactions: { amount: number }[] | null;
+  payment_collections: {
+    id: string;
+    payments: {
+      id: string;
+      captured_at: string | null;
+      canceled_at: string | null;
+      captures: { amount: number }[];
+    }[];
+  }[];
+};
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("cash is recorded once, also after an error", () => {
+      let id: string;
+      let headers: Record<string, string>;
+      const send = (path: string, body: object = {}) =>
+        api.post(path, body, { headers, validateStatus: () => true });
+
+      const order = async () =>
+        (
+          await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "order",
+              fields: [
+                "summary.*",
+                "items.id",
+                "fulfillments.id",
+                "transactions.amount",
+                "payment_collections.id",
+                "payment_collections.payments.*",
+                "payment_collections.payments.captures.amount",
+              ],
+              filters: { id },
+            })
+        ).data[0] as unknown as Order;
+      const paymentsOf = (o: Order) => o.payment_collections.flatMap((c) => c.payments);
+      const sum = (rows: { amount: number }[] | null) =>
+        (rows ?? []).reduce((n, r) => n + Number(r.amount), 0);
+      /** Recorded on the payments, in the order's own balance, and still owed. */
+      const money = async () => {
+        const o = await order();
+        return {
+          payments: sum(paymentsOf(o).flatMap((p) => p.captures)),
+          balance: sum(o.transactions),
+          owed: Number(o.summary.pending_difference),
+        };
+      };
+      const openPayment = async () =>
+        paymentsOf(await order()).find((p) => !p.canceled_at && !p.captured_at)!.id;
+      const logged = async (action: string) =>
+        (
+          await getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action })
+        ).length;
+
+      /** The order's own booking fails `times` times, after the payment saved the money. */
+      const bookingFails = (times: number) => {
+        const orders = getContainer().resolve(Modules.ORDER);
+        const spy = jest.spyOn(orders, "addOrderTransactions");
+        for (let i = 0; i < times; i++) spy.mockRejectedValueOnce(new Error("test failure"));
+        return spy;
+      };
+      const deliver = async () => {
+        const items = [{ id: (await order()).items[0]!.id, quantity: 2 }];
+        expect((await send(`/admin/orders/${id}/fulfillments`, { items })).status).toBe(200);
+        const base = `/admin/orders/${id}/fulfillments/${(await order()).fulfillments[0]!.id}`;
+        const labels = [{ tracking_number: "TRACK-001", tracking_url: "", label_url: "" }];
+        const additional_data = { courier: "Pathao" };
+        const sent = await send(`${base}/shipments`, { items, labels, additional_data });
+        expect(sent.status).toBe(200);
+        expect((await send(`${base}/mark-as-delivered`)).status).toBe(200);
+      };
+
+      beforeEach(async () => {
+        const container = getContainer();
+        await seedRoles(container);
+        headers = (await staffUser(container, "owner")).headers;
+        id = (
+          await placeOrder(api, container, {
+            option: DELIVERY_DHAKA,
+            provider: COD_PROVIDER,
+            quantity: 2,
+          })
+        ).order.id;
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      // Once: put right at the same press. Five times: at the next one.
+      describe.each([1, 5])("the order's booking fails %i times", (times) => {
+        const pressTwice = async (press: () => Promise<{ status: number }>) => {
+          const failing = bookingFails(times);
+          const first = await press();
+          expect(failing).toHaveBeenCalled();
+          failing.mockRestore();
+          const second = await press();
+          return [first.status, second.status];
+        };
+
+        it("an advance", async () => {
+          const press = () => send(`/admin/orders/${id}/advance`, { amount: 1000, open: 10080 });
+          const answers = await pressTwice(press);
+          expect(await money()).toEqual({ payments: 1000, balance: 1000, owed: 9080 });
+          expect(answers).toEqual([200, 409]);
+          expect(await logged("payment.advance_received")).toBe(1);
+          // The page loaded again: the next advance is a new one.
+          const next = await send(`/admin/orders/${id}/advance`, { amount: 500, open: 9080 });
+          expect(next.status).toBe(200);
+          expect(await money()).toEqual({ payments: 1500, balance: 1500, owed: 8580 });
+        });
+
+        it("the cash of a delivered order, after an advance", async () => {
+          const paid = await send(`/admin/orders/${id}/advance`, { amount: 1000, open: 10080 });
+          expect(paid.status).toBe(200);
+          await deliver();
+          const payment = await openPayment();
+          const press = () => send(`/admin/payments/${payment}/capture`, { amount: 9080 });
+          const failing = bookingFails(times);
+          await press();
+          failing.mockRestore();
+          // Put right after Medusa's answer: nobody has to press again.
+          if (times === 1) {
+            expect(await money()).toEqual({ payments: 10080, balance: 10080, owed: 0 });
+          }
+          await press();
+          expect(await money()).toEqual({ payments: 10080, balance: 10080, owed: 0 });
+        });
+
+        it("Medusa's Mark as paid, after the delivery", async () => {
+          await deliver();
+          const payments = getContainer().resolve(Modules.PAYMENT);
+          const collection = (await order()).payment_collections[0]!.id;
+          await payments.cancelPayment(await openPayment());
+          await payments.updatePaymentCollections(collection, { status: "not_paid" as never });
+          const path = `/admin/payment-collections/${collection}/mark-as-paid`;
+          await pressTwice(() => send(path, { order_id: id }));
+          expect(await money()).toEqual({ payments: 10080, balance: 10080, owed: 0 });
+        });
+
+        it("the cash of several orders at once", async () => {
+          await deliver();
+          const orders = [{ order_id: id, amount: 10080 }];
+          await pressTwice(() => send("/admin/cod-cash", { orders }));
+          expect(await logged("payment.cash_received")).toBe(1);
+          expect(await money()).toEqual({ payments: 10080, balance: 10080, owed: 0 });
+        });
+      });
+
+      it("nothing was saved: the error stays, and the next press records it", async () => {
+        const module = getContainer().resolve(Modules.PAYMENT);
+        jest.spyOn(module, "capturePayment").mockRejectedValueOnce(new Error("test failure"));
+        const press = () => send(`/admin/orders/${id}/advance`, { amount: 1000, open: 10080 });
+        expect((await press()).status).toBe(500);
+        expect(await money()).toEqual({ payments: 0, balance: 0, owed: 10080 });
+        expect(await logged("payment.advance_received")).toBe(0);
+        expect((await press()).status).toBe(200);
+        expect(await money()).toEqual({ payments: 1000, balance: 1000, owed: 9080 });
+      });
+    });
+  },
+});

@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
+import { bookCaptures, captureCash } from "./capture-cash";
 import type { PaidLess } from "./cash-payment";
 import {
   deliveredCod,
@@ -178,6 +178,7 @@ async function receiveOne(
   let display_id: number | null = null;
   try {
     return await withOrderMetadataLock(container, order_id, async () => {
+      await bookCaptures(container, order_id);
       const [order] = await readOrders(container, [order_id]);
       display_id = order?.display_id ?? null;
       const answer = (result: CodCashResult["result"]) => ({
@@ -192,12 +193,10 @@ async function receiveOne(
       if (cash.row.amount !== amount) return answer("changed");
       const { payment } = cash;
       const got = (payment.captures ?? []).reduce((sum, c) => sum + Number(c.amount), 0);
-      await capturePaymentWorkflow(container).run({
-        input: {
-          payment_id: payment.id!,
-          amount: Number(payment.amount) - got,
-          ...(capturedBy && { captured_by: capturedBy }),
-        },
+      await captureCash(container, order_id, {
+        payment_id: payment.id!,
+        amount: Number(payment.amount) - got,
+        captured_by: capturedBy,
       });
       return answer("recorded");
     });

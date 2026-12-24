@@ -1,8 +1,8 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { formatPrice } from "./email/format";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
+import { bookCaptures, captureCash } from "./capture-cash";
 import { BY_HAND, type Cash, cashOutBefore, openExactly, readCash } from "./cash-payment";
 import { canHoldCash, cashMayBeOut, sentCod } from "./courier-api/booking";
 import { openAmount } from "./open-amount";
@@ -113,6 +113,7 @@ export async function recordAdvance(
   { amount, open }: { amount: number; open: number },
   actor: AuditActor,
 ): Promise<"recorded" | "changed" | { sent: string }> {
+  await bookCaptures(container, orderId);
   const cash = await beforeDelivery(container, orderId);
   if (!cash) return "changed";
   if (cashMayBeOut(cash.order)) {
@@ -125,12 +126,10 @@ export async function recordAdvance(
     ? readyBeside(cash)
     : (await openExactly(container, orderId, 0))?.open[0];
   if (!payment) return "changed";
-  await capturePaymentWorkflow(container).run({
-    input: {
-      payment_id: payment.id,
-      amount: amount === owed ? openAmount(payment) : amount,
-      ...(actor.user_id && { captured_by: actor.user_id }),
-    },
+  await captureCash(container, orderId, {
+    payment_id: payment.id,
+    amount: amount === owed ? openAmount(payment) : amount,
+    captured_by: actor.user_id,
   });
   await recordAuditWithRetry(container, {
     actor,

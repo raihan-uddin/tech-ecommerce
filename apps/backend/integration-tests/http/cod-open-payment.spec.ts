@@ -492,6 +492,16 @@ medusaIntegrationTestRunner({
           const paid = { owed: 0, open: [], recorded: 5080, waiting: 0 };
           expect([step, await money(again)]).toEqual([step, paid]);
         }
+        // An error after the money was saved: recorded once, also when it is pressed again.
+        const saved = await lowered(3, 1);
+        const book = jest
+          .spyOn(getContainer().resolve(Modules.ORDER), "addOrderTransactions")
+          .mockRejectedValueOnce(new Error("test failure"));
+        expect((await collected(saved, 5080)).status).toBe(200);
+        expect(book).toHaveBeenCalledTimes(2);
+        book.mockRestore();
+        expect((await collected(saved, 5080)).status).toBe(409);
+        expect(await money(saved)).toEqual({ owed: 0, open: [], recorded: 5080, waiting: 0 });
         const id = await lowered(3, 1);
         const take = jest
           .spyOn(module, "capturePayment")
