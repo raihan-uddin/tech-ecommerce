@@ -146,7 +146,7 @@ function mockGateways() {
       transactionStatus: done ? "Completed" : "Initiated",
       amount: payment.amount,
       currency: "BDT",
-      payerAccount: "01770618575",
+      payerAccount: "01700000001",
       ...(done && { trxId: "TRX1" }),
     });
   });
@@ -836,7 +836,7 @@ medusaIntegrationTestRunner({
           expect(payments[0].captured_at).toBeTruthy();
           expect(payments[0].data).toMatchObject({ trx_id: "TRX1" });
           // The payer's wallet number is not kept.
-          expect(JSON.stringify(payments)).not.toContain("01770618575");
+          expect(JSON.stringify(payments)).not.toContain("01700000001");
 
           const again = await cart.complete();
           expect(again).toMatchObject({ type: "order", order: { id: done.order!.id } });

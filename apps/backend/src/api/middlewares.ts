@@ -9,6 +9,7 @@ import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
 import { UpdateLeadBody } from "./admin/demand/leads/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
+import { StopEmailsBody } from "./admin/email-opt-outs/route";
 import { BlockReviewAuthorBody } from "./admin/review-blocks/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { BulkApproveReviewsBody } from "./admin/reviews/bulk/approve/route";
@@ -26,9 +27,12 @@ import { ShareBody } from "../lib/builder/share";
 import {
   builderOn,
   EvaluateBody,
+  packageBuilderOn,
   QuickQuoteBody,
   QuickQuotesBody,
+  securityBuilderOn,
 } from "../lib/builder/validators";
+import { SecurityEvaluateBody } from "../lib/builder/security";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -84,6 +88,7 @@ import {
   orderInBody,
   orderInPath,
   orderOfPayment,
+  orderOfPaymentCollection,
   orderOfReturn,
   refuseOpenChange,
   refuseUnusedOrderRoute,
@@ -145,6 +150,12 @@ import {
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
+import {
+  approveRefund,
+  oneRefundAtATime,
+  refuseCancelWithCapturedMoney,
+  refuseRefundOfCancelledOrder,
+} from "../lib/payments/gateway-refunds";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
@@ -358,6 +369,29 @@ noteTurnstileConfig();
 
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
+type Contact = { email?: string; phone?: string };
+/** The contact a Security package sends with a requested lock (issue 606). */
+const packageContact = (body: unknown) =>
+  (body as { source?: { contact?: Contact } } | undefined)?.source?.contact;
+/** Product requests, from their own form and from a Security package: counted together. */
+const demandRequestLimit = rateLimit({
+  name: "demand-request",
+  windowSec: 600,
+  perIp: 20,
+  perIdentifier: 5,
+  identifiers: (req) => {
+    const b = packageContact(req.validatedBody) ?? (req.validatedBody as Contact);
+    return [b.email, b.phone];
+  },
+});
+/** Runs a guard only when the package comes with a contact. */
+const withContact =
+  (guard: (...args: Parameters<ReturnType<typeof rateLimit>>) => unknown) =>
+  async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    if (packageContact(req.body)) await guard(req, res, next);
+    else next();
+  };
 
 /** Wishlist writes (issue 196): plenty for a shopper tapping hearts, not for a script. */
 const wishlistOn = requireThemeFlag("wishlist");
@@ -822,6 +856,17 @@ export default defineMiddlewares({
     // The insights counter (issue 569): the route checks the body and the switch itself, so every
     // call gets the same empty answer.
     { matcher: "/store/builder/metrics", methods: ["POST"], middlewares: [metricsLimit] },
+    // Security Package Builder (issue 606): 404 while the theme's `security_builder` is off.
+    {
+      matcher: "/store/builder/security/evaluate",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(SecurityEvaluateBody),
+      ],
+    },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
       matcher: "/store/builder/leads",
@@ -875,7 +920,15 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payments/:id/refund",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderOfPayment), refuseOpenChange],
+      middlewares: [
+        requireKeys("refunds.create"),
+        oneRefundAtATime,
+        holdOrderLock(orderOfPayment),
+        refuseOpenChange,
+        refuseRefundOfCancelledOrder,
+        // Last: the handler, and nothing else, runs with this staff member's approval.
+        approveRefund,
+      ],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
@@ -1191,13 +1244,6 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
     },
-    // Core's cancel, and handing the order to a guest, write first and then fail while a change
-    // is open: refused before anything is written.
-    ...["/admin/orders/:id/cancel", "/admin/orders/:id/transfer/guest"].map((matcher) => ({
-      matcher,
-      methods: ["POST" as const],
-      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
-    })),
     // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
     // after the order lock above (same path, registered first).
     {
@@ -1205,9 +1251,27 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [packFromReservedLocation],
     },
+    // Core's cancel, and handing the order to a guest, write first and then fail while a change
+    // is open: refused before anything is written.
     {
-      // Core's cancel refunds what is captured: a capture must not land between the customer's or
-      // the pickup hold's last check and that cancel, or a refund would start with no staff.
+      // The order's lock once per request, then the checks that need it.
+      matcher: "/admin/orders/:id/cancel",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath), refuseOpenChange, refuseCancelWithCapturedMoney],
+    },
+    {
+      matcher: "/admin/orders/:id/transfer/guest",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
+    },
+    {
+      matcher: "/admin/payment-collections/:id/mark-as-paid",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderOfPaymentCollection)],
+    },
+    {
+      // A capture must not land between the customer's or the pickup hold's last check and the
+      // cancel: money taken then would be on a cancelled order.
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfPayment)],
@@ -1336,6 +1400,11 @@ export default defineMiddlewares({
       matcher: "/admin/reviews/bulk/approve",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(BulkApproveReviewsBody)],
+    },
+    {
+      matcher: "/admin/email-opt-outs",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(StopEmailsBody)],
     },
     {
       matcher: "/admin/review-blocks",
@@ -1673,16 +1742,7 @@ export default defineMiddlewares({
         turnstileGrantsReuse,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreateRequest),
-        rateLimit({
-          name: "demand-request",
-          windowSec: 600,
-          perIp: 20,
-          perIdentifier: 5,
-          identifiers: (req) => {
-            const b = req.validatedBody as { email?: string; phone?: string };
-            return [b.email, b.phone];
-          },
-        }),
+        demandRequestLimit,
       ],
     },
     // Customer phone + password login (#213, src/lib/phonepass.ts). Windows of 15 min; per-IP
@@ -2126,10 +2186,15 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/packages",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        packageBuilderOn,
         builderBurst,
         builderLimit,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        // A contact makes a product request: the same limits and bot check as its own form.
+        withContact(demandIpGuard),
+        withContact(turnstile),
         validateAndTransformBody(AddPackageBody),
+        withContact(demandRequestLimit),
       ],
     },
     // Removing a package is NOT behind `builderOn` on purpose: once the builder is switched off,

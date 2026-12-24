@@ -74,7 +74,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
        from (
         select (os.totals->>'current_order_total')::numeric as total,
           ${packageLine()} as has_package,
-          ${packageLine(` and li.metadata->'package'->>'install' in ('band', 'survey', 'phone')`)} as installs
+          ${packageLine(` and li.metadata->'package'->>'install' in ('band', 'per_door', 'survey', 'phone')`)} as installs
         from "order" o
         left join order_summary os on os.order_id = o.id and os.version = o.version and os.deleted_at is null
         where o.deleted_at is null and o.canceled_at is null and o.is_draft_order = false
