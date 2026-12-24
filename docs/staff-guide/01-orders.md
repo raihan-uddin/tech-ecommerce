@@ -21,16 +21,26 @@ Your role decides which buttons work. If a button is missing or refused, ask a c
 | Record money (**Cash received**, **Payment received**) | Owner, Manager, Accounts |
 | Refund | Owner |
 
-## Never press "Capture payment" on an unpaid order
+## Never press "Capture payment" or "Mark as paid" too early
 
-The order page has a box **Payments** with Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. The parcel then says "Collect no cash" and the goods are handed over without payment. You cannot undo it here.
+The order page has a box **Payments** with Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. Before the parcel is sent, the order page then says "Collect no cash", and the goods are handed over without payment. You cannot undo it here.
+
+**After an order was edited**, for example during the confirmation call, Medusa shows **Mark as paid** instead. It does the same. Do not press it before the parcel is delivered and the money is in the shop.
 
 Record the money only like this:
 
 - Cash on delivery: **Cash received**, after the delivery.
 - Paid at the showroom: **Payment received**, after the customer has paid at the counter.
+- Edited order: **Mark as paid**, only as described in "No box after the delivery?" below.
 
-Pressed it by mistake? Stop the parcel and tell the Owner at once.
+**Pressed it by mistake?** Stop the parcel and tell the Owner at once. The Owner then does this:
+
+1. Write a note on the order: "Not paid yet. Collect ৳… in cash", with the full amount.
+2. Tell the packers and the person who brings the parcel to collect the full amount. The order page and the label do not show it.
+3. If a courier brings it, book it on the courier's own website or app and enter the full amount there. Do not book it from our admin: it would be sent with no cash to collect.
+4. When the money is in the shop, write that in a second note. Press nothing: the order already counts as paid.
+
+Do not use a refund to undo it. The order does not go back to "unpaid" after a refund.
 
 ## The morning routine
 
@@ -67,9 +77,18 @@ First mark the order as delivered, then record the cash. The box for the cash ap
 6. Compare the amount on the button **Cash received** with the money you counted.
 7. Press **Cash received**, then **Cash received** again to confirm. The order is now paid. This **cannot be undone here**.
 
+With several parcels the box can appear before the money is here. Press only when you have counted it.
+
+**No box after the delivery?** The order was probably edited. Owner, Manager or Accounts:
+
+1. Count the money.
+2. Compare it with **Outstanding amount** on the order. If the amounts differ, stop and ask the Owner.
+3. Press **Mark as paid**.
+4. Compare the amount in the question, then press **Confirm**. This cannot be undone here.
+
 If your role cannot record payments, the box says so. Tell the Manager or Accounts that the money is there.
 
-- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, then record the payment on the order's page. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
+- **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, then record the payment on the order's page, as in "No box after the delivery?" above. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
@@ -77,9 +96,11 @@ If your role cannot record payments, the box says so. Tell the Manager or Accoun
 
 1. Pack the order and put it at the counter.
 2. Open the order and switch on **Ready for pickup at the showroom**. The customer gets an email.
-3. The customer comes to collect it: take the payment at the counter.
-4. Hand over the products and press **Mark as picked up**, then **Continue**.
-5. The box **Showroom payment** appears. Compare the amount and press **Payment received**, then confirm. This cannot be undone here.
+3. The customer comes to collect it. If the order is not paid yet, take the payment at the counter.
+4. Hand over the products. Owner, Manager, Order manager or Warehouse / Stock: press **Mark as picked up**, then **Continue**.
+5. For an unpaid order the box **Showroom payment** appears. Owner, Manager or Accounts: compare the amount and press **Payment received**, then confirm. This cannot be undone here.
+
+Sales / Showroom can do steps 2 and 3, but not press the buttons in steps 4 and 5. Call a colleague with the right role while the customer is still there. If the box does not appear for an unpaid order, see "No box after the delivery?" above.
 
 ## Cancel
 
