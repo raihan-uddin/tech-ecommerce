@@ -60,12 +60,36 @@ export function toValue(def: AttributeDef, field: FieldValue): ValueInput | null
   }
 }
 
+/**
+ * What staff can choose for an `enum`. A stored value that is not in the list is shown as an extra
+ * entry, so they see what is refused (issue 1818). An attribute without a list takes any text.
+ */
+export function enumChoices(
+  def: AttributeDef,
+  field: FieldValue,
+): { value: string; label: Text }[] {
+  const options = def.options ?? [];
+  if (typeof field !== "string" || !field || options.some((o) => o.value === field)) return options;
+  const label = options.length
+    ? { en: `${field} (not in the list)`, bn: `${field} (তালিকায় নেই)` }
+    : { en: field, bn: field };
+  return [...options, { value: field, label }];
+}
+
 /** Fields the server would refuse; shown next to the field before saving. */
 export function fieldError(def: AttributeDef, field: FieldValue): Text | null {
   if (def.type === "number" && typeof field === "string" && field.trim() !== "") {
     return Number.isFinite(Number(field.trim()))
       ? null
       : { en: "Enter a number", bn: "একটি সংখ্যা লিখুন" };
+  }
+  // A value stored before the attribute had its list of options (issue 1818).
+  if (def.type === "enum" && typeof field === "string" && def.options?.length) {
+    if (!def.options.some((o) => o.value === field))
+      return {
+        en: `“${field}” is not in the list. Choose another option.`,
+        bn: `“${field}” তালিকায় নেই। অন্য একটি অপশন বেছে নিন।`,
+      };
   }
   return null;
 }
