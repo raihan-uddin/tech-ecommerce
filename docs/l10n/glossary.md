@@ -381,3 +381,4 @@ Covers text merged after the first review: payments, couriers, Theme & Layout, h
 | product (admin theme screen, feature help) | পণ্য, পণ্যের পেজ | প্রোডাক্ট | admin |
 | "do not pay again" warnings | one warning, then the next step as its own sentence ended with । | a colon between two instructions | payment return page |
 | button that confirms a risky choice | a comma: _আমি পেমেন্ট করিনি, চেকআউটে ফিরে যান_ | a colon | payment return page, courier "book again" button |
+| cash | ক্যাশ (ক্যাশে পেমেন্ট, ক্যাশ দিন) | নগদ | everywhere: নগদ reads as the wallet, which we write Nagad |

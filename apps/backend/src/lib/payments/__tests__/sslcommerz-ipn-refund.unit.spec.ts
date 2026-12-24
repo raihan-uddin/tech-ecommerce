@@ -6,6 +6,7 @@ import {
   ipnIsGenuine,
   ipnSignature,
   refundState,
+  signedFields,
   type SslConfig,
 } from "../sslcommerz";
 
@@ -118,6 +119,49 @@ describe("SSLCOMMERZ IPN signature", () => {
   ])("refuses %s", (_name, change) => {
     const fields = { ...sample, verify_sign: VENDOR_SIGNATURE, ...change };
     expect(ipnIsGenuine(store, fields)).toBe(false);
+  });
+
+  it("a field moved into its neighbour's value keeps the signature and is refused all the same", () => {
+    const { bank_tran_id: real, ...rest } = sample;
+    const moved: Record<string, string> = {
+      ...rest,
+      amount: `${sample.amount}&bank_tran_id=${real}`,
+      verify_key: sample.verify_key!.replace("bank_tran_id,", ""),
+      bank_tran_id: "SOMETHING-ELSE",
+      verify_sign: VENDOR_SIGNATURE,
+    };
+    // SSLCOMMERZ's rule itself cannot tell the two apart.
+    expect(ipnSignature(moved, store.store_password)).toBe(VENDOR_SIGNATURE);
+    expect(ipnIsGenuine(store, moved)).toBe(false);
+  });
+
+  it("takes a genuine notification with a '&' in a bank's name, not one that hides a field in it", () => {
+    const sign = (fields: Record<string, string>) => ({
+      ...fields,
+      verify_sign: ipnSignature(fields, store.store_password),
+    });
+    const withBank = (card_issuer: string) =>
+      sign({ ...sample, card_issuer, verify_key: `${sample.verify_key},card_issuer` });
+    for (const bank of ["HONGKONG & SHANGHAI BANKING CORP", "A&B Bank", "Bank &"]) {
+      expect([bank, ipnIsGenuine(store, withBank(bank))]).toEqual([bank, true]);
+    }
+    for (const bank of ["X&status=VALID", "X&=1", "X & Y&amount=1"]) {
+      expect([bank, ipnIsGenuine(store, withBank(bank))]).toEqual([bank, false]);
+    }
+    // The same signed text read with a "&" in a field's name.
+    const genuine = withBank("HONGKONG & SHANGHAI");
+    const verify_key = `${sample.verify_key},card_issuer`.replace("status", " SHANGHAI&status");
+    expect(ipnIsGenuine(store, { ...genuine, verify_key })).toBe(false);
+  });
+
+  it("only the signed fields are read from a notification", () => {
+    const fields = { ...sample, verify_sign: VENDOR_SIGNATURE, junk: "1" };
+    expect(ipnIsGenuine(store, fields)).toBe(true);
+    const signed = signedFields(fields);
+    expect(signed).toMatchObject({ tran_id: sample.tran_id, bank_tran_id: sample.bank_tran_id });
+    for (const name of ["junk", "cus_fax", "verify_sign", "verify_key"]) {
+      expect(signed).not.toHaveProperty(name);
+    }
   });
 
   it("refuses a signature made with another store password", () => {
