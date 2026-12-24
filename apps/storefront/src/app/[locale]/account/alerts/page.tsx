@@ -194,6 +194,7 @@ export default async function AlertsPage({ params, searchParams }: Props) {
                             ariaLabel={tProduct("addToCartFor", { title: name })}
                             errorLabel={tProduct("addError")}
                             stockLabel={tCart("stock")}
+                            addedLabel={tCart("added")}
                           />
                         ) : (
                           <ButtonLink

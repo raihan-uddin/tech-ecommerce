@@ -3,6 +3,7 @@
 import { FetchError } from "@medusajs/js-sdk";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { medusa } from "../medusa.ts";
+import { isId } from "../id.ts";
 
 // Wishlist changes for a signed-in customer (issue 196), called by the hearts in the browser.
 // The backend scopes every call to the session's customer. Guests' lists never reach here: they
@@ -14,7 +15,6 @@ export type WishlistResult =
   | { error: "signin" | "full" | "missing" | "failed" };
 
 const PATH = "/store/customers/me/wishlist";
-const SAFE_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 /** The backend's WishlistFullError message ("A wishlist holds up to 100 products"). */
 const FULL = /wishlist holds up to/i;
 
@@ -38,15 +38,13 @@ async function call(path: string, init: { method: "POST" | "DELETE"; body?: obje
 
 /** Saves variants (a heart, or a guest list merged after sign-in; up to 50 per call). */
 export async function addToWishlist(variantIds: string[]): Promise<WishlistResult> {
-  const ids = Array.isArray(variantIds)
-    ? variantIds.filter((id) => typeof id === "string" && SAFE_ID.test(id)).slice(0, 50)
-    : [];
+  const ids = Array.isArray(variantIds) ? variantIds.filter(isId).slice(0, 50) : [];
   if (!ids.length) return { error: "missing" };
   return call(PATH, { method: "POST", body: { variant_ids: ids } });
 }
 
 export async function removeFromWishlist(variantId: string): Promise<WishlistResult> {
-  if (typeof variantId !== "string" || !SAFE_ID.test(variantId)) return { error: "missing" };
+  if (!isId(variantId)) return { error: "missing" };
   return call(`${PATH}/${variantId}`, { method: "DELETE" });
 }
 
@@ -64,7 +62,7 @@ export async function setWishlistPriceAlert(
   on: boolean,
   locale: string,
 ): Promise<PriceAlertResult> {
-  if (typeof variantId !== "string" || !SAFE_ID.test(variantId)) return { error: "failed" };
+  if (!isId(variantId)) return { error: "failed" };
   try {
     await medusa().client.fetch(`${PATH}/${variantId}/price-alert`, {
       method: on ? "POST" : "DELETE",
