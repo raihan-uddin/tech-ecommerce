@@ -656,17 +656,25 @@ export async function erasePersonalData(
     );
     return out;
   };
-  const out = await withLocks(
+  let out: EraseResult | undefined;
+  await withLocks(
     container,
     carts,
-    () =>
-      pg.transaction(erase).catch((err: unknown) => {
+    async () => {
+      out = await pg.transaction(erase).catch((err: unknown) => {
         throw (err as { code?: unknown } | null)?.code === QUERY_CANCELED
           ? refused(ERASE_TOO_SLOW)
           : err;
-      }),
+      });
+    },
     () => refused(CHECKOUT_RUNNING),
-  );
+  ).catch((err: unknown) => {
+    // A lock that got lost, or could not be given back, does not undo a committed erase: go on.
+    if (!out) throw err;
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`erase of ${customerId} is done, but its cart lock failed: ${(err as Error).message}`);
+  });
   // Their open sessions end with the next request (lib/session-revocation.ts).
   forgetRevocation(logins);
 
@@ -688,5 +696,5 @@ export async function erasePersonalData(
       // The ticket no longer points at the file. A leftover private object is not public.
     }
   }
-  return out;
+  return out!;
 }

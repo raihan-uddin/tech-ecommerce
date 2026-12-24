@@ -1083,6 +1083,37 @@ medusaIntegrationTestRunner({
         expect(await sql(`select id from "order" where customer_id = ?`, [t.who.id])).toEqual([]);
       });
 
+      it("erase: a cart lock that is lost after the commit does not stop the rest", async () => {
+        const t = await readyToOrder("01712345065", "lost@example.test");
+        const container = getContainer();
+        const ticket = await sql(
+          `insert into contact_ticket (id, ticket_number, name, email, phone, message, locale, attachment_key)
+           values ('tick_lost', 'C-2026-99999', 'Parvin', 'lost@example.test', '01712345065', 'Hello', 'en', 'lost-key')
+           returning id`,
+        );
+        expect(ticket).toHaveLength(1);
+        const locking = container.resolve(Modules.LOCKING);
+        const execute = locking.execute.bind(locking);
+        const lost = jest.spyOn(locking, "execute").mockImplementation(async (keys, job, args) => {
+          await execute(keys, job, args);
+          if (keys === t.cartId) throw new Error("lock lost");
+          return undefined as never;
+        });
+        const deleted = jest
+          .spyOn(container.resolve(Modules.FILE), "deleteFiles")
+          .mockResolvedValue(undefined);
+        try {
+          const res = await t.erase();
+          expect([res.status, res.data.erased.carts]).toEqual([200, 1]);
+          expect(lost).toHaveBeenCalled();
+          expect(deleted).toHaveBeenCalledWith("lost-key");
+        } finally {
+          lost.mockRestore();
+          deleted.mockRestore();
+        }
+        expect(await audit("customer.erase")).toHaveLength(1);
+      });
+
       it("erase: the time limit undoes everything and says so", async () => {
         const t = await readyToOrder("01712345063", "slow@example.test");
         // Somebody holds one of the last rows the erase changes.
