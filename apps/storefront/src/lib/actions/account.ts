@@ -24,6 +24,7 @@ import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts"
 import { postReturnRequest, returnBody, type ReturnResult } from "../order-return.ts";
 import { alertCancelReturn } from "../own-demand.ts";
 import { routes } from "../routes.ts";
+import { isId } from "../id.ts";
 
 // Address book and profile changes (#222, #223): Medusa's customer routes, called server side with
 // the customer's session (`backendClientHeaders`). The backend scopes every one of them to the
@@ -43,7 +44,7 @@ const MAX_NAME = 100;
 const localeOf = (form: FormData) => (form.get("locale") === "bn" ? "bn" : "en");
 const idOf = (form: FormData) => {
   const id = form.get("id");
-  return typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null;
+  return isId(id) ? id : null;
 };
 const status = (err: unknown) => (err instanceof FetchError ? err.status : undefined);
 

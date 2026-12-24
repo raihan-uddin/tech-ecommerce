@@ -1,5 +1,6 @@
 import "server-only";
 import Medusa from "@medusajs/js-sdk";
+import { backendPath } from "./backend-path.ts";
 import { serverEnv } from "./env.ts";
 
 let sdk: Medusa | undefined;
@@ -13,6 +14,11 @@ export function medusa(): Medusa {
       publishableKey: env.MEDUSA_PUBLISHABLE_KEY,
       debug: false,
     });
+    // Every SDK call, its own `store.*` methods included, sends its request with this function.
+    const { client } = sdk;
+    const send = client.fetch.bind(client);
+    client.fetch = async (input, init) =>
+      send(typeof input === "string" ? backendPath(input) : input, init);
   }
   return sdk;
 }
