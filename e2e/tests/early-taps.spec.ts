@@ -133,7 +133,15 @@ test("only the last early tap counts", async ({ page, isMobile }) => {
 test("once the scripts are ready a choice is applied once, without a page load", async ({
   page,
 }) => {
-  await page.goto(LISTING, { waitUntil: "networkidle" });
+  await page.goto(LISTING);
+  // React answers the field itself from here on; an idle network does not say so on a busy machine.
+  await expect
+    .poll(() =>
+      page
+        .getByLabel("Sort by")
+        .evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
+    )
+    .toBe(true);
   const loads = pageLoads(page);
   await page.getByLabel("Sort by").selectOption("price_asc");
   await expect(page).toHaveURL(/sort=price_asc/);
