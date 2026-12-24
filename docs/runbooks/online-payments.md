@@ -6,7 +6,8 @@
 
 - **Off:** set the switch to off and save. Payments already started are still confirmed.
 - **A new key** can be saved over the old one at any time (for example when a key leaked). It must belong to the same merchant account.
-- **Refused for 24 hours after the last unfinished payment:** removing a key, emptying the store ID or username, and swapping sandbox and live. The message says from when it is possible. Check the merchant panel first: a payment from a changed cart, or a very late one, is not seen by this rule.
+- **Removing a key, emptying the store ID or username, or swapping sandbox and live** needs the gateway switched off and saved first.
+- **Those three are also refused for 24 hours after the last unfinished payment.** The message says from when it is possible. Check the merchant panel first: a payment from a changed cart, or a very late one, is not seen by this rule.
 
 ## Switch a gateway on
 

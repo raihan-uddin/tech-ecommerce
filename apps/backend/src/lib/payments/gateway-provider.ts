@@ -25,7 +25,7 @@ import type {
   UpdatePaymentOutput,
 } from "@medusajs/framework/types";
 import { gatewayConfig, type GatewayConfig } from "./gateway-config";
-import { GatewayError, money, type GatewaySlug } from "./gateways";
+import { GATEWAY_UNAVAILABLE, GatewayError, money, type GatewaySlug } from "./gateways";
 
 export type SessionData = Record<string, unknown>;
 
@@ -90,7 +90,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   async initiatePayment(input: InitiatePaymentInput): Promise<InitiatePaymentOutput> {
     const cfg = await gatewayConfig(this.slug);
     if (!cfg?.enabled) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This payment method is not available.");
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, GATEWAY_UNAVAILABLE);
     }
     const sessionId = input.data?.session_id;
     if (input.currency_code.toLowerCase() !== "bdt" || typeof sessionId !== "string") {

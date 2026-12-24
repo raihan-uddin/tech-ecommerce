@@ -3,12 +3,15 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../../../lib/audit/actor";
 import { withConnectorLock } from "../../../../../../lib/connector-lock";
 import { connectorView, refreshStorefront } from "../../../../../../lib/integrations/admin";
-import { assertNobodyIsPaying } from "../../../../../../lib/payments/open-sessions";
+import {
+  assertNobodyIsPaying,
+  SWITCH_OFF_FIRST,
+} from "../../../../../../lib/payments/open-sessions";
 import { removeConnectorKeyWorkflow } from "../../../../../../workflows/integrations/remove-connector-key";
 
 /** Shown in the admin (Bangla: admin/lib/sdk.ts). */
 const BLOCKED = {
-  switch_off: "Switch this connection off and save first, then remove the key.",
+  switch_off: SWITCH_OFF_FIRST,
   in_use:
     "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.",
 };

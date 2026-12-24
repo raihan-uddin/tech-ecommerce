@@ -38,6 +38,9 @@ export async function assertNobodyIsPaying(container: MedusaContainer, slug: str
   if (until) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, openPaymentMessage(until));
 }
 
+/** Shown in the admin (Bangla: admin/lib/sdk.ts). */
+export const SWITCH_OFF_FIRST = "Switch this connection off and save first.";
+
 /**
  * Whether a save takes away what checks a payment already started: the store id or username is
  * emptied, or sandbox and live are swapped. Another value is allowed at any time (a leaked key);

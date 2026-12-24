@@ -1221,6 +1221,34 @@ medusaIntegrationTestRunner({
             .resolve(ContainerRegistrationKeys.PG_CONNECTION)
             .raw("update payment_session set ?? = ? where id = ?", [column, value, id]);
 
+        it("the store id is emptied and the mode swapped only after the gateway is switched off", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          for (const values of [
+            { store_id: "" },
+            { mode: "live" },
+            { enabled: "off", store_id: "" },
+            { enabled: "off", mode: "live" },
+          ] as Record<string, string>[]) {
+            const res = await save("sslcommerz", values);
+            expect(res.status).toBe(400);
+            expect(res.data.message).toBe("Switch this connection off and save first.");
+          }
+          // Replacing a value stays possible.
+          expect((await save("sslcommerz", { store_id: "othershop" })).status).toBe(200);
+          await save("sslcommerz", { enabled: "off" });
+          // A payment refused because the gateway is off opens no session, so nothing has to wait.
+          const cart = await openCart();
+          const start = await cart.startPayment(SSL_PROVIDER);
+          expect(start.status).toBe(400);
+          expect(
+            await container
+              .resolve(Modules.PAYMENT)
+              .listPaymentSessions({ provider_id: SSL_PROVIDER }),
+          ).toEqual([]);
+          expect((await save("sslcommerz", { store_id: "", mode: "live" })).status).toBe(200);
+          expect((await remove()).status).toBe(200);
+        });
+
         it("is refused while a customer may still be paying; a new key is saved over it", async () => {
           await switchOn("sslcommerz", SSL_KEYS);
           const cart = await openCart();
