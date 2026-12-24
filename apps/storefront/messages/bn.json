@@ -1406,6 +1406,8 @@
     "pickupNote": "অর্ডার শোরুম থেকে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে কল করব।",
     "items": "পণ্য ({count, number, latn})",
     "qty": "পরিমাণ {count, number, latn}",
+    "returnedQty": "ফেরত এসেছে: {returned, number, latn} · বাকি আছে: {remaining, number, latn}",
+    "returnedItems": "ফেরত আসা পণ্য",
     "deliveryAddress": "ডেলিভারির ঠিকানা",
     "pickupAt": "শোরুম থেকে সংগ্রহ",
     "payment": "পেমেন্ট",

@@ -254,7 +254,11 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
     price: MARGIN + full - col.total - col.price,
     total: MARGIN + full - col.total,
   };
-  const row = (cells: [string, string, string, string, string], bold: boolean, notes: string[] = []) => {
+  const row = (
+    cells: [string, string, string, string, string],
+    bold: boolean,
+    notes: string[] = [],
+  ) => {
     if (y > doc.page.height - MARGIN - 60) {
       doc.addPage();
       y = MARGIN;

@@ -2,6 +2,9 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { buildOrderEmailData } from "../../src/lib/email/order-emails";
+import { buildInvoices } from "../../src/lib/invoice/data";
+import { invoiceTotals } from "../../src/lib/invoice/pdf";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -162,6 +165,71 @@ medusaIntegrationTestRunner({
           { inventory_item_id: inventoryItemId, location_id: shippedFrom, stocked_quantity: 5 },
           { inventory_item_id: inventoryItemId, location_id: returnsTo, stocked_quantity: 0 },
         ]);
+      });
+
+      it("invoice and email after a part return: the lines as ordered, and what came back (issue 2047)", async () => {
+        const { post } = as(owner);
+        const promotion = await post("/admin/promotions", {
+          code: "RETURN-TEST",
+          type: "standard",
+          status: "active",
+          is_automatic: true,
+          application_method: {
+            type: "fixed",
+            target_type: "order",
+            allocation: "across",
+            value: 900,
+            currency_code: "bdt",
+          },
+        });
+        expect(promotion.status).toBe(200);
+        const order = await deliveredOrder(3);
+        await container
+          .resolve(Modules.ORDER)
+          .updateOrders(order.id, { email: "returns@example.test" });
+        const papers = async () => ({
+          invoice: (await buildInvoices(container, [order.id], "en"))[0]!,
+          email: (await buildOrderEmailData(container, order.id))!.order,
+        });
+
+        const before = await papers();
+        expect(before.invoice).toMatchObject({ subtotal: 15000, discount: 900, returned: 0 });
+        expect(before.email).toMatchObject({ subtotal: 15000, discount: 900, returned: 0 });
+
+        // One unit goes back in stock, one is received broken and does not.
+        const returned = await post("/admin/returns", {
+          order_id: order.id,
+          location_id: returnsTo,
+        });
+        const base = `/admin/returns/${returned.data.return.id as string}`;
+        const units = (quantity: number) => ({ items: [{ id: order.itemId, quantity }] });
+        for (const [path, body] of [
+          ["request-items", units(2)],
+          ["request", {}],
+          ["receive", {}],
+          ["receive-items", units(1)],
+          ["dismiss-items", units(1)],
+          ["receive/confirm", {}],
+        ] as const) {
+          expect([path, (await post(`${base}/${path}`, body)).status]).toEqual([path, 200]);
+        }
+
+        const { invoice, email } = await papers();
+        for (const paper of [invoice, email]) {
+          expect(paper).toMatchObject({ subtotal: 15000, discount: 900, returned: 9400 });
+          expect(paper.items).toHaveLength(1);
+          expect(paper.items[0]).toMatchObject({
+            quantity: 3,
+            total: 15000,
+            returned: 2,
+            remaining: 1,
+          });
+        }
+        const lines = invoiceTotals(invoice, "en").map(([, amount]) => amount);
+        const total = lines.pop();
+        expect(total).toBe(4700 + invoice.shipping); // one unit of 5000, less its 300
+        expect(lines.reduce((sum, amount) => sum + amount, 0)).toBe(total);
+        expect(email.total).toBe(total);
       });
 
       it("return with a reason → received at the chosen location → refund recorded; audited", async () => {

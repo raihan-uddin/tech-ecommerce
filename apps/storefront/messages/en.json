@@ -1406,6 +1406,8 @@
     "pickupNote": "We call you when your order is ready to collect at the showroom.",
     "items": "Items ({count, number, latn})",
     "qty": "Qty {count, number, latn}",
+    "returnedQty": "Returned: {returned, number, latn} · Remaining: {remaining, number, latn}",
+    "returnedItems": "Returned items",
     "deliveryAddress": "Delivery address",
     "pickupAt": "Store Pickup",
     "payment": "Payment",

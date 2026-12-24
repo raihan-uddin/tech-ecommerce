@@ -94,6 +94,23 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", base).text).not.toContain("Coupon");
   });
 
+  it("shows the lines as ordered, and what came back before delivery (issue 2047)", () => {
+    const [item] = base.order.items;
+    const order = {
+      ...base.order,
+      items: [{ ...item!, quantity: 2, total: 5000, returned: 1, remaining: 1 }],
+      subtotal: 5000,
+      returned: 2500,
+    };
+    const en = renderEmail("order-placed", { ...base, order }).text;
+    expect(en).toContain(`${item!.title} × 2 (Returned: 1 · Remaining: 1): ৳5,000`);
+    expect(en).toMatch(/Subtotal: ৳5,000\nReturned items: − ৳2,500\nDelivery charge/);
+    const bn = renderEmail("order-placed", { ...base, locale: "bn", order }).text;
+    expect(bn).toContain("(ফেরত এসেছে: 1 · বাকি আছে: 1)");
+    expect(bn).toContain("ফেরত আসা পণ্য: − ৳2,500");
+    expect(renderEmail("order-placed", base).text).not.toContain("Returned");
+  });
+
   it("names the coupon code, between the items and delivery (issue 1162)", () => {
     const withCode: OrderEmailData = {
       ...base,
