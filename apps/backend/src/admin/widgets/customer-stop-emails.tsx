@@ -45,7 +45,6 @@ const CustomerStopEmailsWidget = () => {
           bn: "কেউ এই ইমেইল বন্ধ করতে বললে এখানে করুন। অর্ডার ও অ্যাকাউন্টের ইমেইল আগের মতোই যাবে। আবার চালু করতে পারবেন শুধু তিনি নিজে, তাঁর অ্যাকাউন্ট থেকে।",
         }}
         level="h2"
-        langSwitch={false}
       />
       <form
         lang={lang}
@@ -63,7 +62,6 @@ const CustomerStopEmailsWidget = () => {
             id="stop_emails_address"
             type="email"
             autoComplete="off"
-            required
             maxLength={254}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
