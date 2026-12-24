@@ -223,6 +223,8 @@ medusaIntegrationTestRunner({
           expect((await close({ owed: 4999 })).data.code).toBe("return_changed");
           expect(await inReturns(o.id)).toBe(true);
 
+          // The old product counts as given back while it may still come: nothing to collect.
+          expect(await state(o.id)).toMatchObject({ open: [], credits: [] });
           // Two staff at once: one closes it.
           const both = await Promise.all([close(), close()]);
           expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
