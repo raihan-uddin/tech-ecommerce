@@ -3,12 +3,20 @@ import { MAX_EMAIL_ATTEMPTS, retryDue } from "../order-emails";
 import { orderEmailOutdated } from "../outdated";
 import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../templates";
 
-const ask = (order: object | null, template: string, ref: object = {}, changes: object[] = []) => {
+const ask = (
+  order: object | null,
+  template: string,
+  ref: object = {},
+  changes: object[] = [],
+  settings: object | null = null,
+) => {
   const container = {
     resolve: () => ({
       graph: async () => ({ data: order ? [order] : [] }),
       listOrderChanges: async () => changes,
+      getSetting: async () => settings,
     }),
+    hasRegistration: () => true,
   } as unknown as MedusaContainer;
   return orderEmailOutdated(container, template, { order_id: "order_1", ...ref });
 };
@@ -48,18 +56,39 @@ describe("orderEmailOutdated", () => {
   );
 
   it("a parcel email is old news once a later one is true; never the other way round", async () => {
-    const at = (status: string, template: string) =>
-      ask(
-        { ...open, fulfillments: [{ id: "ful_1", metadata: { courier_booking: { status } } }] },
+    const at = (status: string, template: string, raw_status = "Delivery_Failed", off = "") => {
+      const metadata = { courier_booking: { status, raw_status } };
+      const email = { enabled: false, subject: { en: "", bn: "" }, body: { en: "", bn: "" } };
+      return ask(
+        { ...open, fulfillments: [{ id: "ful_1", metadata }] },
         template,
         { fulfillment_id: "ful_1" },
+        [],
+        off ? { templates: { [off]: { email } } } : null,
       );
+    };
     expect(await at("out_for_delivery", "order-shipped")).toBe(true);
     expect(await at("failed_attempt", "order-shipped")).toBe(true);
     expect(await at("failed_attempt", "order-out-for-delivery")).toBe(true);
     expect(await at("out_for_delivery", "order-delivery-failed")).toBe(true);
     expect(await at("out_for_delivery", "order-out-for-delivery")).toBe(false);
     expect(await at("failed_attempt", "order-delivery-failed")).toBe(false);
+
+    // A parcel on hold sends no email, so the late one is still news.
+    for (const raw of ["On_Hold", "hold", ""]) {
+      expect(await at("failed_attempt", "order-shipped", raw)).toBe(false);
+      expect(await at("failed_attempt", "order-out-for-delivery", raw)).toBe(false);
+    }
+
+    // The newer email is switched off in the shop: the late one is all the customer gets.
+    const [failed, out] = ["order_delivery_failed", "order_out_for_delivery"];
+    expect(await at("failed_attempt", "order-shipped", undefined, failed)).toBe(false);
+    expect(await at("failed_attempt", "order-shipped", undefined, out)).toBe(true);
+    expect(await at("out_for_delivery", "order-shipped", undefined, out)).toBe(false);
+    expect(await at("failed_attempt", "order-out-for-delivery", undefined, failed)).toBe(false);
+    expect(await at("out_for_delivery", "order-delivery-failed", undefined, out)).toBe(false);
+    // An email that would be wrong is skipped all the same.
+    expect(await at("delivered", "order-shipped", undefined, "order_delivered")).toBe(true);
   });
 
   it("shipped: old news once staff ticked out for delivery, but not for a parcel sent later", async () => {

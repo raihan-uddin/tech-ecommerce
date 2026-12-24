@@ -1,13 +1,17 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError } from "@medusajs/framework/utils";
-import { queueEmail } from "../order-emails";
+import { OUTDATED_ID } from "../interrupted";
+import { queuedAgain, queueEmail } from "../order-emails";
 
 describe("queueEmail when the email cannot be stored or sent", () => {
   const queue = async (error: Error) => {
     const graph = jest.fn().mockResolvedValue({ data: [] });
     const logger = { info: jest.fn(), warn: jest.fn() };
     const services: Record<string, unknown> = {
-      notification: { createNotifications: jest.fn().mockRejectedValue(error) },
+      notification: {
+        listNotifications: jest.fn().mockResolvedValue([]),
+        createNotifications: jest.fn().mockRejectedValue(error),
+      },
       shop_settings: { getSetting: jest.fn().mockResolvedValue(null) },
       query: { graph },
       logger,
@@ -45,5 +49,30 @@ describe("queueEmail when the email cannot be stored or sent", () => {
     );
     expect(warn[0]).toMatch(/not sent yet, will retry/);
     expect(sides).toBeGreaterThan(0);
+  });
+});
+
+describe("queuedAgain: an email queued a second time under its key", () => {
+  const NOW = new Date("2026-12-24T06:00:00Z");
+  const ask = (row: object, ageMin = 60) =>
+    queuedAgain(
+      { status: "failure", created_at: new Date(NOW.getTime() - ageMin * 60_000), ...row },
+      NOW,
+    );
+
+  it("sent, or still with the retry job: left alone", () => {
+    expect(ask({ status: "success", external_id: "<m@brevo>" })).toBeNull();
+    expect(ask({ status: "success", external_id: "skipped" })).toBeNull(); // email switched off
+    expect(ask({ status: "pending" })).toBeNull();
+    expect(ask({ data: { _attempts: 5 } })).toBeNull();
+    const cut = new Date(NOW.getTime() - 60_000).toISOString();
+    expect(ask({ data: { _attempts: 6, _sending: cut } })).toBeNull();
+  });
+
+  it("was not true at its turn, or given up: sent, as a new try", () => {
+    const outdated = { status: "success", external_id: OUTDATED_ID };
+    expect(ask(outdated)).toEqual({ _attempts: 2, _sending: null });
+    expect(ask({ data: { _attempts: 6 } })).toEqual({ _attempts: 7, _sending: null });
+    expect(ask({}, 25 * 60)).toEqual({ _attempts: 2, _sending: null });
   });
 });

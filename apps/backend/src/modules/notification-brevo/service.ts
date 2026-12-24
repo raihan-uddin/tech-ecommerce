@@ -18,7 +18,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
-import { sendKey, type SendMarks } from "../../lib/email/interrupted";
+import { OUTDATED_ID, sendKey, type SendMarks } from "../../lib/email/interrupted";
 import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
@@ -112,7 +112,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     const alertId = alert?.id(data);
     // The order moved on while the email waited (cancelled, delivered, collected): done, not sent.
     if (await orderEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
-      return { id: "skipped" };
+      return { id: OUTDATED_ID };
     }
     try {
       const result = await this.sendEmail(n);

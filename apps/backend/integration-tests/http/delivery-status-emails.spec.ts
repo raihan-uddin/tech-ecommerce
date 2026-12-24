@@ -389,6 +389,19 @@ medusaIntegrationTestRunner({
         await report("Delivered");
         await waitFor(() => subjects("has been delivered")[0]);
 
+        // Out for delivery while Brevo is down, then only on hold: it still goes out.
+        sent = [];
+        await book();
+        brevoDown = true;
+        await report("Assigned_for_Delivery");
+        brevoDown = false;
+        await report("On_Hold");
+        await retryFailedEmails(container, new Date(Date.now() + 10 * 60_000));
+        await settle();
+        expect(words()).toEqual(["out for delivery"]);
+        await report("Delivered");
+        await waitFor(() => subjects("has been delivered")[0]);
+
         // The failed attempt while Brevo is down, then out for delivery again, then the retry job.
         sent = [];
         await book();
