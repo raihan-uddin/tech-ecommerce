@@ -301,6 +301,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     ) : null;
   const bulk = bulkTable(quantityPrices);
   const tReviews = await getTranslations({ locale, namespace: "reviews" });
+  const tCart = await getTranslations({ locale, namespace: "cart" });
   const tCompare = await getTranslations({ locale, namespace: "compare" });
   // Theme & layout switches: installation wording, compare (issue 1426), wishlist (issue 1427).
   const shop = (await currentTheme()).flags;
@@ -942,6 +943,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   added: t("added"),
                   viewCart: t("viewCart"),
                   error: t("addError"),
+                  stock: tCart("stock"),
                 }}
               />
             </NextIntlClientProvider>
@@ -1557,6 +1559,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                       shortLabel={tProduct("add")}
                       ariaLabel={tProduct("addToCartFor", { title: s.title })}
                       errorLabel={tProduct("addError")}
+                      stockLabel={tCart("stock")}
                       // 44 px high here, not the 40 drawn: see CardAdd.
                       tall
                     />

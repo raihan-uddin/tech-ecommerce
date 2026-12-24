@@ -786,6 +786,8 @@
     "stock": "Not enough stock for that quantity. Lower it or call us.",
     "lineOut": "Out of stock now. Remove it to continue.",
     "lineShort": "Only {count} left. Lower the quantity to continue.",
+    "lineShared": "Only {count} left, including the ones in your package. Lower this item to {max} to continue.",
+    "lineSharedRemove": "Only {count} left, and your package needs them. Remove this item to continue.",
     "blocked": "Some items are no longer available. Update your cart to check out.",
     "againSkipped": "{count, plural, one {# item from your order} other {# items from your order}} could not be added: sold out or no longer sold.",
     "couponLabel": "Coupon code",
