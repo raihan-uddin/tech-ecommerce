@@ -1049,7 +1049,7 @@ export async function cancelBooking(
 
 export type BulkResult =
   | { fulfillment_id: string; ok: true; booking: CourierBooking }
-  /** `unclear`: a booking of this parcel has no clear answer, so the courier may have it. */
+  /** `unclear`: the courier has this parcel or may have it: no clear answer, or not finished here. */
   | { fulfillment_id: string; ok: false; message: string; unclear?: true };
 
 /**
@@ -1085,8 +1085,12 @@ export async function bookMany(
       );
       results.push({ fulfillment_id: p.fulfillment_id, ok: true, booking });
     } catch (err) {
-      if (!(err instanceof CourierError) && !(err instanceof MedusaError)) throw err;
-      // The marker stays on a parcel that did not leave until the courier's answer is clear.
+      // Not `instanceof`: an error that comes out of a workflow is a plain copy.
+      const known = (e: unknown): e is Error =>
+        e instanceof CourierError || MedusaError.isMedusaError(e);
+      if (!known(err)) throw err;
+      // A parcel that did not leave: the marker stays until the courier's answer is clear, and a
+      // saved booking means the courier has it, only marking it shipped failed.
       const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
         entity: "fulfillment",
         fields: ["id", "metadata"],
@@ -1097,7 +1101,7 @@ export async function bookMany(
         fulfillment_id: p.fulfillment_id,
         ok: false,
         message: err.message,
-        ...(f && pendingOf(f) && { unclear: true }),
+        ...(f && (pendingOf(f) || bookingOf(f)) && { unclear: true }),
       });
     }
   }

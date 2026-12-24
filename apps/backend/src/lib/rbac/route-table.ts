@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { validateSetting } from "../settings/schemas";
-import { previewStockCount } from "../stock-count";
+import { AmbiguousLocationError, previewStockCount } from "../stock-count";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -127,7 +127,8 @@ function resource(prefix: string, read: Need, write: Need): Rule[] {
 }
 
 /** The locations a request names (issue 1541); `unknown` when one cannot be read. */
-type Named = { ids: string[]; unknown: boolean };
+/** `invalid`: why the request cannot be right for anyone, for the answer instead of a refusal. */
+type Named = { ids: string[]; unknown: boolean; invalid?: string };
 
 /** Every `location_id` in a body, at any depth (batch `create` / `update`, `location_levels`). */
 function locationIdsIn(body: unknown, found: Named = { ids: [], unknown: false }): Named {
@@ -200,8 +201,8 @@ async function itemLocations(ctx: CheckContext): Promise<Named> {
 /** `need` at the locations `named` finds in the request (issue 1541). */
 const stockAt = (need: Need, named: (ctx: CheckContext) => Named | Promise<Named>): Need => ({
   check: async (ctx) => {
-    const { ids, unknown } = await named(ctx);
-    return { atLocations: [...new Set(ids)], unknown, need };
+    const { ids, unknown, invalid } = await named(ctx);
+    return { atLocations: [...new Set(ids)], unknown, ...(invalid && { invalid }), need };
   },
 });
 
@@ -211,9 +212,18 @@ async function countedLocations(ctx: CheckContext): Promise<Named> {
   if (typeof csv !== "string") return { ids: [], unknown: false }; // refused by the route's schema
   // Fails closed (security review of PR 1550): if the diff cannot be worked out, the locations are
   // unknown, so location-scoped staff are refused; others get the route's own error.
-  const preview = await previewStockCount(ctx.scope, csv).catch(() => null);
-  if (!preview) return { ids: [], unknown: true };
-  return { ids: preview.changes.map((c) => c.location_id), unknown: false };
+  // A location name that fits more than one location is a mistake in the file, not a try at another
+  // location: still refused, with the text that says what to change (issue 1813).
+  try {
+    const { changes } = await previewStockCount(ctx.scope, csv);
+    return { ids: changes.map((c) => c.location_id), unknown: false };
+  } catch (err) {
+    return {
+      ids: [],
+      unknown: true,
+      ...(err instanceof AmbiguousLocationError && { invalid: err.message }),
+    };
+  }
 }
 
 /**
@@ -656,6 +666,11 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("integrations.keys.view_status"),
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
+  {
+    methods: ["DELETE"],
+    path: "/admin/integrations/:slug/secrets/:field",
+    need: key("integrations.keys.edit"),
+  },
   {
     methods: ["POST"],
     path: "/admin/integrations/:slug/test",
@@ -1273,6 +1288,7 @@ export type ResolvedNeed = KeyNeed | ResolvedAtLocations;
 export interface ResolvedAtLocations {
   atLocations: string[];
   unknown?: boolean;
+  invalid?: string;
   need: ResolvedNeed;
 }
 
