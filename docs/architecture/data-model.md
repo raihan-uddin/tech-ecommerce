@@ -55,6 +55,18 @@ Launch payments use Medusa core only: COD = `pp_system_default`; "pay at showroo
 | Translation | translations for product, category and custom models | Not used for product or category text: Bangla product titles and descriptions and category names are product and category `metadata` keys (ADR 0008 §6, amended 24 Dec 2026; "Product text keys" below). |
 | File | (provider only) | R2 through the S3 file provider (#22). |
 
+Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel. No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
+```
+metadata.gateway: {
+  state: "sending" | "sent" | "unknown" | "not_sent" | "settled",
+  request_id: "R…",                                  // ours, sent to the gateway; the same on a retry
+  detail?: "why it is unknown, refused or settled",
+  refund_trx_id?: "…",                               // bKash's reference of a sent refund
+  refund_ref_id?: "…"                                // SSLCOMMERZ's
+}
+```
+The amount is `refund.amount`, and `payment.data` holds nothing about refunds: neither is repeated.
+
 Product `metadata` holds data we only display and never filter on (#58):
 ```
 metadata: {
@@ -76,11 +88,11 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 | `content_status` | `unique` or `distributor_copy` | staff only: the products overview. Never shown to customers |
 
 - **Writers.** (1) `POST /admin/products/:id/content` (the admin's product text card; `catalogue.edit_content` or `catalogue.edit`, and a body with `warranty_text` or `warranty_text_bn` needs `catalogue.edit`; audited `product.content.update`). (2) The core product routes (`POST /admin/products`, `/admin/products/:id`, `/admin/products/batch`) and Medusa's CSV import accept the keys inside `metadata` and run the same validator (`checkProductText`), so every writer has one set of rules. (3) `import-page-content` writes them through the content route's workflow: **it overwrites what staff typed for every key in its file, warranty terms included**, and each overwrite is an audit entry. (4) The catalogue loader (`import-catalogue`) writes `content_status` only: `unique` when it puts the shop's own approved copy on the page (`own_copy` under the `ownCopy` rule), no mark when it writes other text (a `force-copy` run that replaces staff text also removes their mark), and `unique` on a page that already shows the own copy and that nobody marked. It never changes a mark staff gave to text it leaves alone.
-- **One truth for "whose text".** `content_status` describes the English description. A core product update, single or batch, that changes the description clears the mark unless the same write sets one; an unchanged description resent by Medusa's edit form does not. Medusa's CSV import does not clear it (the file is checked before the stored products are read): send `content_status` in the file's metadata column when it replaces descriptions.
+- **One truth for "whose text".** `content_status` describes the English description. Any product update that changes the description (the core product routes, the batch route, Medusa's CSV import, our own workflows) clears the mark unless the same write sets a mark that differs from the stored one; an unchanged description, resent by Medusa's edit form or an exported file, does not. The rule runs in the `productsUpdated` hook (issue 1739). The stored mark sent back with new text does not count, because an exported file carries it in every row: after such a change, mark the text again in the product text card. The one exception is the catalogue loader: when the shop's approved own copy (`own_copy` under the `ownCopy` rule) replaces a description, it tells the hook so (`description_approved`), and the page stays `unique`. Each update that clears marks writes one activity log entry, `product.content_mark.clear`: who, the count, and the first 200 product ids under their old mark; an update that is undone writes none.
 - **Readers.** The storefront product page (`productContent`, `withPageText`), the search document (`title_bn` only, ADR 0007) and the admin's products overview.
 - **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
 
-Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left.
+Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it at all: not one packed without delivery (`requires_shipping` false: a service, or a product without a shipping profile), unless it left with an amount.
 
 ## 2. Custom modules
 

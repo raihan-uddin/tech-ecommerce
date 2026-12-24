@@ -39,6 +39,11 @@ export function isConflict(err: unknown): boolean {
   return err instanceof FetchError && err.status === 409;
 }
 
+/** The server said no (4xx), so nothing was done; anything else leaves that open. */
+export function isRefusal(err: unknown): boolean {
+  return err instanceof FetchError && !!err.status && err.status >= 400 && err.status < 500;
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
@@ -71,6 +76,10 @@ const KNOWN_BN: Record<string, string> = {
     "এই কুরিয়ার এখান থেকে বুক করার জন্য সেট করা হয়নি। কুরিয়ারের ওয়েবসাইটে বুক করুন।",
   "This courier cannot cancel a parcel from here. Cancel it on its website.":
     "এই কুরিয়ারের পার্সেল এখান থেকে বাতিল করা যায় না। কুরিয়ারের ওয়েবসাইটে বাতিল করুন।",
+  "Fulfilment not found": "পার্সেলটি পাওয়া যায়নি। পেজটি রিফ্রেশ করে আবার দেখুন।",
+  // lib/courier-api/ecourier.ts
+  "eCourier's API books only parcels with an amount to collect. Book this one in the eCourier panel and enter its tracking number by hand.":
+    "এখান থেকে eCourier-এ শুধু সেই পার্সেল বুক করা যায় যেটিতে ক্যাশ নিতে হবে। এটি eCourier-এর ওয়েবসাইটে বুক করুন, তারপর অর্ডারের পেজে ট্র্যাকিং নম্বর দিন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
@@ -120,6 +129,9 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/stock-count.ts (issue 1726)
   "Stock has changed since the preview. Count the products that were sold or received again, then upload.":
     "প্রিভিউ করার পরে স্টক বদলেছে। যেসব পণ্য বিক্রি হয়েছে বা এসেছে সেগুলো আবার গুনে আপলোড করুন।",
+  // src/lib/stock-edit-check.ts (issue 1813)
+  "The quantity must be a whole number from 0 to 1,000,000.":
+    "পরিমাণ 0 থেকে 10,00,000 এর মধ্যে একটি পূর্ণ সংখ্যা হতে হবে।",
   // src/workflows/stock/transfer-stock.ts (issue 317) and the location rule in src/lib/rbac/guard.ts
   "Pick two different locations.": "দুটি আলাদা লোকেশন বেছে নিন।",
   "Stock location not found.": "স্টক লোকেশনটি পাওয়া যায়নি।",
@@ -132,6 +144,16 @@ const KNOWN_BN: Record<string, string> = {
     "আপনার রোলে শুধু নিজের লোকেশনের স্টক বদলানো যায়।",
 };
 
+/** A quantity changed in place that somebody else changed first (src/lib/stock-edit-check.ts). */
+const STOCK_CHANGED =
+  /^This stock changed while you were editing: it is now (-?\d+(?:\.\d+)?)\. Check the number and save again\.$/;
+
+/** The stock there is now, when the server refused a quantity because it had changed; else null. */
+export function stockNow(err: unknown): number | null {
+  const [, now] = STOCK_CHANGED.exec(errorMessage(err)) ?? [];
+  return isConflict(err) && now ? Number(now) : null;
+}
+
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   // The courier's own error comes first, then what to do about it (lib/courier-api/booking.ts).
@@ -139,6 +161,17 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     /^[\s\S]*The parcel may still have been booked: check the courier portal for reference (.+) before booking again\.$/,
     (n) =>
       `কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বুক হয়েও থাকতে পারে: আবার বুক করার আগে কুরিয়ার পোর্টালে ${n} রেফারেন্সটি খুঁজুন।`,
+  ],
+  // A courier's own refusal (lib/courier-api/<courier>.ts). After the unclear answer above, which
+  // can start with the same words.
+  [
+    /^(\S+) did not book the parcel\. ([\s\S]+)$/,
+    (courier, why) => `${courier} পার্সেলটি বুক করেনি। কারণ: ${why}`,
+  ],
+  [
+    /^(\S+) did not accept the saved (?:keys|token \(wrong or expired\))\. Check (?:them|it) under Settings → Integrations\.$/,
+    (courier) =>
+      `সেভ করা কী দিয়ে ${courier}-এ ঢোকা যাচ্ছে না। মালিককে সেটিংস → ইন্টিগ্রেশনে দেখতে বলুন।`,
   ],
   [
     /^An earlier booking got no clear answer\. Check the courier portal for reference (.+) before booking again\.$/,
@@ -158,6 +191,20 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
     (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
+  ],
+  [
+    /^You can stop emails for (\d+) addresses an hour\. Try again later\.$/,
+    (n) => `এক ঘণ্টায় সর্বোচ্চ ${n}টি ঠিকানার ইমেইল বন্ধ করা যায়। পরে আবার চেষ্টা করুন।`,
+  ],
+  [
+    STOCK_CHANGED,
+    (n) => `আপনি বদলানোর সময় এই স্টক বদলে গেছে: এখন ${n}টি আছে। সংখ্যাটি দেখে আবার সেভ করুন।`,
+  ],
+  // src/lib/stock-count.ts (issue 1813)
+  [
+    /^Line (\d+): more than one location is called "(.+)"\. Nothing was read\./,
+    (line, name) =>
+      `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। লোকেশনের ঘরে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটির পাতার ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
   ],
   // src/lib/builder-settings.ts (issue 606): the labels of the `door_part` attribute
   [

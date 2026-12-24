@@ -18,11 +18,13 @@ order page.
 | RedX | yes | every 15 min | yes | yes | yes | yes | yes | sandbox |
 | eCourier | yes | every 15 min | no | yes | yes | yes | yes | sandbox |
 
-"Book" is one parcel from the order page, or up to 50 packed parcels at once through
-`POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
+"Book" is one parcel from the order page, or several at once from **Orders → Shipments**: tick
+packed parcels, "Book selected" (issues 492 and 856; it uses `POST /admin/courier-bookings`, which
+takes up to 50 parcels and answers with one result per parcel). "Price" and "Areas" are the button
+"Courier price and areas" on the same screen. None of the two shows while no courier is on. Cash on Delivery money still unpaid goes
 on the first parcel of an order that is delivered, whether it is booked here or by hand; the
-others collect nothing. Something packed without delivery (a service, a licence) collects it only
-when the order has nothing to deliver. The amount is saved when the parcel leaves and the order page shows it. A courier not listed here is booked by hand.
+others collect nothing. Something packed without delivery (a service, a licence) never
+collects it: an order with nothing to deliver says "Check". The amount is saved when the parcel leaves and the order page shows it. A courier not listed here is booked by hand.
 
 While that money is due, a parcel is **refused** when the parcel that collects it was cancelled
 (or its cancel got no clear answer), is coming back or was returned, got
@@ -52,14 +54,16 @@ goods again needs "I checked the courier portal", also when the order is paid.
 - **A real order was booked in test mode by mistake:** the courier has no parcel, and the store shows
   the order as shipped. Nobody collects its Cash on Delivery money: the order page says how much.
   A shipped parcel cannot be cancelled or booked again here, so:
-  1. Do not hand out the goods on the test number. Book the parcel on the courier's own (live)
+  1. **First** set the courier's Mode to `Live`, or to `Off` without live keys. Until then the store
+     goes on asking the test server about this parcel, and could mark the real order delivered. It
+     also keeps the next order from being booked in test mode.
+  2. Do not hand out the goods on the test number. Book the parcel on the courier's own (live)
      website, with the amount the order page says is still to be collected (nothing if it is paid).
-  2. Write the courier and the real tracking number in a staff note on the order.
-  3. Tell the customer by phone or message: the store sends no email and shows no tracking number
+  3. Write the courier and the real tracking number in a staff note on the order.
+  4. Tell the customer by phone or message: the store sends no email and shows no tracking number
      for this parcel, also later.
-  4. Follow it on the courier's website. When it is delivered, mark the parcel delivered and record
+  5. Follow it on the courier's website. When it is delivered, mark the parcel delivered and record
      the payment on the order, as for any parcel booked by hand.
-  5. Set the courier's Mode to `Live`, so the next order is not booked in test mode too.
 - **Status** comes from the courier's API: the store asks every 15 minutes about parcels that
   are not yet delivered, returned or cancelled.
 - **Switching between `Sandbox` and `Live`:** a parcel is asked about and cancelled only in the

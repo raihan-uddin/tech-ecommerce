@@ -323,13 +323,15 @@ medusaIntegrationTestRunner({
         expect((await o.cash()).uncollected).toBe(0);
       });
 
-      it("cash: an order without any delivery keeps it on the first parcel", async () => {
-        const o = await parcels(2);
+      it("cash: an order with nothing to deliver says check, never an amount", async () => {
+        const o = await parcels(1);
         await o.delivery(false);
         const a = await o.pack();
-        const b = await o.pack();
-        expect(await o.amount(a)).toMatchObject({ cod_amount: o.total });
-        expect(await o.amount(b)).toMatchObject({ cod_amount: 0 });
+        expect(await o.amount(a)).toMatchObject({ cod_amount: null });
+        expect((await o.cash()).uncollected).toBeNull();
+        const t = await o.text();
+        expect(t).toContain("Check with the office");
+        expect(t).not.toContain(taka(o.total));
       });
 
       it("cash: shipping by hand waits for a booking under way, and settles an old one", async () => {

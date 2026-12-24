@@ -35,6 +35,12 @@ export const orderOfPayment: OrderIdOf = async (req) =>
       { payment_collection?: { order?: { id: string } | null } | null } | undefined
   )?.payment_collection?.order?.id;
 
+export const orderOfPaymentCollection: OrderIdOf = async (req) =>
+  (
+    (await read(req, "payment_collection", "order.id")) as
+      { order?: { id: string } | null } | undefined
+  )?.order?.id;
+
 /** Fulfilment metadata only the server writes (the parcel's cash and its courier booking). */
 const SERVER_PARCEL_KEYS = ["cod_amount", "courier_booking", "courier_booking_pending"];
 
@@ -62,7 +68,8 @@ export function dropServerParcelKeys(
  * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
  *   transfer): core checks for an open change and then writes without a lock, so two at once
  *   could both open and one confirm the other (security review of PR 1680);
- * - payment capture: core's cancel would refund a capture that lands during a customer's cancel;
+ * - payment capture and marking a collection as paid: no money is taken between a cancel's check
+ *   and its end;
  * - refunds, credit lines, the staff cancel and the transfer to a guest, with `refuseOpenChange`
  *   after it.
  * A request takes this key once, and after any stock lock (`holdStockLock` runs first); the core

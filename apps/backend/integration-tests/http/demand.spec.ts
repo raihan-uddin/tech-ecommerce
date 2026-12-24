@@ -300,7 +300,9 @@ medusaIntegrationTestRunner({
           for (const f of ["name", "phone", "email", "note"]) expect(r).not.toHaveProperty(f);
           expect(r).toHaveProperty("staff_note"); // staff notes stay visible
         }
-        expect(JSON.stringify(requests.data)).not.toMatch(/0181|0191|0155|Karim|Rahim|k@x\.co/);
+        expect(JSON.stringify(requests.data)).not.toMatch(
+          /1812345678|1912345678|1555000111|Karim|Rahim|k@x\.co/,
+        );
 
         // A contact search confirms nothing; a product search still works.
         for (const q of ["01812345678", "Karim", "k@x.co", "two@example.com", "01712345678"]) {
@@ -492,7 +494,7 @@ medusaIntegrationTestRunner({
         expect(en.subject).toBe("Back in stock: Dome camera 4MP");
         expect(en.text).toContain("Price: ৳3,500");
         expect(en.text).toContain("View product: https://shop.example.test/dome-camera-4mp");
-        expect(en.text).toContain("You asked us to email you when this product is back in stock");
+        expect(en.text).toContain("This email address was entered in our shop");
         expect(en.html).toContain('lang="en"');
 
         const bn = brevo.sent.find((m) => m.to === "bn@example.com")!;
@@ -773,7 +775,7 @@ medusaIntegrationTestRunner({
         const post = (email: string, headers: object) =>
           api.post("/store/demand/alerts", { variant_id: variantId, email }, { headers, ...ok });
         expect((await post("mine@example.test", me)).status).toBe(201);
-        // A signed-in customer who types another address: that one is not confirmed.
+        // A signed-in customer who types another address: it goes to the account's (issue 1718).
         expect((await post("typed@example.com", other)).status).toBe(201);
         expect((await alert({ variant_id: variantId, email: "guest@example.com" })).status).toBe(
           201,
@@ -782,23 +784,27 @@ medusaIntegrationTestRunner({
         await restock(5);
         expect(await statuses(noneSending)).toEqual({
           "mine@example.test": "active",
-          "typed@example.com": "active",
+          "other@example.test": "notified",
           "guest@example.com": "notified",
         });
-        expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com"]);
+        expect(brevo.sent.map((m) => m.to)).toEqual(["other@example.test", "guest@example.com"]);
 
         // Confirmed: the next sweep (the scheduled job) sends the alert that waited.
         await confirmEmail(container, "mine@example.test");
         await sweepStockAlerts(container);
         expect(await statuses((s) => s["mine@example.test"] === "notified")).toEqual({
           "mine@example.test": "notified",
-          "typed@example.com": "active",
+          "other@example.test": "notified",
           "guest@example.com": "notified",
         });
-        expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com", "mine@example.test"]);
+        expect(brevo.sent.map((m) => m.to)).toEqual([
+          "other@example.test",
+          "guest@example.com",
+          "mine@example.test",
+        ]);
       });
 
-      it("a customer who asks again changes the address of their own waiting alert only (issue 1588)", async () => {
+      it("a customer's alert goes to the account's email, whatever was typed; a guest's is never changed (issue 1718)", async () => {
         const container = getContainer();
         await configureEmail(container);
         const post = (email: string, headers: object) =>
@@ -807,7 +813,6 @@ medusaIntegrationTestRunner({
         const second = await member("01711158832", "second@example.test");
         await confirmEmail(container, "first@example.test");
         await confirmEmail(container, "second@example.test");
-        // Another address, then the confirmed one: sent. The other order: held.
         for (const [email, headers] of [
           ["typed1@example.com", first],
           ["first@example.test", first],
@@ -822,18 +827,19 @@ medusaIntegrationTestRunner({
         const rows = await demand.listStockAlerts({});
         expect(rows.map((r) => [r.email, !!r.customer_id]).sort()).toEqual([
           ["first@example.test", true],
+          ["second@example.test", true],
           ["typed1@example.com", false],
-          ["typed2@example.com", true],
         ]);
 
         await restock(5);
         expect(await statuses(noneSending)).toEqual({
           "first@example.test": "notified",
+          "second@example.test": "notified",
           "typed1@example.com": "notified",
-          "typed2@example.com": "active",
         });
         expect(brevo.sent.map((m) => m.to).sort()).toEqual([
           "first@example.test",
+          "second@example.test",
           "typed1@example.com",
         ]);
       });
@@ -1103,7 +1109,7 @@ medusaIntegrationTestRunner({
         const stranger = await signUp("01711000002");
         const as = (headers: object) => ({ headers, ...ok });
 
-        // The owner signs up signed in; a guest uses the stranger's account email.
+        // The owner signs up signed in (the alert goes to the account's email, issue 1718); a guest uses the stranger's account email.
         const body = { variant_id: variantId, email: "owner@example.com", phone: "01711000001" };
         expect((await api.post("/store/demand/alerts", body, as(owner))).status).toBe(201);
         expect(
@@ -1157,14 +1163,14 @@ medusaIntegrationTestRunner({
           expect((await api.delete(`/store/demand/alerts/${id}`, as(stranger))).status).toBe(404);
         }
         expect(await statuses()).toEqual({
-          "owner@example.com": "active",
+          "01711000001@example.test": "active",
           "01711000002@example.test": "active",
         });
 
         const cancelled = await api.delete(`/store/demand/alerts/${own.id}`, as(owner));
         expect(cancelled.status).toBe(200);
         expect(cancelled.data).toEqual({ id: own.id, object: "stock_alert", deleted: true });
-        expect((await statuses())["owner@example.com"]).toBe("cancelled");
+        expect((await statuses())["01711000001@example.test"]).toBe("cancelled");
         expect((await api.get("/store/demand/alerts", as(owner))).data.alerts).toEqual([]);
         // Cancelling twice: it is no longer waiting.
         expect((await api.delete(`/store/demand/alerts/${own.id}`, as(owner))).status).toBe(404);
@@ -1174,7 +1180,7 @@ medusaIntegrationTestRunner({
         const [again] = (await api.get("/store/demand/alerts", as(owner))).data.alerts;
         await demand.updateStockAlerts({ id: again.id, status: "sending" });
         expect((await api.delete(`/store/demand/alerts/${again.id}`, as(owner))).status).toBe(404);
-        expect((await statuses())["owner@example.com"]).toBe("sending");
+        expect((await statuses())["01711000001@example.test"]).toBe("sending");
 
         // Issue 1095: the stranger signs up with the email a guest already waits with. They get a
         // row of their own (the guest row is not attached to their account), and a second

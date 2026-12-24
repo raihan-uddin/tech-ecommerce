@@ -5,10 +5,11 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { ReorderAt, ReorderBadge } from "../../components/reorder-points";
+import { ScrollTable } from "../../components/scroll-table";
 import { TransferStock } from "../../components/stock-transfer";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { apiGet, apiPost, errorText, stockNow } from "../../lib/sdk";
 import {
   inStockText,
   NOT_SOLD,
@@ -34,20 +35,31 @@ const STATUS: Record<StockRow["status"], { color: "green" | "orange" | "red"; la
  * One quantity of the matrix. With `onSave` (a location this staff member may change stock at,
  * and a row with one inventory item) the number is a button that opens a box; the server checks
  * the role and the location again, and writes the change to the activity log. Without it the
- * number is plain text.
+ * number is plain text. The number that was shown is sent along: when the stock is another by
+ * then, the box stays open with the number there is now, and staff decide again (issue 1813).
  */
 function LevelCell({
   level,
   label,
   onSave,
+  onStale,
 }: {
   level: LocationQty | undefined;
   label: string;
-  onSave?: (quantity: number) => Promise<unknown>;
+  onSave?: (quantity: number, expected: number) => Promise<unknown>;
+  /** The box was closed after the server said that the number on the page is old. */
+  onStale: () => void;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [text, setText] = useState<string>();
+  /** The stock staff are looking at while the box is open. */
+  const [seen, setSeen] = useState(0);
+  const [moved, setMoved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const close = () => {
+    setText(undefined);
+    if (moved) onStale();
+  };
   if (!level) return <span className="text-ui-fg-muted">–</span>;
   const reserved = level.reserved > 0 && (
     <Text size="xsmall" className="text-ui-fg-subtle">
@@ -62,7 +74,11 @@ function LevelCell({
             type="button"
             className={LINK}
             aria-label={`${label}: ${level.stocked}. ${t({ en: "Change", bn: "বদলান" })}`}
-            onClick={() => setText(String(level.stocked))}
+            onClick={() => {
+              setText(String(level.stocked));
+              setSeen(level.stocked);
+              setMoved(false);
+            }}
           >
             {level.stocked}
           </button>
@@ -76,34 +92,55 @@ function LevelCell({
   const quantity = quantityText(text);
   return (
     <form
-      className="flex items-center gap-x-1"
+      className="flex flex-col gap-y-1"
       onSubmit={(e) => {
         e.preventDefault();
         if (quantity === null || !onSave) return;
         setSaving(true);
-        void onSave(quantity)
+        void onSave(quantity, seen)
           .then(() => setText(undefined))
-          .catch(() => undefined) // the page shows the server's reason
+          .catch((err: unknown) => {
+            // Any other reason of the server is shown by the page.
+            const now = stockNow(err);
+            if (now === null) return;
+            setSeen(now);
+            setMoved(true);
+          })
           .finally(() => setSaving(false));
       }}
     >
-      <Input
-        size="small"
-        inputMode="numeric"
-        className="w-20"
-        aria-label={label}
-        aria-invalid={quantity === null}
-        autoFocus
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && setText(undefined)}
-      />
-      <Button size="small" type="submit" disabled={quantity === null} isLoading={saving}>
-        {t({ en: "Save", bn: "সেভ" })}
-      </Button>
-      <Button size="small" type="button" variant="transparent" onClick={() => setText(undefined)}>
-        {t({ en: "Cancel", bn: "বাতিল" })}
-      </Button>
+      <div className="flex items-center gap-x-1">
+        <Input
+          size="small"
+          inputMode="numeric"
+          className="w-20"
+          aria-label={label}
+          aria-invalid={quantity === null}
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && close()}
+        />
+        <Button size="small" type="submit" disabled={quantity === null} isLoading={saving}>
+          {t({ en: "Save", bn: "সেভ" })}
+        </Button>
+        <Button size="small" type="button" variant="transparent" onClick={close}>
+          {t({ en: "Cancel", bn: "বাতিল" })}
+        </Button>
+      </div>
+      {moved && (
+        <Text
+          size="xsmall"
+          className="text-ui-fg-error max-w-56 whitespace-normal"
+          role="alert"
+          lang={lang}
+        >
+          {t({
+            en: `The stock changed meanwhile: it is now ${seen}. Check your number and save again.`,
+            bn: `এর মধ্যে স্টক বদলে গেছে: এখন ${seen}টি আছে। আপনার সংখ্যাটি দেখে আবার সেভ করুন।`,
+          })}
+        </Text>
+      )}
     </form>
   );
 }
@@ -146,16 +183,21 @@ const StockByLocationPage = () => {
     enabled: allowed,
     placeholderData: keepPreviousData,
   });
+  const reload = () => qc.invalidateQueries({ queryKey: ["stock-by-location"] });
   const save = useMutation({
-    mutationFn: (v: { item: string; location: string; quantity: number }) =>
+    mutationFn: (v: { item: string; location: string; quantity: number; expected: number }) =>
       apiPost(`/admin/inventory-items/${v.item}/location-levels/${v.location}`, {
         stocked_quantity: v.quantity,
+        expected_quantity: v.expected,
       }),
     onSuccess: () => {
       toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
-      return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
+      return reload();
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    // Stock that changed meanwhile is said at the box itself.
+    onError: (e) => {
+      if (stockNow(e) === null) toast.error(t(errorText(e)));
+    },
   });
 
   if (!isLoading && !allowed) return <NoAccess />;
@@ -170,7 +212,7 @@ const StockByLocationPage = () => {
         title={{ en: "Stock by location", bn: "লোকেশন অনুযায়ী স্টক" }}
         help={{
           en: "How many of each product are at each showroom or warehouse. “Low” and “Out” are what customers see in the shop: the stock of all the locations the shop sells from, together, against the low-stock level. Each variant has its own status here; Products overview adds the variants of a product together. Stock at a location marked “Not sold in the shop” does not count. To sell from it, link it to the shop in Settings → Locations & Shipping → the location → Sales channels. A location with little stock does not make a product low. To be warned about one location, set a reorder point for it on the product page. “Reorder” means a reorder point is reached; it names the location, or all locations. Turn on “Low, out or to reorder” to see only these products.",
-          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। “কম” ও “নেই” মানে গ্রাহক দোকানে যা দেখেন: দোকান যেসব লোকেশন থেকে বিক্রি করে সেগুলোর স্টক একসাথে ধরে, স্টক সীমিতের সীমার সঙ্গে মিলিয়ে। এখানে প্রতিটি ভ্যারিয়েন্টের আলাদা স্ট্যাটাস; পণ্যের সারসংক্ষেপে একটি পণ্যের সব ভ্যারিয়েন্ট একসাথে ধরা হয়। যে লোকেশনে “দোকানে বিক্রি হয় না” লেখা, সেখানকার স্টক এতে ধরা হয় না। সেখান থেকে বিক্রি করতে Settings → Locations & Shipping → লোকেশনটি → Sales channels থেকে সেটিকে দোকানের সঙ্গে যুক্ত করুন। একটি লোকেশনে স্টক কম হলেই পণ্যটি “কম” হয় না। কোনো একটি লোকেশনের জন্য সতর্কতা পেতে পণ্যের পাতায় সেই লোকেশনের রিঅর্ডার সীমা দিন। “রিঅর্ডার” মানে স্টক রিঅর্ডার সীমায় নেমেছে; কোন লোকেশনে, নাকি সব লোকেশন মিলিয়ে, তা পাশে লেখা থাকে। শুধু এসব পণ্য দেখতে “কম, নেই বা রিঅর্ডার দরকার” চালু করুন।",
+          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। “কম” ও “নেই” মানে গ্রাহক দোকানে যা দেখেন: দোকান যেসব লোকেশন থেকে বিক্রি করে সেগুলোর স্টক একসাথে ধরে, স্টক সীমিতের সীমার সাথে মিলিয়ে। এখানে প্রতিটি ভ্যারিয়েন্টের আলাদা স্ট্যাটাস; পণ্যের সারসংক্ষেপে একটি পণ্যের সব ভ্যারিয়েন্ট একসাথে ধরা হয়। যে লোকেশনে “দোকানে বিক্রি হয় না” লেখা, সেখানকার স্টক এতে ধরা হয় না। সেখান থেকে বিক্রি করতে Settings → Locations & Shipping → লোকেশনটি → Sales channels থেকে সেটিকে দোকানের সঙ্গে যুক্ত করুন। একটি লোকেশনে স্টক কম হলেই পণ্যটি “কম” হয় না। কোনো একটি লোকেশনের জন্য সতর্কতা পেতে পণ্যের পাতায় সেই লোকেশনের রিঅর্ডার সীমা দিন। “রিঅর্ডার” মানে স্টক রিঅর্ডার সীমায় নেমেছে; কোন লোকেশনে, নাকি সব লোকেশন মিলিয়ে, তা পাশে লেখা থাকে। শুধু এসব পণ্য দেখতে “কম, নেই বা রিঅর্ডার দরকার” চালু করুন।",
         }}
       />
       {locations.length > 0 && (
@@ -227,7 +269,7 @@ const StockByLocationPage = () => {
           </div>
         )}
         {rows.length > 0 && (
-          <Table>
+          <ScrollTable label={{ en: "Stock by location", bn: "লোকেশন অনুযায়ী স্টক" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -278,10 +320,11 @@ const StockByLocationPage = () => {
                         <LevelCell
                           level={r.levels[l.id]}
                           label={`${r.sku || r.product_title}, ${l.name}`}
+                          onStale={() => void reload()}
                           {...(l.editable && item
                             ? {
-                                onSave: (quantity: number) =>
-                                  save.mutateAsync({ item, location: l.id, quantity }),
+                                onSave: (quantity: number, expected: number) =>
+                                  save.mutateAsync({ item, location: l.id, quantity, expected }),
                               }
                             : {})}
                         />
@@ -318,7 +361,7 @@ const StockByLocationPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {q.data && rows.length === 0 && (
           <div className="px-6 py-4">

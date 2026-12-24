@@ -18,6 +18,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 |---|---|---|---|
 | Orders | `/orders` | Every order: open one to call the customer, pack, ship, mark paid or delivered. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
 | Order queue | `/order-queue` | Today's work list: new orders to call, pack and hand to the courier, with invoice printing. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
+| Shipments | `/shipments` | Every parcel and where it is: waiting for a courier, on the way, on hold, delivered or coming back, and the cash couriers still collect. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
 | Draft Orders | `/draft-orders` | Start an order for a phone or showroom customer before it is confirmed. | Owner, Manager, Order manager, Sales / Showroom, Accounts, Support (read-only), Developer / our support |
 
 ## Products and catalogue

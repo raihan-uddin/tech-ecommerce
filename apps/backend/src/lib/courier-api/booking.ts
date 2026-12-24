@@ -346,8 +346,6 @@ export const isUnpacked = (i: PackLine) =>
     Number(i.detail?.written_off_quantity ?? 0) >
     0;
 
-/** The parcel is really brought to the customer. */
-const delivers = (f: FulfilmentRow) => f.requires_shipping !== false;
 /** Products to deliver that are not packed yet: their parcel is still to come. */
 const deliveryToCome = (order: CodOrder) =>
   (order.items ?? []).some((i) => i.requires_shipping === true && isUnpacked(i));
@@ -408,6 +406,12 @@ function openCod(order: CodOrder): { due: number | null; advance: boolean } {
 }
 
 /**
+ * Whether this parcel can hold the order's cash. One packed without delivery (a service, a
+ * licence) never does, unless it left with an amount before this rule: a saved amount stays.
+ */
+export const canHoldCash = (f: FulfilmentRow) => f.requires_shipping !== false || !!sentCod(f);
+
+/**
  * The one rule for "the cash this parcel's courier must collect" (read `PARCEL_COD_FIELDS`): the
  * labels, the order page, the courier booking and the emails all ask here. 0 = nothing. null = our
  * records do not say: never show or send a number, nor "no cash"; staff check.
@@ -416,8 +420,8 @@ function openCod(order: CodOrder): { due: number | null; advance: boolean } {
  *   is still in the order. That is known before anything is printed and does not depend on which
  *   label is printed, or which parcel leaves, first. If it is cancelled before it left, the next
  *   one that has not left takes over.
- * - A parcel packed without delivery (a service, a licence) collects it only when the order has no
- *   parcel to deliver, packed or still to come.
+ * - A parcel packed without delivery never collects it (`canHoldCash`): 0 when the order has a
+ *   parcel to deliver, packed or still to come, else null.
  * - What a parcel was sent out with stays with it (`sentCod`). Asked later it says the same, 0
  *   once the money is recorded, or null if the money changed on the way.
  *
@@ -432,15 +436,12 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
   const { due, advance } = openCod(order);
   if (!due) return due;
 
-  const otherMode = (x: FulfilmentRow) =>
-    !!bookingOf(x) && !!bookingOf(x)!.sandbox !== (sandbox ?? false);
-  if (sent === null && !left(own) && !delivers(own)) {
-    // Not one that left without the money, or with an amount nobody knows.
-    const willDeliver = (x: FulfilmentRow) =>
-      delivers(x) &&
-      (!left(x) || !!sentCod(x)) &&
-      !(x.canceled_at || comingBack(x) || cancelUnclear(x) || otherMode(x));
-    if (deliveryToCome(order) || (order.fulfillments ?? []).some(willDeliver)) return 0;
+  if (!canHoldCash(own)) {
+    const held =
+      deliveryToCome(order) ||
+      (order.fulfillments ?? []).some((x) => !x.canceled_at && canHoldCash(x));
+    // One that left without a saved amount may have collected something.
+    return held && !left(own) ? 0 : null;
   }
 
   // Delivered but not recorded: the courier or the shop may have the cash already.
@@ -450,13 +451,14 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
   const others = parcelsOf(order).filter((x) => x.id !== own.id && sentCod(x) !== 0);
   // It left without a saved amount: that can only be known for the order's only parcel.
   if (left(own)) return others.length || advance ? null : due;
+  const otherMode = (x: FulfilmentRow) =>
+    !!bookingOf(x) && !!bookingOf(x)!.sandbox !== (sandbox ?? false);
   const doubtful = (x: FulfilmentRow) =>
     !!x.canceled_at || !!pendingOf(x) || comingBack(x) || cancelUnclear(x) || otherMode(x);
   if (others.some(doubtful)) return null;
   const gone = others.filter(left);
   if (gone.length) return gone.length === 1 && sentCod(gone[0]!) === due ? 0 : null;
-  const collects = delivers(own) ? others.filter(delivers) : others;
-  return [own, ...collects].sort(oldestFirst)[0]!.id === own.id ? due : 0;
+  return [own, ...others.filter(canHoldCash)].sort(oldestFirst)[0]!.id === own.id ? due : 0;
 }
 
 /**
@@ -471,8 +473,9 @@ export function uncollectedCod(order: CodOrder): number | null {
   const parcels = parcelsOf(order);
   if (parcels.some((f) => f.canceled_at || pendingOf(f) || cancelUnclear(f))) return null;
   // Its parcel is not packed yet, or has not left: that one takes the money.
-  if (!parcels.length || (deliveryToCome(order) && !parcels.some(delivers))) return 0;
-  if (parcels.some((f) => !left(f) && !f.delivered_at && parcelCod(order, f) !== 0)) return 0;
+  const holders = parcels.filter(canHoldCash);
+  if (!holders.length) return !parcels.length || deliveryToCome(order) ? 0 : null;
+  if (holders.some((f) => !left(f))) return 0;
   let carried = 0;
   for (const f of parcels.filter(left).filter((x) => !comingBack(x) && !bookingOf(x)?.sandbox)) {
     const sent = sentCod(f);
@@ -595,6 +598,7 @@ export async function bookFulfilment(
     throw invalid(alreadyBooked(booking.tracking_number));
   }
   if (booking && !!booking.sandbox !== provider.sandbox) throw invalid(OTHER_MODE);
+  const isNew = !booking;
   if (!booking) {
     // Medusa merges metadata on update, so the marker is cleared with null, not by leaving it out.
     const metadata = { ...(f.metadata ?? {}), courier_booking_pending: null };
@@ -673,25 +677,25 @@ export async function bookFulfilment(
   // A test booking moves the order like a real one, but its number never goes on the shipment:
   // the customer gets no shipped email and no tracking number. Staff see it on the order page.
   const real = !booking.sandbox;
+  const { consignment_id, tracking_number, courier } = booking;
   // Names and the courier's ids only: no address, phone or keys.
-  await recordAudit(container, {
-    actor: input.actor,
-    action: "courier.book",
-    entity_type: "fulfillment",
-    entity_id: f.id,
-    after: {
-      order_id: order.id,
-      courier: booking.courier,
-      consignment_id: booking.consignment_id,
-      tracking_number: booking.tracking_number,
-    },
-  });
+  const audit = () =>
+    recordAudit(container, {
+      actor: input.actor,
+      action: "courier.book",
+      entity_type: "fulfillment",
+      entity_id: f.id,
+      after: { order_id: order.id, courier, consignment_id, tracking_number },
+    });
+  // The courier has the parcel now, whatever happens next. A saved booking is only finished here:
+  // recorded once it is certain that it still can be.
+  if (isNew) await audit();
   // Under the lock that shipping by hand holds: two shipments of one parcel at once leave the
   // order's shipped quantity wrong. The locks of `withBookingLock` are other keys, and nothing in
   // the workflow takes this one, so it is taken once.
-  const { tracking_number, courier } = booking;
   await withOrderMetadataLock(container, order.id, async () => {
     await refuseGone();
+    if (!isNew) await audit();
     await createOrderShipmentWorkflow(container).run({
       input: {
         order_id: order.id,
@@ -966,7 +970,8 @@ export async function cancelBooking(
 
 export type BulkResult =
   | { fulfillment_id: string; ok: true; booking: CourierBooking }
-  | { fulfillment_id: string; ok: false; message: string };
+  /** `unclear`: a booking of this parcel has no clear answer, so the courier may have it. */
+  | { fulfillment_id: string; ok: false; message: string; unclear?: true };
 
 /**
  * Books several packed parcels with one courier, one after the other, each exactly as the single
@@ -1002,7 +1007,19 @@ export async function bookMany(
       results.push({ fulfillment_id: p.fulfillment_id, ok: true, booking });
     } catch (err) {
       if (!(err instanceof CourierError) && !(err instanceof MedusaError)) throw err;
-      results.push({ fulfillment_id: p.fulfillment_id, ok: false, message: err.message });
+      // The marker stays on a parcel that did not leave until the courier's answer is clear.
+      const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "fulfillment",
+        fields: ["id", "metadata"],
+        filters: { id: p.fulfillment_id, shipped_at: null, canceled_at: null },
+      });
+      const f = data[0] as unknown as FulfilmentRow | undefined;
+      results.push({
+        fulfillment_id: p.fulfillment_id,
+        ok: false,
+        message: err.message,
+        ...(f && pendingOf(f) && { unclear: true }),
+      });
     }
   }
   return results;

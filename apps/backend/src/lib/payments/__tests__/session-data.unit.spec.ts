@@ -74,6 +74,18 @@ describe("payment session start", () => {
     for (const not of [long, 1, null, [shopper]]) expect(started({ shopper: not })).toEqual({});
   });
 
+  it("a cut text can always be stored", () => {
+    const name = (text: string) =>
+      (started({ shopper: { name: text } }) as { shopper: { name: string } }).shopper.name;
+    const letters = "x".repeat(199);
+    expect(name(`${letters}\u{1F600}`)).toBe(letters);
+    expect(name(`${letters.slice(1)}\u{1F600}`)).toBe(`${letters.slice(1)}\u{1F600}`);
+    expect(name("Ra\0him")).toBe("Rahim");
+    // Cut between a consonant and its vowel sign: what is left is whole characters.
+    expect(name(`${letters}কি`)).toBe(`${letters}ক`);
+    expect(name("রহিম উদ্দিন")).toBe("রহিম উদ্দিন");
+  });
+
   it("leaves a body without data as it is", () => {
     for (const body of [undefined, { provider_id: "p" }, { provider_id: "p", data: null }]) {
       expect(clean(body)).toEqual(body);

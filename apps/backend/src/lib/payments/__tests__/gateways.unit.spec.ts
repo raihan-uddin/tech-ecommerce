@@ -2,7 +2,15 @@ import { container } from "@medusajs/framework";
 import { PAYMENT_MARKS } from "../../settings/schemas";
 import { createPayment, resetBkashTokens, settlePayment, type BkashConfig } from "../bkash";
 import { offeredGateways } from "../gateway-config";
-import { GATEWAYS, GatewayError, money, sameAmount, storefrontUrl, webhookUrl } from "../gateways";
+import {
+  GATEWAYS,
+  GatewayError,
+  money,
+  sameAmount,
+  storefrontUrl,
+  text,
+  webhookUrl,
+} from "../gateways";
 import { checkPayment, createSession, verdict, type SslConfig } from "../sslcommerz";
 
 // Fake values built at run time; responses are shaped from the gateways' docs
@@ -214,7 +222,7 @@ describe("bKash", () => {
     amount: "5060.00",
     currency: "BDT",
     trxId: "T1",
-    payerAccount: "01770618575",
+    payerAccount: "01700000001",
   };
 
   it("creates a sale for our amount and only redirects to bKash", async () => {
@@ -355,5 +363,16 @@ describe("bKash", () => {
     // Not executed by us, not completed there: no money moved.
     expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("failed");
     expect([...calls, ...later].some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
+  });
+});
+
+describe("text for the gateway's page", () => {
+  it("is trimmed, cut to whole characters, and the fallback when nothing is left", () => {
+    const letters = "x".repeat(49);
+    expect(text(`  ${letters}\u{1F600}`, 50, "Customer")).toBe(letters);
+    expect(text("Ra\0him", 50, "Customer")).toBe("Rahim");
+    expect(text(`${letters}কি`, 50, "Customer")).toBe(`${letters}ক`);
+    for (const none of ["", "  ", "\0", null, 1, {}]) expect(text(none, 50, "Dhaka")).toBe("Dhaka");
+    expect(text(null, 3, "Dhaka")).toBe("Dha");
   });
 });

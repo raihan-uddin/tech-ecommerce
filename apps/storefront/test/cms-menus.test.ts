@@ -9,6 +9,7 @@ import {
 import { presentMenu } from "../src/lib/cms/menu-view.ts";
 import { CATALOGUE_PAGE_SIZE, everyRow } from "../src/payload/menu-catalogue.ts";
 import { revalidateMenus } from "../src/payload/revalidate-content.ts";
+import { signalTimes } from "../src/payload/shop-signal.ts";
 
 const pages = emptyCatalogue({
   publishedPages: new Set(["privacy", "terms"]),
@@ -42,10 +43,10 @@ describe("menu links", () => {
   it("refuses a draft page and an unknown slug", () => {
     expect(checkMenuTarget({ type: "page", value: "returns" }, pages).ok).toBe(false);
     expect(checkMenuTarget({ type: "page", value: "returns" }, pages)).toMatchObject({
-      message: expect.stringMatching(/not published/),
+      message: { en: expect.stringMatching(/not published/) },
     });
     expect(checkMenuTarget({ type: "page", value: "not-a-page" }, pages)).toMatchObject({
-      message: expect.stringMatching(/shop's pages/),
+      message: { en: expect.stringMatching(/shop's pages/) },
     });
   });
 
@@ -77,16 +78,16 @@ describe("menu links", () => {
     expect(checkMenuTarget({ type: "path", value: "/author/rafiq" }, pages).ok).toBe(true);
     expect(checkMenuTarget({ type: "path", value: "/stores/dhaka" }, pages).ok).toBe(true);
     expect(checkMenuTarget({ type: "path", value: "https://example.com" }, pages)).toMatchObject({
-      message: expect.stringMatching(/starts with/),
+      message: { en: expect.stringMatching(/starts with/) },
     });
     expect(normalizeInternalPath("/../admin")).toMatchObject({
-      error: expect.stringMatching(/not a public page/),
+      error: { en: expect.stringMatching(/not a public page/) },
     });
     expect(checkMenuTarget({ type: "path", value: "/no-such-page" }, pages)).toMatchObject({
-      message: expect.stringMatching(/not a page/),
+      message: { en: expect.stringMatching(/not a page/) },
     });
     expect(checkMenuTarget({ type: "category", value: "missing" }, pages)).toMatchObject({
-      message: expect.stringMatching(/no category/),
+      message: { en: expect.stringMatching(/no category/) },
     });
   });
 });
@@ -207,11 +208,14 @@ describe("menu cache refresh only on publish or unpublish (review M1)", () => {
 
   it("pings the shop on publish and unpublish, never on a draft autosave", async () => {
     vi.stubEnv("STOREFRONT_INTERNAL_URL", "http://shop.internal");
-    vi.stubEnv("REVALIDATE_SECRET", "x".repeat(32));
+    vi.stubEnv("CMS_REVALIDATE_SECRET", "x".repeat(32));
+    signalTimes.pause = 0;
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const run = (doc: unknown, previousDoc: unknown) =>
-      revalidateMenus({ context: {}, doc, previousDoc } as never);
+    const updatedAt = new Date().toISOString();
+    const req = { payload: { findGlobal: async () => ({ updatedAt }) } };
+    const run = (doc: object, previousDoc: object) =>
+      revalidateMenus({ context: {}, doc: { ...doc, updatedAt }, previousDoc, req } as never);
 
     await run({ _status: "draft" }, { _status: "draft" });
     await new Promise((r) => setTimeout(r, 50));
@@ -222,6 +226,6 @@ describe("menu cache refresh only on publish or unpublish (review M1)", () => {
     await run({ _status: "draft" }, { _status: "published" });
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual({ tags: ["cms:menus"], paths: ["/"] });
+    expect(JSON.parse(String(init.body))).toEqual({ tags: ["cms:menus"] });
   });
 });

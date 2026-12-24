@@ -171,30 +171,48 @@ describe("parcel label data (issue 495)", () => {
       ["two parcels, nothing saved", order([sent(one), sent(two)]), [check, check]],
       ["one left, nothing saved, one packed", order([sent(one), two]), [check, check]],
 
-      // The cash goes with a parcel that is really delivered, if the order has one.
+      // The cash goes with a parcel that is delivered; one packed without delivery never has it.
+      [
+        "handed over, the delivered one still to pack",
+        lines(order([delivered(handed(one))]), [1, 1, false], [1, 0, true]),
+        [0],
+      ],
+      [
+        "handed over, the other delivered too",
+        order([delivered(handed(one)), delivered(sent(two, DUE))]),
+        [0, check],
+      ],
+      ["the delivered one packed first and left", order([sent(one, DUE), handed(two)]), [DUE, 0]],
       ["packed without delivery first", order([handed(one), two]), [0, DUE]],
       ["packed with delivery first", order([one, handed(two)]), [DUE, 0]],
       ["the first two without delivery", order([handed(one), handed(two), three]), [0, 0, DUE]],
       ["handed over, the other packed", order([delivered(handed(one)), two]), [0, DUE]],
+      ["packed first and handed over later", order([one, delivered(handed(two))]), [DUE, 0]],
+      ["the only one, handed over", order([delivered(handed(one))]), [check]],
+      [
+        "handed over, the other left with nothing saved",
+        order([delivered(handed(one)), sent(two)]),
+        [0, check],
+      ],
       ["handed over, the other left", order([delivered(handed(one)), sent(two, DUE)]), [0, DUE]],
       ["delivery still to pack", lines(order([handed(one)]), [1, 1, false], [2, 1, true]), [0]],
-      ["delivery all packed", lines(order([handed(one)]), [1, 1, false], [1, 1, true]), [DUE]],
-      ["no delivery in the order", lines(order([handed(one)]), [2, 1, false]), [DUE]],
-      ["no delivery, two parcels", order([handed(one), handed(two)]), [DUE, 0]],
-      ["the delivered one cancelled", order([handed(one), cancelled(two)]), [DUE]],
+      ["delivery all packed", lines(order([handed(one)]), [1, 1, false], [1, 1, true]), [check]],
+      ["no delivery in the order", lines(order([handed(one)]), [2, 1, false]), [check]],
+      ["no delivery, two parcels", order([handed(one), handed(two)]), [check, check]],
+      ["the delivered one cancelled", order([handed(one), cancelled(two)]), [check]],
       ["without delivery cancelled", order([cancelled(handed(one)), two]), [DUE]],
       ["the first delivered one cancelled", order([cancelled(one), handed(two), three]), [0, DUE]],
       [
         "the delivered one is coming back",
         order([handed(one), booked(two, DUE, "returning")]),
-        [check, DUE],
+        [0, DUE],
       ],
       ["the delivered one without an answer", order([handed(one), pending(two)]), [0, DUE]],
       ["cancelled, maybe at the courier", order([handed(one), cancelled(pending(two))]), [check]],
       ["it left with the cash before this rule", order([sent(handed(one), DUE), two]), [DUE, 0]],
       ["it left, nothing saved", order([sent(handed(one)), two]), [check, check]],
-      ["the delivered one left, nothing saved", order([handed(one), sent(two)]), [check, check]],
-      ["the delivered one left with 0", order([handed(one), sent(two, 0)]), [DUE, 0]],
+      ["the delivered one left, nothing saved", order([handed(one), sent(two)]), [0, check]],
+      ["the delivered one left with 0", order([handed(one), sent(two, 0)]), [0, 0]],
       ["cash recorded, one without delivery", order([handed(one), two], [paid]), [0, 0]],
       ["the order changed, one without", order([handed(one), two], [cod], DUE - 1), [check, check]],
 
@@ -249,15 +267,11 @@ describe("parcel label data (issue 495)", () => {
         DUE,
       ],
       [
-        "it is coming back, one without delivery is here: that label says check",
+        "it is coming back, one without delivery is here",
         order([booked(one, DUE, "returned"), handed(two)]),
-        0,
+        DUE,
       ],
-      [
-        "the delivered one left with 0 before this rule, the other is here with it",
-        order([handed(one), sent(two, 0)]),
-        0,
-      ],
+      ["the delivered one left with 0 before this rule", order([handed(one), sent(two, 0)]), DUE],
       ["the same, handed over", order([delivered(handed(one)), sent(two, 0)]), DUE],
       ["the delivered one left with it", order([handed(one), sent(two, DUE)]), 0],
       ["the delivered one is packed", order([delivered(handed(one)), two]), 0],
@@ -266,7 +280,8 @@ describe("parcel label data (issue 495)", () => {
         lines(order([delivered(handed(one))]), [1, 1, false], [1, 0, true]),
         0,
       ],
-      ["no delivery in the order", order([handed(one)]), 0],
+      ["no delivery in the order: check", order([handed(one)]), null],
+      ["the same, handed over", order([delivered(handed(one))]), null],
       ["it left with the cash before this rule", order([sent(handed(one), DUE), sent(two, 0)]), 0],
       ["the cash was recorded meanwhile", order([cancelled(one), sent(two, 0)], [paid]), 0],
       ["a parcel left with nothing saved", order([cancelled(one), sent(two)]), null],
@@ -280,7 +295,7 @@ describe("parcel label data (issue 495)", () => {
       const o = lines(order([handed(one)]), [1, 1, false], [1, 0, true], [1, 0, true]);
       o.items![1]!.metadata = fee;
       o.items![2]!.detail = { fulfilled_quantity: 0, written_off_quantity: 1 };
-      expect(labelsOf(o, business, "en")[0]!.cod_amount).toBe(DUE);
+      expect(labelsOf(o, business, "en")[0]!.cod_amount).toBeNull();
     });
   });
 

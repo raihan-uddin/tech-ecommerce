@@ -56,8 +56,8 @@ longer asked about until the courier is switched on again.
   id and its wording: send that to the lead. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.
 - Cash on Delivery: the unpaid amount goes on the first parcel of an order that is delivered; the
-  others collect nothing. Something packed without delivery (a service, a licence) collects it only
-  when the order has nothing to deliver. If the parcel that collects it was cancelled, returned or got no
+  others collect nothing. Something packed without delivery (a service, a licence) never
+  collects it: an order with nothing to deliver says "Check". If the parcel that collects it was cancelled, returned or got no
   clear answer while money is due, the store refuses and asks you to book by hand with the right
   amount.
 - In sandbox mode the buttons say "(test)" and the customer gets no email or tracking number.
@@ -69,14 +69,13 @@ longer asked about until the courier is switched on again.
   no callback, status is asked every 15 minutes.
 - Partial deliveries, returns and Steadfast's "approval pending" statuses are shown as the
   courier reports them; staff handle them by hand.
-- Booking several parcels at once and the price and area lookups have no screen yet: they are
-  admin API routes only.
 
 ## Tracking numbers a customer cannot look up
 
 Track order finds a parcel by a number of 6 to 64 English letters, digits and signs, without
-spaces, on an order of the last 60 days. The admin refuses any other number. This read-only query
-lists parcels saved before that rule (`dc`: [README.md](README.md)):
+spaces, on an order of the last 60 days; capital or small letters do not matter. The admin refuses
+any other number **typed by hand**. A parcel booked through a courier's API skips that check: its
+number is saved as the courier gave it. This read-only query lists parcels with another number (`dc`: [README.md](README.md)):
 
 ```sh
 dc exec -T postgres psql -U postgres -d medusa -c "
