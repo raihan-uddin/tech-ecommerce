@@ -4,22 +4,31 @@ import { expect, test } from "@playwright/test";
 // the product video (played in a dialog) and the desktop Similar Products side list. Mock product
 // i = 14 lists an NVR, the per-metre cable and an out-of-stock NVR, and has a video; i = 1 has
 // none of them. Prices: own ৳13,400, NVR ৳27,850, cable ৳45 a metre.
+// Issue 175: the out-of-stock NVR is listed too, unticked and disabled, and is never added.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
 const WITH = "/imou-ipc2114-4mp";
 const WITHOUT = "/uniview-ipc2101-3mp";
 
-test("bought together: sellable picks only, a live total, and Add all puts them in the cart", async ({
+test("bought together: a live total, the out-of-stock pick left out of it, and Add all puts the rest in the cart", async ({
   page,
 }) => {
   await page.goto(WITH);
   const card = page.getByTestId("bought-together");
   await expect(card.getByRole("heading", { name: "Frequently Bought Together" })).toBeVisible();
-  const boxes = card.getByRole("checkbox");
-  // The out-of-stock NVR is left out.
-  await expect(boxes).toHaveCount(2);
-  await expect(card).not.toContainText("NVR4132");
-  for (const box of await boxes.all()) await expect(box).toBeChecked();
+  await expect(card.getByRole("checkbox")).toHaveCount(3);
+  // The out-of-stock NVR: unticked, cannot be ticked, and says why in words.
+  const out = card.getByRole("checkbox", { name: /NVR4132/ });
+  await expect(out).not.toBeChecked();
+  await expect(out).toBeDisabled();
+  await expect(out).toHaveAccessibleDescription("Out of stock");
+  const row = card.getByRole("listitem").filter({ hasText: "NVR4132" });
+  await expect(row.getByText("Out of stock")).toBeVisible();
+  await row.getByText("NVR4132").click({ force: true });
+  await expect(out).not.toBeChecked();
+  for (const name of [/NVR4131/, /CAT6/])
+    await expect(card.getByRole("checkbox", { name })).toBeChecked();
+  // Neither the total nor the count has it.
   await expect(card.getByText("per metre")).toBeVisible();
   await expect(card.getByTestId("bundle-total")).toHaveText("৳41,295");
   const add = card.getByRole("button", { name: "Add All 3 to Cart" });
@@ -34,6 +43,7 @@ test("bought together: sellable picks only, a live total, and Add all puts them 
   await expect(drawer).toContainText("IPC2114");
   await expect(drawer).toContainText("NVR4131");
   await expect(drawer).not.toContainText("CAT6");
+  await expect(drawer).not.toContainText("NVR4132");
 });
 
 test("bought together, /bn: Bangla labels, Latin digits", async ({ page }) => {
@@ -42,6 +52,12 @@ test("bought together, /bn: Bangla labels, Latin digits", async ({ page }) => {
   await expect(card.getByRole("heading", { name: "প্রায়ই একসাথে কেনা হয়" })).toBeVisible();
   await expect(card.getByTestId("bundle-total")).toHaveText("৳41,295");
   await expect(card.getByRole("button", { name: "3টিই কার্টে যোগ করুন" })).toBeVisible();
+  // Issue 175: the out-of-stock pick, in Bangla.
+  const out = card.getByRole("checkbox", { name: /NVR4132/ });
+  await expect(out).toBeDisabled();
+  await expect(out).not.toBeChecked();
+  await expect(out).toHaveAccessibleDescription("স্টকে নেই");
+  await expect(card.getByText("স্টকে নেই")).toBeVisible();
 });
 
 // The product video plays on the page in YouTube's privacy mode, and only after a tap: before

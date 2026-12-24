@@ -3,7 +3,7 @@ import { CompareTrayHost } from "../../../components/compare/CompareTrayHost.tsx
 import { IconBolt } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ClaimedBar, countdownLabels } from "../../../components/home/FlashDeals.tsx";
 import { FlashCountdown, FlashDealGate } from "../../../components/home/FlashCountdown.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
@@ -64,13 +64,12 @@ function jsonLd(data: unknown) {
 export default async function DealsPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tHome, tCommon, tCategory, tProduct, messages, deal] = await Promise.all([
+  const [t, tHome, tCommon, tCategory, tProduct, deal] = await Promise.all([
     getTranslations({ locale, namespace: "deals" }),
     getTranslations({ locale, namespace: "home" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "product" }),
-    getMessages({ locale }),
     getFlashDeal(),
   ]);
   const origin = siteUrl();
@@ -153,7 +152,7 @@ export default async function DealsPage({ params }: Props) {
               priorityCount={2}
               headingLevel={2}
               columns={5}
-              quickView={{ cart: messages.cart }}
+              quickView
               gaList={{ id: "deals", name: "Flash deals" }}
             />
           </FlashDealGate>

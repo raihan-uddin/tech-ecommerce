@@ -1,5 +1,6 @@
 import type { StockState } from "@technova/ui";
 import { saleRule, type SaleUnitRecord } from "./sale-unit.ts";
+import { expectedDateOf } from "./expected-date.ts";
 
 /** The product fields the storefront reads from the Store API (see lib/data/products.ts). */
 export interface ProductRecord {
@@ -15,6 +16,8 @@ export interface ProductRecord {
    */
   stock_state?: ApiStockState | null;
   low_stock_qty?: number | null;
+  /** `YYYY-MM-DD`, only while out of stock with a restock expected (issue 319). */
+  expected_date?: string | null;
   /** Only when asked for (`withBrand`): the brand link's handle. */
   brand?: { handle?: string | null } | null;
   /** Only when asked for (`withAttributes`): the product's spec values. */
@@ -68,6 +71,11 @@ export interface CardProduct {
   stock: StockState | null;
   /** Units left, only when low (for "Only N left"); shoppers never see other counts. */
   quantity?: number;
+  /**
+   * `YYYY-MM-DD`, only when out of stock with a restock expected (issue 319). It may have passed
+   * (a search document keeps it until the next reindex): show it through `isExpected` only.
+   */
+  expectedDate?: string;
   specs: string[];
   /** `metadata.seo_noindex`: kept out of indexable lists such as home Featured. */
   noindex: boolean;
@@ -110,8 +118,11 @@ const API_STATE: Record<ApiStockState, StockState> = {
 export function productStock(p: {
   stock_state?: ApiStockState | string | null;
   low_stock_qty?: number | null;
-}): { stock: StockState | null; quantity?: number } {
+  expected_date?: string | null;
+}): { stock: StockState | null; quantity?: number; expectedDate?: string } {
   const stock = API_STATE[p.stock_state as ApiStockState] ?? null;
+  const expectedDate = stock === "out_of_stock" ? expectedDateOf(p.expected_date) : undefined;
+  if (expectedDate) return { stock, expectedDate };
   return stock === "low_stock" && typeof p.low_stock_qty === "number"
     ? { stock, quantity: p.low_stock_qty }
     : { stock };
@@ -171,7 +182,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     { calculated_amount: number; original_amount?: number | null } | undefined;
   // The unit of the variant whose price the card shows; without any price, the first variant.
   const rule = saleRule((priced[0] ?? variants[0])?.sale_unit, p.metadata);
-  const { stock, quantity } = productStock(p);
+  const { stock, quantity, expectedDate } = productStock(p);
   const meta = p.metadata ?? {};
   const keySpecs = meta.key_specs;
   const specs =
@@ -198,6 +209,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
       : {}),
     stock,
     ...(quantity !== undefined ? { quantity } : {}),
+    ...(expectedDate ? { expectedDate } : {}),
     specs,
     noindex: meta.seo_noindex === true,
     perMetre: rule.perMetre,

@@ -394,4 +394,30 @@ describe("guest order lookup form", () => {
     });
     expect(parseLookup(form("1024", "0171"))).toEqual({ ok: false, errors: { phone: "invalid" } });
   });
+
+  // Issue 1619: by the courier's tracking number, when the form's switch says so.
+  const byTracking = (tracking_number: string, phone: string) => {
+    const f = form("1024", phone);
+    f.set("by", "tracking");
+    f.set("tracking_number", tracking_number);
+    return f;
+  };
+
+  it("by tracking number: sent as typed, trimmed, 6 to 64 characters; the order field is ignored", () => {
+    expect(parseLookup(byTracking("  DT010126TESTAB ", "+880 1712-345678"))).toEqual({
+      ok: true,
+      value: { tracking_number: "DT010126TESTAB", phone: "01712345678" },
+    });
+    expect(parseLookup(byTracking("x".repeat(64), "01712345678")).ok).toBe(true);
+    expect(parseLookup(byTracking("", ""))).toEqual({
+      ok: false,
+      errors: { tracking_number: "required", phone: "required" },
+    });
+    for (const short of ["-", "NA", "PA123", "x".repeat(65)]) {
+      expect(parseLookup(byTracking(short, "01712345678")), short).toEqual({
+        ok: false,
+        errors: { tracking_number: "invalid" },
+      });
+    }
+  });
 });

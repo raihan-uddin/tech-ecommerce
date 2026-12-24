@@ -1,8 +1,13 @@
 import { CSVNormalizer } from "@medusajs/framework/utils";
+import { recordAuditWithRetry } from "../../../lib/audit/record";
 import "../product-import-metadata";
+
+jest.mock("../../../lib/audit/record", () => ({ recordAuditWithRetry: jest.fn() }));
 
 // Issue 1316: what Medusa's CSV import hands to the batch workflow.
 describe("CSV import metadata guard", () => {
+  beforeEach(() => jest.mocked(recordAuditWithRetry).mockClear());
+
   const normalise = (rows: Record<string, string>[]) =>
     new CSVNormalizer(
       rows.map((row, i) => CSVNormalizer.preProcess(row, i + 1)),
@@ -25,6 +30,25 @@ describe("CSV import metadata guard", () => {
     const kept = { manufacturer_discontinued: true, note: "kept" };
     expect(toCreate.new!.metadata).toEqual(kept);
     expect(toUpdate.prod_1!.metadata).toEqual(kept);
+
+    // Outside an upload request (a job, the worker) the note is written at once, by the system.
+    expect(recordAuditWithRetry).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(recordAuditWithRetry).mock.calls[0]![1]).toMatchObject({
+      actor: { user_id: null },
+      action: "products.import.keys_stripped",
+      after: { count: 2, handles: ["new", "old"] },
+    });
+  });
+
+  // Issue 1627: Medusa replaces the stored metadata when the update has no key to merge.
+  it.each(["{}", "null"])("sends no metadata for a cell of %s", (cell) => {
+    const { toUpdate } = normalise([
+      { "Product Id": "prod_1", "Product Title": "Renamed", "Product Metadata": cell },
+    ]);
+
+    expect(toUpdate.prod_1).toMatchObject({ id: "prod_1", title: "Renamed" });
+    expect(toUpdate.prod_1).not.toHaveProperty("metadata");
+    expect(recordAuditWithRetry).not.toHaveBeenCalled();
   });
 
   it("leaves the stored metadata alone when only guarded keys were sent", () => {
@@ -50,6 +74,16 @@ describe("CSV import metadata guard", () => {
     expect(() => normalise(row({ content_status: "missing" }))).toThrow("content_status");
     const { toUpdate } = normalise(row({ title_bn: " নাম \n এক ", content_status: "unique" }));
     expect(toUpdate.prod_1!.metadata).toEqual({ title_bn: "নাম এক", content_status: "unique" });
+
+    // Both guards on one row: the guarded key is left out and noted, the text is cleaned.
+    const mixed = normalise(row({ successor_id: "prod_target", warranty_text: " 1 year " }));
+    expect(mixed.toUpdate.prod_1!.metadata).toEqual({ warranty_text: "1 year" });
+    expect(recordAuditWithRetry).toHaveBeenCalledTimes(1);
+    // A refused file writes nothing, so nothing is noted.
+    expect(() => normalise(row({ successor_id: "prod_target", title_bn: "<b>x</b>" }))).toThrow(
+      "plain text",
+    );
+    expect(recordAuditWithRetry).toHaveBeenCalledTimes(1);
   });
 
   it("passes rows without a metadata column through", () => {

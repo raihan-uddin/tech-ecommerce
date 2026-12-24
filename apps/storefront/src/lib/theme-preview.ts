@@ -64,6 +64,9 @@ export const themePreview = cache(async (): Promise<PreviewState> => {
   const enabled = await (async () => (await draftMode()).isEnabled)().catch(() => false);
   if (!enabled) return { active: false };
   const token = (await cookies()).get(PREVIEW_COOKIE)?.value;
+  // Draft mode without our cookie is another preview (a CMS draft, issue 580): the live theme,
+  // and no theme bar.
+  if (!token) return { active: false };
   const draft = await fetchPreviewDraft(token);
   return { active: true, theme: draft?.theme ?? null };
 });

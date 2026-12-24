@@ -1,4 +1,4 @@
-import { clientIp } from "../../../lib/backend-headers.ts";
+import { clientIp, sameOriginJson } from "../../../lib/backend-headers.ts";
 import { serverEnv } from "../../../lib/env.ts";
 import { notFoundReport } from "../../../lib/not-found-report.ts";
 
@@ -7,13 +7,19 @@ const MAX_BODY = 4 * 1024;
 /**
  * POST /api/not-found {path, referrer?} (issue 517): the 404 page reports a missing address; this
  * passes it to the backend's 404 log over the private network, with the visitor's IP only so the
- * backend can rate limit (it is not stored). Best effort: always answers 204, never an error, so
+ * backend can rate limit (it is not stored). Only JSON from one of our own pages is passed on
+ * (issue 1637, `sameOriginJson`). Best effort: always answers 204, never an error, so
  * a slow or down backend cannot affect a page view.
  */
 export async function POST(request: Request) {
   const env = serverEnv();
   const length = Number(request.headers.get("content-length") ?? "0");
-  if (env.MEDUSA_PUBLISHABLE_KEY && length > 0 && length <= MAX_BODY) {
+  if (
+    env.MEDUSA_PUBLISHABLE_KEY &&
+    sameOriginJson(request.headers) &&
+    length > 0 &&
+    length <= MAX_BODY
+  ) {
     try {
       const raw = (await request.json()) as { path?: unknown; referrer?: unknown };
       const body =

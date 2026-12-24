@@ -66,6 +66,7 @@ export interface ProductDetailRecord extends ProductRecord {
         options?: { option_id?: string | null; value: string }[] | null;
         stock_state?: ApiStockState | null;
         low_stock_qty?: number | null;
+        expected_date?: string | null;
         /** Photos of this variant only (`*variants.images`); none = the product's photos. */
         images?: { url: string }[] | null;
       })[]
@@ -122,6 +123,8 @@ export interface ProductDetail {
   /** null = unknown (no stock_state from the backend): no badge, Add to cart allowed. */
   stock: StockState | null;
   quantity?: number;
+  /** `YYYY-MM-DD` while out of stock with a restock expected (issue 319); see `isExpected`. */
+  expectedDate?: string;
   /** Sold by the metre (issue 840): the price is per metre and the quantity is in metres. */
   perMetre: boolean;
   /** The least a cart line can hold, and what the stepper adds per press (1 for a piece). */
@@ -159,6 +162,7 @@ export interface VariantDetail
   card?: number;
   compareAt?: number;
   quantity?: number;
+  expectedDate?: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -373,7 +377,7 @@ function toVariantDetail(
   const price = v.price_info?.call_for_price === true || typeof amount !== "number" ? null : amount;
   const original = v.calculated_price?.original_amount;
   const cardAmount = v.price_info?.card_amount;
-  const { stock, quantity } = productStock(v);
+  const { stock, quantity, expectedDate } = productStock(v);
   const own = [...new Set((v.images ?? []).map((i) => i.url))];
   return {
     id: v.id,
@@ -387,6 +391,7 @@ function toVariantDetail(
     ...(price !== null && original && original > price ? { compareAt: original } : {}),
     stock,
     ...(quantity !== undefined ? { quantity } : {}),
+    ...(expectedDate ? { expectedDate } : {}),
     perMetre: rule.perMetre,
     minQuantity: rule.min,
     quantityStep: rule.step,
@@ -409,11 +414,13 @@ export function withVariant(p: ProductDetail, v: VariantDetail): ProductDetail {
     minQuantity,
     quantityStep,
   };
-  // A variant without a card price, former price or count must not keep another's.
+  // A variant without a card price, former price, count or restock date must not keep another's.
   for (const key of ["card", "compareAt", "quantity"] as const) {
     if (v[key] === undefined) delete next[key];
     else next[key] = v[key];
   }
+  if (v.expectedDate === undefined) delete next.expectedDate;
+  else next.expectedDate = v.expectedDate;
   return next;
 }
 
@@ -459,6 +466,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     ...(card.compareAt ? { compareAt: card.compareAt } : {}),
     stock: card.stock,
     ...(card.quantity !== undefined ? { quantity: card.quantity } : {}),
+    ...(card.expectedDate ? { expectedDate: card.expectedDate } : {}),
     perMetre: card.perMetre,
     minQuantity: card.minQuantity ?? 1,
     quantityStep: card.quantityStep ?? 1,

@@ -27,6 +27,8 @@ export interface IndexDoc {
   price?: number | null;
   call_for_price?: boolean;
   stock_state?: ApiStockState;
+  /** `YYYY-MM-DD` while out of stock with a restock expected; kept until the next reindex. */
+  expected_date?: string;
   seo_noindex?: boolean;
   /** Missing in documents indexed before the field existed: no unit until the next reindex. */
   per_metre?: boolean;
@@ -61,6 +63,7 @@ const FIELDS = [
   "needs_photo",
   "call_for_price",
   "stock_state",
+  "expected_date",
   "seo_noindex",
   "per_metre",
   "min_quantity",
@@ -219,7 +222,7 @@ export function facetQueries(query: IndexQuery) {
 }
 
 export function hitToCard(d: IndexDoc): CardProduct {
-  const { stock, quantity } = productStock(d);
+  const { stock, quantity, expectedDate } = productStock(d);
   const price = d.call_for_price || typeof d.price !== "number" ? null : d.price;
   return {
     id: d.id,
@@ -235,6 +238,7 @@ export function hitToCard(d: IndexDoc): CardProduct {
       : {}),
     stock,
     ...(quantity !== undefined ? { quantity } : {}),
+    ...(expectedDate ? { expectedDate } : {}),
     specs: Array.isArray(d.key_specs) ? d.key_specs.slice(0, 3) : [],
     noindex: d.seo_noindex === true,
     perMetre: d.per_metre === true,

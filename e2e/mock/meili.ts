@@ -71,6 +71,7 @@ export const docs: Doc[] = products
       needs_photo: (p.metadata as { needs_photo?: boolean }).needs_photo === true,
       call_for_price: callForPrice,
       ...(state ? { stock_state: state } : {}),
+      ...("expected_date" in p ? { expected_date: p.expected_date } : {}),
       in_stock: state !== "out",
       stock_rank: RANK[state ?? "in"],
       seo_noindex: p.metadata.seo_noindex === true,
