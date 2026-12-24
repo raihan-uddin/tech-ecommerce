@@ -25,7 +25,24 @@ medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
     describe("two-factor authentication per role (issue 289)", () => {
-      type Answer = { status: number; data: Record<string, any> };
+      type Role = { key: string; mfa_required: boolean };
+      type Answer = {
+        status: number;
+        data: {
+          token?: string;
+          message?: string;
+          code?: string;
+          two_factor?: string | null;
+          mfa_required?: boolean;
+          mfa_challenge: { id: string };
+          mfa_factor: { id: string };
+          secret?: string;
+          recovery_codes?: string[];
+          role: Role;
+          roles: Role[];
+          staff: { id: string; mfa: boolean | null }[];
+        };
+      };
       type Headers = { authorization: string };
       let rbac: StaffRbacModuleService;
       let n = 0;
@@ -99,7 +116,7 @@ medusaIntegrationTestRunner({
         expect(verified.status).toBe(200);
         const codes = await call("post", "/auth/mfa/recovery-codes", headers, {});
         expect(codes.status).toBe(200);
-        return { secret, factor, recovery: codes.data.recovery_codes as string[] };
+        return { secret, factor, recovery: codes.data.recovery_codes! };
       }
 
       async function codeLogin(email: string, code: string, method = "totp") {
@@ -193,10 +210,7 @@ medusaIntegrationTestRunner({
         // Who has it: for those who manage staff only.
         const list = async (headers: object) =>
           Object.fromEntries(
-            ((await call("get", "/admin/staff", headers)).data.staff as any[]).map((s) => [
-              s.id,
-              s.mfa,
-            ]),
+            (await call("get", "/admin/staff", headers)).data.staff.map((s) => [s.id, s.mfa]),
           );
         expect(await list(boss.headers)).toEqual({
           [boss.id]: true,
