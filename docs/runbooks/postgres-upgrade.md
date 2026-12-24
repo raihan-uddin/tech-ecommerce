@@ -59,6 +59,8 @@ It ends with `✔ <project> runs <version> on Postgres 18; the shop was closed f
 
 **From step 5 on it never goes back by itself**, because orders, payments and emails may already be on the new version. If something fails then, it starts what is missing, stays on Postgres 18 and says so. Look at the shop first; `--back` is your decision.
 
+Before the old version starts, the script removes every program of the shop that is still alive, a migration after a lost connection for example: it would go on in the old database. If one cannot be removed, the shop **stays closed**, and the script says which one and what to do.
+
 If the server itself went down in the middle, run `deploy.sh /srv/<client>-prod "$(cat /srv/<client>-prod/current-release)"`: it starts the version that has the shop's data.
 
 ## Afterwards

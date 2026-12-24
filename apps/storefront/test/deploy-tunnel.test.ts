@@ -163,7 +163,7 @@ describe("check_tunnel (deploy.sh)", () => {
       '\nsmoke_test "$VERSION" || rollback',
       '\ncheck_outside "$outside_before" || rollback',
       '\nwarm_up "$VERSION"\n',
-      '\necho "$VERSION" > "$ENV_DIR/current-release"',
+      '\n  echo "$VERSION" > "$ENV_DIR/current-release"',
     ].map(at);
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });

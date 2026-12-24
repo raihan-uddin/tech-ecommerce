@@ -518,9 +518,11 @@ smoke_test "$VERSION" || rollback "smoke test failed"
 check_outside "$outside_before" || rollback "not reachable from outside any more"
 warm_up "$VERSION"
 
-echo "$VERSION" > "$ENV_DIR/current-release"
 state=live
-[ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
+if [ "$CLOSED" = no ]; then # else upgrade-postgres.sh writes them, once the new volume is the shop's
+  echo "$VERSION" > "$ENV_DIR/current-release"
+  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then echo "$PREVIOUS" > "$ENV_DIR/previous-release"; fi
+fi
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME$([ "${CLOSED:-no}" = no ] || echo ", still closed to visitors")"
 cms_shop_note "$VERSION"

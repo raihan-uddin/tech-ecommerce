@@ -52,7 +52,9 @@ sql() { # <container> <database> <query>
   docker exec -e PGOPTIONS="-c search_path=pg_catalog" "$1" psql -U postgres -d "$2" -v ON_ERROR_STOP=1 -AtqX -c "$3"
 }
 set_state() { # <volume, without the project> <state>
-  docker run --rm --network none -v "${P}_$1:/files" --entrypoint sh "$IMAGE" -c 'echo "$1" > /files/upgrade-state' sh "$2"
+  # Written beside it and renamed: a full disk must not leave an empty mark.
+  docker run --rm --network none -v "${P}_$1:/files" --entrypoint sh "$IMAGE" \
+    -c 'echo "$1" > /files/upgrade-state.new && mv /files/upgrade-state.new /files/upgrade-state' sh "$2"
 }
 confirm() { # <what is asked for> <the answer that goes on>
   local answer
@@ -65,6 +67,30 @@ confirm() { # <what is asked for> <the answer that goes on>
 close_shop() { # <version>
   MAINTENANCE=on compose "$1" up -d --no-deps --wait caddy
   compose "$1" --profile storefront --profile cms stop -t 60 storefront storefront-cms medusa-worker medusa-server
+}
+# Both versions of Postgres have the same name for the shop's programs. One that is still alive, a
+# migration after a lost connection above all, would go on in the old database once that starts. So
+# before that nothing of the shop may be left but Postgres, Redis, Meilisearch and Caddy.
+writers() {
+  local label=com.docker.compose service
+  docker ps -aq -f "label=$label.project=$P" -f "label=$label.oneoff=True" || return 1
+  for service in medusa-server medusa-worker storefront storefront-cms; do
+    docker ps -aq -f "label=$label.project=$P" -f "label=$label.service=$service" || return 1
+  done
+}
+# Looks again after a moment: Docker may still be starting one that was asked for before the stop.
+remove_writers() {
+  local ids clean=0 _
+  timeout -k 5 20 "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 || true
+  for _ in $(seq 20); do
+    if ! ids=$(writers); then clean=0
+    elif [ -n "$ids" ]; then clean=0; sort -u <<< "$ids" | xargs docker rm -f > /dev/null 2>&1 || true
+    else clean=$((clean + 1)); [ "$clean" -lt 2 ] || return 0; fi
+    sleep "${WRITERS_WAIT:-2}"
+  done
+  log "✖ THE SHOP STAYS CLOSED: programs of the shop could not be removed, and they could write into the old database: $(writers | sort -u | tr '\n' ' ')"
+  log "  First remove them (docker rm -f, then docker ps -a), only then: $SCRIPTS/deploy.sh $ENV_DIR $1"
+  return 1
 }
 stop_postgres() { # <container>: time for a clean shutdown (Docker's own 10 s may be too short)
   docker stop -t 300 "$1" > /dev/null
@@ -130,7 +156,7 @@ EOF
       log "✖ stopped before anything was changed: opening $CURRENT again"
       clear_half_made
       compose "$CURRENT" up -d --wait --wait-timeout 300 || log "✖ it did not start: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT"
-    else
+    elif [ "$STAGE" = after ]; then
       log "✖ $BACK_TO is not running yet. Its data is untouched. Next: $SCRIPTS/deploy.sh $ENV_DIR $BACK_TO"
     fi
     exit 1
@@ -149,6 +175,7 @@ EOF
   echo "$BACK_TO" > "$ENV_DIR/current-release"
   echo "$CURRENT" > "$ENV_DIR/previous-release"
   mv "$RECORD" "$RECORD.undone"
+  remove_writers "$BACK_TO" || { STAGE=said; exit 1; }
   clear_half_made
   compose "$BACK_TO" up -d --wait --wait-timeout 300 --remove-orphans
   STAGE=done
@@ -199,14 +226,17 @@ echo "The shop will be closed for a few minutes (docs/runbooks/postgres-upgrade.
 confirm "Type the project name ($P) to continue" "$P"
 
 PHASE=open
+copied=false
 opened_at=""
 # From here on the new volume is the shop's.
 mark_opened() {
   set_state "$TO_VOLUME" live
   [ -n "$opened_at" ] || opened_at=$(date -u +%FT%TZ)
   echo "$CURRENT $VERSION $opened_at" > "$RECORD"
+  # Not deploy.sh: until the volume is marked, the release that has the shop's data is the old one.
+  echo "$VERSION" > "$ENV_DIR/current-release"
+  echo "$CURRENT" > "$ENV_DIR/previous-release"
 }
-previous=$(cat "$ENV_DIR/previous-release" 2> /dev/null || true)
 # Every way out of this script before the end comes through here, a lost connection too.
 on_exit() {
   local code=$?
@@ -232,12 +262,13 @@ on_exit() {
     exit 1
   fi
   log "✖ the upgrade failed (exit $code): starting $CURRENT again on Postgres $FROM_MAJOR"
-  set_state "$TO_VOLUME" copying
-  echo "$CURRENT" > "$ENV_DIR/current-release"
-  if [ -n "$previous" ]; then echo "$previous" > "$ENV_DIR/previous-release"; fi
+  # An unfinished copy goes: a full disk may be the reason, and the old version needs space to start.
+  if [ "$copied" = true ]; then set_state "$TO_VOLUME" copying
+  else docker volume rm "${P}_$TO_VOLUME" > /dev/null || log "  ⚠ the unfinished copy ${P}_$TO_VOLUME could not be deleted"; fi
+  remove_writers "$CURRENT" || exit 1
   clear_half_made
   if compose "$CURRENT" up -d --wait --wait-timeout 300 --remove-orphans; then
-    log "✔ back on $CURRENT with Postgres $FROM_MAJOR and all data as it was when the shop closed. Nothing was deleted; the shop was closed for $((SECONDS - closed_at)) s"
+    log "✔ back on $CURRENT with Postgres $FROM_MAJOR and all data as it was when the shop closed. The shop was closed for $((SECONDS - closed_at)) s"
   else
     log "✖ $CURRENT did not start either. The data is untouched in ${P}_$FROM_VOLUME. Next: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT"
   fi
@@ -320,6 +351,7 @@ docker run --rm --network none -u postgres -v "${P}_$TO_VOLUME:/var/lib/postgres
 nobody_connected
 stop_postgres "$OLD"
 set_state "$TO_VOLUME" ready
+copied=true
 
 log "starting $VERSION, still closed to visitors"
 # DEPLOY_SESSION: not in a session of its own, or it would go on while this script goes back.

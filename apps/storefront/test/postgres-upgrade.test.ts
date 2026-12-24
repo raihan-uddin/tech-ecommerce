@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -203,25 +211,49 @@ describe("upgrade-postgres.sh", () => {
     expect(upgrade).toContain("trap 'exit 130' INT TERM HUP");
     // The only volume it removes is an unfinished copy; the old one is not even stopped before the
     // comparison has passed.
-    expect(upgrade.match(/volume rm "[^"]+"/g)).toEqual(['volume rm "${P}_$TO_VOLUME"']);
+    expect(new Set(upgrade.match(/volume rm "[^"]+"/g))).toEqual(
+      new Set(['volume rm "${P}_$TO_VOLUME"']),
+    );
     expect(upgrade.indexOf("is not the same on both sides")).toBeLessThan(
       upgrade.indexOf('stop_postgres "$OLD"'),
     );
   });
 
   /** Runs the script's own way out, as if it stopped in this phase; its calls to Compose and log. */
-  function stopIn(phase: "closed" | "opened", composeFails = false) {
+  function stopIn(
+    phase: "closed" | "opened",
+    { composeFails = false, alive = [] as string[], stuck = false, copied = true } = {},
+  ) {
     const from = text.indexOf("PHASE=open\n");
     const block = text.slice(from, text.indexOf("trap on_exit EXIT", from));
+    const remove = text.slice(text.indexOf("writers() {"), text.indexOf("stop_postgres() {"));
+    // One line per container; one-off containers of a migration have the label `oneoff`.
+    writeFileSync(join(dir, "alive"), alive.map((name) => `${name}\n`).join(""));
     const stubs = `set -euo pipefail
       ENV_DIR=${dir} RECORD=${dir}/postgres-upgrade SCRIPTS=/s P=shop NEW=new closed_at=0
       CURRENT=v1 VERSION=v2 FROM_MAJOR=17 TO_MAJOR=18 FROM_VOLUME=postgres-data TO_VOLUME=postgres-data-18
-      docker() { :; }; keep_output() { :; }; clear_half_made() { :; }
+      export WRITERS_WAIT=0
+      docker() {
+        local all="$*"
+        case "$*" in
+          "ps -aq"*oneoff=True*) grep oneoff ${dir}/alive || true ;;
+          "ps -aq"*) grep "^\${all##*service=}$" ${dir}/alive || true ;;
+          "rm -f "*) ;;
+          *) echo "DOCKER $*" >> ${dir}/docker ;;
+        esac
+      }
+      xargs() { # docker rm -f, with the ids on stdin; a second migration starts just after the first
+        cat > /dev/null
+        ${stuck ? "return 1" : `if grep -q late ${dir}/alive; then echo oneoff-2 > ${dir}/alive; else : > ${dir}/alive; fi`}
+      }
+      keep_output() { :; }; clear_half_made() { :; }; timeout() { :; }
+      LOG=/dev/null
       sql() { echo "ASKED" ; return 1; } # the database does not answer
       log() { echo "LOG $*"; }; set_state() { echo "STATE $*"; }
-      compose() { echo "COMPOSE $*"; ${composeFails ? "return 1" : ":"}; }
+      compose() { echo "COMPOSE $* alive=$(wc -l < ${dir}/alive)"; ${composeFails ? "return 1" : ":"}; }
+      ${remove}
       ${block}
-      PHASE=${phase}; (exit 130) || on_exit`;
+      PHASE=${phase}; copied=${copied}; (exit 130) || on_exit`;
     const res = spawnSync("bash", ["-c", stubs, "upgrade"], { encoding: "utf8" });
     expect(res.stderr).toBe("");
     expect(res.status).toBe(1);
@@ -234,9 +266,10 @@ describe("upgrade-postgres.sh", () => {
     expect(out).toContain("STATE postgres-data-18 live");
     expect(out).toMatch(/it stays on v2 with Postgres 18[^]*--back/);
     expect(out).not.toMatch(/COMPOSE v1|ASKED|STATE \S+ (left|copying)/);
-    expect(readFileSync(join(dir, "current-release"), "utf8")).toBe("v1\n"); // deploy.sh's to write
+    expect(readFileSync(join(dir, "current-release"), "utf8")).toBe("v2\n");
+    expect(readFileSync(join(dir, "previous-release"), "utf8")).toBe("v1\n");
     expect(readFileSync(join(dir, "postgres-upgrade"), "utf8")).toMatch(/^v1 v2 20\S+Z\n$/);
-    const broken = stopIn("opened", true);
+    const broken = stopIn("opened", { composeFails: true });
     expect(broken).toContain("Next: /s/deploy.sh");
     expect(broken).not.toContain("COMPOSE v1");
   });
@@ -246,6 +279,38 @@ describe("upgrade-postgres.sh", () => {
     expect(out).toContain("COMPOSE v1 up -d");
     expect(out).toContain("STATE postgres-data-18 copying");
     expect(out).not.toContain("COMPOSE v2");
+    expect(readFileSync(join(dir, "current-release"), "utf8")).toBe("v1\n");
+  });
+
+  it("starts the old Postgres only when no migration or app of the new release is left", () => {
+    // A lost connection: the migration goes on in its container, and one more is just starting.
+    const alive = ["oneoff-1-late", "medusa-server", "storefront-cms"];
+    expect(stopIn("closed", { alive })).toContain(
+      "COMPOSE v1 up -d --wait --wait-timeout 300 --remove-orphans alive=0",
+    );
+    // One that cannot be removed: closed is better than two versions in one database.
+    const out = stopIn("closed", { alive, stuck: true });
+    expect(out).not.toContain("COMPOSE");
+    expect(out).toMatch(
+      /THE SHOP STAYS CLOSED[^]*medusa-server oneoff-1-late storefront-cms[^]*deploy\.sh \S+ v1/,
+    );
+    // The same before a person goes back.
+    const back = text.slice(
+      text.indexOf('if [ "$VERSION" = --back ]'),
+      text.indexOf("# --- The upgrade ---"),
+    );
+    expect(back.indexOf('remove_writers "$BACK_TO" ||')).toBeGreaterThan(0);
+    expect(back.indexOf('remove_writers "$BACK_TO" ||')).toBeLessThan(
+      back.indexOf('compose "$BACK_TO" up'),
+    );
+  });
+
+  it("deletes an unfinished copy before the old version starts, never a finished one", () => {
+    stopIn("closed", { copied: false });
+    expect(readFileSync(join(dir, "docker"), "utf8")).toContain("volume rm shop_postgres-data-18");
+    rmSync(join(dir, "docker"));
+    expect(stopIn("closed")).toContain("STATE postgres-data-18 copying");
+    expect(existsSync(join(dir, "docker"))).toBe(false);
   });
 
   it("counts as opened before anything starts that takes jobs or orders", () => {
