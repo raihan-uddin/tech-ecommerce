@@ -226,18 +226,19 @@ export async function assertDraftOrderStock(container: MedusaContainer, orderId:
   const shortages = await stockShortages(container, order.sales_channel_id, lines);
   if (!shortages.length) return;
   const name = (l: OrderLine) =>
-    l.variant_title && l.variant_title !== "Default" ? `${l.title} (${l.variant_title})` : l.title;
-  const short = shortages.map((s) => ({
-    products: [
-      ...new Set(lines.filter((l) => s.variant_ids.includes(l.variant_id ?? "")).map(name)),
-    ].join(", "),
-    by: s.short,
-  }));
+    l.variant_title && l.variant_title !== "Default"
+      ? `${l.title} (${l.variant_title})`
+      : `${l.title}`;
+  const short = new Map<string, number>();
+  for (const { line, wanted, available } of shortages) {
+    short.set(name(line), (short.get(name(line)) ?? 0) + wanted - available);
+  }
+  const list = (unit: string) => [...short].map(([product, n]) => `${product}: ${n} ${unit}`);
   throw new MedusaError(
     MedusaError.Types.NOT_ALLOWED,
-    `Not enough stock. ${short.map((s) => `${s.products}: ${s.by} short`).join("; ")}. ` +
+    `Not enough stock. ${list("short").join("; ")}. ` +
       `Lower the quantity or add stock first. / ` +
-      `যথেষ্ট স্টক নেই। ${short.map((s) => `${s.products}: ${s.by} কম`).join("; ")}। ` +
+      `যথেষ্ট স্টক নেই। ${list("কম").join("; ")}। ` +
       `পরিমাণ কমান অথবা আগে স্টক যোগ করুন।`,
     MedusaError.Codes.INSUFFICIENT_INVENTORY,
   );
