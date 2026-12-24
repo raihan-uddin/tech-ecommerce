@@ -40,17 +40,23 @@ const view = (row: Row) =>
 
 /** A valid demand form POST. A guest's row has no customer, so no account lists it. */
 export function recordDemand(req: IncomingMessage, path: string, body: Json): void {
-  const customer = customerFor(req)?.id ?? null;
+  const account = customerFor(req);
+  const customer = account?.id ?? null;
+  // As the backend (issue 1718): a signed-in customer's alert goes to the account's own email.
+  const email = (account?.email ?? String(body.email ?? "")).toLowerCase();
   const base = { customer, created_at: new Date().toISOString() };
   if (path === "/store/demand/alerts") {
-    const email = String(body.email ?? "").toLowerCase();
-    const waiting = alerts.some(
+    const waiting = alerts.find(
       (a) =>
         a.variant_id === body.variant_id &&
         a.status === "active" &&
         (customer ? a.customer === customer : a.email === email),
     );
-    if (waiting) return;
+    if (waiting) {
+      // A customer's own alert takes the account's address; a guest's is never changed.
+      if (customer) waiting.email = email;
+      return;
+    }
     alerts.unshift({
       ...base,
       id: `salert_${++seq}`,
@@ -62,7 +68,6 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
       product: productOf(body.variant_id),
     });
   } else if (path === "/store/demand/price-alerts") {
-    const email = String(body.email ?? "").toLowerCase();
     const waiting = priceAlerts.find(
       (a) =>
         a.variant_id === body.variant_id &&
@@ -71,6 +76,7 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
     );
     if (waiting) {
       waiting.target_amount = body.target_amount;
+      if (customer) waiting.email = email;
       return;
     }
     priceAlerts.unshift({
@@ -107,6 +113,11 @@ export function handleOwnDemand(req: IncomingMessage, res: ServerResponse, url: 
     row.status = url.searchParams.get("status") ?? row.status;
     if (row.status === "notified") row.notified_at = new Date().toISOString();
     return (json(res, 200, { ok: true }), true);
+  }
+  // Test hook: the addresses the waiting alerts would be sent to (the API never shows them).
+  if (path === "/__mock/demand-emails") {
+    const all = [...alerts, ...priceAlerts].filter((r) => r.status === "active");
+    return (json(res, 200, { emails: all.map((r) => r.email) }), true);
   }
   const one = /^\/store\/demand\/(price-)?alerts\/([^/]+)$/.exec(path);
   const list =

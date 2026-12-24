@@ -110,18 +110,30 @@ async function logLines(text = "") {
 }
 
 /**
- * Waits until something listens on :3000 in the container (0BB8, state 0A = LISTEN). `docker exec
- * -d` returns before its command runs; a request sent too early gets a 502 of its own. Reads the
- * socket table, because a test connection would use up a one-shot listener.
+ * Starts a stand-in storefront on :3000 in the container with `caddy respond`, and returns how to
+ * stop it. Not `nc`: that sends its answer as soon as Caddy connects, and when it arrives before
+ * Caddy has written its request, Go drops the connection ("readLoopPeekFailLocked") and the
+ * request is a 502 of its own.
  */
-function upstreamListens() {
+function startUpstream(headers: string[], body: string) {
+  const flags = headers.flatMap((h) => ["--header", h]);
+  const respond = ["caddy", "respond", "--listen", ":3000", ...flags, "--body", body];
+  execFileSync("docker", ["exec", "-d", name, ...respond]);
+  waitForPort("listen");
+  return () => {
+    execFileSync("docker", ["exec", name, "pkill", "-f", "caddy respond"]);
+    waitForPort("be free");
+  };
+}
+
+/** Waits for the container's socket table: 0BB8 is port 3000, state 0A is LISTEN. */
+function waitForPort(state: "listen" | "be free") {
   const listening = 'grep -q ":0BB8 [0-9A-F]*:0000 0A" /proc/net/tcp /proc/net/tcp6';
+  const loop = `${state === "listen" ? "until" : "while"} ${listening}; do sleep 0.1; done`;
   try {
-    execFileSync("docker", ["exec", name, "sh", "-c", `until ${listening}; do sleep 0.1; done`], {
-      timeout: 10_000,
-    });
+    execFileSync("docker", ["exec", name, "sh", "-c", loop], { timeout: 10_000 });
   } catch (cause) {
-    throw new Error("the stand-in upstream (nc) does not listen on :3000 after 10 s", { cause });
+    throw new Error(`:3000 in the container does not ${state} after 10 s`, { cause });
   }
 }
 
@@ -208,8 +220,8 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
   // cleared) is passed on to the storefront like any path; when the storefront fails, Caddy
   // writes lines outside the access log, which carry the request too.
   describe("with the page off and a storefront that fails", () => {
-    // "storefront" resolves to the container itself: nothing listens on :3000 (502) until the
-    // test starts a one-shot upstream there that cuts its answer short.
+    // "storefront" resolves to the container itself: nothing listens on :3000 (502) until a
+    // test starts an upstream there.
     beforeAll(
       () =>
         start(
@@ -227,16 +239,10 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
       expect((await send("GET", "/account/reset?token=reset-token-1", { referer })).status).toBe(
         502,
       );
-      execFileSync("docker", [
-        "exec",
-        "-d",
-        name,
-        "sh",
-        "-c",
-        "printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 100\\r\\n\\r\\npartial' | nc -l -p 3000",
-      ]);
-      upstreamListens();
+      // Promises 100 bytes, sends 7 and closes.
+      const stopUpstream = startUpstream(["Content-Length: 100"], "partial");
       await send("GET", `/_staff/${SECRET}`, { referer }).catch(() => undefined);
+      stopUpstream(); // the next test needs a storefront that is down
 
       const lines = await logLines('"logger":"http.handlers.reverse_proxy');
       const from = (logger: string) => lines.filter((l) => l.includes(`"logger":"${logger}`));
@@ -285,52 +291,62 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
       for (const line of lines) expect(line).not.toContain("Share-Code_1");
     }, 30_000);
 
+    // The stop link of review and alert emails (issue 1738): mail apps post to the shop's host, and
+    // the Store route behind it is closed on api. 502 = handed on to the app (none runs here).
+    it("lets the one-click unsubscribe through, closes the Store route, masks the token", async () => {
+      const token = "s.salert_1.Stop-Token_1";
+      for (const method of ["POST", "GET"])
+        expect((await send(method, `/api/email-opt-out?token=${token}`)).status).toBe(502);
+      expect((await send("POST", "/api/email-opt-out/x")).status).toBe(404);
+      const host = "api.shop.test";
+      for (const path of [
+        "/store/email-opt-out",
+        "/store/email-opt-out/",
+        "/store/Email-Opt-Out",
+        "/store/email%2Dopt-out",
+        "//store/email-opt-out",
+      ])
+        expect([path, (await send("POST", path, { host })).status]).toEqual([path, 404]);
+      expect((await send("POST", "/store/email-opt-outs", { host })).status).toBe(502);
+
+      const lines = await logLines('"uri":"/api/email-opt-out?…"');
+      for (const logger of ["http.log.access", "http.log.error"])
+        expect(
+          lines.filter(
+            (l) => l.includes(`"logger":"${logger}`) && l.includes('"uri":"/api/email-opt-out?…"'),
+          ),
+        ).toHaveLength(2);
+      for (const line of lines) expect(line).not.toContain("Stop-Token_1");
+    }, 30_000);
+
     // Run against a stand-in storefront that sends what Next.js sends (internal headers) next to
     // what the browser, Cloudflare and crawlers need.
     it("strips internal response headers, and nothing else", async () => {
-      const answer = [
-        "HTTP/1.1 200 OK",
-        "Content-Length: 2",
-        "Connection: close",
-        "Cache-Control: public, s-maxage=60",
-        "CDN-Cache-Control: max-age=60",
-        "Vary: RSC",
-        "ETag: abc",
-        "X-Robots-Tag: noindex",
-        "Content-Security-Policy: default-src 'self'",
-        "X-Powered-By: Next.js",
-        "Via: 1.1 upstream",
-        "X-Middleware-Rewrite: /en/x",
-        "X-Nextjs-Cache: HIT",
-        "X-Nextjs-Stale-Time: 300",
-        "X-Nextjs-Prerender: 1",
-        "",
+      startUpstream(
+        [
+          "Cache-Control: public, s-maxage=60",
+          "CDN-Cache-Control: max-age=60",
+          "Vary: RSC",
+          "ETag: abc",
+          "X-Robots-Tag: noindex",
+          "Content-Security-Policy: default-src 'self'",
+          "X-Powered-By: Next.js",
+          "Via: 1.1 upstream",
+          "X-Middleware-Rewrite: /en/x",
+          "X-Nextjs-Cache: HIT",
+          "X-Nextjs-Stale-Time: 300",
+          "X-Nextjs-Prerender: 1",
+        ],
         "ok",
-      ].join("\\r\\n");
-      // One answer per connection, again and again.
-      execFileSync("docker", [
-        "exec",
-        "-d",
-        name,
-        "sh",
-        "-c",
-        `while :; do printf "${answer}" | nc -l -p 3000; done`,
-      ]);
-      // The listener restarts between connections: ask again while nothing answers yet.
-      const get = async (headers: Record<string, string> = {}) => {
-        for (let i = 0; ; i++) {
-          const res = await send("GET", "/some/page", headers).catch(() => undefined);
-          if (res?.status === 200 || i === 20) return res;
-          await new Promise((r) => setTimeout(r, 250));
-        }
-      };
+      );
+      const get = (headers: Record<string, string> = {}) => send("GET", "/some/page", headers);
       const internal = ["via", "server", "x-powered-by", "x-middleware-rewrite", "x-nextjs-cache"];
 
       const page = await get();
-      expect(page?.status).toBe(200);
+      expect(page.status).toBe(200);
       for (const h of [...internal, "x-nextjs-stale-time", "x-nextjs-prerender"])
-        expect([h, page?.headers[h]]).toEqual([h, undefined]);
-      expect(page?.headers).toMatchObject({
+        expect([h, page.headers[h]]).toEqual([h, undefined]);
+      expect(page.headers).toMatchObject({
         "cache-control": "public, s-maxage=60",
         "cdn-cache-control": "max-age=60",
         etag: "abc",
@@ -338,15 +354,15 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
         "content-security-policy": "default-src 'self'",
         "strict-transport-security": "max-age=31536000",
       });
-      expect(String(page?.headers.vary)).toContain("RSC");
+      expect(String(page.headers.vary)).toContain("RSC");
 
       // Next's router in the browser reads these two on its own requests: kept there.
       const own: Record<string, string>[] = [{ rsc: "1" }, { "next-action": "abc" }];
       for (const headers of own) {
         const res = await get(headers);
-        expect(res?.status).toBe(200);
-        for (const h of internal) expect([h, res?.headers[h]]).toEqual([h, undefined]);
-        expect(res?.headers).toMatchObject({
+        expect(res.status).toBe(200);
+        for (const h of internal) expect([h, res.headers[h]]).toEqual([h, undefined]);
+        expect(res.headers).toMatchObject({
           "x-nextjs-stale-time": "300",
           "x-nextjs-prerender": "1",
         });

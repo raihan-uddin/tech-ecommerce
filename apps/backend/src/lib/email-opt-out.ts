@@ -175,6 +175,54 @@ export async function stopByToken(
   return { topic: found.topic, undo: undoToken(await stop(scope, found.email, found.topic)) };
 }
 
+/**
+ * Which of these addresses (lower case) stopped a topic. Throws when it cannot be read: the
+ * emails then wait and are never sent unchecked. The error is our own, because the database's
+ * one would put the hashes in the log.
+ */
+export async function stoppedEmails(
+  scope: MedusaContainer,
+  emails: string[],
+  topic: EmailTopic,
+): Promise<Set<string>> {
+  const byHash = new Map(emails.map((e) => [emailHash(e), e]));
+  try {
+    const { rows } = await pgOf(scope).raw(
+      `select email_hash from email_opt_out
+        where email_hash = any(?) and topic = ? and deleted_at is null`,
+      [[...byHash.keys()], topic],
+    );
+    return new Set(rows.map((r) => byHash.get(r.email_hash as string)!));
+  } catch {
+    throw new Error("Could not read whether these addresses stopped these emails");
+  }
+}
+
+/** The email must not go out any more: nothing is sent and nothing is retried. */
+export class EmailStopped extends Error {
+  constructor(topic: EmailTopic) {
+    super(`${topic} emails are stopped for this address`);
+    this.name = "EmailStopped";
+  }
+}
+
+/**
+ * The stop token for an email that is about to go out. Throws EmailStopped when the address
+ * stopped the topic, or when its link would not work: the order or alert now has another address.
+ */
+export async function sendableStopToken(
+  scope: MedusaContainer,
+  ref: StopRef,
+  id: string,
+  email: string,
+): Promise<string> {
+  const { topic } = REFS[ref];
+  if ((await stoppedEmails(scope, [email], topic)).size) throw new EmailStopped(topic);
+  const token = stopToken(ref, id, email);
+  if (!(await readToken(pgOf(scope), token))) throw new EmailStopped(topic);
+  return token;
+}
+
 export type EmailPreferences =
   { confirmed: false } | { confirmed: true; topics: Record<EmailTopic, boolean> };
 

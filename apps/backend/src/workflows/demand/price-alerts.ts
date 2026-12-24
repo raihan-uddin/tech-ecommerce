@@ -9,7 +9,12 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { demandSettings } from "../../lib/demand-settings";
-import { sendableAlerts } from "../../lib/email-confirmation";
+import {
+  alertsToSend,
+  giveBack,
+  guestAlertAllowed,
+  withinDailyLimit,
+} from "../../lib/alert-emails";
 import { currentPrices } from "../../lib/price-history";
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
@@ -31,7 +36,10 @@ export type CreatePriceAlertInput = {
   customer_id?: string | null;
 };
 
-type Undo = { created: string } | { id: string; target_amount: number; locale: "en" | "bn" } | null;
+type Undo =
+  | { created: string }
+  | { id: string; email: string; target_amount: number; locale: "en" | "bn" }
+  | null;
 
 const createPriceAlertStep = createStep(
   "create-price-alert",
@@ -67,25 +75,32 @@ const createPriceAlertStep = createStep(
           { take: 1 },
         )
       )[0];
-    // Asking again is not an error: the customer's waiting alert takes the new target.
+    // Asking again is not an error: the customer's waiting alert takes the new target
+    // and the address they just gave (issue 1588).
     const retarget = async (row: NonNullable<Awaited<ReturnType<typeof findActive>>>) => {
-      if (!input.customer_id) return new StepResponse({ id: row.id }, null as Undo);
+      if (!input.customer_id)
+        return new StepResponse({ id: row.id as string | null }, null as Undo);
       await demand.updatePriceAlerts({
         id: row.id,
+        email: input.email,
         target_amount: input.target_amount,
         locale: input.locale,
       });
-      return new StepResponse({ id: row.id }, {
+      return new StepResponse({ id: row.id as string | null }, {
         id: row.id,
+        email: row.email,
         target_amount: row.target_amount,
         locale: row.locale,
       } as Undo);
     };
     const existing = await findActive();
     if (existing) return retarget(existing);
+    if (!input.customer_id && !(await guestAlertAllowed(container, input.email))) {
+      return new StepResponse({ id: null }, null as Undo);
+    }
     try {
       const alert = await demand.createPriceAlerts({ ...input, product_id });
-      return new StepResponse({ id: alert.id }, { created: alert.id } as Undo);
+      return new StepResponse({ id: alert.id as string | null }, { created: alert.id } as Undo);
     } catch (e) {
       const raced = isUniqueViolation(e) ? await findActive() : undefined;
       if (!raced) throw e;
@@ -127,23 +142,13 @@ const markStep = createStep(
     );
     if (!alerts.length) return new StepResponse(none, [] as string[]);
     const prices = await currentPrices(container, [...new Set(alerts.map((a) => a.product_id))]);
-    // An account's alert goes only to its confirmed address (issue 1588): until then it stays
-    // `active` and goes out with a later run.
-    const reached = await sendableAlerts(
+    // The ones that may not be emailed (yet) stay `active` for a later run (issues 1588, 1718).
+    const reached = await alertsToSend(
       container,
+      "price",
       alerts.filter((a) => (prices.get(a.variant_id) ?? Infinity) <= a.target_amount),
     );
-    const ids = reached.map((a) => a.id);
-    if (!ids.length) return new StepResponse(none, [] as string[]);
-    const seen = new Set<string>();
-    const send = reached
-      .filter((a) => {
-        const key = `${a.variant_id}\u0000${a.email}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .map((a) => a.id);
+    if (!reached.length) return new StepResponse(none, [] as string[]);
     const email = await container
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
@@ -151,11 +156,31 @@ const markStep = createStep(
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
         .warn(
-          `[demand] ${ids.length} price alert(s) wait: the email connector is not configured in admin`,
+          `[demand] ${reached.length} price alert(s) wait: the email connector is not configured in admin`,
         );
       return new StepResponse(none, [] as string[]);
     }
-    await demand.updatePriceAlerts({ selector: { id: ids }, data: { status: "sending" } });
+    // The ones over their address's limit for the day wait for a later run, which looks at the
+    // price and at the stops again (issue 1718).
+    const due = await withinDailyLimit(reached);
+    if (!due.length) return new StepResponse(none, [] as string[]);
+    const updated = await demand.updatePriceAlerts({
+      selector: { id: due.map((a) => a.id), status: "active" },
+      data: { status: "sending" },
+    });
+    const claimedIds = new Set(updated.map((a) => a.id));
+    const claimed = due.filter((a) => claimedIds.has(a.id));
+    await giveBack(due, claimed);
+    const ids = claimed.map((a) => a.id);
+    const seen = new Set<string>();
+    const send = claimed
+      .filter((a) => {
+        const key = `${a.variant_id}\u0000${a.email}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((a) => a.id);
     return new StepResponse({ ids, send }, ids);
   },
   async (ids, { container }) => {

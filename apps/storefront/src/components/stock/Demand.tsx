@@ -18,6 +18,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
 import { dhakaLatest, dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
+import { AlertOwnNote, alertWaits } from "./AlertOwnNote.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
 
@@ -96,9 +97,16 @@ export function NotifyForm({ variantId }: { variantId: string }) {
       toasted.current = true;
       // GA4 generate_lead (issue 552). Nothing the shopper typed is sent.
       track("generate_lead", { lead_source: "notify_me" });
-      toast?.({ variant: "success", tone: "dark", message: t("notifySent") });
+      if (!state.own) toast?.({ variant: "success", tone: "dark", message: t("notifySent") });
     }
-  }, [state.status, toast, t]);
+  }, [state.status, state.own, toast, t]);
+  if (state.status === "sent" && state.own) {
+    return (
+      <Alert variant={alertWaits(state.own) ? "warning" : "success"} live>
+        {t("notifySent")} <AlertOwnNote own={state.own} />
+      </Alert>
+    );
+  }
   if (state.status === "sent") {
     // The toast (P-27) announces it; the inline note stays for sighted users but is not a second
     // live region, so screen readers hear it once (review of #962).
@@ -193,6 +201,11 @@ function RequestForm({
             <p className="text-body text-fg-secondary">
               {state.phone ? t("requestSentCall", { phone: state.phone }) : t("requestSentText")}
             </p>
+            {state.own ? (
+              <p className="text-body text-fg-secondary">
+                <AlertOwnNote own={state.own} />
+              </p>
+            ) : null}
             <Button variant="secondary" size="cta" onClick={onDone}>
               {t("keepShopping")}
             </Button>

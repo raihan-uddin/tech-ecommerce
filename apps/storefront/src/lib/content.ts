@@ -66,6 +66,11 @@ export function hasContentPage(slug: ContentSlug, locale: Locale): boolean {
   return !!(getContentDoc(slug, locale) ?? getContentDoc(slug, "en"));
 }
 
+/** The condition the shop's policy page asks the return form to repeat; none for most pages. */
+export function returnFormNote(locale: Locale): string | undefined {
+  return (getContentDoc("warranty", locale) ?? getContentDoc("warranty", "en"))?.returnFormNote;
+}
+
 /** The values for the {{placeholders}} (README in clients/<id>/content), from admin settings. */
 export async function contentValues(
   locale: Locale,

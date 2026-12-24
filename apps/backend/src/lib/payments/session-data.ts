@@ -1,0 +1,51 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { isGatewayProvider } from "./gateways";
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * A payment session's `data` in a store answer: the gateway's page while an online payment is
+ * pending, nothing in any other state, for any other provider or any other key.
+ */
+export function publicSessionData(session: Record<string, unknown>): { redirect_url?: string } {
+  const { data, provider_id, status } = session;
+  if (status !== "pending" || !isGatewayProvider(provider_id) || !isRecord(data)) return {};
+  return typeof data.redirect_url === "string" ? { redirect_url: data.redirect_url } : {};
+}
+
+/** What the checkout sends about the shopper, and its longest text (MAX_TEXT in the storefront). */
+const SHOPPER_KEYS = ["name", "email", "phone", "address", "city"];
+const SHOPPER_TEXT_MAX = 200;
+
+/** The `data` a payment may start with: text for an online gateway's own page, else nothing. */
+export function allowedStartData(provider: unknown, data: unknown): Record<string, unknown> {
+  if (!isGatewayProvider(provider) || !isRecord(data)) return {};
+  const { locale, shopper } = data;
+  return {
+    ...((locale === "en" || locale === "bn") && { locale }),
+    ...(isRecord(shopper) && {
+      shopper: Object.fromEntries(
+        SHOPPER_KEYS.filter((k) => typeof shopper[k] === "string").map((k) => [
+          k,
+          (shopper[k] as string).slice(0, SHOPPER_TEXT_MAX),
+        ]),
+      ),
+    }),
+  };
+}
+
+/** Store middleware on POST …/payment-sessions: `data` reduced to allowedStartData. */
+export function sessionStartData(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  // Before or after Medusa's own body validation: clean whichever body the handler reads.
+  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
+    if (isRecord(body) && isRecord(body.data)) {
+      body.data = allowedStartData(body.provider_id, body.data);
+    }
+  }
+  next();
+}

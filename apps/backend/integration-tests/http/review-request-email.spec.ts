@@ -18,6 +18,7 @@ import { REVIEWS_MODULE } from "../../src/modules/reviews";
 import type ReviewsModuleService from "../../src/modules/reviews/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { placeOrder } from "../helpers/checkout";
+import { stopEmails } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
@@ -317,6 +318,30 @@ medusaIntegrationTestRunner({
         expect(requests()).toHaveLength(1);
         expect(await run()).toBe(0);
         expect(requests()).toHaveLength(1);
+      });
+
+      it("asks the stop list right before sending: unreadable waits, stopped sends nothing (issue 1738)", async () => {
+        const container = getContainer();
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const { pk } = await order({});
+        const buyer = await account(pk, "buyer@example.test");
+        await order({ customer: buyer, deliveredDaysAgo: 5 });
+        await saveSetting("notifications", switchedOn());
+        brevoDown = true;
+        expect(await run()).toBe(1);
+        brevoDown = false;
+
+        await pg.raw(`alter table email_opt_out rename to email_opt_out_away`);
+        try {
+          await retryFailedEmails(container, NOON);
+          expect((await rows()).map((r) => r.status)).toEqual(["failure"]);
+        } finally {
+          await pg.raw(`alter table email_opt_out_away rename to email_opt_out`);
+        }
+        await stopEmails(container, "buyer@example.test", ["reviews"]);
+        await retryFailedEmails(container, NOON);
+        expect(requests()).toEqual([]);
+        expect((await rows()).map((r) => r.status)).toEqual(["success"]); // settled, not retried
       });
 
       it("queues a backlog a few per run, oldest first", async () => {
