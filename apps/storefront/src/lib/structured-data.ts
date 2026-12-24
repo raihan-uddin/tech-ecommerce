@@ -5,7 +5,7 @@ import { addressLine, type BusinessSettings } from "./data/settings.ts";
 // Home page JSON-LD (technical-seo-spec §4, #263): Organization and WebSite.
 // Contact details come from admin settings (#367) only; missing ones are left out.
 
-/** The shop's tax numbers as the footer shows them (#366): TIN, and BIN (the VAT registration). */
+/** The shop's tax numbers as the footer shows them (issue 366): TIN, and BIN (the VAT registration). */
 function taxIds(s: BusinessSettings | null) {
   const taxID = s?.legal?.tin?.trim();
   const vatID = s?.legal?.bin?.trim();
