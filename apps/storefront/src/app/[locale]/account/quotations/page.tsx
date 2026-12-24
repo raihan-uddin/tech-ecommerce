@@ -45,6 +45,7 @@ const ERRORS = [
   "quotation_expired",
   "quotation_cancelled",
   "quotation_accepted",
+  "quotation_outdated",
   "lines_unavailable",
 ] as const;
 const money = (v: unknown) => {

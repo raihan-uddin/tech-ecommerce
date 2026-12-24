@@ -135,8 +135,8 @@ export async function quotePackage(form: FormData): Promise<void> {
   // 409: blocked or incomplete; 429: 20 new quotations a day; 503: the PDF renderer is busy.
   const error =
     answer.status === 409
-      ? answer.body.code === "package_deleted"
-        ? "package_deleted"
+      ? answer.body.code === "package_deleted" || answer.body.code === "package_changed"
+        ? answer.body.code
         : "not_ready"
       : answer.status === 429
         ? "limit"
@@ -247,6 +247,7 @@ async function accept(form: FormData, contact?: LockContact): Promise<Answer> {
         "quotation_expired",
         "quotation_cancelled",
         "quotation_accepted",
+        "quotation_outdated",
         "lines_unavailable",
       ].includes(code)
         ? code

@@ -1560,7 +1560,9 @@
       "quotation_accepted": "This quotation has already been accepted.",
       "lines_unavailable": "Some products in this quotation are not available now. Ask us for a new quote.",
       "share_limit": "You have made many share links just now. Please try again in a few minutes.",
-      "package_deleted": "This package was deleted, so no quotation was made. Build it again in the Package Builder to get a quotation."
+      "package_deleted": "This package was deleted, so no quotation was made. Build it again in the Package Builder to get a quotation.",
+      "package_changed": "This package was changed while the quotation was being made, so no quotation was made. Ask for it again.",
+      "quotation_outdated": "The package of this quotation was changed or deleted, so the quotation cannot be accepted any more. Build the package in the Package Builder and ask for a new quotation."
     },
     "loadFailed": "We couldn't load this list. Please try again in a moment.",
     "quotationsList": "Your quotations",
