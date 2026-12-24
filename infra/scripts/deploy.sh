@@ -446,7 +446,15 @@ if ! admin_access_on; then
 fi
 
 log "medusa migrations"
-compose "$VERSION" run --rm --no-deps medusa-server medusa db:migrate
+migrated=$(mktemp)
+if ! compose "$VERSION" run --rm --no-deps medusa-server medusa db:migrate 2>&1 | tee "$migrated"; then
+  # Medusa's own lock, in Redis. Never removed here: another migration may really be running.
+  ! grep -q "Failed to acquire lock" "$migrated" \
+    || log "  ⚠ a migration that was stopped earlier left its lock in Redis, for up to 60 minutes. Wait, or see docs/runbooks/deploy.md, \"Failed to acquire lock\""
+  rm -f "$migrated"
+  die "the migrations failed"
+fi
+rm -f "$migrated"
 # Payload migrations join here once the storefront image exists (apps/storefront, #15).
 
 log "audit log owner role (#669)"
@@ -510,5 +518,5 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 state=live
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
-log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
+log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME$([ "${CLOSED:-no}" = no ] || echo ", still closed to visitors")"
 cms_shop_note "$VERSION"

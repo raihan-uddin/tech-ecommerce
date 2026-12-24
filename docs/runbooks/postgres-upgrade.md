@@ -8,11 +8,22 @@ Postgres 18 cannot open the files of Postgres 17. A release that brings a new ma
 
 ## What the shop notices
 
-- **Closed for @@CLOSED@@.** Visitors see the "back in a few minutes" page, and for the last part of it Cloudflare's own error page. `api.` and `admin.` answer with an error. Payment companies and couriers send their messages again later.
+- **Closed for about 3 to 8 minutes; plan for 15.** Visitors see the "back in a few minutes" page, and for the last part of it Cloudflare's own error page. `api.` and `admin.` answer with an error. Payment companies and couriers send their messages again later.
 - Do it at a quiet hour, but **not between 01:45 and 02:30 Asia/Dhaka**: the nightly backup runs at 02:00.
 - Nobody should work in the admin or the CMS while it runs. What was typed but not saved is lost.
 
-@@TABLE@@
+Measured in the rehearsal (made-up data: 21,892 orders, 1,200 products, databases of 107 MB together), on a developer's computer that was also doing other heavy work. **No server has been measured yet.**
+
+| Shop closed for | Computer | What happened |
+|---|---|---|
+| 172 s | busy | upgrade |
+| 429 to 469 s (three runs) | very busy | upgrade |
+| 79 to 443 s (seven runs) | busy to very busy | something failed on purpose, and it went back by itself |
+| about 2 minutes | busy | `--back` later, after new orders |
+
+Most of the time goes into stopping and starting the programs, the migrations and the smoke test. Copying the data took 7 to 23 s, so a shop with a few times more orders is closed hardly longer.
+
+**Disk:** twice the size of the databases plus 1 GB (1.3 GB for the shop above), and the new images. The old data stays until somebody deletes it.
 
 ## Before you start
 
@@ -23,13 +34,15 @@ Postgres 18 cannot open the files of Postgres 17. A release that brings a new ma
 
 ## The upgrade
 
-Run it in `tmux`. Without it, a lost SSH connection stops the upgrade: it then goes back by itself (tested), but the shop was closed for nothing.
+Run it in `tmux`. Without it, a lost SSH connection stops the upgrade: it then goes back by itself (tested at three points), but the shop was closed for nothing. When the release is just starting, it first waits for that to end.
 
 ```sh
 tmux new -s postgres
 cd ~/tech-ecommerce && git fetch --tags && git checkout main && git pull
 infra/scripts/upgrade-postgres.sh /srv/<client>-prod <version>
 ```
+
+It stops at once when data from before a restore is still there: delete that first ([restore.md](restore.md), step 9).
 
 What it does:
 

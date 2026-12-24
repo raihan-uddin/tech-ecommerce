@@ -72,7 +72,7 @@ case "$*" in
     case " \${DB_FAILS:-} " in *" $RELEASE "*) echo "postgres is unhealthy"; exit 1 ;; esac ;;
   "volume ls "*_postgres-data\\$) echo "\${PG_FILES:+shop_postgres-data}" ;;
   "run --rm --network none "*) echo "\${PG_FILES:-}" ;;
-  *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || exit 1 ;;
+  *"medusa db:migrate") [ -z "\${MIGRATE_FAILS:-}" ] || { echo "$MIGRATE_FAILS"; exit 1; } ;;
   *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
     echo "Publishable key (MEDUSA_PUBLISHABLE_KEY): pk_0a1b2c" ;;
@@ -242,7 +242,8 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(second.status).toBe(1);
     expect(second.stderr).toMatch(/another deploy of .* is still running .*Nothing was changed/);
     await vi.waitFor(() => expect(log(s)).toContain("v1 is live on shop"), 30_000);
-    expect(output(s)).toContain("v1 is live on shop");
+    // Written by another process than deploy.log, so perhaps a moment later.
+    await vi.waitFor(() => expect(output(s)).toContain("v1 is live on shop"), 30_000);
     await vi.waitFor(() => expect(log(s)).toMatch(/ended, exit code 0\n$/), 30_000);
     // The lock is free again.
     await vi.waitFor(() => expect(s.run().code).toBe(0), 30_000);
@@ -354,6 +355,20 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(lastLine(same, same.run({ HOME_PAGE: "500" }))).toBe(
       `${NOW.replace(/v0$/, "v1")}   Does it fail again? See docs/runbooks/rollback.md`,
     );
+  });
+
+  it("explains the lock of a migration that was stopped earlier, and leaves it alone", () => {
+    const HINT = 'docs/runbooks/deploy.md, "Failed to acquire lock"';
+    const locked = shop(KEYS).run({
+      DB_RUNS: "3f2a",
+      MIGRATE_FAILS: "Failed to acquire lock for key",
+    });
+    expect(locked.code).toBe(1);
+    expect(locked.out).toContain(HINT);
+    expect(locked.calls).not.toMatch(/redis-cli/);
+    const other = shop(KEYS).run({ DB_RUNS: "3f2a", MIGRATE_FAILS: "syntax error" });
+    expect(other.out).toContain("✖ the migrations failed");
+    expect(other.out).not.toContain(HINT);
   });
 
   it("for a wrong database version, never says to run the same command again", () => {
