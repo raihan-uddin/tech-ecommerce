@@ -54,6 +54,8 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  "This invite is no longer waiting.": "এই আমন্ত্রণ আর অপেক্ষায় নেই।",
+  "The link could not be copied. Try again.": "লিংক কপি করা যায়নি। আবার চেষ্টা করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":

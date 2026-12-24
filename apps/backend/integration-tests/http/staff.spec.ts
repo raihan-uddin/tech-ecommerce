@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { emailOutbox } from "../../src/lib/email/outbox";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -206,6 +207,108 @@ medusaIntegrationTestRunner({
         expect(res.data.roles[id]).toBe("manager");
         // Never the token.
         expect(JSON.stringify(res.data)).not.toContain(await tokenOf(id));
+      });
+
+      /** What the invite page sends first: the login, with the invite's token. */
+      const register = (email: string, password: string, invite_token?: string) =>
+        api.post("/auth/user/emailpass/register", { email, password, invite_token }, ok);
+
+      it("a refused password uses up no try, and a whole office accepts on one day (#2137)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const people = Array.from({ length: 7 }, (_, i) => `office${i}@shop.test`);
+        for (const email of people) {
+          const made = await invite({ email, role: "writer" }, owner.headers);
+          const link = await tokenOf(made.data.invite.id);
+          for (let i = 0; i < 11 && email === people[0]; i++) {
+            const weak = await register(email, "short", link);
+            expect(weak.status).toBe(400);
+            expect(weak.data.message).toMatch(/^Use at least 12 characters\./);
+          }
+          expect((await register(email, TEST_PW, link)).status).toBe(200);
+        }
+      });
+
+      it("an old, wrong or somebody else's invite is refused with the reason, 5 an hour (#2137)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const email = "late@shop.test";
+        const made = await invite({ email, role: "writer" }, owner.headers);
+        const id = made.data.invite.id as string;
+        const old = await tokenOf(id);
+        // Tokens carry whole seconds: another second, another token.
+        await new Promise((r) => setTimeout(r, 1100));
+        await getContainer().resolve(Modules.USER).refreshInviteTokens([id]);
+        const link = await tokenOf(id);
+        expect(link).not.toBe(old);
+
+        for (const [to, sent] of [
+          [email, old],
+          [email, "nonsense"],
+          ["other@shop.test", link],
+          [email, old],
+          [email, old],
+        ] as const) {
+          const res = await register(to, TEST_PW, sent);
+          expect(res.status).toBe(400);
+          expect(res.data.message).toMatch(/^This invite link has expired/);
+        }
+        const over = await register(email, TEST_PW, old);
+        expect(over.status).toBe(429);
+        expect(over.data.message).toMatch(/Wait one hour/);
+        // No login was made, and the good link still works from the same address.
+        for (const entity_id of [email, "other@shop.test"]) {
+          const logins = await getContainer()
+            .resolve(Modules.AUTH)
+            .listProviderIdentities({ entity_id });
+          expect(logins).toEqual([]);
+        }
+        expect((await register(email, TEST_PW, link)).status).toBe(200);
+      });
+
+      it("one invite: 10 tries an hour that the password rules let through (#2137)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const email = "tries@shop.test";
+        const made = await invite({ email, role: "writer" }, owner.headers);
+        const link = await tokenOf(made.data.invite.id);
+        const codes = [];
+        for (let i = 0; i < 11; i++) {
+          codes.push((await register(email, `${TEST_PW}-${i}`, link)).status);
+        }
+        expect(codes).toEqual([200, ...Array<number>(9).fill(401), 429]);
+      });
+
+      it("without email: staff are told, it is counted, and copying the link is logged (#2137)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager");
+        const writer = await staffUser(container, "writer");
+        const before = (await emailOutbox(container)).failed;
+        const eventBus = container.resolve(Modules.EVENT_BUS);
+        const done = TestEventUtils.waitSubscribersExecution("invite.created", eventBus);
+        const made = await invite({ email: "copy@shop.test", role: "writer" }, owner.headers);
+        await done;
+        const id = made.data.invite.id as string;
+        const list = await api.get("/admin/staff/invites", { headers: owner.headers, ...ok });
+        expect(list.data.email_ready).toBe(false);
+        expect((await emailOutbox(container)).failed).toBe(before + 1);
+
+        const copy = (headers: object, invite = id) =>
+          api.post(`/admin/staff/invites/${invite}/link`, {}, { headers, ...ok });
+        expect((await copy(writer.headers)).status).toBe(403);
+        for (const who of [owner, manager]) {
+          const res = await copy(who.headers);
+          expect(res.status).toBe(200);
+          expect(res.data).toEqual({ token: await tokenOf(id) });
+        }
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries({
+          entity_id: id,
+          action: "staff.invite_link",
+        });
+        expect(entries.map((e) => e.actor_user_id).sort()).toEqual(
+          [owner.user.id, manager.user.id].sort(),
+        );
+        expect(JSON.stringify(entries)).not.toContain(await tokenOf(id));
+        expect((await copy(owner.headers, "invite_none")).status).toBe(404);
       });
 
       it("accepting the invite gives the recorded role, with the invited email", async () => {

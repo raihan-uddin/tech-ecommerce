@@ -424,7 +424,7 @@ medusaIntegrationTestRunner({
         expect(short.status).toBe(400);
         expect(short.data).toEqual({
           type: "invalid_data",
-          message: "Use at least 12 characters.",
+          message: "Use at least 12 characters. / অন্তত 12 অক্ষর দিন।",
         });
         for (const common of ["password1234", "PassWord1234", "qwertyuiop123"]) {
           const res = await register("new1@shop.test", common);
@@ -517,24 +517,26 @@ medusaIntegrationTestRunner({
         const first = await link();
         const weak = await update(first, "too-short");
         expect(weak.status).toBe(400);
-        expect(weak.data.message).toBe("Use at least 12 characters.");
+        expect(weak.data.message).toMatch(/^Use at least 12 characters\./);
         expect((await update(first, "Password12345")).status).toBe(400);
         const current = await update(first, RIGHT);
         expect(current.status).toBe(400);
-        expect(current.data.message).toMatch(/used this password before/);
+        expect(current.data.message).toMatch(/used this password recently/);
         // The link was not used up by the refusals.
         const second = "second-pw-" + randomUUID();
         expect((await update(first, second)).status).toBe(200);
         expect((await login(email, second)).status).toBe(200);
         expect((await login(email, RIGHT, NET_B)).status).toBe(401);
         // Used once: the same link sets nothing again.
-        expect((await update(first, "third-pw-" + randomUUID())).status).toBe(401);
+        const again = await update(first, "third-pw-" + randomUUID());
+        expect(again.status).toBe(401);
+        expect(again.data.message).toMatch(/^This reset link has expired or was used already/);
 
         // The last two passwords cannot come back (history = 2: RIGHT, second).
         for (const old of [RIGHT, second]) {
           const res = await update(await link(), old);
           expect(res.status).toBe(400);
-          expect(res.data.message).toMatch(/used this password before/);
+          expect(res.data.message).toMatch(/used this password recently/);
         }
         const third = "third-pw-" + randomUUID();
         expect((await update(await link(), third)).status).toBe(200);
@@ -644,6 +646,10 @@ medusaIntegrationTestRunner({
         const first = bearerOf(await login(email, RIGHT));
         const started = await post("/auth/mfa/factors", { provider: "totp" }, first);
         expect(started.status).toBe(200);
+        // The entry in the authenticator app: the shop and the person (issue 2137).
+        const entry = decodeURIComponent(String(started.data.otpauth_url));
+        expect(entry).not.toContain("Medusa");
+        expect(entry).toContain(email);
         const code = totp(String(started.data.secret));
         const { id } = started.data.mfa_factor as { id: string };
         expect((await post(`/auth/mfa/factors/${id}/verify`, { code }, first)).status).toBe(200);

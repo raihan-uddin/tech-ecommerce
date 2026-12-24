@@ -1058,7 +1058,7 @@ export function renderStaffInvite(data: {
   role: string | null;
   expires_at: Date;
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
-  const subject = `You're invited to the ${data.store.name} admin`;
+  const subject = `${data.store.name}: your staff invite`;
   const until = data.expires_at.toLocaleString("en-GB", {
     timeZone: "Asia/Dhaka",
     day: "numeric",
@@ -1095,7 +1095,7 @@ export function renderStaffPasswordReset(data: {
   reset_url: string;
   ttl_minutes: number;
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
-  const subject = `Reset your ${data.store.name} admin password`;
+  const subject = `${data.store.name}: reset your admin password`;
   return render(
     "en",
     subject,
@@ -1116,11 +1116,11 @@ export function renderStaffPasswordReset(data: {
 
 const OWNER_NOTICES = {
   "owner-added": {
-    subject: (store: string) => `A new Owner was added to the ${store} admin`,
+    subject: (store: string) => `${store}: a new Owner was added to the admin`,
     text: (account: string) => `The account ${account} now has the Owner role.`,
   },
   "account-off": {
-    subject: (store: string) => `A staff account of the ${store} admin was switched off`,
+    subject: (store: string) => `${store}: a staff account was switched off`,
     text: (account: string) =>
       `The account ${account} is switched off. It is signed out everywhere and cannot sign in any more.`,
   },

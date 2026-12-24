@@ -601,6 +601,12 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/staff/invites",
     need: any("staff.manage", "staff.invite_limited"),
   },
+  // "Copy link" (issue 2137): the token is in GET /admin/invites for the same keys.
+  {
+    methods: ["POST"],
+    path: "/admin/staff/invites/:id/link",
+    need: any("staff.manage", "staff.invite_limited"),
+  },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
   // Clears a staff sign-in lock (issue 288).

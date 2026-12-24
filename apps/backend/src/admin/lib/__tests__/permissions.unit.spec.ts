@@ -5,6 +5,7 @@ import {
   NEVER_OFFERED_MENU,
   settingsLanding,
   settingsRedirect,
+  startRedirect,
 } from "../permissions";
 
 const accounts = { role: "accounts", permissions: ["cost.view", "audit.view", "orders.view"] };
@@ -44,6 +45,17 @@ describe("permission helpers", () => {
     expect(settingsRedirect("/orders", noStore)).toBeNull();
     expect(settingsRedirect("/settings/store", ["/promotions"])).toBeNull(); // may read it
     expect(settingsRedirect("/settings/store", undefined)).toBeNull(); // not loaded yet
+  });
+  it("a role that may not see Orders starts on the first page it can open (issue 2137)", () => {
+    expect(startRedirect("/orders", undefined)).toBeNull(); // not loaded yet
+    expect(startRedirect("/orders", ["/promotions"])).toBeNull();
+    expect(startRedirect("/orders", ["/orders"])).toBe("/products");
+    expect(startRedirect("/orders/", ["/orders", "/products", "/inventory"])).toBe("/customers");
+    expect(startRedirect("/orders/order_1", ["/orders"])).toBeNull(); // a deliberate choice
+    const all = ["/products", "/inventory", "/customers", "/promotions", "/price-lists"];
+    expect(startRedirect("/orders", ["/orders", ...all, "/demand", "/reviews"])).toBe(
+      "/settings/profile",
+    );
   });
   it("Medusa Cloud's Announcements link is hidden for every role", () => {
     expect(menuCss(NEVER_OFFERED_MENU)).toContain('a[href="/app/settings/announcements"]');
