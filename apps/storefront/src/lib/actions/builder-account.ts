@@ -10,6 +10,8 @@ import { routes } from "../routes.ts";
 import type { SavedPackage } from "../builder/account-view.ts";
 import { SHARE_CODE, sharedPath } from "../builder/shared.ts";
 import { addBuilderPackage } from "./cart.ts";
+import { backendUrl } from "../backend-path.ts";
+import { isId } from "../id.ts";
 
 // Saved packages and quotations in the account (issue 925; backend: issues 225 and 607). Forms
 // post here and come back to the page with `?done=` or `?error=`, so they work without JavaScript.
@@ -27,7 +29,7 @@ type Answer = { status: number; body: Record<string, unknown> };
 const localeOf = (form: FormData): Locale => (form.get("locale") === "bn" ? "bn" : "en");
 const idOf = (form: FormData) => {
   const id = form.get("id");
-  return typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null;
+  return isId(id) ? id : null;
 };
 
 /** Back to `path` with these query values (`?error=unavailable`, `?done=renamed`, …). */
@@ -50,7 +52,7 @@ async function call(
 ): Promise<Answer> {
   const env = serverEnv();
   try {
-    const res = await fetch(`${env.MEDUSA_BACKEND_URL}${path}`, {
+    const res = await fetch(backendUrl(path), {
       method,
       headers: {
         ...(await backendClientHeaders()),

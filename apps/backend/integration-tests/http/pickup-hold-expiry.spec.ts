@@ -11,6 +11,7 @@ import {
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
 } from "../../src/lib/seed-store";
+import orderCanceledEmail from "../../src/subscribers/order-canceled-email";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { placeOrder } from "../helpers/checkout";
@@ -146,16 +147,22 @@ medusaIntegrationTestRunner({
             expect(more).toHaveLength(0);
             return collection!;
           },
-          /** Templates and orders of the "order cancelled" emails queued so far. */
-          cancelEmails: async () =>
-            (
-              (await container.resolve(Modules.NOTIFICATION).listNotifications({})) as unknown as {
-                template: string;
-                idempotency_key: string;
-              }[]
-            )
-              .filter((n) => n.template === "order-canceled")
-              .map((n) => n.idempotency_key),
+          /**
+           * The orders with an "order cancelled" email, once these have theirs: it is queued shortly
+           * after the cancel. An email of the test before may still arrive here too.
+           */
+          cancelEmails: async (...ids: string[]) => {
+            for (let i = 0; ; i++) {
+              const sent = await container
+                .resolve(Modules.NOTIFICATION)
+                .listNotifications({ resource_type: "order" });
+              const of = sent
+                .filter((n) => n.template === "order-canceled")
+                .map((n) => n.resource_id as string);
+              if (i === 100 || ids.every((id) => of.includes(id))) return of;
+              await new Promise((r) => setTimeout(r, 100));
+            }
+          },
           setHold: (hours: unknown, headers: object = owner.headers) =>
             api.post(
               "/admin/settings/payments",
@@ -405,7 +412,9 @@ medusaIntegrationTestRunner({
       });
 
       it("an order whose cancel fails is undone, left out for a day, then tried again", async () => {
-        const { container, place, setHold, switchedOn, reserved, statusOf, audits } = await setup();
+        const { container, place, setHold, switchedOn, reserved, statusOf, ...rest } =
+          await setup();
+        const { audits, cancelEmails } = rest;
         const failing = await place(true, 40);
         const fine = await place(true, 30);
         expect((await setHold(24)).status).toBe(200);
@@ -432,6 +441,8 @@ medusaIntegrationTestRunner({
         expect(await reserved()).toBe(0);
         expect(await audits(failing)).toHaveLength(1);
         expect(failedHolds.size).toBe(0);
+        // Both emails now, so none of them ends up in the next test.
+        expect(await cancelEmails(fine, failing)).toEqual(expect.arrayContaining([fine, failing]));
       });
 
       /** Fails this order's cancel at its last step: the audit entry cannot be written. */
@@ -482,10 +493,15 @@ medusaIntegrationTestRunner({
         });
 
         // The other order's email comes later than the undone one's would have.
-        for (let i = 0; i < 100 && !(await cancelEmails()).length; i++) {
-          await new Promise((r) => setTimeout(r, 100));
-        }
-        expect(await cancelEmails()).toEqual([`order-canceled:${fine}`]);
+        const emailed = await cancelEmails(fine);
+        expect(emailed).toContain(fine);
+        expect(emailed).not.toContain(undone);
+        // Even if the event did go out: the order is open, so the customer is told nothing.
+        await orderCanceledEmail({
+          event: { name: "order.canceled", data: { id: undone } },
+          container,
+        } as never);
+        expect(await cancelEmails()).not.toContain(undone);
 
         // Paid at the counter, the full amount once; then the hold never touches it again.
         const pay = (id: string) =>

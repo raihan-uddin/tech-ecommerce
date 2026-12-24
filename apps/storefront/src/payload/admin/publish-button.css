@@ -1,0 +1,17 @@
+/* The line under the Publish button (publish-button.tsx), in Payload's own theme variables. The bar
+   has a fixed height, which Payload also uses to place what sticks below it: made taller here. */
+:root:has(.tn-cms-publish) {
+  --doc-controls-height: calc(var(--base) * 3.8);
+}
+.tn-cms-publish p {
+  margin: 0;
+  color: var(--theme-elevation-600);
+  font-size: 12px;
+  line-height: 1.4;
+}
+/* Two lines of text on a phone. */
+@media (max-width: 1024px) {
+  :root:has(.tn-cms-publish) {
+    --doc-controls-height: calc(var(--base) * 4.4);
+  }
+}

@@ -4,7 +4,11 @@ import type { Logger } from "@medusajs/framework/types";
  * Cloudflare edge purge after a storefront revalidation (#23, ADR 0006 §2–3). The storefront's
  * `/api/revalidate` answers with the page URLs to purge (product pages, home, the product's
  * category pages, in every locale); they are queued here and sent in batches. Best effort: a
- * failure is logged, never thrown, and the 60 s Edge TTL of the catalogue cache rule repairs it.
+ * failure is tried once more, then logged, never thrown. The edge copy then runs out by itself:
+ * after 60 s, or on the pages of `EDGE_STALE_PAGES` (issue 1098) after about 6 minutes.
+ *
+ * A purge by URL works only if the zone's cache rule matches the PURGE method too. With a rule for
+ * GET alone Cloudflare answers success and removes nothing (docs/runbooks/cache-purge.md).
  *
  * Purge by URL, not by cache tag: tags would need a `Cache-Tag` header at the proxy and are
  * limited to 5 requests a minute on the Free plan, while URL purge allows 800 URLs a second.
@@ -22,8 +26,13 @@ export const URLS_PER_CALL = 100;
 export const MAX_URL_CALLS = 5;
 /** Send once no new URL arrived for this long … */
 export const PURGE_QUIET_MS = 3000;
-/** … or at the latest this long after the first one (well inside the 60 s promise). */
+/** The quiet time in use. Only tests change it. */
+export const purgeTiming = { quietMs: PURGE_QUIET_MS };
+/** … or at the latest this long after the first one (inside the 60 s in which a change should show). */
 export const PURGE_MAX_WAIT_MS = 20_000;
+
+/** Wait before the one retry of a failed purge. */
+export const RETRY_MS = 2000;
 
 const API = "https://api.cloudflare.com/client/v4";
 
@@ -50,11 +59,11 @@ export function queuePurge(
   const now = Date.now();
   if (!timer) firstAt = now;
   else clearTimeout(timer);
-  const delay = Math.min(PURGE_QUIET_MS, firstAt + PURGE_MAX_WAIT_MS - now);
+  const delay = Math.min(purgeTiming.quietMs, firstAt + PURGE_MAX_WAIT_MS - now);
   timer = setTimeout(() => void flushPurge(), Math.max(0, delay));
 }
 
-/** Sends what is queued now (also used by tests). Returns the number of API calls made. */
+/** Sends what is queued now (also used by tests). Returns the number of purges (a retry is not counted). */
 export async function flushPurge(
   env: NodeJS.ProcessEnv = process.env,
   fetchFn: typeof fetch = fetch,
@@ -98,6 +107,19 @@ async function send(
   fetchFn: typeof fetch,
   logger: Logger,
 ) {
+  const problem = await attempt(body, env, fetchFn);
+  if (!problem) return;
+  await new Promise((r) => setTimeout(r, RETRY_MS));
+  const again = await attempt(body, env, fetchFn);
+  if (again) logger.warn(`[purge] ${again} (tried twice)`);
+}
+
+/** One request. Returns what went wrong, or null. */
+async function attempt(
+  body: { files: string[] } | { hosts: string[] },
+  env: NodeJS.ProcessEnv,
+  fetchFn: typeof fetch,
+): Promise<string | null> {
   try {
     const res = await fetchFn(`${API}/zones/${encodeURIComponent(env.CF_ZONE_ID!)}/purge_cache`, {
       method: "POST",
@@ -108,8 +130,8 @@ async function send(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) logger.warn(`[purge] Cloudflare answered ${res.status}`);
+    return res.ok ? null : `Cloudflare answered ${res.status}`;
   } catch (err) {
-    logger.warn(`[purge] failed: ${(err as Error).name}`);
+    return `failed: ${(err as Error).name}`;
   }
 }

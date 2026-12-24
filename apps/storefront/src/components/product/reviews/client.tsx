@@ -1,5 +1,6 @@
 "use client";
 
+import { publicStaffName } from "@technova/clients/staff-name";
 import { Alert, Button, ButtonLink, cx, formatDate, Input, Rating } from "@technova/ui";
 import { IconStar } from "@technova/ui/icons";
 import { useLocale, useTranslations, type Locale } from "next-intl";
@@ -419,7 +420,7 @@ function QuestionItem({ question: q, store }: { question: Question; store: strin
       </p>
       {/* The staff member's name, or the shop's when the shop answered (issue 327). */}
       <p className="text-caption text-fg-secondary" data-testid="answered-by">
-        {t("answeredBy", { name: q.answered_by?.trim() || store })}
+        {t("answeredBy", { name: publicStaffName(q.answered_by) ?? store })}
       </p>
     </li>
   );

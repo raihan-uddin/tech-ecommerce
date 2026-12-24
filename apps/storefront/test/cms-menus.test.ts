@@ -42,10 +42,10 @@ describe("menu links", () => {
   it("refuses a draft page and an unknown slug", () => {
     expect(checkMenuTarget({ type: "page", value: "returns" }, pages).ok).toBe(false);
     expect(checkMenuTarget({ type: "page", value: "returns" }, pages)).toMatchObject({
-      message: expect.stringMatching(/not published/),
+      message: { en: expect.stringMatching(/not published/) },
     });
     expect(checkMenuTarget({ type: "page", value: "not-a-page" }, pages)).toMatchObject({
-      message: expect.stringMatching(/shop's pages/),
+      message: { en: expect.stringMatching(/shop's pages/) },
     });
   });
 
@@ -77,16 +77,16 @@ describe("menu links", () => {
     expect(checkMenuTarget({ type: "path", value: "/author/rafiq" }, pages).ok).toBe(true);
     expect(checkMenuTarget({ type: "path", value: "/stores/dhaka" }, pages).ok).toBe(true);
     expect(checkMenuTarget({ type: "path", value: "https://example.com" }, pages)).toMatchObject({
-      message: expect.stringMatching(/starts with/),
+      message: { en: expect.stringMatching(/starts with/) },
     });
     expect(normalizeInternalPath("/../admin")).toMatchObject({
-      error: expect.stringMatching(/not a public page/),
+      error: { en: expect.stringMatching(/not a public page/) },
     });
     expect(checkMenuTarget({ type: "path", value: "/no-such-page" }, pages)).toMatchObject({
-      message: expect.stringMatching(/not a page/),
+      message: { en: expect.stringMatching(/not a page/) },
     });
     expect(checkMenuTarget({ type: "category", value: "missing" }, pages)).toMatchObject({
-      message: expect.stringMatching(/no category/),
+      message: { en: expect.stringMatching(/no category/) },
     });
   });
 });
