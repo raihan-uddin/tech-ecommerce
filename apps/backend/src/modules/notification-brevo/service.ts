@@ -13,7 +13,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
-import { stillWanted } from "../../lib/alert-emails";
+import { alertEmailState, cancelMovedAlert } from "../../lib/alert-emails";
 import { EmailStopped, stoppedEmails } from "../../lib/email-opt-out";
 import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
@@ -91,6 +91,9 @@ const ALERT_EMAILS: Record<
   },
 };
 
+/** The address is no longer the one of the account the alert belongs to. */
+class AddressMoved extends Error {}
+
 class BrevoNotificationProvider extends AbstractNotificationProviderService {
   static identifier = "brevo";
 
@@ -112,8 +115,12 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     } catch (err) {
       // Nothing left to review (issue 559): cancelled, returned or reviewed since it was queued.
       if (err instanceof ChannelOff || err instanceof NothingToReview) return { id: "skipped" };
-      // Stopped, or the account's email changed, since it was queued (issue 1718): never sent and
-      // never retried. Not `active` again: its idempotency key is used up.
+      // The account's email changed, or the address stopped them, since it was queued (issue
+      // 1718): never sent and never retried. Not `active` again: its idempotency key is used up.
+      if (err instanceof AddressMoved) {
+        if (alert && alertId) await cancelMovedAlert(appContainer, alert.kind, alertId);
+        return { id: "skipped" };
+      }
       if (err instanceof EmailStopped) {
         if (alert && alertId) await alert.settle(appContainer, alertId, "cancelled");
         return { id: "skipped" };
@@ -136,8 +143,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     // On every try, before anything that can fail for another reason, so that an email nobody
     // wants any more ends here and is not retried for hours.
     const alertId = alert?.id((n.data ?? {}) as AlertData) ?? "";
-    if (alert && !(await stillWanted(appContainer, alert.kind, alertId, n.to))) {
-      throw new EmailStopped("alerts");
+    if (alert) {
+      const state = await alertEmailState(appContainer, alert.kind, alertId, n.to);
+      if (state === "stopped") throw new EmailStopped("alerts");
+      if (state === "moved") throw new AddressMoved();
     }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)

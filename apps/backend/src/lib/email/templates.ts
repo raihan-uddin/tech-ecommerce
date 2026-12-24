@@ -293,13 +293,13 @@ const T = {
     price: "দাম",
     viewProduct: "পণ্যটি দেখুন",
     backWhy:
-      "পণ্যটি স্টকে এলে জানানোর জন্য আমাদের শপে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল। এই অনুরোধের জন্য আমরা আর কোনো ইমেইল পাঠাব না।",
+      "পণ্যটি স্টকে এলে জানানোর জন্য আমাদের ওয়েবসাইটে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল। এই অনুরোধের জন্য আমরা আর কোনো ইমেইল পাঠাব না।",
     dropSubject: (title: string) => `দাম কমেছে: ${title}`,
     dropHeading: "দাম কমেছে",
     dropBody: (title: string) => `${title}-এর দাম এখন এই অ্যালার্টে দেওয়া দামের সমান বা তার কম।`,
     dropTarget: "অ্যালার্টের দাম",
     dropWhy:
-      "এই পণ্যের দাম কমলে জানানোর জন্য আমাদের শপে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল। এই অ্যালার্টের জন্য আমরা আর কোনো ইমেইল পাঠাব না। দাম আবার বদলাতে পারে।",
+      "এই পণ্যের দাম কমলে জানানোর জন্য আমাদের ওয়েবসাইটে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল। এই অ্যালার্টের জন্য আমরা আর কোনো ইমেইল পাঠাব না। দাম আবার বদলাতে পারে।",
     quoteSubject: (n: string) => `আপনার কোটেশন ${n}`,
     quoteHeading: "আপনার প্যাকেজের কোটেশন",
     quoteBody: "আপনার চাওয়া কোটেশনটি পাঠালাম। PDF ফাইলটি এই ইমেইলের সাথে সংযুক্ত আছে।",
@@ -586,7 +586,7 @@ export function renderEmail(
           },
           {
             p: asked
-              ? "It was paid online, so it was not cancelled. Call the customer, then cancel it and send the refund by hand."
+              ? "It was paid online, so it was not cancelled. Call the customer, then refund it in admin and cancel it."
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
           {
