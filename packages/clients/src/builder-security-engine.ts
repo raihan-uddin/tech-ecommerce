@@ -1,7 +1,9 @@
 import type { Check, L10n } from "./builder.ts";
 import {
   DOOR_RELAY,
+  DOOR_TYPES,
   MAX_DOORS,
+  type DoorPart,
   type DoorType,
   type RequestedItem,
   type SecurityCheckId,
@@ -32,6 +34,8 @@ import { SAFETY_TEXTS } from "./builder-security-texts.ts";
  * client-agnostic like the CCTV engine: today's catalogue and the shop's settings in, one package
  * out. Fixed here, with no setting:
  * - Glass gets the chosen bracket only when its data says U; else the package is incomplete.
+ * - A product counts for its role only when its data says so (`door_part`; a terminal has none), so
+ *   nothing else passes for an exit button and no product fills two roles.
  * - A door with a lock needs a terminal known to drive one.
  * - Whatever could shut people in ends in "Ask an engineer", never in a finished package: a lock
  *   that stays locked in a power cut or whose behaviour is unknown, no exit button, and every fire
@@ -50,7 +54,7 @@ type Security = Omit<State, "lines" | "checks" | "swaps"> & {
 const DOOR_NAMES: Record<DoorType, L10n> = {
   glass: t("Glass door", "কাচের দরজা"),
   wooden: t("Wooden door", "কাঠের দরজা"),
-  metal: t("Metal door", "ধাতব দরজা"),
+  metal: t("Metal door", "মেটালের দরজা"),
   shutter: t("Rolling shutter", "রোলিং শাটার"),
 };
 
@@ -107,6 +111,16 @@ export const requestedItem = (
   reason,
 });
 
+/** Whether a product is this part of a door. Not known = no. */
+const isPart = (p: Part | undefined, part: DoorPart): p is Part =>
+  !!p && p.attributes.door_part === part;
+
+/** The gap staff can fill when a chosen product does not say what it is. */
+const partGap = (p: Part | undefined) =>
+  p && p.attributes.door_part === undefined
+    ? { missing_data: [{ key: "door_part", products: 1 }] }
+    : {};
+
 // --- Terminals ---
 
 const functionsOf = (p: Part): string[] | null => {
@@ -117,16 +131,16 @@ const functionsOf = (p: Part): string[] | null => {
 /** Why a terminal does not fit, or null when it does. An unknown value never fits. */
 function terminalProblem(p: Part, needs: TerminalFunction[]): L10n | null {
   const has = functionsOf(p);
-  if (!needs.every((f) => has?.includes(f))) {
+  if (p.attributes.door_part !== undefined || !needs.every((f) => has?.includes(f))) {
     return t(
       `${p.title} is not known to do what you asked for.`,
-      `${p.title} আপনার চাওয়া কাজ করে কি না, তা জানা নেই।`,
+      `${p.title} আপনার দরকারি কাজ করতে পারে, এমন তথ্য আমাদের কাছে নেই।`,
     );
   }
   if (needs.includes("access") && p.attributes[DOOR_RELAY] !== true) {
     return t(
       `${p.title} is not known to drive a door lock.`,
-      `${p.title} দরজার লক চালাতে পারে কি না, তা জানা নেই।`,
+      `${p.title} দরজার লক চালাতে পারে, এমন তথ্য আমাদের কাছে নেই।`,
     );
   }
   return null;
@@ -139,12 +153,12 @@ function placeTerminals(
   pick: { variant_id: string } | undefined,
 ) {
   const fits = s.catalogue.filter((p) => !terminalProblem(p, needs) && sellable(p, count));
-  const picked = pick ? s.byVariant.get(pick.variant_id) : undefined;
+  const picked = pick ? (s.byVariant.get(pick.variant_id) ?? null) : null;
   if (picked) {
     const problem = terminalProblem(picked, needs);
     if (problem) {
-      // The customer's own choice stays in view, and blocks.
-      if (picked.price !== null) add(s, picked, "terminal", count, false);
+      // The customer's own terminal stays in view, and blocks.
+      if (functionsOf(picked) && picked.price !== null) add(s, picked, "terminal", count, false);
       say(s, "door_relay", "block", problem);
       return;
     }
@@ -177,12 +191,17 @@ function placeTerminals(
     );
     return;
   }
-  if (picked) {
+  if (pick) {
     s.swaps.push({
       role: "terminal",
-      from: { variant_id: picked.variant_id, title: picked.title, price: picked.price },
+      from: picked && { variant_id: picked.variant_id, title: picked.title, price: picked.price },
       to: { variant_id: best.variant_id, title: best.title, price: best.price! },
-      reason: swapReason(picked, count, best),
+      reason: picked
+        ? swapReason(picked, count, best)
+        : t(
+            `The terminal you chose is no longer sold: replaced by ${best.title}.`,
+            `আপনার বেছে নেওয়া টার্মিনাল আর বিক্রি হয় না: এর বদলে ${best.title}।`,
+          ),
     });
   }
   add(s, best, "terminal", count, true);
@@ -198,14 +217,15 @@ function placeLocks(s: Security, doors: Doors) {
   for (const [type, count] of doors) {
     const name = DOOR_NAMES[type];
     const lock = s.byVariant.get(chosen[type].lock ?? "");
-    if (!lock) {
+    if (!isPart(lock, "lock")) {
       stop(
         s,
         "lock",
         t(
           `${name.en}: ask an engineer which lock fits.`,
-          `${name.bn}: কোন লক মানাবে, একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।`,
+          `${name.bn}: কোন লক ঠিক হবে, তা একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।`,
         ),
+        partGap(lock),
       );
       continue;
     }
@@ -240,7 +260,7 @@ function placeLocks(s: Security, doors: Doors) {
       const why = notEnough(lock, count);
       const reason = t(
         `${why.en}: we take your request and charge nothing for it now.`,
-        `${why.bn}: আমরা আপনার অনুরোধ রাখছি, এখন এর জন্য কোনো টাকা নেওয়া হবে না।`,
+        `${why.bn}: আমরা আপনার অনুরোধ নিচ্ছি, এখন এর জন্য কোনো টাকা নেওয়া হবে না।`,
       );
       s.requested.push(requestedItem({ ...lock, quantity: count }, reason));
       say(s, "requested", "warn", t(`${lock.title}: ${reason.en}`, `${lock.title}: ${reason.bn}`));
@@ -250,21 +270,32 @@ function placeLocks(s: Security, doors: Doors) {
 
 function placeBracket(s: Security, type: DoorType, count: number) {
   const id = s.ctx.settings.security.doors[type].bracket;
-  if (!id && type !== "glass") return;
   const name = DOOR_NAMES[type];
-  const bracket = s.byVariant.get(id ?? "");
-  if (type === "glass" && (!bracket || str(bracket, "bracket_type") !== "u")) {
-    stop(
+  if (!id && type !== "glass") {
+    say(
       s,
       "bracket",
+      "warn",
       t(
-        "A glass door needs a U-bracket, and none is set up. Ask an engineer.",
-        "কাচের দরজায় U-ব্র্যাকেট লাগে, কিন্তু এখানে তা ঠিক করা নেই। একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+        `${name.en}: no bracket is included. Ask us if this door needs one.`,
+        `${name.bn}: এই প্যাকেজে কোনো ব্র্যাকেট নেই। এই দরজায় লাগবে কি না, আমাদের জিজ্ঞেস করুন।`,
       ),
     );
     return;
   }
-  if (!bracket || !sellable(bracket, count)) {
+  const bracket = s.byVariant.get(id ?? "");
+  if (type === "glass" && (!isPart(bracket, "bracket") || str(bracket, "bracket_type") !== "u")) {
+    stop(
+      s,
+      "bracket",
+      t(
+        "A glass door needs a U-bracket, and this package has none. Ask an engineer.",
+        "কাচের দরজায় U-ব্র্যাকেট লাগে, কিন্তু এই প্যাকেজে তা নেই। একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+      ),
+    );
+    return;
+  }
+  if (!isPart(bracket, "bracket") || !sellable(bracket, count)) {
     stop(
       s,
       "missing_part",
@@ -281,10 +312,19 @@ function placeBracket(s: Security, type: DoorType, count: number) {
   say(s, "bracket", "ok", reason);
 }
 
-/** A part per door from the settings; false (and nothing added) when it cannot be sold. */
-function perDoor(s: Security, id: string | null, role: SecurityRole, quantity: number): boolean {
+/** A part per door from the settings; false (and nothing added) when it does not fit or sell. */
+function perDoor(
+  s: Security,
+  id: string | null,
+  role: DoorPart | "cable",
+  quantity: number,
+): boolean {
   const part = s.byVariant.get(id ?? "");
   if (!part || !sellable(part, quantity)) return false;
+  const { door_part, terminal_functions } = part.attributes;
+  if (role === "cable" ? (door_part ?? terminal_functions) !== undefined : door_part !== role) {
+    return false;
+  }
   add(s, part, role, quantity, true);
   return true;
 }
@@ -293,7 +333,12 @@ function placeDoorParts(s: Security, count: number, backup: boolean) {
   const { security, accessories } = s.ctx.settings;
   const own = security.accessories;
   if (!perDoor(s, own.exit_button, "exit_button", count)) {
-    stop(s, "accessory", SAFETY_TEXTS.no_exit_button);
+    stop(
+      s,
+      "accessory",
+      SAFETY_TEXTS.no_exit_button,
+      partGap(s.byVariant.get(own.exit_button ?? "")),
+    );
   }
   if (!perDoor(s, own.power_supply, "power_supply", count)) {
     say(
@@ -314,7 +359,7 @@ function placeDoorParts(s: Security, count: number, backup: boolean) {
       "warn",
       t(
         "Cable is not in this package: it depends on the distance.",
-        "কেবল এই প্যাকেজে নেই: দূরত্বের ওপর নির্ভর করে।",
+        "এই প্যাকেজে ক্যাবল নেই: কতটুকু লাগবে, তা দূরত্বের ওপর নির্ভর করে।",
       ),
     );
   }
@@ -333,7 +378,7 @@ function placeDoorParts(s: Security, count: number, backup: boolean) {
   say(
     s,
     "backup_power",
-    battery ? "ok" : "warn",
+    "warn",
     battery ? SAFETY_TEXTS.opens_in_power_cut_battery : SAFETY_TEXTS.opens_in_power_cut,
   );
 }
@@ -395,7 +440,11 @@ export function evaluateSecurity(
   if (answers.purpose === "attendance") {
     placeTerminals(s, ["attendance"], 1, req.picks?.terminal);
   } else {
-    for (const d of answers.doors) {
+    // Every count by itself: a sum hides 3 and -2.
+    const whole = answers.doors.every(
+      (d) => DOOR_TYPES.includes(d.type) && Number.isInteger(d.count) && d.count >= 1,
+    );
+    for (const d of whole ? answers.doors : []) {
       doors.set(d.type, (doors.get(d.type) ?? 0) + d.count);
       count += d.count;
     }

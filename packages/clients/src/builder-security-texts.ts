@@ -9,27 +9,27 @@ import { t } from "./builder-parts.ts";
  */
 export const SAFETY_TEXTS = {
   escape_door: t(
-    "People must always be able to open a fire or escape door from the inside. Ask an engineer to check the door before you order.",
-    "অগ্নিনির্গমন বা জরুরি বের হওয়ার দরজা ভেতর থেকে সব সময় খোলা যেতে হবে। অর্ডারের আগে একজন ইঞ্জিনিয়ারকে দিয়ে দরজাটি দেখিয়ে নিন।",
+    "A lock on a door that people use to get out in a fire or emergency could shut them in. It must always be possible to open such a door from the inside. Have an engineer look at the door before you order.",
+    "আগুন লাগলে বা জরুরি অবস্থায় যে দরজা দিয়ে মানুষ বের হয়, সেখানে লক থাকলে মানুষ ভেতরে আটকে পড়তে পারে। এমন দরজা সব সময় ভেতর থেকে খোলা যেতে হবে। অর্ডার করার আগে একজন ইঞ্জিনিয়ারকে দিয়ে দরজাটি দেখিয়ে নিন।",
   ),
   stays_locked: t(
-    "This lock stays locked when the power is cut, so people could be shut in. Ask an engineer.",
-    "বিদ্যুৎ চলে গেলে এই লক বন্ধই থাকে, তাই কেউ ভেতরে আটকে যেতে পারেন। একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+    "With this lock, the door stays locked when the power is cut, so people could be shut in. Have an engineer look at the door before you order.",
+    "এই লক লাগালে বিদ্যুৎ চলে গেলেও দরজা লক হয়েই থাকে, তাই মানুষ ভেতরে আটকে পড়তে পারে। অর্ডার করার আগে একজন ইঞ্জিনিয়ারকে দিয়ে দরজাটি দেখিয়ে নিন।",
   ),
   power_cut_unknown: t(
-    "We do not have the maker's information on what this lock does when the power is cut. Ask an engineer.",
-    "বিদ্যুৎ চলে গেলে এই লক কী করে, সে বিষয়ে প্রস্তুতকারকের তথ্য আমাদের কাছে নেই। একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+    "We do not have the maker's information on what this lock does when the power is cut. The door might stay locked and people could be shut in. Have an engineer look at the door before you order.",
+    "বিদ্যুৎ চলে গেলে এই লক কী করে, সে বিষয়ে প্রস্তুতকারকের তথ্য আমাদের কাছে নেই। দরজা লক হয়েই থাকতে পারে এবং মানুষ ভেতরে আটকে পড়তে পারে। অর্ডার করার আগে একজন ইঞ্জিনিয়ারকে দিয়ে দরজাটি দেখিয়ে নিন।",
   ),
   no_exit_button: t(
-    "This package has no exit button, so people might not be able to open the door from the inside. Ask an engineer.",
-    "এই প্যাকেজে এক্সিট বাটন নেই, তাই ভেতর থেকে দরজা খোলা না-ও যেতে পারে। একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+    "This package has no button to open the door from the inside (exit button), so people could be shut in. Have an engineer look at the door before you order.",
+    "ভেতর থেকে দরজা খোলার বাটন (এক্সিট বাটন) এই প্যাকেজে নেই, তাই মানুষ ভেতরে আটকে পড়তে পারে। অর্ডার করার আগে একজন ইঞ্জিনিয়ারকে দিয়ে দরজাটি দেখিয়ে নিন।",
   ),
   opens_in_power_cut: t(
-    "The door is not locked when the power is cut. A backup battery keeps the lock working for a while.",
-    "বিদ্যুৎ চলে গেলে দরজা লক থাকে না। ব্যাকআপ ব্যাটারি থাকলে লক কিছু সময় কাজ করে।",
+    "According to the maker, this lock does not keep the door locked when the power is cut, so anyone could come in. This package has no backup battery to keep the lock working for a while.",
+    "প্রস্তুতকারকের তথ্য অনুযায়ী, বিদ্যুৎ চলে গেলে এই লক দরজা লক করে রাখে না, তাই যে কেউ ভেতরে ঢুকতে পারে। লক কিছু সময় চালু রাখার ব্যাকআপ ব্যাটারি এই প্যাকেজে নেই।",
   ),
   opens_in_power_cut_battery: t(
-    "The backup battery keeps the lock working for a while when the power is cut. After that the door is not locked.",
-    "বিদ্যুৎ চলে গেলে ব্যাকআপ ব্যাটারিতে লক কিছু সময় কাজ করে। এরপর দরজা আর লক থাকে না।",
+    "When the power is cut, the backup battery keeps the door locked for a while, so people inside still need the exit button to get out. According to the maker, this lock does not keep the door locked once the battery runs out, so anyone could come in.",
+    "বিদ্যুৎ চলে গেলে ব্যাকআপ ব্যাটারি দরজা কিছু সময় লক করে রাখে, তাই তখনও ভেতর থেকে বের হতে এক্সিট বাটন লাগবে। প্রস্তুতকারকের তথ্য অনুযায়ী, ব্যাটারি শেষ হলে এই লক দরজা লক করে রাখে না, তাই যে কেউ ভেতরে ঢুকতে পারে।",
   ),
 } satisfies Record<string, L10n>;

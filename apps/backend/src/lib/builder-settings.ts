@@ -22,8 +22,8 @@ function namedVariants({ accessories, security }: BuilderSettings): [string, str
 /**
  * Server-side checks on a valid `builder` setting (issues 566, 606): every product the engine
  * adds must be a variant that exists, so a mistyped or deleted product never reaches it, and the
- * bracket for glass doors must be a U-bracket by its `bracket_type` (no value = refused: it is
- * not known to fit). Returns what to tell staff, or null.
+ * door products must be what they are chosen for by their `door_part`, the bracket for glass doors
+ * a U-bracket by its `bracket_type` (no value = refused: it is not known to fit). Returns what to tell staff, or null.
  */
 export async function builderSettingsProblem(
   container: MedusaContainer,
@@ -39,22 +39,56 @@ export async function builderSettingsProblem(
   const missing = wanted.find(([, id]) => !productOf.has(id));
   if (missing) return `${missing[0]}: this product variant does not exist`;
 
-  const glass = value.security.doors.glass.bracket;
-  if (glass) {
-    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-      entity: "product",
-      fields: ["id", "attribute_values.value_text", "attribute_values.attribute.key"],
-      filters: { id: productOf.get(glass)! },
-    });
-    const values = (data[0] as { attribute_values?: AttributeValue[] } | undefined)
-      ?.attribute_values;
-    if (!values?.some((v) => v?.attribute?.key === "bracket_type" && v.value_text === "u")) {
-      return "A glass door needs a U-bracket, and this product's Bracket type is not U.";
+  // What each door product is: only known parts reach the rules (they check it again).
+  const parts = namedDoorParts(value);
+  if (!parts.length) return null;
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product",
+    fields: ["id", "title", "attribute_values.value_text", "attribute_values.attribute.key"],
+    filters: { id: [...new Set(parts.map(([id]) => productOf.get(id)!))] },
+  });
+  const products = new Map((data as DoorProduct[]).map((p) => [p.id, p]));
+  const valueOf = (variant: string, key: string) =>
+    products.get(productOf.get(variant)!)?.attribute_values?.find((v) => v?.attribute?.key === key)
+      ?.value_text;
+  for (const [variant, part] of parts) {
+    if (valueOf(variant, "door_part") !== part) {
+      const title = products.get(productOf.get(variant)!)?.title ?? variant;
+      return `${title} is not marked as "${DOOR_PART_NAMES[part]}". Set its "Part of a door" value first, or choose another product.`;
     }
+  }
+  const glass = value.security.doors.glass.bracket;
+  if (glass && valueOf(glass, "bracket_type") !== "u") {
+    return "A glass door needs a U-bracket, and this product's Bracket type is not set to U.";
   }
   return null;
 }
 
+type DoorPart = "exit_button" | "lock" | "bracket" | "power_supply" | "backup_battery";
+/** The option labels of the `door_part` attribute (a test compares them). */
+export const DOOR_PART_NAMES: Record<DoorPart, string> = {
+  exit_button: "Exit button",
+  lock: "Lock",
+  bracket: "Lock bracket",
+  power_supply: "Power supply",
+  backup_battery: "Backup battery",
+};
+
+/** The door products the setting names, with the part each must be. */
+function namedDoorParts({ security }: BuilderSettings): [string, DoorPart][] {
+  const all: [string | null, DoorPart][] = [
+    ...Object.values(security.doors).flatMap((d): [string | null, DoorPart][] => [
+      [d.lock, "lock"],
+      [d.bracket, "bracket"],
+    ]),
+    [security.accessories.exit_button, "exit_button"],
+    [security.accessories.power_supply, "power_supply"],
+    [security.accessories.backup_battery, "backup_battery"],
+  ];
+  return all.filter((e): e is [string, DoorPart] => !!e[0]);
+}
+
+type DoorProduct = { id: string; title: string; attribute_values?: AttributeValue[] };
 type AttributeValue = { value_text?: string | null; attribute?: { key?: string } | null } | null;
 
 export type VariantChoice = {
