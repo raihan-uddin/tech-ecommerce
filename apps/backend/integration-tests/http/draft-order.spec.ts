@@ -268,6 +268,33 @@ medusaIntegrationTestRunner({
           entity_id: id,
           actor_role: "sales_showroom",
         });
+
+      it("the email is kept in small letters, typed or from the customer's record (issue 2050)", async () => {
+        const sales = as(await staffUser(container, "sales_showroom"));
+        const customers = container.resolve(Modules.CUSTOMER);
+        const customer = await customers.createCustomers({ email: "Phone.Buyer@Example.test" });
+        const draft = async (body: object) => {
+          const res = await sales.post("/admin/draft-orders", {
+            region_id: seeded.regionId,
+            sales_channel_id: seeded.salesChannelId,
+            ...body,
+          });
+          expect(res.status).toBe(200);
+          return res.data.draft_order.id as string;
+        };
+        const emailOf = async (id: string) =>
+          (await container.resolve(Modules.ORDER).retrieveOrder(id)).email;
+
+        expect(await emailOf(await draft({ customer_id: customer.id }))).toBe(
+          "phone.buyer@example.test",
+        );
+        const typed = await draft({ email: "Typed@Example.test" });
+        expect(await emailOf(typed)).toBe("typed@example.test");
+        const changed = await sales.post(`/admin/draft-orders/${typed}`, {
+          email: " Changed@Example.test ",
+        });
+        expect(changed.status).toBe(200);
+        expect(await emailOf(typed)).toBe("changed@example.test");
       });
 
       it("a role without orders.create cannot create, fill or convert a draft; nothing changes", async () => {
