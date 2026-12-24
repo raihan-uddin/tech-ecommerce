@@ -58,6 +58,7 @@ import {
   type Metadata,
   type Payment,
 } from "../lib/orders";
+import { parcelCashText, uncollectedText, type ParcelCash } from "../lib/parcel-cash";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
@@ -284,7 +285,17 @@ function StaffNotesSection({ data, canEdit }: { data: Loaded; canEdit: boolean }
   );
 }
 
-function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; couriers: Courier[] }) {
+function CourierForm({
+  data,
+  f,
+  couriers,
+  cash,
+}: {
+  data: Loaded;
+  f: Fulfillment;
+  couriers: Courier[];
+  cash: { en: string; bn: string } | null;
+}) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [code, setCode] = useState<string>(defaultCourier(couriers));
@@ -327,6 +338,17 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
+      {cash && (
+        <div>
+          <Text size="small" weight="plus" data-parcel-cash>
+            {t(cash)}
+          </Text>
+          <Help
+            en="This is saved when the parcel is shipped. If the order or its parcels changed after you printed the label, print it again."
+            bn="পার্সেল কুরিয়ারে দেওয়ার সময় এটি সেভ হয়। লেবেল প্রিন্টের পর অর্ডার বা পার্সেল বদলালে লেবেলটি আবার প্রিন্ট করুন।"
+          />
+        </div>
+      )}
       {courier?.api && (
         <div className="flex flex-col gap-y-1">
           <Button
@@ -433,6 +455,17 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
     enabled: canFulfil && waiting.length > 0,
     staleTime: 5 * 60_000,
   });
+  // Under Medusa's own order key, so cancelling a parcel in its screen refreshes this too.
+  const cash = useQuery({
+    queryKey: ["orders", "detail", data.order.id, "parcel-cash"],
+    queryFn: () => apiGet<ParcelCash>(`/admin/orders/${data.order.id}/parcel-cash`),
+    enabled: data.cod,
+  }).data;
+  const uncollected = uncollectedText(cash);
+  const cashText = (f: Fulfillment) => {
+    const text = parcelCashText(cash, f.id);
+    return text ? ` · ${t(text)}` : "";
+  };
   // The courier's own status of a parcel booked by API, e.g. " · In transit (In_Transit)".
   const statusText = (f: Fulfillment) => {
     const s = courierStatus(f);
@@ -445,12 +478,18 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
         en="Book on the courier's website, then enter the tracking number here. The customer gets the shipped email."
         bn='কুরিয়ারের ওয়েবসাইটে বুকিং দিন, তারপর এখানে ট্র্যাকিং নম্বর লিখুন। গ্রাহক "কুরিয়ারে দেওয়া হয়েছে" ইমেইল পাবেন।'
       />
+      {uncollected && (
+        <Text size="small" className="text-ui-fg-error" data-uncollected-cash>
+          {t(uncollected)}
+        </Text>
+      )}
       {shipped.flatMap((f) =>
         (f.labels ?? []).map((l) => (
           <Text key={`${f.id}-${l.tracking_number}`} size="small">
             {t({ en: "Shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" })} ·{" "}
             {courierName(f) ?? t({ en: "Courier", bn: "কুরিয়ার" })} · {l.tracking_number}
             {statusText(f)}
+            {cashText(f)}
             {safeTrackingHref(l.tracking_url) && (
               <>
                 {" · "}
@@ -476,7 +515,13 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       {canFulfil &&
         couriersQ.data &&
         waiting.map((f) => (
-          <CourierForm key={f.id} data={data} f={f} couriers={couriersQ.data.couriers} />
+          <CourierForm
+            key={f.id}
+            data={data}
+            f={f}
+            couriers={couriersQ.data.couriers}
+            cash={parcelCashText(cash, f.id)}
+          />
         ))}
       {canFulfil && waiting.length === 0 && shipped.length === 0 && (
         <Help

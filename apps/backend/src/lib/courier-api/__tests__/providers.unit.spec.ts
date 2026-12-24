@@ -1,4 +1,5 @@
-import { bookingOf, COURIER_PROVIDERS, parcelFor } from "../booking";
+import { errorText } from "../../../admin/lib/sdk";
+import { bookingOf, COD_UNSURE, COURIER_PROVIDERS, parcelFor } from "../booking";
 import { clearPathaoTokens, PATHAO_BASE, pathaoStatus } from "../pathao";
 import { COURIER_STATUSES, CourierError, MAX_RAW_STATUS, retry, type Parcel } from "../provider";
 import { STEADFAST_BASE, steadfastStatus } from "../steadfast";
@@ -322,7 +323,10 @@ describe("parcelFor: the parcel sent to a courier", () => {
     items: [{ line_item_id: "li_1", quantity: 2, title: "Test camera" }],
     ...extra,
   });
-  const order = (fulfillments: ReturnType<typeof f>[], payments = [cod]) => ({
+  const order = (
+    fulfillments: ReturnType<typeof f>[],
+    payments: (Omit<typeof cod, "captured_at"> & { captured_at: string | null })[] = [cod],
+  ) => ({
     id: "order_1",
     display_id: 1042,
     shipping_address: {
@@ -335,6 +339,9 @@ describe("parcelFor: the parcel sent to a courier", () => {
     },
     fulfillments,
     payment_collections: [{ payments }],
+    summary: {
+      pending_difference: payments.reduce((s, p) => s + (p.captured_at ? 0 : p.amount), 0),
+    },
   });
 
   it("takes the address, a normalised mobile number and the unpaid COD amount", () => {
@@ -362,7 +369,7 @@ describe("parcelFor: the parcel sent to a courier", () => {
 
   it("a second parcel gets its own reference and no second COD collection", () => {
     const first = f("ful_1", {
-      metadata: { courier_booking: { courier: "pathao", consignment_id: "C1" } },
+      metadata: { courier_booking: { courier: "pathao", consignment_id: "C1" }, cod_amount: 5060 },
     });
     const second = f("ful_2");
     expect(parcelFor(order([second, first]), second)).toMatchObject({
@@ -371,6 +378,24 @@ describe("parcelFor: the parcel sent to a courier", () => {
     });
     expect(bookingOf(first)).toMatchObject({ consignment_id: "C1" });
     expect(bookingOf(second)).toBeNull();
+  });
+
+  it("booked before the first parcel: the first one still collects, this one nothing", () => {
+    const second = f("ful_2");
+    expect(parcelFor(order([f("ful_1"), second]), second).cod_amount).toBe(0);
+  });
+
+  it("is refused, in both languages, when the amount is not certain", () => {
+    const second = f("ful_2");
+    const cancelled = {
+      courier_booking: { courier: "pathao", consignment_id: "C1", status: "cancelled" },
+      cod_amount: 5060,
+    };
+    const o = order([f("ful_1", { metadata: cancelled }), second]);
+    expect(() => parcelFor(o, second)).toThrow(COD_UNSURE);
+    const text = errorText(new Error(COD_UNSURE));
+    expect(text.en).toBe(COD_UNSURE);
+    expect(text.bn).toMatch(/[\u0980-\u09ff]/);
   });
 
   it("refuses an address without a valid mobile number", () => {

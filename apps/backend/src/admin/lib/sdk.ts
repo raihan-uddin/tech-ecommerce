@@ -44,6 +44,9 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // COD_UNSURE in lib/courier-api/booking.ts.
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
+    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে বা তার স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি হাতে বুক করুন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",

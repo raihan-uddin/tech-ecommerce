@@ -1,0 +1,35 @@
+import type { Text } from "./i18n";
+import { formatTaka } from "./money";
+
+/** `GET /admin/orders/:id/parcel-cash`: whole taka; null = not certain. */
+export type ParcelCash = {
+  parcels: { id: string; cod_amount: number | null; sent: number | null }[];
+  uncollected: number | null;
+};
+
+/** What one parcel's courier collects, for the order page; null when the server names no such parcel. */
+export function parcelCashText(cash: ParcelCash | undefined, id: string): Text | null {
+  const p = cash?.parcels.find((x) => x.id === id);
+  if (!p) return null;
+  if (p.cod_amount === 0) return { en: "Collect no cash", bn: "কোনো ক্যাশ নিতে হবে না" };
+  if (p.cod_amount !== null) {
+    const amount = formatTaka(p.cod_amount);
+    return { en: `Cash to collect: ${amount}`, bn: `ক্যাশ নিতে হবে: ${amount}` };
+  }
+  return p.sent
+    ? {
+        en: `Cash to collect: check with the office (it was sent out with ${formatTaka(p.sent)})`,
+        bn: `ক্যাশ: অফিসে জেনে নিন (পাঠানোর সময় ছিল ${formatTaka(p.sent)})`,
+      }
+    : { en: "Cash to collect: check with the office", bn: "ক্যাশ: অফিসে জেনে নিন" };
+}
+
+/** Cash that is due but on no parcel, because the one that carried it will not collect it. */
+export function uncollectedText(cash: ParcelCash | undefined): Text | null {
+  if (!cash?.uncollected) return null;
+  const amount = formatTaka(cash.uncollected);
+  return {
+    en: `${amount} is still to be collected and no parcel on its way collects it: the parcel that was to do so was cancelled or is coming back. Arrange with the customer how to pay it, then record the payment.`,
+    bn: `${amount} এখনো নেওয়া বাকি, কিন্তু পথে থাকা কোনো পার্সেল এই টাকা নেবে না: যে পার্সেলের নেওয়ার কথা ছিল সেটি বাতিল হয়েছে বা ফেরত আসছে। কীভাবে টাকা দেবেন গ্রাহকের সঙ্গে ঠিক করুন, তারপর পেমেন্ট রেকর্ড করুন।`,
+  };
+}

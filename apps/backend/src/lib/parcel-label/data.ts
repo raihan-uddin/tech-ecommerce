@@ -102,7 +102,6 @@ export function labelsOf(
     .filter((f) => !f.canceled_at && mine(f.location_id ?? null))
     .map((f) => {
       const { n, count, reference } = parcelOf(order, f);
-      const cod = parcelCod(order, f);
       const booking = bookingOf(f);
       const tracking =
         booking?.tracking_number ||
@@ -125,8 +124,7 @@ export function labelsOf(
         order_number: order.display_id,
         reference,
         parcel: { n, count },
-        // While no parcel has left, any of them may be the one that collects: not certain either.
-        cod_amount: cod.state === "sure" ? cod.amount : null,
+        cod_amount: parcelCod(order, f),
         courier:
           clip(courierName(booking?.courier ?? f.metadata?.courier), MAX_TEXT.courier) || null,
         tracking_number: tracking ? clip(tracking, MAX_TEXT.code) : null,
