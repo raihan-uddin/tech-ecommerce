@@ -40,6 +40,7 @@ import {
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
+import { dropUnsent, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
 import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
@@ -163,9 +164,6 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   );
 }
 
-/** The details of an order that an old page could not send, for the moment of a reload. */
-const UNSENT = "tn-checkout-unsent";
-
 /**
  * The server does not know this page's action any more: the tab is older than the last deploy, and
  * no order was placed. The page loads again with what was filled in (issue 1847).
@@ -187,26 +185,17 @@ function reloadWithDetails(form: FormData): boolean {
     ...(form.has("payment") ? { payment: text("payment") as PaymentCode } : {}),
     ...(Object.values(address).every(Boolean) ? { address } : {}),
   };
-  try {
-    sessionStorage.setItem(UNSENT, JSON.stringify(details));
-    if (reloadOnce()) return true;
-    sessionStorage.removeItem(UNSENT);
-  } catch {
-    // Without storage a reload would lose what was typed: the page stays, with the error text.
-  }
+  // Without storage a reload would lose what was typed: the page stays, with the error text.
+  if (keepUnsent(details) && reloadOnce()) return true;
+  dropUnsent();
   return false;
 }
 
 export function CheckoutForm(p: CheckoutFormProps) {
   const [unsent, setUnsent] = useState<CheckoutDefaults | null>(null);
   useEffect(() => {
-    try {
-      const kept = sessionStorage.getItem(UNSENT);
-      sessionStorage.removeItem(UNSENT);
-      if (wasReloaded() && kept) setUnsent(JSON.parse(kept) as CheckoutDefaults);
-    } catch {
-      // The form as the server made it.
-    }
+    const kept = takeUnsent<CheckoutDefaults>();
+    if (wasReloaded() && kept) setUnsent(kept);
   }, []);
   return unsent ? <Form key="unsent" {...p} defaults={unsent} reloaded /> : <Form {...p} />;
 }
@@ -220,7 +209,12 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   const t = useTranslations("checkout");
   const tCart = useTranslations("cart");
   const [state, action, pending] = useActionState<PlaceOrderState, FormData>(
-    safeAction(placeOrder, () => ({ status: "error" }), reloadWithDetails),
+    safeAction(
+      placeOrder,
+      // Without an answer the order may exist all the same.
+      (_prev, lost) => ({ status: lost ? "noAnswer" : "error" }),
+      reloadWithDetails,
+    ),
     {
       status: "idle",
     },
@@ -512,13 +506,15 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
         ? t("pickupOff")
         : state.status === "error"
           ? t("error")
-          : state.status === "gateway"
-            ? t("gateway")
-            : state.status === "empty"
-              ? t("empty")
-              : Object.keys(errors).length
-                ? t("formError")
-                : null;
+          : state.status === "noAnswer"
+            ? t("noAnswer")
+            : state.status === "gateway"
+              ? t("gateway")
+              : state.status === "empty"
+                ? t("empty")
+                : Object.keys(errors).length
+                  ? t("formError")
+                  : null;
   // The online-payment fee (issue 494) of the chosen method, on items + delivery, as the backend
   // charges it when the payment starts (same formula, `@technova/clients/payment-fee`). Free
   // delivery is already in `fee`, decided before the payment fee. Cash on delivery and pay at

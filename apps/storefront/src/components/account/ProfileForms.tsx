@@ -23,7 +23,7 @@ import {
   type PasswordChangeState,
   type ProfileState,
 } from "../../lib/actions/account.ts";
-import { keepTyped, safeAction } from "../../lib/safe-action.ts";
+import { keepTyped, reloadWithToken, safeAction } from "../../lib/safe-action.ts";
 import { isEmailToken } from "../../lib/auth.ts";
 import { SendConfirmLink } from "./SendConfirmLink.tsx";
 
@@ -373,7 +373,7 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
   const tConfirm = useTranslations("confirmEmail");
   const [token, setToken] = useState<string | null>(null);
   const [state, action, pending] = useActionState<EmailConfirmState, FormData>(
-    safeAction(confirmEmail, () => ({ status: "error" }), keepTyped),
+    safeAction(confirmEmail, () => ({ status: "error" }), reloadWithToken),
     {
       status: "idle",
     },

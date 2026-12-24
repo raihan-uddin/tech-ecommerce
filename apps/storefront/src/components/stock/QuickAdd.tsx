@@ -3,7 +3,7 @@
 import { Button } from "@technova/ui";
 import { useActionState, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
-import { notify, safeAction } from "../../lib/safe-action.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /**
@@ -25,16 +25,9 @@ export function QuickAdd({
   /** "Add {title} to cart": the visible "Add" alone is ambiguous in a list. */
   ariaLabel: string;
 }) {
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(
-    safeAction(addToCart, () => {
-      // No room for a message in a row: the toast says it.
-      notify("retry");
-      return { status: "error" };
-    }),
-    {
-      status: "idle",
-    },
-  );
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(safeAdd(addToCart), {
+    status: "idle",
+  });
   return (
     <form action={action} className="relative shrink-0 md:max-lg:mt-auto">
       <input type="hidden" name="variant_id" value={variantId} />

@@ -41,6 +41,8 @@ export type PlaceOrderState =
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff" }
   | { status: "error" }
+  /** The answer was lost, here or on the way to the browser: the order may have been placed. */
+  | { status: "noAnswer" }
   /** The payment provider could not start the payment: nothing was charged. */
   | { status: "gateway" }
   /** Send the browser to the payment provider's page. */
@@ -192,6 +194,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
   }
 
   let done: { order: Placed; pickup: boolean };
+  let completing = false;
   try {
     const cart = await getCart();
     if (!cart?.items?.length) return { status: "empty" };
@@ -278,6 +281,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
       {},
       headers,
     );
+    completing = true;
     const result = await sdk.store.cart.complete(cart.id, {}, headers);
     if (result.type !== "order") {
       if (STOCK.test(result.error?.message ?? "")) return { status: "stock" };
@@ -289,7 +293,9 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     if (isStockError(err)) return { status: "stock" };
     if (err instanceof FetchError && PICKUP_OFF.test(err.message)) return { status: "pickupOff" };
     console.error("place order failed", err);
-    return { status: "error" };
+    // The backend refused the order (4xx), or it never came to the last step: there is none.
+    const refused = err instanceof FetchError && !!err.status && err.status < 500;
+    return { status: completing && !refused ? "noAnswer" : "error" };
   }
 
   return finish(done.order, done.pickup, v.locale);

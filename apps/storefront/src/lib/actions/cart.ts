@@ -41,7 +41,8 @@ export interface AddedLineInfo {
 
 export type AddToCartState =
   /** `stock`: refused because there are not that many, counting what the cart already has. */
-  | { status: "idle" | "error"; stock?: boolean }
+  /** `lost`: no answer came (lib/safe-action.ts); a toast says what the cart shows. */
+  | { status: "idle" | "error"; stock?: boolean; lost?: number }
   | { status: "added"; cart: CartView; addedLine?: AddedLineInfo; at: number };
 
 /**

@@ -466,9 +466,11 @@
     "title": "Something went wrong",
     "body": "We could not load this page. Please try again.",
     "retry": "Try again",
-    "updated": "The shop was just updated. Please tap again.",
-    "noAnswer": "No answer. Check your connection, then try again.",
-    "stale": "The shop was just updated. Please reload this page.",
+    "updated": "The shop was just updated, so your last step did not go through. Please try again.",
+    "noAnswer": "No answer from the shop. Check your internet connection, then try again.",
+    "stale": "The shop was just updated. Please reload this page. Anything you typed here will be lost, so copy it first if you need it.",
+    "staleShort": "The shop was just updated. Please reload this page.",
+    "cartChanged": "No answer from the shop, but your cart has changed. Please check it.",
     "reload": "Reload"
   },
   "pdp": {
@@ -924,7 +926,8 @@
     "googleInUse": "An account with this email already exists — sign in with your mobile number and password, then connect Google from your Profile."
   },
   "checkout": {
-    "reloaded": "The shop was just updated. What you filled in is still here: please check it and place the order again.",
+    "reloaded": "Your order has not been placed yet, because the shop was just updated. Your details are still filled in: please check them, then press “Place Order”.",
+    "noAnswer": "No answer came from the shop. Your order may already have been placed. You can press “Place Order” again: it will not make a second order.",
     "title": "Checkout",
     "description": "Delivery and payment details for your order.",
     "secure": "Secure checkout",

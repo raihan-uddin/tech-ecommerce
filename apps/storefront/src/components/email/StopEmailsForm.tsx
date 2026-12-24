@@ -4,7 +4,7 @@ import { Alert, Button, ButtonLink } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { setEmails } from "../../lib/actions/email-opt-out.ts";
-import { keepTyped, safeAction } from "../../lib/safe-action.ts";
+import { reloadWithToken, safeAction } from "../../lib/safe-action.ts";
 import { isStopToken, type StopState } from "../../lib/email-opt-out.ts";
 
 /**
@@ -26,7 +26,7 @@ export function StopEmailsForm({
     safeAction(
       setEmails,
       (prev) => ({ status: "error", stopped: "stopped" in prev ? prev.stopped : undefined }),
-      keepTyped,
+      reloadWithToken,
     ),
     {
       status: "idle",

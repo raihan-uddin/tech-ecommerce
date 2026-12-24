@@ -161,7 +161,9 @@ jobs:
           push: true
           tags: ${{ env.REGISTRY }}/storefront-${{ matrix.client }}:${{ env.TAG }}
           cache-from: type=gha,scope=storefront-${{ matrix.client }}
-          cache-to: type=gha,scope=storefront-${{ matrix.client }},mode=max
+          # mode=max also keeps the build stage, with the server action key in it. A tag's cache is
+          # the tag's own; a manual run's would be main's, which every pull request can read.
+          cache-to: ${{ github.event_name == 'push' && format('type=gha,scope=storefront-{0},mode=max', matrix.client) || '' }}
 
   # A GitHub Release with generated notes (merged PRs since the previous tag), once every image
   # is pushed. Re-running a tag (workflow_dispatch) keeps an existing release and its edited notes.

@@ -59,8 +59,12 @@ async function orders(page: Page, phone: string) {
 
 test.describe("old tab", () => {
   for (const [prefix, button, notice] of [
-    ["", "Add to Cart", "The shop was just updated. Please tap again."],
-    ["/bn", "কার্টে যোগ করুন", "শপটি এইমাত্র আপডেট হয়েছে। আবার চাপুন।"],
+    [
+      "",
+      "Add to Cart",
+      "The shop was just updated, so your last step did not go through. Please try again.",
+    ],
+    ["/bn", "কার্টে যোগ করুন", "শপটি এইমাত্র আপডেট হয়েছে, তাই আপনার শেষ কাজটি হয়নি। আবার চেষ্টা করুন।"],
   ] as const) {
     test(`${prefix || "/en"}: Add to Cart loads the page again once, says so, and adds once`, async ({
       page,
@@ -124,13 +128,43 @@ test.describe("old tab", () => {
     await phone.fill("01712345678");
     await password.fill("a password 1");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    const toast = page.getByTestId("toast").filter({ hasText: "Please reload this page" });
+    const toast = page
+      .getByTestId("toast")
+      .filter({ hasText: "Anything you typed here will be lost" });
     await expect(toast).toBeVisible();
     await expect(phone).toHaveValue(/1712345678$/);
     await expect(password).toHaveValue("a password 1");
     expect(await reloaded(page)).toBe(false);
     await toast.getByRole("button", { name: "Reload" }).click();
     await expect.poll(() => reloaded(page).catch(() => false)).toBe(true);
+  });
+
+  test("load more: nothing was typed, so the message does not speak of it", async ({ page }) => {
+    await page.goto("/cctv-camera", { waitUntil: "networkidle" });
+    await mark(page);
+    await oldTab(page);
+    await page.getByTestId("load-more").scrollIntoViewIfNeeded();
+    const toast = page.getByTestId("toast").filter({ hasText: "Please reload this page." });
+    await expect(toast).toBeVisible();
+    await expect(toast).not.toContainText("typed");
+    expect(await reloaded(page)).toBe(false);
+  });
+
+  test("a page opened from an email's link keeps the link's token for the reload", async ({
+    page,
+  }) => {
+    const token = `s.ok${Date.now()}.${"Ab3_-".repeat(9).slice(0, 43)}`;
+    await page.goto(`/email-preferences#token=${token}`, { waitUntil: "networkidle" });
+    await expect(page).toHaveURL((u) => !u.hash);
+    await mark(page);
+    await oldTab(page);
+    const stop = page.getByRole("button", { name: "Stop these emails" });
+    await stop.click();
+    await expect(page.getByTestId("toast").filter({ hasText: "just updated" })).toBeVisible();
+    expect(await reloaded(page)).toBe(true);
+    await expect(page).toHaveURL((u) => !u.hash);
+    await stop.click();
+    await expect(page.locator("main").getByRole("status")).toContainText("We will not email you");
   });
 
   test("checkout: everything that was filled in is back, and one order is placed", async ({
@@ -143,7 +177,7 @@ test.describe("old tab", () => {
     await oldTab(page);
     await fillCheckout(page, phone);
     await placeOrder(page);
-    await expect(page.getByText("What you filled in is still here")).toBeVisible();
+    await expect(page.getByText("Your order has not been placed yet")).toBeVisible();
     await checkFilled(page, phone);
     expect(await orders(page, phone)).toBe(0);
     // Nothing of it stays in the browser's storage.
@@ -241,7 +275,7 @@ test.describe("the build is swapped under the open tab", () => {
     swap();
     await placeOrder(page);
     if (!sameKey) {
-      await expect(page.getByText("What you filled in is still here")).toBeVisible();
+      await expect(page.getByText("Your order has not been placed yet")).toBeVisible();
       await checkFilled(page, phone);
       await placeOrder(page);
     }
