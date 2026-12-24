@@ -2,10 +2,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { container as appContainer } from "@medusajs/framework";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { CSVNormalizer } from "@medusajs/framework/utils";
+import { CSVNormalizer, MedusaError } from "@medusajs/framework/utils";
 import { auditActor, currentAuditActor } from "../../lib/audit/actor";
 import { recordAuditWithRetry, type AuditActor } from "../../lib/audit/record";
 import { stripSuccessorKeys, SUCCESSOR_METADATA_KEYS } from "../../lib/discontinued";
+import { checkProductText } from "../../lib/product-text-guard";
 import { PRODUCT_IN_STOCK_MIN } from "../../lib/stock-state";
 
 type ImportedProducts = {
@@ -50,6 +51,9 @@ CSVNormalizer.prototype.proccess = function (this: CSVNormalizer, ...args) {
     for (const [key, product] of Object.entries(group)) {
       // New products are keyed by handle, existing ones by id.
       if (stripSuccessorKeys(product)) handles.push(product.handle ?? key);
+      // The product text keys of issue 303 keep the content route's rules here too.
+      const error = checkProductText(product);
+      if (error) throw new MedusaError(MedusaError.Types.INVALID_DATA, error);
     }
   }
   // A large file is read in several parts within one upload request: the route's middleware

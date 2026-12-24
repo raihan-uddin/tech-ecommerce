@@ -11,12 +11,14 @@ import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
 import { getOrderDetail, requireCustomer } from "../../../../../lib/account.ts";
 import { cancelOrder } from "../../../../../lib/actions/account.ts";
 import { withQuery } from "../../../../../lib/auth.ts";
+import { backendClientHeaders } from "../../../../../lib/backend-headers.ts";
 import { storedAddressText } from "../../../../../lib/addresses.ts";
 import { areaName } from "../../../../../lib/area-names.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../../../lib/content.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
 import { paidOnline } from "../../../../../lib/order.ts";
+import { getReturnInfo } from "../../../../../lib/order-return.ts";
 import {
   etaDate,
   lineWarrantyMonths,
@@ -30,12 +32,15 @@ import { routes } from "../../../../../lib/routes.ts";
 // status, the timeline the backend records at launch (placed, handed to the courier, delivered;
 // or ready / collected for store pickup), courier and tracking number per shipment (manual
 // courier booking, #624), items, address and payment. Someone else's order id is a 404. The invoice
-// PDF comes through /api/account/orders/:id/invoice (issue 789). Returns, reviews and a courier
-// ETA are not available at launch: the phone banner uses the status line, never a made-up date.
+// PDF comes through /api/account/orders/:id/invoice (issue 789). "Request return" shows only
+// while the backend says a return can be requested (issue 230). Reviews and a courier ETA are
+// not available at launch: the phone banner uses the status line, never a made-up date.
 
 type Props = PageProps<"/[locale]/account/orders/[id]">;
 
 const card = "rounded-card border border-line-default bg-surface-card";
+const link =
+  "rounded-xs font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 /** Desktop header actions, and the same pair as a phone bar above the bottom nav. */
 function OrderActions({
@@ -87,10 +92,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const query = await searchParams;
   const path = withQuery(`${routes.accountOrders}/${id}`, query);
   const customer = await requireCustomer(locale, path);
-  const [t, tPdp, tCancel, messages, { order, tracking }, settings] = await Promise.all([
+  const [t, tPdp, tCancel, tReturn, messages, { order, tracking }, settings] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "pdp" }),
     getTranslations({ locale, namespace: "cancelOrder" }),
+    getTranslations({ locale, namespace: "returnRequest" }),
     getMessages({ locale }),
     getOrderDetail(locale, path, id),
     getBusinessSettings(),
@@ -116,6 +122,10 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const ordersHref = href(routes.accountOrders, locale);
   const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`;
   const helpHref = hasContentPage("help", locale) ? href(routes.help, locale) : null;
+  // Only a delivered order can be returned; the backend says whether, and until when.
+  const returns =
+    tracking.status === "delivered" ? await getReturnInfo(id, await backendClientHeaders()) : null;
+  const policyHref = hasContentPage("warranty", locale) ? href(routes.warranty, locale) : null;
 
   return (
     <AccountShell
@@ -163,6 +173,48 @@ export default async function OrderPage({ params, searchParams }: Props) {
         <NextIntlClientProvider messages={{ cancelOrder: messages.cancelOrder }}>
           <CancelOrder number={tracking.display_id} cancel={cancelOrder.bind(null, id)} />
         </NextIntlClientProvider>
+      ) : null}
+
+      {/* Return request (issue 230): the button only while a return can be requested. */}
+      {returns?.requested && query.return === "requested" ? (
+        <Alert variant="success">{tReturn("sent")}</Alert>
+      ) : null}
+      {returns &&
+      (returns.eligible ||
+        returns.requested ||
+        returns.block === "window_closed" ||
+        returns.block === "change_open" ||
+        returns.block === "request_limit") ? (
+        <div
+          data-testid="return-request"
+          className={cx(card, "flex flex-wrap items-center justify-between gap-3 p-5")}
+        >
+          <p className="text-body text-fg-secondary">
+            {returns.eligible && returns.deadline
+              ? tReturn("until", { date: formatDate(returns.deadline, locale) })
+              : returns.block === "change_open" || returns.block === "request_limit"
+                ? tReturn(returns.block)
+                : returns.requested
+                  ? tReturn("pending")
+                  : tReturn("closed")}
+            {policyHref ? (
+              <>
+                {" "}
+                <a href={policyHref} className={link}>
+                  {tReturn("policy")}
+                </a>
+              </>
+            ) : null}
+          </p>
+          {returns.eligible ? (
+            <ButtonLink
+              href={href(`${routes.accountOrders}/${id}/return`, locale)}
+              variant="secondary"
+            >
+              {tReturn("button")}
+            </ButtonLink>
+          ) : null}
+        </div>
       ) : null}
 
       <section aria-labelledby="tracking" className={cx(card, "p-6")}>

@@ -12,14 +12,14 @@
 //   disabled for more than 8 cameras, prod_32 (out of stock) is always listed disabled.
 // - Installation `self` gives no installation line; outside Dhaka is quoted separately.
 // - POST …/quote/email (issue 603): signed in only (401), to the account's own email (409
-//   no_email without one), answered with the masked address; GET /__mock/quote-emails lists them.
+//   no_email without one, email_not_confirmed until confirmed, issue 1588), answered with the masked address; GET /__mock/quote-emails lists them.
 // - POST /store/builder/leads (issue 610): "Book site survey" / "Talk to an engineer". Unknown
 //   keys are a 400 and a name starting with "fail" a 503, like the demand forms; otherwise 201
 //   with a request number. GET /__mock/builder-leads lists what was sent (newest first).
 // Off (404) unless the published theme has `flags.package_builder: true`, like the backend.
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { customerFor } from "./auth.ts";
+import { customerFor, emailConfirmed } from "./auth.ts";
 import { products } from "./fixtures.ts";
 
 // Every text has its Bangla, as the engine sends (package-builder-bangla.spec.ts checks /bn).
@@ -885,6 +885,9 @@ export function handleBuilder(
       const customer = customerFor(req);
       if (!customer) return json(res, 401, { type: "unauthorized", message: "Unauthorized" });
       if (!customer.email) return json(res, 409, { type: "not_allowed", code: "no_email" });
+      if (!emailConfirmed(customer)) {
+        return json(res, 409, { type: "not_allowed", code: "email_not_confirmed" });
+      }
       const request = (body.request ?? {}) as { answers?: Answers; picks?: Picks };
       const r = build(request.answers ?? {}, request.picks ?? {}) as unknown as {
         status: string;
