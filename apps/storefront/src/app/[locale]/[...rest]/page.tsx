@@ -10,7 +10,7 @@ import { ListingBusy, ListingLoadMore } from "../../../components/category/LoadM
 import { ReadMore } from "../../../components/category/ReadMore.tsx";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { ListingControls } from "../../../components/category/ListingControls.tsx";
@@ -68,7 +68,7 @@ import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
 import { seoTemplates } from "../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
-import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, itemListJsonLd } from "../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
@@ -382,12 +382,11 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
     ),
   );
   setRequestLocale(locale);
-  const [t, tFilters, tCommon, tProduct, messages] = await Promise.all([
+  const [t, tFilters, tCommon, tProduct] = await Promise.all([
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "filters" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "product" }),
-    getMessages({ locale }),
   ]);
   const origin = siteUrl();
   // Paging and sorting stay on this page (a landing page keeps its clean URL).
@@ -569,6 +568,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
     (await getStorefrontSettings().catch(() => null))?.home_banners,
   );
 
+  const itemList = itemListJsonLd(listing.items, listing.from, listing.total, locale, origin);
   return (
     <main
       id="main"
@@ -585,17 +585,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
           origin,
         ),
       )}
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "ItemList",
-        numberOfItems: listing.total,
-        itemListElement: listing.items.map((p, i) => ({
-          "@type": "ListItem",
-          position: listing.from + i,
-          url: localeUrl(p.path, locale, origin),
-          name: p.title,
-        })),
-      })}
+      {itemList ? jsonLd(itemList) : null}
 
       <Breadcrumb
         // Phones (TM-02): no breadcrumb; the header's back and menu do that job there.
@@ -785,7 +775,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
                   priorityCount={2}
                   columns={3}
                   view={state.view}
-                  quickView={{ cart: messages.cart }}
+                  quickView
                   gaList={{ id: "category", name: node.name }}
                 />
               </ListingLoadMore>

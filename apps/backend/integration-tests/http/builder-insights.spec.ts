@@ -8,6 +8,8 @@ import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
@@ -217,7 +219,7 @@ medusaIntegrationTestRunner({
           unit_price,
           metadata,
         });
-        const [cart] = await container.resolve(Modules.CART).createCarts([
+        const [cart, otherCart] = await container.resolve(Modules.CART).createCarts([
           {
             currency_code: "bdt",
             items: [
@@ -233,7 +235,7 @@ medusaIntegrationTestRunner({
         ]);
         // Orders: a package with installation (9,000), a package the customer installs (3,000),
         // two without a package (500 and 1,500; the second holds the product of a "notify me"
-        // alert), and a cancelled package order that counts nowhere.
+        // alert), and a cancelled package order and a draft order that count nowhere.
         const order = async (items: object[], customer_id?: string) =>
           (
             await container
@@ -254,10 +256,17 @@ medusaIntegrationTestRunner({
           line("Camera", 90000, pkg("pkg_dddddddddddddddd", "camera", "band")),
         ]);
         await container.resolve(Modules.ORDER).cancel(cancelled.id);
-        await container.resolve(ContainerRegistrationKeys.LINK).create({
-          [Modules.ORDER]: { order_id: ordered.id },
-          [Modules.CART]: { cart_id: cart!.id },
-        });
+        // The draft (issue 1637): staff drafted the alerted product for the customer who did not
+        // order it, from the cart of the quotation that was never ordered.
+        const draft = await order(
+          [{ ...line("Router", 1500, {}), variant_id: "variant_router" }],
+          "cus_other",
+        );
+        await pg().raw(`update "order" set is_draft_order = true where id = '${draft.id}'`);
+        await container.resolve(ContainerRegistrationKeys.LINK).create([
+          { [Modules.ORDER]: { order_id: ordered.id }, [Modules.CART]: { cart_id: cart!.id } },
+          { [Modules.ORDER]: { order_id: draft.id }, [Modules.CART]: { cart_id: otherCart!.id } },
+        ]);
         const account = container.resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
         await account.createSavedPackages({
           customer_id: "cus_test",
@@ -285,8 +294,8 @@ medusaIntegrationTestRunner({
             cart_id: cart!.id,
           },
           { ...quote, number: "Q-2026-00002", source: "staff" },
-          // Quoted and never ordered.
-          { ...quote, number: "Q-2026-00003" },
+          // Quoted and never ordered: its cart only became a draft order.
+          { ...quote, number: "Q-2026-00003", cart_id: otherCart!.id },
         ]);
         await account.createSharedPackages({
           code: "S".repeat(22),
@@ -354,6 +363,21 @@ medusaIntegrationTestRunner({
         });
         expect(res.data.quote_to_order).toEqual({ quotations: 2, ordered_within_7_days: 1 });
         expect(res.data.notify_me).toEqual({ notified: 3, notified_with_account: 2, purchased: 1 });
+
+        // A role that may edit the rules but not see orders (issue 1637) gets the same numbers
+        // without the order figures: no order total, average or installation share.
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const role = await rbac.createRoles({
+          key: "builder_only",
+          name: { en: "Builder only", bn: "Builder only" },
+          description: { en: "", bn: "" },
+          base_role_key: "support_readonly",
+        });
+        await rbac.createRolePermissions({ role_id: role.id, permission_key: "builder.edit" });
+        const limited = await insights((await staffUser(container, "builder_only")).headers);
+        expect(limited.status).toBe(200);
+        expect(limited.data).toEqual({ ...res.data, orders: undefined });
+        expect(limited.data).not.toHaveProperty("orders");
 
         // Another range has none of it; a bad range is refused.
         const before = await insights(manager.headers, "?from=2020-01-01&to=2020-01-31");

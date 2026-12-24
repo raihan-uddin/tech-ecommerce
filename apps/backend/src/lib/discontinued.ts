@@ -29,21 +29,26 @@ export const SUCCESSOR_METADATA_KEYS = ["successor_id", "redirect_to_successor"]
 /**
  * Takes the keys that only audited routes may write out of a product write's metadata, in
  * place: the core product routes, the batch route and Medusa's CSV import (issue 1316).
+ * Returns whether one of those keys was sent.
  */
-export function stripSuccessorKeys(holder: { metadata?: unknown } | null | undefined) {
+export function stripSuccessorKeys(holder: { metadata?: unknown } | null | undefined): boolean {
   const meta = holder?.metadata;
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
-  const rec = meta as Record<string, unknown>;
+  if (meta === undefined) return false;
+  if (meta !== null && (typeof meta !== "object" || Array.isArray(meta))) return false;
+  const rec = (meta ?? {}) as Record<string, unknown>;
   const had = Object.keys(rec).length;
   for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
   // The product's own low-stock level is set through its audited route only (issue 817).
   delete rec[PRODUCT_IN_STOCK_MIN];
+  const stripped = Object.keys(rec).length < had;
   if (rec.manufacturer_discontinued === false) {
     rec.redirect_to_successor = false;
   }
-  // Medusa merges product metadata only when the update has a key: an empty object replaces it
-  // and would wipe everything stored. Nothing left to write means no metadata change at all.
-  if (had && !Object.keys(rec).length) delete holder!.metadata;
+  // Medusa merges product metadata only when the update has a key: `null` or an empty object
+  // replaces it and would wipe everything stored, guarded keys included (issue 1627). Nothing
+  // to write means no metadata change at all; one key is still cleared by sending it as "".
+  if (!Object.keys(rec).length) delete holder!.metadata;
+  return stripped;
 }
 
 /** Whether a product's metadata marks it as permanently redirected to a successor (issue 179). */
