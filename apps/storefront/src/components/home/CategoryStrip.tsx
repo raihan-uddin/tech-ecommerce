@@ -1,6 +1,6 @@
 import { cx } from "@technova/ui";
 import Image from "next/image";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 export interface StripCategory {
   id: string;
@@ -38,10 +38,13 @@ export function CategoryStrip({
       </h2>
       <ul
         data-testid="category-strip"
+        // At most this many columns, known before the tiles arrive: `auto-fit` alone would size the
+        // columns by the tiles received so far, and they would jump while the page still loads.
+        style={{ "--tiles": categories.length } as CSSProperties}
         className={cx(
           "flex gap-2.5 overflow-x-auto max-md:-mx-gutter max-md:px-gutter max-md:pb-1",
           "md:grid md:grid-cols-4 md:gap-3 md:overflow-visible",
-          "lg:grid lg:grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] lg:gap-x-2 lg:gap-y-4 lg:overflow-visible lg:rounded-tile lg:border lg:border-line-default lg:bg-surface-card lg:px-2 lg:py-4.5",
+          "lg:grid lg:grid-cols-[repeat(auto-fill,minmax(max(7rem,calc(100%/var(--tiles)-0.5rem)),1fr))] lg:gap-x-2 lg:gap-y-4 lg:overflow-visible lg:rounded-tile lg:border lg:border-line-default lg:bg-surface-card lg:px-2 lg:py-4.5",
         )}
       >
         {categories.map((c) => (

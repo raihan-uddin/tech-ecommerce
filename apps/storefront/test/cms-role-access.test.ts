@@ -392,6 +392,9 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
       expect(await shop()).toContain(`https://shop.example.test/bn/guides/${slug}`);
       expect(await shop()).not.toContain(`dropped-${run}`);
       await payload.jobs.run({ silent: true });
+      // The signals leave after the save, on a busy machine well after it. Once both are out, a
+      // short wait shows that no second one follows.
+      await vi.waitFor(() => expect(new Set(pings.map((p) => p.to)).size).toBe(2), 10_000);
       await settle();
       const path = `/guides/${slug}`;
       expect(pings.filter((p) => p.to === "indexnow").map((p) => p.body.urlList)).toEqual([
@@ -420,6 +423,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
       await makeDue();
       await payload.jobs.run({ silent: true });
       await hidden();
+      await vi.waitFor(() => expect(pings).not.toEqual([]), 10_000);
       await settle();
       expect(pings.map((p) => [p.to, p.body.tags])).toEqual([["shop", ["cms:posts"]]]);
     } finally {
