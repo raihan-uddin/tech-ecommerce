@@ -373,6 +373,14 @@ medusaIntegrationTestRunner({
       const saveSetting = (headers: object) =>
         post("/admin/settings/delivery", { value: { free_over: 5000 } }, headers);
 
+      // A shop installed before this rule still has these in its stored role.
+      const [developer] = await rbac.listRoles({ key: "developer" });
+      await rbac.createRolePermissions(
+        ["settings.edit", "integrations.keys.edit"].map((permission_key) => ({
+          role_id: developer!.id,
+          permission_key,
+        })),
+      );
       expect((await give(id)).status).toBe(200);
       const plain = await signIn(id);
       for (const key of [...EXTRAS, "refunds.create"])

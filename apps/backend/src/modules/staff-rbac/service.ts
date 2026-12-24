@@ -136,14 +136,14 @@ class StaffRbacModuleService extends MedusaService({
     ]);
     const role = userRole?.role.key ?? null;
     const support = role === DEVELOPER_ROLE ? runningSupport(security) : null;
+    const stored = userRole?.role.permissions.map((p) => p.permission_key) ?? [];
+    // A shop installed before issue 291 still has some extras in its stored Developer role: they
+    // count only when the Owner gave them.
+    const extras: readonly string[] = SUPPORT_EXTRAS;
+    const own = role === DEVELOPER_ROLE ? stored.filter((key) => !extras.includes(key)) : stored;
     return {
       role,
-      permissions: [
-        ...new Set([
-          ...(userRole?.role.permissions.map((p) => p.permission_key) ?? []),
-          ...(support?.extras ?? []),
-        ]),
-      ],
+      permissions: [...new Set([...own, ...(support?.extras ?? [])])],
       disabled: accountOff(security, role),
       sessions_revoked_at: security?.sessions_revoked_at ?? null,
       location_id: userRole?.location_id ?? null,

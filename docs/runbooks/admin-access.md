@@ -55,7 +55,7 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 4. They enrol two-factor sign-in in their profile.
 5. Content writers also need a CMS account, made by the Owner in `/cms`. The two admins have separate accounts.
 
-Our own support account has the Developer role and works only while the Owner gives it support access: a reason and 1, 24 or 72 hours. It ends by itself, or earlier when the Owner ends it.
+Our own support account has the Developer role and works only while the Owner gives it support access: a reason and 1, 24 or 72 hours. It ends by itself, or earlier when the Owner ends it. **It covers the shop admin only:** `/cms` has its own accounts, so a CMS account for our support is made and removed there by the Owner.
 
 - **Rolling back to a release without support access (#291):** run the down migration of `staff_rbac` first. The support account is then off, and nothing of the access stays stored.
 - **Rolled back without that, and the Owner pressed Disable on the old release:** once the new release is back, end the support access by hand. Otherwise it runs again until its end time.
