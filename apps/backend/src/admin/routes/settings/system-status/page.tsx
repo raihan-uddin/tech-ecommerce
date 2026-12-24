@@ -44,8 +44,8 @@ export default function SystemStatusPage() {
       <PageHeader
         title={TITLE}
         help={{
-          en: "Emails about orders, stock and price alerts, and reviews, and emails that tell staff about new requests.",
-          bn: "অর্ডার, স্টক ও দামের অ্যালার্ট এবং রিভিউয়ের ইমেইল, আর নতুন অনুরোধ এলে স্টাফকে জানানোর ইমেইল।",
+          en: "Emails about orders, stock and price alerts, and reviews.",
+          bn: "অর্ডার, স্টক ও দামের অ্যালার্ট এবং রিভিউয়ের ইমেইল।",
         }}
       />
       {status.error && (

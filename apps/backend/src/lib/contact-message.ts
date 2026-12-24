@@ -38,11 +38,8 @@ export function renderContactEmail(b: ContactEntry, ticketNumber: string) {
       .map(([k, v]) => `<tr><td><b>${escapeHtml(k)}</b></td><td>${escapeHtml(v)}</td></tr>`)
       .join("") +
     `</table><p style="white-space:pre-wrap">${escapeHtml(b.message)}</p>`;
-  return {
-    subject: `Website message ${ticket} from ${oneLine(b.name).slice(0, 80)}`,
-    text,
-    html,
-  };
+  // No name in the subject: it shows on a locked phone and stays in mail logs.
+  return { subject: `Website message ${ticket}`, text, html };
 }
 
 /**

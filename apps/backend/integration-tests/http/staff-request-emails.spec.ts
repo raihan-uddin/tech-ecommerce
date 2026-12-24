@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { asValue } from "@medusajs/framework/awilix";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
+import runRetries, { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import runAlerts, { announceProductRequests } from "../../src/jobs/staff-request-alerts";
 import { sendBuilderLead } from "../../src/lib/builder-lead";
 import { erasePersonalData } from "../../src/lib/personal-data";
@@ -97,19 +97,21 @@ medusaIntegrationTestRunner({
         expect(brevo.sent).toHaveLength(2);
       });
 
-      it("a ticket erased or closed before the retry is not emailed any more", async () => {
+      it("a ticket erased, taken up or closed before the retry is not emailed any more", async () => {
         recipients = [STAFF[0]!];
         brevo.down = true;
         await message();
         await message();
-        const [a, b] = await demand.listContactTickets({});
+        await message();
+        const [a, b, c] = await demand.listContactTickets({});
         // What an erase leaves (lib/personal-data.ts).
         await demand.updateContactTickets({ id: a!.id, name: "Erased", phone: null, message: "" });
         await demand.updateContactTickets({ id: b!.id, status: "closed" });
+        await demand.updateContactTickets({ id: c!.id, status: "in_progress" });
         brevo.down = false;
         await retryFailedEmails(getContainer(), later(11));
         expect(brevo.sent).toHaveLength(0);
-        expect((await rows()).map((r) => r.status)).toEqual(["success", "success"]);
+        expect((await rows()).map((r) => r.status)).toEqual(["success", "success", "success"]);
       });
 
       it("a builder lead goes the same way", async () => {
@@ -128,8 +130,25 @@ medusaIntegrationTestRunner({
         brevo.down = false;
         await retryFailedEmails(getContainer(), later(11));
         expect(brevo.sent).toHaveLength(2);
-        expect(brevo.sent[0]!.subject).toBe("Talk to an engineer R-2026-00001 from Asha Karim");
+        expect(brevo.sent[0]!.subject).toBe("Talk to an engineer R-2026-00001");
+        expect(brevo.sent[0]!.text).toContain("Name: Asha Karim");
         expect(brevo.sent[0]!.text).toContain("Area: Uttara");
+        // A lead a colleague already has is not announced by a late retry.
+        brevo.down = true;
+        const other = await demand.createBuilderLeads({
+          lead_number: "R-2026-00002",
+          kind: "site_survey",
+          name: "Asha Karim",
+          phone: "01700000001",
+          area: "Uttara",
+          package: null,
+          locale: "en",
+        });
+        await sendBuilderLead(getContainer(), other.id);
+        await demand.updateBuilderLeads({ id: other.id, status: "in_progress" });
+        brevo.down = false;
+        await retryFailedEmails(getContainer(), later(11));
+        expect(brevo.sent).toHaveLength(2);
       });
 
       it("product requests: one email per address with their number, never who asked; told once", async () => {
@@ -159,6 +178,36 @@ medusaIntegrationTestRunner({
         brevo.down = false;
         await retryFailedEmails(container, later(13));
         expect(brevo.sent.map((m) => m.subject)).toEqual(["New product request"]);
+      });
+
+      it("after an outage of two hours, two retry jobs at once send each email once", async () => {
+        const container = getContainer();
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        recipients = [STAFF[0]!];
+        brevo.down = true;
+        for (const minute of [1, 31, 61, 91]) {
+          resetRateLimits();
+          expect((await request()).status).toBe(201);
+          await pg.raw(
+            `update product_request set created_at = now() + ? * interval '1 minute'
+              where created_at = (select max(created_at) from product_request where created_at <= now())`,
+            [minute],
+          );
+          expect(await announceProductRequests(container, later(minute + 4))).toBe(1);
+        }
+        expect((await rows()).map((r) => r.status)).toEqual(Array(4).fill("failure"));
+        const [first] = await demand.listProductRequests({}, { order: { created_at: "ASC" } });
+        await demand.updateProductRequests({ id: first!.id, status: "called" });
+
+        brevo.down = false;
+        // The jobs take the time from the clock.
+        await pg.raw("update notification set created_at = created_at - interval '2 hours'");
+        await Promise.all([runRetries(container), runRetries(container)]);
+        await runRetries(container);
+        expect(brevo.sent.map((m) => m.subject)).toEqual(Array(3).fill("New product request"));
+        expect((await rows()).map((r) => r.status)).toEqual(Array(4).fill("success"));
+        expect(await announceProductRequests(container, later(125))).toBe(0);
+        expect(brevo.sent).toHaveLength(3);
       });
 
       it("several requests: the sentence says how many; one address that was not told gets them at the next run", async () => {

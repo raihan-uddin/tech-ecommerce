@@ -167,11 +167,8 @@ export function renderLeadEmail(
     `</table>` +
     (b.note ? `<p style="white-space:pre-wrap">${escapeHtml(b.note)}</p>` : "") +
     `<p><b>Package</b></p><ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`;
-  return {
-    subject: `${KIND_LABEL[b.kind]} ${number} from ${oneLine(b.name).slice(0, 80)}`,
-    text,
-    html,
-  };
+  // No name in the subject, as in the contact form's email.
+  return { subject: `${KIND_LABEL[b.kind]} ${number}`, text, html };
 }
 
 /** Emails a stored lead to the order-alert recipients, like the contact form. Never throws. */

@@ -17,7 +17,7 @@ import {
 // entry's id only, never a name, mobile or message; the email is built from the entry when it is
 // sent (first try or a retry), so erasing the entry also ends an email that still waits.
 
-/** Closed or erased by now, or nothing left to tell: the email is not sent and not retried. */
+/** Taken up by staff or erased by now, or nothing left to tell: the email is not sent and not retried. */
 export class NothingToTell extends Error {}
 
 /** Products named in one product request email; the rest is a number. */
@@ -40,7 +40,7 @@ async function contactMessage(container: MedusaContainer, { entry_id }: Data): P
   if (!entry_id) throw new Error("Email has no entry_id");
   const [t] = await demandOf(container).listContactTickets({ id: entry_id }, { take: 1 });
   // An erase blanks the message.
-  if (!t || t.status === "closed" || !t.message) throw new NothingToTell();
+  if (!t || t.status !== "open" || !t.message) throw new NothingToTell();
   return renderContactEmail({ ...t, attachment: t.attachment_key }, t.ticket_number);
 }
 
@@ -48,7 +48,7 @@ async function builderLead(container: MedusaContainer, { entry_id }: Data): Prom
   if (!entry_id) throw new Error("Email has no entry_id");
   const [lead] = await demandOf(container).listBuilderLeads({ id: entry_id }, { take: 1 });
   // An erase blanks the mobile.
-  if (!lead || lead.status === "closed" || !lead.phone) throw new NothingToTell();
+  if (!lead || lead.status !== "open" || !lead.phone) throw new NothingToTell();
   return renderLeadEmail(lead, lead.lead_number, lead.package as unknown as LeadPackage | null);
 }
 
