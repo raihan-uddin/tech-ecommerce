@@ -1,12 +1,17 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { pathToRegexp } from "next/dist/compiled/path-to-regexp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import config from "../next.config.ts";
 import { edgeCacheRules } from "../src/lib/query-route.ts";
 
 // The CMS (/cms and everything below it) is never kept by a cache, signed in or not; the shop's
 // pages keep their edge caching (issue 1741). Read from the real next.config.ts.
+
+// next.config.ts needs CLIENT when it loads; without one, use the client vitest.config.ts chose.
+vi.hoisted(() => {
+  process.env.CLIENT ??= JSON.parse(process.env.TN_SITE!).id;
+});
 
 /** The Cache-Control next.config.ts gives a plain page request: the last matching rule wins. */
 async function cacheControl(path: string): Promise<string | undefined> {
