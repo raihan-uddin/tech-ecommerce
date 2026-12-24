@@ -53,7 +53,7 @@ const STEP_NAMES: Pair[] = [
   { en: "Cameras", bn: "ক্যামেরা" },
   { en: "Recorder", bn: "রেকর্ডার" },
   { en: "Storage", bn: "স্টোরেজ" },
-  { en: "Accessories", bn: "অ্যাক্সেসরি" },
+  { en: "Accessories", bn: "অ্যাক্সেসরিজ" },
   { en: "Review", bn: "রিভিউ" },
 ];
 
@@ -321,11 +321,11 @@ export function BuilderInsights() {
                   },
                 },
                 {
-                  label: { en: "Notify me → purchase", bn: "নোটিফাই মি → ক্রয়" },
+                  label: { en: "Notify me → purchase", bn: "“স্টকে এলে জানান” → কেনা" },
                   value: `${d.notify_me.purchased} (${percent(share(d.notify_me.purchased, d.notify_me.notified_with_account))})`,
                   note: {
                     en: `of ${d.notify_me.notified_with_account} alerts sent to signed-in customers; ${d.notify_me.notified - d.notify_me.notified_with_account} sent to guests cannot be followed`,
-                    bn: `সাইন-ইন করা গ্রাহকদের পাঠানো ${d.notify_me.notified_with_account}টি অ্যালার্টের মধ্যে; অতিথিদের পাঠানো ${d.notify_me.notified - d.notify_me.notified_with_account}টি অনুসরণ করা যায় না`,
+                    bn: `লগইন করা গ্রাহকদের পাঠানো ${d.notify_me.notified_with_account}টি অ্যালার্টের মধ্যে; অতিথিদের পাঠানো ${d.notify_me.notified - d.notify_me.notified_with_account}টি অনুসরণ করা যায় না`,
                   },
                 },
                 {

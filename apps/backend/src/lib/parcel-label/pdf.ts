@@ -32,7 +32,7 @@ const T = {
     parcel: (n: number, count: number) => `পার্সেল ${n} / ${count}`,
     courier: "কুরিয়ার",
     tracking: "ট্র্যাকিং নম্বর",
-    cod: "ক্যাশ অন ডেলিভারি (COD)",
+    cod: "ক্যাশ নিতে হবে (COD)",
     nothing: "কোনো ক্যাশ নিতে হবে না",
   },
 } as const;

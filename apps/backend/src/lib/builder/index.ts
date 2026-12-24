@@ -8,7 +8,7 @@ import type {
   OptionStep,
   QuickQuoteRequest,
 } from "@technova/clients/builder" with { "resolution-mode": "import" };
-import type { EngineContext, Part } from "@technova/clients/builder-engine" with {
+import type { EngineContext, Part } from "@technova/clients/builder-parts" with {
   "resolution-mode": "import",
 };
 import { ATTRIBUTE_MODULE } from "../../modules/attribute";

@@ -15,7 +15,7 @@ Mostly for the owner and the manager. Where: **Settings**.
 | Delivery | Fees (inside Dhaka and outside), free delivery above an amount (empty = off) |
 | Payments | The customer fee for online payment (percent), if online payment is on |
 | Couriers | Courier booking from the admin (off at launch) |
-| Integrations | Transactional email (Brevo key, sender and **live** mode), Google Analytics 4 id, payment company keys |
+| Integrations | Transactional email (Brevo key, sender and **live** mode), Google Analytics 4 id, payment company keys. Only the Owner can change the email, payment and courier cards |
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 
@@ -31,7 +31,7 @@ Bangla address fields start empty: until you fill them the Bangla shop shows the
 
 - **Invite** a person with their own email and pick **one role**: Owner, Order manager, Content & SEO, Writer and so on. `[screenshot]`
 - The person gets an **invite email** with a link (it works once; **Resend** sends a new one). If no email arrives, Settings → Users → Invite → … → *Copy invite link* and send it yourself.
-- **Cloudflare Access** (the email code before the admin login): once *Integrations → Cloudflare Access (staff sync)* is saved, inviting someone lets their email through automatically. Without the sync, add the email by hand (`docs/runbooks/cloudflare-access.md`).
+- **Cloudflare Access** (the email code before the admin login): once *Integrations → Cloudflare Access (staff sync)* is saved (only the Owner can change it), inviting someone lets their email through automatically. Without the sync, add the email by hand (`docs/runbooks/cloudflare-access.md`).
 - **When someone leaves, the same day:** switch their account off here. With the sync, this also takes their email out of Cloudflare Access; without it, remove it there by hand too. Answers they gave to customer questions under their own name keep showing that name on the product pages (and to Google). To take the name off: *Reviews & questions → Questions*, type their name in the search box, and choose **Answer as: The shop** on each answer.
 - **Forgot password:** staff use *Forgot password* on the admin sign-in page and get an email link that works once, for 15 minutes.
 - The last active Owner cannot be switched off or demoted.

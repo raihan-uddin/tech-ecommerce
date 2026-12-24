@@ -1,8 +1,18 @@
-import { MedusaService } from "@medusajs/framework/utils";
+import { isDeepStrictEqual } from "node:util";
+import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
+import type { Context } from "@medusajs/framework/types";
+import {
+  generateEntityId,
+  InjectManager,
+  InjectTransactionManager,
+  MedusaContext,
+  MedusaService,
+} from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { decryptSecret, encryptSecret } from "../../lib/secrets/encryption";
 import { connectorDef, CONNECTORS, type ConnectorDef } from "./catalog";
 import { IntegrationConnector } from "./models/integration-connector";
+import { WebhookEvent } from "./models/webhook-event";
 
 export type Values = Record<string, string>;
 /** Secret fields as encrypted envelopes, as stored. */
@@ -89,6 +99,8 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
     slug,
     name: def.name,
     category: def.category,
+    // Lets the admin show the connector read-only; the server enforces it (connectorGuard).
+    edit_requires: def.edit_requires ?? null,
     configured: isConfigured(def, values),
     fields: def.fields.map((f) => ({
       key: f.key,
@@ -110,10 +122,29 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
  * Integrations connector store (#432). Writes go through the `update-integration-connector`
  * workflow (audited, fail-closed). `getConfig` is for server code only.
  */
-class IntegrationsModuleService extends MedusaService({ IntegrationConnector }) {
+class IntegrationsModuleService extends MedusaService({
+  IntegrationConnector,
+  WebhookEvent,
+}) {
   async getRow(slug: string): Promise<ConnectorRow | null> {
     const [row] = await this.listIntegrationConnectors({ slug });
     return (row as ConnectorRow | undefined) ?? null;
+  }
+
+  /**
+   * Writes `settings` and `credentials` as given. Medusa merges a JSON column on update, so a
+   * field left out would stay: both columns are emptied first, in the same transaction.
+   */
+  @InjectTransactionManager()
+  async replaceValues(
+    { id, ...data }: Pick<ConnectorRow, "id" | "settings" | "credentials"> & Partial<ConnectorRow>,
+    @MedusaContext() sharedContext: Context = {},
+  ) {
+    await this.updateIntegrationConnectors(
+      { id, settings: null, credentials: null },
+      sharedContext,
+    );
+    return await this.updateIntegrationConnectors({ id, ...data }, sharedContext);
   }
 
   /** Decrypted values, or null when the connector is unknown or not fully configured. */
@@ -134,6 +165,76 @@ class IntegrationsModuleService extends MedusaService({ IntegrationConnector }) 
   async view(slug: string) {
     const def = connectorDef(slug);
     return def ? publicView(slug, def, await this.getRow(slug)) : null;
+  }
+
+  /**
+   * The result of "Test connection", for the row that was tested. False, and nothing is stored,
+   * when its settings or keys were saved again since: the result is not about the new ones. Call
+   * it under the connector's lock. The message never holds a key.
+   */
+  async saveTest(tested: ConnectorRow, ok: boolean, message: string | null): Promise<boolean> {
+    const row = await this.getRow(tested.slug);
+    if (
+      !row ||
+      !isDeepStrictEqual([row.settings, row.credentials], [tested.settings, tested.credentials])
+    ) {
+      return false;
+    }
+    await this.updateIntegrationConnectors({
+      id: row.id,
+      last_test_at: new Date(),
+      last_test_ok: ok,
+      last_test_message: message?.slice(0, 300) ?? null,
+    });
+    return true;
+  }
+
+  /**
+   * Stores an inbound event once. `created` is false when the same event (same source, same
+   * hash) is already stored: then only its `deliveries` count goes up. One statement, so two
+   * arriving at once store one row and nothing can delete the row between the insert and the
+   * count; any database error is thrown. `payload` must already be cut down to the fields the
+   * source allows.
+   */
+  @InjectManager()
+  async storeInboundEvent(
+    event: {
+      source: string;
+      eventHash: string;
+      reference?: string | null;
+      payload: Record<string, unknown>;
+    },
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<{ id: string; created: boolean }> {
+    // xmax is 0 only on a row this statement inserted (an updated row carries the updater's id).
+    const [row] = await sharedContext.manager!.execute<{ id: string; created: boolean }[]>(
+      `insert into "webhook_event" ("id", "source", "event_hash", "reference", "payload")
+       values (?, ?, ?, ?, ?::jsonb)
+       on conflict ("source", "event_hash") where deleted_at is null
+       do update set "deliveries" = "webhook_event"."deliveries" + 1, "updated_at" = now()
+       returning "id", (xmax = 0) as "created"`,
+      [
+        generateEntityId(undefined, "whev"),
+        event.source,
+        event.eventHash,
+        event.reference ?? null,
+        JSON.stringify(event.payload),
+      ],
+    );
+    return { id: row!.id, created: row!.created };
+  }
+
+  /** Deletes inbound events not touched since `before`; the number deleted. */
+  @InjectManager()
+  async pruneInboundEvents(
+    before: Date,
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<number> {
+    const rows = await sharedContext.manager!.execute<{ id: string }[]>(
+      `delete from "webhook_event" where "updated_at" < ? returning "id"`,
+      [before],
+    );
+    return rows.length;
   }
 }
 

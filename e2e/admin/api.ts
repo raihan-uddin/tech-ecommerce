@@ -27,7 +27,7 @@ export async function ok<T = Record<string, unknown>>(res: APIResponse): Promise
 }
 
 /** The sales channel the shop sells on: the one its (first) stock location serves. */
-async function shopChannel(owner: APIRequestContext): Promise<string> {
+export async function shopChannel(owner: APIRequestContext): Promise<string> {
   const location = await firstLocation(owner);
   const { stock_location } = await ok<{ stock_location: { sales_channels: { id: string }[] } }>(
     await owner.get(`/admin/stock-locations/${location.id}?fields=sales_channels.id`),

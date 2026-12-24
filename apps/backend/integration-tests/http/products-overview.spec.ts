@@ -122,6 +122,8 @@ medusaIntegrationTestRunner({
           out_of_stock: 1,
           missing_seo: 1,
           missing_content: 1,
+          unique_content: 0,
+          distributor_copy: 3,
           needs_photo: 1,
           noindex: 1,
           needs_check: 0,
@@ -151,6 +153,54 @@ medusaIntegrationTestRunner({
         }
         const low = (await get("?tab=low_stock")).data.products[0];
         expect(low).toMatchObject({ stock_state: "low", low_stock_qty: 2 });
+      });
+
+      it("content status: a product is distributor copy until staff mark it unique; filter and counts follow (issue 303)", async () => {
+        const all = await get("");
+        const status = (res: typeof all) =>
+          Object.fromEntries(
+            (res.data.products as { title: string; content_status: string }[]).map((p) => [
+              p.title,
+              p.content_status,
+            ]),
+          );
+        expect(status(all)).toEqual({
+          "Alpha camera": "distributor_copy",
+          "Bravo camera": "distributor_copy",
+          "Charlie recorder": "distributor_copy",
+          "Delta recorder": "missing",
+        });
+        const copies = await get("?tab=distributor_copy");
+        expect(titles(copies)).toEqual(["Alpha camera", "Bravo camera", "Charlie recorder"]);
+        expect(copies.data.count).toBe(3);
+
+        // A Writer marks one as the shop's own text through the content route.
+        const alpha = all.data.products[0].id;
+        const marked = await api.post(
+          `/admin/products/${alpha}/content`,
+          { content_status: "unique" },
+          { headers: writer, ...ok },
+        );
+        expect(marked.status).toBe(200);
+        const after = await get("?tab=distributor_copy", writer);
+        expect(titles(after)).toEqual(["Bravo camera", "Charlie recorder"]);
+        expect(after.data.counts).toMatchObject({
+          unique_content: 1,
+          distributor_copy: 2,
+          missing_content: 1,
+        });
+        expect(titles(await get("?tab=unique_content"))).toEqual(["Alpha camera"]);
+        expect(titles(await get("?tab=published&also=distributor_copy"))).toEqual([
+          "Charlie recorder",
+        ]);
+        // The mark alone does not make a product without a description unique.
+        const delta = all.data.products[3].id;
+        await api.post(
+          `/admin/products/${delta}/content`,
+          { content_status: "unique" },
+          { headers: owner, ...ok },
+        );
+        expect(status(await get("?q=delta"))).toEqual({ "Delta recorder": "missing" });
       });
 
       it("filters work together with search and paging", async () => {
