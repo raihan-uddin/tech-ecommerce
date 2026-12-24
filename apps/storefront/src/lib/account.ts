@@ -24,6 +24,7 @@ import {
 } from "./warranty.ts";
 import { storeGet } from "./data/store.ts";
 import { tags } from "./data/tags.ts";
+import { isId } from "./id.ts";
 
 const gone = (err: unknown) =>
   err instanceof FetchError && (err.status === 401 || err.status === 403);
@@ -309,7 +310,7 @@ export async function getOrderDetail(
   path: string,
   id: string,
 ): Promise<OrderDetail> {
-  if (!/^[\w-]{1,64}$/.test(id)) notFound();
+  if (!isId(id)) notFound();
   return signedIn(locale, path, async () => {
     const headers = await backendClientHeaders();
     try {
