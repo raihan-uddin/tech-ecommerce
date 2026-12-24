@@ -207,7 +207,7 @@ export async function loadOverview(
  * live row count and the latest `updated_at` (a soft delete changes the count, any edit the
  * date). Products (title, handle, status, photo, description, metadata), variants (SKUs, stock
  * tracking), the variant ↔ inventory links, stock levels (stocked and reserved quantities), the
- * open checks and the shop settings (the stock threshold). One round trip of a few milliseconds,
+ * open checks, the shop settings (the stock threshold) and the locations the shop sells from. One round trip of a few milliseconds,
  * read by the server process itself, so it is right whichever process (server or worker) made
  * the change: no event has to reach this process. null when it cannot be read: no caching.
  */
@@ -220,6 +220,10 @@ const STAMP_TABLES = [
   "inventory_level",
   "product_check",
   "shop_setting",
+  // The locations the shop sells from (issue 1761).
+  "store",
+  "stock_location",
+  "sales_channel_stock_location",
 ] as const;
 
 export async function overviewStamp(container: MedusaContainer): Promise<string | null> {

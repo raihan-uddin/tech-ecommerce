@@ -82,6 +82,7 @@ What to do with the email:
 - An order email is not lost by this: emails are stored and sent again by the `retry-failed-emails` job ([order-emails.md](order-emails.md)). Search is repaired by [search-reindex.md](search-reindex.md).
 - Failed events stay in Redis for 7 days (the newest 500 at most), finished ones are removed at once. To see them: `docker exec <project>-redis-1 redis-cli zrevrange RedisEventBusService:events-queue:failed 0 20`, then `hgetall RedisEventBusService:events-queue:<id>`.
 - A scheduled job that fails every time emails on every run of the script until it is fixed.
+- `[jobs] ALERT stock: no stock location is linked to the shop's sales channel` (issue 1761): the cart refuses every tracked product, while the pages keep showing the stock. In the admin open Settings → Locations & Shipping → the shop's location → Sales channels and add the shop's channel (`web`). The email comes about once an hour until it is linked; pages and search then refresh by themselves.
 
 **Full disk (`disk-alert.sh`).** Checks the filesystems of `/`, Docker's data directory (the Postgres, Redis and Meilisearch volumes, images and container logs) and the installation folder. It emails once when one is over `ALERT_DISK_PERCENT` (default 80), once more if another filesystem goes over, and once when all are back under. It is silent in between: the state is in `/srv/<project>/disk-alert.state`. `ALERT_DISK_PATHS` (comma-separated) replaces the list, for a host with a separate data disk. Then follow "Disk full" in [incident.md](incident.md).
 
