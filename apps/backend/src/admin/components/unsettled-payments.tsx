@@ -33,9 +33,20 @@ type UnclearRefund = {
   refund_reference: string | null;
   order: OrderRef | null;
 };
+/** What each kind of entry says, after its order's number if it has one. */
+const NOTE_TEXT = {
+  paid_without_stock: {
+    en: "is paid, but there is not enough stock:",
+    bn: "পেইড, কিন্তু যথেষ্ট স্টক নেই:",
+  },
+  payment_not_saved: {
+    en: "The shop could not save this payment. Look it up in the merchant panel. If it was paid and is not refunded yet, send the money back from there, once.",
+    bn: "শপ এই পেমেন্ট সেভ করতে পারেনি। মার্চেন্ট প্যানেলে খুঁজুন। টাকা এসে থাকলে এবং এখনো রিফান্ড না হয়ে থাকলে সেখান থেকে একবারই ফেরত পাঠান।",
+  },
+};
 type StaffNote = {
   id: string;
-  kind: "paid_without_stock" | "payment_not_saved";
+  kind: keyof typeof NOTE_TEXT;
   gateway: string;
   reference: string;
   amount: number | null;
@@ -341,15 +352,7 @@ function NoteRow({ n }: { n: StaffNote }) {
               <OrderLink order={n.order} />{" "}
             </>
           )}
-          {n.kind === "paid_without_stock"
-            ? t({
-                en: "is paid, but there is not enough stock:",
-                bn: "পেইড, কিন্তু যথেষ্ট স্টক নেই:",
-              })
-            : t({
-                en: "The shop could not save this payment. Look it up in the merchant panel. If it was paid and is not refunded yet, send the money back from there, once.",
-                bn: "শপ এই পেমেন্ট সেভ করতে পারেনি। মার্চেন্ট প্যানেলে খুঁজুন। টাকা এসে থাকলে এবং এখনো রিফান্ড না হয়ে থাকলে সেখান থেকে একবারই ফেরত পাঠান।",
-              })}{" "}
+          {t(NOTE_TEXT[n.kind])}{" "}
           {n.products
             .map((p) =>
               t({ en: `${p.title} (${p.short} short)`, bn: `${p.title} (${p.short}টি কম)` }),

@@ -634,7 +634,8 @@ medusaIntegrationTestRunner({
         const { cartId } = await gatewayCart(api, container);
         const lost = { ...money, gateway: "sslcommerz" as const, ref: "LOST", reference: "LOST" };
         expect(await tellRefundNeeded({ ...lost, cart_id: cartId })).toBe(true);
-        expect(await tellRefundNeeded({ ...lost, cart_id: cartId })).toBe(false);
+        expect(await tellRefundNeeded({ ...lost, cart_id: cartId })).toBe(true);
+        expect(await audits("payment.refund_needed")).toHaveLength(1);
         const later = await paidOrder();
         // The payment behind this one is saved, so its data says whether anything is left to do.
         await log("payment.refund_needed", "payment", `payses_${ref}`, {

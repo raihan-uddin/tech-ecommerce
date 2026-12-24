@@ -9,18 +9,23 @@ import { newerOrder } from "./unsettled-payments";
 // with a note. The settling is an entry too, so there is no table of ours and nothing is ever
 // changed in the log. All kinds carry `gateway`, `reference` and `amount` alike.
 
-const STOCK = "order.paid_without_stock";
 /**
- * Listed only when the shop has no such payment (it could not be saved, or its session is gone):
- * a saved one is listed from its data. The customer is read from the cart, never kept in the log.
+ * The actions that are listed, each with its kind: one more is one line here and its text in
+ * `NOTE_TEXT` (admin/components/unsettled-payments.tsx). An entry about a payment is listed only
+ * when the shop has no such payment (it could not be saved, or its session is gone): a saved one
+ * is listed from its data. The customer is read from the cart, never kept in the log.
  */
-const UNSAVED = "payment.refund_needed";
+const KINDS = {
+  "order.paid_without_stock": "paid_without_stock",
+  "payment.refund_needed": "payment_not_saved",
+} as const;
+type Action = keyof typeof KINDS;
 const settledOf = (action: string) => `${action}_settled`;
 
 export type StaffNote = {
   /** The log entry's id. */
   id: string;
-  kind: "paid_without_stock" | "payment_not_saved";
+  kind: (typeof KINDS)[Action];
   gateway: string;
   reference: string;
   /** Null when the gateway took another amount than was asked: the panel shows it. */
@@ -37,7 +42,7 @@ export type StaffNote = {
 
 type Row = {
   id: string;
-  action: string;
+  action: Action;
   entity_type: string;
   entity_id: string;
   created_at: Date;
@@ -78,7 +83,7 @@ async function rows(id?: string): Promise<Row[]> {
          left join cart_address sa on sa.id = cart.shipping_address_id
          left join cart_address ba on ba.id = cart.billing_address_id
          ${newerOrder("e.created_at", "e.entity_type = 'payment'")}
-        where (e.entity_type, e.action) in (('order', ?), ('payment', ?))
+        where e.action = any(?) and e.entity_type in ('order', 'payment')
           and (e.entity_type = 'order'
                or not exists (select 1 from payment p where p.payment_session_id = e.entity_id))
           and not exists (
@@ -89,7 +94,7 @@ async function rows(id?: string): Promise<Row[]> {
      ) open
      where ?::text is null or id = ?
      order by created_at`,
-    [STOCK, UNSAVED, id ?? null, id ?? null],
+    [Object.keys(KINDS), id ?? null, id ?? null],
   );
   return found.rows as Row[];
 }
@@ -97,7 +102,7 @@ async function rows(id?: string): Promise<Row[]> {
 export const staffNotes = async (): Promise<StaffNote[]> =>
   (await rows()).map((r) => ({
     id: r.id,
-    kind: r.action === STOCK ? "paid_without_stock" : "payment_not_saved",
+    kind: KINDS[r.action],
     gateway: GATEWAYS.find((g) => g.slug === r.after?.gateway)?.name ?? "",
     reference: r.after?.reference ?? "",
     amount: Number(r.after?.amount) || null,

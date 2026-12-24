@@ -27,8 +27,10 @@ export type RefundNeeded = {
  * The shop holds money that no staff member has refunded and that no order will use: staff are
  * told in the log and the activity log, once per payment reference however often this is called.
  * From then on the payment is theirs (`paymentStanding`). The staff list on the order queue shows
- * it from the payment itself or, when the shop has none, from this entry (`staffNotes`). True
- * when this call told them.
+ * it from the payment itself or, when the shop has none, from this entry (`staffNotes`).
+ *
+ * True when the entry exists afterwards, written now or before; false when it could not be written
+ * (then only the log line is there, and the caller may try again). Never throws.
  */
 export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
   const { gateway, ref, reference, amount } = needed;
@@ -52,7 +54,7 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
           where entity_type = 'payment' and entity_id = ? and action = 'payment.refund_needed' limit 1`,
         [entity_id],
       );
-      if (told.rows.length) return false;
+      if (told.rows.length) return true;
       log();
       logged = true;
       const { rows } = await trx.raw(
@@ -74,11 +76,10 @@ export async function tellRefundNeeded(needed: RefundNeeded): Promise<boolean> {
       return true;
     });
   } catch (err) {
-    // Never stops what the caller does; the log line at least is there.
     if (!logged) log();
     logger.error(
       `[payments] ${gateway}: audit of payment.refund_needed failed: ${(err as Error).message}`,
     );
-    return true;
+    return false;
   }
 }
