@@ -59,6 +59,18 @@ type Cart = {
   fee?: { amount: number; percent: number; code: string };
   /** The coupon code on the cart (issue 912), a key of COUPONS. */
   coupon?: string;
+  /**
+   * Today's prices by variant, for this cart only (POST /__mock/carts/:id/prices, issue 1814);
+   * the fixture's price without one. `saved` is what the lines have: like Medusa, a cart keeps it
+   * until its prices are read again.
+   */
+  today?: Record<string, number>;
+  saved?: Record<string, number>;
+  /** Applied right after the next price check: a change in the middle of placing the order. */
+  today_later?: Record<string, number>;
+  /** Variants that cannot be sold any more, and whether the price check breaks down. */
+  not_sold?: string[];
+  prices_down?: boolean;
 };
 
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
@@ -380,12 +392,39 @@ function returnRequest(o: Order) {
 const cancelToken = (orderId: string) =>
   `9999999999.${createHash("sha256").update(`mock-cancel:${orderId}`).digest("hex").slice(0, 32)}`;
 
+/** A line's price as the cart has it, and as it would be today. */
+const savedPrice = (c: Cart, variantId: string): number =>
+  c.saved?.[variantId] ?? stockOf(variantId)!.v.calculated_price.calculated_amount;
+const todaysPrice = (c: Cart, variantId: string): number =>
+  c.today?.[variantId] ?? stockOf(variantId)!.v.calculated_price.calculated_amount;
+
+/** The backend's two refusals about prices (apps/backend src/lib/cart-price.ts), or null. */
+function priceProblem(c: Cart) {
+  const line = (l: Line) => ({ line_id: l.id, title: stockOf(l.variant_id)!.p.title });
+  const gone = c.items.filter((l) => c.not_sold?.includes(l.variant_id));
+  if (gone.length) {
+    return {
+      type: "not_allowed",
+      code: "lines_unavailable",
+      message: "Some products in this cart are not sold now.",
+      lines: gone.map(line),
+    };
+  }
+  const changes = c.items.flatMap((l) => {
+    const [from, to] = [savedPrice(c, l.variant_id), todaysPrice(c, l.variant_id)];
+    return from === to ? [] : [{ ...line(l), from, to }];
+  });
+  return changes.length ? { ...PRICE_CHANGED, changes } : null;
+}
+const PRICE_CHANGED = {
+  type: "not_allowed",
+  code: "price_changed",
+  message: "Prices in this cart have changed. Confirm today's total to continue.",
+};
+
 /** The cart's products total, without the payment fee line. */
 function productsTotal(c: Cart) {
-  return c.items.reduce(
-    (s, l) => s + stockOf(l.variant_id)!.v.calculated_price.calculated_amount * l.quantity,
-    0,
-  );
+  return c.items.reduce((s, l) => s + savedPrice(c, l.variant_id) * l.quantity, 0);
 }
 
 const feeLineId = (c: Cart) => `cali_fee_${c.id}`;
@@ -393,7 +432,7 @@ const feeLineId = (c: Cart) => `cali_fee_${c.id}`;
 function serialize(c: Cart) {
   const items = c.items.map((l) => {
     const { p, v, unit: sale_unit } = stockOf(l.variant_id)!;
-    const unit = v.calculated_price.calculated_amount;
+    const unit = savedPrice(c, l.variant_id);
     // The per-metre and coil variants (i = 37) are told apart by name in the cart.
     const soldAs = "sale_unit" in v ? v.options[0]?.value : undefined;
     return {
@@ -578,6 +617,21 @@ export function handleCarts(
     });
   }
 
+  // Test hook (issue 1814): staff changed prices after the cart was made. Body: {today?, later?:
+  // {<variant id>: taka}, not_sold?: [<variant id>], down?: boolean}; see `Cart`.
+  const pricesHook = /^\/__mock\/carts\/([^/]+)\/prices$/.exec(path);
+  if (pricesHook && method === "POST") {
+    return run((body) => {
+      const c = carts.get(pricesHook[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      if (body.today) c.today = body.today as Record<string, number>;
+      if (body.later) c.today_later = body.later as Record<string, number>;
+      if (Array.isArray(body.not_sold)) c.not_sold = body.not_sold.map(String);
+      c.prices_down = body.down === true;
+      json(res, 200, { ok: true });
+    });
+  }
+
   // Test hook: Admin → Payments rules (#494) for this cart. Body: {methods: [...]} as saved by
   // POST /admin/settings/payments; an empty body goes back to the defaults.
   const rulesHook = /^\/__mock\/carts\/([^/]+)\/payment-rules$/.exec(path);
@@ -627,6 +681,8 @@ export function handleCarts(
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
       const providerId = String(body.provider_id);
       if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
+      const stale = priceProblem(c);
+      if (stale) return json(res, 409, stale);
       if (isGateway(providerId)) {
         const { code, page } = GATEWAYS[providerId]!;
         // Like the backend: a gateway that is not switched on cannot start a payment.
@@ -865,7 +921,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew|prices)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -930,6 +986,45 @@ export function handleCarts(
 
   if (c.completed_order_id && sub !== "complete") {
     return (invalid(res, "Cart is already completed"), true);
+  }
+
+  // Like the backend (issue 1814): today's prices go on the cart, and are compared with what the
+  // checkout page showed (`seen`), or with what the cart had when the page did not say.
+  if (sub === "prices" && method === "POST") {
+    return run((body) => {
+      if (c.prices_down) return json(res, 500, { type: "unknown_error", message: "down" });
+      const stale = priceProblem(c);
+      if (stale?.code === "lines_unavailable") return json(res, 409, stale);
+      const itemsTotal = () => {
+        const { item_total } = serialize(c);
+        return item_total - (c.fee?.amount ?? 0);
+      };
+      const seen = body.seen as { items_total: number; lines: Record<string, number> } | undefined;
+      const from = seen?.items_total ?? itemsTotal();
+      const was = new Map(c.items.map((l) => [l.id, savedPrice(c, l.variant_id)]));
+      const coupon = c.coupon;
+      if (stale) {
+        c.saved = { ...c.today };
+        c.fee = undefined;
+      }
+      const to = itemsTotal();
+      const changes = c.items.flatMap((l) => {
+        const before = seen ? seen.lines[l.id] : was.get(l.id);
+        const now = savedPrice(c, l.variant_id);
+        return before === undefined || before === now
+          ? []
+          : [{ line_id: l.id, title: stockOf(l.variant_id)!.p.title, from: before, to: now }];
+      });
+      if (c.today_later) c.today = c.today_later;
+      c.today_later = undefined;
+      if (!changes.length && from === to) return json(res, 200, { items_total: to });
+      json(res, 409, {
+        ...PRICE_CHANGED,
+        changes,
+        items_total: { from, to },
+        ...(coupon && !c.coupon && { coupon_removed: coupon }),
+      });
+    });
   }
 
   // A builder package (issue 594): added priced as one group, removed whole; its lines are
@@ -1122,6 +1217,8 @@ export function handleCarts(
           message: "Cart is already being completed by another request",
         });
       }
+      const stale = isGateway(c.provider_id) ? null : priceProblem(c);
+      if (stale) return json(res, 409, stale);
       const error = !c.items.length
         ? "Cart is empty"
         : !c.shipping_option_id

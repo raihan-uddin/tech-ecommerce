@@ -3,6 +3,8 @@ import type { HttpTypes } from "@medusajs/types";
 import { paymentFeeOf } from "@technova/clients/payment-fee";
 import { backendClientHeaders } from "./backend-headers.ts";
 import { gatewayPayment, isPaymentCode, type PaymentCode } from "./checkout.ts";
+import type { PriceAnswer, SeenPrices } from "./checkout-price.ts";
+import { serverEnv } from "./env.ts";
 import { medusa } from "./medusa.ts";
 import { isMediaImageUrl } from "./theme.ts";
 
@@ -40,6 +42,58 @@ export async function listShippingChoices(cartId: string): Promise<ShippingChoic
     pickup: o.service_zone?.fulfillment_set?.type === "pickup",
     amount: o.calculated_price?.calculated_amount ?? o.amount ?? 0,
   }));
+}
+
+/** Longer than the backend waits for another request about the same cart (10 s). */
+const PRICES_TIMEOUT_MS = 15_000;
+
+export type CartPrices =
+  /** Today's prices are on the cart; `answer` says what they were on the page, if different. */
+  | { status: "ok"; answer: PriceAnswer | null }
+  /** Products no longer sold or without a price, by name. */
+  | { status: "unavailable"; products: string[] }
+  /** The money for this cart is already taken. */
+  | { status: "paying" }
+  /** No open cart. */
+  | { status: "empty" }
+  /** Not known: no order at an unchecked price. */
+  | { status: "error" };
+
+/** `POST /store/carts/:id/prices` (issue 1814). Not the SDK: it drops the body of a 409. */
+export async function checkCartPrices(
+  cartId: string,
+  seen: SeenPrices | null,
+): Promise<CartPrices> {
+  const env = serverEnv();
+  try {
+    const res = await fetch(`${env.MEDUSA_BACKEND_URL}/store/carts/${cartId}/prices`, {
+      method: "POST",
+      headers: {
+        ...(await backendClientHeaders()),
+        ...(env.MEDUSA_PUBLISHABLE_KEY && { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(
+        seen ? { seen: { items_total: seen.items_total, lines: seen.lines } } : {},
+      ),
+      cache: "no-store",
+      signal: AbortSignal.timeout(PRICES_TIMEOUT_MS),
+    });
+    if (res.ok) return { status: "ok", answer: null };
+    if (res.status === 404) return { status: "empty" };
+    const body = (await res.json()) as { code?: string; lines?: { title: string }[] };
+    if (body.code === "price_changed") {
+      return { status: "ok", answer: body as unknown as PriceAnswer };
+    }
+    if (body.code === "lines_unavailable") {
+      return { status: "unavailable", products: (body.lines ?? []).map((l) => l.title) };
+    }
+    if (body.code === "cart_paying") return { status: "paying" };
+    console.error("place order: price check refused", res.status, body.code);
+  } catch (err) {
+    console.error("place order: price check failed", err);
+  }
+  return { status: "error" };
 }
 
 export type { PaymentCode };

@@ -1027,6 +1027,16 @@
     "pickupOff": "Store pickup is not available right now. Please choose home delivery.",
     "error": "We could not place your order. Please try again or call us.",
     "empty": "Your cart is empty, or this order was already placed.",
+    "unavailable": "Not sold at the moment: {products}. Please remove it from your cart to order the rest.",
+    "priceChangedTitle": "Prices have changed",
+    "priceChangedText": "Your order is not placed yet. Please check today's prices, then confirm.",
+    "priceLowerTitle": "Good news: the price is now lower",
+    "priceLowerText": "Your order is not placed yet. Confirm to order at today's lower price.",
+    "priceFromTo": "was {from}, now {to}",
+    "priceCouponGone": "Coupon {code} no longer applies to this order.",
+    "priceNewTotal": "New total",
+    "priceConfirm": "Order at {total}",
+    "priceBackToCart": "Back to cart",
     "rights": "© {year} {name}"
   },
   "order": {

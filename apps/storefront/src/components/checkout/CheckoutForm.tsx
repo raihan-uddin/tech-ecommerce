@@ -57,6 +57,8 @@ import { CartThumb } from "../cart/CartThumb.tsx";
 import { SummaryPackageRow } from "../cart/SummaryPackageRow.tsx";
 import { cartParams } from "../../lib/analytics.ts";
 import { track } from "../analytics/track.ts";
+import type { SeenPrices } from "../../lib/checkout-price.ts";
+import { PriceChanged } from "./PriceChanged.tsx";
 import { useAreas } from "./useAreas.ts";
 
 export interface CheckoutFormProps {
@@ -173,12 +175,18 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const [state, action, pending] = useActionState<PlaceOrderState, FormData>(placeOrder, {
     status: "idle",
   });
+  // Without JavaScript the page is rendered anew with the answer: the fields start with what was
+  // typed. With it they never left the screen, so only the first render reads this.
+  const [asked] = useState(state.status === "price_changed" ? state.values : null);
+  const defaults: CheckoutDefaults | undefined = asked
+    ? { email: "", ...asked, payment: asked.payment as PaymentCode }
+    : p.defaults;
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   // Home delivery is chosen from the start when the shop offers it (issue 1283), so its address
   // fields are on screen and nothing opens above the control the shopper uses.
   const deliveryOffered = !!p.delivery && p.payment.delivery.length > 0;
   const [method, setMethod] = useState(() => {
-    const before = p.defaults?.method;
+    const before = defaults?.method;
     const offered = before === "delivery" ? !!p.delivery : p.pickups.some((o) => o.id === before);
     return before && offered
       ? before
@@ -216,17 +224,17 @@ export function CheckoutForm(p: CheckoutFormProps) {
       window.scrollBy(0, now - before);
     }
   }, [method]);
-  const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
+  const [district, setDistrict] = useState(defaults?.address?.district ?? "");
   const areas = useAreas(p.locale);
   /**
    * M08 (#914): signed-in shoppers with a default saved address start collapsed on phones, and
    * so does anyone back from a refused payment, whose details the cart already holds.
    */
   const saved =
-    p.defaults?.name && p.defaults.phone && p.defaults.address
-      ? { name: p.defaults.name, phone: p.defaults.phone, address: p.defaults.address }
+    defaults?.name && defaults.phone && defaults.address
+      ? { name: defaults.name, phone: defaults.phone, address: defaults.address }
       : null;
-  const [editingAddress, setEditingAddress] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(!!asked);
   const formRef = useRef<HTMLFormElement>(null);
   // A method picked before hydration only checks the radio. Copy it once, in
   // this effect rather than a layout effect, so AddressFields still sees the
@@ -239,7 +247,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
     // First render only. `method` here is the value from the server render.
   }, []);
   /** The shopper's own pick; until then (and with one method) the first offered is used. */
-  const [pay, setPay] = useState<string>(p.defaults?.payment ?? "");
+  const [pay, setPay] = useState<string>(defaults?.payment ?? "");
 
   // GA4 (issue 552): begin_checkout once per visit of this page; add_shipping_info and
   // add_payment_info when the shopper picks (or places the order with) a delivery method and a
@@ -352,7 +360,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
         linePlaceholder={t("linePlaceholder")}
         {...(areas ? { areas } : {})}
         tabletDense
-        {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
+        {...(defaults?.address ? { defaultValue: defaults.address } : {})}
         errors={{
           division: message("division"),
           district: message("district"),
@@ -460,13 +468,15 @@ export function CheckoutForm(p: CheckoutFormProps) {
         ? t("pickupOff")
         : state.status === "error"
           ? t("error")
-          : state.status === "gateway"
-            ? t("gateway")
-            : state.status === "empty"
-              ? t("empty")
-              : Object.keys(errors).length
-                ? t("formError")
-                : null;
+          : state.status === "unavailable"
+            ? t("unavailable", { products: state.products.join(", ") })
+            : state.status === "gateway"
+              ? t("gateway")
+              : state.status === "empty"
+                ? t("empty")
+                : Object.keys(errors).length
+                  ? t("formError")
+                  : null;
   // The online-payment fee (issue 494) of the chosen method, on items + delivery, as the backend
   // charges it when the payment starts (same formula, `@technova/clients/payment-fee`). Free
   // delivery is already in `fee`, decided before the payment fee. Cash on delivery and pay at
@@ -475,6 +485,20 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const payFee = paymentFee(p.subtotal + (fee ?? 0), feePercent);
   const total = p.subtotal + (fee ?? 0) + payFee;
   const discount = p.discount ?? 0;
+  /** What is on screen, sent with the order: the shopper is asked before paying anything else. */
+  const seen: SeenPrices = {
+    items_total: p.subtotal,
+    lines: Object.fromEntries(p.items.map((i) => [i.id, i.unitPrice])),
+    option:
+      fee === null
+        ? null
+        : isDelivery
+          ? (district === DHAKA_DISTRICT ? p.delivery!.inside : p.delivery!.outside).id
+          : method,
+    delivery: fee,
+    payment: paymentCode ?? null,
+    total,
+  };
   const place = (className: string) => (
     <Button
       type="submit"
@@ -499,6 +523,10 @@ export function CheckoutForm(p: CheckoutFormProps) {
       className="grid grid-cols-1 items-start gap-6 pb-24 md:pb-0 lg:grid-cols-[1fr_--spacing(100)]"
     >
       <input type="hidden" name="locale" value={p.locale} />
+      <input type="hidden" name="seen" value={JSON.stringify(seen)} />
+      {state.status === "price_changed" ? (
+        <PriceChanged changes={state.changes} total={total} busy={busy} />
+      ) : null}
       {/* Both buttons act on this form: "Retry" places the order with the method chosen in
           step 3 (the refused one until the shopper picks another), "Change" goes to that step. */}
       {p.paymentFailed ? (
@@ -560,7 +588,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 autoComplete="name"
                 required
                 tabletDense
-                defaultValue={p.defaults?.name}
+                defaultValue={defaults?.name}
                 error={message("name") ?? (nameBad ? t("nameInvalid") : undefined)}
                 onChange={(e) => {
                   if (nameBad && !nameError(tidyName(e.currentTarget.value))) setNameBad(false);
@@ -577,7 +605,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 name="phone"
                 required
                 tabletDense
-                defaultValue={p.defaults?.phone}
+                defaultValue={defaults?.phone}
                 helper={t("phoneHelp")}
                 invalidMessage={t("phoneInvalid")}
                 error={message("phone")}
@@ -587,7 +615,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 name="email"
                 type="email"
                 autoComplete="email"
-                defaultValue={p.defaults?.email}
+                defaultValue={defaults?.email}
                 helper={t("emailHelp")}
                 tabletDense
                 error={message("email")}
@@ -597,7 +625,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 name="note"
                 maxLength={500}
                 placeholder={t("notePlaceholder")}
-                defaultValue={p.defaults?.note}
+                defaultValue={defaults?.note}
                 tabletDense
                 error={message("note")}
               />
@@ -767,6 +795,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
         >
           <Checkbox
             name="terms"
+            defaultChecked={!!asked}
             aria-invalid={errors.terms ? true : undefined}
             label={termsLabel}
           />

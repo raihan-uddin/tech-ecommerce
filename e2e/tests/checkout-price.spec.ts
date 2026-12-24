@@ -1,0 +1,305 @@
+import { expect, test, type Page } from "@playwright/test";
+import { addFromProductPage, axeViolations, newCustomer, signIn, typeArea } from "./helpers.ts";
+
+// The price counts that applies when the order is placed, and the shopper confirms a change first
+// (issue 1814), on the mock Store API (E2E_MOCK=1). Staff change a price for this test's cart only
+// (POST /__mock/carts/:id/prices). Product: i=2 Hikvision IPC2102-4MP, ৳3,200; delivery inside
+// Dhaka ৳60.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+const PRODUCT = "/hikvision-ipc2102-4mp";
+const TITLE = /Hikvision IPC2102-4MP/;
+const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+
+type Prices = {
+  today?: Record<string, number>;
+  later?: Record<string, number>;
+  not_sold?: string[];
+  down?: boolean;
+};
+type PlacedOrder = { total: number; item_total: number };
+
+const LABELS = {
+  en: {
+    add: "Add to Cart",
+    name: "Full name",
+    phone: "Mobile number",
+    division: "Division",
+    district: "District",
+    area: "Upazila / Thana",
+    line: "Full address",
+    place: "Place Order",
+    confirmed: "Order Confirmed",
+  },
+  bn: {
+    add: "কার্টে যোগ করুন",
+    name: "পুরো নাম",
+    phone: "মোবাইল নম্বর",
+    division: "বিভাগ",
+    district: "জেলা",
+    area: "উপজেলা / থানা",
+    line: "পূর্ণ ঠিকানা",
+    place: "অর্ডার করুন",
+    confirmed: "অর্ডার নিশ্চিত হয়েছে",
+  },
+};
+
+/** A cart with the product and the filled-in form on /checkout; helpers for this cart. */
+async function filledCheckout(page: Page, isMobile: boolean, locale: "en" | "bn" = "en") {
+  const l = LABELS[locale];
+  const prefix = locale === "bn" ? "/bn" : "";
+  await addFromProductPage(page, `${prefix}${PRODUCT}`, isMobile, l.add);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+    cart: { items: { variant_id: string }[] };
+  };
+  const variant = cart.items[0]!.variant_id;
+  const phone = newPhone();
+  await page.goto(`${prefix}/checkout`);
+  await page.getByLabel(l.name).fill("Rahim Ahmed");
+  await page.getByLabel(l.phone).fill(phone);
+  await page.getByLabel(l.division).selectOption("dhaka");
+  await page.getByLabel(l.district).selectOption("dhaka");
+  await typeArea(page, l.area, "Mirpur");
+  await page.getByLabel(l.line).fill("House 12, Road 4, Section 10");
+  await page.locator("input[name='terms']").check();
+  return {
+    variant,
+    phone,
+    prices: (data: Prices) => page.request.post(`${MOCK}/__mock/carts/${cartId}/prices`, { data }),
+    gateway: (state: string) =>
+      page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, { data: { state } }),
+    orders: async () =>
+      (
+        (await (await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`)).json()) as {
+          orders: PlacedOrder[];
+        }
+      ).orders,
+    place: () => page.getByRole("button", { name: l.place, exact: true }).click(),
+  };
+}
+
+const notice = (page: Page) => page.getByTestId("price-changed");
+const noSideScroll = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
+
+test("no price changed: the order goes through without a question", async ({ page, isMobile }) => {
+  const c = await filledCheckout(page, isMobile);
+  await c.place();
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([{ item_total: 3200, total: 3260 }]);
+});
+
+test("price up: old and new price and the new total, one confirmation, then today's price", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile);
+  await c.prices({ today: { [c.variant]: 3500 } });
+  await c.place();
+  const n = notice(page);
+  await expect(n.getByRole("heading", { name: "Prices have changed" })).toBeVisible();
+  await expect(n).toBeFocused();
+  await expect(n).toBeInViewport();
+  const line = n.getByRole("listitem").filter({ hasText: TITLE });
+  await expect(line).toContainText("was ৳3,200, now ৳3,500");
+  await expect(n.getByRole("listitem").last()).toContainText("was ৳3,260, now ৳3,560");
+  await expect(n.getByRole("link", { name: "Back to cart" })).toHaveAttribute("href", "/cart");
+  // The summary shows today's amounts too, and nothing typed is lost.
+  await expect(page.getByText("Total payable").locator("..")).toContainText("৳3,560");
+  await expect(page.getByLabel("Full name")).toHaveValue("Rahim Ahmed");
+  expect(await c.orders()).toEqual([]);
+  await noSideScroll(page);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await n.getByRole("button", { name: "Order at ৳3,560" }).click();
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([{ item_total: 3500, total: 3560 }]);
+});
+
+test("price down, in Bangla: good news, one confirmation", async ({ page, isMobile }) => {
+  const c = await filledCheckout(page, isMobile, "bn");
+  await c.prices({ today: { [c.variant]: 2900 } });
+  await c.place();
+  const n = notice(page);
+  await expect(n.getByRole("heading", { name: "সুখবর: দাম এখন কম" })).toBeVisible();
+  await expect(n.getByRole("listitem").first()).toContainText("আগে ৳3,200, এখন ৳2,900");
+  await expect(n.getByRole("link", { name: "কার্টে ফিরে যান" })).toHaveAttribute("href", "/bn/cart");
+  await noSideScroll(page);
+  await n.getByRole("button", { name: "৳2,960-এ অর্ডার করুন" }).click();
+  await expect(page.getByRole("heading", { name: LABELS.bn.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([{ total: 2960 }]);
+});
+
+test("the price changes again before the confirmation, and again while the order is placed", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile);
+  await c.prices({ today: { [c.variant]: 3500 } });
+  await c.place();
+  await expect(notice(page)).toContainText("was ৳3,200, now ৳3,500");
+  await c.prices({ today: { [c.variant]: 3600 } });
+  await notice(page).getByRole("button", { name: "Order at ৳3,560" }).click();
+  await expect(notice(page)).toContainText("was ৳3,500, now ৳3,600");
+  // Right after the check of the next submit: refused when the payment starts, asked once more.
+  await c.prices({ later: { [c.variant]: 3700 } });
+  await notice(page).getByRole("button", { name: "Order at ৳3,660" }).click();
+  await expect(notice(page)).toContainText("was ৳3,600, now ৳3,700");
+  expect(await c.orders()).toEqual([]);
+  await notice(page).getByRole("button", { name: "Order at ৳3,760" }).click();
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([{ total: 3760 }]);
+});
+
+test("another tab still shows the old price: it is asked too", async ({ page, isMobile }) => {
+  const c = await filledCheckout(page, isMobile);
+  // The other tab orders nothing, but its check puts today's price on the shared cart.
+  await c.prices({ today: { [c.variant]: 3500 } });
+  const cartId = (await page.context().cookies()).find((x) => x.name === "tn_cart")!.value;
+  await page.request.post(`${MOCK}/store/carts/${cartId}/prices`, { data: {} });
+  await c.place();
+  await expect(notice(page)).toContainText("was ৳3,200, now ৳3,500");
+  expect(await c.orders()).toEqual([]);
+});
+
+test("a page from before the release does not say what it showed: asked once, no loop", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile);
+  const forget = () =>
+    page.locator("input[name='seen']").evaluate((e: HTMLInputElement) => (e.name = "x"));
+  await forget();
+  await c.prices({ today: { [c.variant]: 3500 } });
+  await c.place();
+  await expect(notice(page)).toContainText("was ৳3,200, now ৳3,500");
+  await notice(page).getByRole("button", { name: "Order at ৳3,560" }).click();
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([{ total: 3560 }]);
+});
+
+test("online payment starts only after the confirmation, for the confirmed total", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile);
+  await c.gateway("unpaid");
+  await page.reload();
+  await page.getByLabel("Full name").fill("Rahim Ahmed");
+  await page.getByLabel("Mobile number").fill(c.phone);
+  await page.getByLabel("Division").selectOption("dhaka");
+  await page.getByLabel("District").selectOption("dhaka");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
+  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  await page.locator("input[name='terms']").check();
+  await page.getByRole("radio", { name: /Card, mobile banking or net banking/ }).check();
+  let opened = 0;
+  await page.route("https://sandbox.sslcommerz.com/**", (route) => {
+    opened++;
+    return route.fulfill({ contentType: "text/html", body: "<h1>Gateway</h1>" });
+  });
+  await c.prices({ today: { [c.variant]: 3500 } });
+  await c.place();
+  await expect(notice(page)).toContainText("was ৳3,260, now ৳3,560");
+  expect(opened).toBe(0);
+  await notice(page).getByRole("button", { name: "Order at ৳3,560" }).click();
+  await expect(page.getByRole("heading", { name: "Gateway" })).toBeVisible();
+
+  // Paid what the gateway asked for, whatever the price does meanwhile.
+  await c.prices({ today: { [c.variant]: 9900 } });
+  await c.gateway("paid");
+  await page.goto("/checkout/payment/return");
+  await expect(page.getByRole("heading", { name: LABELS.en.confirmed })).toBeVisible();
+  expect(await c.orders()).toMatchObject([{ total: 3560 }]);
+});
+
+test("a product that is not sold any more is named; a failed check places no order", async ({
+  page,
+  isMobile,
+}) => {
+  const c = await filledCheckout(page, isMobile);
+  await c.prices({ not_sold: [c.variant] });
+  await c.place();
+  await expect(page.getByRole("alert").filter({ hasText: "Not sold at the moment" })).toContainText(
+    TITLE,
+  );
+  await c.prices({ not_sold: [], down: true });
+  await c.place();
+  await expect(page.getByText("We could not place your order. Please try again")).toBeVisible();
+  expect(await c.orders()).toEqual([]);
+});
+
+test.describe("without JavaScript", () => {
+  for (const locale of ["en", "bn"] as const) {
+    test(`${locale}: the change is shown, what was typed stays, one more press orders`, async ({
+      page,
+      browser,
+      request,
+    }) => {
+      const phone = newPhone();
+      const token = await newCustomer(request, phone);
+      const headers = { authorization: `Bearer ${token}` };
+      await request.post(`${MOCK}/store/customers/me/addresses`, {
+        headers,
+        data: {
+          first_name: "Karim Ahmed",
+          phone,
+          address_1: "House 5",
+          address_2: "Mirpur",
+          city: "Dhaka",
+          province: "Dhaka",
+          country_code: "bd",
+          is_default_shipping: true,
+        },
+      });
+      await signIn(page, phone, "/account");
+      const context = await browser.newContext({
+        javaScriptEnabled: false,
+        viewport: { width: 390, height: 844 },
+        baseURL: process.env.E2E_BASE_URL!,
+        storageState: await page.context().storageState(),
+      });
+      const plain = await context.newPage();
+      const l = LABELS[locale];
+      const prefix = locale === "bn" ? "/bn" : "";
+      await plain.goto(`${prefix}${PRODUCT}`);
+      await plain.getByRole("button", { name: l.add, exact: true }).last().click();
+      const cartId = (await context.cookies()).find((c) => c.name === "tn_cart")!.value;
+      const { cart } = (await (
+        await request.get(`${MOCK}/store/carts/${cartId}`, { headers })
+      ).json()) as {
+        cart: { items: { variant_id: string }[] };
+      };
+      await plain.goto(`${prefix}/checkout`);
+      await plain.locator("input[name='terms']").check();
+      await request.post(`${MOCK}/__mock/carts/${cartId}/prices`, {
+        data: { today: { [cart.items[0]!.variant_id]: 3500 } },
+      });
+      await plain
+        .getByRole("button", { name: l.place, exact: true })
+        .filter({ visible: true })
+        .click();
+
+      const n = notice(plain);
+      await expect(n).toBeVisible();
+      await expect(n).toContainText("৳3,500");
+      await expect(n).toContainText("৳3,560");
+      await expect(plain.getByLabel(l.name)).toHaveValue("Karim Ahmed");
+      await expect(plain.locator("input[name='terms']")).toBeChecked();
+      expect(await (await request.get(`${MOCK}/__mock/orders?phone=${phone}`)).json()).toEqual({
+        orders: [],
+      });
+      await n.getByRole("button").click();
+      await expect(plain.getByRole("heading", { name: l.confirmed })).toBeVisible();
+      const placed = (await (await request.get(`${MOCK}/__mock/orders?phone=${phone}`)).json()) as {
+        orders: PlacedOrder[];
+      };
+      expect(placed.orders).toMatchObject([{ total: 3560 }]);
+      await context.close();
+    });
+  }
+});

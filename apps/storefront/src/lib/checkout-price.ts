@@ -1,0 +1,115 @@
+import { paymentFee } from "@technova/clients/payment-fee";
+import type { CartView } from "./cart-view.ts";
+
+// Today's price at checkout (issue 1814): what the page showed is sent with the form and compared
+// with the cart the order would be placed from. Pure: shared by the form and the server action.
+
+/** What the checkout page showed when "Place order" was pressed (one hidden field, JSON). */
+export interface SeenPrices {
+  /** Items after any coupon. */
+  items_total: number;
+  /** Unit price per cart line. */
+  lines: Record<string, number>;
+  /** The delivery or pickup option whose charge was on screen; null while none was. */
+  option: string | null;
+  delivery: number | null;
+  payment: string | null;
+  total: number;
+}
+
+export interface PriceChange {
+  title: string;
+  from: number;
+  to: number;
+}
+
+export interface PriceChanges {
+  lines: PriceChange[];
+  /** The delivery charge, only when the page had shown one for the same choice. */
+  delivery?: { from: number; to: number };
+  /** The coupon that no longer applies. */
+  coupon?: string;
+  /** The total the page had shown; absent when it was without a delivery charge. */
+  was?: number;
+  /** Only good news: nothing costs more, and the whole is less. */
+  lower: boolean;
+}
+
+const isAmount = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+
+/** The hidden field, or null when it is missing or broken (a page opened before a release). */
+export function parseSeen(raw: unknown): SeenPrices | null {
+  if (typeof raw !== "string") return null;
+  try {
+    const v = JSON.parse(raw) as Partial<SeenPrices> | null;
+    if (!v || !isAmount(v.items_total) || !isAmount(v.total)) return null;
+    if (!v.lines || typeof v.lines !== "object" || Array.isArray(v.lines)) return null;
+    if (!Object.values(v.lines).every(isAmount)) return null;
+    return {
+      items_total: v.items_total,
+      lines: v.lines,
+      total: v.total,
+      option: typeof v.option === "string" ? v.option : null,
+      delivery: isAmount(v.delivery) ? v.delivery : null,
+      payment: typeof v.payment === "string" ? v.payment : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The backend's 409 `price_changed` (POST /store/carts/:id/prices). */
+export interface PriceAnswer {
+  changes: PriceChange[];
+  items_total: { from: number; to: number };
+  coupon_removed?: string;
+}
+
+/**
+ * What differs between the page and the cart as it is now, or null when the shopper has seen
+ * everything they will pay. A charge the page did not show yet (the district was chosen in the
+ * same step) is no change. Without `seen` the backend's own comparison (`answer`) counts.
+ */
+export function priceChanges(
+  seen: SeenPrices | null,
+  answer: PriceAnswer | null,
+  now: { cart: CartView; option: string; payment: string; feePercent: number },
+): PriceChanges | null {
+  const { cart } = now;
+  const delivery = cart.shipping ?? 0;
+  const lines = seen
+    ? cart.items.flatMap((i): PriceChange[] => {
+        const from = Object.hasOwn(seen.lines, i.id) ? seen.lines[i.id] : undefined;
+        return from === undefined || from === i.unitPrice
+          ? []
+          : [{ title: i.title, from, to: i.unitPrice }];
+      })
+    : (answer?.changes ?? []).map(({ title, from, to }) => ({ title, from, to }));
+  const itemsBefore = seen?.items_total ?? answer?.items_total.from ?? cart.subtotal;
+  const shown = seen && seen.option === now.option && seen.delivery !== null ? seen : null;
+  const charge =
+    shown && shown.delivery !== delivery ? { from: shown.delivery!, to: delivery } : undefined;
+  const total = cart.subtotal + delivery + paymentFee(cart.subtotal + delivery, now.feePercent);
+  const was = shown && shown.payment === now.payment ? shown.total : undefined;
+  const coupon = answer?.coupon_removed;
+
+  const changed =
+    lines.length > 0 ||
+    itemsBefore !== cart.subtotal ||
+    !!charge ||
+    !!coupon ||
+    (was !== undefined && was !== total);
+  if (!changed) return null;
+  return {
+    lines,
+    ...(charge && { delivery: charge }),
+    ...(coupon && { coupon }),
+    ...(was !== undefined && was !== total && { was }),
+    lower:
+      !coupon &&
+      lines.every((l) => l.to < l.from) &&
+      (!charge || charge.to < charge.from) &&
+      cart.subtotal <= itemsBefore &&
+      (was === undefined || total < was),
+  };
+}
