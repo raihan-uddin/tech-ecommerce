@@ -124,7 +124,7 @@ Keep `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file: the CMS still 
 
 1. Wait 15 minutes: the lock ends on its own and attempts made meanwhile do not extend it.
 2. A second Owner (or anyone with `staff.manage`) clicks **Unlock** in Roles & staff. Keep two Owner accounts for this.
-3. "Forgot password" on the sign-in page: the reset link works while the sign-in is locked and clears the lock. **It needs the email connector**: with no connector saved (Settings → Integrations → Email) or email switched off, no mail is sent and this way is closed.
+3. "Forgot password" on the sign-in page: the reset link sets a new password while the sign-in is locked, but does not end the lock: sign in from another network, or wait for the 15 minutes. **It needs the email connector**: with no connector saved (Settings → Integrations → Email) or email switched off, no mail is sent and this way is closed.
 4. On the server: `infra/scripts/clear-staff-lock.sh` (below).
 
 **When the owner (or anyone) is locked out by the limits.** The counters end on their own: 15 minutes for failed logins, at most an hour for the sign-in limits. A sign-in lock (issue 288) is cleared by any Owner who can still sign in: Roles & staff → **Unlock**. When nobody can, the locks are the rows of the table `staff_login_lock` with `account_key = <digest>`, where `<digest>` is the first 32 hex characters of HMAC-SHA256 of the lower-cased email, keyed with SHA-256 of `technova:rate-limit:<COOKIE_SECRET>` (`digest` in `apps/backend/src/lib/rate-limit.ts`). To clear them for one account, on the server:
