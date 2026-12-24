@@ -23,7 +23,7 @@ Postgres 18 cannot open the files of Postgres 17. A release that brings a new ma
 
 ## The upgrade
 
-Run it in `tmux`, so that a lost SSH connection does not stop it:
+Run it in `tmux`. Without it, a lost SSH connection stops the upgrade: it then goes back by itself (tested), but the shop was closed for nothing.
 
 ```sh
 tmux new -s postgres

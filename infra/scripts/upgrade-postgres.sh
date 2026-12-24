@@ -26,7 +26,9 @@ load_env "$ENV_FILE"
 P=${COMPOSE_PROJECT_NAME:?set in $ENV_FILE}
 : "${DOMAIN:?set in $ENV_FILE}" "${POSTGRES_PASSWORD:?set in $ENV_FILE}"
 
-log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
+log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
+# After a lost connection the terminal is gone: the way back must not fail on writing to it.
+keep_output() { echo 2> /dev/null || exec >> "$ENV_DIR/deploy-output.log" 2>&1; }
 
 # As in deploy.sh.
 release_dir() { echo "$ENV_DIR/releases/$1"; }
@@ -72,8 +74,9 @@ VERSION=$2
 CURRENT=$(cat "$ENV_DIR/current-release" 2> /dev/null) || die "no $ENV_DIR/current-release: nothing is installed here"
 IMAGE=$(compose_postgres_image "$(release_dir "$CURRENT")/infra/compose.prod.yaml")
 [ -n "$IMAGE" ] || die "cannot read the Postgres image of $CURRENT"
-exec 9> "$ENV_DIR/postgres-upgrade.lock"
-flock -n 9 || die "an upgrade of this installation is already running"
+# The same lock as deploy.sh: never two of them at once.
+exec 9> "$ENV_DIR/deploy.lock"
+flock -n 9 || die "a deploy or an upgrade of $ENV_DIR is still running (tail -f $LOG). Nothing was changed"
 LIVE=$(live_postgres "$IMAGE") || die "could not read the database files' versions"
 [[ $LIVE =~ ^[0-9]+\ postgres-data ]] || die "cannot tell which Postgres volume the shop uses (${LIVE:-none found}): docs/runbooks/postgres-upgrade.md"
 FROM_MAJOR=${LIVE%% *}
@@ -119,6 +122,7 @@ EOF
     [ "$STAGE" != done ] || return 0
     trap '' INT TERM HUP
     set +e
+    keep_output
     if [ "$STAGE" = before ]; then
       log "✖ stopped before anything was changed: opening $CURRENT again"
       compose "$CURRENT" up -d --wait --wait-timeout 300 || log "✖ it did not start: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT"
@@ -192,6 +196,7 @@ on_exit() {
   [ "$PHASE" != done ] || return 0
   trap '' INT TERM HUP
   set +e
+  keep_output
   docker rm -f "$NEW" > /dev/null 2>&1
   if [ "$PHASE" = open ]; then
     log "✖ stopped before the shop was closed (exit $code): nothing was changed, $CURRENT keeps running"
@@ -289,7 +294,8 @@ stop_postgres "$OLD"
 set_state "$TO_VOLUME" ready
 
 log "starting $VERSION, still closed to visitors"
-DEPLOY_CLOSED=yes "$SCRIPTS/deploy.sh" "$ENV_DIR" "$VERSION"
+# DEPLOY_SESSION: not in a session of its own, or it would go on while this script goes back.
+DEPLOY_SESSION=1 DEPLOY_CLOSED=yes "$SCRIPTS/deploy.sh" "$ENV_DIR" "$VERSION"
 
 PHASE=opened
 set_state "$TO_VOLUME" live
