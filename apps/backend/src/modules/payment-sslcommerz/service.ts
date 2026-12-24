@@ -85,6 +85,7 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       amount: attempt.amount,
       remarks: "Order refund",
       retry: attempt.retry,
+      known: attempt.known.map((r) => String(r.refund_ref_id)),
     });
   }
 

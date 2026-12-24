@@ -23,8 +23,6 @@ export type GatewayRefund = {
   request_id: string;
   /** "150.00" */
   amount: string;
-  /** When the first request with this id was sent (ms). */
-  started: number;
   detail?: string;
   /** What the gateway returned for a sent refund (its own reference). */
   [key: string]: unknown;
@@ -33,8 +31,23 @@ export type GatewayRefund = {
 export type RefundRow = {
   id: string;
   idempotency_key: string | null;
+  /** "150.00" */
+  amount: string;
+  /** A failed attempt: Medusa soft-deletes its row. */
+  deleted: boolean;
   gateway: GatewayRefund | null;
 };
+
+/** Another refund of the same payment held the lock for too long; nothing was sent. */
+export class RefundBusy extends MedusaError {
+  constructor() {
+    super(
+      MedusaError.Types.CONFLICT,
+      "Another refund of this payment is still being sent. Nothing was sent; try again shortly. / " +
+        "এই পেমেন্টের আরেকটি রিফান্ড এখনো পাঠানো হচ্ছে। কিছু পাঠানো হয়নি; একটু পরে আবার চেষ্টা করুন।",
+    );
+  }
+}
 
 type Knex = {
   raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -63,10 +76,7 @@ export async function withRefundLock<T>(reference: string, fn: () => Promise<T>)
         [reference],
       );
     } catch {
-      throw new MedusaError(
-        MedusaError.Types.CONFLICT,
-        "Another refund of this payment is still being sent. Nothing was sent; try again shortly.",
-      );
+      throw new RefundBusy();
     }
     return fn();
   });
@@ -75,7 +85,8 @@ export async function withRefundLock<T>(reference: string, fn: () => Promise<T>)
 /** Every refund attempt of the payment with this reference, failed ones included, oldest first. */
 export async function refundRows(reference: string): Promise<RefundRow[]> {
   const { rows } = await pg().raw(
-    `select r.id, r.idempotency_key, r.metadata -> 'gateway' as gateway
+    `select r.id, r.idempotency_key, round(r.amount, 2)::text as amount,
+            r.deleted_at is not null as deleted, r.metadata -> 'gateway' as gateway
        from refund r join payment p on p.id = r.payment_id
       where p.payment_session_id = ?
       order by r.created_at, r.id`,
@@ -123,11 +134,6 @@ export function oneRefundAtATime(
     .catch((err) => {
       if (locked) return; // the response is already on its way
       void err;
-      next(
-        new MedusaError(
-          MedusaError.Types.CONFLICT,
-          "Another refund of this payment is still being sent. Nothing was sent; try again shortly.",
-        ),
-      );
+      next(new RefundBusy());
     });
 }

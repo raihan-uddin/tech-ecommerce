@@ -1,0 +1,287 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { DELIVERY_DHAKA, seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(240 * 1000);
+
+// Issue 346: a phone or showroom order taken by staff with Medusa's native draft orders, driven
+// through the admin API as the admin screens do, never through the storefront: create the draft
+// for a customer, add items and delivery in a draft edit, set the address, convert it into an
+// order. Proves the stock is reserved only once it is an order, the totals are the catalogue
+// price plus the delivery fee, every write is audited with field names only, and a role without
+// `orders.create` is refused. Test data only.
+
+const PRICE = 5000;
+const [client] = loadAllClients();
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("phone and showroom orders from draft orders (issue 346)", () => {
+      let container: MedusaContainer;
+      let seeded: SeedStoreResult;
+      let variantId: string;
+      let inventoryItemId: string;
+      let deliveryOptionId: string;
+
+      const as = (staff: { headers: object }) => ({
+        post: (path: string, body: object = {}) =>
+          api.post(path, body, { headers: staff.headers, validateStatus: () => true }),
+        get: (path: string) =>
+          api.get(path, { headers: staff.headers, validateStatus: () => true }),
+      });
+
+      const level = async () => {
+        const [l] = await container
+          .resolve(Modules.INVENTORY)
+          .listInventoryLevels({ inventory_item_id: inventoryItemId });
+        return { stocked: Number(l!.stocked_quantity), reserved: Number(l!.reserved_quantity) };
+      };
+
+      const audited = async () =>
+        (
+          await container
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({}, { order: { created_at: "ASC" } })
+        ).map((e) => e.action);
+
+      /** Core writes are audited just after the response. */
+      const auditEntry = async (action: string) => {
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        for (const end = Date.now() + 5000; Date.now() < end;) {
+          const [entry] = await audit.listAuditEntries({ action });
+          if (entry) return entry;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        throw new Error(`no audit entry for ${action}; have ${(await audited()).join(", ")}`);
+      };
+
+      const address = {
+        first_name: "Karim",
+        last_name: "Walkin",
+        phone: "01811111111",
+        address_1: "House 9, Road 2",
+        city: "Dhaka",
+        country_code: "bd",
+      };
+
+      beforeEach(async () => {
+        container = getContainer();
+        await seedRoles(container);
+        seeded = await seedStore(container, client!);
+        const fulfillment = container.resolve(Modules.FULFILLMENT);
+        const [profile] = await fulfillment.listShippingProfiles({ type: "default" });
+        deliveryOptionId = (
+          await fulfillment.listShippingOptions({}, { relations: ["type"] })
+        ).find((o) => o.type.code === DELIVERY_DHAKA)!.id;
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Showroom camera",
+                status: ProductStatus.PUBLISHED,
+                shipping_profile_id: profile!.id,
+                sales_channels: [{ id: seeded.salesChannelId }],
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    sku: "DRAFT-CAM-1",
+                    options: { Default: "Default" },
+                    manage_inventory: true,
+                    prices: [{ currency_code: "bdt", amount: PRICE }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        variantId = result[0]!.variants[0]!.id;
+        const inventory = container.resolve(Modules.INVENTORY);
+        inventoryItemId = (await inventory.listInventoryItems({ sku: "DRAFT-CAM-1" }))[0]!.id;
+        await inventory.createInventoryLevels([
+          {
+            inventory_item_id: inventoryItemId,
+            location_id: seeded.locationIds[0]!,
+            stocked_quantity: 5,
+          },
+        ]);
+      });
+
+      it("sales staff take a phone order: draft → items and delivery → address → order", async () => {
+        const sales = await staffUser(container, "sales_showroom");
+        const { post, get } = as(sales);
+        const customer = await container.resolve(Modules.CUSTOMER).createCustomers({
+          email: "phone.buyer@example.test",
+          first_name: "Karim",
+          phone: "01811111111",
+        });
+
+        // 1. The draft, for an existing customer.
+        const created = await post("/admin/draft-orders", {
+          region_id: seeded.regionId,
+          sales_channel_id: seeded.salesChannelId,
+          customer_id: customer.id,
+          metadata: { channel: "phone" },
+        });
+        expect(created.status).toBe(200);
+        const id = created.data.draft_order.id as string;
+        expect(created.data.draft_order).toMatchObject({ status: "draft" });
+
+        // 2. Items and delivery, in one draft edit.
+        const edit = `/admin/draft-orders/${id}/edit`;
+        expect((await post(edit)).status).toBe(200);
+        const added = await post(`${edit}/items`, {
+          items: [{ variant_id: variantId, quantity: 2 }],
+        });
+        expect(added.status).toBe(200);
+        const shipping = await post(`${edit}/shipping-methods`, {
+          shipping_option_id: deliveryOptionId,
+        });
+        expect(shipping.status).toBe(200);
+        expect((await post(`${edit}/confirm`)).status).toBe(200);
+
+        // 3. Where it goes.
+        const addressed = await post(`/admin/draft-orders/${id}`, { shipping_address: address });
+        expect(addressed.status).toBe(200);
+
+        // A draft holds no stock, and is not in the order list yet.
+        expect(await level()).toEqual({ stocked: 5, reserved: 0 });
+        expect((await get(`/admin/orders?id=${id}`)).data.orders).toEqual([]);
+
+        // 4. Into an order.
+        const converted = await post(`/admin/draft-orders/${id}/convert-to-order`);
+        expect(converted.status).toBe(200);
+        const order = (
+          await get(
+            `/admin/orders/${id}?fields=id,status,is_draft_order,email,customer_id,sales_channel_id,` +
+              `metadata,item_total,shipping_total,total,*items,*shipping_address,*shipping_methods`,
+          )
+        ).data.order;
+        const delivery = client!.seed.delivery.insideDhaka;
+        expect(order).toMatchObject({
+          status: "pending",
+          is_draft_order: false,
+          customer_id: customer.id,
+          email: "phone.buyer@example.test",
+          sales_channel_id: seeded.salesChannelId,
+          metadata: { channel: "phone" },
+          shipping_address: { phone: "01811111111", city: "Dhaka" },
+        });
+        expect(order.items).toHaveLength(1);
+        expect(order.items[0]).toMatchObject({ variant_id: variantId, quantity: 2 });
+        expect(Number(order.items[0].unit_price)).toBe(PRICE);
+        expect(order.shipping_methods).toHaveLength(1);
+        expect(Number(order.item_total)).toBe(2 * PRICE);
+        expect(Number(order.shipping_total)).toBe(delivery);
+        expect(Number(order.total)).toBe(2 * PRICE + delivery);
+
+        // The two units are now reserved for this order, at the shop's location.
+        expect(await level()).toEqual({ stocked: 5, reserved: 2 });
+        const reservations = await container
+          .resolve(Modules.INVENTORY)
+          .listReservationItems({ inventory_item_id: inventoryItemId });
+        expect(reservations).toHaveLength(1);
+        expect(reservations[0]).toMatchObject({
+          line_item_id: order.items[0].id,
+          location_id: seeded.locationIds[0],
+        });
+        expect(Number(reservations[0]!.quantity)).toBe(2);
+
+        // Cash taken in the showroom. The order comes with one unpaid payment collection for
+        // its total; marking it paid needs payments.mark_paid (Manager, Owner, Accounts), which
+        // sales staff do not have.
+        const collections = (await get(`/admin/orders/${id}?fields=id,*payment_collections`)).data
+          .order.payment_collections;
+        expect(collections).toHaveLength(1);
+        expect(collections[0]).toMatchObject({ status: "not_paid", amount: 2 * PRICE + delivery });
+        const markPaid = `/admin/payment-collections/${collections[0].id}/mark-as-paid`;
+        expect((await post(markPaid, { order_id: id })).status).toBe(403);
+        const manager = await staffUser(container, "manager");
+        expect((await as(manager).post(markPaid, { order_id: id })).status).toBe(200);
+        expect(
+          (await get(`/admin/orders/${id}?fields=id,payment_status`)).data.order.payment_status,
+        ).toBe("captured");
+
+        // Audit: one entry per write, by whom, field names only.
+        for (const action of [
+          "draft-orders.create",
+          "draft-orders.edit",
+          "draft-orders.items",
+          "draft-orders.shipping-methods",
+          "draft-orders.confirm",
+          "draft-orders.update",
+          "draft-orders.convert-to-order",
+        ]) {
+          expect(await auditEntry(action)).toMatchObject({
+            entity_type: "draft-orders",
+            entity_id: action === "draft-orders.create" ? null : id,
+            actor_user_id: sales.user.id,
+            actor_role: "sales_showroom",
+          });
+        }
+        expect((await auditEntry("draft-orders.update")).after).toEqual({
+          fields: expect.arrayContaining(["shipping_address.phone"]),
+        });
+        const all = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({});
+        expect(JSON.stringify(all)).not.toMatch(/Karim|01811111111|House 9|phone\.buyer/);
+      });
+
+      it("a role without orders.create cannot create, fill or convert a draft; nothing changes", async () => {
+        const sales = await staffUser(container, "sales_showroom");
+        const id = (
+          await as(sales).post("/admin/draft-orders", {
+            region_id: seeded.regionId,
+            email: "walkin@example.test",
+          })
+        ).data.draft_order.id as string;
+        await auditEntry("draft-orders.create");
+        const before = await audited();
+
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const { post, get } = as(warehouse);
+        const edit = `/admin/draft-orders/${id}/edit`;
+        const refused = {
+          create: await post("/admin/draft-orders", { region_id: seeded.regionId }),
+          "start an edit": await post(edit),
+          "add items": await post(`${edit}/items`, {
+            items: [{ variant_id: variantId, quantity: 1 }],
+          }),
+          "add delivery": await post(`${edit}/shipping-methods`, {
+            shipping_option_id: deliveryOptionId,
+          }),
+          "set the address": await post(`/admin/draft-orders/${id}`, { shipping_address: address }),
+          convert: await post(`/admin/draft-orders/${id}/convert-to-order`),
+        };
+        for (const [name, res] of Object.entries(refused)) {
+          expect([name, res.status]).toEqual([name, 403]);
+          expect(res.data.required).toContain("orders.create");
+        }
+        // Warehouse staff may still read it (orders.view).
+        const draft = (await get(`/admin/draft-orders/${id}?fields=id,status,*items`)).data
+          .draft_order;
+        expect(draft).toMatchObject({ status: "draft", items: [] });
+        expect(await audited()).toEqual(before);
+        expect(await level()).toEqual({ stocked: 5, reserved: 0 });
+
+        // Setting a price by hand needs prices.edit as well (sales staff have none).
+        const priced = await as(sales).post("/admin/draft-orders", {
+          region_id: seeded.regionId,
+          email: "walkin@example.test",
+          items: [{ variant_id: variantId, quantity: 1, unit_price: 1 }],
+        });
+        expect(priced.status).toBe(403);
+        expect(priced.data.required).toContain("prices.edit");
+      });
+    });
+  },
+});

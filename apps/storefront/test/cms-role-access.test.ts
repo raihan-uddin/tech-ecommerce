@@ -183,6 +183,60 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect(drafts.totalDocs).toBe(0);
   });
 
+  it("draft preview (issue 580): staff get a signed link, the preview shows the draft, visitors keep the published text", async () => {
+    const { readPreview } = await import("../src/lib/cms/preview-core.ts");
+    const { draftArticle, draftPage } = await import("../src/lib/cms/preview-draft.ts");
+    await payload.update({
+      collection: "posts",
+      id: liveId,
+      locale: "en",
+      draft: true,
+      data: { title: `Unpublished title ${run}` },
+      user: users.writer,
+      overrideAccess: false,
+    });
+
+    // The CMS's Preview button: GET /cms/api/posts/<id>/preview-link.
+    const endpoint = (payload.collections.posts.config.endpoints || []).find(
+      (e) => e.path === "/:id/preview-link",
+    )!;
+    const ask = (user: unknown, id: number | string, locale = "en") =>
+      endpoint.handler({
+        payload,
+        user,
+        routeParams: { id: String(id) },
+        query: { locale },
+      } as never);
+    const res = await ask(users.writer, liveId, "bn");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const to = new URL(res.headers.get("location")!, "https://shop.example.test");
+    expect(to.pathname).toBe("/api/cms-preview");
+    const claims = readPreview(to.searchParams.get("token"), "link", process.env.PAYLOAD_SECRET);
+    expect(claims).toMatchObject({ collection: "posts", id: String(liveId), locale: "bn" });
+    // One minute, and no good as a session cookie.
+    expect(claims!.exp - Date.now() / 1000).toBeLessThanOrEqual(60);
+    expect(
+      readPreview(to.searchParams.get("token"), "session", process.env.PAYLOAD_SECRET),
+    ).toBeNull();
+    // Nobody signed in, a role with no CMS access, a document that is not there: no link.
+    expect((await ask(null, liveId)).status).toBe(403);
+    expect((await ask({ role: "sales_showroom" }, liveId)).status).toBe(403);
+    expect((await ask(users.writer, 999_999)).status).toBe(404);
+    for (const refused of [await ask(null, liveId), await ask(users.writer, 999_999)])
+      expect(refused.headers.get("location")).toBeNull();
+
+    // The preview reads the newest saved version; the public read still gives the published one.
+    const preview = await draftArticle(payload, String(liveId), "en");
+    expect(preview.kind === "article" && preview.card.title).toBe(`Unpublished title ${run}`);
+    const live = await payload.findByID({ collection: "posts", id: liveId, overrideAccess: false });
+    expect(live.title).toBe(`Live article ${run}`);
+    // A page that was never published: previewable, and still not there for visitors.
+    expect((await draftPage(payload, String(pageId)))?.en?.title).toBe(INFO_PAGES[0]!.title);
+    expect(await draftPage(payload, "999999")).toBeNull();
+    expect((await draftArticle(payload, "999999", "en")).kind).toBe("missing");
+  });
+
   for (const role of CMS_ROLES) {
     const rights = rightsOf(role);
     it(`${role}: reads, writes and publishes exactly as the matrix says`, async () => {

@@ -139,6 +139,7 @@ describe("SSLCOMMERZ refunds", () => {
     amount: "150.00",
     remarks: "Order refund",
     retry: false,
+    known: [] as string[],
   };
 
   beforeEach(async () => {
@@ -178,20 +179,31 @@ describe("SSLCOMMERZ refunds", () => {
     expect(again.refund_ref_id).toBe(ssl.state.refunds[0]!.refund_ref_id);
   });
 
-  it("'already initiated' for a first request is another refund, not this one: not sent", async () => {
-    await initiateRefund(CFG, refund);
+  it("'already initiated' for a first request, or for a refund we hold, is never recorded as this one", async () => {
+    const first = await initiateRefund(CFG, refund);
     ssl.state.refundInProgress = true;
     const other = { ...refund, refund_trans_id: "R999999999999999999999999", amount: "20.00" };
-    const err = await initiateRefund(CFG, other).catch((e) => e);
-    expect(err).toBeInstanceOf(GatewayError);
-    expect(err).not.toBeInstanceOf(GatewayNoAnswer);
-    expect(err.message).toContain("already in progress");
+    await expect(initiateRefund(CFG, other)).rejects.toBeInstanceOf(GatewayNoAnswer);
+    await expect(
+      initiateRefund(CFG, { ...other, retry: true, known: [first.refund_ref_id] }),
+    ).rejects.toBeInstanceOf(GatewayNoAnswer);
     expect(ssl.state.refunds).toHaveLength(1);
+  });
+
+  it("a refusal of a retry does not say what became of the first request: still unknown", async () => {
+    ssl.state.refundsRefused = true;
+    const err = await initiateRefund(CFG, { ...refund, retry: true }).catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayNoAnswer);
+    expect(err.message).toContain("Refund is not enabled for this store");
   });
 
   it.each([
     ["names another bank transaction", { refundAnswer: { bank_tran_id: "bank-OTHER" } }],
     ["names another transaction", { refundAnswer: { trans_id: "OTHER" } }],
+    ["is for another amount", { refundAnswer: { refund_amount: "1.00" } }],
+    ["has no reference", { refundAnswer: { refund_ref_id: "" } }],
+    ["has an unknown status", { refundAnswer: { status: "queued" } }],
+    ["comes without APIConnect", { refundAnswer: { APIConnect: "" } }],
     ["is for another transaction when asked again", { refundQueryAnswer: { tran_id: "OTHER" } }],
     ["is cancelled when asked again", { refundQueryAnswer: { status: "cancelled" } }],
     ["cannot be confirmed (no answer to the status query)", { refundQueryDown: true }],

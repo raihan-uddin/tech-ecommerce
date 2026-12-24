@@ -192,9 +192,11 @@ async function validator(cfg: SslConfig, params: Record<string, string>) {
   const res = await gatewayJson("SSLCOMMERZ", `${HOST[cfg.mode]}${VALIDATOR}?${query}`, {
     method: "GET",
   });
-  if (res.APIConnect !== "DONE") {
+  if (["FAILED", "INVALID_REQUEST", "INACTIVE"].includes(String(res.APIConnect))) {
     throw new GatewayError(`SSLCOMMERZ refused the request (${String(res.APIConnect)})`);
   }
+  // Neither refused nor done (a gateway's error page as JSON, say): it may have been carried out.
+  if (res.APIConnect !== "DONE") throw new GatewayNoAnswer("SSLCOMMERZ gave no usable answer");
   return res;
 }
 
@@ -209,23 +211,36 @@ export type SslRefund = {
   remarks: string;
   /** An earlier request with this `refund_trans_id` and amount got no answer. */
   retry: boolean;
+  /** SSLCOMMERZ's references of the refunds we already hold for this payment. */
+  known: string[];
 };
 
 /**
  * Asks SSLCOMMERZ to refund; returns its reference for the request once SSLCOMMERZ has shown
- * it belongs to this payment.
+ * it belongs to this payment. SSLCOMMERZ cannot be asked about a refund by our own id, so an
+ * unknown one is settled by sending the same id again (unverified: see the go-live runbook).
  *
  * - "success": the request was taken.
- * - "processing" ("the refund has been initiated already") is accepted only on a retry, where
- *   it means the earlier request with this id was taken. On a first request it means some other
- *   refund of this payment is in progress, so this one was not taken: `GatewayError`.
- * - Either way the answer must name our bank transaction and our transaction id, and "Query
- *   refund status" for the returned reference must name them too and must not say cancelled.
- *   Neither answer carries the amount (SSLCOMMERZ's documents list none), so the amount
- *   cannot be checked here.
- * - No answer to either call: `GatewayNoAnswer`, the outcome is unknown.
+ * - "processing" ("the refund has been initiated already") counts only on a retry, where it
+ *   means the earlier request with this id was taken. On a first request it is unknown.
+ * - Either way the answer must name our bank transaction and our transaction id, must not be
+ *   about a refund we already hold, and "Query refund status" for the returned reference must
+ *   agree and not say cancelled. The documents list no amount in either answer; one that is
+ *   there must be ours.
+ * - "failed" on a first request is the only "not sent" (`GatewayError`). On a retry a refusal
+ *   may be about the earlier request having gone through, so it stays unknown.
+ * - Anything else: `GatewayNoAnswer`, the outcome is unknown.
  */
 export async function initiateRefund(cfg: SslConfig, r: SslRefund) {
+  try {
+    return await requestRefund(cfg, r);
+  } catch (err) {
+    if (!r.retry || !(err instanceof GatewayError)) throw err;
+    throw new GatewayNoAnswer(err.message);
+  }
+}
+
+async function requestRefund(cfg: SslConfig, r: SslRefund) {
   const res = await validator(cfg, {
     bank_tran_id: r.bank_tran_id,
     refund_trans_id: r.refund_trans_id,
@@ -233,34 +248,40 @@ export async function initiateRefund(cfg: SslConfig, r: SslRefund) {
     refund_remarks: r.remarks.slice(0, 255),
     refe_id: r.tran_id.slice(0, 50),
   });
-  if (res.status === "processing" && !r.retry) {
-    throw new GatewayError(
-      "SSLCOMMERZ says a refund of this payment is already in progress; this one was not taken",
-    );
-  }
-  const accepted = res.status === "success" || res.status === "processing";
-  if (!accepted || typeof res.refund_ref_id !== "string" || !res.refund_ref_id) {
+  if (res.status === "failed") {
     // `errorReason` is SSLCOMMERZ's own text: no secrets in it.
     throw new GatewayError(
       `SSLCOMMERZ refused the refund: ${String(res.errorReason || res.status).slice(0, 120)}`,
     );
   }
-  const ours = (x: Record<string, unknown>, tran: unknown) =>
-    x.bank_tran_id === r.bank_tran_id && tran === r.tran_id;
+  const id = res.refund_ref_id;
+  const accepted = res.status === "success" || (res.status === "processing" && r.retry);
+  if (!accepted || typeof id !== "string" || !id) {
+    throw new GatewayNoAnswer("SSLCOMMERZ's answer does not say whether it took this refund");
+  }
   let state: Awaited<ReturnType<typeof refundState>>;
   try {
-    state = await refundState(cfg, res.refund_ref_id);
+    state = await refundState(cfg, id);
   } catch (err) {
     if (!(err instanceof GatewayError)) throw err;
     throw new GatewayNoAnswer(
       `SSLCOMMERZ took the refund but could not confirm it (${err.message})`,
     );
   }
-  if (!ours(res, res.trans_id) || !ours(state, state.tran_id) || state.status === "cancelled") {
+  const ours = (x: Record<string, unknown>, tran: unknown) =>
+    x.bank_tran_id === r.bank_tran_id &&
+    tran === r.tran_id &&
+    (x.refund_amount == null || sameAmount(x.refund_amount, r.amount));
+  if (
+    r.known.includes(id) ||
+    !ours(res, res.trans_id) ||
+    !ours(state, state.tran_id) ||
+    state.status === "cancelled"
+  ) {
     // Accepted, but not provably this payment's refund: staff must look before anything else.
     throw new GatewayNoAnswer("SSLCOMMERZ's answer does not match this payment's refund");
   }
-  return { refund_ref_id: res.refund_ref_id };
+  return { refund_ref_id: id };
 }
 
 /** Where a refund is: "refunded", "processing" or "cancelled" (SSLCOMMERZ's words). */
@@ -274,5 +295,6 @@ export async function refundState(cfg: SslConfig, refundRefId: string) {
     refunded_on: res.refunded_on ?? null,
     bank_tran_id: res.bank_tran_id,
     tran_id: res.tran_id,
+    refund_amount: res.refund_amount,
   };
 }

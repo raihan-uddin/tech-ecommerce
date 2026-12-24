@@ -588,6 +588,9 @@ export const ROUTE_TABLE: Rule[] = [
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
+  // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
+  // staff to the parcels packed at their own location.
+  { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   {
@@ -790,6 +793,29 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },
   { methods: ["GET"], path: "/admin/questions", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/questions/:id", need: key("reviews.moderate") },
+  // Issue 326: hiding is moderation; deleting for good also needs `content.publish`; the block
+  // list acts on a customer account, so it also needs `customers.view`.
+  { methods: ["POST"], path: "/admin/reviews/bulk/approve", need: key("reviews.moderate") },
+  {
+    methods: ["DELETE"],
+    path: "/admin/reviews/:id",
+    need: all("reviews.moderate", "content.publish"),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/questions/:id",
+    need: all("reviews.moderate", "content.publish"),
+  },
+  {
+    methods: ["GET", "POST"],
+    path: "/admin/review-blocks",
+    need: all("reviews.moderate", "customers.view"),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/review-blocks/:id",
+    need: all("reviews.moderate", "customers.view"),
+  },
   // Stock by location (issue 315): reading only; the route narrows it to the staff member's location.
   { methods: ["GET"], path: "/admin/stock-by-location", need: key("stock.view") },
   // Stock count upload (#318): Owner, Manager, Warehouse / Stock (and break-glass Developer).

@@ -66,6 +66,7 @@ const renderCheckout = (
   items: CartLineView[],
   locale: "en" | "bn" = "en",
   installationPhone?: string,
+  packageInstallations?: Record<string, number>,
 ) => {
   const count = items.reduce((n, i) => n + i.quantity, 0);
   const subtotal = items.reduce((n, i) => n + i.total, 0);
@@ -85,6 +86,7 @@ const renderCheckout = (
         payment: { delivery: [], pickup: [] },
         legalPages: { terms: false, refund: false, privacy: false },
         installationPhone: installationPhone ?? msgs.builder.installationPhone,
+        packageInstallations,
       }),
     }),
   );
@@ -123,6 +125,60 @@ describe("SummaryPackageRow (issue 1351)", () => {
       expect(html).not.toContain("summary-package-installation");
     },
   );
+});
+
+describe("SummaryPackageRow: installation priced by bands (issue 592)", () => {
+  const installation = (msgs: typeof en | typeof bn) => ({
+    amount: 2000,
+    label: msgs.cart.packageInstallation,
+    note: msgs.cart.packageInstallationNote,
+    withLabel: msgs.cart.packageWithInstallation,
+  });
+  const row = (install: string, msgs: typeof en | typeof bn = en) =>
+    renderToStaticMarkup(
+      createElement(SummaryPackageRow, {
+        group: groupCartLines(pkgLines(install))[0] as PackageGroup,
+        text: "package (3 items)",
+        installationPhone: msgs.builder.installationPhone,
+        installation: installation(msgs),
+      }),
+    );
+
+  it.each([
+    [en, "Installation ৳2,000", "Package with installation ৳8,200"],
+    [bn, "ইনস্টলেশন ৳2,000", "ইনস্টলেশনসহ প্যাকেজ ৳8,200"],
+  ] as const)("says the amount, the note and the package with installation", (msgs, a, b) => {
+    const html = row("band", msgs);
+    const text = html.replace(/<[^>]+>/g, "");
+    expect(text).toContain(a);
+    expect(text).toContain(msgs.cart.packageInstallationNote);
+    expect(text).toContain(b);
+    // The row's own amount (what is charged) is the parts, and it is the last figure.
+    expect(text.endsWith("৳6,200")).toBe(true);
+  });
+
+  it.each(["phone", "self", "survey", "off", ""])("install=%s: no amount", (install) => {
+    const html = row(install);
+    expect(html).not.toContain("৳2,000");
+    expect(html).not.toContain("summary-package-with-installation");
+  });
+});
+
+describe("CheckoutForm: a band installation is information, not money (issue 592)", () => {
+  it.each(["en", "bn"] as const)("%s: every payable figure is the same with it", (locale) => {
+    const items = [...pkgLines("band"), ordinaryLine];
+    const without = renderCheckout(items, locale);
+    const withIt = renderCheckout(items, locale, undefined, { pkg_0123456789abcdef: 2000 });
+    expect(withIt).toContain('data-testid="summary-package-installation"');
+    expect(withIt).toContain("৳8,200");
+    // Take the installation text away and the page is the one without it: the subtotal, the
+    // total and the package row's amount did not move.
+    const start = withIt.indexOf('<span data-testid="summary-package-installation"');
+    const end = withIt.indexOf("</span></span></span>", start) + "</span></span></span>".length;
+    expect(withIt.slice(0, start) + withIt.slice(end)).toBe(without);
+    expect(without).toContain("৳6,700");
+    expect(without).not.toContain("৳8,200");
+  });
 });
 
 describe("CheckoutForm OrderSummary package grouping (issue 1351)", () => {

@@ -98,4 +98,7 @@ if [ -n "$AUDIT_UNTIL" ]; then
 fi
 
 echo "$(date -u +%FT%TZ) ✔ backup $COMPOSE_PROJECT_NAME/db/$KIND/$STAMP"
+# What backup-freshness.sh checks (#27). Nightly runs only: a pre-deploy or manual backup must not
+# hide a nightly job that has stopped.
+case "$KIND" in daily | weekly | monthly) echo "$STAMP $KIND" > "$ENV_DIR/backup.last-success" ;; esac
 if [ -n "${HEARTBEAT_URL:-}" ]; then curl -fsS -m 10 --retry 3 "$HEARTBEAT_URL" >/dev/null || true; fi
