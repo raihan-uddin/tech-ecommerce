@@ -80,6 +80,28 @@ medusaIntegrationTestRunner({
         settings = container.resolve(SHOP_SETTINGS_MODULE);
       });
 
+      it("a stored `checkout` value of an older version does no harm: start, read and save work", async () => {
+        const container = getContainer();
+        const value = { cod_confirm_note: { en: "Old note", bn: "" } };
+        await settings.createShopSettings([{ key: "checkout", value, updated_by: null }]);
+        expect((await seedSettings(container, client)).created).toEqual([]);
+        expect((await api.get("/store/settings/storefront", { headers: store })).status).toBe(200);
+
+        const { headers } = await staffUser(container, "owner");
+        const stock = { in_stock_min: 6, out_of_stock_listing: "last" };
+        expect(
+          (await api.post("/admin/settings/stock", { value: stock }, { headers })).status,
+        ).toBe(200);
+        expect(await settings.getSetting("stock")).toEqual(stock);
+        const gone = await api.get("/admin/settings/checkout", {
+          headers,
+          validateStatus: () => true,
+        });
+        expect([gone.status, gone.data.message]).toEqual([400, "Unknown setting: checkout"]);
+        // Left as it is, not deleted.
+        expect(await settings.getSetting("checkout")).toEqual(value);
+      });
+
       it.each(clients.map((c) => [c.id, c]))(
         "%s: seeded from client.json; re-seeding never overwrites",
         async (_id, c) => {
@@ -90,7 +112,6 @@ medusaIntegrationTestRunner({
             "stock",
             "pricing",
             "demand",
-            "checkout",
             "tax",
             "order_alerts",
             "couriers",

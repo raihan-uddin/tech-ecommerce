@@ -17,7 +17,7 @@ import {
   type BrandIndexItem,
 } from "../../../lib/catalog/brand-hub.ts";
 import { href } from "../../../lib/catalog/categories.ts";
-import { listBrands } from "../../../lib/data/facets.ts";
+import { readBrands } from "../../../lib/data/facets.ts";
 import { catalogProducts } from "../../../lib/data/catalog-memory.ts";
 import { brandPath, brandsPath } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
@@ -39,7 +39,7 @@ type Props = PageProps<"/[locale]/brands">;
 const loadIndex = cache(async (locale: Locale, rawQuery: string | string[] | undefined) => {
   const query = brandSearchQuery(rawQuery);
   const [brands, all, mode] = await Promise.all([
-    listBrands(),
+    readBrands(),
     catalogProducts(),
     getOutOfStockMode(),
   ]);

@@ -31,6 +31,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
    - The last line must read `✔ vX.Y.Z is live on tmebd-prod`. The log is `/srv/tmebd-prod/deploy.log`.
    - Reindex search if the release changed products, attributes or the indexed document: [search-reindex.md](search-reindex.md). Changed search settings are applied by the worker itself within five minutes.
    - **Launch check:** the storefront container must have `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` set (compose sets the host; the key comes from `MEILI_SEARCH_KEY` in the env file). Without them category pages silently use the Store API fallback and the spec facets (Resolution, Audio, price range) do not show. Check: open a camera category on the live shop and confirm the Resolution filter shows.
+   - **Once per shop, after the first release with #1845 and #1921:** run the two read-only queries for cash orders ([half-cancelled-orders.md](half-cancelled-orders.md), sections 3 and 4) and send **both results to the Owner**, also when a list is empty. They change nothing. The results hold order numbers and amounts: do not put them on GitHub.
    - Open the shop and the admin once. If error tracking is on, watch for new errors for 15 minutes.
    - **No internal headers** (Caddy strips them, `infra/caddy/Caddyfile`; CI checks Caddy alone, this checks the whole path). From any machine, through Cloudflare:
      ```sh
@@ -91,8 +92,9 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 
 - The role setup also closes the databases `postgres` and `template1` to every role but the superuser. A new login for monitoring needs its own `GRANT CONNECT`. Install extensions such as `pg_stat_statements` in another database than `payload`.
 - **CMS database down:** the shop keeps the last guides, pages and menus it has read. It does not go back to the release's text, so an unpublished page stays away. One rare case: a page unpublished just before the database went down can stay visible until it is back, if the shop had not read the CMS again.
-- **The shop restarts while the CMS database is down:** it has nothing in memory, so the info pages and `/sitemaps/pages.xml` answer 500 until the database is back. Then they work again by themselves. The home page, header and footer work, with the release's menus.
+- **The shop restarts while the CMS database is down:** it has nothing in memory, so until the database is back the info pages answer 500, and `/sitemaps/pages.xml` and `/sitemaps/bn.xml` answer 503 (search engines come back later). Then they work again by themselves. The home page, header and footer work, with the release's menus.
 - **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again. Pages unpublished in the CMS stay 404: `deploy.sh` reads their list from the CMS's database at each deploy, also with the `cms` profile off. A page that staff unpublish or publish later counts from the next deploy. If `deploy.sh` warns that the list could not be read, their old text is visible: fix that and deploy again.
+- **Switch the CMS itself off:** also take `cms` out of `COMPOSE_PROFILES`. The next deploy stops the `storefront-cms` container, also for after a reboot; its database stays, and so do pictures in an R2 bucket. To have it back, add `cms` again and deploy. **Without an R2 bucket** the pictures are in the container: they survive only if you switch the CMS on again with the same version.
 
 ## Database versions
 
