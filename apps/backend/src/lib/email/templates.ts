@@ -25,7 +25,8 @@ export type OrderEmailData = {
   order: {
     id: string;
     display_id: number;
-    email: string;
+    /** null: the customer gave none (issue 2135). */
+    email: string | null;
     customer_name: string | null;
     phone: string | null;
     fulfilment: "delivery" | "pickup";
@@ -418,6 +419,12 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
   };
 }
 
+/** Staff emails: who ordered, with what the order has; no line when it has nothing (erased). */
+function customerRow(o: OrderEmailData["order"]): [string, string][] {
+  const who = [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ");
+  return who ? [["Customer", who]] : [];
+}
+
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   const items: [string, string][] = o.items.map((i) => [
     `${i.title} × ${i.quantity}` +
@@ -627,7 +634,7 @@ export function renderEmail(
                 : "Store pickup: prepare the order and tell the customer when it is ready.",
           },
           {
-            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+            rows: customerRow(o),
           },
           ...summary(t, o),
         ],
@@ -652,10 +659,7 @@ export function renderEmail(
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
           {
-            rows: [
-              ["Reason", o.customer_cancel?.reason ?? "None given"],
-              ["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")],
-            ],
+            rows: [["Reason", o.customer_cancel?.reason ?? "None given"], ...customerRow(o)],
           },
           ...summary(t, o),
         ],
@@ -672,7 +676,7 @@ export function renderEmail(
             p: 'Nothing was confirmed or refunded. Open the order in the admin: under "Return initiated", choose Continue to see the items, the reason and the customer\'s note. Confirm the return to accept it, or cancel it and tell the customer. Until then no other change can be made to the order.',
           },
           {
-            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+            rows: customerRow(o),
           },
           ...summary(t, o),
         ],

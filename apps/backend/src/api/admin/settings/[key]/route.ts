@@ -31,7 +31,6 @@ const STOREFRONT_KEYS = new Set([
   "business",
   "stock",
   "demand",
-  "checkout",
   "tax",
   "theme",
   "seo",
