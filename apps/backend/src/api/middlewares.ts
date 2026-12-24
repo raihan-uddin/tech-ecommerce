@@ -120,6 +120,7 @@ import type {
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import { bindAuditActor } from "../lib/audit/actor";
 import {
+  adminAccountEmailGuard,
   adminPhonepassPhoneGuard,
   customerPhoneGuard,
   identifierKey,
@@ -918,7 +919,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/customers/:id",
       methods: ["POST"],
-      middlewares: [normaliseCustomerPhoneBody, adminPhonepassPhoneGuard],
+      middlewares: [normaliseCustomerPhoneBody, adminAccountEmailGuard, adminPhonepassPhoneGuard],
     },
     {
       matcher: "/admin/customers/:id/erase",
