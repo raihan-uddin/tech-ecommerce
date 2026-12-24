@@ -416,6 +416,7 @@ medusaIntegrationTestRunner({
 
           expect((await o.markDelivered(parcel)).status).toBe(200);
           const delivered = own || mode === "live" ? 1 : 0;
+          if (delivered) await waitFor(() => subjects("has been delivered")[0]);
           await settle();
           expect(subjects("is on its way")).toHaveLength(1);
           expect(subjects("out for delivery")).toHaveLength(1);
