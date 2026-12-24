@@ -33,19 +33,30 @@ const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
   },
 };
 
-/** Every `metadata` object, at any depth, reduced to the public keys. */
+/** Medusa's own "who did it" fields on fulfillments, captures, refunds and returns: staff ids. */
+const STAFF_ID_FIELDS = new Set([
+  "created_by",
+  "marked_shipped_by",
+  "requested_by",
+  "confirmed_by",
+  "declined_by",
+  "canceled_by",
+]);
+
+/** Every `metadata` object, at any depth, reduced to the public keys; staff ids left out. */
 export function publicOrderMetadata(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(publicOrderMetadata);
   if (!value || typeof value !== "object" || value instanceof Date) return value;
   return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => {
+    Object.entries(value).flatMap(([k, v]) => {
+      if (STAFF_ID_FIELDS.has(k)) return [];
       if (k !== "metadata" || !v || typeof v !== "object" || Array.isArray(v)) {
-        return [k, publicOrderMetadata(v)];
+        return [[k, publicOrderMetadata(v)]];
       }
       const kept = Object.entries(v)
         .filter(([mk]) => Object.hasOwn(PUBLIC_METADATA, mk)) // not `in`: no prototype keys
         .map(([mk, mv]) => [mk, PUBLIC_METADATA[mk]!(mv)]);
-      return [k, Object.fromEntries(kept)];
+      return [[k, Object.fromEntries(kept)]];
     }),
   );
 }
@@ -58,5 +69,55 @@ export function stripPrivateOrderMetadata(
 ) {
   const json = res.json.bind(res);
   res.json = (body: unknown) => json(publicOrderMetadata(body));
+  next();
+}
+
+/** Payment sessions as a shopper needs them: Medusa's own `context` is for the provider only. */
+const withoutContext = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(withoutContext);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "context"));
+};
+
+/**
+ * Any store answer: whatever sits under `order` or `orders`, at any depth, is reduced like an
+ * order answer; Medusa's staff-id fields and a payment session's `context` are left out. All
+ * other `metadata` (the customer's, the cart's, a product's) is not looked into and stays.
+ * An object is copied only when something in it changes: long product lists pass through as is.
+ */
+export function customerFacing(value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  // Dates and Medusa's big numbers have their own JSON form.
+  if (typeof (value as { toJSON?: unknown }).toJSON === "function") return value;
+  const from = value as Record<string, unknown>;
+  let out = from;
+  for (const k of Object.keys(from)) {
+    const drop = STAFF_ID_FIELDS.has(k);
+    const kept = drop ? undefined : answerField(k, from[k]);
+    if (!drop && kept === from[k]) continue;
+    if (out === from) out = (Array.isArray(from) ? [...from] : { ...from }) as typeof out;
+    if (drop) delete out[k];
+    else out[k] = kept;
+  }
+  return out;
+}
+
+function answerField(key: string, v: unknown): unknown {
+  if (key === "metadata") return v;
+  if (key === "order" || key === "orders") return customerFacing(publicOrderMetadata(v));
+  if (key === "payment_session" || key === "payment_sessions") {
+    return customerFacing(withoutContext(v));
+  }
+  return customerFacing(v);
+}
+
+/** On every /store route: the last filter before an answer is sent. */
+export function customerFacingAnswers(
+  _req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => json(customerFacing(body));
   next();
 }
