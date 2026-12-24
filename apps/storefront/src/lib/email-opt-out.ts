@@ -11,5 +11,8 @@ export type StopState =
   | { status: "error"; stopped?: { topic: StopTopic; undo: string } }
   | { status: "rate"; minutes: number; stopped?: { topic: StopTopic; undo: string } };
 
-/** A whole token, as far as this app can tell; the backend checks it. */
-export const isStopToken = (token: string) => /^[\w.-]{40,200}$/.test(token);
+/**
+ * A whole token, as far as this app can tell; the backend checks it. The 43 characters of the
+ * signature are last, so a link that was cut off anywhere is told from one that no longer works.
+ */
+export const isStopToken = (token: string) => /^[\w.-]{1,156}\.[\w-]{43}$/.test(token);

@@ -128,12 +128,22 @@ for (const locale of ["en", "bn"] as const) {
   });
 }
 
-test("a mail app's one-click unsubscribe: no cookie, no Origin, no redirect; a GET changes nothing", async ({
+test("a mail app's one-click unsubscribe: no cookie, no Origin, no redirect; a GET opens the page", async ({
+  page,
   request,
 }) => {
   const token = newToken("s");
   const url = `/api/email-opt-out?token=${token}`;
-  expect((await request.get(url, { maxRedirects: 0 })).status()).toBe(405);
+  const opened = await request.get(url, { maxRedirects: 0 });
+  expect(opened.status()).toBe(303);
+  expect(opened.headers()).toMatchObject({
+    location: `/email-preferences#token=${token}`,
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+  });
+  await page.goto(url);
+  await expect(page).toHaveURL((u) => u.pathname === PATH && !u.hash && !u.search);
+  await expect(page.getByRole("button", { name: en.emailStop.stopButton })).toBeEnabled();
   expect((await askedFor(request, token)).times).toBe(0);
   const res = await request.post(url, {
     form: { "List-Unsubscribe": "One-Click" },

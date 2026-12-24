@@ -295,7 +295,8 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
     // the Store route behind it is closed on api. 502 = handed on to the app (none runs here).
     it("lets the one-click unsubscribe through, closes the Store route, masks the token", async () => {
       const token = "s.salert_1.Stop-Token_1";
-      expect((await send("POST", `/api/email-opt-out?token=${token}`)).status).toBe(502);
+      for (const method of ["POST", "GET"])
+        expect((await send(method, `/api/email-opt-out?token=${token}`)).status).toBe(502);
       expect((await send("POST", "/api/email-opt-out/x")).status).toBe(404);
       const host = "api.shop.test";
       for (const path of [
@@ -314,7 +315,7 @@ describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
           lines.filter(
             (l) => l.includes(`"logger":"${logger}`) && l.includes('"uri":"/api/email-opt-out?…"'),
           ),
-        ).toHaveLength(1);
+        ).toHaveLength(2);
       for (const line of lines) expect(line).not.toContain("Stop-Token_1");
     }, 30_000);
 

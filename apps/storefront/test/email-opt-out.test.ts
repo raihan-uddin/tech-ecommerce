@@ -37,7 +37,8 @@ afterEach(() => {
 
 const { setEmails } = await import("../src/lib/actions/email-opt-out.ts");
 
-const { POST } = await import("../src/app/api/email-opt-out/route.ts");
+const { GET, POST } = await import("../src/app/api/email-opt-out/route.ts");
+const { isStopToken } = await import("../src/lib/email-opt-out.ts");
 
 const press = (fields: Record<string, string>, prev: StopState = { status: "idle" }) => {
   const form = new FormData();
@@ -78,6 +79,19 @@ describe("stop these emails", () => {
     for (const token of ["", "s.salert_1", `${TOKEN} `, `${TOKEN}/../x`, "a".repeat(201)])
       expect(await press({ token })).toEqual({ status: "incomplete" });
     expect(calls).toEqual([]);
+  });
+
+  it("a token cut off anywhere is not whole: the page says so instead of calling the link dead", () => {
+    // As the backend makes them: 26 characters after the id's prefix, 43 of signature.
+    const stop = `s.salert_${"01K".padEnd(26, "Z")}.${"a-_9".repeat(11).slice(0, 43)}`;
+    const undo = `emout_${"01K".padEnd(26, "Z")}.1800000000.${"b".repeat(43)}`;
+    for (const token of [stop, undo]) {
+      expect(isStopToken(token)).toBe(true);
+      for (const length of [78, 60, 45])
+        expect([length, isStopToken(token.slice(0, length))]).toEqual([length, false]);
+      for (let length = 0; length < token.length; length++)
+        expect([length, isStopToken(token.slice(0, length))]).toEqual([length, false]);
+    }
   });
 
   it("a refused link, a limit and a failure are told apart, and the token is not logged", async () => {
@@ -123,6 +137,18 @@ describe("POST /api/email-opt-out (one-click unsubscribe, RFC 8058)", () => {
   it("no or a cut-off token is 400 and not sent; never a redirect", async () => {
     for (const query of ["", "?token=", "?token=s.cut"])
       expect((await oneClick(query)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it("opened in a browser it goes on to the page, with the token after #, and stops nothing", () => {
+    const open = (query: string) =>
+      GET(new Request(`https://shop.example.test/api/email-opt-out${query}`));
+    const res = open(`?token=${TOKEN}`);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`/email-preferences#token=${TOKEN}`);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    for (const query of ["", "?token=s.cut", "?token=//evil.example", "?token=%0d%0aX-A:b"])
+      expect(open(query).headers.get("location")).toBe("/email-preferences");
     expect(calls).toEqual([]);
   });
 
