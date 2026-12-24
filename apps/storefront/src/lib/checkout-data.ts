@@ -111,6 +111,31 @@ export async function checkCartPrices(
   return { status: "error" };
 }
 
+/** Longer than the backend waits for the gateway (6 s). */
+const OPEN_PAYMENT_TIMEOUT_MS = 10_000;
+
+/**
+ * What the gateway says about the payment that is open for this cart, asked before the shopper is
+ * offered to pay it (issue 1887): "open" = not paid, "settled" = paid or over, "unknown" = nobody
+ * could say.
+ */
+export async function askOpenPayment(cartId: string): Promise<"open" | "settled" | "unknown"> {
+  try {
+    const { status } = await medusa().client.fetch<{ status?: unknown }>(
+      `/store/carts/${encodeURIComponent(cartId)}/open-payment`,
+      {
+        headers: await backendClientHeaders(),
+        cache: "no-store",
+        signal: AbortSignal.timeout(OPEN_PAYMENT_TIMEOUT_MS),
+      },
+    );
+    return status === "open" || status === "settled" ? status : "unknown";
+  } catch (err) {
+    console.error("open payment: could not ask the gateway", err);
+    return "unknown";
+  }
+}
+
 export type { PaymentCode };
 export interface PaymentMethod {
   provider_id: string;

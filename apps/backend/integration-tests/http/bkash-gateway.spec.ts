@@ -216,7 +216,7 @@ medusaIntegrationTestRunner({
         expect(session.status).toBe("pending");
         const noted = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-          .listAuditEntries({ entity_id: session.id, action: "payment.cancel_unanswered" });
+          .listAuditEntries({ entity_id: session.id, action: "payment.unanswered" });
         expect(noted).toHaveLength(1);
       });
 

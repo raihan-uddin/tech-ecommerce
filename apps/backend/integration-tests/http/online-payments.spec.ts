@@ -933,13 +933,17 @@ medusaIntegrationTestRunner({
               shipping_methods: { id: string }[];
             };
           };
+          /** What the shop asks before it offers the link to pay. */
+          const ask = async () =>
+            (await api.get(`/store/carts/${cart.cartId}/open-payment`, { headers: cart.headers }))
+              .data.status as string;
           /** The shopper finishes the payment on the gateway's page. */
           const pay = async () => {
             const { ref, amount, payment_id } = (await cart.session()).data;
             if (gateway === "bkash") gw.bkash.get(payment_id!)!.approved = true;
             else gw.sslRows.set(ref!, [{ status: "VALID", amount: amount! }]);
           };
-          return { ...cart, state, pay };
+          return { ...cart, state, pay, ask };
         }
         const audited = async (action: string) => {
           const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
@@ -1100,6 +1104,56 @@ medusaIntegrationTestRunner({
           expect(await audited("payment.cancelled_by_shopper")).toEqual([]);
         });
 
+        it.each(["sslcommerz", "bkash"] as const)(
+          "%s, asked before the link to pay: only a question, and paid at once ends the link",
+          async (gateway) => {
+            const cart = await paying(gateway);
+            expect(await cart.ask()).toBe("open");
+            await cart.pay();
+            // bKash takes the money only when the cart is completed: until then nothing was paid.
+            expect(await cart.ask()).toBe(gateway === "bkash" ? "open" : "settled");
+            expect([...gw.bkash.values()].map((p) => p.executed)).toEqual(
+              gateway === "bkash" ? [0] : [],
+            );
+            expect((await cart.session()).status).toBe("pending");
+            const done = await cart.complete();
+            expect(done.type).toBe("order");
+            expect(await orderPayment(done.order!.id)).toHaveLength(1);
+            expect(await cart.ask()).toBe("settled");
+            expect(await audited("payment.unanswered")).toEqual([]);
+          },
+        );
+
+        it("asked before the link to pay, no answer: unknown, and staff find it once", async () => {
+          const cart = await paying("sslcommerz");
+          const { data } = await cart.session();
+          gw.down = true;
+          expect(await cart.ask()).toBe("unknown");
+          expect(await cart.ask()).toBe("unknown");
+          expect(await cart.cancel()).toBe("unknown");
+          expect((await audited("payment.unanswered")).map((e) => e.after)).toEqual([
+            {
+              gateway: "sslcommerz",
+              reference: data.ref,
+              amount: cart.total,
+              cart_id: cart.cartId,
+            },
+          ]);
+          gw.down = false;
+          expect(await cart.ask()).toBe("open");
+        });
+
+        it("asked before the link to pay: refused, or paid with another amount, is not open", async () => {
+          for (const row of [
+            { status: "FAILED", amount: "0.00" },
+            { status: "VALID", amount: "10.00" },
+          ]) {
+            const cart = await paying("sslcommerz");
+            gw.sslRows.set((await cart.session()).data.ref!, [row]);
+            expect(await cart.ask()).toBe("settled");
+          }
+        });
+
         it("the gateway does not answer: nothing changes, and the shopper can try again", async () => {
           const cart = await paying("sslcommerz");
           gw.down = true;
@@ -1108,7 +1162,7 @@ medusaIntegrationTestRunner({
           const { status, data } = await cart.session();
           expect(status).toBe("pending");
           // Staff find the payment, also when the shopper goes on with a new cart.
-          const noted = await audited("payment.cancel_unanswered");
+          const noted = await audited("payment.unanswered");
           expect(noted.map((e) => e.after)).toEqual([
             {
               gateway: "sslcommerz",

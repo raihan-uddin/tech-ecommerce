@@ -24,7 +24,14 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/cache", () => ({ refresh: () => undefined, unstable_cache: <T>(fn: T) => fn }));
 
 const PAGE = "https://sandbox.payment.bkash.com/?paymentId=1";
-const cart = { id: "cart_1", currency_code: "bdt", items: [{ id: "line_1", quantity: 1 }] };
+const cart = {
+  id: "cart_1",
+  currency_code: "bdt",
+  items: [{ id: "line_1", quantity: 1, unit_price: 100, total: 100 }],
+  item_total: 100,
+  shipping_total: 0,
+  total: 100,
+};
 vi.mock("../src/lib/medusa.ts", () => ({
   medusa: () => ({
     store: {

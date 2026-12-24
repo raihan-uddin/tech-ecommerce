@@ -14,16 +14,19 @@ import { routes } from "../../lib/routes.ts";
 /**
  * On the cart and the checkout while an online payment for the cart is open (issue 1887): the cart
  * cannot be changed, and these are the ways on. It takes focus: who tried to change the cart is
- * sent here, and goes on from the reason. `url` is the gateway's page. When the gateway does
- * not say whether it was paid, the shopper can leave this cart as it is and start a new one;
- * `phone` is the shop's hotline from business settings.
+ * sent here, and goes on from the reason. `asked` is what the gateway said just now
+ * (`askOpenPayment`): only an unpaid payment has the link to `url`, the gateway's page. When the
+ * gateway does not say, the shopper can leave this cart as it is and start a new one; `phone` is
+ * the shop's hotline from business settings.
  */
 export function OpenPayment({
   locale,
+  asked,
   url,
   phone,
 }: {
   locale: "en" | "bn";
+  asked: "open" | "settled" | "unknown";
   url?: string | undefined;
   phone?: string | undefined;
 }) {
@@ -31,6 +34,7 @@ export function OpenPayment({
   const [state, cancel, cancelling] = useActionState<CancelPaymentState, FormData>(cancelPayment, {
     status: "idle",
   });
+  const unknown = asked === "unknown" || state.status === "unknown";
   const [leaving, startTransition] = useTransition();
   const cart = localePath(routes.cart, locale);
   const ref = useRef<HTMLElement>(null);
@@ -48,7 +52,7 @@ export function OpenPayment({
       </h2>
       <p className="max-w-prose text-body text-fg-secondary">{t("openText")}</p>
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap">
-        {url ? (
+        {url && asked === "open" && !unknown ? (
           <ButtonLink href={url} size="lg">
             {t("openContinue")}
           </ButtonLink>
@@ -63,7 +67,7 @@ export function OpenPayment({
           {t("openCheck")}
         </ButtonLink>
       </div>
-      {state.status === "unknown" && !cancelling ? (
+      {unknown && !cancelling ? (
         <Alert variant="warning" live>
           <span className="flex flex-col items-start gap-3">
             <span>

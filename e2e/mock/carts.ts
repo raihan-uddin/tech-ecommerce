@@ -624,7 +624,7 @@ export function handleCarts(
   // payment ("failed" = declined or cancelled on the gateway's page);
   // "problem" = the cart cannot be completed for a reason that is not the payment;
   // "received" = paid long ago, seen by somebody who is not its customer;
-  // "silent" = the gateway does not say when the shopper cancels.
+  // "silent" = the gateway does not say whether it was paid.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -1001,7 +1001,7 @@ export function handleCarts(
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew|cancel-payment|prices)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon|renew|cancel-payment|open-payment|prices)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -1049,6 +1049,10 @@ export function handleCarts(
   const held = isGateway(c.provider_id) && c.gateway !== "failed" && !c.completed_order_id;
   if (held && method !== "GET" && !["renew", "complete", "cancel-payment"].includes(sub ?? "")) {
     return (json(res, 409, PAYMENT_OPEN), true);
+  }
+  if (sub === "open-payment" && method === "GET") {
+    const said = { unpaid: "open", silent: "unknown" } as Record<string, string>;
+    return (json(res, 200, { status: (held && said[c.gateway ?? ""]) || "settled" }), true);
   }
   if (sub === "cancel-payment" && method === "POST") {
     const status = c.completed_order_id

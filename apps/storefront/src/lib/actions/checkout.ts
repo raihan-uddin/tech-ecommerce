@@ -285,21 +285,35 @@ async function tryOrder(
   // This press made no order; an earlier one still may have.
   const failed: PlaceOrderState = { status: lost ?? "error" };
 
-  // A payment is open (another tab, or back from the gateway without paying): nothing replaces it
-  // here, so nobody pays twice for one cart. Checkout then shows it, and what to do (issue 1887).
+  // A payment is open (another tab, or the way back from the gateway was lost): the gateway is asked
+  // first, and one that was paid becomes its order. Otherwise nothing replaces it here, so nobody
+  // pays twice for one cart: checkout asks once more and shows what to do (issue 1887).
   let open = false;
+  let paid: Placed | undefined;
+  let busy = false;
   let closed = false;
   let refused: ReturnType<typeof cartRefusal> = null;
   try {
     const cart = await getCart();
     closed = !cart;
     open = !!cart && gatewayPayment(cart) === "pending";
+    if (open) {
+      const completion = await completeGatewayCart(cart!.id);
+      if ("orderId" in completion) paid = completion;
+      busy = "busy" in completion || "received" in completion;
+      if ("unfinished" in completion) return { status: "unfinished" };
+    }
   } catch (err) {
     refused = cartRefusal(err);
     if (!refused) console.error("place order: could not check for an open payment", err);
   }
+  if (paid) {
+    const pickup = (await cookies()).get(PAY_COOKIE)?.value === "pickup";
+    return finish(paid, pickup, v.locale);
+  }
+  if (busy || (refused && refused !== "other"))
+    redirect(localePath(routes.paymentReturn, v.locale));
   if (open) redirect(localePath(routes.checkout, v.locale));
-  if (refused && refused !== "other") redirect(localePath(routes.paymentReturn, v.locale));
   if (refused) {
     // An earlier press may still make an order of this cart: a copy of it could be a second one.
     if (lost) return { status: "unsure" };

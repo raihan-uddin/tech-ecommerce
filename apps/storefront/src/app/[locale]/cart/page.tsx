@@ -34,6 +34,7 @@ import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
 import { linkablePages } from "../../../lib/data/cms-pages.ts";
 import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts";
+import { askOpenPayment } from "../../../lib/checkout-data.ts";
 import { gatewayPayment, openPaymentUrl } from "../../../lib/checkout.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
@@ -213,6 +214,7 @@ export default async function CartPage({ params, searchParams }: Props) {
         <NextIntlClientProvider messages={{ checkout: (await getMessages({ locale })).checkout }}>
           <OpenPayment
             locale={locale}
+            asked={await askOpenPayment(raw.id)}
             url={openPaymentUrl(raw)}
             phone={(await getBusinessSettings())?.hotline}
           />

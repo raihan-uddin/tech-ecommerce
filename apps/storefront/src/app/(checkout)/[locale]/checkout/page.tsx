@@ -18,6 +18,7 @@ import { pageCart } from "../../../../lib/cart.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import {
+  askOpenPayment,
   getPaymentMethods,
   listShippingChoices,
   paymentOptions,
@@ -90,6 +91,10 @@ export default async function CheckoutPage({ params }: Props) {
   // Read before the failed payment's fee line (and with it the session) goes (issue 494).
   const failed = gatewayPayment(loaded) === "failed";
   const paying = gatewayPayment(loaded) === "pending";
+  // Asked before the shopper is offered to pay it. Paid or over: the return page places the order
+  // and shows it, or says what is wrong.
+  const asked = paying ? await askOpenPayment(loaded.id) : null;
+  if (asked === "settled") redirect(href(routes.paymentReturn, locale));
   // Only placing an order puts a delivery method on the cart, so the shopper filled the form in
   // for this cart before: a payment was refused or cancelled, or something had sold out.
   const typed = failed || !!loaded.shipping_methods?.length;
@@ -187,8 +192,13 @@ export default async function CheckoutPage({ params }: Props) {
             </a>
           </div>
         ) : null}
-        {paying ? (
-          <OpenPayment locale={locale} url={openPaymentUrl(loaded)} phone={settings?.hotline} />
+        {asked ? (
+          <OpenPayment
+            locale={locale}
+            asked={asked}
+            url={openPaymentUrl(loaded)}
+            phone={settings?.hotline}
+          />
         ) : (
           <CheckoutForm
             locale={locale}

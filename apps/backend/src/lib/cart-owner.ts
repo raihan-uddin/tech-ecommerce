@@ -25,7 +25,7 @@ import type AuditLogModuleService from "../modules/audit-log/service";
 import { recordAudit } from "./audit/record";
 import { packageOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
-import { askGateway, inTime } from "./payments/ask-gateway";
+import { askGateway, gatewayStatus, inTime } from "./payments/ask-gateway";
 import { sessionRef } from "./payments/gateway-provider";
 import { GATEWAYS, panelReference } from "./payments/gateways";
 import { refreshPaymentCollectionInCartLock, removePaymentFee } from "./payments/payment-fee";
@@ -501,8 +501,74 @@ export type CancelledPayment = "cancelled" | "paid" | "ordered" | "unknown";
 /** How long a cancel waits for the shopper's return or a notification that is placing the order. */
 const CANCEL_LOCK_S = 20;
 
-/** Activity log: the shopper wanted to cancel, and the gateway did not say whether it was paid. */
-const UNANSWERED = "payment.cancel_unanswered";
+/** Activity log: the shopper came back to their open payment, and the gateway did not say. */
+const UNANSWERED = "payment.unanswered";
+
+/**
+ * For staff: how to find an open payment at the gateway. The cart's id leads them to the customer;
+ * no name, phone or email goes into the activity log.
+ */
+async function notePayment(
+  scope: MedusaContainer,
+  cartId: string,
+  session: Session,
+  action: string,
+) {
+  const gateway = GATEWAYS.find((g) => g.provider_id === session.provider_id)!.slug;
+  const data = session.data ?? {};
+  await recordAudit(scope, {
+    actor: { user_id: null, role: null },
+    action,
+    entity_type: "payment",
+    entity_id: session.id,
+    after: {
+      gateway,
+      reference: panelReference(gateway, data),
+      amount: data.amount,
+      cart_id: cartId,
+    },
+    source: "system",
+  });
+}
+
+/**
+ * The shopper may start a new cart now, and then nobody comes back to this payment. Once, however
+ * often they try again.
+ */
+async function noteUnanswered(scope: MedusaContainer, cartId: string, session: Session) {
+  const [noted] = await scope
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .listAuditEntries({ entity_id: session.id, action: UNANSWERED }, { take: 1 });
+  if (!noted) await notePayment(scope, cartId, session, UNANSWERED);
+}
+
+/**
+ * What the gateway says about the payment that is open for a cart.
+ * - `open`: not paid; the shopper can still pay it.
+ * - `settled`: paid, refused, paid with another amount, or no longer open: nothing to pay here.
+ *   Completing the cart says which.
+ * - `unknown`: the gateway did not say. The activity log keeps the reference.
+ */
+export type OpenPaymentState = "open" | "settled" | "unknown";
+
+/** Only a question: nothing is confirmed, placed or closed (issue 1887). */
+export async function openPaymentState(
+  scope: MedusaContainer,
+  id: string,
+): Promise<OpenPaymentState> {
+  const cart = await readCart(scope, id, ["payment_collection.payment_sessions.data"]);
+  const sessions = cart && !cart.completed_at ? gatewayPayments(cart) : [];
+  if (!sessions.length || sessions.some((s) => TAKEN.has(s.status))) return "settled";
+  for (const session of sessions) {
+    const status = await gatewayStatus(scope, session, SETTLE_MS);
+    if (!status) {
+      await noteUnanswered(scope, id, session);
+      return "unknown";
+    }
+    if (status !== "pending") return "settled";
+  }
+  return "open";
+}
 
 /**
  * Gives a cart with an open payment back to its shopper (issue 1887). The gateway is only asked, so
@@ -521,42 +587,16 @@ export async function cancelOpenPayment(
       const open = cart ? gatewayPayments(cart) : [];
       if (open.some((s) => TAKEN.has(s.status))) return "paid";
       if (cart?.completed_at) return "ordered";
-      // For staff: how to find this payment at the gateway. The cart's id leads them to the
-      // customer; no name, phone or email goes into the activity log.
-      const note = async (session: Session, action: string) => {
-        const gateway = GATEWAYS.find((g) => g.provider_id === session.provider_id)!.slug;
-        const data = session.data ?? {};
-        await recordAudit(scope, {
-          actor: { user_id: null, role: null },
-          action,
-          entity_type: "payment",
-          entity_id: session.id,
-          after: {
-            gateway,
-            reference: panelReference(gateway, data),
-            amount: data.amount,
-            cart_id: id,
-          },
-          source: "system",
-        });
-      };
       for (const session of open) {
         const said = await askGateway(scope, session, SETTLE_MS);
-        // The shopper may start a new cart now, and then nobody comes back to this payment. Once,
-        // however often they try again.
-        if (said === "unknown") {
-          const [noted] = await scope
-            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-            .listAuditEntries({ entity_id: session.id, action: UNANSWERED }, { take: 1 });
-          if (!noted) await note(session, UNANSWERED);
-        }
+        if (said === "unknown") await noteUnanswered(scope, id, session);
         if (said !== "not_paid") return said;
       }
       stopIfRedisLost();
       const payments = scope.resolve(Modules.PAYMENT);
       for (const session of open) {
         // Written first: afterwards the shop has nothing left of this payment.
-        await note(session, "payment.cancelled_by_shopper");
+        await notePayment(scope, id, session, "payment.cancelled_by_shopper");
         // Asks the gateway once more, and tells staff if the money arrived just now.
         await payments.deletePaymentSession(session.id);
       }

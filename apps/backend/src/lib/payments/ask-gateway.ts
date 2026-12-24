@@ -18,12 +18,15 @@ export async function inTime<T>(work: Promise<T>, waitMs: number): Promise<T | n
  */
 export type GatewaySaid = "paid" | "not_paid" | "unknown";
 
-/** Asks the gateway about a payment. Only a question: it never takes the shopper's money. */
-export async function askGateway(
+/**
+ * The status the gateway gives a payment, or null for `unknown` above. Only a question: it never
+ * takes the shopper's money.
+ */
+export async function gatewayStatus(
   scope: MedusaContainer,
   session: { provider_id: string; data?: Record<string, unknown> | null },
   waitMs = 6_000,
-): Promise<GatewaySaid> {
+): Promise<string | null> {
   // The payment module offers no "only look" of its own, but its provider service does.
   const { paymentProviderService_: providers } = scope.resolve(Modules.PAYMENT) as unknown as {
     paymentProviderService_: {
@@ -37,6 +40,14 @@ export async function askGateway(
     providers.getStatus(session.provider_id, { data: session.data ?? {} }).catch(() => null),
     waitMs,
   );
-  if (!res || res.data?.no_answer) return "unknown";
-  return res.status === "authorized" || res.status === "captured" ? "paid" : "not_paid";
+  return !res || res.data?.no_answer ? null : res.status;
+}
+
+/** Asks the gateway whether a payment was paid. */
+export async function askGateway(
+  ...question: Parameters<typeof gatewayStatus>
+): Promise<GatewaySaid> {
+  const status = await gatewayStatus(...question);
+  if (!status) return "unknown";
+  return status === "authorized" || status === "captured" ? "paid" : "not_paid";
 }
