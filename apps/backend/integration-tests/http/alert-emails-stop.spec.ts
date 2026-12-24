@@ -7,7 +7,12 @@ import {
   sweepPriceAlerts,
   sweepStockAlerts,
 } from "../../src/jobs/retry-failed-emails";
-import { ALERT_EMAILS_PER_DAY, NEW_GUEST_ALERTS_PER_DAY } from "../../src/lib/alert-emails";
+import {
+  ALERT_EMAILS_PER_DAY,
+  moveAlert,
+  NEW_GUEST_ALERTS_PER_DAY,
+} from "../../src/lib/alert-emails";
+import { stoppedEmails, stopToken } from "../../src/lib/email-opt-out";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { DEMAND_MODULE } from "../../src/modules/demand";
@@ -115,7 +120,8 @@ medusaIntegrationTestRunner({
         for (let last = "", same = 0, i = 0; i < 100 && same < 5; i++) {
           await new Promise((r) => setTimeout(r, 100));
           const now = `${brevo.sent.length} ${(await statuses()).join()}`;
-          same = now === last ? same + 1 : 0;
+          const trying = (await emailRows()).some((n) => n.status === "pending");
+          same = now === last && !trying ? same + 1 : 0;
           last = now;
         }
       }
@@ -139,6 +145,23 @@ medusaIntegrationTestRunner({
         const login = await post("/auth/customer/phonepass", { identifier: phone, password: word });
         return { ...store, authorization: `Bearer ${login.data.token as string}` };
       }
+
+      /** Both kinds of alert of one account, their emails cut off by an outage; then it moves. */
+      async function movedInOutage(phone: string, next: string, confirmed = true) {
+        const me = await member(phone);
+        brevo.down = true;
+        expect((await stockAlert(0, me)).status).toBe(201);
+        const customer_id = (await demand.listStockAlerts({}))[0]!.customer_id!;
+        await duePrice(1, { customer_id });
+        await sweep();
+        expect(await statuses()).toEqual(["account sending", "account sending"]);
+        await pg().raw(`update customer set email = ? where email = ?`, [next, EMAIL]);
+        if (confirmed) await confirmEmail(getContainer(), next);
+        brevo.down = false;
+        return { me, customer_id };
+      }
+      /** Each of the two ended at the old address and waits at the new one. */
+      const MOVED = ["account active", "account active", "account cancelled", "account cancelled"];
 
       const linkToken = (text: string) =>
         /https:\/\/shop\.example\.test\/email-preferences#token=(\S+)/.exec(text)?.[1] ?? "";
@@ -259,11 +282,139 @@ medusaIntegrationTestRunner({
         expect(alertMails().map((m) => [m.to, m.subject.split(":")[0]])).toEqual([
           [EMAIL, expect.stringMatching(/^Price drop/)],
         ]);
-        expect(await statuses()).toEqual([
-          "account cancelled",
-          "account cancelled",
-          "guest notified",
+        expect(await statuses()).toEqual([...MOVED, "guest notified"]);
+
+        // They wait at the new address, with the place in the queue they had (issue 1852).
+        const rows = [...(await demand.listStockAlerts({})), ...(await demand.listPriceAlerts({}))]
+          .filter((a) => a.customer_id)
+          .map((a) => [a.variant_id, `${a.email} ${a.status}`, +new Date(a.created_at)]);
+        for (const n of [0, 1]) {
+          const mine = rows.filter(([variant]) => variant === variants[n]!.id);
+          expect(mine.map(([, state]) => state).sort()).toEqual([
+            `${next} active`,
+            `${EMAIL} cancelled`,
+          ]);
+          expect(mine[0]![2]).toBe(mine[1]![2]);
+        }
+        expect((await demand.summary()).created_last_7d).toBe(1); // one stock alert, one sign-up
+        await sweep();
+        await sweep(); // one each, no second one
+        const toNew = alertMails().filter((m) => m.to === next);
+        expect(toNew.map((m) => m.subject.split(":")[0]).sort()).toEqual([
+          expect.stringMatching(/^Back in stock/),
+          expect.stringMatching(/^Price drop/),
         ]);
+        expect((await statuses()).filter((s) => s === "account notified")).toHaveLength(2);
+
+        // A stop link the old address may have got still works, for that address only.
+        const [old] = await demand.listPriceAlerts({ email: EMAIL, status: "cancelled" });
+        const stopped = await post("/store/email-opt-out", {
+          token: stopToken("p", old!.id, EMAIL),
+          action: "stop",
+        });
+        expect([stopped.status, stopped.data.topic]).toEqual([200, "alerts"]);
+        expect([...(await stoppedEmails(getContainer(), [EMAIL, next], "alerts"))]).toEqual([
+          EMAIL,
+        ]);
+      });
+
+      it("moved to an address that is not confirmed yet: the alerts wait for that (issue 1852)", async () => {
+        const next = "moved@example.test";
+        await movedInOutage("01711171811", next, false);
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        await sweep();
+        expect(alertMails()).toEqual([]);
+        expect(await statuses()).toEqual(MOVED);
+        await confirmEmail(getContainer(), next);
+        await sweep();
+        expect(alertMails().map((m) => m.to)).toEqual([next, next]);
+      });
+
+      it("moved: what the alert asked for still decides, and so does the new address's stop (issue 1852)", async () => {
+        const next = "moved@example.test";
+        const { me } = await movedInOutage("01711171812", next);
+        // Meanwhile the price is above what they asked for.
+        await demand.updatePriceAlerts({ selector: {}, data: { target_amount: 2000 } });
+        await stopEmails(getContainer(), next, ["alerts"]);
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        await sweep();
+        expect(alertMails()).toEqual([]);
+        expect(await statuses()).toEqual(MOVED);
+        const on = await post(
+          "/store/customers/me/email-preferences",
+          { topic: "alerts", receive: true },
+          me,
+        );
+        expect(on.data.topics.alerts).toBe(true);
+        await sweep();
+        expect(alertMails().map((m) => m.to)).toEqual([next]);
+        expect(alertMails()[0]!.subject).toMatch(/^Back in stock/);
+      });
+
+      it("moved, and the old address stopped the emails: the account's alert stays, a guest's ends (issue 1852)", async () => {
+        const me = await member("01711171813");
+        brevo.down = true;
+        expect((await stockAlert(0, me)).status).toBe(201); // the shared email is the account's
+        const { variant_id, product_id } = (await demand.listStockAlerts({}))[0]!;
+        await demand.createStockAlerts({ variant_id, product_id, email: EMAIL });
+        await sweep();
+        const next = "moved@example.test";
+        await pg().raw(`update customer set email = ? where email = ?`, [next, EMAIL]);
+        await confirmEmail(getContainer(), next);
+        await stopEmails(getContainer(), EMAIL, ["alerts"]);
+        brevo.down = false;
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        expect(await statuses()).toEqual([
+          "account active",
+          "account cancelled",
+          "guest cancelled",
+        ]);
+        await sweep();
+        expect(alertMails().map((m) => m.to)).toEqual([next]);
+      });
+
+      it("moved, but signed up again meanwhile: the newer alert stays the only one; two workers move it once (issue 1852)", async () => {
+        const next = "moved@example.test";
+        const { me } = await movedInOutage("01711171814", next);
+        expect((await stockAlert(0, me)).status).toBe(201);
+        const newer = (await demand.listStockAlerts({ status: "active" }))[0]!.id;
+        const container = getContainer();
+        const [price] = await demand.listPriceAlerts({ status: "sending" });
+        await Promise.all([1, 2, 3].map(() => moveAlert(container, "price", price!.id)));
+        await retryFailedEmails(container, inMinutes(10));
+        expect(await statuses()).toEqual(MOVED);
+        expect((await demand.listStockAlerts({ status: "active" })).map((a) => a.id)).toEqual([
+          newer,
+        ]);
+        await sweep();
+        expect(alertMails().map((m) => m.to)).toEqual([next, next]);
+      });
+
+      it("erased meanwhile: the alert ends and no new one names the person (issue 1852)", async () => {
+        const { customer_id } = await movedInOutage("01711171815", "moved@example.test");
+        const [stock] = await demand.listStockAlerts({});
+        const [price] = await demand.listPriceAlerts({});
+        const db = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          transaction(fn: (trx: Pg) => Promise<void>): Promise<void>;
+        };
+        // An erase holds the customer while the move starts, and takes the address away.
+        let moves: Promise<unknown> = Promise.resolve();
+        await db.transaction(async (trx) => {
+          await trx.raw(`select 1 from customer where id = ? for update`, [customer_id]);
+          moves = Promise.all([
+            moveAlert(getContainer(), "stock", stock!.id),
+            moveAlert(getContainer(), "price", price!.id),
+          ]);
+          await new Promise((r) => setTimeout(r, 500));
+          for (const table of ["stock_alert", "price_alert"])
+            await trx.raw(
+              `update ${table} set status = 'cancelled', customer_id = null where customer_id = ?`,
+              [customer_id],
+            );
+          await trx.raw(`update customer set email = null where id = ?`, [customer_id]);
+        });
+        await moves;
+        expect(await statuses()).toEqual(["guest cancelled", "guest cancelled"]);
       });
 
       it("the account's email changed: a guest waiting for the same product at the old address still gets their own email", async () => {
@@ -296,8 +447,7 @@ medusaIntegrationTestRunner({
         await retryFailedEmails(getContainer(), inMinutes(10));
         expect(alertMails()).toEqual([]);
         expect(await statuses()).toEqual([
-          "account cancelled",
-          "account cancelled",
+          ...MOVED,
           "guest active",
           "guest active",
           "guest cancelled",
@@ -305,7 +455,8 @@ medusaIntegrationTestRunner({
 
         resetRateLimits(); // the two that were not sent count towards the day's three
         await sweep();
-        expect(alertMails().map((m) => m.to)).toEqual([EMAIL, EMAIL]);
+        const to = alertMails().map((m) => m.to);
+        expect(to.sort()).toEqual([next, next, EMAIL, EMAIL]);
         expect((await statuses()).filter((s) => s === "guest notified")).toHaveLength(2);
       });
 

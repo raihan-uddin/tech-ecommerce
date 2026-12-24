@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, generateEntityId } from "@medusajs/framework/utils";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
 import { confirmedEmails, emailConfirmation, sendableAlerts } from "./email-confirmation";
@@ -146,7 +146,8 @@ async function waitAgain(
  * stopped alert emails, "moved" when it is no longer the confirmed one of the account the alert
  * belongs to. First, an account's alert that only shares this email and whose address moved
  * leaves it: what happens to an email for the old address must not end that alert. Throws when
- * something cannot be read: the email is then tried again at its next step.
+ * something cannot be read: the email is then tried again at its next step. "moved" comes first:
+ * a stop by the old address says nothing about an account that left it (issue 1852).
  */
 export async function alertEmailState(
   scope: MedusaContainer,
@@ -169,20 +170,71 @@ export async function alertEmailState(
       shared.others.filter((a) => !stays.has(a.id)),
     );
   }
-  if ((await stoppedEmails(scope, [to], "alerts")).size) return "stopped";
-  return !shared || stays.has(id) ? "send" : "moved";
+  if (shared && !stays.has(id)) return "moved";
+  return (await stoppedEmails(scope, [to], "alerts")).size ? "stopped" : "send";
+}
+
+type Trx = {
+  raw(sql: string, bindings?: unknown[]): Promise<{ rows: { email?: string | null }[] }>;
+};
+type Pg = { transaction<T>(fn: (trx: Trx) => Promise<T>): Promise<T> };
+/** Each kind's table, id prefix and own columns: what the person asked for. */
+const TABLES = {
+  stock: { table: "stock_alert", prefix: "salert", own: "phone" },
+  price: { table: "price_alert", prefix: "palert", own: "target_amount" },
+} as const;
+
+/**
+ * An account's `sending` alert whose email went to an address the account no longer has: the
+ * alert ends, and a new one waits in its place at the account's address (issue 1852). A new row,
+ * because the old id is used up: it is in the email's idempotency key and in the stop link of
+ * an email that may have arrived. It keeps `created_at`, its place in the queue. A sweep then
+ * decides over it like over any other: price, stock, a confirmed address and the stop list.
+ * No new row when the account has no address (erased, deleted) or signed up again meanwhile.
+ */
+async function moveToAccount(scope: MedusaContainer, kind: Kind, id: string, customerId: string) {
+  const { table, prefix, own } = TABLES[kind];
+  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  await pg.transaction(async (trx) => {
+    // The customer first, like an erase (lib/personal-data.ts), so that the two take turns.
+    const { rows: accounts } = await trx.raw(
+      `select lower(email) as email from customer where id = ? and deleted_at is null for update`,
+      [customerId],
+    );
+    const { rows: ended } = await trx.raw(
+      `update ${table} set status = 'cancelled', updated_at = now()
+        where id = ? and customer_id = ? and status = 'sending' and deleted_at is null returning id`,
+      [id, customerId],
+    );
+    const email = accounts[0]?.email;
+    if (!ended.length || !email) return;
+    await trx.raw(
+      `insert into ${table} (id, variant_id, product_id, customer_id, locale, ${own}, created_at, email)
+       select ?, variant_id, product_id, customer_id, locale, ${own}, created_at, ?
+         from ${table} where id = ?
+       on conflict do nothing`,
+      [generateEntityId(undefined, prefix), email, id],
+    );
+  });
 }
 
 /**
- * Ends the `sending` alert `id` whose email may no longer go to its address ("moved"): only this
- * one is cancelled. The ones claimed with it (e.g. a guest who really uses that address) wait
- * again. Last, so that after a failed write the retry finds this one and does the rest.
+ * The `sending` alert `id` whose email may no longer go to its address ("moved") moves to its
+ * account's. The ones claimed with it (e.g. a guest who really uses that address) wait again, or
+ * end when that address stopped alert emails. Last the alert itself, so that after a failed write
+ * the retry finds it and does the rest.
  */
-export async function cancelMovedAlert(scope: MedusaContainer, kind: Kind, id: string) {
+export async function moveAlert(scope: MedusaContainer, kind: Kind, id: string) {
   const shared = await sharedEmail(scope, kind, id);
-  if (!shared) return;
-  await waitAgain(scope, kind, shared.others);
-  await setSending(scope, kind, id, "cancelled");
+  if (!shared?.alert.customer_id) return;
+  const { alert, others } = shared;
+  if (others.length && (await stoppedEmails(scope, [alert.email], "alerts")).size) {
+    for (const other of others) await setSending(scope, kind, other.id, "cancelled");
+  } else {
+    await waitAgain(scope, kind, others);
+  }
+  await moveToAccount(scope, kind, id, alert.customer_id!);
+  if (kind === "stock") await revalidateWaitingCount(scope, [alert.product_id]);
 }
 
 type Grouped = { variant_id: string; email: string };

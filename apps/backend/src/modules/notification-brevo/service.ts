@@ -19,7 +19,7 @@ import {
   type StockAlertRef,
 } from "../../lib/email/order-emails";
 import { OUTDATED_ID, sendKey, type SendMarks } from "../../lib/email/interrupted";
-import { alertEmailState, cancelMovedAlert } from "../../lib/alert-emails";
+import { alertEmailState, moveAlert } from "../../lib/alert-emails";
 import { EmailStopped, stoppedEmails } from "../../lib/email-opt-out";
 import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
@@ -142,9 +142,9 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       // Nothing left to review (issue 559): cancelled, returned or reviewed since it was queued.
       if (err instanceof ChannelOff || err instanceof NothingToReview) return { id: "skipped" };
       // The account's email changed, or the address stopped them, since it was queued (issue
-      // 1718): never sent and never retried. Not `active` again: its idempotency key is used up.
+      // 1718): never sent and never retried. A moved alert waits again as a new one (issue 1852).
       if (err instanceof AddressMoved) {
-        if (alert && alertId) await cancelMovedAlert(appContainer, alert.kind, alertId);
+        if (alert && alertId) await moveAlert(appContainer, alert.kind, alertId);
         return { id: "skipped" };
       }
       if (err instanceof EmailStopped) {
