@@ -123,8 +123,8 @@ test("shows parcels sent by hand and offers no booking while no courier is conne
   await expect(row(page, hand)).toHaveCount(0);
 
   // The parcel leads to its order.
-  await page.getByRole("link", { name: `#${hand.displayId}` }).click();
-  await expect(page).toHaveURL(new RegExp(`/app/orders/${hand.orderId}$`));
+  await page.getByRole("link", { name: `#${own.displayId}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/orders/${own.orderId}$`));
 
   // The warehouse works from this list without the customers' phone numbers.
   const phone = /\+?(88)?01\d{9}/;
