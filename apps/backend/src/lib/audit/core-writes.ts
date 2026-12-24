@@ -213,10 +213,12 @@ export const SELF_AUDITED = [
   "/admin/users/:id/role",
   "/admin/roles/:key", // role.* in their workflows (#287)
   "/admin/roles/:key/duplicate",
+  "/admin/roles/:key/mfa",
   "/admin/roles/:key/permissions",
   "/admin/roles/:key/reset",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
+  "/admin/users/:id/mfa/reset", // user.mfa_reset in its workflow (issue 289)
   "/admin/users/:id/unlock", // user.unlock in its workflow (issue 288)
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)

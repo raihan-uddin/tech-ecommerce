@@ -45,6 +45,12 @@ export function isRefusal(err: unknown): boolean {
   return err instanceof FetchError && !!err.status && err.status >= 400 && err.status < 500;
 }
 
+/** The guard's answer until two-factor authentication is done (issue 289). */
+const TWO_FACTOR = "Your role requires two-factor authentication.";
+export function isTwoFactorRefusal(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith(TWO_FACTOR);
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
@@ -105,6 +111,17 @@ const KNOWN_BN: Record<string, string> = {
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
   "This staff account is switched off. Ask the Owner.": "এই স্টাফ অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
+  [`${TWO_FACTOR} Set it up in your profile first.`]:
+    "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। আগে আপনার প্রোফাইলে সেটআপ করুন।",
+  [`${TWO_FACTOR} Sign in again with a code.`]:
+    "আপনার রোলে টু-ফ্যাক্টর বাধ্যতামূলক। কোড দিয়ে আবার লগইন করুন।",
+  "This cannot be switched on yet: the server is not ready for two-factor authentication. Tell our support.":
+    "এটি এখনো চালু করা যাবে না: সার্ভার টু-ফ্যাক্টরের জন্য তৈরি নয়। আমাদের সাপোর্টকে জানান।",
+  "Set up two-factor authentication for yourself first and sign in with a code. Then you can require it for the Owner role.":
+    "আগে নিজের টু-ফ্যাক্টর সেটআপ করে কোড দিয়ে লগইন করুন। তারপর মালিকের রোলে এটি বাধ্যতামূলক করা যাবে।",
+  'You cannot remove your own two-factor setup here. Use "Disable" in your profile.':
+    'নিজের টু-ফ্যাক্টর সেটআপ এখান থেকে মুছে ফেলা যায় না। আপনার প্রোফাইলে "Disable" চাপুন।',
+  "This person has not set up two-factor authentication.": "তিনি এখনো টু-ফ্যাক্টর সেটআপ করেননি।",
   "Your session has ended. Sign in again.": "আপনার সেশন শেষ হয়ে গেছে। আবার লগইন করুন।",
   "This account has no role yet. Ask the Owner to assign one.":
     "এই অ্যাকাউন্টে এখনো রোল দেওয়া হয়নি। মালিককে একটি রোল দিতে বলুন।",

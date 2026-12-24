@@ -1,0 +1,393 @@
+import { randomUUID } from "node:crypto";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import { Migration20261225060000 } from "../../src/modules/staff-rbac/migrations/Migration20261225060000";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import staffMfaReset from "../../src/scripts/staff-mfa-reset";
+import { totp } from "../helpers/totp";
+
+jest.setTimeout(300 * 1000);
+
+// Built at run time: a throwaway login and key for the throwaway test database.
+const PASSWORD = `${randomUUID()}-pw`;
+// Read when medusa-config.ts loads, so set before the runner.
+process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
+
+const SETUP = "Your role requires two-factor authentication. Set it up in your profile first.";
+const SIGN_IN = "Your role requires two-factor authentication. Sign in again with a code.";
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("two-factor authentication per role (issue 289)", () => {
+      type Answer = { status: number; data: Record<string, any> };
+      type Headers = { authorization: string };
+      let rbac: StaffRbacModuleService;
+      let n = 0;
+
+      beforeEach(async () => {
+        resetRateLimits();
+        rbac = getContainer().resolve(STAFF_RBAC_MODULE);
+        await seedRoles(getContainer());
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      const call = (
+        method: "get" | "post" | "delete",
+        path: string,
+        headers: object = {},
+        data?: object,
+      ) =>
+        api.request({
+          method,
+          url: path,
+          data,
+          // A new address for every request: the limits per IP never fire.
+          headers: {
+            "x-forwarded-for": `198.51.${100 + (n % 100)}.${(n++ % 250) + 1}`,
+            ...headers,
+          },
+          validateStatus: () => true,
+        }) as Promise<Answer>;
+      const bearer = (res: Answer): Headers => {
+        expect(res.data.token).toEqual(expect.any(String));
+        return { authorization: `Bearer ${res.data.token}` };
+      };
+      const login = (email: string) =>
+        call("post", "/auth/user/emailpass", {}, { email, password: PASSWORD });
+
+      /** A staff member who signed in with the password, as after an accepted invite. */
+      async function staff(role: string) {
+        const email = `${role}-${++n}@shop.test`;
+        const reg = await call(
+          "post",
+          "/auth/user/emailpass/register",
+          {},
+          {
+            email,
+            password: PASSWORD,
+          },
+        );
+        const claims = JSON.parse(
+          Buffer.from(String(reg.data.token).split(".")[1]!, "base64url").toString(),
+        ) as { auth_identity_id: string };
+        const user = await getContainer().resolve(Modules.USER).createUsers({ email });
+        await getContainer()
+          .resolve(Modules.AUTH)
+          .updateAuthIdentities({
+            id: claims.auth_identity_id,
+            app_metadata: { user_id: user.id },
+          });
+        await rbac.setUserRole(user.id, role);
+        return { id: user.id, email, headers: bearer(await login(email)) };
+      }
+
+      /** Sets it up as the profile page does; the recovery codes as the last step. */
+      async function setUp(headers: Headers) {
+        const started = await call("post", "/auth/mfa/factors", headers, { provider: "totp" });
+        expect(started.status).toBe(200);
+        const secret = String(started.data.secret);
+        const factor = String(started.data.mfa_factor.id);
+        const verified = await call("post", `/auth/mfa/factors/${factor}/verify`, headers, {
+          code: totp(secret),
+        });
+        expect(verified.status).toBe(200);
+        const codes = await call("post", "/auth/mfa/recovery-codes", headers, {});
+        expect(codes.status).toBe(200);
+        return { secret, factor, recovery: codes.data.recovery_codes as string[] };
+      }
+
+      async function codeLogin(email: string, code: string, method = "totp") {
+        const pending = await login(email);
+        expect(pending.data).toMatchObject({ mfa_required: true });
+        return call(
+          "post",
+          `/auth/mfa/challenges/${pending.data.mfa_challenge.id}/verify`,
+          bearer(pending),
+          { method, code },
+        );
+      }
+
+      /** An Owner with a working code, signed in with it. */
+      async function owner() {
+        const me = await staff("owner");
+        const mfa = await setUp(me.headers);
+        return { ...me, ...mfa, headers: bearer(await codeLogin(me.email, totp(mfa.secret))) };
+      }
+      const requires = (headers: object, role: string, required: unknown) =>
+        call("post", `/admin/roles/${role}/mfa`, headers, { required } as object);
+      const audits = (action: string) =>
+        getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action }, { order: { created_at: "ASC" } });
+      const isRequired = async (key: string) => (await rbac.listRoles({ key }))[0]!.mfa_required;
+      const failAudit = () =>
+        jest
+          .spyOn(
+            getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE),
+            "createAuditEntries",
+          )
+          .mockRejectedValue(new Error("db down"));
+
+      it("is off for every role at first, and then nothing changes for anyone", async () => {
+        const boss = await staff("owner");
+        const manager = await staff("manager");
+        const { data } = await call("get", "/admin/roles", boss.headers);
+        expect(data.roles.length).toBeGreaterThan(5);
+        for (const role of data.roles) expect(role.mfa_required).toBe(false);
+        expect((await call("get", "/admin/products", manager.headers)).status).toBe(200);
+        const me = await call("get", "/admin/me/permissions", manager.headers);
+        expect(me.data.two_factor).toBeNull();
+      });
+
+      it("a role that requires it: set up, sign in with a code, then everything works", async () => {
+        const boss = await owner();
+        const manager = await staff("manager");
+        const other = await staff("writer");
+        const on = await requires(boss.headers, "manager", true);
+        expect(on.status).toBe(200);
+        expect(on.data.role).toMatchObject({ key: "manager", mfa_required: true });
+
+        // At their next click, with the session they already have.
+        for (const path of ["/admin/products", "/ADMIN/products", "/admin/notifications"]) {
+          const res = await call("get", path, manager.headers);
+          expect([res.status, res.data.message, res.data.code]).toEqual([
+            403,
+            SETUP,
+            "two_factor_setup",
+          ]);
+        }
+        const step = async (headers: object) =>
+          (await call("get", "/admin/me/permissions", headers)).data.two_factor;
+        expect(await step(manager.headers)).toBe("setup");
+        for (const path of ["/admin/users/me", "/admin/stores", "/admin/login-brand"]) {
+          expect((await call("get", path, manager.headers)).status).toBe(200);
+        }
+        // Reading only.
+        for (const path of ["/admin/users/me", "/admin/stores"]) {
+          const res = await call("post", path, manager.headers, {});
+          expect(res.data.code).toBe("two_factor_setup");
+        }
+        expect((await call("get", "/admin/products", other.headers)).status).toBe(200);
+
+        const { secret, factor } = await setUp(manager.headers);
+        const old = await call("get", "/admin/products", manager.headers);
+        expect([old.status, old.data.message, old.data.code]).toEqual([
+          403,
+          SIGN_IN,
+          "two_factor_sign_in",
+        ]);
+        expect(await step(manager.headers)).toBe("sign_in");
+
+        const signedIn = bearer(await codeLogin(manager.email, totp(secret)));
+        expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
+        expect(await step(signedIn)).toBeNull();
+        const fresh = await call("post", "/auth/token/refresh", signedIn);
+        expect((await call("get", "/admin/products", bearer(fresh))).status).toBe(200);
+
+        // Who has it: for those who manage staff only.
+        const list = async (headers: object) =>
+          Object.fromEntries(
+            ((await call("get", "/admin/staff", headers)).data.staff as any[]).map((s) => [
+              s.id,
+              s.mfa,
+            ]),
+          );
+        expect(await list(boss.headers)).toEqual({
+          [boss.id]: true,
+          [manager.id]: true,
+          [other.id]: false,
+        });
+        expect(Object.values(await list(signedIn))).toEqual([null, null, null]);
+
+        // Removing one's own asks for a code, and leads straight back to the set-up.
+        const remove = (body: object) =>
+          call("delete", `/auth/mfa/factors/${factor}`, signedIn, body);
+        expect((await remove({})).status).toBe(400);
+        expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
+        expect((await remove({ method: "totp", code: totp(secret) })).status).toBe(200);
+        expect((await call("get", "/admin/products", signedIn)).data.code).toBe("two_factor_setup");
+
+        expect((await requires(boss.headers, "manager", false)).status).toBe(200);
+        expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
+        const name = expect.objectContaining({ en: "Manager" });
+        expect(await audits("role.mfa_required")).toMatchObject([
+          {
+            entity_id: "manager",
+            before: { name, mfa_required: false },
+            after: { name, mfa_required: true },
+          },
+          { before: { mfa_required: true }, after: { mfa_required: false } },
+        ]);
+      });
+
+      it("a recovery code signs in once", async () => {
+        const boss = await owner();
+        await requires(boss.headers, "owner", true);
+        const [code] = boss.recovery;
+        const once = await codeLogin(boss.email, code!, "recovery_code");
+        expect((await call("get", "/admin/products", bearer(once))).status).toBe(200);
+        expect((await codeLogin(boss.email, code!, "recovery_code")).status).toBe(400);
+      });
+
+      it("the Owner role: only an Owner whose own code works can require it", async () => {
+        const boss = await staff("owner");
+        const refused = async (headers: object) => {
+          const res = await requires(headers, "owner", true);
+          expect([res.status, res.data.message]).toEqual([
+            400,
+            "Set up two-factor authentication for yourself first and sign in with a code. Then you can require it for the Owner role.",
+          ]);
+        };
+        await refused(boss.headers); // not set up
+        const { secret } = await setUp(boss.headers);
+        await refused(boss.headers); // set up, but signed in without a code
+        expect(await isRequired("owner")).toBe(false);
+        const signedIn = bearer(await codeLogin(boss.email, totp(secret)));
+        expect((await requires(signedIn, "owner", true)).status).toBe(200);
+        expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
+
+        // A second Owner without one is led to the set-up, never shut out.
+        const second = await staff("owner");
+        expect((await call("get", "/admin/products", second.headers)).data.code).toBe(
+          "two_factor_setup",
+        );
+        const mine = await setUp(second.headers);
+        const back = bearer(await codeLogin(second.email, totp(mine.secret)));
+        expect((await call("get", "/admin/products", back)).status).toBe(200);
+      });
+
+      it("cannot be switched on while the server has no key for it; switching off always works", async () => {
+        const boss = await owner();
+        expect((await requires(boss.headers, "writer", true)).status).toBe(200);
+        const key = process.env.AUTH_MFA_ENCRYPTION_KEY;
+        delete process.env.AUTH_MFA_ENCRYPTION_KEY;
+        try {
+          const res = await requires(boss.headers, "manager", true);
+          expect([res.status, res.data.message]).toEqual([
+            400,
+            "This cannot be switched on yet: the server is not ready for two-factor authentication. Tell our support.",
+          ]);
+          expect((await requires(boss.headers, "writer", false)).status).toBe(200);
+        } finally {
+          process.env.AUTH_MFA_ENCRYPTION_KEY = key;
+        }
+      });
+
+      it("only the Owner changes it or resets someone; bad input is refused", async () => {
+        const boss = await owner();
+        const manager = await staff("manager");
+        expect((await requires(manager.headers, "writer", true)).status).toBe(403);
+        const reset = `/admin/users/${boss.id}/mfa/reset`;
+        expect((await call("post", reset, manager.headers, {})).status).toBe(403);
+        for (const body of ["yes", undefined]) {
+          expect((await requires(boss.headers, "writer", body)).status).toBe(400);
+        }
+        expect((await requires(boss.headers, "nope", true)).status).toBe(404);
+
+        const own = await call("post", reset, boss.headers, {});
+        expect([own.status, own.data.message]).toEqual([
+          400,
+          'You cannot remove your own two-factor setup here. Use "Disable" in your profile.',
+        ]);
+        const none = await call("post", `/admin/users/${manager.id}/mfa/reset`, boss.headers, {});
+        expect([none.status, none.data.message]).toEqual([
+          400,
+          "This person has not set up two-factor authentication.",
+        ]);
+        expect(await audits("user.mfa_reset")).toEqual([]);
+      });
+
+      it("a reset removes the setup and ends every session; undone when it cannot be recorded", async () => {
+        const boss = await owner();
+        const manager = await staff("manager");
+        const { secret } = await setUp(manager.headers);
+        const signedIn = bearer(await codeLogin(manager.email, totp(secret)));
+        const reset = () => call("post", `/admin/users/${manager.id}/mfa/reset`, boss.headers, {});
+
+        const audit = failAudit();
+        expect((await reset()).status).toBe(500);
+        audit.mockRestore();
+        expect((await login(manager.email)).data.mfa_required).toBe(true);
+
+        expect((await reset()).status).toBe(200);
+        expect((await call("get", "/admin/products", signedIn)).status).toBe(401);
+        const again = await login(manager.email);
+        expect(again.data.mfa_required).toBeUndefined();
+        const entries = await audits("user.mfa_reset");
+        expect(entries).toMatchObject([
+          {
+            entity_id: manager.id,
+            before: { factors: 1 },
+            after: { factors: 0, reason: "reset" },
+          },
+        ]);
+        expect(JSON.stringify(entries)).not.toContain(secret);
+      });
+
+      it("a copy takes the switch over; it survives a failed change, a reset and the seed", async () => {
+        const boss = await owner();
+        await requires(boss.headers, "writer", true);
+        const copy = await call("post", "/admin/roles/writer/duplicate", boss.headers, {
+          name: { en: "Night writer", bn: "রাতের লেখক" },
+        });
+        const key = String(copy.data.role.key);
+        expect(copy.data.role.mfa_required).toBe(true);
+        expect((await audits("role.duplicate"))[0]!.after).toMatchObject({ mfa_required: true });
+
+        const audit = failAudit();
+        expect((await call("delete", `/admin/roles/${key}`, boss.headers)).status).toBe(500);
+        expect((await requires(boss.headers, key, false)).status).toBe(500);
+        audit.mockRestore();
+        expect(await isRequired(key)).toBe(true);
+
+        expect((await call("post", "/admin/roles/writer/reset", boss.headers, {})).status).toBe(
+          200,
+        );
+        await seedRoles(getContainer());
+        expect(await isRequired("writer")).toBe(true);
+        expect((await call("delete", `/admin/roles/${key}`, boss.headers)).status).toBe(200);
+        expect((await audits("role.delete"))[0]!.before).toMatchObject({ mfa_required: true });
+      });
+
+      it("the server script lets the only Owner back in, or stops requiring it for a role", async () => {
+        const container = getContainer();
+        const boss = await owner();
+        await requires(boss.headers, "owner", true);
+        await staffMfaReset({ container, args: [boss.email.toUpperCase()] });
+        expect((await call("get", "/admin/products", boss.headers)).status).toBe(401);
+        const back = bearer(await login(boss.email));
+        expect((await call("get", "/admin/products", back)).data.code).toBe("two_factor_setup");
+        await staffMfaReset({ container, args: ["role:owner"] });
+        expect((await call("get", "/admin/products", back)).status).toBe(200);
+        await expect(staffMfaReset({ container, args: [] })).rejects.toThrow(/Give an email/);
+        await expect(staffMfaReset({ container, args: ["no@shop.test"] })).rejects.toThrow(
+          /No staff account/,
+        );
+        expect(await audits("user.mfa_reset")).toMatchObject([{ actor_user_id: null }]);
+      });
+
+      it("the migration goes down and up again; every switch is then off", async () => {
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const [role] = await rbac.listRoles({ key: "writer" });
+        await rbac.updateRoles({ id: role!.id, mfa_required: true });
+        const run = async (direction: "up" | "down") => {
+          const migration = new Migration20261225060000(null as never, null as never);
+          await migration[direction]();
+          await pg.transaction(async (trx) => {
+            for (const query of migration.getQueries()) await trx.raw(String(query));
+          });
+        };
+        await run("down");
+        expect(await pg.schema.hasColumn("staff_role", "mfa_required")).toBe(false);
+        await run("up");
+        expect(await isRequired("writer")).toBe(false);
+      });
+    });
+  },
+});

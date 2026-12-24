@@ -66,24 +66,28 @@ The email has a link that works once, for one day. **Waiting invites** lower on 
 - **Forgot password:** they press **Reset** on the sign-in page and get an email that works once, for 15 minutes.
 - Passwords need at least 12 characters. Common passwords and the last 5 are refused.
 
-### An authenticator app
+### Two-factor authentication
 
-Every person can add a second step to their own sign-in: open your profile, find **Two-factor authentication**, and press **Enable**.
+With two-factor authentication you sign in with your password and a code from an app on your phone. Everyone can set it up: open your profile, find **Two-factor authentication**, and press **Enable**.
 
 1. Scan the picture with an authenticator app on your phone.
 2. Type the 6 numbers from the app and press **Confirm**.
-3. You now see ten **recovery codes**. Keep them in a safe place, not on the same phone. Then press **Complete**. Did the window close before you saved the codes? Switch the second step off with the app and set it up again.
+3. You now see ten **recovery codes**. Keep them in a safe place, not on the same phone. Then press **Complete**. Did the window close before you saved the codes? Press **Disable**, type a code from the app, and set it up again.
 
-From now on the admin asks for the 6 numbers after your password. We advise this for the Owner.
+From now on the admin asks for a code after your password. We advise this for the Owner.
 
-Phone lost? Press **Use a recovery code** at sign-in and type one of the ten codes. **Each code works once, and you cannot make new ones without the app.** So do not stop there:
+**Require it for a role** (Owner only): in the *Roles* list, switch on **Two-factor required** for the roles that must sign in with a code. It is off for every role at first. Tell the people first: at their next click they are taken to their profile to set it up, and unsaved work may be lost. Remind them to keep the recovery codes. For the Owner role you can switch it on only after you have set it up yourself.
 
-1. The same day, ask the Owner to switch your account off and on again. That removes the second step. It also signs you out and cancels the invites you sent that are still waiting.
-2. Sign in and set up the app on the new phone.
+**Phone lost?** Press **Use a recovery code** at sign-in and type one of the ten codes. **Each code works once, and you cannot make new ones without the app.** So do not stop there:
+
+1. The same day, ask the Owner to remove your two-factor setup. You are signed out everywhere.
+2. Sign in with your password and set it up again on the new phone.
 
 No codes either? The Owner does the same for you.
 
-**You are the only Owner?** Nobody in the shop can switch your account off and on. Tell the lead developer at once, before you run out of codes. Tell them also if you have no codes left. It is better to have a second Owner, see below.
+**For the Owner:** first speak to the person yourself, by phone or face to face. Then press the button with the three dots beside their name, and **Remove two-factor setup**.
+
+**You are the only Owner?** Nobody in the shop can remove your setup. Tell the lead developer at once, before you run out of codes. Tell them also if you have no codes left. It is better to have a second Owner, see below.
 
 ### Change a role, or switch an account off
 

@@ -126,6 +126,8 @@ describe("staff sign-in surface (review of #1474)", () => {
   it("pins core's two-factor challenge: 5 minutes, void after 5 wrong codes", () => {
     const medusaConfig = readFileSync(join(__dirname, "../../../medusa-config.ts"), "utf8");
     expect(medusaConfig).toMatch(/challenge_ttl_seconds: 300,\s*challenge_max_attempts: 5,/);
+    // Removing one's own setup needs a code too (issue 289).
+    expect(medusaConfig).toMatch(/disable_policy: "challenge"/);
   });
 
   it("two-factor: 5 a minute per IP", async () => {

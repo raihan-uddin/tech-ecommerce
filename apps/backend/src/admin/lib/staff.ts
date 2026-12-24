@@ -12,6 +12,7 @@ export type RoleInfo = {
   permissions: string[];
   is_default: boolean;
   base_role_key: string | null; // of a copy: the default role it goes back to (#287)
+  mfa_required: boolean; // must sign in with two-factor authentication (issue 289)
 };
 export type LocationOption = { id: string; name: string };
 export type StaffRow = {
@@ -24,6 +25,8 @@ export type StaffRow = {
   disabled?: boolean; // undefined = unknown (GET /admin/staff pending)
   /** Sign-in locked after wrong passwords (issue 288): until when, and whether on every network. */
   locked?: { locked_until: string; everywhere: boolean } | null;
+  /** Two-factor authentication set up (issue 289); null = not for this viewer. */
+  mfa?: boolean | null;
 };
 
 export const OWNER_ROLE = "owner";

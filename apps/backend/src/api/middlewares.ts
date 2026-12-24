@@ -50,6 +50,7 @@ import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { DuplicateRoleBody } from "./admin/roles/[key]/duplicate/route";
+import { RoleMfaBody } from "./admin/roles/[key]/mfa/route";
 import { RolePermissionsBody } from "./admin/roles/[key]/permissions/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
@@ -1058,6 +1059,11 @@ export default defineMiddlewares({
       matcher: "/admin/roles/:key/duplicate",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(DuplicateRoleBody)],
+    },
+    {
+      matcher: "/admin/roles/:key/mfa",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RoleMfaBody)],
     },
     {
       matcher: "/admin/roles/:key/permissions",
@@ -2144,7 +2150,7 @@ export default defineMiddlewares({
       middlewares: [staffResetUpdateLimit, staffPasswordRules("update")],
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
-    { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    { matcher: "/auth/mfa/*", methods: ["POST", "DELETE"], middlewares: staffMfaLimits },
     {
       matcher: "/auth/mfa/challenges/:id/verify",
       methods: ["POST"],

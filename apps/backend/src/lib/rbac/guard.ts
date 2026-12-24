@@ -11,6 +11,7 @@ import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { auditActor } from "../audit/actor";
 import { recordAuditWithRetry } from "../audit/record";
 import { hasValidPath } from "../plain-path";
+import { TWO_FACTOR_MESSAGE, twoFactorStep } from "../staff/two-factor";
 import { issuedBeforeRevoke, type StaffSession } from "../staff/session-revocation";
 import { sessionProblem } from "../staff/sessions";
 import { OWNER_ROLE } from "./matrix";
@@ -42,6 +43,13 @@ export const PUBLIC_ADMIN_PATHS = [
   "/admin/feature-flags",
   "/admin/login-brand",
 ];
+
+/**
+ * All that stays open to someone whose role requires two-factor authentication until they have it
+ * (issue 289): who they are, and the shop's name, without which the admin shell does not draw.
+ * The set-up itself is Medusa's own /auth/mfa.
+ */
+const BEFORE_TWO_FACTOR = ["/admin/users/me", "/admin/me/permissions", "/admin/stores"];
 
 export function stripCost(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripCost);
@@ -164,6 +172,7 @@ export function deny(
   message: string,
   required: string[] = [],
   status = 403,
+  code?: string,
 ) {
   const actor = (req as AuthenticatedMedusaRequest).auth_context;
   const role =
@@ -178,7 +187,7 @@ export function deny(
       `[rbac] denied user=${actor?.actor_id ?? "-"} role=${role} ${req.method} ${path} ` +
         `required=${required.join(",") || "-"} status=${status}`,
     );
-  res.status(status).json({ type: TYPES[status] ?? "invalid_data", message, required });
+  res.status(status).json({ type: TYPES[status] ?? "invalid_data", message, required, code });
 }
 
 function requiredKeys(need: ResolvedNeed): string[] {
@@ -255,6 +264,14 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     return deny(req, res, "Your session has ended. Sign in again.", [], 401);
   if (!access.role)
     return deny(req, res, "This account has no role yet. Ask the Owner to assign one.");
+  if (
+    access.mfa_required &&
+    !(req.method === "GET" && BEFORE_TWO_FACTOR.includes(path.toLowerCase())) &&
+    !PUBLIC_ADMIN_PATHS.includes(path.toLowerCase())
+  ) {
+    const step = await twoFactorStep(req.scope, actor);
+    if (step) return deny(req, res, TWO_FACTOR_MESSAGE[step], [], 403, `two_factor_${step}`);
+  }
 
   const rule = findRule(req.method, path);
   const need: ResolvedNeed = rule

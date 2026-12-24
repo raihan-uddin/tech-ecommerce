@@ -208,6 +208,8 @@ export default defineConfig({
           encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY,
           challenge_ttl_seconds: 300,
           challenge_max_attempts: 5,
+          // Removing one's own setup asks for a code: a session left open is not enough (issue 289).
+          disable_policy: "challenge",
         },
         providers: [
           { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },

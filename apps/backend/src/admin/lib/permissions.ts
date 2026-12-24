@@ -6,6 +6,8 @@ export type MyPermissions = {
   permissions: string[];
   /** Menu links this role cannot open; missing from a server older than this screen. */
   hidden_menu?: string[];
+  /** What they still have to do before anything else: two-factor authentication (issue 289). */
+  two_factor?: "setup" | "sign_in" | null;
 };
 
 /** True when every key is granted. Hiding only: the server enforces every route (#284). */
@@ -67,6 +69,11 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
   const path = pathname.replace(/\/+$/, "");
   if (path !== "/settings" && path !== "/settings/store") return null;
   return settingsLanding(hidden);
+}
+
+/** Until two-factor authentication is done, the profile is the only page that works (issue 289). */
+export function twoFactorRedirect(pathname: string, me: MyPermissions | undefined): string | null {
+  return me?.two_factor && !pathname.startsWith(PROFILE_PAGE) ? PROFILE_PAGE : null;
 }
 
 /**

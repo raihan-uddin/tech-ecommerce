@@ -10,6 +10,7 @@ export const Role = model.define("staff_role", {
   description: model.json(), // {en, bn}
   is_default: model.boolean().default(false), // default roles: written by the seed, later changed only by a step (lib/rbac/default-role-changes.ts); custom never
   base_role_key: model.text().nullable(), // custom roles: the default role they were copied from
+  mfa_required: model.boolean().default(false), // must sign in with a code (issue 289); the seed leaves it
   permissions: model.hasMany(() => RolePermission, { mappedBy: "role" }),
   users: model.hasMany(() => UserRole, { mappedBy: "role" }),
 });

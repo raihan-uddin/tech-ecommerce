@@ -323,6 +323,7 @@ function StaffTableRow(props: {
   assignable: RoleInfo[];
   locations: LocationOption[];
   pending: boolean;
+  showMfa: boolean;
 }) {
   const { row } = props;
   const { t } = useLang();
@@ -361,6 +362,34 @@ function StaffTableRow(props: {
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
+
+  const removeMfa = useMutation({
+    mutationFn: () => apiPost(`/admin/users/${row.id}/mfa/reset`, {}),
+    onSuccess: () => {
+      toast.success(t({ en: "Two-factor setup removed", bn: "টু-ফ্যাক্টর সেটআপ মুছে ফেলা হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["staff"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  // Their own goes through the profile, which asks for a code.
+  const canRemoveMfa = !!row.mfa && !!current && row.id !== current.user.id;
+
+  async function askRemoveMfa() {
+    const name = displayName(row);
+    const ok = await prompt({
+      title: t({
+        en: `Remove the two-factor setup of ${name}?`,
+        bn: `${name}-এর টু-ফ্যাক্টর সেটআপ মুছে ফেলবেন?`,
+      }),
+      description: t({
+        en: "First speak to them yourself, by phone or in person, and make sure they asked for this. Afterwards the password alone is enough to sign in and set up a new phone. They are signed out everywhere. If their role requires two-factor authentication, they set it up again.",
+        bn: "আগে তাঁর সাথে ফোনে বা সামনাসামনি নিজে কথা বলে নিশ্চিত হোন যে তিনিই এটি চেয়েছেন। এরপর শুধু পাসওয়ার্ড দিয়েই লগইন করে নতুন ফোনে সেটআপ করা যাবে। তিনি সব জায়গা থেকে লগআউট হয়ে যাবেন। তাঁর রোলে টু-ফ্যাক্টর বাধ্যতামূলক হলে তাঁকে আবার সেটআপ করতে হবে।",
+      }),
+      confirmText: t({ en: "Remove", bn: "মুছে ফেলুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) removeMfa.mutate();
+  }
 
   async function setActive(on: boolean) {
     if (!on) {
@@ -456,8 +485,15 @@ function StaffTableRow(props: {
           </div>
         )}
       </Table.Cell>
+      {props.showMfa && (
+        <Table.Cell>
+          <Badge color={row.mfa ? "green" : "grey"} size="2xsmall">
+            {row.mfa ? t({ en: "On", bn: "চালু" }) : t({ en: "Off", bn: "বন্ধ" })}
+          </Badge>
+        </Table.Cell>
+      )}
       <Table.Cell className="text-right">
-        {(actions.changeRole || (props.pending && actions.toggleActive)) && (
+        {(actions.changeRole || canRemoveMfa || (props.pending && actions.toggleActive)) && (
           <DropdownMenu>
             <DropdownMenu.Trigger asChild>
               <IconButton
@@ -472,6 +508,11 @@ function StaffTableRow(props: {
               {actions.changeRole && (
                 <DropdownMenu.Item onClick={() => setEditing(true)}>
                   {t({ en: "Change role", bn: "রোল বদলান" })}
+                </DropdownMenu.Item>
+              )}
+              {canRemoveMfa && (
+                <DropdownMenu.Item disabled={removeMfa.isPending} onClick={askRemoveMfa}>
+                  {t({ en: "Remove two-factor setup", bn: "টু-ফ্যাক্টর সেটআপ মুছে ফেলুন" })}
                 </DropdownMenu.Item>
               )}
               {/* While the staff API is pending the on/off state is unknown: offer both. */}
@@ -640,6 +681,9 @@ const StaffRolesPage = () => {
               <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Role", bn: "রোল" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Account on", bn: "অ্যাকাউন্ট চালু" })}</Table.HeaderCell>
+              {can("staff.manage") && (
+                <Table.HeaderCell>{t({ en: "Two-factor", bn: "টু-ফ্যাক্টর" })}</Table.HeaderCell>
+              )}
               <Table.HeaderCell />
             </Table.Row>
           </Table.Header>
@@ -653,6 +697,7 @@ const StaffRolesPage = () => {
                 assignable={assignable}
                 locations={locations}
                 pending={!!staffQ.data?.pending}
+                showMfa={can("staff.manage")}
               />
             ))}
           </Table.Body>

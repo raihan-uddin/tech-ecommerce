@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
@@ -23,6 +23,7 @@ import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import pruneStaffLoginLocksJob from "../../src/jobs/prune-staff-login-locks";
 import { staffUser } from "../helpers/staff";
+import { totp } from "../helpers/totp";
 
 jest.setTimeout(300 * 1000);
 
@@ -36,19 +37,6 @@ const CHANGED = `${randomUUID()}-changed`;
 const MINUTE = 60_000;
 // Encrypts the two-factor secrets; read when medusa-config.ts loads, so set before the runner.
 process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
-
-/** The six digits an authenticator app shows for a base32 secret now (RFC 6238). */
-function totp(secret: string) {
-  const bits = [...secret]
-    .map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0"))
-    .join("");
-  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-  const step = Buffer.alloc(8);
-  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const mac = createHmac("sha1", key).update(step).digest();
-  const at = mac.at(-1)! & 15;
-  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
 
 medusaIntegrationTestRunner({
   env: {},

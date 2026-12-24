@@ -19,6 +19,7 @@ import {
   type Text,
 } from "../../lib/rbac/matrix";
 import { withOwnerLock } from "../../lib/rbac/owners";
+import { twoFactorStep, type SignIn } from "../../lib/staff/two-factor";
 import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
@@ -45,6 +46,7 @@ async function readRole(container: MedusaContainer, key: string) {
     description: role.description as Text,
     is_default: role.is_default,
     base_role_key: role.base_role_key,
+    mfa_required: role.mfa_required,
     permissions: role.permissions.map((p) => p.permission_key).sort(),
   };
 }
@@ -99,6 +101,7 @@ const duplicateStep = createStep(
             },
             is_default: false,
             base_role_key: base,
+            mfa_required: source.mfa_required,
           },
           permissions,
         ),
@@ -124,7 +127,11 @@ export const duplicateRoleWorkflow = createWorkflow(
         entity_type: "role",
         entity_id: result.role.key,
         before: { copied_from: input.key },
-        after: { name: result.role.name, permissions: result.role.permissions },
+        after: {
+          name: result.role.name,
+          permissions: result.role.permissions,
+          mfa_required: result.role.mfa_required,
+        },
       })),
     );
     return new WorkflowResponse(result);
@@ -178,6 +185,62 @@ export const setRolePermissionsWorkflow = createWorkflow(
     return new WorkflowResponse(transform({ result }, ({ result }) => result.role));
   },
 );
+
+type MfaInput = {
+  key: string;
+  required: boolean;
+  signed_in?: SignIn; // of the Owner who asks; none for the server script, which only switches off
+  actor: AuditActor;
+};
+
+const setMfaStep = createStep(
+  "set-staff-role-mfa",
+  async ({ key, required, signed_in }: MfaInput, { container }) => {
+    const before = await withOwnerLock(container, async () => {
+      const role = await readRole(container, key);
+      if (required && !process.env.AUTH_MFA_ENCRYPTION_KEY) {
+        throw refuse(
+          "This cannot be switched on yet: the server is not ready for two-factor authentication. Tell our support.",
+        );
+      }
+      // An Owner whose own code works can always sign in and help the others.
+      if (
+        required &&
+        key === OWNER_ROLE &&
+        (!signed_in || (await twoFactorStep(container, signed_in)))
+      ) {
+        throw refuse(
+          "Set up two-factor authentication for yourself first and sign in with a code. Then you can require it for the Owner role.",
+        );
+      }
+      await rbacOf(container).updateRoles({ id: role.id, mfa_required: required });
+      return role;
+    });
+    return new StepResponse({ before, role: await readRole(container, key) }, before);
+  },
+  async (before, { container }) => {
+    if (!before) return;
+    await withOwnerLock(container, () =>
+      rbacOf(container).updateRoles({ id: before.id, mfa_required: before.mfa_required }),
+    );
+  },
+);
+
+/** Whether everyone with this role must sign in with two-factor authentication (issue 289). */
+export const setRoleMfaWorkflow = createWorkflow("set-staff-role-mfa", (input: MfaInput) => {
+  const result = setMfaStep(input);
+  recordAuditStep(
+    transform({ input, result }, ({ input, result }) => ({
+      actor: input.actor,
+      action: "role.mfa_required",
+      entity_type: "role",
+      entity_id: input.key,
+      before: { name: result.before.name, mfa_required: result.before.mfa_required },
+      after: { name: result.role.name, mfa_required: result.role.mfa_required },
+    })),
+  );
+  return new WorkflowResponse(transform({ result }, ({ result }) => result.role));
+});
 
 type RoleInput = { key: string; actor: AuditActor };
 
@@ -273,7 +336,11 @@ export const deleteRoleWorkflow = createWorkflow("delete-staff-role", (input: Ro
       action: "role.delete",
       entity_type: "role",
       entity_id: input.key,
-      before: { name: role.name, permissions: role.permissions },
+      before: {
+        name: role.name,
+        permissions: role.permissions,
+        mfa_required: role.mfa_required,
+      },
     })),
   );
   return new WorkflowResponse(role);

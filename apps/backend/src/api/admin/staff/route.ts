@@ -3,6 +3,7 @@ import { Modules } from "@medusajs/framework/utils";
 import { can, staffAccess } from "../../../lib/rbac/guard";
 import { accountKey, locksOf, pgOf } from "../../../lib/staff/login-lockout";
 import { staffClock } from "../../../lib/staff/login-settings";
+import { usersWithTwoFactor } from "../../../lib/staff/two-factor";
 import { STAFF_RBAC_MODULE } from "../../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../../modules/staff-rbac/service";
 
@@ -10,7 +11,8 @@ import type StaffRbacModuleService from "../../../modules/staff-rbac/service";
  * GET /admin/staff (`staff.manage` or `staff.invite_limited`, #282/#286): every staff account
  * with its role (null = none yet), whether it is switched off and, for `staff.manage` only, when
  * its sign-in is locked after wrong passwords (issue 288): until when and whether for every
- * network (`locked` is null for everyone else). Oldest first.
+ * network (`locked` is null for everyone else). `mfa`, also for `staff.manage` only: whether they
+ * have two-factor authentication set up (issue 289). Oldest first.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const users = await req.scope
@@ -26,7 +28,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     : [[], []];
   const emails = users.map((u) => accountKey(u.email));
   // Whose sign-in is locked is for those who can unlock it (security review of PR 1690).
-  const locks = can(staffAccess(req), "staff.manage")
+  const manages = can(staffAccess(req), "staff.manage");
+  const mfa = manages ? await usersWithTwoFactor(req.scope) : null;
+  const locks = manages
     ? await locksOf(pgOf(req.scope), emails, staffClock.now())
     : new Map<string, never>();
   const roleOf = new Map(roles.map((r) => [r.user_id, r.role.key]));
@@ -42,6 +46,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       location_id: locationOf.get(u.id) ?? null,
       disabled: disabled.get(u.id) ?? false,
       locked: locks.get(accountKey(u.email)) ?? null,
+      mfa: mfa && mfa.has(u.id),
       created_at: u.created_at,
     })),
   });

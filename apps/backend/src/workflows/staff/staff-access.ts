@@ -217,15 +217,16 @@ const MFA_TABLES = [
 ] as const;
 
 /**
- * Removes the leaver's two-factor setup (#290): Medusa's MFA factors and recovery codes of every
+ * Removes someone's two-factor setup (#290, issue 289): Medusa's MFA factors and recovery codes of every
  * login of that user. The Auth Module has no delete for them, so the rows are soft-deleted here,
- * as the module itself would. They enrol again after the account is switched back on.
+ * as the module itself would. They enrol again afterwards. With `only_if_set_up`, someone without
+ * one is refused.
  */
 const clearMfaStep = createStep(
   "clear-staff-mfa",
-  async ({ user_id, disabled }: DisableInput, { container }) => {
+  async (input: { user_id: string; clear: boolean; only_if_set_up?: boolean }, { container }) => {
     const removed: Record<string, string[]> = {};
-    if (!disabled) return new StepResponse({ factors: 0 }, removed);
+    if (!input.clear) return new StepResponse({ factors: 0 }, removed);
     const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
     await pg.transaction(async (trx) => {
       for (const table of MFA_TABLES) {
@@ -235,9 +236,15 @@ const clearMfaStep = createStep(
               select id from auth_identity
                where app_metadata->>'user_id' = ? and deleted_at is null)
             returning id`,
-          [user_id],
+          [input.user_id],
         );
         removed[table] = rows.map((r) => r.id);
+      }
+      if (input.only_if_set_up && !removed.auth_mfa_factor!.length) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          "This person has not set up two-factor authentication.",
+        );
       }
     });
     return new StepResponse({ factors: removed.auth_mfa_factor!.length }, removed);
@@ -272,7 +279,9 @@ export const setStaffDisabledWorkflow = createWorkflow(
         input: transform({ invites }, ({ invites }) => ({ ids: invites.map((i) => i.id) })),
       });
     });
-    const mfa = clearMfaStep(input);
+    const mfa = clearMfaStep(
+      transform({ input }, ({ input }) => ({ user_id: input.user_id, clear: input.disabled })),
+    );
     recordAuditsStep(
       transform({ input, result, invites, mfa }, ({ input, result, invites, mfa }) => ({
         actor: input.actor,
@@ -309,6 +318,39 @@ export const setStaffDisabledWorkflow = createWorkflow(
     return new WorkflowResponse(result);
   },
 );
+
+type MfaResetInput = { user_id: string; actor: AuditActor };
+
+/** After the setup is gone, so no session made without a code stays. Not undone: they sign in again. */
+const endSessionsStep = createStep(
+  "end-staff-sessions",
+  async ({ user_id }: MfaResetInput, { container }) => {
+    await container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).revokeSessions(user_id);
+  },
+);
+
+/** Lost phone, no recovery codes left (issue 289): the setup goes, and every session ends. */
+export const resetStaffMfaWorkflow = createWorkflow("reset-staff-mfa", (input: MfaResetInput) => {
+  const mfa = clearMfaStep(
+    transform({ input }, ({ input }) => ({
+      user_id: input.user_id,
+      clear: true,
+      only_if_set_up: true,
+    })),
+  );
+  endSessionsStep(input);
+  recordAuditStep(
+    transform({ input, mfa }, ({ input, mfa }) => ({
+      actor: input.actor,
+      action: "user.mfa_reset",
+      entity_type: "user",
+      entity_id: input.user_id,
+      before: { factors: mfa.factors },
+      after: { factors: 0, reason: "reset" },
+    })),
+  );
+  return new WorkflowResponse(mfa);
+});
 
 type UnlockInput = { user_id: string; actor: AuditActor };
 

@@ -24,6 +24,7 @@ export type StaffAccess = {
   disabled: boolean;
   sessions_revoked_at?: Date | null; // sessions and tokens issued before it are refused (#290)
   location_id?: string | null; // showroom / warehouse scope for location-scoped roles (#752)
+  mfa_required?: boolean; // the role must sign in with two-factor authentication (issue 289)
 };
 
 export type DefaultRoleInput = {
@@ -80,6 +81,7 @@ class StaffRbacModuleService extends MedusaService({
       disabled: security?.disabled ?? false,
       sessions_revoked_at: security?.sessions_revoked_at ?? null,
       location_id: userRole?.location_id ?? null,
+      mfa_required: userRole?.role.mfa_required ?? false,
     };
   }
 
@@ -148,6 +150,7 @@ class StaffRbacModuleService extends MedusaService({
       id?: string;
       is_default: boolean;
       base_role_key: string | null;
+      mfa_required?: boolean;
     },
     permissions: string[],
     @MedusaContext() sharedContext: Context = {},

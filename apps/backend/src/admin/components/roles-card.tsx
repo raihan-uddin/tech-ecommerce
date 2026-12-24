@@ -237,6 +237,10 @@ function RoleRow({ role, people }: { role: RoleInfo; people: number }) {
     () => apiDelete(`/admin/roles/${role.key}`),
     () => toast.success(t({ en: "Role deleted", bn: "রোল মুছে ফেলা হয়েছে" })),
   );
+  const mfa = useRoleChange(
+    (required: boolean) => apiPost(`/admin/roles/${role.key}/mfa`, { required }),
+    () => toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" })),
+  );
 
   async function confirm(title: Words, description: Words, confirmText: Words, go: () => void) {
     const ok = await prompt({
@@ -246,6 +250,35 @@ function RoleRow({ role, people }: { role: RoleInfo; people: number }) {
       cancelText: t(CANCEL),
     });
     if (ok) go();
+  }
+
+  function askMfa(required: boolean) {
+    if (required) {
+      return confirm(
+        {
+          en: `Require two-factor authentication for ${role.name.en}?`,
+          bn: `${role.name.bn} রোলের জন্য টু-ফ্যাক্টর বাধ্যতামূলক করবেন?`,
+        },
+        {
+          en: `People with this role: ${people}. Tell them first. At their next click, everyone who has not set it up yet is taken to their profile to do it with an app on their phone. Work they have not saved may be lost. Then they sign in once more with a code.`,
+          bn: `এই রোলে আছেন: ${people} জন। আগে তাঁদের জানিয়ে দিন। যাঁরা এখনো সেটআপ করেননি, পরের ক্লিকেই তাঁদের প্রোফাইল পেজে নেওয়া হবে, সেখানে ফোনের একটি অ্যাপ দিয়ে সেটআপ করতে হবে। সেভ না করা কাজ হারিয়ে যেতে পারে। এরপর কোড দিয়ে আরেকবার লগইন করতে হবে।`,
+        },
+        { en: "Switch on", bn: "চালু করুন" },
+        () => mfa.mutate(true),
+      );
+    }
+    return confirm(
+      {
+        en: `Stop requiring two-factor authentication for ${role.name.en}?`,
+        bn: `${role.name.bn} রোলের জন্য টু-ফ্যাক্টর আর বাধ্যতামূলক রাখবেন না?`,
+      },
+      {
+        en: "People who have set it up keep it and still need a code to sign in. Others no longer have to set it up.",
+        bn: "যাঁরা সেটআপ করেছেন, তাঁদের টু-ফ্যাক্টর চালুই থাকবে এবং লগইনে কোড লাগবে। অন্যদের আর সেটআপ করতে হবে না।",
+      },
+      { en: "Switch off", bn: "বন্ধ করুন" },
+      () => mfa.mutate(false),
+    );
   }
 
   return (
@@ -268,6 +301,17 @@ function RoleRow({ role, people }: { role: RoleInfo; people: number }) {
         </Badge>
       </Table.Cell>
       <Table.Cell>{people}</Table.Cell>
+      <Table.Cell>
+        <Switch
+          checked={role.mfa_required}
+          disabled={mfa.isPending}
+          onCheckedChange={askMfa}
+          aria-label={t({
+            en: `Two-factor required for ${role.name.en}`,
+            bn: `${role.name.bn} রোলের জন্য টু-ফ্যাক্টর বাধ্যতামূলক`,
+          })}
+        />
+      </Table.Cell>
       <Table.Cell className="text-right">
         <DropdownMenu>
           <DropdownMenu.Trigger asChild>
@@ -361,6 +405,9 @@ export function RolesCard({ roles, staff }: { roles: RoleInfo[]; staff: StaffRow
             <Table.HeaderCell>{t({ en: "Role", bn: "রোল" })}</Table.HeaderCell>
             <Table.HeaderCell>{t({ en: "Type", bn: "ধরন" })}</Table.HeaderCell>
             <Table.HeaderCell>{t({ en: "People", bn: "কতজন" })}</Table.HeaderCell>
+            <Table.HeaderCell>
+              {t({ en: "Two-factor required", bn: "টু-ফ্যাক্টর বাধ্যতামূলক" })}
+            </Table.HeaderCell>
             <Table.HeaderCell />
           </Table.Row>
         </Table.Header>

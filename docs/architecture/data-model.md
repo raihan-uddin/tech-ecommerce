@@ -348,6 +348,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | name, description | json `{en,bn}` | |
 | | is_default | bool | default roles are written by the seed, and changed in an installed shop only by a step (below); custom ones never |
 | | base_role_key | text, null | for duplicated roles |
+| | mfa_required | bool, default false | everyone with the role must sign in with two-factor authentication (#289); a copy takes it over, the seed and "Reset to default" leave it |
 | | refund_limit | int, null | post-launch (Manager's refund limit when refunds ship) |
 | `role_permission` | role_id | fk | |
 | | permission_key | text | from `packages/permissions` |
@@ -379,7 +380,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | reason | text | |
 | | starts_at, ends_at, ended_at | timestamptz | |
 
-Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
+Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. A role can require it (`role.mfa_required`, #289): the admin guard then asks for an enabled `auth_mfa_factor` of the login and a sign-in completed with a code. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
 
 Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults. The seed runs once, at the install. A later change to a default role reaches an installed shop through a step in `apps/backend/src/migration-scripts` (issue 2023): `medusa db:migrate` runs each step once per shop (Medusa's own `script_migrations` list), it adds or removes only the rights that changed, and writes `role.defaults_update` to the activity log. A test fails when the matrix changes without a step.
 

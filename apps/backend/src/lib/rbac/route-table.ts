@@ -609,6 +609,7 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/roles", need: any("staff.manage", "staff.invite_limited") },
   // The shop's own roles (#287).
   { methods: ["DELETE"], path: "/admin/roles/:key", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/roles/:key/mfa", need: key("staff.manage") }, // issue 289
   { methods: ["POST"], path: "/admin/roles/:key/duplicate", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/roles/:key/permissions", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/roles/:key/reset", need: key("staff.manage") },
@@ -627,6 +628,8 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
+  // Removes a two-factor setup (issue 289): a lost phone and no recovery codes.
+  { methods: ["POST"], path: "/admin/users/:id/mfa/reset", need: key("staff.manage") },
   // Clears a staff sign-in lock (issue 288).
   { methods: ["POST"], path: "/admin/users/:id/unlock", need: key("staff.manage") },
   // Cost and margin are added only with cost.view (in the route and by the response filter).
