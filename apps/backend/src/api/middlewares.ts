@@ -158,6 +158,7 @@ import {
   signOutEverywhereAfterReset,
 } from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
+import { DeletionRequestBody } from "./store/customers/me/deletion-request/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { gatewayConfig } from "../lib/payments/gateway-config";
@@ -171,10 +172,12 @@ import {
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
+import { maskRequestLog } from "../lib/request-log";
 import { rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
+import { addReservationOrders } from "../lib/reservation-orders";
 import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
@@ -387,6 +390,7 @@ export const turnstile = turnstileGuard();
 export const turnstileGrantsReuse = turnstileGuard({ grantReuse: true });
 export const turnstileAcceptsReuse = turnstileGuard({ acceptReuse: true });
 noteTurnstileConfig();
+maskRequestLog();
 
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
@@ -1271,6 +1275,8 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
     },
+    // The order of each reservation, for Medusa's "Order ID" column (issue 1779).
+    { matcher: "/admin/reservations", methods: ["GET"], middlewares: [addReservationOrders] },
     // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
     // after the order lock above (same path, registered first).
     {
@@ -1942,6 +1948,37 @@ export default defineMiddlewares({
         }),
         ...wrongPasswordLimit,
         validateAndTransformBody(ChangeEmailBody),
+      ],
+    },
+    // "Delete my account" as a request (issue 223). A wrong password counts as on the password
+    // change; only new requests (201) count on the daily limit.
+    {
+      matcher: "/store/customers/me/deletion-request",
+      methods: ["GET", "DELETE"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/customers/me/deletion-request",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-deletion-request",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 5,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        rateLimit({
+          name: "customer-deletion-request-new",
+          windowSec: 86_400,
+          perIp: 20,
+          perIdentifier: 3,
+          countStatuses: [201],
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        ...wrongPasswordLimit,
+        validateAndTransformBody(DeletionRequestBody),
       ],
     },
     // The confirmed flag of the account's email (issue 1588): read it, or ask for the link.
