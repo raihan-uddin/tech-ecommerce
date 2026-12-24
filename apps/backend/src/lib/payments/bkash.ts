@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import Redis from "ioredis";
 import { decryptJson, encryptJson } from "../secrets/encryption";
-import { GatewayError, gatewayJson, sameAmount } from "./gateways";
+import { GatewayError, GatewayNoAnswer, gatewayJson, sameAmount } from "./gateways";
 
 /**
  * bKash tokenised checkout without agreement, API v2 (https://developer.bka.sh/docs):
@@ -223,4 +223,140 @@ export async function settlePayment(
   throw new GatewayError(
     `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
   );
+}
+
+// --- Refunds -----------------------------------------------------------------------------
+// Refund API v2 (https://developer.bka.sh/docs/refund): full or partial, up to 10 per
+// transaction, within 60 days, never above bKash's `maxRefundableAmount`; the same refund is
+// refused within 10 minutes. bKash checks all of that; its answer is what we report.
+
+export type BkashRefund = {
+  payment_id: string;
+  trx_id: string;
+  /** "150.00": the amount to send back. */
+  amount: string;
+  /** bKash's "product tag": our reference for the payment. */
+  sku: string;
+  reason: string;
+  /** bKash's ids of the refunds we already hold for this payment. */
+  known: string[];
+  /** Amounts of the refunds staff sent from the merchant panel and recorded in the shop. */
+  by_hand: string[];
+};
+
+/** bKash allows anything but < > & in free text, up to 255 characters. */
+const freeText = (value: string) => value.replace(/[<>&]/g, "").slice(0, 255);
+
+/** The completed refunds bKash holds that nothing in the shop accounts for. */
+async function unknownRefunds(cfg: BkashConfig, r: BkashRefund) {
+  const byHand = [...r.by_hand];
+  return (await refundStatus(cfg, r.payment_id, r.trx_id)).filter((x) => {
+    if (r.known.includes(x.refund_trx_id)) return false;
+    const i = byHand.findIndex((amount) => sameAmount(x.amount, amount));
+    if (i >= 0) byHand.splice(i, 1);
+    return i < 0;
+  });
+}
+
+/**
+ * Sends a refund; returns bKash's id for it. Refund Status is asked before anything is sent:
+ *
+ * - bKash holds a refund of this amount the shop does not know: that is this one, nothing is sent.
+ * - It holds one of another amount the shop does not know: refused, staff must look.
+ * - It cannot say: nothing is sent.
+ * - One it lists is neither completed nor failed: nothing is sent, the outcome is unknown.
+ *
+ * Then the refund is sent. Only an error code of bKash means "not sent" (`GatewayError`). After
+ * no answer, or one that is not about this refund, Refund Status is asked again (bKash's own
+ * advice); if it does not show the refund it is `GatewayNoAnswer`: bKash may still send it.
+ */
+export async function refundPayment(cfg: BkashConfig, r: BkashRefund) {
+  let before: Awaited<ReturnType<typeof unknownRefunds>>;
+  try {
+    before = await unknownRefunds(cfg, r);
+  } catch (err) {
+    if (!(err instanceof GatewayError) || err instanceof RefundInProgress) throw err;
+    throw new GatewayError(`bKash could not say which refunds it already sent (${err.message})`);
+  }
+  const earlier = before.find((x) => sameAmount(x.amount, r.amount));
+  if (earlier) return { refund_trx_id: earlier.refund_trx_id };
+  if (before[0]) {
+    throw new GatewayError(
+      `bKash already sent a refund of ${String(before[0].amount).slice(0, 12)} BDT that the shop has no record of`,
+    );
+  }
+
+  try {
+    const res = await call(cfg, "/refund/payment/transaction", {
+      paymentId: r.payment_id,
+      trxId: r.trx_id,
+      refundAmount: r.amount,
+      sku: freeText(r.sku),
+      reason: freeText(r.reason),
+    });
+    if (
+      res.refundTransactionStatus === "Completed" &&
+      res.originalTrxId === r.trx_id &&
+      typeof res.refundTrxId === "string" &&
+      sameAmount(res.refundAmount, r.amount)
+    ) {
+      return { refund_trx_id: res.refundTrxId };
+    }
+    // bKash's documented refusals are 2xxx and 3xxx; anything else (a gateway timeout, a system
+    // error, an answer about another refund) does not say that no money moved.
+    if (/^[23]\d{3}$/.test(String(res.externalCode)) && !res.refundTrxId) {
+      throw new GatewayError(`bKash refused the refund (code ${String(res.externalCode)})`);
+    }
+    throw new GatewayNoAnswer("bKash's answer does not confirm this refund");
+  } catch (err) {
+    if (!(err instanceof GatewayNoAnswer)) throw err;
+    const sent = await unknownRefunds(cfg, r).then(
+      (list) => list.find((x) => sameAmount(x.amount, r.amount)),
+      () => undefined,
+    );
+    if (sent) return { refund_trx_id: sent.refund_trx_id };
+    throw new GatewayNoAnswer(`${err.message} and it does not show the refund yet`);
+  }
+}
+
+/**
+ * After a request whose outcome is unknown: bKash's id for the refund, if it lists one of this
+ * amount that the shop does not know. Nothing is sent. Not listed is not "not sent".
+ */
+export async function findRefund(cfg: BkashConfig, r: BkashRefund) {
+  const sent = (await unknownRefunds(cfg, r)).find((x) => sameAmount(x.amount, r.amount));
+  if (!sent) throw new GatewayNoAnswer("bKash does not show the refund");
+  return { refund_trx_id: sent.refund_trx_id };
+}
+
+/** bKash lists a refund that is not finished, or that we cannot read: it may still move money. */
+class RefundInProgress extends GatewayNoAnswer {}
+
+/** A refund in one of these states moved no money and never will. */
+const REFUND_FAILED = new Set(["failed", "declined", "cancelled", "canceled"]);
+
+/**
+ * The completed refunds bKash holds for one payment. Throws GatewayError if it cannot say, and
+ * `RefundInProgress` while any refund it lists is neither completed nor failed.
+ */
+export async function refundStatus(cfg: BkashConfig, paymentId: string, trxId: string) {
+  const res = await call(cfg, "/refund/payment/status", { paymentId, trxId });
+  if (res.originalTrxId !== trxId || !Array.isArray(res.refundTransactions)) {
+    throw new GatewayError(
+      `bKash could not report the refunds (code ${String(res.externalCode).slice(0, 10)})`,
+    );
+  }
+  const completed: { refund_trx_id: string; amount: string | number }[] = [];
+  for (const x of res.refundTransactions as (Record<string, unknown> | null)[]) {
+    const status = String(x?.refundTransactionStatus);
+    if (REFUND_FAILED.has(status.toLowerCase())) continue;
+    const amount = x?.refundAmount as string | number;
+    if (status !== "Completed" || typeof x?.refundTrxId !== "string" || !(Number(amount) > 0)) {
+      throw new RefundInProgress(
+        `bKash lists a refund that is not completed (status ${status.slice(0, 20)})`,
+      );
+    }
+    completed.push({ refund_trx_id: x.refundTrxId, amount });
+  }
+  return completed;
 }

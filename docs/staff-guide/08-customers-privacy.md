@@ -16,6 +16,17 @@ On a customer page, the card **Customer summary** (below the Medusa sections) sh
 - Many cancelled orders or returns is a reason to phone before sending a cash-on-delivery parcel.
 - You see only what your role may open: order figures need *View orders*; quotations, requests and alerts need the *Notify me alerts and product requests* permission.
 
+### Stop alert emails
+
+Every price and back-in-stock alert email has a link that stops them. If someone asks you to do it, or their link no longer works:
+
+1. Open **Customers** and go to **Stop alert emails** below the list.
+2. Type the email address exactly as it stands in the "To" line of the email they got, including any "+" part (`name+shop@…` and `name@…` are two different addresses here). The person does not need an account. Read it back to them: a wrong address stops the emails of someone else.
+3. Stopping alerts also cancels alerts set without signing in; they cannot be brought back. Tell the person this first.
+4. Press **Stop these emails**.
+
+Emails about orders, parcels, passwords and quotations still go out. You cannot turn the emails on again: the person does that in their account, once its email is confirmed. The Activity log shows that you did it, without the address. You can do this for 30 addresses an hour; if someone goes over that, the owner gets an email. Your role needs *View customers* and *Create phone and showroom orders*.
+
 ## Privacy requests
 
 A customer may ask for a copy of what the shop holds about them, or ask you to delete it. Your privacy page promises this, so answer every request. Only the **Owner** can do it. Full steps and what is kept: `docs/runbooks/personal-data-requests.md`.

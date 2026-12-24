@@ -5,7 +5,7 @@ import type { FilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { sitemapContentDocs } from "../../../lib/data/cms-pages.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { listBrands } from "../../../lib/data/facets.ts";
+import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
 import { liveCampaigns } from "../../../lib/catalog/campaigns.ts";
 import { getCampaigns } from "../../../lib/data/campaigns.ts";
 import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
@@ -25,6 +25,7 @@ import { builderOn } from "../../../lib/builder/server.ts";
 import { shownLocales } from "../../../lib/bangla-site.ts";
 import type { Locale } from "next-intl";
 import {
+  brandLastmod,
   brandUrls,
   builderUrls,
   campaignUrls,
@@ -165,21 +166,41 @@ async function allBrandUrls(
   // Active brands with at least one product (an empty brand page is a 404).
   const used = new Set(products.map((p) => p.brand?.handle));
   const brands = (await listBrands()).filter((b) => used.has(b.handle));
+  const changed = brandLastmod(products);
   return brandUrls(
     brands.map((b) => b.handle),
     origin,
     locales,
+    (handle) => changed.get(handle),
   );
 }
 
-/** Price lists of the categories that have a priced product (the page's own 404 rule). */
+/** Categories whose price date is read at the same time. */
+const PRICE_DATES_PARALLEL = 5;
+
+/**
+ * Price lists of the categories that have a priced product (the page's own 404 rule), each with
+ * the date of its last price change: the one the page itself shows ("prices updated").
+ */
 async function allPriceListUrls(
   origin: string,
   categories: Awaited<ReturnType<typeof listCategories>>,
   locales: readonly Locale[],
 ): Promise<SitemapUrl[]> {
   const withPrices = categoriesWithProducts(categories, await listPricedCategoryIds());
-  return priceListUrls(buildCategoryTree(categories, "en"), origin, locales, withPrices);
+  const handles = categories.filter((c) => withPrices.has(c.id)).map((c) => c.handle);
+  const changed = new Map<string, string>();
+  for (let i = 0; i < handles.length; i += PRICE_DATES_PARALLEL) {
+    await Promise.all(
+      handles.slice(i, i + PRICE_DATES_PARALLEL).map(async (handle) => {
+        const at = Date.parse((await getCategoryMeta(handle)).pricesUpdatedAt ?? "");
+        if (at) changed.set(handle, new Date(at).toISOString());
+      }),
+    );
+  }
+  return priceListUrls(buildCategoryTree(categories, "en"), origin, locales, withPrices, (handle) =>
+    changed.get(handle),
+  );
 }
 
 async function urls(name: SitemapName): Promise<SitemapUrl[]> {

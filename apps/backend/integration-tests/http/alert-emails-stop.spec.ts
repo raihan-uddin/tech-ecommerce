@@ -248,6 +248,49 @@ medusaIntegrationTestRunner({
         ]);
       });
 
+      it("the account's email changed: a guest waiting for the same product at the old address still gets their own email", async () => {
+        const me = await member("01711171805");
+        brevo.down = true;
+        // On two products the account signed up first, so the shared email is its own.
+        for (const n of [0, 1]) {
+          expect((await stockAlert(n, me)).status).toBe(201);
+          await demand.createStockAlerts({
+            variant_id: variants[n]!.id,
+            product_id: variants[n]!.product_id,
+            email: EMAIL,
+          });
+        }
+        await sweep();
+        expect(await statuses()).toEqual([
+          "account sending",
+          "account sending",
+          "guest sending",
+          "guest sending",
+        ]);
+        expect(await emailRows()).toHaveLength(2);
+        // The guest asks again for the second one meanwhile: that newer alert takes over.
+        expect((await stockAlert(1)).status).toBe(201);
+
+        const next = "moved@example.test";
+        await pg().raw(`update customer set email = ? where email = ?`, [next, EMAIL]);
+        await confirmEmail(getContainer(), next);
+        brevo.down = false;
+        await retryFailedEmails(getContainer(), inMinutes(10));
+        expect(alertMails()).toEqual([]);
+        expect(await statuses()).toEqual([
+          "account cancelled",
+          "account cancelled",
+          "guest active",
+          "guest active",
+          "guest cancelled",
+        ]);
+
+        resetRateLimits(); // the two that were not sent count towards the day's three
+        await sweep();
+        expect(alertMails().map((m) => m.to)).toEqual([EMAIL, EMAIL]);
+        expect((await statuses()).filter((s) => s === "guest notified")).toHaveLength(2);
+      });
+
       it("nothing is sent while the stop list cannot be read: alerts wait, a queued email is tried again", async () => {
         const container = getContainer();
         const warn = jest.spyOn(container.resolve("logger"), "warn");
