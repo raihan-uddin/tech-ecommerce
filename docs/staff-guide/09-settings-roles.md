@@ -20,7 +20,7 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 | Couriers | The tracking link of each courier |
 | Integrations | Email sending (Brevo key, sender and **live** mode), Google Analytics, payment companies, couriers and Cloudflare Access |
 
-**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. The website shows the first one, and the customer pays the second one at checkout. **Never leave a box empty.** Was one of them empty before, and does your shop have free delivery? Then type the amount again in the **Delivery** tab and save it, or the website stops mentioning free delivery.
+**Delivery charges** (inside and outside Dhaka) are not here. They are under **Settings → Locations & Shipping**: open your showroom, find the delivery option and press **Edit prices** in its menu. There are two columns, **Price BDT** and **Price Bangladesh**. Type the same number in both and press **Save**. The website shows the first one, and the customer pays the second one at checkout. **Never leave a box empty.** Was one of them empty before, and does your shop have free delivery? Then open **Settings → Business & legal**, tab **Delivery**. The box is empty now: type again from which order amount delivery is free (not the delivery charge) and save. Until you do, the website does not mention free delivery.
 
 Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
 
