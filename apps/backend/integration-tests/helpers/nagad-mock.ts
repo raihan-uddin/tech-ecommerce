@@ -77,6 +77,12 @@ export async function mockNagad({ digest = "sha256" as "sha256" | "sha1" } = {})
     reportAmount: undefined as string | undefined,
     /** The payment page Nagad answers with, when not its own (a forged or broken answer). */
     page: undefined as string | undefined,
+    /** Refuses every call with this reason (Nagad's free text instead of a code). */
+    refuse: undefined as string | undefined,
+    /** Odd values in otherwise right answers. */
+    challenge: undefined as string | undefined,
+    paymentReferenceId: undefined as string | undefined,
+    issuerPaymentRefNo: undefined as unknown,
   };
   let hosts: string[] = [];
 
@@ -134,6 +140,8 @@ export async function mockNagad({ digest = "sha256" as "sha256" | "sha1" } = {})
     if (req.headers["x-km-api-version"] !== "v-0.2.0")
       return error("16_0006_999", "Invalid Request");
 
+    if (state.refuse) return error(state.refuse, "Refused");
+
     const init = /^\/check-out\/initialize\/([^/]+)\/([^/]+)$/.exec(path);
     if (init && req.method === "POST") {
       const [, merchantId, orderId] = init;
@@ -164,7 +172,11 @@ export async function mockNagad({ digest = "sha256" as "sha256" | "sha1" } = {})
         challenge,
         status: "OrderInitiated",
       });
-      return sealAnswer({ paymentReferenceId, challenge, acceptDateTime: body.dateTime });
+      return sealAnswer({
+        paymentReferenceId: state.paymentReferenceId ?? paymentReferenceId,
+        challenge: state.challenge ?? challenge,
+        acceptDateTime: body.dateTime,
+      });
     }
 
     const complete = /^\/check-out\/complete\/([^/]+)$/.exec(path);
@@ -215,7 +227,7 @@ export async function mockNagad({ digest = "sha256" as "sha256" | "sha1" } = {})
           merchantMobileNo: MERCHANT_NUMBER,
           orderDateTime: null,
           issuerPaymentDateTime: paid ? "20261224100000" : null,
-          issuerPaymentRefNo: paid ? "70IZV6G7" : null,
+          issuerPaymentRefNo: paid ? (state.issuerPaymentRefNo ?? "70IZV6G7") : null,
           additionalMerchantInfo: null,
           status: order.status,
           statusCode: paid ? "00_0000_000" : null,
