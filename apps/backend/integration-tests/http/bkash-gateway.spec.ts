@@ -458,12 +458,11 @@ medusaIntegrationTestRunner({
 
           // What Medusa's own workflows do: no approval behind it.
           await expect(alone()).rejects.toThrow("need a staff member's approval");
-          await cancelOrderWorkflow(container).run({ input: { order_id: orderId } });
+          await expect(
+            cancelOrderWorkflow(container).run({ input: { order_id: orderId } }),
+          ).rejects.toThrow("the money is not refunded yet");
           expect(bk.requests.filter((r) => r.path.includes("/refund/"))).toHaveLength(0);
-          expect(await audited(payment)).toEqual([
-            "payment.refund_needed",
-            "payment.refund_needed",
-          ]);
+          expect(await audited(payment)).toEqual(["payment.refund_needed"]);
           // The books: the payment still shows the money, nothing is recorded as refunded.
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
 
@@ -711,13 +710,94 @@ medusaIntegrationTestRunner({
           expect(logged().match(/REFUND NEEDED BY HAND/g)).toHaveLength(1);
         });
 
-        it("cash on delivery with nothing collected: cancelled as before", async () => {
+        const cashOrder = async () => {
           await switchOn({ refund_api: "on" });
           const cart = await gatewayCart(api, container);
           await cart.startPayment(COD_PROVIDER);
           const { order } = await cart.complete();
-          expect((await cancel(order!.id)).status).toBe(200);
-          expect(await statusOf(order!.id)).toBe("canceled");
+          const [payment] = await orderPayments(container, order!.id);
+          return { orderId: order!.id, payment };
+        };
+        const post = (path: string, body: object = {}) =>
+          api.post(path, body, { headers: owner, validateStatus: () => true });
+        /** Runs `then` right after Medusa's cancel has read the order's captures. */
+        const whenCancelHasRead = (then: () => Promise<unknown>) => {
+          const query = container.resolve(ContainerRegistrationKeys.QUERY);
+          const graph = query.graph.bind(query);
+          let done = false;
+          jest.spyOn(query, "graph").mockImplementation((async (
+            ...args: Parameters<typeof graph>
+          ) => {
+            const result = await graph(...args);
+            const fields = (args[0] as { fields?: string[] }).fields;
+            if (!done && fields?.includes("payment_collections.payments.captures.raw_amount")) {
+              done = true;
+              await then();
+            }
+            return result;
+          }) as typeof query.graph);
+          return () => done;
+        };
+
+        it("cash on delivery with nothing collected: cancelled as before", async () => {
+          const { orderId } = await cashOrder();
+          expect((await cancel(orderId)).status).toBe(200);
+          expect(await statusOf(orderId)).toBe("canceled");
+        });
+
+        it("cash that was collected: refused, then recorded as refunded by staff, then cancelled", async () => {
+          const { orderId, payment } = await cashOrder();
+          expect((await post(`/admin/payments/${payment.id}/capture`)).status).toBe(200);
+          const refused = await cancel(orderId);
+          expect(refused.status).toBe(409);
+          expect(refused.data.message).toContain("give it back and record the refund");
+          expect(refused.data.message).toContain("রিফান্ডটি রেকর্ড করুন");
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+
+          const total = Number(payment.amount);
+          expect((await refund(payment.id, 100)).status).toBe(200);
+          expect((await cancel(orderId)).status).toBe(409);
+          expect((await refund(payment.id, total - 100)).status).toBe(200);
+          expect((await cancel(orderId)).status).toBe(200);
+          expect(await statusOf(orderId)).toBe("canceled");
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(2);
+          expect(bk.requests).toHaveLength(0);
+        });
+
+        it("money that arrives while the cancel is running stops it: nothing is refunded", async () => {
+          const { orderId, payment } = await cashOrder();
+          const read = whenCancelHasRead(() =>
+            container.resolve(Modules.PAYMENT).capturePayment({ payment_id: payment.id }),
+          );
+          const res = await cancel(orderId);
+          expect(read()).toBe(true);
+          expect(res.status).toBe(400);
+          expect(res.data.message).toContain("the money is not refunded yet");
+          expect(await statusOf(orderId)).toBe("pending");
+          const [after] = await orderPayments(container, orderId);
+          expect(after.captures).toHaveLength(1);
+          expect(after.refunds).toHaveLength(0);
+        });
+
+        it("marking the order as paid waits for a cancel that is running, and finds it cancelled", async () => {
+          const { orderId, payment } = await cashOrder();
+          const collection = payment.payment_collection_id;
+          await container
+            .resolve(Modules.PAYMENT)
+            .updatePaymentCollections(collection, { status: "not_paid" } as never);
+          let paid: Promise<{ status: number }> | undefined;
+          whenCancelHasRead(async () => {
+            paid = post(`/admin/payment-collections/${collection}/mark-as-paid`, {
+              order_id: orderId,
+            });
+            // Long enough for it to finish if nothing made it wait.
+            await Promise.race([paid, new Promise((r) => setTimeout(r, 4_000))]);
+          });
+          expect((await cancel(orderId)).status).toBe(200);
+          expect((await paid)!.status).toBeGreaterThanOrEqual(400);
+          const payments = await orderPayments(container, orderId);
+          expect(payments.flatMap((p) => p.captures)).toHaveLength(0);
+          expect(payments.flatMap((p) => p.refunds)).toHaveLength(0);
         });
 
         it("a customer's own cancel and the pickup hold job never refund", async () => {

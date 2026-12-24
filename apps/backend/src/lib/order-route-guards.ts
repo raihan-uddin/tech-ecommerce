@@ -25,11 +25,18 @@ export const orderOfPayment: OrderIdOf = async (req) =>
       { payment_collection?: { order?: { id: string } | null } | null } | undefined
   )?.payment_collection?.order?.id;
 
+export const orderOfPaymentCollection: OrderIdOf = async (req) =>
+  (
+    (await read(req, "payment_collection", "order.id")) as
+      { order?: { id: string } | null } | undefined
+  )?.order?.id;
+
 /**
  * Holds the order's one lock (`orderMetadataLockKey`, the one the customer cancel and the packed
  * milestone take) until the core handler has answered. On:
  * - creating a fulfilment: not between the customer cancel's check and its cancel (L1);
- * - the staff cancel and refunds: neither starts while the other is running.
+ * - the staff cancel, refunds and marking a collection as paid: none starts while another runs,
+ *   so no money is taken between the cancel's check and its end.
  * A request takes this key once, and after any stock lock (`holdStockLock` runs first); the core
  * handlers behind it never take it. `execute` renews the lock while a slow gateway answers.
  */

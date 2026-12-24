@@ -75,7 +75,7 @@ Search the backend log for `[payments]`.
 
 **No refund happens by itself.** Staff with the refund permission check and approve each one: open the order, press **Refund** on the payment, enter the amount and save. Cancelling an order, a paid cart that could not become an order, a customer's cancel request, the pickup hold job and a gateway's notification never refund anything.
 
-**Cancelling an order that was paid online.** Admin refuses to cancel while the order still holds money ("Refund the payment first, then cancel the order"). With "Send approved refunds through …" off: send the money from the merchant panel, record the refund in admin, then cancel. With it on: refund in admin, see it done, then cancel. If a refund shows in admin and the cancel is still refused, the server stopped while sending it: look in the merchant panel and call us. Cash on delivery orders with nothing collected cancel as always.
+**Cancelling an order that was paid online.** Admin refuses to cancel while the order still holds money ("First refund the payment on the order … then cancel the order"). With "Send approved refunds through …" off: send the money from the merchant panel, record the refund in admin, then cancel. With it on: refund in admin, see it done, then cancel. If a refund shows in admin and the cancel is still refused, the server stopped while sending it: look in the merchant panel and call us. The same goes for cash that was collected: give it back, record the refund on the order's payment, then cancel. Cash on delivery orders with nothing collected cancel as always.
 
 **An order that is already cancelled**, or a payment that never became an order, cannot be refunded in admin. Send the money from the merchant panel.
 

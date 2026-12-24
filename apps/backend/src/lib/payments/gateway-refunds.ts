@@ -267,19 +267,18 @@ export async function refundsByHand(orderId: string) {
   return payments;
 }
 
+/** What staff read when they cancel an order that still holds money, and what to do next. */
+export const MONEY_NOT_REFUNDED =
+  "This order is paid and the money is not refunded yet. First refund the payment on the order (for cash: give it back and record the refund), then cancel the order. / " +
+  "এই অর্ডারের টাকা নেওয়া হয়েছে এবং এখনো রিফান্ড করা হয়নি। আগে অর্ডারের পেমেন্টটি রিফান্ড করুন (নগদ হলে টাকা ফেরত দিয়ে রিফান্ডটি রেকর্ড করুন), তারপর অর্ডার বাতিল করুন।";
+
 /**
- * Middleware for `POST /admin/orders/:id/cancel`, inside the order's lock: 409 while the order
- * still holds money taken by a gateway. Cancelling never refunds: staff check and refund first
- * (sent by the gateway, or from the merchant panel and recorded here), then cancel. A refund
- * still being sent (`pending`) does not count as done.
+ * True while the order holds money: captured, by any payment method, and not refunded in full.
+ * A refund still being sent (`pending`) does not count as done.
  */
-export async function refuseCancelWithCapturedMoney(
-  req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
+export async function orderHoldsMoney(orderId: string): Promise<boolean> {
   const { rows } = await pg().raw(
-    `select p.provider_id
+    `select 1
        from order_payment_collection opc
        join payment p on p.payment_collection_id = opc.payment_collection_id
       where opc.order_id = ? and opc.deleted_at is null and p.deleted_at is null
@@ -287,16 +286,29 @@ export async function refuseCancelWithCapturedMoney(
                       where c.payment_id = p.id and c.deleted_at is null), 0), 2)
           > round(coalesce((select sum(r.amount) from refund r
                       where r.payment_id = p.id and r.deleted_at is null
-                        and r.status <> 'pending'), 0), 2)`,
-    [req.params.id!],
+                        and r.status <> 'pending'), 0), 2)
+      limit 1`,
+    [orderId],
   );
-  if (!rows.some((r) => isGatewayProvider(r.provider_id))) return next();
+  return rows.length > 0;
+}
+
+/**
+ * Middleware for `POST /admin/orders/:id/cancel`, inside the order's lock: 409 while the order
+ * holds money. Cancelling never refunds: staff refund first (sent by the gateway, or given back
+ * by hand and recorded), then cancel. The cancel workflow checks again itself, for every caller
+ * (workflows/orders/cancel-guard.ts).
+ */
+export async function refuseCancelWithCapturedMoney(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  if (!(await orderHoldsMoney(req.params.id!))) return next();
   res.status(409).json({
     type: "not_allowed",
     code: "order_has_captured_money",
-    message:
-      "This order was paid online and the money is not refunded yet. Refund the payment first, then cancel the order. / " +
-      "এই অর্ডারের টাকা অনলাইনে নেওয়া হয়েছে এবং এখনো রিফান্ড করা হয়নি। আগে পেমেন্টটি রিফান্ড করুন, তারপর অর্ডার বাতিল করুন।",
+    message: MONEY_NOT_REFUNDED,
   });
 }
 

@@ -78,6 +78,7 @@ import {
   holdOrderLock,
   orderInPath,
   orderOfPayment,
+  orderOfPaymentCollection,
   refuseUnusedOrderRoute,
 } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
@@ -1099,6 +1100,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
+    },
+    {
+      matcher: "/admin/payment-collections/:id/mark-as-paid",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderOfPaymentCollection)],
     },
     {
       // The order's lock once per request, then the checks that need it.
