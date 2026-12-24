@@ -55,6 +55,24 @@ describe("reorder points on the stock rows (issue 316)", () => {
     ]);
   });
 
+  // The page's badge and the daily list both come from reorderHits.
+  it("a set with its parts at different locations: the all-locations point counts what the shop sells", () => {
+    const part = (id: string, location_id: string) => ({
+      inventory_item_id: id,
+      inventory: { location_levels: [{ location_id, stocked_quantity: 6 }] },
+    });
+    const set = stockRow(
+      { id: "set", product_id: "set", inventory_items: [part("cam", A), part("dvr", B)] },
+      [A, B],
+      4,
+    );
+    const hits = (reorderAt: number) =>
+      reorderHits(withReorderPoints([set], [point("set", null, reorderAt)], [A, B])[0]!);
+    expect(set).toMatchObject({ status: "in", available: 6 });
+    expect(hits(5)).toEqual([]);
+    expect(hits(6)).toEqual([{ location_id: null, available: 6, reorder_at: 6 }]);
+  });
+
   it("a location's point looks at that location alone; a location without a level has 0", () => {
     const rows = [
       row("v1", { [A]: [50, 0], [B]: [3, 1] }, "in"),

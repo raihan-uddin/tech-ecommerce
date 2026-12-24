@@ -79,7 +79,7 @@ describe("stock by location rows (issue 315)", () => {
         },
       ],
     });
-    expect(stockRow(v, ["A", "B"], 4)).toMatchObject({ available: 0, status: "in" });
+    expect(stockRow(v, ["A", "B"], 4)).toMatchObject({ available: 6, status: "in" });
   });
 
   it("low and out follow the shop's level, or the product's own", () => {

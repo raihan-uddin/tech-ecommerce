@@ -40,7 +40,11 @@ export type StockRow = {
   inventory_item_id: string | null;
   /** By location id; a location without a level for this variant is absent. */
   levels: Record<string, LocationQty>;
-  /** Units that can be sold now (stocked − reserved) over the locations shown. */
+  /**
+   * Units that can be sold now, all locations together: the quantity behind `status`, and what an
+   * all-locations reorder point compares. Not the sum of `levels`: a set whose parts lie at
+   * different locations can be sold, though no location holds a whole one.
+   */
   available: number;
   /** The variant's stock state in the shop: all locations together, never one location's. */
   status: StockState;
@@ -81,7 +85,6 @@ export type StockVariant = {
 export function stockRow(v: StockVariant, locationIds: string[], shopMin: number): StockRow {
   const items = v.inventory_items ?? [];
   const levels: Record<string, LocationQty> = {};
-  let available = 0;
   for (const id of locationIds) {
     const perItem = items.map((it) => {
       const level = (it.inventory?.location_levels ?? []).find((l) => l.location_id === id);
@@ -95,8 +98,8 @@ export function stockRow(v: StockVariant, locationIds: string[], shopMin: number
     const stocked = Math.min(...perItem.map((q) => q!.stocked));
     const free = Math.min(...perItem.map((q) => q!.free));
     levels[id] = { stocked, reserved: Math.max(0, stocked - free) };
-    available += free;
   }
+  const available = variantQty(v) ?? 0;
   return {
     variant_id: v.id,
     product_id: v.product_id,
@@ -109,7 +112,7 @@ export function stockRow(v: StockVariant, locationIds: string[], shopMin: number
         : null,
     levels,
     available,
-    status: stockOf(variantQty(v), productInStockMin(v.product?.metadata) ?? shopMin).stock_state,
+    status: stockOf(available, productInStockMin(v.product?.metadata) ?? shopMin).stock_state,
   };
 }
 
