@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlaceOrderState } from "../src/lib/actions/checkout.ts";
 
 // Issue 1847: Place Order pressed again after the first answer was lost. The page must not say
 // that there is no order while the first press may still make one.
@@ -94,11 +95,15 @@ afterEach(() => {
 const { placeOrder } = await import("../src/lib/actions/checkout.ts");
 
 /** The state the page gets, or where it goes. */
-const press = (prev: "idle" | "noAnswer" | "unsure" | "unfinished") => {
+const filled = (change: Record<string, string> = {}) => {
   const form = new FormData();
   const fields = { name: "Rahim Ahmed", phone: "01712345678", method: "so_1", terms: "on" };
-  for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return placeOrder({ status: prev }, form).then(
+  for (const [k, v] of Object.entries({ ...fields, ...change })) form.set(k, v);
+  return form;
+};
+const press = (prev: "idle" | "noAnswer" | "unsure" | "unfinished" | PlaceOrderState) => {
+  const state = typeof prev === "string" ? { status: prev } : prev;
+  return placeOrder(state, filled()).then(
     (s) => s.status,
     (e: { to?: string }) => e.to ?? Promise.reject(e),
   );
@@ -236,11 +241,89 @@ describe("Place Order", () => {
     expect(orders).toBe(3);
   });
 
+  it("a price question in between does not forget the lost answer", async () => {
+    const ask = async (status: "noAnswer" | "unsure" | "unfinished" | "idle") => {
+      answers = {
+        [`POST ${CART}/prices`]: () =>
+          json(
+            {
+              type: "not_allowed",
+              code: "price_changed",
+              message: "",
+              changes: [],
+              items_total: { from: 90, to: 100 },
+            },
+            409,
+          ),
+      };
+      const asked = await placeOrder({ status }, filled());
+      expect(asked.status).toBe("price_changed");
+      answers = { [`POST ${CART}`]: locked };
+      return press(asked);
+    };
+    for (const status of ["noAnswer", "unsure", "unfinished"] as const) {
+      expect(await ask(status)).toBe(status);
+    }
+    expect(await ask("idle")).toBe("error");
+  });
+
   it("the stock ran out instead: it says so, and does not ask about prices", async () => {
     answers[`POST ${CART}/complete`] = () =>
       json({ type: "not_allowed", message: "Not enough stock for this cart." }, 400);
     expect(await press("idle")).toBe("stock");
   });
+
+  for (const change of [{ phone: "12" }, { method: "so_gone" }, { payment: "gone" }] as Record<
+    string,
+    string
+  >[]) {
+    it(`a field error (${Object.keys(change)}) in between does not forget the lost answer`, async () => {
+      const after = await placeOrder({ status: "noAnswer" }, filled(change));
+      expect(after.status).toBe("invalid");
+      const again = await placeOrder(after, filled(change));
+      answers[`POST ${CART}`] = locked;
+      expect(await press(again)).toBe("noAnswer");
+      // Without a lost answer a field error is only that.
+      delete answers[`POST ${CART}`];
+      const plain = await placeOrder({ status: "idle" }, filled(change));
+      answers[`POST ${CART}`] = locked;
+      expect(await press(plain)).toBe("error");
+    });
+  }
+
+  // What is known stays known, not only that something is (issue 1976).
+  it.each(["unsure", "unfinished"] as const)(
+    "after %s: a field error, pickup switched off or a product not sold in between keeps it",
+    async (status) => {
+      const between: [string, Record<string, string>, Record<string, () => Response>][] = [
+        ["invalid", { phone: "12" }, {}],
+        ["pickupOff", {}, { "GET /store/shipping-options": () => json({ shipping_options: [] }) }],
+        [
+          "unavailable",
+          {},
+          {
+            [`POST ${CART}/prices`]: () =>
+              json(
+                {
+                  type: "not_allowed",
+                  code: "lines_unavailable",
+                  message: "",
+                  lines: [{ title: "X" }],
+                },
+                409,
+              ),
+          },
+        ],
+      ];
+      for (const [shown, change, given] of between) {
+        answers = given;
+        const after = await placeOrder({ status }, filled(change));
+        expect(after.status).toBe(shown);
+        answers = { [`POST ${CART}`]: locked };
+        expect(await press(after)).toBe(status);
+      }
+    },
+  );
 
   it("the backend refuses the order: there is none", async () => {
     answers[`POST ${CART}/complete`] = refused;

@@ -107,10 +107,11 @@ export const updateVariantPriceInfoWorkflow = createWorkflow(
       { result },
       ({ result }) => result.before.amount !== null && result.after.amount === null,
     ).then(() => {
+      // By id, not with a selector: only then Medusa's undo puts every price back with its rules
+      // when a later step fails (issue 1989).
       updateProductVariantsWorkflow.runAsStep({
         input: transform({ input }, ({ input }) => ({
-          selector: { id: input.variant_id },
-          update: { prices: [] },
+          product_variants: [{ id: input.variant_id, prices: [] }],
         })),
       });
     });

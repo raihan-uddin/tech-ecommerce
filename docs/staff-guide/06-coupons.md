@@ -14,7 +14,10 @@ Where: **Promotions**. Only the Owner can open it. Customers type the code in th
 4. **Status**: leave it on **Draft** until everything is ready.
 5. **Code**: short and easy to read aloud on the phone, for example `WELCOME10`.
 6. Only for **Amount off order**: next to **Currency Code**, choose **Bangladeshi Taka**. The form shows dollars until you do.
-7. Type the discount under **Promotion Value**. Leave **Usage Limit** empty. Press **Continue**. `[screenshot]`
+7. Type the discount under **Promotion Value**. Leave **Usage Limit** empty. Press **Continue**.
+
+   ![The coupon form with Bangladeshi Taka, the discount, and an empty Usage Limit](img/06-coupon.webp)
+
 8. Choose **New Campaign**. Fill in **Name** and **Identifier** (a short name such as `eid-2027`), and the **Start date** and **End date**. The month comes first: 12/31/2026 is 31 December. Check the time beside the end date too: the coupon stops at that minute. Leave **Limit** empty.
 9. Press **Save**. The page of the coupon opens.
 

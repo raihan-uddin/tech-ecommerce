@@ -20,6 +20,7 @@ import {
   type SeenPrices,
 } from "../checkout-price.ts";
 import {
+  answerLost,
   deliveryCodeFor,
   gatewayPayment,
   isGatewayPage,
@@ -27,6 +28,7 @@ import {
   parseCheckout,
   PICKUP_OFF,
   toShippingAddress,
+  type AnswerLost,
   type CheckoutErrors,
   type CheckoutInput,
 } from "../checkout.ts";
@@ -46,12 +48,13 @@ import { routes } from "../routes.ts";
 
 export type PlaceOrderState =
   | { status: "idle" }
-  | { status: "invalid"; errors: CheckoutErrors }
+  /** `lost`: see `answerLost`, also below. */
+  | { status: "invalid"; errors: CheckoutErrors; lost?: AnswerLost }
   /** No open cart (already ordered in another tab, or the cookie expired). */
   | { status: "empty" }
   | { status: "stock" }
   /** Store pickup was switched off after this page was rendered (issue 1462). */
-  | { status: "pickupOff" }
+  | { status: "pickupOff"; lost?: AnswerLost }
   | { status: "error" }
   /** Prices are not what the page showed (issue 1814): nothing is placed until confirmed. */
   | {
@@ -63,9 +66,10 @@ export type PlaceOrderState =
       charges: Record<string, number>;
       /** What the shopper typed: without JavaScript the page is rendered anew. */
       values: CheckoutInput & { payment: string };
+      lost?: AnswerLost;
     }
   /** Products no longer sold or without a price, by name. */
-  | { status: "unavailable"; products: string[] }
+  | { status: "unavailable"; products: string[]; lost?: AnswerLost }
   /** The answer was lost, here or on the way to the browser: the order may have been placed. */
   | { status: "noAnswer" }
   /** The same, and the backend could not say either: the shopper calls before ordering again. */
@@ -252,9 +256,6 @@ async function earlierOrder(
   return finish(found.order, found.pickup, v.locale);
 }
 
-/** After these a press that fails early must not say "could not place": an order may exist. */
-const MAY_EXIST: readonly PlaceOrderState["status"][] = ["noAnswer", "unsure", "unfinished"];
-
 const hasPendingGatewayPayment = (cart: {
   payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] } | null;
 }) =>
@@ -275,10 +276,12 @@ async function tryOrder(
   form: FormData,
   again: boolean,
 ): Promise<PlaceOrderState> {
+  const lost = answerLost(prev);
   const parsed = parseCheckout(form);
-  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  if (!parsed.ok) return { status: "invalid", errors: parsed.errors, lost };
   const v = parsed.value;
-  const failed: PlaceOrderState = MAY_EXIST.includes(prev.status) ? prev : { status: "error" };
+  // This press made no order; an earlier one still may have.
+  const failed: PlaceOrderState = { status: lost ?? "error" };
 
   // Back from a gateway and ordering again: the first payment may have gone through without
   // being confirmed (closed tab, slow gateway). Ask once more before anything replaces that
@@ -343,7 +346,7 @@ async function tryOrder(
     // An earlier press holds the cart, or its answer was lost: there may be an order.
     if (prices.status === "busy") return { status: "noAnswer" };
     if (prices.status === "error") return failed;
-    if (prices.status === "unavailable") return prices;
+    if (prices.status === "unavailable") return { ...prices, lost };
     if (prices.status === "paying") redirect(localePath(routes.paymentReturn, v.locale));
 
     const choices = await listShippingChoices(cart.id);
@@ -354,8 +357,8 @@ async function tryOrder(
     if (!option) {
       // The page still showed pickup, but the backend no longer offers it (issue 1462).
       return v.method !== "delivery" && !choices.some((c) => c.pickup)
-        ? { status: "pickupOff" }
-        : { status: "invalid", errors: { method: "invalid" } };
+        ? { status: "pickupOff", lost }
+        : { status: "invalid", errors: { method: "invalid" }, lost };
     }
 
     const shippingAddress = toShippingAddress(v);
@@ -379,7 +382,7 @@ async function tryOrder(
     const { payment_methods } = await getPaymentMethods(cart.id, v.locale);
     const chosen = form.get("payment");
     const method = chosen ? payment_methods.find((m) => m.code === chosen) : payment_methods[0];
-    if (!method) return { status: "invalid", errors: { payment: "invalid" } };
+    if (!method) return { status: "invalid", errors: { payment: "invalid" }, lost };
     const { cart: fresh } = await sdk.store.cart.retrieve(cart.id, {}, headers);
 
     // The cart now holds everything the order will cost. Anything the page showed differently is
@@ -402,6 +405,7 @@ async function tryOrder(
           [option.id]: now.cart.shipping ?? 0,
         },
         values: { ...v, payment: method.code },
+        lost,
       };
     }
 
@@ -468,7 +472,8 @@ async function tryOrder(
     // An earlier press became the order while this one was on its way: show that order.
     if (err === ORDERED || says(COMPLETED)) return earlierOrder(v, "empty");
     if (isStockError(err)) return { status: "stock" };
-    if (err instanceof FetchError && PICKUP_OFF.test(err.message)) return { status: "pickupOff" };
+    if (err instanceof FetchError && PICKUP_OFF.test(err.message))
+      return { status: "pickupOff", lost };
     console.error("place order failed", err);
     // An earlier press is being completed now, and holds the cart.
     if (says(BUSY)) return { status: "noAnswer" };

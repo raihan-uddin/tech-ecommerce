@@ -29,7 +29,7 @@ export function QuickAdd({
     status: "idle",
   });
   return (
-    <form action={action} className="relative shrink-0 md:max-lg:mt-auto">
+    <form action={action} data-once="" className="relative shrink-0 md:max-lg:mt-auto">
       <input type="hidden" name="variant_id" value={variantId} />
       <input type="hidden" name="quantity" value={quantity} />
       <Button

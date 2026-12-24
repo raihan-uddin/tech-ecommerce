@@ -45,6 +45,7 @@ import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
+  answerLost,
   DHAKA_DISTRICT,
   findPlace,
   groupPayments,
@@ -94,9 +95,10 @@ export interface CheckoutFormProps {
   payment: { delivery: PaymentOption[]; pickup: PaymentOption[] };
   /**
    * Whether the client has a terms / refund-policy / privacy page to link to (lib/content.ts).
-   * Refund is the warranty page's #refund section (issue 1549).
+   * Refund is the warranty page's #refund section (issue 1549). "words": staff unpublished the
+   * page, so the customer still agrees to it, without a link that opens a 404 (issue 1981).
    */
-  legalPages: { terms: boolean; refund: boolean; privacy: boolean };
+  legalPages: Record<"terms" | "refund" | "privacy", boolean | "words">;
   /** The shop's VAT line (issue 627); absent when it charges no VAT. */
   vatNote?: string;
   /** Existing `builder.installationPhone` text for phone-priced package lines (issue 1351). */
@@ -222,10 +224,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     safeAction(
       placeOrder,
       // Without an answer, now or to an earlier press, the order may exist all the same.
-      (prev, lost) =>
-        prev.status === "unsure" || prev.status === "unfinished"
-          ? prev
-          : { status: lost || prev.status === "noAnswer" ? "noAnswer" : "error" },
+      (prev, lost) => ({ status: answerLost(prev) ?? (lost ? "noAnswer" : "error") }),
       reloadWithDetails,
     ),
     {
@@ -357,11 +356,15 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     ] as const
   )
     .filter(([, , exists]) => exists)
-    .map(([key, href]) => (
-      <Link key={key} href={href} target="_blank" rel="noopener" className="underline">
-        {t(key)}
-      </Link>
-    ));
+    .map(([key, href, exists]) =>
+      exists === "words" ? (
+        <span key={key}>{t(key)}</span>
+      ) : (
+        <Link key={key} href={href} target="_blank" rel="noopener" className="underline">
+          {t(key)}
+        </Link>
+      ),
+    );
   const [first, second, third] = policyLinks;
   const termsLabel = !first
     ? t.rich("terms", { terms: (c) => c, privacy: (c) => c })

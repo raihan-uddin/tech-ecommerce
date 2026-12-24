@@ -50,6 +50,19 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 
 - A stopping backend container gets 20 s (`stop_grace_period`) to finish open requests and to send the last Cloudflare purges; Docker's own limit is 10 s. Usually it needs less than 8 s, so a deploy is at most 10 s longer than before, and only when something hangs.
 - An env-file change (a new key, a rotated secret) takes effect with the next deploy of the same version.
+- **Default staff roles (issue 2023).** When a release changes the rights of a default role, a step in the migration brings the change to the shop once.
+  - **Output:** one line per changed role, such as `[roles] 2026-12-17-media-library: writer: added media.edit, media.view`. `[roles] …: nothing to change` means the shop already had it. Each change is also in the activity log (`role.defaults_update`, by the system).
+  - **What a step touches:** only the rights it names, and only in default roles; roles the shop made itself are never changed. A right the step does not name stays as the shop has it. A right the step names is added to a role that lacks it, also when somebody took it away directly in the database before (the admin cannot take rights from a default role).
+  - **A new shop** runs the steps before its store set-up: they find no roles and count as finished, and the set-up writes today's rights.
+  - **Staff** have the new rights at once; menu entries appear after they reload the admin.
+  - **A step fails:** the migration and the deploy stop before the switch and the running release stays. The step runs again with the next deploy.
+  - **`Failed to acquire lock for key "migration-scripts-running"`:** a migration that was killed during the steps (not one that failed) leaves Medusa's lock in Redis for up to 60 minutes, and every deploy in that time stops with this message (tried on 25 Dec 2026 with a real Redis). First make sure no migration is still running: `docker ps --filter "name=$P-medusa-server-run" --format '{{.Names}} {{.Status}}'` prints nothing, and `deploy.log` ends with `deploy.sh ended`. Then wait, or delete the lock and deploy again: `dc exec -T redis redis-cli del medusa_lock:migration-scripts-running` (prints `1`).
+  - **Rule for a step that removes a right:** the step runs before the switch, while the old release still serves, and stays done after a roll back. So remove a right only in the release after the one whose code stopped needing it.
+  - **Never change, rename or reuse a released step file;** add a new one. Medusa remembers finished steps by file name.
+  - To see what a shop has stored (role keys, number of staff and right keys; no names), with `dc` from [README.md](README.md):
+    ```sh
+    dc exec -T -e PGOPTIONS="-c default_transaction_read_only=on" postgres psql -U postgres -d medusa -Atc "select r.key, r.is_default, (select count(*) from public.staff_user_role u where u.role_id = r.id and u.deleted_at is null), coalesce(string_agg(p.permission_key, ',' order by p.permission_key), '') from public.staff_role r left join public.staff_role_permission p on p.role_id = r.id and p.deleted_at is null where r.deleted_at is null group by r.id order by r.created_at"
+    ```
 - **The CMS (Payload, issue 1303)** runs as the `storefront-cms` service, only with `COMPOSE_PROFILES=storefront,cms` in the env file. Before the first deploy with it: set `PAYLOAD_SECRET` (`openssl rand -hex 32`), `PAYLOAD_OWNER_EMAIL` and the five `PAYLOAD_S3_*` values (the CMS's own R2 bucket and token, `docs/sprints/cms-payload-plan.md` §9). Its migrations run when `storefront-cms` starts (after `deploy.sh`'s backup of `payload`). Then the owner opens `https://admin.<domain>/cms` and registers with `PAYLOAD_OWNER_EMAIL` **before** writers are added to the Access policy. A weak secret or a wrong setting keeps `/cms` a 404 and logs `CMS is off: …` in `dc logs storefront-cms`.
 - `deploy.sh` itself is the copy in `~/tech-ecommerce` on the host; only the `infra/` folder it deploys comes from the tag. Before each deploy, put the clone on the release tag: `git -C ~/tech-ecommerce fetch -q --tags origin && git -C ~/tech-ecommerce checkout -q vX.Y.Z` (the clone sits on a tag, so `git pull` fails with "You are not currently on a branch"; seen 14 Dec 2026).
 - Scripts run in the container take positional arguments: `docker compose exec -T medusa-server medusa exec ./src/scripts/<name>.js apply`. `medusa exec` rejects flags such as `--apply`.
@@ -65,7 +78,7 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 
 1. It starts `storefront-cms` and waits up to 120 s for its newest migration.
 2. It sets up `payload_shop`, the shop's own database role (`infra/postgres/payload-shop.sql`): it can read the published content and nothing else, with at most 8 connections. A table added later stays closed until it is in that file's list.
-3. It logs in as that role, up to 5 times. If that keeps failing, the shop starts with CMS reading off: it shows the info pages and menus of the release, **also pages unpublished in the CMS**. The last lines of the deploy then name those pages and the command to run after the cause is fixed. The env file is not changed, so the next deploy tries again.
+3. It logs in as that role, up to 5 times. If that keeps failing, the shop starts with CMS reading off: it shows the info pages and menus of the release. Pages that staff unpublished in the CMS **stay 404** and leave the menus and the sitemap. The last lines of the deploy then name the pages that differ and the command to run after the cause is fixed. The env file is not changed, so the next deploy tries again.
 4. It starts the rest, sends the shop one signal to drop CMS pages from before, and opens every info page once.
 
 | Message                                                     | What to do                                                                                                                                                             |
@@ -78,8 +91,13 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 
 - The role setup also closes the databases `postgres` and `template1` to every role but the superuser. A new login for monitoring needs its own `GRANT CONNECT`. Install extensions such as `pg_stat_statements` in another database than `payload`.
 - **CMS database down:** the shop keeps the last guides, pages and menus it has read. It does not go back to the release's text, so an unpublished page stays away. One rare case: a page unpublished just before the database went down can stay visible until it is back, if the shop had not read the CMS again.
-- **The shop restarts while the CMS database is down:** it has nothing in memory, so the info pages and `/sitemaps/pages.xml` answer 500 until the database is back. Then they work again by themselves. The home page, header and footer work, with the release's menus.
-- **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again, **also the ones unpublished in the CMS**.
+- **The shop restarts while the CMS database is down:** it has nothing in memory, so until the database is back the info pages answer 500, and `/sitemaps/pages.xml` and `/sitemaps/bn.xml` answer 503 (search engines come back later). Then they work again by themselves. The home page, header and footer work, with the release's menus.
+- **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again. Pages unpublished in the CMS stay 404: `deploy.sh` reads their list from the CMS's database at each deploy, also with the `cms` profile off. A page that staff unpublish or publish later counts from the next deploy. If `deploy.sh` warns that the list could not be read, their old text is visible: fix that and deploy again.
+- **Switch the CMS itself off:** also take `cms` out of `COMPOSE_PROFILES`. The next deploy stops the `storefront-cms` container, also for after a reboot; its database stays, and so do pictures in an R2 bucket. To have it back, add `cms` again and deploy. **Without an R2 bucket** the pictures are in the container: they survive only if you switch the CMS on again with the same version.
+
+## Database versions
+
+A Postgres of one major version (17) cannot open the files of another (18, 19), and Meilisearch opens only files of exactly its own version. `deploy.sh` compares the files on the server with the images of the release **before it changes anything** and stops with one sentence when they do not fit; the shop keeps running. A new version of Postgres (first number) or Meilisearch (any number) is therefore never just a new tag in `infra/compose.prod.yaml`: the files have to be moved too. The check is in the `deploy.sh` that you run, so do not go back to an older clone in `~/tech-ecommerce` to deploy an older release.
 
 ## AVIF photos (issue 22)
 
