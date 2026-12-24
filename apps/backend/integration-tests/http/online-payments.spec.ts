@@ -274,6 +274,8 @@ medusaIntegrationTestRunner({
         };
         return {
           cartId,
+          collectionId: payment_collection.id as string,
+          headers,
           total: Number(cart.total).toFixed(2),
           methods,
           startPayment,
@@ -584,9 +586,22 @@ medusaIntegrationTestRunner({
           expect((await other.startPayment(SSL_PROVIDER)).status).toBe(200);
         });
 
+        it("the limit counts the payment collection, however its id is written", async () => {
+          const cart = await openCart();
+          for (let i = 0; i < 5; i++) {
+            expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          }
+          const res = await api.post(
+            `/store/payment-collections/${cart.collectionId.replace("_", "%5F")}/payment-sessions`,
+            { provider_id: SSL_PROVIDER },
+            { headers: cart.headers, validateStatus: () => true },
+          );
+          expect(res.status).toBe(429);
+        });
+
         describe("IPN", () => {
-          const ipn = (fields: Record<string, string>) =>
-            api.post("/hooks/payment/sslcommerz_default", new URLSearchParams(fields).toString(), {
+          const ipn = (fields: Record<string, string>, provider = "sslcommerz_default") =>
+            api.post(`/hooks/payment/${provider}`, new URLSearchParams(fields).toString(), {
               headers: { "content-type": "application/x-www-form-urlencoded" },
               validateStatus: () => true,
             });
@@ -650,6 +665,8 @@ medusaIntegrationTestRunner({
             const fields = { status: "VALID", tran_id: "1".repeat(26) };
             for (let i = 0; i < 5; i++) expect((await ipn(fields)).status).toBe(200);
             expect((await ipn(fields)).status).toBe(429);
+            // Medusa takes the provider with or without its "pp_" prefix: one limit for both.
+            expect((await ipn(fields, "pp_sslcommerz_default")).status).toBe(429);
             expect((await ipn({ ...fields, tran_id: "2".repeat(26) })).status).toBe(200);
           });
         });
