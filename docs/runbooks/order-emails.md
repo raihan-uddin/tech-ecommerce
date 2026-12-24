@@ -52,7 +52,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 8. **Links in the email point to the wrong place?** They are built from `STOREFRONT_URL` in the backend's environment, which Compose sets to `https://<DOMAIN>`: check `DOMAIN` in the env file. (`STOREFRONT_INTERNAL_URL` is a different thing: the Docker-network address the backend calls for cache revalidation.)
 
 ## The unsubscribe button of mail apps (issue 1738)
-Review request and alert emails will carry a one-click unsubscribe address: `https://<DOMAIN>/api/email-opt-out?token=…` (RFC 8058). The mail provider's own server POSTs to it, without a browser. In Cloudflare, on the shop's domain:
+Review request and alert emails carry a one-click unsubscribe address: `https://<DOMAIN>/api/email-opt-out?token=…` (RFC 8058). The mail provider's own server POSTs to it, without a browser. In Cloudflare, on the shop's domain:
 - **No challenge on that exact path:** no managed challenge, JavaScript check, Bot Fight Mode block, login (Access) or redirect. If a rule of ours covers the whole site, leave out `/api/email-opt-out` in it. Bot Fight Mode cannot be skipped for one path: if it challenges these requests, it has to be off. A provider that gets a challenge shows the customer that unsubscribing failed, and may mark the next emails as spam.
 - **No query strings in a log export** (Logpush or another copy of the request logs): the token in the address can stop these emails for that person. Caddy's own logs already leave the query string out.
 
