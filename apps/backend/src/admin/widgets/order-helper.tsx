@@ -17,6 +17,7 @@ import {
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { missingLocks } from "../../lib/missing-locks";
 import { Help, PageHeader } from "../components/notices";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
@@ -45,7 +46,6 @@ import {
   isPickupOrder,
   isShowroomOrder,
   milestones,
-  missingLocks,
   OTHER_COURIER,
   OWN_DELIVERY,
   OWN_DELIVERY_NAME,
@@ -1114,8 +1114,8 @@ function MissingLocksSection({ locks }: { locks: ReturnType<typeof missingLocks>
         ))}
       </ul>
       <Help
-        en="The customer asked for this lock, but there was not enough in stock. It is not in the order and not paid for. The name and mobile for the call are under Demand, Product requests."
-        bn="গ্রাহক এই লক চেয়েছিলেন, কিন্তু স্টকে যথেষ্ট ছিল না। এটি অর্ডারে নেই এবং এর দাম নেওয়া হয়নি। কল করার নাম ও মোবাইল নম্বর Demand পেজের “পণ্যের অনুরোধ” অংশে আছে।"
+        en="The customer asked for this lock, but there was not enough in stock. It is not in the order and not paid for. Call the customer about it before you send the order. If they gave another number for this call, it is under Demand, Product requests."
+        bn="গ্রাহক এই লক চেয়েছিলেন, কিন্তু স্টকে যথেষ্ট ছিল না। এটি অর্ডারে নেই এবং এর দাম নেওয়া হয়নি। অর্ডার পাঠানোর আগে এটি নিয়ে গ্রাহককে কল করুন। এই কলের জন্য অন্য নম্বর দিয়ে থাকলে তা Demand পেজের “পণ্যের অনুরোধ” অংশে আছে।"
       />
     </div>
   );

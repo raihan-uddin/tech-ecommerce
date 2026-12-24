@@ -5,6 +5,7 @@ import {
   Modules,
   NotificationStatus,
 } from "@medusajs/framework/utils";
+import { missingLocks } from "../missing-locks";
 import { interrupted, OUTDATED_ID, type NotificationRows, type SendMarks } from "./interrupted";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
 import {
@@ -295,6 +296,7 @@ export async function buildOrderEmailData(
           ? [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null
           : null,
       customer_cancel: customerCancelOf(order.metadata),
+      missing_locks: missingLocks(order.items),
     },
   };
 }

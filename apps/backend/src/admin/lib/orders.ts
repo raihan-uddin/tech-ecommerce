@@ -392,22 +392,6 @@ export function customerNote(metadata: Metadata): string | null {
 }
 
 /**
- * Locks asked for with a Security package and missing from the order (issue 609): not enough in
- * stock when it was ordered. Written on every line of the package, so each package counts once.
- */
-export function missingLocks(
-  items: { metadata?: Metadata }[] | null | undefined,
-): { title: string; quantity: number }[] {
-  const packages = new Map<unknown, { title: string; quantity: number }[]>();
-  for (const { metadata } of items ?? []) {
-    const pkg = metadata?.package as { id?: unknown; requested?: unknown } | null | undefined;
-    if (!pkg?.id || !Array.isArray(pkg.requested)) continue;
-    packages.set(pkg.id, pkg.requested as { title: string; quantity: number }[]);
-  }
-  return [...packages.values()].flat();
-}
-
-/**
  * The customer's own cancel (issue 1554, `metadata.customer_cancel`, written by
  * POST /store/orders/:id/cancel only): when, by a signed-in customer or a guest, the optional
  * reason, and whether it was cancelled or, paid online, only asked for. null when there is none.

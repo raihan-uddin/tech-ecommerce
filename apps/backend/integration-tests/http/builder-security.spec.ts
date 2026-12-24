@@ -1,6 +1,7 @@
 import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { missingLocks } from "../../src/admin/lib/orders";
+import { buildOrderEmailData } from "../../src/lib/email/order-emails";
+import { missingLocks } from "../../src/lib/missing-locks";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
@@ -362,6 +363,8 @@ medusaIntegrationTestRunner({
           .resolve(Modules.ORDER)
           .retrieveOrder(done.data.order.id, { relations: ["items"] });
         const missing = missingLocks(order.items as never);
+        const mail = await buildOrderEmailData(container, order.id, "en");
+        expect(mail!.order.missing_locks).toEqual(missing);
         expect(missing).toEqual([
           {
             variant_id: variant.lock,
