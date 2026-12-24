@@ -8,6 +8,7 @@ vi.mock("../src/lib/medusa.ts", () => ({ medusa: () => ({ client: { fetch: fetch
 process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
 
 const { storeGet, MedusaUnavailableError } = await import("../src/lib/data/store.ts");
+const { forgetLastGood } = await import("../src/lib/data/last-good.ts");
 const { getRegion } = await import("../src/lib/data/regions.ts");
 const { getProduct, getSuccessorPaths, listProducts, searchProductsByText } =
   await import("../src/lib/data/products.ts");
@@ -26,6 +27,7 @@ function respond(routes: Record<string, unknown>) {
 
 // Braces matter: a function returned from beforeEach is run as a teardown.
 beforeEach(() => {
+  forgetLastGood();
   fetchMock.mockReset();
 });
 

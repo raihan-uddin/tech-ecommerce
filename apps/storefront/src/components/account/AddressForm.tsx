@@ -14,6 +14,7 @@ import {
 import { useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { saveAddress, type AddressState } from "../../lib/actions/account.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import {
   ADDRESS_LABELS,
   parseAddress,
@@ -48,9 +49,12 @@ export function AddressForm({
   const t = useTranslations("account");
   const tCheckout = useTranslations("checkout");
   const areas = useAreas(locale);
-  const [state, action, pending] = useActionState<AddressState, FormData>(saveAddress, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<AddressState, FormData>(
+    safeAction(saveAddress, () => ({ status: "error" }), keepTyped),
+    {
+      status: "idle",
+    },
+  );
   const [clientErrors, setClientErrors] = useState<AddressErrors | null>(null);
   const errors = clientErrors ?? (state.status === "invalid" ? state.errors : {});
   const message = (f: AddressField) => {

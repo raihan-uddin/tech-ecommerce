@@ -92,7 +92,11 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
       qc.invalidateQueries({ queryKey: ["products"] });
       return qc.invalidateQueries({ queryKey: ["expected-restocks", product.id] });
     },
-    onError: (e) => toast.error(t(restockError(e))),
+    onError: (e) => {
+      toast.error(t(restockError(e)));
+      // The record may have been closed meanwhile, also by a try whose answer was lost.
+      return qc.invalidateQueries({ queryKey: ["expected-restocks", product.id] });
+    },
   });
 
   if (!visible) return null;
