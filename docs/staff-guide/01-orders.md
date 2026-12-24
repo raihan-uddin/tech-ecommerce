@@ -198,9 +198,23 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 - The product is **unscratched**, with its **box intact**, all accessories and the invoice. Otherwise it is not replaced.
 - Our technicians check it at the showroom and confirm the fault. It is replaced with the same product.
 
-**What the replacement parcel collects.** When you accept an exchange or a claim, the old product counts as given back, also while it is still on its way. Same price: nothing to collect. New product cheaper: nothing to collect, and the Owner decides about the difference. New product dearer: only the difference.
+**What the replacement parcel collects.** Once an exchange or a claim is accepted, the old product counts as given back, also while it is still on its way. So the customer pays only the difference between the two products:
 
-**The parcel's label says Check with the office?** Then the shop cannot be sure, and you book it by hand with the difference. This happens when the first parcel brought cash and the new product is dearer. Example: the customer paid ৳5,080 for a camera of ৳5,000 with ৳80 delivery. The new camera costs ৳7,000. Is the ৳5,080 not recorded yet? Record it first. Then book the replacement by hand with ৳2,000 to collect, plus the delivery charge if you added one.
+- **Same price:** collect nothing.
+- **New product cheaper:** collect nothing. The Owner decides about the difference.
+- **New product dearer:** collect only the difference, plus the delivery charge if you added one for this parcel.
+
+**The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash. Do not send the parcel yet:
+
+1. Is the cash of the first parcel recorded? If not, and the money is in the shop, record it now with **Cash received** (see "When the parcel is delivered" above). The money is not in the shop yet? Wait until it is.
+2. Load the order page again. Does it now show an amount, or **Collect no cash**? Then print the label again and send the parcel as usual.
+3. Does it still say **check with the office**? With a dearer product that is normal. Work out the difference yourself, and write it in a note on the order.
+4. Book the parcel on the courier's own website or app with that amount, not from our admin. Your own people bring it? Tell them the amount.
+5. **Cash received** may already ask for the difference. Press it only when the replacement parcel has brought that money to the shop.
+
+Example: the customer paid ৳5,080 for the first parcel: ৳5,000 for the camera and ৳80 for delivery. The new camera costs ৳7,000. First record the ৳5,080. Then collect ৳2,000 with the replacement parcel (৳7,000 less ৳5,000). The ৳80 was for the first delivery and is not taken off.
+
+Not sure about the amount? Ask the Owner before the parcel leaves.
 
 **Collection.** A wrong item is collected at no cost. If the customer asks us to collect a faulty product, the delivery charge applies (inside or outside Dhaka, as at checkout).
 
