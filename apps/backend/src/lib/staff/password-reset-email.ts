@@ -14,6 +14,7 @@ import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { accountOff } from "../../modules/staff-rbac/service";
 import { adminAppUrl } from "./invite-email";
 import { loginUserOf } from "./login-lockout";
 
@@ -42,7 +43,7 @@ export async function sendStaffPasswordReset(
   const [security] = await container
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
     .listStaffSecurities({ user_id: user.id });
-  if (security?.disabled) return "skipped";
+  if (accountOff(security)) return "skipped";
 
   const saved = await loadNotifications(container);
   const need = emailOverrideNeeded(saved, "staff_password_reset", "en");

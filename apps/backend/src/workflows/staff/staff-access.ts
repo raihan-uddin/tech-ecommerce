@@ -169,7 +169,7 @@ const setDisabledStep = createStep(
   async ({ user_id, disabled }: DisableInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id);
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const { previous, support } = await withOwnerLock(container, async () => {
+    const { previous, wasOff, support } = await withOwnerLock(container, async () => {
       if (disabled) await assertNotLastActiveOwner(container, user_id);
       else if ((await rbac.getAccess(user_id)).role === DEVELOPER_ROLE) {
         throw new MedusaError(
@@ -178,13 +178,15 @@ const setDisabledStep = createStep(
         );
       }
       const [security] = await rbac.listStaffSecurities({ user_id });
+      const { disabled: wasOff } = await rbac.getAccess(user_id);
       return {
         support: !!storedSupport(security),
+        wasOff,
         previous: await rbac.setUserDisabled(user_id, disabled),
       };
     });
     // Undoing a switch-off never gives support access back: a Developer without one stays off.
-    return new StepResponse({ user_id, disabled, previous, support }, { user_id, previous });
+    return new StepResponse({ user_id, disabled, wasOff, support }, { user_id, previous });
   },
   async (undo, { container }) => {
     if (!undo) return;
@@ -300,7 +302,7 @@ export const setStaffDisabledWorkflow = createWorkflow(
             action: result.disabled ? "user.disable" : "user.enable",
             entity_type: "user",
             entity_id: result.user_id,
-            before: { disabled: result.previous },
+            before: { disabled: result.wasOff },
             after: { disabled: result.disabled },
           },
           ...(result.support

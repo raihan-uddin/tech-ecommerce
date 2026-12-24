@@ -3,13 +3,14 @@ import { Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
+import { staffClock } from "../../src/lib/staff/login-settings";
 import { previewKey, signPreviewToken } from "../../src/lib/theme-preview";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
-import { staffUser } from "../helpers/staff";
+import { staffHeaders, staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
 
@@ -151,6 +152,45 @@ medusaIntegrationTestRunner({
         expect((await readPreview(session)).data.theme).toEqual(newer);
         await api.delete("/admin/theme/draft", opts(owner.headers));
         expect((await readPreview(session)).data.theme).toBeNull();
+      });
+
+      it("a preview made during support access stops when the access ends or runs out", async () => {
+        const draft = { value: { ...defaults, palette: palettes[1]!.id } };
+        expect((await api.post("/admin/theme/draft", draft, opts(owner.headers))).status).toBe(200);
+        const { user } = await staffUser(getContainer());
+        const role = await api.post(
+          `/admin/users/${user.id}/role`,
+          { role: "developer" },
+          opts(owner.headers),
+        );
+        expect(role.status).toBe(200);
+        const path = `/admin/users/${user.id}/support-access`;
+        const give = { duration: "1h", reason: "Look at the new theme draft" };
+        const realNow = staffClock.now;
+        try {
+          for (const stop of ["ended", "ran out"]) {
+            expect((await api.post(path, give, opts(owner.headers))).status).toBe(200);
+            // Past the second in which giving access ended the older sessions.
+            await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000) + 20));
+            const support = await staffHeaders(getContainer(), user.id);
+            const session = await sessionFor(support);
+            const link = tokenOf(
+              (await api.post("/admin/theme/preview", {}, opts(support))).data.url,
+            );
+            expect([stop, (await readPreview(session)).status]).toEqual([stop, 200]);
+
+            if (stop === "ended") {
+              expect((await api.post(`${path}/end`, {}, opts(owner.headers))).status).toBe(200);
+            } else {
+              const later = realNow() + 61 * 60_000;
+              staffClock.now = () => later; // the preview's own 30 minutes run on the real clock
+            }
+            expect([stop, (await readPreview(session)).status]).toEqual([stop, 401]);
+            expect([stop, (await exchange(link)).status]).toEqual([stop, 401]);
+          }
+        } finally {
+          staffClock.now = realNow;
+        }
       });
 
       it("preview tokens: missing, forged, expired (link after 60 s, session after 30 min) or revoked → 401", async () => {

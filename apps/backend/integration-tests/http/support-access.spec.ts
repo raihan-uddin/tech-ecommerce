@@ -6,11 +6,15 @@ import { recordAuditInTransaction } from "../../src/lib/audit/record";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { staffClock } from "../../src/lib/staff/login-settings";
+import { desiredEmails } from "../../src/lib/staff/cf-access";
+import { sendStaffPasswordReset } from "../../src/lib/staff/password-reset-email";
 import { signInLogWritten } from "../../src/lib/staff/sign-in-log";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import { Migration20261224233500 } from "../../src/modules/staff-rbac/migrations/Migration20261224233500";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import staffUserDeleted from "../../src/subscribers/staff-user-deleted";
 import { staffHeaders, staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
@@ -126,8 +130,21 @@ medusaIntegrationTestRunner({
         const res = await api.post("/auth/user/emailpass", { email, password: PW }, ok);
         return post("/auth/session", {}, { authorization: `Bearer ${res.data.token}` });
       };
+      // Cloudflare Access and the reset email follow the support access too.
+      const reachable = async () => ({
+        cloudflare: (await desiredEmails(getContainer())).includes(email),
+        // No email connector here: "no_connector" is as far as an account that is on gets.
+        reset: await sendStaffPasswordReset(getContainer(), {
+          entity_id: email,
+          actor_type: "user",
+          token: "made-for-a-test",
+        }),
+      });
+      const OFF = { cloudflare: false, reset: "skipped" };
       expect((await session()).status).toBe(401);
+      expect(await reachable()).toEqual(OFF);
       expect((await give(id)).status).toBe(200);
+      expect(await reachable()).toEqual({ cloudflare: true, reset: "no_connector" });
       const signedIn = await session();
       expect(signedIn.status).toBe(200);
       const cookie = { cookie: String(signedIn.headers["set-cookie"]).split(";")[0]! };
@@ -135,6 +152,70 @@ medusaIntegrationTestRunner({
       expect((await end(id)).status).toBe(200);
       expect((await get("/admin/products", cookie)).status).not.toBe(200);
       expect((await session()).status).toBe(401);
+      expect(await reachable()).toEqual(OFF);
+    });
+
+    it("the stored switch stays off during support access, so the account is off without the columns", async () => {
+      const id = await supportAccount();
+      expect((await give(id)).status).toBe(200);
+      expect((await get("/admin/products", await signIn(id))).status).toBe(200);
+      expect((await rowOf(id)).disabled).toBe(true);
+
+      const down = new Migration20261224233500(undefined as never, undefined as never);
+      await down.down();
+      const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+      const trx = await pg.transaction();
+      try {
+        for (const query of down.getQueries()) await trx.raw(String(query));
+        const { rows } = await trx.raw(`select * from staff_security where user_id = ?`, [id]);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ disabled: true });
+        expect(rows[0]).not.toHaveProperty("support_ends_at");
+      } finally {
+        await trx.rollback();
+      }
+    });
+
+    it("the database refuses more than 72 hours, a switched-on account and a short reason", async () => {
+      const id = await supportAccount();
+      expect((await give(id, { duration: "72h" })).status).toBe(200);
+      const row = await rowOf(id);
+      const start = row.support_started_at!.getTime();
+      for (const bad of [
+        { support_ends_at: new Date(start + 73 * HOUR) },
+        { support_ends_at: new Date(start - HOUR) },
+        { disabled: false },
+        { support_reason: "short" },
+        { support_reason: null },
+      ]) {
+        await expect(rbac.updateStaffSecurities({ id: row.id, ...bad })).rejects.toThrow(
+          /staff_security_support_check/,
+        );
+      }
+      expect(await rowOf(id)).toMatchObject({ disabled: true, support_reason: REASON });
+    });
+
+    it("a support account deleted during its access: the end is recorded, nothing stays stored", async () => {
+      const id = await supportAccount();
+      expect((await give(id)).status).toBe(200);
+      const deleted = { event: { data: { id } }, container: getContainer() } as never;
+      await staffUserDeleted(deleted);
+      await staffUserDeleted(deleted);
+      expect(await rowOf(id)).toMatchObject(NONE);
+      expect(await rbac.listUserRoles({ user_id: id })).toEqual([]);
+      expect((await entries("breakglass.end")).map((e) => e.after)).toEqual([
+        { ended: "account_deleted" },
+      ]);
+    });
+
+    it("an access that has run out is ended whatever the role", async () => {
+      const id = await supportAccount();
+      expect((await give(id)).status).toBe(200);
+      const roles = await rbac.listUserRoles({ user_id: id });
+      await rbac.deleteUserRoles(roles.map((r) => r.id));
+      at(Date.now() + 2 * HOUR);
+      await endSupportAccessJob(getContainer());
+      expect(await rowOf(id)).toMatchObject(NONE);
     });
 
     it("the Owner gives it with a reason; the server sets the end; logins from before are ended", async () => {
@@ -241,7 +322,7 @@ medusaIntegrationTestRunner({
       at(ends);
       const gone = await get("/admin/products", late);
       expect(gone.status).toBe(403);
-      expect((await rowOf(id)).disabled).toBe(false); // the job has not run yet
+      expect((await rowOf(id)).support_ends_at).not.toBeNull(); // the job has not run yet
       // Not a way round it: the role stays until the access is closed.
       const ownerNow = await staffHeaders(getContainer(), owner.user.id);
       expect((await post(`/admin/users/${id}/role`, { role: "manager" }, ownerNow)).status).toBe(
@@ -278,10 +359,10 @@ medusaIntegrationTestRunner({
       });
       await endSupportAccessJob(getContainer());
       const other = failed === first.user.id ? second.user.id : first.user.id;
-      expect((await rowOf(other)).disabled).toBe(true);
-      expect((await rowOf(failed)).disabled).toBe(false);
+      expect(await rowOf(other)).toMatchObject(NONE);
+      expect((await rowOf(failed)).support_ends_at).not.toBeNull();
       await endSupportAccessJob(getContainer());
-      expect((await rowOf(failed)).disabled).toBe(true);
+      expect(await rowOf(failed)).toMatchObject(NONE);
     });
 
     it("extras hold for that access only; without them the role has no keys, settings or export", async () => {

@@ -73,6 +73,20 @@ export function runningSupport(row: Partial<SupportColumns> | undefined): Suppor
   return support && support.ends_at.getTime() > staffClock.now() ? support : null;
 }
 
+/**
+ * Whether an account is off. The only reader of the `disabled` switch for that question: it stays
+ * true during support access (a check constraint), so a release that does not know support access
+ * keeps the account off. Without `role`, for places that hold the row only: support access is
+ * stored for Developer accounts only.
+ */
+export function accountOff(
+  row: (Partial<SupportColumns> & { disabled?: boolean }) | undefined,
+  role?: string | null,
+): boolean {
+  if (runningSupport(row)) return role !== undefined && role !== DEVELOPER_ROLE;
+  return role === DEVELOPER_ROLE || !!row?.disabled;
+}
+
 export type DefaultRoleInput = {
   key: string;
   name: Record<string, string>;
@@ -130,7 +144,7 @@ class StaffRbacModuleService extends MedusaService({
           ...(support?.extras ?? []),
         ]),
       ],
-      disabled: (security?.disabled ?? false) || (role === DEVELOPER_ROLE && !support),
+      disabled: accountOff(security, role),
       sessions_revoked_at: security?.sessions_revoked_at ?? null,
       location_id: userRole?.location_id ?? null,
       support_ends_at: support?.ends_at ?? null,
@@ -253,7 +267,7 @@ class StaffRbacModuleService extends MedusaService({
   }
 
   /**
-   * Switches a Developer account on for one support access (issue 291). Logins from before it are
+   * Lets a Developer account in for one support access (issue 291); its switch stays off. Logins from before it are
    * ended, as when any account is switched on. `setUserDisabled(userId, true)` ends the access.
    */
   @InjectTransactionManager()
@@ -264,7 +278,7 @@ class StaffRbacModuleService extends MedusaService({
   ) {
     const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
     const change = {
-      disabled: false,
+      disabled: true, // see `accountOff`
       sessions_revoked_at: sessionsRevokedStamp(),
       support_started_at: support.started_at,
       support_ends_at: support.ends_at,

@@ -50,7 +50,7 @@ export const StaffSecurity = model
     {
       name: "staff_security_support_check",
       expression:
-        "num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) in (0, 5)",
+        "num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) = 5 or (num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) = 0 and disabled and support_ends_at > support_started_at and support_ends_at - support_started_at <= interval '72 hours' and char_length(support_reason) between 10 and 500)",
     },
   ]);
 

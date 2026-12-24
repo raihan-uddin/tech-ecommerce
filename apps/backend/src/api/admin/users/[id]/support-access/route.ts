@@ -12,7 +12,12 @@ import {
 export const SupportAccessBody = z
   .object({
     duration: z.enum(Object.keys(SUPPORT_HOURS) as [SupportDuration, ...SupportDuration[]]),
-    reason: z.string().trim().min(10).max(500),
+    reason: z
+      .string()
+      .trim()
+      .max(500)
+      // In characters, as the database counts them.
+      .refine((r) => [...r].length >= 10, "Give a reason of at least 10 characters"),
     extras: z
       .array(z.enum(SUPPORT_EXTRAS))
       .default([])

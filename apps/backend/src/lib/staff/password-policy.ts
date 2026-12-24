@@ -7,6 +7,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { digest } from "../rate-limit";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { accountOff } from "../../modules/staff-rbac/service";
 import common from "./common-passwords.json";
 import {
   accountKey,
@@ -133,12 +134,9 @@ export async function prunePasswordHistory(scope: MedusaContainer, now = Date.no
   const users = await scope
     .resolve(Modules.USER)
     .listUsers({}, { select: ["id", "email"], take: null });
-  const off = await rbacOf(scope).listStaffSecurities(
-    { disabled: true },
-    { select: ["user_id"], take: null },
-  );
+  const off = await rbacOf(scope).listStaffSecurities({ disabled: true }, { take: null });
   if (!users || !off) return 0;
-  const left = new Set(off.map((s) => s.user_id));
+  const left = new Set(off.filter((s) => accountOff(s)).map((s) => s.user_id));
   const current = users.filter((u) => u.email && !left.has(u.id)).map((u) => loginKey(u.email));
   if (!current.length) return 0;
   const { rows } = await pgOf(scope).raw(

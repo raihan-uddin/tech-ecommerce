@@ -6,7 +6,7 @@ import { accountKey, locksOf, pgOf } from "../../../lib/staff/login-lockout";
 import { staffClock } from "../../../lib/staff/login-settings";
 import { STAFF_RBAC_MODULE } from "../../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../../modules/staff-rbac/service";
-import { runningSupport } from "../../../modules/staff-rbac/service";
+import { accountOff, runningSupport } from "../../../modules/staff-rbac/service";
 
 /**
  * GET /admin/staff (`staff.manage` or `staff.invite_limited`, #282/#286): every staff account
@@ -41,11 +41,12 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const secured = manages ? await withTwoFactor(req, developers) : new Set<string>();
   const accountOf = (id: string) => {
     const row = securityOf.get(id);
-    if (roleOf.get(id) !== DEVELOPER_ROLE) return { disabled: row?.disabled ?? false };
-    const support = runningSupport(row);
+    const role = roleOf.get(id) ?? null;
     return {
-      disabled: (row?.disabled ?? false) || !support,
-      ...(manages ? { support, two_factor: secured.has(id) } : {}),
+      disabled: accountOff(row, role),
+      ...(manages && role === DEVELOPER_ROLE
+        ? { support: runningSupport(row), two_factor: secured.has(id) }
+        : {}),
     };
   };
   res.json({

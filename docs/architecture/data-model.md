@@ -355,7 +355,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | `staff_security` | user_id | text | linked 1–1 to `user` |
 | | disabled | bool | offboarding (#290) |
 | | sessions_revoked_at | timestamptz, null | set on disable and again on re-enable (#1636); a session or token issued before it gets 401 (#290) |
-| | support_started_at, support_ends_at | timestamptz, null | the support access of a Developer account (#291); all five are set while it is stored and null after it ends (check constraint). History: `breakglass.start` / `breakglass.end` in `audit_entry` |
+| | support_started_at, support_ends_at | timestamptz, null | the support access of a Developer account (#291); all five are set while it is stored and null after it ends; at most 72 hours, reason of 10 to 500 characters (check constraint). `disabled` stays **true** meanwhile: only `accountOff()` in the module lets the account in, so a release or a schema without these columns keeps it off. History: `breakglass.start` / `breakglass.end` in `audit_entry` |
 | | support_reason | text, null | 10 to 500 characters; shown to `staff.manage` only, also in the activity log |
 | | support_granted_by | text, null | user id |
 | | support_extras | text[], null | keys added for this access only: `integrations.keys.edit`, `settings.edit`, `customers.export` |

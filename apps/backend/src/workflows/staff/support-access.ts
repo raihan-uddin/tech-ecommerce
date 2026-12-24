@@ -114,14 +114,13 @@ const endStep = createStep(
           "This account has no support access to end.",
         );
       }
-      // Changed since the job looked: given again, switched off, or no longer a Developer.
-      if (
-        by === "time" &&
-        (security?.disabled ||
-          runningSupport(security) ||
-          (await rbac.getAccess(user_id)).role !== DEVELOPER_ROLE)
-      ) {
-        return null;
+      // Changed since the job looked. Due: an access that has run out, whoever has the row, or a
+      // Developer account that is switched on. During support access the switch is off, so
+      // `disabled` alone says nothing.
+      if (by === "time") {
+        const switchedOn =
+          !security?.disabled && (await rbac.getAccess(user_id)).role === DEVELOPER_ROLE;
+        if (runningSupport(security) || !(support || switchedOn)) return null;
       }
       await rbac.setUserDisabled(user_id, true);
       return {

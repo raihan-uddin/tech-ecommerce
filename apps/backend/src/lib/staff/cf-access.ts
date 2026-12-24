@@ -7,6 +7,7 @@ import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { accountOff } from "../../modules/staff-rbac/service";
 
 /**
  * Cloudflare Access staff sync (owner, 18 Dec). The admin host sits behind Cloudflare Access;
@@ -100,7 +101,7 @@ export async function desiredEmails(
         .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
         .listStaffSecurities({ user_id: ids })
     : [];
-  const off = new Set(security.filter((s) => s.disabled).map((s) => s.user_id));
+  const off = new Set(security.filter((s) => accountOff(s)).map((s) => s.user_id));
   const invites = (
     await userModule.listInvites({}, { select: ["email", "expires_at", "accepted"] })
   ).filter((i) => !i.accepted);

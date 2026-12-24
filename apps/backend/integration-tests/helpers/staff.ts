@@ -24,6 +24,7 @@ export async function staffUser(container: MedusaContainer, role?: string, extra
       // Written directly: startSupport() would refuse the login made below in the same second.
       await rbac.createStaffSecurities({
         user_id: user.id,
+        disabled: true, // always, while support access is stored
         support_started_at: new Date(staffClock.now()),
         support_ends_at: new Date(staffClock.now() + 24 * 3600_000),
         support_reason: "Made for a test",
