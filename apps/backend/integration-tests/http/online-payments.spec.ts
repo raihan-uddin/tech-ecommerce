@@ -969,7 +969,6 @@ medusaIntegrationTestRunner({
               ["post", `${own}/coupon`, { code: "SAVE10" }],
               ["delete", `${own}/coupon`],
               ["post", `${own}/shipping-methods`, { option_id: "so_x" }],
-              ["post", own, { customer_id: "cus_other" }],
               ["post", `${own}/customer`],
               ["post", `${own}/packages`, {}],
               ["delete", `${own}/packages/pkg_12345678`],
@@ -1005,6 +1004,8 @@ medusaIntegrationTestRunner({
                 OPEN,
               ]);
             }
+            // The customer is no field of a cart update, with or without a payment.
+            expect((await send(["post", own, { customer_id: "cus_other" }])).status).toBe(400);
             expect(await cart.state()).toEqual(before);
             expect((await api.get(own, { headers: cart.headers })).status).toBe(200);
 
@@ -1040,7 +1041,6 @@ medusaIntegrationTestRunner({
             for (const [path, body] of [
               ["/customer", {}],
               ["", { email: "me@example.test" }],
-              ["", { customer_id: me.id }],
             ] as const) {
               const res = await api.post(own + path, body, as);
               expect([path, res.status, res.data]).toEqual([path, 409, OPEN]);

@@ -844,6 +844,7 @@ const ThemePage = () => {
         {shownFlags(defaults).map((flag) => (
           <div key={flag} className="flex items-start gap-x-3">
             <Switch
+              className="shrink-0"
               id={`flag-${flag}`}
               checked={!!theme.flags[flag]}
               disabled={locked}

@@ -152,7 +152,12 @@ medusaIntegrationTestRunner({
             average_order_value: 275,
             currency_code: "bdt",
           },
-          demand: { open_quotations: 1, open_leads: 1, active_alerts: 2 },
+          demand: {
+            open_quotations: 1,
+            open_leads: 1,
+            active_alerts: 2,
+            deletion_requested_at: null,
+          },
         });
 
         // The same sum from Medusa's own order list (what the order pages show).
@@ -194,7 +199,12 @@ medusaIntegrationTestRunner({
             average_order_value: null,
             currency_code: "bdt",
           },
-          demand: { open_quotations: 0, open_leads: 0, active_alerts: 0 },
+          demand: {
+            open_quotations: 0,
+            open_leads: 0,
+            active_alerts: 0,
+            deletion_requested_at: null,
+          },
         });
       });
 

@@ -23,7 +23,8 @@ import {
   paymentOptions,
   withoutFailedPaymentFee,
 } from "../../../../lib/checkout-data.ts";
-import { hasContentPage } from "../../../../lib/content.ts";
+import { hasContentPage, type ContentSlug } from "../../../../lib/content.ts";
+import { unpublishedPages } from "../../../../lib/data/cms-pages.ts";
 import {
   checkoutHelp,
   DELIVERY_DHAKA,
@@ -130,6 +131,9 @@ export default async function CheckoutPage({ params }: Props) {
   const inside = choices.find((c) => c.code === DELIVERY_DHAKA);
   const outside = choices.find((c) => c.code === DELIVERY_OUTSIDE);
   const vat = vatNote(storefront?.tax);
+  const hidden = await unpublishedPages();
+  const legalPage = (slug: ContentSlug) =>
+    hidden.includes(slug) ? "words" : hasContentPage(slug, locale);
   const loginHref = `${href(routes.login, locale)}?next=${encodeURIComponent(href(routes.checkout, locale))}`;
 
   return (
@@ -224,9 +228,9 @@ export default async function CheckoutPage({ params }: Props) {
             }
             vatNote={vat ? tCommon(vat.key, { rate: vat.rate }) : undefined}
             legalPages={{
-              terms: hasContentPage("terms", locale),
-              refund: hasContentPage("warranty", locale),
-              privacy: hasContentPage("privacy", locale),
+              terms: legalPage("terms"),
+              refund: legalPage("warranty"),
+              privacy: legalPage("privacy"),
             }}
           />
         )}
