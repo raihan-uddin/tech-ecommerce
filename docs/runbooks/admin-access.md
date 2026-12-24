@@ -70,7 +70,7 @@ Our own support account has the Developer role and stays switched off. The Owner
 
 Staff never see or set another person's password. A reset link issued before an account was switched off is not cancelled, but the account answers "switched off" while it is off.
 
-**Going to the release that holds PR 1705** (later than v0.34.0): every staff member signs in once more after the deploy, because older sign-ins have no session record. Scripts and API clients that use a staff token from before it are refused as well: they need a new one. Tell the staff before the deploy.
+**Going to the release that holds PR 1705** (later than v0.35.0): every staff member signs in once more after the deploy, because older sign-ins have no session record. Scripts and API clients that use a staff token from before it are refused as well: they need a new one. Tell the staff before the deploy.
 
 ## Staff sign-in log
 
