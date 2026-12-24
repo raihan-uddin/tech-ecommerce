@@ -128,7 +128,17 @@ medusaIntegrationTestRunner({
       await seedRoles(getContainer());
       realNow = staffClock.now;
     });
+    // What a test holds up on purpose, let go again here too: a test that runs into its time limit
+    // never reaches its `finally`, and everything after it would wait for ever.
+    const letGo: (() => unknown)[] = [];
+    /** A transaction for locking tables, rolled back at the latest when the test is over. */
+    const lockingTrx = async () => {
+      const trx = await pg().transaction();
+      letGo.push(() => trx.isCompleted() || trx.rollback());
+      return trx;
+    };
     afterEach(async () => {
+      for (const end of letGo.splice(0)) await end();
       await answeredWorkDone();
       await signInLogWritten();
       staffClock.now = realNow;
@@ -812,7 +822,7 @@ medusaIntegrationTestRunner({
         expect((await signIns("auth.login")).filter((r) => r.user_id === user.id)).toHaveLength(1);
 
         // The log table is locked: every route still answers, for staff and unknown alike.
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         try {
           await trx.raw("lock table staff_sign_in_log in access exclusive mode");
           for (const email of ["flooded@shop.test", "nobody-flood@shop.test"]) {
@@ -859,7 +869,7 @@ medusaIntegrationTestRunner({
             ...ok,
           }) as Promise<Answer>;
         // Neither the lookup nor the token can be done while these are locked.
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         let known: Answer, unknown: Answer;
         try {
           await trx.raw(
@@ -906,7 +916,7 @@ medusaIntegrationTestRunner({
           "auth.password_reset_completed",
           "auth.session_expired",
         ] as const;
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         try {
           await trx.raw("lock table staff_sign_in_log in access exclusive mode");
           for (let i = 0; i < SIGN_IN_LOG_MAX_WAITING + 500; i++) {
@@ -1285,7 +1295,7 @@ medusaIntegrationTestRunner({
               : container.resolve(key),
         };
         const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         try {
           await trx.raw("lock table staff_sign_in_log in access exclusive mode");
           for (let i = 0; i < SIGN_IN_LOG_MAX_WAITING + 1; i++) {
@@ -1330,7 +1340,7 @@ medusaIntegrationTestRunner({
         expect(rows).toContainEqual({ action: "auth.login", detail: null });
         expect(rows).toContainEqual({ action: LEFT_OUT, detail: "no_staff_user 4" });
 
-        const trx = await pg().transaction();
+        const trx = await lockingTrx();
         try {
           await trx.raw("lock table staff_sign_in_log in access exclusive mode");
           recordSignIn(req, "auth.login", { userId: "user_last" });
@@ -1343,11 +1353,14 @@ medusaIntegrationTestRunner({
         // Work after an answer that is stuck: the rows and numbers that wait are written anyway.
         let release = () => {};
         afterAnswer(new Promise<void>((done) => (release = done)));
+        letGo.push(release);
         try {
           recordSignIn(req, "auth.login", { userId: "user_last" });
           outsiders(3);
           await signInLogBeforeStop(2000);
-          expect(await signIns("auth.login")).toHaveLength(3);
+          // Read directly: `signIns` waits for the work that is stuck here.
+          const logins = await pg()("staff_sign_in_log").where({ action: "auth.login" });
+          expect(logins).toHaveLength(3);
           const numbers = await pg()("staff_sign_in_log")
             .select("detail")
             .where("action", LEFT_OUT);
