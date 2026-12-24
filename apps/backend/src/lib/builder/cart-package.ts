@@ -103,15 +103,27 @@ export function editState(
 }
 
 /**
+ * What a cart line from an accepted quotation carries (issue 2054). The customer accepted this
+ * price: Medusa takes no promotion off a line that is not discountable, automatic or typed.
+ * Other lines of the cart keep theirs. `quotation_accept` is the attempt that added the line.
+ */
+export const quotationLine = (attempt: string) => ({
+  is_discountable: false,
+  metadata: { quotation_accept: attempt },
+});
+
+/**
  * Prices the package and adds it to the cart; returns its id. Not ready (status ≠ ok): throws.
  * With `replace`, that package's lines (in this cart) are removed once the new one is in: on a
- * failure in between the cart has both, never neither.
+ * failure in between the cart has both, never neither. `quotation`: the attempt to accept a
+ * quotation that adds it (`quotationLine`).
  */
 export async function addPackage(
   container: MedusaContainer,
   cartId: string,
   body: AddPackageBody,
   customerId: string | null = null,
+  quotation?: string,
 ): Promise<{ package_id: string; requested: SecurityResult["requested"] }> {
   if (body.source.kind === "security") {
     return addSecurityPackage(container, cartId, body.source, body.replace, customerId);
@@ -136,7 +148,7 @@ export async function addPackage(
     ),
     install: result.installation.mode,
   };
-  await addLines(container, cartId, pkg, result.lines, body.replace);
+  await addLines(container, cartId, pkg, result.lines, body.replace, quotation);
   return { package_id: id, requested: [] };
 }
 
@@ -184,14 +196,17 @@ async function addLines(
   pkg: PackageMeta,
   lines: { variant_id: string; quantity: number; role: string }[],
   replace: string | undefined,
+  quotation?: string,
 ) {
+  const quoted = quotation ? quotationLine(quotation) : undefined;
   await addToCartWorkflow(container).run({
     input: {
       cart_id: cartId,
       items: lines.map((l) => ({
         variant_id: l.variant_id,
         quantity: l.quantity,
-        metadata: { package: { ...pkg, role: l.role } },
+        ...quoted,
+        metadata: { ...quoted?.metadata, package: { ...pkg, role: l.role } },
       })),
       // The stock check leaves out the package that goes (issue 1775).
       ...(replace && { additional_data: { replaces_package: replace } }),

@@ -68,6 +68,7 @@ describe("applyCoupon", () => {
     ["coupon_expired", "expired"],
     ["coupon_not_applicable", "notApplicable"],
     ["coupon_login", "login"],
+    ["coupon_quotation", "quotation"],
     ["coupon_already_applied", "notApplicable"],
   ])("a refused code (%s) gives the reason %s and no re-render", async (code, reason) => {
     answer = { status: 400, body: { type: "invalid_data", code, message: "no" } };
