@@ -1032,7 +1032,7 @@
     "stock": "Some items are no longer available in that quantity. Please review your cart.",
     "pickupOff": "Store pickup is not available right now. Please choose home delivery.",
     "zoneOff": "We cannot deliver to this district right now. Choose store pickup if it is offered here, or contact us.",
-    "noMethods": "You cannot order here right now. Your cart is saved. Please contact us and we will help you order.",
+    "noMethods": "Sorry, ordering on our website is not possible right now. Your cart is saved. Please contact us and we will help you order.",
     "error": "We could not place your order. Please try again or call us.",
     "empty": "Your cart is empty, or this order was already placed.",
     "rights": "© {year} {name}"

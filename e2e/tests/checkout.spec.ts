@@ -855,10 +855,10 @@ test("no option has a price: checkout says what to do, in English and Bangla", a
 }) => {
   const all = ["delivery-dhaka", "delivery-outside-dhaka", "store-pickup"];
   await withoutPrice(page, isMobile, all);
-  await expect(page.getByText("You cannot order here right now.")).toBeVisible();
+  await expect(page.getByText("Sorry, ordering on our website is not possible right now.")).toBeVisible();
   await expect(page.locator('input[name="method"]')).toHaveCount(0);
   await page.goto("/bn/checkout");
-  await expect(page.getByText("এখন এখানে অর্ডার করা যাচ্ছে না।")).toBeVisible();
+  await expect(page.getByText("দুঃখিত, এই মুহূর্তে ওয়েবসাইটে অর্ডার নেওয়া যাচ্ছে না।")).toBeVisible();
 });
 
 test("the price is cleared while checkout is open: no order, and the text goes with store pickup", async ({
