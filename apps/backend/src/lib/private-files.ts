@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
+import { CUSTOMER_FILE } from "../modules/file-r2/service";
 
 // Private files whose record is gone or blanked (issue 1927): attachments of contact tickets and
 // PDFs of quotations. Their keys go on a list (`private_file_deletion`, demand module) in the same
@@ -16,9 +17,6 @@ const pgOf = (container: MedusaContainer) =>
 const BATCH = 100;
 /** So many failures in a row end a run of the job: the storage is down. */
 const FAILURES_IN_A_ROW = 5;
-
-/** Only these files are ever deleted here (`private/` on R2, `private-` on a local disk). */
-const PRIVATE_FILE = /^private[/-][^/]*(contact-ticket|builder-quotation)-/;
 
 /** Puts files on the list, inside the caller's transaction. Returns their keys. */
 export async function listPrivateFiles(trx: unknown, keys: unknown[]): Promise<string[]> {
@@ -52,7 +50,7 @@ export async function deletePrivateFiles(
   for (const key of keys) {
     if (inARow >= failuresInARow) break;
     try {
-      if (!PRIVATE_FILE.test(key)) throw new Error("not a private file of a ticket or quotation");
+      if (!CUSTOMER_FILE.test(key)) throw new Error("not a private file of a ticket or quotation");
       await files.deleteFiles(key);
       await pg.raw(`delete from private_file_deletion where file_key = ?`, [key]);
       deleted++;

@@ -162,18 +162,21 @@ describe("deleting private files (#1927)", () => {
   });
   beforeEach(() => {
     asked = [];
+    logger.error.mockClear();
   });
   afterAll(async () => {
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
   });
 
+  const logger = { error: jest.fn() };
+  /** With Medusa's own provider behind it. */
   const service = () => {
     const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     return new R2FileProviderService(
-      { logger: console as never },
-      { ...options, private: { ...options.private, endpoint } },
-      () => ({ delete: jest.fn() }) as never,
+      { logger: logger as never },
+      { ...options, private: { ...options.private, endpoint, region: "auto" } },
+      undefined,
       300,
     );
   };
@@ -184,26 +187,51 @@ describe("deleting private files (#1927)", () => {
 
   it("asks the private bucket for one file at a time", async () => {
     answer = (_, res) => res.writeHead(204).end();
-    await service().delete([{ fileKey: "private/a.png" }, { fileKey: "private/b.pdf" }]);
+    await service().delete([
+      { fileKey: "private/contact-ticket-a.png" },
+      { fileKey: "private/builder-quotation-b.pdf" },
+    ]);
     expect(asked).toEqual([
-      "DELETE /shop-private/private/a.png",
-      "DELETE /shop-private/private/b.pdf",
+      "DELETE /shop-private/private/contact-ticket-a.png",
+      "DELETE /shop-private/private/builder-quotation-b.pdf",
     ]);
   });
 
   it("a file that is gone already counts as deleted; a missing bucket does not", async () => {
     answer = error(404, "NoSuchKey");
-    await expect(service().delete({ fileKey: "private/a.png" })).resolves.toBeUndefined();
+    await expect(
+      service().delete({ fileKey: "private/contact-ticket-a.png" }),
+    ).resolves.toBeUndefined();
     answer = error(404, "NoSuchBucket");
-    await expect(service().delete({ fileKey: "private/a.png" })).rejects.toThrow();
+    await expect(service().delete({ fileKey: "private/contact-ticket-a.png" })).rejects.toThrow();
   });
 
   it("throws when access is refused, and when there is no answer in time", async () => {
     answer = error(403, "AccessDenied");
-    await expect(service().delete({ fileKey: "private/a.png" })).rejects.toThrow();
+    await expect(service().delete({ fileKey: "private/contact-ticket-a.png" })).rejects.toThrow();
     answer = () => undefined;
     const started = Date.now();
-    await expect(service().delete({ fileKey: "private/a.png" })).rejects.toThrow();
+    await expect(service().delete({ fileKey: "private/contact-ticket-a.png" })).rejects.toThrow();
     expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it("another private file that cannot be deleted is logged and stops nothing", async () => {
+    // Medusa's product import deletes its CSV last, when the products are saved.
+    answer = error(403, "AccessDenied");
+    await expect(
+      service().delete([
+        { fileKey: "private/products-01JABC.csv" },
+        { fileKey: "private/products-01JABC.csv.json" },
+      ]),
+    ).resolves.toBeUndefined();
+    expect(asked).toHaveLength(1);
+    expect(logger.error.mock.calls).toEqual([[expect.objectContaining({ name: "AccessDenied" })]]);
+
+    await expect(
+      service().delete([
+        { fileKey: "private/products-01JABC.csv" },
+        { fileKey: "private/contact-ticket-a.png" },
+      ]),
+    ).rejects.toThrow();
   });
 });

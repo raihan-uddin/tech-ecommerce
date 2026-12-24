@@ -138,24 +138,30 @@ export default function SystemStatusPage() {
           />
         </>
       )}
+      {data && (
+        <div className="px-6 py-4">
+          <Heading level="h2">{t({ en: "Private files", bn: "ব্যক্তিগত ফাইল" })}</Heading>
+          {data.private_files === null && (
+            <Help
+              en="The number of private files could not be read just now."
+              bn="ব্যক্তিগত ফাইলের সংখ্যা এখন পাওয়া যায়নি।"
+            />
+          )}
+        </div>
+      )}
       {typeof data?.private_files === "number" && (
-        <>
-          <div className="px-6 py-4">
-            <Heading level="h2">{t({ en: "Private files", bn: "ব্যক্তিগত ফাইল" })}</Heading>
-          </div>
-          <Count
-            n={data.private_files}
-            bad="orange"
-            label={{
-              en: "Private files waiting to be deleted",
-              bn: "মুছে ফেলার অপেক্ষায় থাকা ব্যক্তিগত ফাইল",
-            }}
-            help={{
-              en: "Files from customers' messages and quotations that could not be deleted for more than a day. The shop tries again every hour. If the number does not go down, tell the developer.",
-              bn: "গ্রাহকদের মেসেজ ও কোটেশনের যে ফাইলগুলো এক দিনের বেশি সময়েও মোছা যায়নি। শপ প্রতি ঘণ্টায় আবার চেষ্টা করে। সংখ্যা না কমলে ডেভেলপারকে জানান।",
-            }}
-          />
-        </>
+        <Count
+          n={data.private_files}
+          bad="orange"
+          label={{
+            en: "Private files waiting to be deleted",
+            bn: "মুছে ফেলার অপেক্ষায় থাকা ব্যক্তিগত ফাইল",
+          }}
+          help={{
+            en: "Files from customers' messages and quotations that could not be deleted for more than a day. The shop tries again every hour. If the number does not go down, tell the developer.",
+            bn: "গ্রাহকদের মেসেজ ও কোটেশনের যে ফাইলগুলো এক দিনের বেশি সময়েও মোছা যায়নি। শপ প্রতি ঘণ্টায় আবার চেষ্টা করে। সংখ্যা না কমলে ডেভেলপারকে জানান।",
+          }}
+        />
       )}
     </Container>
   );
