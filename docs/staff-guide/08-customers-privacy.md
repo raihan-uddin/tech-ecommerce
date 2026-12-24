@@ -52,7 +52,7 @@ A customer may ask for a copy of their data, or ask you to delete it. Answer eve
 
 **Does the request come by phone or email? First check who is asking.** Reply to the email saved on the account, or call the saved phone number back. Never use a number or an address that the person gives you now. Write down who asked, how and when.
 
-Then search **Customers** by phone and by email. Somebody who also ordered without an account can be in the list more than once. Do the steps below for each entry that belongs to this person, and only for those. Compare the name, phone and email each time. Not sure about an entry? Do not touch it.
+Then search **Customers** by phone and by email. Somebody who also ordered without an account can be in the list more than once. Before you erase, search **Orders** by the customer's phone and email too. Do the steps for each customer record that belongs to this person, and only for those. Compare the name, phone and email each time. Not sure about one? Do not touch it.
 
 **The customer can also ask in their own account**, under Profile & Security. You see these requests in **Demand → Account deletion** and on the page of the customer. You need not check who is asking: they confirmed it with their password or Google login. Nothing is deleted by itself, and the customer can still withdraw it. Did they change their mind? Press **Close without deleting** in the card **Personal data**. Confirm with **Close request**. No email is sent, so tell the customer yourself.
 
@@ -77,7 +77,8 @@ Does the customer also want a copy? Make and send it first.
 6. Is this the right customer? Type `ERASE` and press **Erase**. **This cannot be undone.**
 7. Tell the customer that the data is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself.
 8. Did the customer send a message through the contact form or the builder? A copy is in the shop's inbox. Delete that email by hand.
-9. Delete your note from step 1.
+9. Search **Orders** again by phone and email: no order of this person should come up any more.
+10. Delete your note from step 1.
 
 **Say what stays:** orders and amounts for the accounts, the text of reviews without the name, the records of the payment company, notes on refunds, and old backups until they expire.
 
