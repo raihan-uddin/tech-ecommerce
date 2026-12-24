@@ -20,6 +20,7 @@ const status = (over: Partial<SystemStatus["parts"]> = {}, purge = {}): SystemSt
     ...over,
   },
   purge: { last_at: "2026-12-24T12:00:00.000Z", last_failed_at: null, ...purge },
+  email_test_mode: false,
   emails: null,
 });
 const en = (lines: { en: string }[]) => lines.map((l) => l.en);
@@ -30,6 +31,12 @@ describe("System status page (#1821)", () => {
     expect(en(partLines("search", status({ search: "down" })))).toEqual([
       "Wait a few minutes. If it still doesn't work, tell the developer.",
     ]);
+  });
+
+  it("email in test mode says that nothing is delivered", () => {
+    expect(partLines("email", status())).toEqual([]);
+    const lines = partLines("email", { ...status(), email_test_mode: true });
+    expect(en(lines)).toEqual([expect.stringMatching(/^Test mode is on: .* delivers none\./)]);
   });
 
   it("the refresh at Cloudflare has its own line: waiting alone changes nothing", () => {

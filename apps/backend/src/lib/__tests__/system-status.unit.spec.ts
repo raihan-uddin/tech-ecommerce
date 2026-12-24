@@ -14,6 +14,8 @@ let brevo: () => Promise<Response>;
 let bucket: (url: string) => Promise<Response>;
 let raw: jest.Mock;
 let emailOn: boolean;
+let emailMode: string;
+let keyReadable: boolean;
 const calls: string[] = [];
 
 const scope = {
@@ -21,7 +23,10 @@ const scope = {
     ({
       [ContainerRegistrationKeys.PG_CONNECTION]: { raw },
       [INTEGRATIONS_MODULE]: {
-        getConfig: async () => (emailOn ? { slug: "email", values: { api_key: KEY } } : null),
+        getConfig: async () => {
+          if (!keyReadable) throw new Error("connect ECONNREFUSED 10.0.0.5:5432");
+          return emailOn ? { slug: "email", values: { api_key: KEY, mode: emailMode } } : null;
+        },
       },
       [Modules.FILE]: {
         retrieveFile: async (id: string) => ({ id, url: `https://files.test/${id}?sig=${KEY}` }),
@@ -43,7 +48,8 @@ beforeEach(() => {
   delete process.env.REDIS_URL;
   forgetSystemStatus();
   calls.length = 0;
-  emailOn = true;
+  emailOn = keyReadable = true;
+  emailMode = "live";
   raw = jest.fn(async () => ({ rows: [{ waiting: "2", failed: "1" }] }));
   search = async () => Response.json({ results: [] });
   brevo = async () => Response.json({ email: "owner@example.test" });
@@ -107,6 +113,21 @@ describe("system status (#1821)", () => {
     expect(text).not.toMatch(/https?:|\.test|ECONN|NoSuch|invalid_api_key|10\.0\.0/);
   });
 
+  it("the database is down: Brevo was not asked, so email is not known", async () => {
+    keyReadable = false;
+    raw.mockRejectedValue(new Error("connect ECONNREFUSED 10.0.0.5:5432"));
+    expect((await systemStatus(scope)).parts).toMatchObject({ database: "down", email: "unknown" });
+    expect(calls.some((url) => url.includes("brevo"))).toBe(false);
+  });
+
+  it("test mode is told apart from real sending", async () => {
+    expect((await systemStatus(scope)).email_test_mode).toBe(false);
+    forgetSystemStatus();
+    emailMode = "sandbox";
+    const { parts, email_test_mode } = await systemStatus(scope);
+    expect([parts.email, email_test_mode]).toEqual(["ok", true]);
+  });
+
   it("services that hang are all given up after the same few seconds", async () => {
     search = brevo = bucket = never;
     raw.mockImplementation(never);
@@ -153,5 +174,19 @@ describe("system status (#1821)", () => {
     expect(worked.parts.purge).toBe("ok");
     expect(worked.purge.last_failed_at).toBe(failed.purge.last_failed_at);
     expect(worked.purge.last_at! > failed.purge.last_at!).toBe(true);
+  });
+
+  it("one refused group of a large refresh is a failed refresh, whichever ends last", async () => {
+    queuePurge(logger, {
+      urls: Array.from({ length: 150 }, (_, i) => `https://shop.example/${i}`),
+    });
+    const answer = async (_url: unknown, init?: RequestInit) => {
+      const first = String(init!.body).includes('"https://shop.example/0"');
+      if (first) return new Response("{}", { status: 429, headers: { "retry-after": "0.001" } });
+      await new Promise((r) => setTimeout(r, 50));
+      return new Response("{}");
+    };
+    expect(await flushPurge(process.env, answer as typeof fetch)).toBe(2);
+    expect((await systemStatus(scope)).parts.purge).toBe("down");
   });
 });

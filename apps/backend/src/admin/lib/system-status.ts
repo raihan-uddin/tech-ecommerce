@@ -9,6 +9,7 @@ export type SystemStatus = {
   checked_at: string;
   parts: Record<Part, State>;
   purge: { last_at: string | null; last_failed_at: string | null };
+  email_test_mode: boolean;
   emails: { waiting: number; failed: number; failed_days: number } | null;
 };
 
@@ -74,6 +75,10 @@ const WAIT: Text = {
   en: "Wait a few minutes. If it still doesn't work, tell the developer.",
   bn: "কয়েক মিনিট অপেক্ষা করুন। তারপরও না চললে ডেভেলপারকে জানান।",
 };
+const TEST_MODE: Text = {
+  en: "Test mode is on: Brevo accepts the emails but delivers none. To send real emails, set the mode to live in Integrations → Transactional email (Brevo).",
+  bn: "টেস্ট মোড চালু আছে: Brevo ইমেইল গ্রহণ করে, কিন্তু কাউকে পাঠায় না। আসল ইমেইল পাঠাতে ইন্টিগ্রেশন → Transactional email (Brevo)-তে মোড live করুন।",
+};
 /** This state is the result of the last refresh, not a new check: waiting changes nothing. */
 const NEXT_REFRESH: Text = {
   en: 'This state changes only when the shop refreshes a page again. If it still says "Doesn\'t work" after your next change, tell the developer.',
@@ -117,6 +122,9 @@ function purgeTimes({ last_at, last_failed_at }: SystemStatus["purge"]): Text[] 
 /** What stands under a part's help line. */
 export function partLines(part: Part, status: SystemStatus): Text[] {
   const state = status.parts[part];
+  if (part === "email" && status.email_test_mode) {
+    return [TEST_MODE, ...(state === "down" ? [WAIT] : [])];
+  }
   if (part !== "purge") return state === "down" ? [WAIT] : [];
   // Not known: Redis, which remembers the last refresh, is away, or there was none yet.
   if (state === "not_configured" || state === "unknown") return [];

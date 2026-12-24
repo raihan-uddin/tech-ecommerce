@@ -21,6 +21,8 @@ export type SystemStatus = {
   parts: Record<"database" | "redis" | "search" | "email" | "storage" | "purge", PartState>;
   /** When Cloudflare was last asked to drop pages, and when that last failed. */
   purge: { last_at: string | null; last_failed_at: string | null };
+  /** The email service is in test mode: it accepts emails and delivers none. */
+  email_test_mode: boolean;
   /** null: the numbers could not be read. */
   emails: Awaited<ReturnType<typeof emailOutbox>> | null;
 };
@@ -42,17 +44,25 @@ function checkSearch(): Promise<Check> | Check {
   return answers(async (signal) => !!(await meili(cfg, "GET", path, undefined, signal)));
 }
 
-/** The email service accepts the saved key. Nothing is sent. */
-async function checkEmail(scope: MedusaContainer): Promise<Check> {
-  let configured = true;
+/**
+ * The email service accepts the saved key. Nothing is sent. `unknown`: the key could not be read
+ * (the database is down), so the service was not asked.
+ */
+async function checkEmail(
+  scope: MedusaContainer,
+): Promise<{ state: PartState; testMode: boolean }> {
+  let cfg: BrevoConfig | null | undefined;
   const state = await answers(async (signal) => {
-    const cfg = await scope
+    const saved = await scope
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
-    configured = !!cfg;
-    return !!cfg && brevoAccepts(cfg.values as unknown as BrevoConfig, signal);
+    cfg = saved && (saved.values as unknown as BrevoConfig);
+    return !!cfg && brevoAccepts(cfg, signal);
   });
-  return configured ? state : "not_configured";
+  return {
+    state: cfg ? state : cfg === null ? "not_configured" : "unknown",
+    testMode: cfg?.mode === "sandbox",
+  };
 }
 
 /** Both buckets answer "no such file" for a file that never exists: reachable, and the keys fit. */
@@ -85,7 +95,7 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
       database,
       redis,
       search,
-      email,
+      email: email.state,
       storage,
       purge: !purge
         ? "not_configured"
@@ -96,6 +106,7 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
             : "ok",
     },
     purge: { last_at: purge?.at ?? null, last_failed_at: purge?.failed_at ?? null },
+    email_test_mode: email.testMode,
     emails,
   };
 }
