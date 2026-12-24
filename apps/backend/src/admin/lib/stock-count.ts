@@ -140,11 +140,23 @@ const rowKey = (r: { sku: string; location: string }) => JSON.stringify([r.sku, 
 
 /**
  * The rows whose stock moved between their first preview and a new one: the counted number is too
- * old. A row the new preview no longer lists moved too (its stock now equals the counted number).
+ * old. Stock that now equals the counted number may be this count, saved by an apply that timed
+ * out: `maybe_applied`.
  */
-export function movedSince(first: CountChange[], now: CountChange[]): CountChange[] {
-  const from = new Map(now.map((c) => [rowKey(c), c.from]));
-  return first.filter((c) => from.get(rowKey(c)) !== c.from);
+export function movedSince(
+  first: CountChange[],
+  now: Pick<CountPreview, "changes" | "correct">,
+): NotApplied[] {
+  const from = new Map(now.changes.map((c) => [rowKey(c), c.from]));
+  const correct = new Set(now.correct.map(rowKey));
+  return first
+    .filter((c) => from.get(rowKey(c)) !== c.from)
+    .map(({ line, sku, location }) => ({
+      line,
+      sku,
+      location,
+      problem: correct.has(rowKey({ sku, location })) ? "maybe_applied" : "stock_changed",
+    }));
 }
 
 /**

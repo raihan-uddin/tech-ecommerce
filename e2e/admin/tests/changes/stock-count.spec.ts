@@ -64,8 +64,11 @@ test("a count that stopped half way: the rows left out are shown and previewed a
   }
   // A time-out first, then the server's answer when only its first part could be written.
   let clicks = 0;
-  await page.route("**/admin/stock-count/apply", (route) => {
-    if (++clicks === 1) return route.fulfill({ status: 504, json: { message: "Gateway Timeout" } });
+  await page.route("**/admin/stock-count/apply", async (route) => {
+    if (++clicks === 1) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return route.fulfill({ status: 504, json: { message: "Gateway Timeout" } });
+    }
     if (clicks > 2) return route.continue();
     return route.fulfill({
       json: {
@@ -97,6 +100,7 @@ test("a count that stopped half way: the rows left out are shown and previewed a
     [left, 8],
     [moved, 9],
     [sold, 6],
+    ["NO-SUCH-SKU", 3],
   ]);
   const update = async (n = 4) => {
     await page.getByRole("button", { name: `Update ${n} stock quantities` }).click();
@@ -104,7 +108,11 @@ test("a count that stopped half way: the rows left out are shown and previewed a
   };
   const unsure = page.getByText("Some rows may already be saved. Check the Activity log");
   await update();
+  // No new file while the server is still answering about this one.
+  const uploadButton = page.getByRole("button", { name: "Upload filled sheet (CSV)" });
+  await expect(uploadButton).toBeDisabled();
   await expect(unsure).toBeVisible();
+  await expect(uploadButton).toBeEnabled();
   await update();
 
   await expect(page.getByText("Stock updated for 1 products.")).toBeVisible();
@@ -128,6 +136,10 @@ test("a count that stopped half way: the rows left out are shown and previewed a
   await sell(items[sold]!, 3);
   await page.getByRole("button", { name: "Preview these rows again" }).click();
   await expect(page.getByRole("button", { name: "Update 1 stock quantities" })).toBeVisible();
+  // The file's rejected row is not forgotten: not here, and not when no sheet is left.
+  const rejected = page.getByRole("row").filter({ hasText: "NO-SUCH-SKU" });
+  await expect(page.getByText("1 rows with a problem")).toBeVisible();
+  await expect(rejected).toContainText("No product has this SKU");
   await expect(page.getByRole("row").filter({ hasText: left })).toHaveCount(1);
   await expect(page.getByRole("row").filter({ hasText: saved })).toHaveCount(0);
   for (const sku of [moved, sold]) {
@@ -143,18 +155,34 @@ test("a count that stopped half way: the rows left out are shown and previewed a
   await expect(page.getByRole("row").filter({ hasText: left })).toContainText("count it again");
   await expect(page.getByRole("button", { name: "Update 1 stock quantities" })).toHaveCount(0);
   expect(await stockAt(owner, items[left]!, location.id)).toBe(4);
+  await expect(rejected).toBeVisible();
 
   // Another file keeps the list, less the product it finds already correct (`left`). Applying it
   // takes its own product off, and staff can dismiss the rest.
   await upload([
     [sold, 4],
     [left, 4],
+    [saved, 9],
+    ["NO-SUCH-SKU", 3],
   ]);
   await expect(page.getByRole("row").filter({ hasText: sold })).toHaveCount(2);
   await expect(page.getByRole("row").filter({ hasText: left })).toHaveCount(0);
   await expect(page.getByText("Count these 2 rows again")).toBeVisible();
+  // `saved` gets its counted number before the click, as after an apply that timed out: a 409,
+  // and the row says that it may be updated already. The good row and the rejected one stay.
+  await sell(items[saved]!, 9);
+  await update(2);
+  await expect(page.getByText("Count these 3 rows again")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: saved })).toContainText(
+    "may have been updated",
+  );
+  await expect(page.getByText("1 rows with a problem")).toBeVisible();
+  await expect(rejected).toBeVisible();
   await update(1);
-  await expect(page.getByText("Count these 1 rows again")).toBeVisible();
+  await expect(page.getByText("Stock updated for 1 products.")).toBeVisible();
+  await expect(page.getByText("1 rows were not used.")).toBeVisible();
+  await expect(rejected).toBeVisible();
+  await expect(page.getByText("Count these 2 rows again")).toBeVisible();
   await expect.poll(() => stockAt(owner, items[sold]!, location.id)).toBe(4);
   await expect(page.getByRole("row").filter({ hasText: sold })).toHaveCount(0);
   await page.getByRole("button", { name: "Dismiss this list" }).click();

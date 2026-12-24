@@ -66,11 +66,26 @@ describe("stock count screen (#318)", () => {
   });
 
   it("finds the rows whose stock moved since the first preview (issue 1726)", () => {
-    // A: 8 in stock, counted 9, two sold. C: one received, so stock now equals the old count.
+    // A: 8 in stock, counted 9, two sold. C: one received, so stock now equals the old count
     const first = [row("A", 8, 9), row("B", 5, 4), row("C", 8, 9), row("A", 3, 9, "Godown")];
-    const now = [row("A", 6, 9), row("B", 5, 4), row("A", 3, 9, "Godown")];
-    expect(movedSince(first, now)).toEqual([first[0], first[2]]);
-    expect(movedSince(first, first)).toEqual([]);
+    // (or an apply that timed out saved it). D: no longer sold, so neither changed nor correct.
+    first.push(row("D", 1, 2));
+    const now = {
+      changes: [row("A", 6, 9), row("B", 5, 4), row("A", 3, 9, "Godown")],
+      correct: [{ sku: "C", location: "Showroom" }],
+    };
+    const left = (sku: string, problem: string) => ({
+      line: 2,
+      sku,
+      location: "Showroom",
+      problem,
+    });
+    expect(movedSince(first, now)).toEqual([
+      left("A", "stock_changed"),
+      left("C", "maybe_applied"),
+      left("D", "stock_changed"),
+    ]);
+    expect(movedSince(first, { changes: first, correct: [] })).toEqual([]);
   });
 
   it("keeps the count-again list until a later count applies the product (issue 1726)", () => {
