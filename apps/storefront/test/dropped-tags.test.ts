@@ -1,4 +1,11 @@
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,6 +69,21 @@ describe("tags dropped before a restart", () => {
     vi.useRealTimers();
     expect(Object.keys(JSON.parse(readFileSync(file, "utf8"))).sort()).toEqual(["a", "b"]);
     expect(readdirSync(join(file, ".."))).toEqual(["dropped-tags.json"]);
+  });
+
+  it("the shop stops right after a drop: it is saved on the way out", async () => {
+    const shop = await start();
+    const before = new Set(process.listeners("exit"));
+    shop.loadDroppedTags();
+    const leave = process.listeners("exit").find((l) => !before.has(l))!;
+    leave(0);
+    expect(existsSync(file)).toBe(false);
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    shop.saveDroppedTagsSoon();
+    await shop.drop("a");
+    leave(0);
+    vi.useRealTimers();
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["a"]);
   });
 
   it("the list does not grow without end, and what is left out brings no old page back", async () => {
