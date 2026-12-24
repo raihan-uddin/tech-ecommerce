@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage, typeArea } from "./helpers.ts";
+import { addFromProductPage, holdScripts, typeArea } from "./helpers.ts";
 
 // Forms of a tab that is older than the last deploy, or without a connection (issue 1847):
 // nothing is lost, nothing happens twice, and no page turns into the error page. Mock Store API
@@ -99,6 +99,29 @@ test.describe("old tab", () => {
     await addButton(page).click();
     await expect(page.getByText("Could not add to cart").first()).toBeVisible();
     expect(await reloaded(page)).toBe(false);
+    await expect(count(page)).toHaveCount(0);
+  });
+
+  test("Quick view tapped before the page is ready: it opens, and Add to Cart says to try again", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "phones have no Quick view");
+    const release = await holdScripts(page);
+    await page.goto("/cctv-camera", { waitUntil: "commit" });
+    await oldTab(page);
+    await page
+      .getByRole("button", { name: /^Quick view/ })
+      .first()
+      .click();
+    release();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await mark(page);
+    await dialog.getByRole("button", { name: "Add to Cart" }).click();
+    await expect(page.getByTestId("toast").filter({ hasText: "just updated" })).toBeVisible();
+    expect(await reloaded(page)).toBe(true);
+    await expect(dialog).toHaveCount(0);
     await expect(count(page)).toHaveCount(0);
   });
 

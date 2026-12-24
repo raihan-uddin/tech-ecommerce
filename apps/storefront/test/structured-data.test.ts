@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { BusinessSettings } from "../src/lib/data/settings.ts";
 import {
   breadcrumbListJsonLd,
   itemListJsonLd,
@@ -46,6 +47,26 @@ describe("organizationJsonLd", () => {
       },
       sameAs: ["https://facebook.com/shop"],
     });
+  });
+});
+
+describe("tax numbers (issue 366)", () => {
+  const ld = (legal: BusinessSettings["legal"]) => [
+    organizationJsonLd({ ...base, settings: legal ? { legal } : {} }),
+    localBusiness(legal ? { legal } : {}, "https://shop.test/contact", "Shop"),
+  ];
+
+  it("has the TIN and BIN the shop entered, on both records", () => {
+    for (const d of ld({ tin: "000000000000", bin: " 000000000 " }))
+      expect(d).toMatchObject({ taxID: "000000000000", vatID: "000000000" });
+  });
+
+  it("leaves out a number that is not entered, and the other legal ids", () => {
+    for (const d of [...ld(undefined), ...ld({ tin: "", bin: " ", trade_licence: "TRAD/0000" })]) {
+      expect(d).not.toHaveProperty("taxID");
+      expect(d).not.toHaveProperty("vatID");
+      expect(JSON.stringify(d)).not.toContain("TRAD/0000");
+    }
   });
 });
 
