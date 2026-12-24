@@ -149,6 +149,7 @@ medusaIntegrationTestRunner({
           "fulfilment",
           "out_for_delivery_at",
           "packed_at",
+          "parcel_did_not_arrive",
           "pickup_ready_at",
           "placed_at",
           "returns",

@@ -187,6 +187,7 @@ medusaIntegrationTestRunner({
               ...o.pick("camera")[0],
               title: "camera",
               requires_shipping: true,
+              short: 0,
               location_ids: [branch],
             },
           ],

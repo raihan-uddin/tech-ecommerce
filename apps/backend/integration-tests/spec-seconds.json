@@ -82,6 +82,7 @@
   "integration-tests/http/packing-location.spec.ts": 25,
   "integration-tests/http/page-content.spec.ts": 34,
   "integration-tests/http/parcel-label.spec.ts": 31,
+  "integration-tests/http/parcel-not-arrived.spec.ts": 40,
   "integration-tests/http/payment-logos.spec.ts": 9,
   "integration-tests/http/payment-methods.spec.ts": 13,
   "integration-tests/http/personal-data.spec.ts": 17,
