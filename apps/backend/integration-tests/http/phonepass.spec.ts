@@ -502,15 +502,20 @@ medusaIntegrationTestRunner({
             (await edit(phoneOnly.id, { email: "new@example.test" }, warehouse.headers)).status,
           ).toBe(403);
 
-          const refused: [string, unknown][] = [
-            [phoneOnly.id, "new@example.test"],
-            [withEmail.id, "new@example.test"],
-            [withEmail.id, "Rahim@example.test"],
-            [withEmail.id, null],
+          const changed = /^The email was not changed: .* only the customer can change it/;
+          const refused: [string, unknown, RegExp][] = [
+            [
+              phoneOnly.id,
+              "new@example.test",
+              /^The email was not added: .*the Owner uses the card/,
+            ],
+            [withEmail.id, "new@example.test", changed],
+            [withEmail.id, "Rahim@example.test", changed],
+            [withEmail.id, null, changed],
           ];
           for (const role of ["owner", "manager", "order_manager", "sales_showroom"]) {
             const { headers } = await staffUser(container, role);
-            for (const [id, email] of refused) {
+            for (const [id, email, message] of refused) {
               // Another field in the same request does not carry it through, or get saved.
               const res = await edit(id, { first_name: "Karim", email }, headers);
               expect([role, email, res.status, res.data.code]).toEqual([
@@ -519,6 +524,7 @@ medusaIntegrationTestRunner({
                 400,
                 "account_email",
               ]);
+              expect(res.data.message).toMatch(message);
             }
             // Other fields, and the email as it is, go through.
             expect((await edit(phoneOnly.id, { last_name: role }, headers)).status).toBe(200);

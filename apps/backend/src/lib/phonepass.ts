@@ -304,6 +304,16 @@ export async function adminPhonepassPhoneGuard(
   });
 }
 
+/** Who changes the email instead. An account without a mobile login signs in with Google. */
+function emailRefusal(hasEmail: boolean, phoneLogin: boolean): string {
+  if (!phoneLogin) {
+    return "The email was not changed: this customer signs in with Google, and the email comes from there.";
+  }
+  return hasEmail
+    ? "The email was not changed: this customer has an account, so only the customer can change it. They do that in the shop, under Profile & Security."
+    : "The email was not added: this customer has an account, so only the customer can add it. They do that in the shop, under Profile & Security. Did they forget the password? Then the Owner uses the card “Forgot the password, no email” on this customer's page.";
+}
+
 /**
  * POST /admin/customers/:id: nobody in the admin sets, changes or clears the email of a customer
  * with an account. Password reset links go to that address, so only the customer changes it, with
@@ -341,8 +351,6 @@ export async function adminAccountEmailGuard(
   res.status(400).json({
     type: "invalid_data",
     code: ACCOUNT_EMAIL,
-    message:
-      "This customer has an account, so the email cannot be changed here. " +
-      "The customer changes it in the shop, on their Profile page.",
+    message: emailRefusal(!!customer.email, !!(await loginPhoneOfCustomer(req.scope, id))),
   });
 }

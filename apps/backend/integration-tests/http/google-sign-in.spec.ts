@@ -7,6 +7,7 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import GoogleAuthService from "../../src/modules/auth-google/service";
 import { loadAllClients } from "../helpers/clients";
+import { seedRoles, staffUser } from "../helpers/staff";
 
 // The "new way to sign in" email (issue 1557) is checked as a call; nothing is sent.
 jest.mock("../../src/lib/google-connect-grant", () => ({
@@ -194,6 +195,24 @@ medusaIntegrationTestRunner({
         }
         const me = await api.get("/store/customers/me", { headers, ...ok });
         expect(me.data.customer.phone).toBe("01712345678");
+      });
+
+      it("staff cannot change the email of an account that signs in with Google; the answer says where it comes from", async () => {
+        const token = await googleToken("rahim@example.test");
+        await finish(token);
+        const container = getContainer();
+        await seedRoles(container);
+        const { headers } = await staffUser(container, "owner");
+        const [customer] = await container
+          .resolve(Modules.CUSTOMER)
+          .listCustomers({ email: "rahim@example.test" });
+        const res = await api.post(
+          `/admin/customers/${customer!.id}`,
+          { email: "new@example.test" },
+          { headers, ...ok },
+        );
+        expect([res.status, res.data.code]).toEqual([400, "account_email"]);
+        expect(res.data.message).toMatch(/signs in with Google/);
       });
 
       it("an email already on an account: refused, never linked or duplicated", async () => {

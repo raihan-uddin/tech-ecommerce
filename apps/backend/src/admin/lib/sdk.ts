@@ -68,6 +68,14 @@ const KNOWN_BN: Record<string, string> = {
     "এই ঠিকানায় আজ আর লিংক পাঠানো যাবে না। আগামীকাল আবার চেষ্টা করুন।",
   "You can send 5 of these links an hour. Try again later.":
     "ঘণ্টায় এমন 5টি লিংক পাঠানো যায়। একটু পরে আবার চেষ্টা করুন।",
+  "The email was not changed: this customer has an account, so only the customer can change it. They do that in the shop, under Profile & Security.":
+    'ইমেইল বদলানো হয়নি: এই গ্রাহকের অ্যাকাউন্ট আছে, তাই শুধু গ্রাহক নিজে এটি বদলাতে পারেন। ওয়েবসাইটে লগইন করে "প্রোফাইল ও নিরাপত্তা" পেজ থেকে বদলাতে হবে।',
+  "The email was not added: this customer has an account, so only the customer can add it. They do that in the shop, under Profile & Security. Did they forget the password? Then the Owner uses the card “Forgot the password, no email” on this customer's page.":
+    'ইমেইল যোগ হয়নি: এই গ্রাহকের অ্যাকাউন্ট আছে, তাই শুধু গ্রাহক নিজে এটি যোগ করতে পারেন। ওয়েবসাইটে লগইন করে "প্রোফাইল ও নিরাপত্তা" পেজ থেকে যোগ করতে হবে। পাসওয়ার্ড ভুলে গেছেন? তাহলে মালিক এই গ্রাহকের পেজে “পাসওয়ার্ড ভুলে গেছেন, ইমেইল নেই” কার্ডটি ব্যবহার করবেন।',
+  "The email was not changed: this customer signs in with Google, and the email comes from there.":
+    "ইমেইল বদলানো হয়নি: এই গ্রাহক Google দিয়ে লগইন করেন, ইমেইলটি সেখান থেকেই আসে।",
+  "This customer signs in with this mobile number, so it cannot be changed here. Ask the customer to register again with the new number, or contact a developer.":
+    "এই গ্রাহক এই মোবাইল নম্বর দিয়ে লগইন করেন, তাই এখানে এটি বদলানো যায় না। গ্রাহককে নতুন নম্বর দিয়ে আবার অ্যাকাউন্ট খুলতে বলুন, অথবা ডেভেলপারকে জানান।",
   // src/lib/return-notice.ts (issue 1835)
   "The message can have at most 500 characters.": "মেসেজ সর্বোচ্চ 500 অক্ষরের হতে পারে।",
   "A message is only for a return the customer asked for, after it was declined or cancelled.":
