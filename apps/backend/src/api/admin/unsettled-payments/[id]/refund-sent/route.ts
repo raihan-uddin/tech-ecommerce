@@ -12,10 +12,14 @@ export const RefundSentBody = z
   .object({
     amount: z.number().positive().multipleOf(0.01),
     refund_reference: z.string().trim().min(3).max(100),
+    unlisted: z.boolean().optional(),
   })
   .strict();
 
-export const REFUND_SENT_REFUSED: Record<Exclude<RefundSentResult, "recorded">, string> = {
+export const REFUND_SENT_REFUSED: Record<
+  Exclude<RefundSentResult, "recorded" | "not_listed">,
+  string
+> = {
   gone:
     "Nothing was recorded: this payment has nothing left to refund. A refund was already recorded, or its order was placed. If you have just sent money, check the merchant panel and the order before you do anything else. Reload the page. / " +
     "কিছু রেকর্ড করা হয়নি: এই পেমেন্টে রিফান্ড করার আর কিছু বাকি নেই। রিফান্ড আগেই রেকর্ড করা হয়েছে, অথবা এর অর্ডার তৈরি হয়ে গেছে। এইমাত্র টাকা পাঠিয়ে থাকলে অন্য কিছু করার আগে মার্চেন্ট প্যানেল ও অর্ডারটি দেখুন। পেজটি রিলোড করুন।",
@@ -38,8 +42,11 @@ export const REFUND_SENT_REFUSED: Record<Exclude<RefundSentResult, "recorded">, 
 
 /**
  * POST /admin/unsettled-payments/:id/refund-sent {amount, refund_reference} (`refunds.create`):
- * staff sent this money back from the merchant panel. Recorded and audited; no gateway is
- * called. 409 with the reason when there is nothing (or less) left to refund.
+ * staff sent this money back from the merchant panel. Recorded and audited; no gateway is asked
+ * to send anything. 409 with the reason when there is nothing (or less) left to refund.
+ *
+ * `{ok: false, warning: "not_listed"}`: nothing was saved, because the gateway (bKash) does not
+ * list a refund with this reference. The same request with `unlisted: true` saves it anyway.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof RefundSentBody>>,
@@ -47,8 +54,12 @@ export async function POST(
 ) {
   const actor = auditActor(req);
   if (refuseUnlessStaff(actor, res)) return;
-  const { amount, refund_reference } = req.validatedBody;
-  const result = await refundSentByHand(req.params.id!, amount, refund_reference, actor);
+  const { amount, refund_reference, unlisted } = req.validatedBody;
+  const result = await refundSentByHand(req.params.id!, amount, refund_reference, actor, unlisted);
+  if (result === "not_listed") {
+    res.json({ ok: false, warning: result });
+    return;
+  }
   if (result === "recorded") {
     res.json({ ok: true });
     return;

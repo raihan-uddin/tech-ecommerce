@@ -1,12 +1,20 @@
 import { container as appContainer } from "@medusajs/framework";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
-import { recordAudit, type AuditActor } from "../audit/record";
+import {
+  ChangeActionType,
+  ContainerRegistrationKeys,
+  generateEntityId,
+  MedusaError,
+  Modules,
+  OrderChangeType,
+} from "@medusajs/framework/utils";
+import { actorEmail, recordAuditInTransaction, type AuditActor } from "../audit/record";
 import { bookingOf, pendingOf, type FulfilmentRow } from "../courier-api/booking";
 import { formatPriceExact } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
 import { openRefundReason, openRefundsOf } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
+import { refundListed } from "./listed-refunds";
 
 // Money a gateway took that no order counts (issue 518): the cart never became an order, or it
 // became one with another payment (paid online, that failed, then cash on delivery: the customer
@@ -16,7 +24,8 @@ import { GATEWAYS, money, panelReference } from "./gateways";
 //   captured - refunded - counted for its order
 //
 // and staff decide about it here: count it for the order, or send it back from the merchant
-// panel and record that. No gateway is ever called and there is no table of our own: a refund
+// panel and record that. No gateway is ever asked to send money (bKash is only asked whether it
+// lists the refund staff typed), and there is no table of our own: a refund
 // sent by hand is Medusa's own `refund` row with the panel's reference as its note, so the
 // cancel guard, a late notification and Medusa's refund limit all see it.
 //
@@ -65,6 +74,7 @@ export type Row = {
   display_id: number | null;
   order_status: string | null;
   currency_code: string | null;
+  collection_id: string;
   newer_id: string | null;
   newer_display_id: number | null;
 };
@@ -108,6 +118,7 @@ async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise
             coalesce(sa.last_name, ba.last_name) as last_name,
             coalesce(sa.phone, ba.phone) as phone,
             cpc.cart_id, o.id as order_id, o.display_id, o.status as order_status, o.currency_code,
+            p.payment_collection_id as collection_id,
             newer.id as newer_id, newer.display_id as newer_display_id
        from payment p
        left join cart_payment_collection cpc
@@ -199,10 +210,33 @@ export const settleFirst = (amount: number) => ({
   bn: `${formatPriceExact(amount)} অনলাইন পেমেন্ট এই অর্ডারে ধরা হয়নি। পার্সেল পাঠানোর আগে অর্ডার কিউ পেজে ঠিক করুন।`,
 });
 
-type Payments = {
-  createRefunds: (data: Record<string, unknown>) => Promise<{ id: string }>;
-  cancelPayment: (id: string) => Promise<unknown>;
+type Context = { transactionManager: { getTransactionContext: () => Trx } };
+/** Medusa's order module, with the shared context its own methods pass on. */
+type Orders = {
+  baseRepository_: {
+    transaction: <T>(fn: (m: Context["transactionManager"]) => Promise<T>) => Promise<T>;
+  };
+  addOrderTransactions: (data: Record<string, unknown>, context: Context) => Promise<unknown>;
+  createOrderChange: (
+    data: Record<string, unknown>,
+    context: Context,
+  ) => Promise<{ id: string; version: number }>;
+  addOrderAction: (data: Record<string, unknown>, context: Context) => Promise<unknown>;
+  confirmOrderChange: (data: { id: string }[], context: Context) => Promise<unknown>;
 };
+export type Trx = Pick<Knex, "raw">;
+
+/**
+ * One database transaction for a decision about money: the order's books (Medusa's order module
+ * joins it through `context`), the refund rows and the audit entry (`trx`) are all saved, or none
+ * is. A try that failed halfway leaves nothing, so staff simply try again.
+ */
+function together<T>(fn: (orders: Orders, context: Context, trx: Trx) => Promise<T>): Promise<T> {
+  const orders = appContainer.resolve(Modules.ORDER) as unknown as Orders;
+  return orders.baseRepository_.transaction((transactionManager) =>
+    fn(orders, { transactionManager }, transactionManager.getTransactionContext()),
+  );
+}
 
 /**
  * Runs `fn` with what is left of the payment, or null when nothing is (any more; with `settled`,
@@ -237,34 +271,59 @@ export async function withPayment<T>(
   return found.cart_id ? locking.execute(found.cart_id, locked, { timeout: 30 }) : locked();
 }
 
+/** Written in the transaction of the change it records. `email`: the staff member's. */
 export const auditPayment = (
+  trx: Trx,
   action: string,
   row: Row,
-  actor: AuditActor,
+  { actor, email }: Staff,
   after: Record<string, unknown>,
 ) =>
-  recordAudit(appContainer, {
-    actor,
-    action,
-    entity_type: "payment",
-    entity_id: row.session_id,
-    after: { gateway: gatewayOf(row).slug, reference: referenceOf(row), ...after },
-  });
+  recordAuditInTransaction(
+    trx,
+    {
+      actor,
+      action,
+      entity_type: "payment",
+      entity_id: row.session_id,
+      after: { gateway: gatewayOf(row).slug, reference: referenceOf(row), ...after },
+    },
+    email,
+  );
+
+export type Staff = { actor: AuditActor; email: string | null };
+export const staffOf = async (actor: AuditActor): Promise<Staff> => ({
+  actor,
+  email: await actorEmail(appContainer, actor.user_id),
+});
+/** `fn` in a transaction of its own, when the order's books do not change. */
+export const inTransaction = <T>(fn: (trx: Trx) => Promise<T>) => pg().transaction(fn);
 
 export type RefundSentResult =
-  "recorded" | "gone" | "too_much" | "repeated" | "unclear" | "already_sent" | "order_change_open";
+  | "recorded"
+  | "gone"
+  | "too_much"
+  | "repeated"
+  | "unclear"
+  | "already_sent"
+  | "order_change_open"
+  | "not_listed";
 
 /**
  * Staff sent `amount` of this payment back from the merchant panel, which gave `reference`.
  * Never more than what is left, one panel reference once per payment, and not while an earlier
  * refund of the payment is unclear, or sent and not recorded: that one is closed first.
+ * `not_listed`: the gateway can say, and lists no refund of this amount with this reference. Staff who are sure pass `unlisted`.
  */
 export async function refundSentByHand(
   paymentId: string,
   amount: number,
   reference: string,
   actor: AuditActor,
+  unlisted = false,
 ): Promise<RefundSentResult> {
+  if (!unlisted && (await refundListed(paymentId, reference, money(amount))) === false)
+    return "not_listed";
   const result = await withPayment(paymentId, async (row): Promise<RefundSentResult> => {
     const reason = openRefundReason(await openRefundsOf(paymentId));
     if (reason) return reason;
@@ -275,9 +334,6 @@ export async function refundSentByHand(
   });
   return result ?? "gone";
 }
-
-/** The workflow Medusa's own refund ends with; not exported, so run by its id. */
-const REFUND_CREDIT_LINE = "create-order-refund-credit-lines";
 
 /** What the order was paid beyond its total, in taka: giving that back leaves nothing to pay. */
 async function overpaid(orderId: string): Promise<number> {
@@ -306,6 +362,9 @@ export async function referenceUsed(paymentId: string, reference: string): Promi
  * refund without an entry there would be written by the payment's next refund, with that one's
  * amount. That part also gets a credit line, as in Medusa's own flow: without it the order would
  * owe the refunded money again, and its courier would ask for it. A cancelled order owes nothing.
+ *
+ * One transaction (`together`), with `close` in it: what the caller changes on the unclear refund
+ * that this one answers.
  */
 export async function recordRefund(
   row: Row,
@@ -313,38 +372,77 @@ export async function recordRefund(
   reference: string,
   actor: AuditActor,
   action = "payment.refund_sent_by_hand",
-): Promise<{ id: string }> {
+  close?: (trx: Trx, refundId: string) => Promise<void>,
+): Promise<void> {
   const taka = Number(money(amount));
-  const refund = await (appContainer.resolve(Modules.PAYMENT) as unknown as Payments).createRefunds(
-    {
-      payment: row.id,
-      amount: taka,
-      status: "succeeded",
-      note: reference,
-      created_by: actor.user_id,
-    },
-  );
-  if (row.order_id) {
-    const counted = Math.max(Number(money(taka - Number(row.uncounted))), 0);
-    const credit = row.order_status === "canceled" ? 0 : counted - (await overpaid(row.order_id));
-    await appContainer.resolve(Modules.ORDER).addOrderTransactions({
-      order_id: row.order_id,
-      amount: counted ? -counted : 0,
-      currency_code: row.currency_code!,
-      reference: "refund",
-      reference_id: refund.id,
-    });
-    if (credit > 0) {
-      await appContainer.resolve(Modules.WORKFLOW_ENGINE).run(REFUND_CREDIT_LINE, {
-        input: { order_id: row.order_id, amount: credit, created_by: actor.user_id ?? undefined },
-      });
+  const counted = Math.max(Number(money(taka - Number(row.uncounted))), 0);
+  const credit =
+    !row.order_id || row.order_status === "canceled" ? 0 : counted - (await overpaid(row.order_id));
+  const staff = await staffOf(actor);
+  const id = generateEntityId(undefined, "ref");
+  await together(async (orders, context, trx) => {
+    await trx.raw(
+      `insert into refund (id, payment_id, amount, raw_amount, status, note, created_by)
+       values (?, ?, ?, ?::jsonb, 'succeeded', ?, ?)`,
+      [
+        id,
+        row.id,
+        taka,
+        JSON.stringify({ value: String(taka), precision: 20 }),
+        reference,
+        actor.user_id,
+      ],
+    );
+    if (row.order_id) {
+      await orders.addOrderTransactions(
+        {
+          order_id: row.order_id,
+          amount: counted ? -counted : 0,
+          currency_code: row.currency_code!,
+          reference: "refund",
+          reference_id: id,
+        },
+        context,
+      );
+      if (credit > 0) await addCreditLine(orders, context, row, credit, actor);
     }
-  }
-  await auditPayment(action, row, actor, {
-    amount: money(amount),
-    refund_reference: reference,
+    await close?.(trx, id);
+    await auditPayment(trx, action, row, staff, {
+      amount: money(amount),
+      refund_reference: reference,
+    });
   });
-  return refund;
+}
+
+/** What Medusa's own refund ends with (its "create-order-refund-credit-lines" workflow). */
+async function addCreditLine(
+  orders: Orders,
+  context: Context,
+  { order_id, collection_id }: Row,
+  amount: number,
+  actor: AuditActor,
+) {
+  const change = await orders.createOrderChange(
+    {
+      change_type: OrderChangeType.CREDIT_LINE,
+      order_id,
+      created_by: actor.user_id ?? undefined,
+    },
+    context,
+  );
+  await orders.addOrderAction(
+    {
+      order_change_id: change.id,
+      order_id,
+      version: change.version,
+      action: ChangeActionType.CREDIT_LINE_ADD,
+      reference: "payment_collection",
+      reference_id: collection_id,
+      amount,
+    },
+    context,
+  );
+  await orders.confirmOrderChange([{ id: change.id }], context);
 }
 
 export type CountResult =
@@ -354,10 +452,10 @@ export type CountResult =
  * Staff count this online payment for the order of the same cart, so its courier collects
  * nothing: the order's open payments (cash on delivery) are cancelled and the money due is
  * written to the order as captured. In that order: if the server stops in between, no cash is
- * asked for and the payment is still unsettled. Money beyond what is due stays unsettled, to be
- * refunded.
+ * asked for, the payment is still unsettled and staff can do it again. Money beyond what is due
+ * stays unsettled, to be refunded.
  *
- * - `sent_out`: a parcel is booked or shipped with the cash to collect.
+ * - `sent_out`: a parcel is booked, shipped or handed over with the cash to collect.
  * - `does_not_fit`: the order needs no money, or more than this payment.
  */
 export async function countForOrder(paymentId: string, actor: AuditActor): Promise<CountResult> {
@@ -373,6 +471,7 @@ export async function countForOrder(paymentId: string, actor: AuditActor): Promi
         "summary.*",
         "fulfillments.id",
         "fulfillments.shipped_at",
+        "fulfillments.delivered_at",
         "fulfillments.canceled_at",
         "fulfillments.metadata",
         "payment_collections.payments.id",
@@ -392,27 +491,35 @@ export async function countForOrder(paymentId: string, actor: AuditActor): Promi
     };
     if (order.status === "canceled") return "no_order";
     const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
-    if (parcels.some((f) => f.shipped_at || bookingOf(f) || pendingOf(f))) return "sent_out";
+    if (parcels.some((f) => f.shipped_at || f.delivered_at || bookingOf(f) || pendingOf(f))) {
+      return "sent_out";
+    }
     const due = Number(money(Number(order.summary?.pending_difference ?? 0)));
     if (!(due > 0) || due > Number(row.amount)) return "does_not_fit";
 
     const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
-    const module = appContainer.resolve(Modules.PAYMENT) as unknown as Payments;
+    const module = appContainer.resolve(Modules.PAYMENT);
+    const staff = await staffOf(actor);
     for (const p of payments) {
       if (p.id !== paymentId && !p.canceled_at && !p.captures?.length) {
         await module.cancelPayment(p.id);
       }
     }
-    await appContainer.resolve(Modules.ORDER).addOrderTransactions({
-      order_id: row.order_id,
-      amount: due,
-      currency_code: order.currency_code,
-      reference: "capture",
-      reference_id: payments.find((p) => p.id === paymentId)!.captures![0]!.id,
-    });
-    await auditPayment("payment.counted_for_order", row, actor, {
-      amount: money(due),
-      order_id: row.order_id,
+    await together(async (orders, context, trx) => {
+      await orders.addOrderTransactions(
+        {
+          order_id: row.order_id,
+          amount: due,
+          currency_code: order.currency_code,
+          reference: "capture",
+          reference_id: payments.find((p) => p.id === paymentId)!.captures![0]!.id,
+        },
+        context,
+      );
+      await auditPayment(trx, "payment.counted_for_order", row, staff, {
+        amount: money(due),
+        order_id: row.order_id,
+      });
     });
     return "counted";
   });

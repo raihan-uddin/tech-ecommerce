@@ -3,11 +3,14 @@ import type { AuditActor } from "../audit/record";
 import { openOrderChange } from "../order-return";
 import { dropUnfinished, markRefund, openRefundsOf, type OpenRefund } from "./gateway-refunds";
 import { GATEWAYS, panelReference } from "./gateways";
+import { refundListed } from "./listed-refunds";
 import {
   auditPayment,
+  inTransaction,
   paymentNow,
   recordRefund,
   referenceUsed,
+  staffOf,
   withPayment,
   type RefundSentResult,
 } from "./unsettled-payments";
@@ -46,11 +49,13 @@ export const unclearRefunds = async (): Promise<UnclearRefund[]> =>
     order: r.order_id ? { id: r.order_id, display_id: Number(r.display_id) } : null,
   }));
 
-export type UnclearAnswer = { sent: true; reference: string } | { sent: false; note: string };
+export type UnclearAnswer =
+  { sent: true; reference: string; unlisted?: boolean } | { sent: false; note: string };
 
 /**
  * Staff's answer about the unclear refund `refundId` of `paymentId`. `gone`: it is not unclear
- * (any more), so somebody answered it, or the shop found it at the gateway.
+ * (any more), so somebody answered it, or the shop found it at the gateway. `not_listed`: the
+ * gateway does not list the refund with the reference staff typed; `unlisted` records it anyway.
  */
 export async function answerUnclearRefund(
   paymentId: string,
@@ -58,6 +63,14 @@ export async function answerUnclearRefund(
   answer: UnclearAnswer,
   actor: AuditActor,
 ): Promise<RefundSentResult> {
+  if (answer.sent && !answer.unlisted) {
+    const open = (await openRefundsOf(paymentId)).find((r) => r.id === refundId);
+    // The gateway's own reference is used as it is: nothing typed counts.
+    if (open && !sentReference(open)) {
+      const listed = await refundListed(paymentId, answer.reference, open.amount);
+      if (listed === false) return "not_listed";
+    }
+  }
   const result = await withPayment(
     paymentId,
     async (row): Promise<RefundSentResult> => {
@@ -68,15 +81,23 @@ export async function answerUnclearRefund(
       // The server stopped while it was sent: Medusa still counts it as refunded. It stays unclear.
       if (open.live) await dropUnfinished(open);
       if (!answer.sent) {
-        await markRefund(open.id, {
-          ...open.gateway,
-          state: "not_sent",
-          detail: "staff looked in the merchant panel: it was not sent",
-          answered_at: new Date().toISOString(),
-        });
-        await auditPayment("payment.refund_not_sent", row, actor, {
-          amount: open.amount,
-          note: answer.note,
+        const staff = await staffOf(actor);
+        const { note } = answer;
+        await inTransaction(async (trx) => {
+          await markRefund(
+            open.id,
+            {
+              ...open.gateway,
+              state: "not_sent",
+              detail: "staff looked in the merchant panel: it was not sent",
+              answered_at: new Date().toISOString(),
+            },
+            trx,
+          );
+          await auditPayment(trx, "payment.refund_not_sent", row, staff, {
+            amount: open.amount,
+            note,
+          });
         });
         return "recorded";
       }
@@ -88,20 +109,22 @@ export async function answerUnclearRefund(
       }
       const payment = open.live ? await paymentNow(paymentId) : row;
       if (Number(open.amount) > Number(payment.held)) return "too_much";
-      const recorded = await recordRefund(
+      await recordRefund(
         payment,
         Number(open.amount),
         reference,
         actor,
         known ? "payment.refund_recorded" : undefined,
+        async (trx, recordedId) => {
+          // The gateway's note moves to the refund that counts.
+          if (known) await markRefund(recordedId, open.gateway, trx);
+          await markRefund(
+            open.id,
+            { ...open.gateway, state: "settled", detail: `recorded as ${recordedId}` },
+            trx,
+          );
+        },
       );
-      // The gateway's note moves to the refund that counts.
-      if (known) await markRefund(recorded.id, open.gateway);
-      await markRefund(open.id, {
-        ...open.gateway,
-        state: "settled",
-        detail: `recorded as ${recorded.id}`,
-      });
       return "recorded";
     },
     { now: true, settled: true },

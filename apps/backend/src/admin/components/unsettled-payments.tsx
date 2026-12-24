@@ -58,6 +58,7 @@ type StaffNote = {
   products: { title: string; short: number }[];
 };
 type Lists = { payments: Payment[]; unclear_refunds: UnclearRefund[]; notes: StaffNote[] };
+type Saved = { ok: boolean; warning?: "not_listed" };
 const KEY = ["unsettled-payments"];
 /** Not "Cancel": next to a refund or an order that could mean cancelling it. */
 const GO_BACK = { en: "Go back", bn: "ফিরে যান" };
@@ -65,14 +66,38 @@ const GO_BACK = { en: "Go back", bn: "ফিরে যান" };
 const WAS_SENT = { en: "Record: it was sent", bn: "পাঠানো হয়েছে, রেকর্ড করুন" };
 const NOT_SENT = { en: "Record: it was not sent", bn: "পাঠানো হয়নি, রেকর্ড করুন" };
 
-/** Saves one answer of the box and reloads everything that shows it. */
-function useSettle(order: OrderRef | null) {
+/**
+ * Saves one answer of the box and reloads everything that shows it. When the gateway does not
+ * list the refund that was typed, nothing is saved until staff say that they are sure.
+ */
+function useSettle(order: OrderRef | null, gateway: string) {
   const { t } = useLang();
+  const prompt = usePrompt();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: Record<string, unknown> }) =>
-      apiPost(`/admin/unsettled-payments/${path}`, body ?? {}),
-    onSuccess: () => toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" })),
+    mutationFn: async ({ path, body = {} }: { path: string; body?: Record<string, unknown> }) => {
+      const send = (more: object = {}) =>
+        apiPost<Saved>(`/admin/unsettled-payments/${path}`, { ...body, ...more });
+      const first = await send();
+      if (first.warning !== "not_listed") return first;
+      const sure = await prompt({
+        variant: "confirmation",
+        title: t({
+          en: `${gateway} does not list a refund with this reference`,
+          bn: `${gateway}-এর তালিকায় এই রেফারেন্সের কোনো রিফান্ড নেই`,
+        }),
+        description: t({
+          en: `Nothing is saved yet. Look for the refund in the ${gateway} merchant panel. If the reference is different there, or the refund is not there, go back. If you record a refund that was not sent, the customer does not get the money, and the shop no longer shows that it is owed. This cannot be undone.`,
+          bn: `এখনো কিছু সেভ হয়নি। ${gateway} মার্চেন্ট প্যানেলে রিফান্ডটি খুঁজুন। সেখানে রেফারেন্স অন্য হলে বা রিফান্ডটি না থাকলে ফিরে যান। পাঠানো হয়নি এমন রিফান্ড রেকর্ড করলে গ্রাহক টাকা পাবেন না, আর টাকা যে বাকি তা শপে আর দেখা যাবে না। এটি ফেরানো যাবে না।`,
+        }),
+        confirmText: t({ en: "I saw it there, record it", bn: "প্যানেলে দেখেছি, রেকর্ড করুন" }),
+        cancelText: t(GO_BACK),
+      });
+      return sure ? send({ unlisted: true }) : first;
+    },
+    onSuccess: ({ ok }) => {
+      if (ok) toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" }));
+    },
     onError: (err) => toast.error(t(errorText(err))),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: KEY });
@@ -111,7 +136,7 @@ function PaymentRow({ p }: { p: Payment }) {
   const prompt = usePrompt();
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState(String(p.amount));
-  const settle = useSettle(p.order);
+  const settle = useSettle(p.order, p.gateway);
   const sum = Number(amount);
   const cancelText = t(GO_BACK);
 
@@ -238,7 +263,7 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
   const { lang, t } = useLang();
   const { can } = usePermissions();
   const prompt = usePrompt();
-  const settle = useSettle(r.order);
+  const settle = useSettle(r.order, r.gateway);
   const [text, setText] = useState("");
   const typed = r.refund_reference ?? text.trim();
   const taka = formatTakaExact(r.amount);
@@ -333,8 +358,11 @@ function UnclearRefundRow({ r }: { r: UnclearRefund }) {
 function NoteRow({ n }: { n: StaffNote }) {
   const { lang, t } = useLang();
   const { can } = usePermissions();
-  const settle = useSettle(n.order);
+  const settle = useSettle(n.order, n.gateway);
   const [note, setNote] = useState("");
+  // A payment the shop could not save is a customer's money: the refund right as well.
+  const maySettle =
+    can("payments.mark_paid") && (n.kind !== "payment_not_saved" || can("refunds.create"));
   return (
     <li className="flex flex-col gap-y-3 px-6 py-3">
       <div className="flex flex-col">
@@ -361,7 +389,7 @@ function NoteRow({ n }: { n: StaffNote }) {
         </Text>
         {n.newer_order && <NewerOrder order={n.newer_order} />}
       </div>
-      {can("payments.mark_paid") && (
+      {maySettle && (
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-y-1">
             <Label htmlFor={`note-${n.id}`} size="small">

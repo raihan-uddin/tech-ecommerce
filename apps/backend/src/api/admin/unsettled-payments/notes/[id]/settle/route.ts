@@ -1,14 +1,16 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../../lib/audit/actor";
+import { can, deny, staffAccess } from "../../../../../../lib/rbac/guard";
 import { settleNote } from "../../../../../../lib/payments/staff-notes";
 import { refuseUnlessStaff } from "../../../staff-only";
 
 export const SettleNoteBody = z.object({ note: z.string().trim().min(3).max(500) }).strict();
 
 /**
- * POST /admin/unsettled-payments/notes/:id/settle {note} (`payments.mark_paid`): staff dealt with
- * this entry of the list and say how. Only the note is kept, in the activity log.
+ * POST /admin/unsettled-payments/notes/:id/settle {note} (`payments.mark_paid`; a payment the
+ * shop could not save needs `refunds.create` too): staff dealt with this entry of the list and say
+ * how. Only the note is kept, in the activity log.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof SettleNoteBody>>,
@@ -16,7 +18,13 @@ export async function POST(
 ) {
   const actor = auditActor(req);
   if (refuseUnlessStaff(actor, res)) return;
-  if (await settleNote(req.params.id!, req.validatedBody.note, actor)) {
+  const access = staffAccess(req);
+  const mayRefund = can(access, "refunds.create");
+  const result = await settleNote(req.params.id!, req.validatedBody.note, actor, mayRefund);
+  if (result === "no_right") {
+    return deny(req, res, `Your role (${access.role}) does not allow this.`, ["refunds.create"]);
+  }
+  if (result === "settled") {
     res.json({ ok: true });
     return;
   }

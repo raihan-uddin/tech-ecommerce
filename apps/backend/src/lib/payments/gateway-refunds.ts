@@ -211,9 +211,16 @@ export async function refundRows(reference: string): Promise<RefundRow[]> {
   return rows as RefundRow[];
 }
 
-/** Writes what the gateway said onto the attempt's row (also when the row is soft-deleted). */
-export async function markRefund(id: string, gateway: GatewayRefund) {
-  await pg().raw(
+/**
+ * Writes what the gateway said onto the attempt's row (also when the row is soft-deleted), in the
+ * caller's transaction when it gives one.
+ */
+export async function markRefund(
+  id: string,
+  gateway: GatewayRefund,
+  db: { raw: (sql: string, bindings: unknown[]) => Promise<unknown> } = pg(),
+) {
+  await db.raw(
     `update refund
         set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('gateway', ?::jsonb)
       where id = ?`,

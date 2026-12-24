@@ -154,6 +154,21 @@ medusaIntegrationTestRunner({
           { amount, refund_reference: reference },
           headers,
         );
+      /** Runs `fn` while the database refuses every new row (or change) in `table`. */
+      const whileBroken = async (table: string, write: string, fn: () => Promise<any>) => {
+        await sql(
+          `create or replace function test_refuse() returns trigger language plpgsql
+             as $$ begin raise exception 'database gone'; end $$`,
+        );
+        await sql(
+          `create trigger test_refuse before ${write} on "${table}" for each row execute function test_refuse()`,
+        );
+        try {
+          return await fn();
+        } finally {
+          await sql(`drop trigger test_refuse on "${table}"`);
+        }
+      };
       const count = (id: string, headers: object = owner) =>
         post(`/admin/unsettled-payments/${id}/count`, {}, headers);
       const refunds = (id: string) =>
@@ -297,10 +312,19 @@ medusaIntegrationTestRunner({
         expect(open).toMatchObject([{ kind: "payment_not_saved", reference: ref, order: null }]);
 
         // Settled by staff: off the list, and the payment is still theirs.
-        const settled = await post(`/admin/unsettled-payments/notes/${open[0].id}/settle`, {
-          note: "Sent back from the panel",
-        });
-        expect(settled.status).toBe(200);
+        const settle = (headers: object) =>
+          post(
+            `/admin/unsettled-payments/notes/${open[0].id}/settle`,
+            { note: "Sent back from the panel" },
+            headers,
+          );
+        // A customer's money: "mark as paid" alone is not enough, nor is the refund right alone.
+        const accounts = (await staffUser(container, "accounts")).headers;
+        for (const headers of [accounts, (await refunder()).headers]) {
+          expect((await settle(headers)).status).toBe(403);
+        }
+        expect(await notes()).toHaveLength(1);
+        expect((await settle(owner)).status).toBe(200);
         expect(await notes()).toEqual([]);
         await noOrder();
       });
@@ -408,6 +432,23 @@ medusaIntegrationTestRunner({
           .map(([, init]) => ({ body: String(init.body) }));
         expect(JSON.parse(body).cod_amount).toBe(0);
         expect(ssl.requests).toHaveLength(asked);
+      });
+
+      it("a write fails halfway: the payment stays in the list, and the same click again settles it once", async () => {
+        const { id, total, orderId } = await paidTwice();
+        for (const table of ["order_transaction", "audit_entry"]) {
+          for (const settle of [() => count(id), () => sent(id, total)]) {
+            expect((await whileBroken(table, "insert", settle)).status).toBe(500);
+            expect(await list()).toMatchObject([{ id, amount: total }]);
+            expect(await refunds(id)).toEqual([]);
+            expect(await due(orderId)).toBe(total);
+          }
+        }
+        expect((await count(id)).status).toBe(200);
+        expect(await list()).toEqual([]);
+        expect(await due(orderId)).toBe(0);
+        expect(await audits("payment.counted_for_order")).toHaveLength(1);
+        expect(await audits("payment.refund_sent_by_hand")).toEqual([]);
       });
 
       it("counted for the order, more than what is due: the rest stays as a refund to send", async () => {
@@ -624,6 +665,79 @@ medusaIntegrationTestRunner({
           expect(await due(p.orderId)).toBe(0);
         });
 
+        it.each([
+          ["staff typed", false],
+          ["the gateway gave", true],
+        ])(
+          "a write fails halfway: nothing is saved, and the same answer again records it once (the reference %s)",
+          async (_, known) => {
+            const p = await unclear();
+            if (known) {
+              await sql(
+                `update refund set metadata = jsonb_set(metadata, '{gateway}',
+                   metadata -> 'gateway' || '{"state": "sent", "refund_ref_id": "RF-GW"}') where id = ?`,
+                [p.refundId],
+              );
+            }
+            const yes = { sent: true, refund_reference: "RF-500" };
+            const action = known ? "payment.refund_recorded" : "payment.refund_sent_by_hand";
+            const asked = calls();
+            const [{ version }] = (await sql(`select version from "order" where id = ?`, [
+              p.orderId,
+            ])) as [Record<string, any>];
+            // Every write of the answer, in the order they are made.
+            for (const [table, write] of [
+              ["refund", "insert"],
+              ["order_transaction", "insert"],
+              ["order_change", "insert"],
+              ["order_change_action", "insert"],
+              ["order_credit_line", "insert"],
+              ["refund", "update"],
+              ["audit_entry", "insert"],
+            ] as const) {
+              const failed = await whileBroken(table, write, () => answer(p, yes));
+              expect([table, failed.status]).toEqual([table, 500]);
+              expect(await refunds(p.id)).toEqual([]);
+              expect(await booked(p.orderId)).toEqual([]);
+              expect(await due(p.orderId)).toBe(0);
+              expect(await audits(action)).toEqual([]);
+              expect(await unclearList()).toMatchObject([{ id: p.refundId, amount: 500 }]);
+              expect(
+                await sql(
+                  `select o.version, (select count(*)::int from order_change where order_id = o.id) as changes
+                     from "order" o where o.id = ?`,
+                  [p.orderId],
+                ),
+              ).toEqual([{ version, changes: 0 }]);
+            }
+            expect((await answer(p, yes)).status).toBe(200);
+            expect(await refunds(p.id)).toMatchObject([
+              { amount: "500.00", status: "succeeded", note: known ? "RF-GW" : "RF-500" },
+            ]);
+            expect(await booked(p.orderId)).toEqual([-500]);
+            expect(await due(p.orderId)).toBe(0);
+            expect(await audits(action)).toHaveLength(1);
+            expect(await unclearList()).toEqual([]);
+            expect(calls()).toBe(asked);
+            // The rest is refunded as usual.
+            expect((await post(`/admin/payments/${p.id}/refund`, { amount: 300 })).status).toBe(
+              200,
+            );
+            expect(await booked(p.orderId)).toEqual([-500, -300]);
+            expect(await due(p.orderId)).toBe(0);
+          },
+        );
+
+        it("not sent, and the log entry cannot be written: still unclear, and answered again", async () => {
+          const p = await unclear();
+          const no = { sent: false, note: "Not there" };
+          const failed = await whileBroken("audit_entry", "insert", () => answer(p, no));
+          expect(failed.status).toBe(500);
+          expect(await unclearList()).toHaveLength(1);
+          expect((await answer(p, no)).status).toBe(200);
+          expect(await audits("payment.refund_not_sent")).toHaveLength(1);
+        });
+
         it("the server stopped while it was sent: listed once it cannot be running, and answered the same way", async () => {
           for (const wasSent of [true, false]) {
             const p = await unclear();
@@ -712,7 +826,9 @@ medusaIntegrationTestRunner({
         const nobody = (await staffUser(container)).headers;
         expect((await settle("Called the customer", nobody)).status).toBe(403);
         expect((await settle(" ")).status).toBe(400);
-        const both = await Promise.all([settle("Called"), settle("Called")]);
+        // An order short of stock needs no refund right.
+        const accounts = (await staffUser(container, "accounts")).headers;
+        const both = await Promise.all([settle("Called", accounts), settle("Called")]);
         expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
         expect(await audits("order.paid_without_stock_settled")).toMatchObject([
           { entity_id: orderId, actor_user_id: expect.any(String), after: { note: "Called" } },
@@ -745,6 +861,19 @@ medusaIntegrationTestRunner({
         expect((await count(id)).data.code).toBe("sent_out");
         expect(await due(orderId)).toBe(total);
         expect((await sent(id, total)).status).toBe(200);
+      });
+
+      it("a parcel handed over without being marked shipped: refund only, the cash payment stays", async () => {
+        const { id, total, orderId } = await paidTwice();
+        const parcel = await pack(orderId);
+        const handed = await post(
+          `/admin/orders/${orderId}/fulfillments/${parcel}/mark-as-delivered`,
+        );
+        expect([handed.status, handed.data.message]).toEqual([200, undefined]);
+        expect((await count(id)).data.code).toBe("sent_out");
+        expect(await due(orderId)).toBe(total);
+        const payments = await orderPayments(container, orderId);
+        expect(payments.find((p) => p.provider_id === COD_PROVIDER).canceled_at).toBeNull();
       });
     });
   },

@@ -12,8 +12,8 @@ const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
     "This payment has no open order to count it for. Send it back from the merchant panel, then record it here. / " +
     "এই পেমেন্ট ধরার মতো কোনো চালু অর্ডার নেই। মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",
   sent_out:
-    "A parcel of this order is already booked or sent, and the cash is collected on delivery. The payment cannot be counted any more. Send it back from the merchant panel, then record it here. / " +
-    "এই অর্ডারের পার্সেল আগেই বুক করা বা পাঠানো হয়েছে, আর ডেলিভারির সময় ক্যাশ নেওয়া হবে। পেমেন্টটি আর অর্ডারে ধরা যাবে না। মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",
+    "This payment can no longer be counted for the order: a parcel is already booked, sent or handed over, and its money is to be collected in cash. Send the online payment back from the merchant panel, then record it here. If the parcel was delivered without collecting cash, send nothing back and tell the Owner. / " +
+    "এই পেমেন্ট আর অর্ডারে ধরা যাবে না: অর্ডারের পার্সেল আগেই বুক করা, পাঠানো বা হস্তান্তর করা হয়েছে, আর এর টাকা ক্যাশে নেওয়ার কথা। অনলাইন পেমেন্টের টাকা মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন। পার্সেল ক্যাশ ছাড়াই ডেলিভারি হয়ে থাকলে কিছু ফেরত পাঠাবেন না, মালিককে বলুন।",
   does_not_fit:
     "The order has nothing left to pay, or more than this payment covers. Send the payment back from the merchant panel, then record it here. / " +
     "অর্ডারে কোনো টাকা বাকি নেই, অথবা বাকি টাকা এই পেমেন্টের চেয়ে বেশি। পেমেন্টটি মার্চেন্ট প্যানেল থেকে ফেরত পাঠান, তারপর এখানে রেকর্ড করুন।",

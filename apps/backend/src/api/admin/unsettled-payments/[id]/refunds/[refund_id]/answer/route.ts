@@ -6,7 +6,13 @@ import { refuseUnlessStaff } from "../../../../staff-only";
 import { REFUND_SENT_REFUSED } from "../../../refund-sent/route";
 
 export const UnclearRefundBody = z.discriminatedUnion("sent", [
-  z.object({ sent: z.literal(true), refund_reference: z.string().trim().min(3).max(100) }).strict(),
+  z
+    .object({
+      sent: z.literal(true),
+      refund_reference: z.string().trim().min(3).max(100),
+      unlisted: z.boolean().optional(),
+    })
+    .strict(),
   z.object({ sent: z.literal(false), note: z.string().trim().min(3).max(500) }).strict(),
 ]);
 
@@ -18,10 +24,11 @@ const GONE =
  * POST /admin/unsettled-payments/:id/refunds/:refund_id/answer (`refunds.create`): staff looked
  * in the merchant panel for a refund the gateway never confirmed.
  *
- * - `{sent: true, refund_reference}`: it is there. It is recorded.
+ * - `{sent: true, refund_reference}`: it is there. It is recorded. When the gateway (bKash) does
+ *   not list it: `{ok: false, warning: "not_listed"}`, and `unlisted: true` records it anyway.
  * - `{sent: false, note}`: it is not there. Staff can refund the payment again.
  *
- * Audited; no gateway is called. 409 with the reason when there is nothing to answer.
+ * Audited; no gateway is asked to send anything. 409 with the reason when there is nothing to answer.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UnclearRefundBody>>,
@@ -33,11 +40,17 @@ export async function POST(
   const result = await answerUnclearRefund(
     req.params.id!,
     req.params.refund_id!,
-    body.sent ? { sent: true, reference: body.refund_reference } : { sent: false, note: body.note },
+    body.sent
+      ? { sent: true, reference: body.refund_reference, unlisted: body.unlisted }
+      : { sent: false, note: body.note },
     actor,
   );
   if (result === "recorded") {
     res.json({ ok: true });
+    return;
+  }
+  if (result === "not_listed") {
+    res.json({ ok: false, warning: result });
     return;
   }
   const message = result === "gone" ? GONE : REFUND_SENT_REFUSED[result];

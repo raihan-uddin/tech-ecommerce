@@ -341,7 +341,13 @@ medusaIntegrationTestRunner({
 
           // Staff send it from the panel and say so.
           expect(
-            (await answerUnclear(payment.id, { sent: true, refund_reference: "PANEL9" })).status,
+            (
+              await answerUnclear(payment.id, {
+                sent: true,
+                refund_reference: "PANEL9",
+                unlisted: true,
+              })
+            ).status,
           ).toBe(200);
           expect(sendCalls()).toBe(1);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
@@ -402,10 +408,62 @@ medusaIntegrationTestRunner({
           bk.state.statusDownAfterRefund = true;
           expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
           expect(
-            (await answerUnclear(payment.id, { sent: true, refund_reference: "PANEL9" })).status,
+            (
+              await answerUnclear(payment.id, {
+                sent: true,
+                refund_reference: "PANEL9",
+                unlisted: true,
+              })
+            ).status,
           ).toBe(200);
           expect((await refund(payment.id, 300)).status).toBe(200);
           expect(bk.only().refunds.map((r) => r.refundAmount)).toEqual(["500.00", "300.00"]);
+        });
+
+        it("the typed reference is not in bKash's list: a warning first, and saved only when staff are sure", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          bk.state.failNext.set("/refund/payment/transaction", "lost");
+          bk.state.statusDownAfterRefund = true;
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          const saved = async () => (await orderPayments(container, orderId))[0].refunds.length;
+          const yes = { sent: true, refund_reference: "TYPO1" };
+
+          const warned = await answerUnclear(payment.id, yes);
+          expect([warned.status, warned.data]).toEqual([200, { ok: false, warning: "not_listed" }]);
+          expect(await saved()).toBe(0);
+          expect(await audited(payment)).toEqual(["payment.refund_unknown"]);
+          // The one it lists needs no second question, whatever its letters' case.
+          const listed = bk.only().refunds[0]!.refundTrxId.toLowerCase();
+          const right = await answerUnclear(payment.id, { ...yes, refund_reference: listed });
+          expect([right.status, right.data]).toEqual([200, { ok: true }]);
+          expect(await saved()).toBe(1);
+
+          // A refund sent from the panel, on an order that was cancelled: the same.
+          await sql(`update "order" set status = 'canceled' where id = ?`, [orderId]);
+          await sql(`update payment set captured_at = now() - interval '1 hour' where id = ?`, [
+            payment.id,
+          ]);
+          const byHand = (more: object = {}) =>
+            api.post(
+              `/admin/unsettled-payments/${payment.id}/refund-sent`,
+              { amount: 100, refund_reference: "TYPO2", ...more },
+              { headers: owner, validateStatus: () => true },
+            );
+          // Not in the list, or there with another amount.
+          for (const refund_reference of ["TYPO2", listed]) {
+            expect((await byHand({ refund_reference })).data).toEqual({
+              ok: false,
+              warning: "not_listed",
+            });
+          }
+          expect(await saved()).toBe(1);
+          expect((await byHand({ unlisted: true })).data).toEqual({ ok: true });
+          expect(await saved()).toBe(2);
+          // bKash cannot say: no warning, staff looked in the panel.
+          bk.state.failNext.set("/refund/payment/status", "drop");
+          expect((await byHand({ refund_reference: "TYPO3" })).data).toEqual({ ok: true });
+          expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
         });
 
         it("an unknown refund stops recording any refund by hand too, until it is settled", async () => {
@@ -427,7 +485,13 @@ medusaIntegrationTestRunner({
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
           // Staff answer for it, then record the rest.
           expect(
-            (await answerUnclear(payment.id, { sent: true, refund_reference: "PANEL9" })).status,
+            (
+              await answerUnclear(payment.id, {
+                sent: true,
+                refund_reference: "PANEL9",
+                unlisted: true,
+              })
+            ).status,
           ).toBe(200);
           expect((await refund(payment.id, total - 500)).status).toBe(200);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(2);
@@ -716,9 +780,11 @@ medusaIntegrationTestRunner({
               refund_trx_id: bk.only().refunds[0]!.refundTrxId,
             });
             expect(await offOrder(orderId)).toEqual(["-500.00"]);
-            expect(new Set(await audited(payment))).toEqual(
-              new Set(["payment.refund_blocked", "payment.refund_recorded"]),
-            );
+            // One entry for each of the eight tries above, and one for the answer.
+            expect(await audited(payment)).toEqual([
+              ...Array(8).fill("payment.refund_blocked"),
+              "payment.refund_recorded",
+            ]);
           },
         );
 
@@ -1058,7 +1124,13 @@ medusaIntegrationTestRunner({
           await refused();
           // Only the staff list closes the unknown one: bKash's panel shows that it was sent.
           expect(
-            (await answerUnclear(payment.id, { sent: true, refund_reference: "PANEL5" })).status,
+            (
+              await answerUnclear(payment.id, {
+                sent: true,
+                refund_reference: "PANEL5",
+                unlisted: true,
+              })
+            ).status,
           ).toBe(200);
           await refused();
           expect((await refund(payment.id, Number(cart.total) - 500)).status).toBe(200);

@@ -114,14 +114,23 @@ export const staffNotes = async (): Promise<StaffNote[]> =>
     products: r.after?.products ?? [],
   }));
 
-/** Closes the entry with what staff did about it. False when it is not open (any more). */
-export async function settleNote(id: string, note: string, actor: AuditActor): Promise<boolean> {
+/**
+ * Closes the entry with what staff did about it. `gone`: it is not open (any more). `no_right`: a
+ * payment the shop could not save is a customer's money, so closing it needs `mayRefund` as well.
+ */
+export async function settleNote(
+  id: string,
+  note: string,
+  actor: AuditActor,
+  mayRefund: boolean,
+): Promise<"settled" | "gone" | "no_right"> {
   return pg().transaction(async (trx) => {
     await trx.raw(`select pg_advisory_xact_lock(hashtext('technova.staff_note'), hashtext(?))`, [
       id,
     ]);
     const [entry] = await rows(id);
-    if (!entry) return false;
+    if (!entry) return "gone";
+    if (KINDS[entry.action] === "payment_not_saved" && !mayRefund) return "no_right";
     const { gateway, reference, amount } = entry.after ?? {};
     await recordAudit(appContainer, {
       actor,
@@ -130,6 +139,6 @@ export async function settleNote(id: string, note: string, actor: AuditActor): P
       entity_id: entry.entity_id,
       after: { gateway, reference, amount, note },
     });
-    return true;
+    return "settled";
   });
 }
