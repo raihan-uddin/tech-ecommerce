@@ -27,7 +27,7 @@ import { pageCart } from "../../../lib/cart.ts";
 import { cartParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 import { groupCartLines, type PackageGroup } from "../../../lib/builder/cart-package.ts";
-import { isFreeDelivery, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
+import { cartStockIssues, isFreeDelivery, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
 import { hasContentPage } from "../../../lib/content.ts";
@@ -152,9 +152,7 @@ export default async function CartPage({ params, searchParams }: Props) {
     getStockStates(productIds),
     packageInstallations(entries),
   ]);
-  const issues = new Map(
-    cart.items.map((i) => [i.id, lineStockIssue(i.quantity, stock.get(i.productId))]),
-  );
+  const issues = cartStockIssues(cart.items, stock);
   const blocked = cart.items.some((i) => issues.get(i.id));
   const packages = entries.filter((e): e is PackageGroup => e.kind === "package");
   const plain = cart.items.filter((i) => !i.pkg);
@@ -296,7 +294,11 @@ export default async function CartPage({ params, searchParams }: Props) {
                               >
                                 {issue.kind === "out"
                                   ? t("lineOut")
-                                  : t("lineShort", { count: issue.left })}
+                                  : !issue.shared
+                                    ? t("lineShort", { count: issue.left })
+                                    : issue.max
+                                      ? t("lineShared", { count: issue.left, max: issue.max })
+                                      : t("lineSharedRemove", { count: issue.left })}
                               </span>
                             ) : null}
                             <span className="text-body font-bold text-fg-primary tabular-nums md:hidden">
@@ -314,6 +316,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                             quantity={i.quantity}
                             min={i.minQuantity}
                             step={i.quantityStep}
+                            max={issue?.kind === "short" ? issue.max : undefined}
                             size="compact"
                             showRemove={false}
                             labels={{

@@ -54,6 +54,7 @@ export function CartLineControls({
   quantity,
   min = 1,
   step = 1,
+  max,
   labels,
   onCart,
   size = "md",
@@ -67,6 +68,11 @@ export function CartLineControls({
   /** A line sold by the metre: the least it can hold and what a press adds (issue 840). */
   min?: number | undefined;
   step?: number | undefined;
+  /**
+   * The most the line can hold when it no longer fits the stock. One press of − goes straight
+   * there: Medusa refuses every quantity above it, so a line of 5 with 2 left could not go down.
+   */
+  max?: number | undefined;
   labels: CartLineLabels;
   /** Called with the cart after each saved change. Must be stable (a state setter). */
   onCart?: (cart: CartView) => void;
@@ -118,7 +124,7 @@ export function CartLineControls({
             defaultValue={quantity}
             min={min}
             step={step}
-            max={labels.unit ? 999 : 99}
+            max={max ?? (labels.unit ? 999 : 99)}
             disabled={updating || removing}
             size={size}
             onChange={(q) => {

@@ -39,7 +39,8 @@ export interface AddedLineInfo {
 }
 
 export type AddToCartState =
-  | { status: "idle" | "error" }
+  /** `stock`: refused because there are not that many, counting what the cart already has. */
+  | { status: "idle" | "error"; stock?: boolean }
   | { status: "added"; cart: CartView; addedLine?: AddedLineInfo; at: number };
 
 /**
@@ -108,6 +109,7 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
     if (hasPayment(err)) {
       redirect(localePath(routes.paymentReturn, form.get("locale") === "bn" ? "bn" : "en"));
     }
+    if (isStockError(err)) return { status: "error", stock: true };
     console.error("add to cart failed", err);
     return { status: "error" };
   }
@@ -235,8 +237,8 @@ export interface PackageInput {
 /**
  * A builder package into the cart (issues 582, 594): the backend prices it again and adds the
  * parts as one group (never an installation line, #1328), all or nothing, and names it and makes
- * its "Edit in builder" link itself. A 409: a part changed since the package was priced (sold
- * out): nothing was added.
+ * its "Edit in builder" link itself. A 409 (a part changed since the package was priced) or no
+ * stock for a part next to what the cart already has: nothing was added.
  */
 export async function addBuilderPackage(input: PackageInput): Promise<PackageState> {
   try {
@@ -255,7 +257,9 @@ export async function addBuilderPackage(input: PackageInput): Promise<PackageSta
     refresh();
     return { status: "added", cart: toCartView(cart), at: Date.now() };
   } catch (err) {
-    if (err instanceof FetchError && err.status === 409) return { status: "error", partial: true };
+    if ((err instanceof FetchError && err.status === 409) || isStockError(err)) {
+      return { status: "error", partial: true };
+    }
     console.error("add package failed", err);
     return { status: "error" };
   }
