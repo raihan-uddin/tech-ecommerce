@@ -54,6 +54,7 @@ for (const [place, path, name] of PLACES) {
 
 // The browser still waits for the first answer when the page becomes ready, so React takes the
 // second tap. The first answer is held back until the second tap has been answered by the server.
+// Playwright does not click while a page load is pending, so the page taps itself.
 for (const [place, path, name] of PLACES) {
   test(`${place}: a second tap when the page has just become ready adds once`, async ({ page }) => {
     const release = await holdScripts(page);
@@ -61,8 +62,10 @@ for (const [place, path, name] of PLACES) {
     let second!: () => void;
     const answered = new Promise<void>((resolve) => (second = resolve));
     await page.route(`**${path}`, async (route) => {
-      if (route.request().method() !== "POST") return route.fallback();
-      const by = route.request().headers()["next-action"] ? "React" : "browser";
+      const headers = route.request().headers();
+      // Forms only: the product page also sends an action of its own when it starts.
+      if (!headers["content-type"]?.startsWith("multipart/form-data")) return route.fallback();
+      const by = headers["next-action"] ? "React" : "browser";
       const response = await route.fetch();
       sends.push(by);
       if (by === "browser") await answered;
@@ -75,19 +78,21 @@ for (const [place, path, name] of PLACES) {
       .getByRole("button", { name, exact: typeof name === "string" })
       .filter({ visible: true })
       .first();
+    await button.evaluate((el: HTMLButtonElement) => {
+      const timer = setInterval(() => {
+        if (!Object.keys(el).some((key) => key.startsWith("__reactProps"))) return;
+        clearInterval(timer);
+        el.click();
+      }, 20);
+    });
     await button.click({ noWaitAfter: true });
     await expect.poll(() => sends).toEqual(["browser"]);
     release();
-    await expect
-      .poll(() =>
-        button.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
-      )
-      .toBe(true);
-    await button.click({ noWaitAfter: true });
     await expect.poll(() => sends).toEqual(["browser", "React"]);
-    await expect(count(page)).toHaveAttribute("data-count", "1");
-    await page.goto("/cart");
-    await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
+    // In another tab: this one is loading the first answer.
+    const cart = await page.context().newPage();
+    await cart.goto("/cart");
+    await expect(cart.getByText(/^Subtotal \(/).first()).toHaveText("Subtotal (1 item)");
   });
 }
 
