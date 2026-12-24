@@ -10,6 +10,7 @@
     "test:admin": "playwright test -c admin/playwright.config.ts"
   },
   "devDependencies": {
+    "@fontsource/noto-sans-bengali": "5.3.1",
     "@playwright/test": "1.65.2",
     "@technova/config": "workspace:*",
     "@types/node": "26.6.11",

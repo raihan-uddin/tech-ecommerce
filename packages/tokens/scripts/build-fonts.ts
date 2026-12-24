@@ -7,6 +7,7 @@ import {
   DISPLAY_FONTS,
   FONT_FILES,
   FONT_LICENSES,
+  banglaFallbackFaces,
   fallbackFace,
   fontsCss,
   textOfRange,
@@ -36,13 +37,12 @@ for (const f of FONT_FILES) {
 for (const l of FONT_LICENSES) copyFileSync(root + l.from, out + l.file);
 writeFileSync(
   `${root}dist/fonts.css`,
-  fontsCss(
-    FONT_FILES,
-    "./fonts/",
-    Object.values(DISPLAY_FONTS).map((d) =>
+  fontsCss(FONT_FILES, "./fonts/", [
+    ...Object.values(DISPLAY_FONTS).map((d) =>
       fallbackFace(d.family, metrics(d.metrics), metrics("arial")),
     ),
-  ),
+    ...banglaFallbackFaces(metrics("hindSiliguri")),
+  ]),
 );
 writeFileSync(
   `${out}manifest.json`,

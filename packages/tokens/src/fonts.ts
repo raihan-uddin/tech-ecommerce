@@ -113,7 +113,7 @@ export const isDisplayFont = (k: unknown): k is DisplayFontKey =>
 
 /** font-family value for --tn-font-display: the face, its metric-matched fallback, then the body stack. */
 export const displayStack = (key: DisplayFontKey) =>
-  `"${DISPLAY_FONTS[key].family}", "${DISPLAY_FONTS[key].family} Fallback", "Inter", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif`;
+  `"${DISPLAY_FONTS[key].family}", "${DISPLAY_FONTS[key].family} Fallback", "Inter", "Hind Siliguri", "Hind Siliguri Fallback", ui-sans-serif, system-ui, sans-serif`;
 
 /** Hind Siliguri weights used in Figma (Regular, SemiBold, Bold). */
 export const BANGLA_WEIGHTS = [400, 600, 700] as const;
@@ -208,6 +208,38 @@ export function fallbackFace(
     `  size-adjust: ${pct(size)};\n  ascent-override: ${pct(target.ascent / div)};\n` +
     `  descent-override: ${pct(Math.abs(target.descent) / div)};\n  line-gap-override: ${pct(target.lineGap / div)};\n}`
   );
+}
+
+/**
+ * How wide Hind Siliguri sets Bangla text compared with the device's Noto Sans Bengali (Android,
+ * Linux): all 1,222 different Bangla words of the storefront's messages, measured in Chromium
+ * (issue 2015). Published font metrics only count Latin letters. One word is up to about 6% off.
+ */
+const NOTO_BENGALI = [
+  { weight: 400, local: "Regular", size: 0.9199 },
+  { weight: 600, local: "Bold", size: 0.8761 },
+  { weight: 700, local: "Bold", size: 0.8899 },
+];
+
+/**
+ * The device's own Bangla font scaled to Hind Siliguri (`target`), shown until that has arrived,
+ * so the page does not move then (issue 2015). Nothing is downloaded. A device without Noto Sans
+ * Bengali (Windows, Apple) shows its own font unscaled, as before.
+ */
+export function banglaFallbackFaces(
+  target: Pick<FontMetrics, "ascent" | "descent" | "unitsPerEm">,
+) {
+  const pct = (n: number) => `${+(n * 100).toFixed(2)}%`;
+  return NOTO_BENGALI.map(({ weight, local, size }) => {
+    const div = target.unitsPerEm * size;
+    return (
+      `@font-face {\n  font-family: "Hind Siliguri Fallback";\n  font-weight: ${weight};\n` +
+      `  src: local("Noto Sans Bengali ${local}"), local("NotoSansBengali-${local}");\n` +
+      `  unicode-range: ${BENGALI_RANGE};\n  size-adjust: ${pct(size)};\n` +
+      `  ascent-override: ${pct(target.ascent / div)};\n` +
+      `  descent-override: ${pct(Math.abs(target.descent) / div)};\n  line-gap-override: 0%;\n}`
+    );
+  });
 }
 
 /** fonts.css, with urls relative to the css file (dist/fonts.css -> dist/fonts/*). */

@@ -144,6 +144,24 @@ test("display fonts (#698): Latin-only files, no CDN, fallback faces match the m
   assert.match(displayStack("poppins"), /"Poppins", "Poppins Fallback", "Inter", "Hind Siliguri"/);
 });
 
+test("Bangla fallback (issue 2015): the device's font, scaled, for Bangla only, in every stack", async () => {
+  const { banglaFallbackFaces, displayStack, BENGALI_RANGE } = await import("../src/fonts.ts");
+  const faces = banglaFallbackFaces({ ascent: 1116, descent: -501, unitsPerEm: 1000 });
+  assert.equal(faces.length, 3);
+  for (const f of faces) {
+    assert.doesNotMatch(f, /url\(/, "nothing to download");
+    assert.ok(f.includes(`unicode-range: ${BENGALI_RANGE};`), "Latin text never falls into it");
+  }
+  // Scaled back up, the line is as high as Hind Siliguri's own: 1.116 em up, 0.501 em down.
+  assert.match(
+    faces[0]!,
+    /size-adjust: 91\.99%;\s+ascent-override: 121\.32%;\s+descent-override: 54\.46%/,
+  );
+  const stacks = [baseCss(), displayStack("poppins")].join("\n").match(/"Hind Siliguri",[^;]*/g)!;
+  assert.ok(stacks.length >= 4);
+  for (const s of stacks) assert.match(s, /^"Hind Siliguri", "Hind Siliguri Fallback"/);
+});
+
 test("first-load font bytes on an English page with a display font <= 120 KB (#698)", () => {
   const size = (f: (typeof FONT_FILES)[number]) => statSync(pkg + f.from).size;
   const inter = size(FONT_FILES.find((f) => f.family === "Inter")!);
