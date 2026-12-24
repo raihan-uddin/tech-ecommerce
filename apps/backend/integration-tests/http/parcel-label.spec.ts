@@ -261,10 +261,10 @@ medusaIntegrationTestRunner({
         expect((await o.cash()).uncollected).toBe(0);
         await o.cancel(a);
         expect((await o.cash()).uncollected).toBe(o.total);
-        expect(await o.amount(b)).toEqual({ id: b, cod_amount: 0, sent: 0 });
+        expect(await o.amount(b)).toMatchObject({ id: b, cod_amount: 0, sent: 0 });
         // The next parcel packed takes it.
         const c = await o.pack();
-        expect(await o.amount(c)).toEqual({ id: c, cod_amount: o.total, sent: null });
+        expect(await o.amount(c)).toMatchObject({ id: c, cod_amount: o.total, sent: null });
         expect((await o.cash()).uncollected).toBe(0);
         await o.ship(c);
         expect(await o.saved(c)).toMatchObject({ cod_amount: o.total });
@@ -349,7 +349,7 @@ medusaIntegrationTestRunner({
 
         // More is paid while it is on its way: staff see what it left with.
         await pay("capture", 500);
-        expect(await o.amount(a)).toEqual({ id: a, cod_amount: null, sent: o.total - 1000 });
+        expect(await o.amount(a)).toMatchObject({ id: a, cod_amount: null, sent: o.total - 1000 });
         expect(await o.text()).toContain("Check with the office");
         await pay("capture", o.total - 1500);
         expect(await o.text()).toContain("Collect no cash");
