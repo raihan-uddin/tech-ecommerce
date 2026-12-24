@@ -1,5 +1,5 @@
 /**
- * `METHOD /admin/path → permission` for every core Medusa 2.23.1 and custom admin route (#284).
+ * `METHOD /admin/path → permission` for every core Medusa 2.25.3 and custom admin route (#284).
  *
  * Rules are checked in order; the first match wins, so specific paths come before their
  * resource's catch-all. A `:param` matches one segment; a trailing `/*` matches the rest.

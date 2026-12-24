@@ -48,12 +48,12 @@ HANDOFF §2.4 picked Medusa v2 (PostgreSQL) as the backend. The lead asked us to
 None of the other custom work (payments, couriers, brand, attributes, demand, installation, theme, audit) gets smaller with Vendure. With the public launch now on 10 Dec 2026 and engineers already building on Medusa, a switch would cost far more than the RBAC work it saves. **The evidence does not argue against the HANDOFF decision.**
 
 ## Decision
-1. **Keep Medusa v2** (HANDOFF §2.4). Pin `@medusajs/*` to one exact version: **2.23.1** at scaffold time.
+1. **Keep Medusa v2** (HANDOFF §2.4). Pin `@medusajs/*` to one exact version: **2.23.1** at scaffold time, 2.25.3 since issue 1727 ([upgrade notes](../../runbooks/medusa-upgrade.md)).
    Stack pins agreed with the lead (3 Dec 2026):
 
    | Package | Pin |
    |---|---|
-   | `@medusajs/*` | 2.23.1 exact |
+   | `@medusajs/*` | 2.25.3 exact |
    | Payload | 3.94.x |
    | Next.js | ≥ 16.4.5 < 17, Cache Components off |
    | Node | 26 LTS |

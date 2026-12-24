@@ -1,6 +1,6 @@
 # apps/backend
 
-Medusa v2 commerce backend (**2.23.1, every `@medusajs/*` pinned exactly**) plus the Medusa admin and its extensions in `src/admin`. One installation serves one client (ADR 0004); the client comes from `CLIENT=tmebd|arvex` and is read with `loadClient()` from `@technova/clients`, for seed data only.
+Medusa v2 commerce backend (**2.25.3, every `@medusajs/*` pinned exactly**) plus the Medusa admin and its extensions in `src/admin`. One installation serves one client (ADR 0004); the client comes from `CLIENT=tmebd|arvex` and is read with `loadClient()` from `@technova/clients`, for seed data only.
 
 ## Run locally
 

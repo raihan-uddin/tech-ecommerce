@@ -87,6 +87,12 @@ export function networkKey(ip: string | undefined): string {
 }
 
 let redis: Redis | null | undefined;
+/**
+ * True from a lost connection until Redis is back. Without it every counter waits through the
+ * client's reconnect attempts before it gives up: measured with Redis down, a staff sign-in
+ * (five counters) took a minute to answer.
+ */
+let redisLost = false;
 const memory = new Map<string, { n: number; resetAt: number }>();
 
 /** Upper bound on in-memory counters, so a flood of new IPs cannot grow the map forever. */
@@ -109,13 +115,16 @@ export function memoryCounterCount() {
   return memory.size;
 }
 
+/** The shared client, or null when there is no Redis to count in right now. */
 function client(): Redis | null {
   if (redis === undefined) {
     redis = process.env.REDIS_URL
       ? new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 2, lazyConnect: false })
       : null;
+    redis?.on("close", () => (redisLost = true));
+    redis?.on("ready", () => (redisLost = false));
   }
-  return redis;
+  return redisLost ? null : redis;
 }
 
 /** Counts one hit on `key` and returns the count in the current window. */

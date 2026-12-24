@@ -299,14 +299,12 @@ medusaIntegrationTestRunner({
         expect(saved.metadata).toEqual({ courier: "Steadfast" });
         expect(saved.shipped_at).toBeTruthy();
 
-        // The customer sees the courier name on their order.
-        const store = await call(
-          "get",
-          `/store/orders/${o.id}?fields=+fulfillments.metadata`,
-          headers,
-        );
+        // The customer sees the courier's name and number with their order.
+        const store = await call("get", `/store/orders/${o.id}/tracking`, headers);
         expect(store.status).toBe(200);
-        expect(store.data.order.fulfillments[0].metadata).toEqual({ courier: "Steadfast" });
+        expect(store.data.order.shipments).toEqual([
+          expect.objectContaining({ courier: "Steadfast", tracking_number: "ST-1001" }),
+        ]);
       });
     });
   },

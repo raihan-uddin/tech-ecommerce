@@ -53,7 +53,7 @@ Use the shop's own Google account (the one that owns Search Console is easiest).
 
 ## Limits to know
 - **Disconnect does not sign out other devices.** Disconnecting Google (or a Google login removed by staff) stops new Google sign-ins at once, but a session already started with Google stays valid until it expires (up to 1 day, the customer token's lifetime). If an account may be misused, staff should also change its password/login and wait out that day, or rotate `JWT_SECRET` (signs everyone out).
-- **One `medusa-server` instance.** The one-time Google `state` is kept in Medusa's cache, which is in-process memory here (no Redis cache module is configured). That works with the single `medusa-server` this stack runs, but a sign-in started just before a backend restart fails once ("Google sign-in didn't work"; the shopper tries again). Before running more than one `medusa-server`, add Medusa's Redis caching module so every instance sees the same `state`.
+- **The one-time Google `state` is kept in Redis** (20 minutes, key prefix `medusa-cache:`), so a sign-in started before a backend restart can still finish. While Redis is down, Google sign-in is refused at once ("Google sign-in didn't work"); customers can still sign in with their mobile number.
 
 ## Troubleshooting
 | What the shopper sees | Cause | Fix |

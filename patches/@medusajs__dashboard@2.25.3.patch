@@ -1,8 +1,8 @@
 diff --git a/dist/app.js b/dist/app.js
-index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147ef801806 100644
+index fa47ebc8bb73d785473972b47dce69b386335997..c1d0ffd9703d554fa1be1201dbe23b916625ca7b 100644
 --- a/dist/app.js
 +++ b/dist/app.js
-@@ -151299,12 +151299,7 @@ var init_hooks = __esm({
+@@ -151900,12 +151900,7 @@ var init_hooks = __esm({
        const { hasPermission } = usePermissions();
        const { mutateAsync } = useLogout();
        const handleLogout = async () => {
@@ -16,7 +16,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147
        };
        const globalShortcuts = [
          // "Jump to" entries come from the search entity registry, so apps and
-@@ -155377,12 +155372,7 @@ var init_user_menu = __esm({
+@@ -155985,12 +155980,7 @@ var init_user_menu = __esm({
        const navigate = (0, import_react_router_dom14.useNavigate)();
        const { mutateAsync: logoutMutation } = useLogout();
        const handleLogout = async () => {
@@ -30,7 +30,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147
        };
        return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_ui22.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_icons15.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-@@ -155543,12 +155533,7 @@ var init_main_layout = __esm({
+@@ -156151,12 +156141,7 @@ var init_main_layout = __esm({
        const navigate = (0, import_react_router_dom15.useNavigate)();
        const { mutateAsync: logoutMutation } = useLogout();
        const handleLogout = async () => {
@@ -44,11 +44,11 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147
        };
        return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_ui23.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_icons16.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-diff --git a/dist/chunk-6WUEHMV3.mjs b/dist/chunk-6WUEHMV3.mjs
-index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b1203b382 100644
---- a/dist/chunk-6WUEHMV3.mjs
-+++ b/dist/chunk-6WUEHMV3.mjs
-@@ -145357,12 +145357,7 @@ var useGlobalShortcuts = () => {
+diff --git a/dist/chunk-PHVPHEHL.mjs b/dist/chunk-PHVPHEHL.mjs
+index 563f05f889356a390e601a872c1e7e88dad1b554..131fe8de3dc966e5c00e4fb10d1feb8855bd98d9 100644
+--- a/dist/chunk-PHVPHEHL.mjs
++++ b/dist/chunk-PHVPHEHL.mjs
+@@ -145902,12 +145902,7 @@ var useGlobalShortcuts = () => {
    const { hasPermission } = usePermissions();
    const { mutateAsync } = useLogout();
    const handleLogout = async () => {
@@ -62,7 +62,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b
    };
    const globalShortcuts = [
      // "Jump to" entries come from the search entity registry, so apps and
-@@ -147254,12 +147249,7 @@ var Logout = () => {
+@@ -147803,12 +147798,7 @@ var Logout = () => {
    const navigate = useNavigate3();
    const { mutateAsync: logoutMutation } = useLogout();
    const handleLogout = async () => {
@@ -76,7 +76,7 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b
    };
    return /* @__PURE__ */ jsx15(DropdownMenu2.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-x-2", children: [
      /* @__PURE__ */ jsx15(OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
-@@ -147387,12 +147377,7 @@ var Logout2 = () => {
+@@ -147936,12 +147926,7 @@ var Logout2 = () => {
    const navigate = useNavigate4();
    const { mutateAsync: logoutMutation } = useLogout();
    const handleLogout = async () => {
