@@ -79,7 +79,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Menu entry | Address | What it is for | Who sees it |
 |---|---|---|---|
 | Store | `/settings/store` | Shop name, default currency and sales channel. | Owner, Manager, Accounts, Developer / our support |
-| Business & legal | `/settings/business` | Shop address, phones, VAT, delivery fees, payment and courier settings, integrations. | Owner, Manager, Accounts, Content & SEO, Developer / our support |
+| Business & legal | `/settings/business` | Shop address, phones, VAT, free delivery, payment and courier settings, integrations. | Owner, Manager, Accounts, Content & SEO, Developer / our support |
 | Notifications | `/settings/notifications` | The texts of emails and messages the shop sends. | Owner, Manager, Accounts, Developer / our support |
 | Theme & layout | `/settings/theme` | Colours and home page layout of the shop. | Owner, Manager, Content & SEO, Support (read-only), Developer / our support |
 | Roles & staff | `/settings/staff-roles` | Invite staff, give each one a role, switch an account off. | Owner, Manager |
@@ -92,7 +92,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Sales Channels | `/settings/sales-channels` | Where products are sold (the web shop). | All roles |
 | Product Types | `/settings/product-types` | Types used to group products. | All roles |
 | Product Tags | `/settings/product-tags` | Tags used to group products. | All roles |
-| Locations & Shipping | `/settings/locations` | Showrooms and warehouses, and the delivery options of each. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Content & SEO, Support (read-only), Developer / our support |
+| Locations & Shipping | `/settings/locations` | Showrooms and warehouses, and the delivery options and charges of each. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Content & SEO, Support (read-only), Developer / our support |
 | Publishable API Keys | `/settings/publishable-api-keys` | The key the shop website uses. Technical. | Owner |
 | Secret API Keys | `/settings/secret-api-keys` | Keys for other systems. Technical. | Owner |
 | Workflows | `/settings/workflows` | A technical log of background jobs. | Owner |
