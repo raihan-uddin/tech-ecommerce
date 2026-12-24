@@ -174,7 +174,7 @@ The steps below are for new products only, in a file of their own. Only the Owne
 
 1. Ask us for a file to start from. Do not use the template on the import page: it has price columns for euro and dollar, not for taka. Keep a copy of the file.
 2. In an empty Excel file, press **Data → From Text/CSV** and choose the file. As **File Origin** choose **65001: Unicode (UTF-8)**, and as **Data Type Detection** choose **Do not detect data types**. Then press **Transform Data**. Do not open the file with a double click: Bangla letters, signs such as "°" and long barcodes can then be damaged.
-3. A second window opens. Does the top row show "Column1" instead of the real column names? Press **Use First Row as Headers**, once. Is there a step **Changed Type** in the list on the right? Delete that step, because it can damage barcodes. Then press **Close & Load**.
+3. A second window opens. Does the top row show "Column1" instead of the real column names? Press **Use First Row as Headers**, once. Is there a step **Changed Type** (or **Changed Type1**) in the list on the right? Delete it with the **X** beside it, because it can damage barcodes. Then press **Close & Load**.
 4. Fill in the products. Every product needs a **Handle** and a **SKU** that no other product has. Leave the columns with **Id** in the name as they are.
 5. Type prices only under **Variant Price BDT**.
 6. Save as **CSV UTF-8**, not as plain **CSV** and not as `.xlsx`. Do you see strange signs such as `â€“`, or a barcode such as `8.9E+12`? Do not import the file: start again from the copy.
