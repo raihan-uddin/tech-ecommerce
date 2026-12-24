@@ -431,20 +431,29 @@ export type CouponState =
   | { status: "idle" }
   | {
       status: "error";
-      reason: "invalid" | "expired" | "minimum" | "notApplicable" | "login" | "rate" | "failed";
+      reason:
+        | "invalid"
+        | "expired"
+        | "minimum"
+        | "notApplicable"
+        | "login"
+        | "quotation"
+        | "rate"
+        | "failed";
       minimum?: number;
       at: number;
     };
 
 const COUPON_REASONS: Record<
   string,
-  "invalid" | "expired" | "minimum" | "notApplicable" | "login"
+  "invalid" | "expired" | "minimum" | "notApplicable" | "login" | "quotation"
 > = {
   coupon_invalid: "invalid",
   coupon_expired: "expired",
   coupon_min_spend: "minimum",
   coupon_not_applicable: "notApplicable",
   coupon_login: "login",
+  coupon_quotation: "quotation",
   coupon_already_applied: "notApplicable",
 };
 
