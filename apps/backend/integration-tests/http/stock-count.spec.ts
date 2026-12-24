@@ -151,6 +151,7 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(200);
         expect(res.data).toMatchObject({
           locations: [location],
+          not_sold: [],
           unchanged: 1,
           correct: [{ sku: "CAM-2", location }],
           changes: [{ line: 2, sku: "CAM-1", title: "Product CAM-1", location, from: 5, to: 8 }],
@@ -233,6 +234,20 @@ medusaIntegrationTestRunner({
         expect(second.data).toMatchObject({ batch_id: null, updated: 0, unchanged: 3 });
         expect(await audit()).toHaveLength(3);
         expect(await stock()).toEqual({ "CAM-1": 0, "CAM-2": 7, "CAM-3": 4 });
+      });
+
+      it("preview: names the locations the shop does not sell from (issue 1674)", async () => {
+        await getContainer()
+          .resolve(Modules.STOCK_LOCATION)
+          .createStockLocations({ name: "Store room" });
+        const res = await call("preview", {
+          csv: `sku,location,quantity\nCAM-1,${location},8\nCAM-1,Store room,3\n`,
+        });
+        expect(res.data.not_sold).toEqual(["Store room"]);
+        expect(res.data.changes.map((c: { location: string }) => c.location)).toEqual([
+          location,
+          "Store room",
+        ]);
       });
 
       it("apply: stock that moved after the preview stops the apply (409), nothing is written", async () => {
