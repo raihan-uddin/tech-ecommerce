@@ -211,8 +211,8 @@ function FinishForm({ r, onDone }: { r: OrderReturnView; onDone: () => Promise<u
   return (
     <>
       <Help
-        en="This only tells the customer that our work on this return is finished. It refunds nothing. If a refund was approved, make it on the order first."
-        bn="এতে গ্রাহক শুধু জানবেন যে এই রিটার্ন নিয়ে আমাদের কাজ শেষ। এতে কোনো রিফান্ড হয় না। রিফান্ড অনুমোদন করা হয়ে থাকলে আগে অর্ডার থেকে সেটি করুন।"
+        en="This only tells the customer that our work on this return is finished. In the order queue, the order then no longer has the status “Return”. It refunds nothing. If a refund was approved, make it on the order first."
+        bn="এতে গ্রাহক শুধু জানবেন যে এই রিটার্ন নিয়ে আমাদের কাজ শেষ। এরপর অর্ডারের তালিকায় অর্ডারটির স্ট্যাটাস আর “রিটার্ন” থাকবে না। এতে কোনো রিফান্ড হয় না। রিফান্ড অনুমোদন করা হয়ে থাকলে আগে অর্ডার থেকে সেটি করুন।"
       />
       {r.partly_received && (
         <Help
