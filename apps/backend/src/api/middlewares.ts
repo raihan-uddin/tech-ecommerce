@@ -74,7 +74,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
-import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
@@ -114,6 +114,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
+import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { staffLoginLockout } from "../lib/staff/login-lockout";
 import { staffPasswordRules, staffResetRequested } from "../lib/staff/password-policy";
@@ -678,7 +679,11 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    { matcher: "/store/*", middlewares: [rejectRevokedCustomerSession] },
+    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    {
+      matcher: "/store/*",
+      middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
+    },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -1703,6 +1708,37 @@ export default defineMiddlewares({
           identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
         }),
         validateAndTransformBody(RequestEmailConfirmationBody),
+      ],
+    },
+    // Which review and alert emails the account's confirmed address gets (issue 1738).
+    {
+      matcher: "/store/customers/me/email-preferences",
+      methods: ["GET"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/customers/me/email-preferences",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-email-preferences",
+          windowSec: 900,
+          perIp: 60,
+          perIdentifier: 30,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        validateAndTransformBody(EmailPreferenceBody),
+      ],
+    },
+    // The stop link of those emails. Only refused tokens count: a mail provider presses the
+    // unsubscribe button for many people from a few addresses, and those stops must get through.
+    {
+      matcher: "/store/email-opt-out",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "email-opt-out", windowSec: 60, perIp: 60, countStatuses: [400] }),
+        validateAndTransformBody(EmailOptOutBody),
       ],
     },
     {

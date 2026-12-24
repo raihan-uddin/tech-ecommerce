@@ -215,6 +215,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   pathao: {
     name: "Pathao Courier",
     category: "couriers",
+    edit_requires: "staff.manage", // the account decides where collected cash is paid out
     fields: [
       {
         key: "mode",
@@ -274,6 +275,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   steadfast: {
     name: "Steadfast Courier",
     category: "couriers",
+    edit_requires: "staff.manage", // the account decides where collected cash is paid out
     fields: [
       // Steadfast documents no test environment: "live" books real parcels.
       {
