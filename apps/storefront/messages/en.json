@@ -469,7 +469,7 @@
     "title": "{name} Price in Bangladesh",
     "metaDescription": "{name} price in Bangladesh at {store}. See specifications, stock and delivery options.",
     "breadcrumb": "Breadcrumb",
-    "englishNotice": "Product details are shown in English for now.",
+    "englishNotice": "Some product details are shown in English for now.",
     "model": "Model: {model}",
     "sku": "SKU: {sku}",
     "keyFeatures": "Key Features",
