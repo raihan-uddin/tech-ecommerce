@@ -694,8 +694,8 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
       <PageHeader
         title={{ en: "New-order alerts", bn: "নতুন অর্ডারের অ্যালার্ট" }}
         help={{
-          en: "Staff emails that get a message for every new order (one per line, up to 10).",
-          bn: "প্রতিটি নতুন অর্ডারে যে স্টাফদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।",
+          en: "These addresses get an email about new orders, cancellations and return requests from customers, contact form messages (Tickets), product requests and builder requests. One per line, up to 10.",
+          bn: "নতুন অর্ডার, গ্রাহকের অর্ডার বাতিল ও রিটার্নের অনুরোধ, যোগাযোগ ফর্মের মেসেজ (টিকিট), পণ্যের অনুরোধ ও বিল্ডার অনুরোধ এলে এই ঠিকানাগুলোতে ইমেইল যায়। প্রতি লাইনে একটি, সর্বোচ্চ 10টি।",
         }}
         langSwitch={false}
         level="h2"
