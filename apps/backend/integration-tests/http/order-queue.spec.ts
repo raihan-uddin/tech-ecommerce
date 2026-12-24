@@ -187,7 +187,7 @@ medusaIntegrationTestRunner({
           `/admin/orders/${sent.order.id}/fulfillments/${fulfilment}/shipments`,
           {
             items: row!.to_pack,
-            labels: [{ tracking_number: "T1", tracking_url: "", label_url: "" }],
+            labels: [{ tracking_number: "PA10001", tracking_url: "", label_url: "" }],
             additional_data: { courier: "pathao" },
           },
           { headers: manager.headers, ...ok },
