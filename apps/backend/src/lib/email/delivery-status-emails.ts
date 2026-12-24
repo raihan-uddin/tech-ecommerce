@@ -36,7 +36,7 @@ export async function queueParcelStatusEmail(
   const parcel = { order_id: found.orderId, fulfillment_id: fulfillmentId };
   if (await orderEmailOutdated(container, template, parcel)) return;
   const email = await buildOrderEmailData(container, found.orderId);
-  if (!email || email.order.fulfilment === "pickup") return;
+  if (!email?.order.email || email.order.fulfilment === "pickup") return;
   await queueEmail(container, {
     to: email.order.email,
     template,
