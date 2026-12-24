@@ -182,20 +182,22 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | location_id | text, null | null = over all locations |
 | | quantity | int, check `>= 0` | reached when the units that can be sold (stocked − reserved) are at or below it |
 
-`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the Stock by location status of rows that have a point and the daily reorder list, and never the stock state below.
+`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the "Reorder" badge on Stock by location and the daily reorder list, and never a "low" status. **"Low" in the admin always means the shop's stock state** (issue 1676): on a Stock by location row, what customers can buy of that variant over all the locations the shop sells from together (issue 1761), never the stock of one location.
 
 **At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
 
 `stock_state` is **computed** on read, never stored: sum of `inventory_level.available_quantity` over locations in the `web` sales channel, then
 `discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `shop_settings` (`stock.*`); a product can override `in_stock_min` with its own `metadata.in_stock_min` (issue 817, set only through `POST /admin/products/:id/stock-threshold`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
 
-**Which low-stock threshold a screen uses (issue 1676).** Three exist. The first two make the stock state above (low = units that can be sold are *below* the level); the third is staff-only purchasing data (reached *at or below* the point).
+**Which low-stock threshold a screen uses (issue 1676).** Three exist. The first two make the stock state above (low = units that can be sold are *below* the level), and only they decide "low"; the third is staff-only purchasing data (reached *at or below* the point) and only adds a "Reorder" badge.
 
 | Screen | Threshold |
 |---|---|
 | Shop pages, Store API, search index, Package Builder | the product's `metadata.in_stock_min`, else `stock.in_stock_min` |
 | Admin → Products overview (badge, "Low stock" tab), per product (its variants added up) | the same |
-| Admin → Stock by location (Status, "Low stock only"), per variant | the same; a variant that has a reorder point (issue 316) uses its points instead |
+| Admin → Stock by location (Status), per variant, all locations together | the same |
+| Admin → Stock by location ("Reorder" badge, with the location's name or "All locations") | reorder points only (issue 316) |
+| Admin → Stock by location (filter "Low, out or to reorder") | either: the status is low or out, or a reorder point is reached |
 | Daily reorder list (issue 316) | reorder points only |
 
 ### 2.6 `demand`: notify me and product requests (#321, #324) · LAUNCH

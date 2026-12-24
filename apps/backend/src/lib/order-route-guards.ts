@@ -1,13 +1,39 @@
-import { randomUUID } from "node:crypto";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { refuseHandShipping } from "./courier-api/booking";
-import { orderMetadataLockKey } from "./order-metadata";
+import { withOrderMetadataLock } from "./order-metadata";
+import { openOrderChange } from "./order-return";
 
-// Order route guards from the issue 1554 security review.
+// Order route guards from the issue 1554 and issue 230 security reviews.
 
-const LOCK_WAIT_MS = 10_000;
-const LOCK_EXPIRE_SECONDS = 30;
+/** Released after this long even if the handler never answers. */
+const MAX_HOLD_MS = 60_000;
+
+/** The order a request acts on, or undefined (unknown, or not named): the route then answers. */
+type OrderIdOf = (req: MedusaRequest) => string | undefined | Promise<string | undefined>;
+
+export const orderInPath: OrderIdOf = (req) => req.params.id;
+
+export const orderInBody: OrderIdOf = (req) => {
+  const id = (req.body as { order_id?: unknown } | undefined)?.order_id;
+  return typeof id === "string" && id ? id : undefined;
+};
+
+const read = async (req: MedusaRequest, entity: string, field: string) =>
+  (
+    await req.scope
+      .resolve(ContainerRegistrationKeys.QUERY)
+      .graph({ entity, fields: [field], filters: { id: req.params.id! } })
+  ).data[0] as unknown;
+
+export const orderOfReturn: OrderIdOf = async (req) =>
+  ((await read(req, "return", "order_id")) as { order_id?: string } | undefined)?.order_id;
+
+export const orderOfPayment: OrderIdOf = async (req) =>
+  (
+    (await read(req, "payment", "payment_collection.order.id")) as
+      { payment_collection?: { order?: { id: string } | null } | null } | undefined
+  )?.payment_collection?.order?.id;
 
 /** Fulfilment metadata only the server writes (the parcel's cash and its courier booking). */
 const SERVER_PARCEL_KEYS = ["cod_amount", "courier_booking", "courier_booking_pending"];
@@ -28,48 +54,72 @@ export function dropServerParcelKeys(
 }
 
 /**
- * POST /admin/orders/:id/fulfillments (core route): holds the order's lock (the one the customer
- * cancel and the packed milestone take) until the core handler has answered, so staff cannot
- * create a fulfilment between the customer cancel's check and its cancel (security review L1).
- * Marking a parcel shipped and cancelling one take it too: which parcel collects the cash is
- * saved at that moment and depends on the order's other parcels (#495).
+ * Holds the order's one lock (`orderMetadataLockKey`, the one the customer cancel, the customer
+ * return request and the packed milestone take) until the core handler has answered. On:
+ * - creating a fulfilment: not between the customer cancel's check and its cancel (L1);
+ * - marking a parcel shipped and cancelling one: which parcel collects the cash is saved at that
+ *   moment and depends on the order's other parcels (#495);
+ * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
+ *   transfer): core checks for an open change and then writes without a lock, so two at once
+ *   could both open and one confirm the other (security review of PR 1680);
+ * - refunds and credit lines, with `refuseOpenChange` after it.
+ * A request takes this key once, and after any stock lock (`holdStockLock` runs first); the core
+ * handlers behind it never take it. `execute` renews the lock while a slow gateway answers.
  */
-export async function holdOrderLockForFulfilment(
+export function holdOrderLock(orderIdOf: OrderIdOf) {
+  return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    let entered = false;
+    try {
+      const orderId = await orderIdOf(req);
+      if (!orderId) return next();
+      res.locals.lockedOrderId = orderId;
+      await withOrderMetadataLock(
+        req.scope,
+        orderId,
+        () =>
+          new Promise<void>((resolve) => {
+            entered = true;
+            const cap = setTimeout(resolve, MAX_HOLD_MS);
+            cap.unref();
+            const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
+            res.end = ((...args: unknown[]) => {
+              const out = end(...args);
+              clearTimeout(cap);
+              resolve();
+              return out;
+            }) as typeof res.end;
+            next();
+          }),
+      );
+    } catch (err) {
+      if (!entered) next(err);
+    }
+  };
+}
+
+/**
+ * After `holdOrderLock` on POST /admin/payments/:id/refund and /admin/orders/:id/credit-lines:
+ * 409 while a change is open on the order. Core saves the refund first and only then refuses its
+ * credit line, with no undo: staff see an error, the refund row stays and a retry records a
+ * second one (security review of PR 1680).
+ */
+export async function refuseOpenChange(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const locking = req.scope.resolve(Modules.LOCKING);
-  const key = orderMetadataLockKey(req.params.id!);
-  const ownerId = `order-fulfilment:${randomUUID()}`;
-  // acquire() throws while the key is taken: retry for up to LOCK_WAIT_MS.
-  for (let waited = 0; ; waited += 100) {
-    try {
-      await locking.acquire(key, { ownerId, expire: LOCK_EXPIRE_SECONDS });
-      break;
-    } catch (err) {
-      if (waited >= LOCK_WAIT_MS) return next(err);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
-  let held = true;
-  const release = () => {
-    if (!held) return;
-    held = false;
-    void locking.release(key, { ownerId }).catch(() => undefined);
-  };
-  const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
-  res.end = ((...args: unknown[]) => {
-    const out = end(...args);
-    release();
-    return out;
-  }) as typeof res.end;
-  res.on("close", release);
-  next();
+  const orderId = res.locals.lockedOrderId as string | undefined;
+  if (!orderId || !(await openOrderChange(req.scope, orderId))) return next();
+  res.status(409).json({
+    type: "not_allowed",
+    code: "order_change_open",
+    message:
+      "Confirm or cancel the open return or change first. / আগে খোলা রিটার্ন বা পরিবর্তনটি নিশ্চিত অথবা বাতিল করুন।",
+  });
 }
 
 /**
- * Marking a parcel shipped by hand, after `holdOrderLockForFulfilment`: refused while a courier
+ * Marking a parcel shipped by hand, after `holdOrderLock`: refused while a courier
  * books it, and once it is booked accepted with the booking's own number only, or two parcels with
  * the same cash could be on their way (#495).
  */
