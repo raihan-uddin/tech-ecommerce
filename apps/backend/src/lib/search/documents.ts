@@ -14,6 +14,8 @@ export type SearchDocument = {
   id: string;
   handle: string;
   title: string;
+  /** `metadata.title_bn` (issue 303), composed Unicode; absent when the product has none. */
+  title_bn?: string;
   model_number: string | null;
   /** model without `-`, `/`, `.` and spaces, lower case: `ipc3612` finds `IPC3612LB-AF28K-DL`. */
   model_compact: string | null;
@@ -181,6 +183,14 @@ export function keySpecs(metadata: Record<string, unknown> | null | undefined): 
     .map(([k, v]) => `${k}: ${v}`);
 }
 
+/** `metadata.title_bn` as it is searched and shown (NFC, whoever wrote it); undefined when none. */
+export function banglaTitle(
+  metadata: Record<string, unknown> | null | undefined,
+): string | undefined {
+  const title = metadata?.title_bn;
+  return typeof title === "string" ? title.normalize("NFC").trim() || undefined : undefined;
+}
+
 /** `metadata.warranty` in months, or null when there is none. */
 export function warrantyMonths(
   metadata: Record<string, unknown> | null | undefined,
@@ -322,10 +332,12 @@ export async function buildSearchDocuments(
     const variantId = soleVariantId(p.variants);
     const unit = cardSaleUnit(p.variants, meta);
     const quantity = quantityRule(unit);
+    const titleBn = banglaTitle(meta);
     return {
       id: p.id,
       handle: p.handle,
       title: p.title,
+      ...(titleBn ? { title_bn: titleBn } : {}),
       model_number: model,
       model_compact: compactModel(model),
       brand: p.brand?.name ?? null,

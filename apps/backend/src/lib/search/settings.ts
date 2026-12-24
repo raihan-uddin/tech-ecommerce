@@ -81,7 +81,10 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
     // The category first: a short query such as "cc" or "cct" means the CCTV cameras, not a
     // product whose model or title holds a word starting the same ("DS-1LN6UU/CCA", "CCTV
     // camera stand"). A model number still finds its product first, because its words match
-    // that product only (search.spec: "relevance"). Then the brand, then the title.
+    // that product only (search.spec: "relevance"). Then the brand, then the title. The Bangla
+    // name comes last (issue 1714). The storefront searches it only for a query with Bangla
+    // letters (`LATIN_QUERY_FIELDS` in its lib/catalog/meili.ts lists the others: keep in step),
+    // so the order of English searches does not depend on it.
     searchableAttributes: [
       "category_names_en",
       "category_names_bn",
@@ -89,6 +92,7 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
       "model_compact",
       "brand",
       "title",
+      "title_bn",
     ],
     filterableAttributes: [
       "brand_handle",

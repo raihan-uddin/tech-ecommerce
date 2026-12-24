@@ -1,10 +1,11 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stockOf } from "../../stock-state";
 import { stripQuantity, withStock } from "../../store-stock";
 import {
   attrValue,
+  banglaTitle,
   compactModel,
   cardPrice,
   hasOptions,
@@ -72,6 +73,14 @@ describe("search documents (#161)", () => {
     expect(keySpecs({ key_specs: "4MP" })).toEqual([]);
     expect(keySpecs({})).toEqual([]);
     expect(keySpecs(null)).toEqual([]);
+  });
+
+  it("Bangla name: composed Unicode, trimmed; nothing when there is none (issue 1714)", () => {
+    // Typed as separate vowel signs (e + aa), saved as one letter (o).
+    expect(banglaTitle({ title_bn: " \u0995\u09c7\u09be\u09a1 " })).toBe("\u0995\u09cb\u09a1");
+    for (const none of [{ title_bn: "" }, { title_bn: "  " }, { title_bn: 5 }, {}, null]) {
+      expect(banglaTitle(none)).toBeUndefined();
+    }
   });
 
   it("warranty months: a number above 0, else null", () => {
@@ -143,6 +152,15 @@ describe("search documents (#161)", () => {
     expect(s.searchableAttributes.slice(0, 2)).toEqual(["category_names_en", "category_names_bn"]);
     // The storefront's price and newest sorts start with `in_stock:desc` (§2.1).
     expect(s.sortableAttributes).toContain("in_stock");
+  });
+
+  it("the Bangla name is searched last, and never for an English query (issue 1714)", () => {
+    const fields = indexSettings({}).searchableAttributes;
+    expect(fields.at(-1)).toBe("title_bn");
+    // The storefront names the fields of an English query itself: every other one, in step.
+    const storefront = path.join(__dirname, "../../../../../storefront/src/lib/catalog/meili.ts");
+    const list = /LATIN_QUERY_FIELDS = \[([^\]]*)\]/.exec(readFileSync(storefront, "utf8"))![1]!;
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual(fields.slice(0, -1));
   });
 
   it("ranking: the stock step goes only with the natural listing order (issue 817)", () => {
