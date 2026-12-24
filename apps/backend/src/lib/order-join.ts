@@ -1,10 +1,4 @@
 import { createHash } from "node:crypto";
-import type {
-  AuthenticatedMedusaRequest,
-  MedusaNextFunction,
-  MedusaRequest,
-  MedusaResponse,
-} from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { recordAuditInTransaction } from "./audit/record";
@@ -31,9 +25,9 @@ import { withOrderMetadataLock } from "./order-metadata";
  * sent emails stay as they are, and so does the guest's customer record: it may hold orders of
  * other people who typed the same email.
  *
- * It runs after the email was confirmed by the holder, after a sign-in and after an order was
- * placed while signed in, always once the answer is sent: a failure is logged and the next run
- * tries again. At most `JOIN_MAX_ORDERS` orders a run.
+ * `joinGuestOrders` never throws: a failure is logged and the next run tries again. At most
+ * `JOIN_MAX_ORDERS` orders a run. `trigger` says what started the run; it is kept in the log.
+ * Nothing calls it yet: the calls come with the email to the customer and the staff's undo.
  */
 
 export const JOIN_MAX_ORDERS = 50;
@@ -208,65 +202,3 @@ export async function joinGuestOrders(
   }
   return joined;
 }
-
-/** Joins this customer's orders once the answer is sent, if it is a 200. */
-export function joinGuestOrdersLater(
-  req: MedusaRequest,
-  res: MedusaResponse,
-  customerId: string,
-  trigger: JoinTrigger,
-) {
-  res.on("finish", () => {
-    if (res.statusCode === 200) void joinGuestOrders(req.scope, customerId, trigger);
-  });
-}
-
-type CustomerOf = (req: MedusaRequest, res: MedusaResponse) => string | undefined;
-
-/**
- * Middleware: once a 200 answer is sent, joins the orders of the customer `customerOf` names.
- * The request never waits for it and never fails because of it.
- */
-export function joinGuestOrdersAfter(trigger: JoinTrigger, customerOf: CustomerOf) {
-  return (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
-    res.on("finish", () => {
-      if (res.statusCode !== 200) return;
-      const customerId = customerOf(req, res);
-      if (customerId) void joinGuestOrders(req.scope, customerId, trigger);
-    });
-    next();
-  };
-}
-
-/** The customer a token this server has just issued is for. */
-function customerOfToken(token: unknown) {
-  try {
-    const claims = JSON.parse(
-      Buffer.from(String(token).split(".")[1] ?? "", "base64url").toString("utf8"),
-    ) as { actor_id?: unknown; actor_type?: unknown };
-    return claims.actor_type === "customer" && typeof claims.actor_id === "string"
-      ? claims.actor_id || undefined
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Middleware on the customer sign-in: the answer's own token says who signed in. */
-export function joinGuestOrdersAfterSignIn(
-  req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const json = res.json.bind(res);
-  res.json = (body: unknown) => {
-    const customerId = customerOfToken((body as { token?: unknown } | null)?.token);
-    if (customerId) joinGuestOrdersLater(req, res, customerId, "sign_in");
-    return json(body);
-  };
-  next();
-}
-
-/** The signed-in customer of the request. */
-export const signedInCustomer: CustomerOf = (req) =>
-  (req as AuthenticatedMedusaRequest).auth_context?.actor_id || undefined;

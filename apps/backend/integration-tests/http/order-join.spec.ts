@@ -104,13 +104,6 @@ medusaIntegrationTestRunner({
       const ownerOf = async (orderId: string) =>
         (await pg().raw(`select customer_id from "order" where id = ?`, [orderId])).rows[0]!
           .customer_id as string | null;
-      /** The join runs after the answer is sent: wait until the order is the customer's. */
-      async function joined(orderId: string, customerId: string) {
-        for (let i = 0; i < 100 && (await ownerOf(orderId)) !== customerId; i++) {
-          await new Promise((r) => setTimeout(r, 100));
-        }
-        return (await ownerOf(orderId)) === customerId;
-      }
       const join = (customerId: string) => joinGuestOrders(getContainer(), customerId, "sign_in");
       const auditOf = async (orderId: string) =>
         (
@@ -133,14 +126,15 @@ medusaIntegrationTestRunner({
         expect(guest).toBeTruthy();
 
         const me = await signUp("01711211201", email);
-        // Not confirmed: nothing joins, not at a sign-in either.
+        // Not confirmed: nothing joins.
         expect(await join(me.id)).toEqual([]);
         const mine = () => api.get("/store/orders", me.auth);
         expect((await mine()).data.orders).toHaveLength(0);
 
         const done = await confirm(await linkTo(email, 1), me.auth);
         expect(done.data).toEqual({ ok: true, kind: "confirmed", holder: true });
-        expect(await joined(orderId, me.id)).toBe(true);
+        expect(await join(me.id)).toEqual([orderId]);
+        expect(await ownerOf(orderId)).toBe(me.id);
 
         const listed = (await mine()).data.orders as { id: string }[];
         expect(listed.map((o) => o.id)).toEqual([orderId]);
@@ -153,7 +147,7 @@ medusaIntegrationTestRunner({
           id: joinAuditId(orderId),
           actor_role: "customer",
           before: { customer_id: guest },
-          after: { customer_id: me.id, trigger: "email_confirmed" },
+          after: { customer_id: me.id, trigger: "sign_in" },
         });
         expect(JSON.stringify(entry)).not.toMatch(/example\.test|017112/);
 
@@ -194,7 +188,7 @@ medusaIntegrationTestRunner({
         expect((await ask()).data).toEqual({ status: "sent" });
         const own = await confirm(await linkTo(email, 3), me.auth);
         expect(own.data).toMatchObject({ holder: true });
-        expect(await joined(orderId, me.id)).toBe(true);
+        expect(await join(me.id)).toEqual([orderId]);
 
         // A later link opened signed out does not take the holder's confirmation away.
         const later = await guestOrder(email, "01711211202");
@@ -220,10 +214,7 @@ medusaIntegrationTestRunner({
         expect((await change(here, "new-here@example.test")).status).toBe(200);
         const done = await confirm(await linkTo("new-here@example.test", 1), here.auth);
         expect(done.data).toMatchObject({ ok: true, kind: "changed" });
-        expect(await joined(hereOrder, here.id)).toBe(true);
-        expect((await auditOf(hereOrder))[0]).toMatchObject({
-          after: { trigger: "email_confirmed" },
-        });
+        expect(await join(here.id)).toEqual([hereOrder]);
 
         const away = await signUp("01711211205", "old-away@example.test");
         const awayOrder = await guestOrder("new-away@example.test", "01711211205");
@@ -246,7 +237,7 @@ medusaIntegrationTestRunner({
         const asked = await api.post("/store/customers/me/email-confirmation", {}, me.auth);
         expect(asked.data).toEqual({ status: "sent" });
         await confirm(await linkTo(email, 2), me.auth);
-        expect(await joined(orderId, me.id)).toBe(true);
+        expect(await join(me.id)).toEqual([orderId]);
       });
 
       it("never on the email or the mobile number alone, and never without an email", async () => {
@@ -259,38 +250,6 @@ medusaIntegrationTestRunner({
           expect(await ownerOf(id)).not.toBe(me.id);
           expect(await auditOf(id)).toHaveLength(0);
         }
-      });
-
-      it("a sign-in joins an order placed later while signed out", async () => {
-        const me = await holder("01711211208", "later@example.test");
-        const orderId = await guestOrder("later@example.test", "01711211208");
-        expect(await ownerOf(orderId)).not.toBe(me.id);
-        const signedIn = await login(me.phone);
-        expect(signedIn.status).toBe(200);
-        expect(await joined(orderId, me.id)).toBe(true);
-        expect((await auditOf(orderId))[0]).toMatchObject({ after: { trigger: "sign_in" } });
-      });
-
-      it("a signed-in customer who completes a guest's cart finds the order in the account (issue 2055), with the same email and number only", async () => {
-        const me = await holder("01711211209", "paying@example.test");
-        const cartOf = async (orderId: string) =>
-          (await pg().raw(`select cart_id from order_cart where order_id = ?`, [orderId])).rows[0]!
-            .cart_id as string;
-        // The order exists already (as after a gateway's notification); the shopper comes back
-        // signed in and the storefront completes the cart again.
-        const orderId = await guestOrder("paying@example.test", "01711211209");
-        const again = await api.post(`/store/carts/${await cartOf(orderId)}/complete`, {}, me.auth);
-        expect(again.status).toBe(200);
-        expect(again.data.order.id).toBe(orderId);
-        expect(await joined(orderId, me.id)).toBe(true);
-        expect((await auditOf(orderId))[0]).toMatchObject({ after: { trigger: "order_placed" } });
-
-        // Another email typed at checkout: holding the cart is not enough.
-        const typed = await guestOrder("typed@example.test", "01711211209");
-        const other = await api.post(`/store/carts/${await cartOf(typed)}/complete`, {}, me.auth);
-        expect(other.status).toBe(200);
-        expect(await join(me.id)).toEqual([]);
-        expect(await ownerOf(typed)).not.toBe(me.id);
       });
 
       it("two runs at the same moment join an order once; an order joins once in its life", async () => {
