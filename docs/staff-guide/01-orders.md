@@ -75,15 +75,24 @@ Owner, Manager or Accounts:
 
 ## The morning routine
 
-1. Open **Order queue**. `[screenshot]`
+1. Open **Order queue**.
+
+   ![The Order queue with filters and a list of orders](img/01-order-queue-en.webp)
+
 2. Look at every **New** order. Use the filters (payment method, delivery or pickup, district, dates) to focus.
-3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**. `[screenshot]`
+3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**.
+
+   ![The box COD confirmation call on an order](img/01-cod-call-en.webp)
+
 4. If the customer does not want the order, cancel it (see "Cancel" below).
 5. Pack the confirmed orders. Tick them in the queue and press **Mark packed**, or open an order and create the fulfilment. Do this only when the products are really packed.
    **The order shows the box "Pack this order here"?** Its products are kept at another location, or at more than one. Do not use Medusa's own form. Each location packs its own products with the button **Pack from …** in that box.
 6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed. At most 50 orders at once.
    Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. At most 50 orders at once. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
-7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. `[screenshot]`
+7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details.
+
+   ![The box Courier booking (manual) with courier and tracking number](img/01-courier-en.webp)
+
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
 ## Where is a parcel?
@@ -205,15 +214,15 @@ Record the claim, the check result and the replacement or refund in the order's 
 
 Customers with an account can ask for a return on their order page. This works only when a number is set in **Settings → Business & legal → Replacement period (days)**, and only for that many days after the delivery. The shop gets an email.
 
-**The policy above decides, not the request.** Everybody can read the request. Only the Owner can accept, refuse or receive it.
+**The policy above decides, not the request.** All staff who can see orders can read the request. Only the Owner can accept, refuse or receive it.
 
 1. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
 3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
-5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross or the Esc key, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
+5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross, the Esc key or Cancel Return, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
 6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
-7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: lower the normal number, press the button with the broken heart, and type the faulty number there. Then press **Save**.
+7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**.
 8. Replace the product, or refund it as the policy says.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.

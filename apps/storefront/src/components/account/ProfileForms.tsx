@@ -34,11 +34,14 @@ import { SendConfirmLink } from "./SendConfirmLink.tsx";
 export function ProfileForm({
   locale,
   customer,
+  noPassword,
   saved,
   addPhone,
 }: {
   locale: "en" | "bn";
   customer: { first_name: string; last_name: string; phone: string; email: string };
+  /** Signs in with Google only: the number is not the login. */
+  noPassword: boolean;
   /** The page was reached right after a save. */
   saved: boolean;
   /** Sent here right after a Google sign-up: ask for the number, then go on to `next`. */
@@ -90,7 +93,7 @@ export function ProfileForm({
             readOnly
             value={customer.phone}
             inputMode="tel"
-            helper={t("mobileHelp")}
+            helper={t(noPassword ? "mobileHelpGoogle" : "mobileHelp")}
           />
         ) : (
           <PhoneInput

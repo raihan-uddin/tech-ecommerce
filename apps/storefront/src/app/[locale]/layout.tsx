@@ -6,6 +6,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
 import { CartDrawerLazy } from "../../components/cart/CartDrawerLazy.tsx";
+import { EARLY_TAP_SCRIPT } from "../../lib/early-tap.ts";
 import { FontPreload } from "../../lib/font-preload.tsx";
 import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
@@ -221,6 +222,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               {/* First in the page (after the skip link), so the cookie banner paints with the first frame
                   instead of after the page content (issue 1098). It is fixed to the bottom of the screen. */}
               <FontPreload locale={locale} />
+              <script dangerouslySetInnerHTML={{ __html: EARLY_TAP_SCRIPT }} />
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}

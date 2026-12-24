@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   Container,
+  InlineTip,
   Input,
   Label,
   Select,
@@ -54,6 +55,7 @@ import {
   PRICING_DEFAULT,
   type PricingSettings,
   taxErrors,
+  testModeAtCheckout,
   thresholdHelp,
   TIME_ERROR,
   timeInputValue,
@@ -818,7 +820,11 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["settings", "delivery"],
-    queryFn: () => apiGet<{ value: DeliverySettings | null }>("/admin/settings/delivery"),
+    queryFn: () =>
+      apiGet<{
+        value: DeliverySettings | null;
+        unequal_prices: { name: string; plain: number; region: number }[];
+      }>("/admin/settings/delivery"),
   });
   const saved = q.data?.value ?? { free_over: null };
   const [text, setText] = useState("");
@@ -852,6 +858,18 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <div className="flex flex-col gap-y-3 px-6 py-4">
+          {q.data?.unequal_prices.map((p) => (
+            <InlineTip
+              key={p.name}
+              variant="warning"
+              label={t({ en: "Two different prices", bn: "দুটি আলাদা দাম" })}
+            >
+              {t({
+                en: `“${p.name}”: “Price BDT” is ৳${p.plain}, “Price Bangladesh” is ৳${p.region}. The website and checkout use “Price Bangladesh”. Set both to the same amount under Settings → Locations & Shipping.`,
+                bn: `“${p.name}”: “Price BDT” ৳${p.plain}, কিন্তু “Price Bangladesh” ৳${p.region}। ওয়েবসাইট ও চেকআউটে “Price Bangladesh” ব্যবহার হয়। Settings → Locations & Shipping-এ দুটিতে একই পরিমাণ লিখুন।`,
+              })}
+            </InlineTip>
+          ))}
           <div className="flex flex-wrap items-end gap-4">
             <div className="flex flex-col gap-y-1">
               <Label htmlFor="free_over">
@@ -1636,6 +1654,14 @@ function IntegrationCard({
           </div>
         ))}
       </div>
+      {testModeAtCheckout(item) && (
+        <Text size="small" className="text-ui-fg-error">
+          {t({
+            en: "Test mode is on at checkout: orders look paid, but no real money arrives. Before customers order, set “Mode” to “Live” and enter the live keys, or switch “Show at checkout” off.",
+            bn: "চেকআউটে টেস্ট মোড চালু আছে: অর্ডার পেইড দেখাবে, কিন্তু আসল টাকা আসবে না। গ্রাহক অর্ডার করার আগে “মোড” ঘরে “লাইভ” বেছে নিন এবং লাইভ কী দিন, অথবা “চেকআউটে দেখান” বন্ধ করুন।",
+          })}
+        </Text>
+      )}
       {canEdit && item.category === "payments" && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({

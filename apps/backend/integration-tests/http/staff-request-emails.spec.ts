@@ -252,7 +252,9 @@ medusaIntegrationTestRunner({
         } as never);
         brevo.down = true;
         expect(await announceProductRequests(container, later(2))).toBe(1);
-        await erasePersonalData(container, customer.id);
+        await erasePersonalData(container, customer.id, {
+          actor: { user_id: null, role: "owner" },
+        });
         const [erased] = await demand.listProductRequests({});
         expect(erased).toMatchObject({ status: "open", name: "Erased" });
         brevo.down = false;

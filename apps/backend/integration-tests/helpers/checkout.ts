@@ -44,6 +44,8 @@ export async function placeOrder(
     variantId,
     quantity = 1,
     seed = client!,
+    address = {},
+    note,
   }: {
     option: string;
     provider: string;
@@ -56,6 +58,10 @@ export async function placeOrder(
     quantity?: number;
     /** The client the store is seeded with; the first one in clients/ when not given. */
     seed?: NonNullable<typeof client>;
+    /** Fields of the delivery address that differ from the helper's own. */
+    address?: Record<string, string>;
+    /** The checkout note. */
+    note?: string;
   },
 ) {
   const seeded = await seedStore(container, seed);
@@ -93,7 +99,7 @@ export async function placeOrder(
     {
       region_id: seeded.regionId,
       ...(email && { email }),
-      metadata: { locale },
+      metadata: { locale, ...(note && { note }) },
       shipping_address: {
         first_name: "Test",
         last_name: "Shopper",
@@ -101,6 +107,7 @@ export async function placeOrder(
         city: "Dhaka",
         country_code: "bd",
         phone: "01700000000",
+        ...address,
       },
       items: [{ variant_id: variantId ?? product!.variants[0]!.id, quantity }],
     },
