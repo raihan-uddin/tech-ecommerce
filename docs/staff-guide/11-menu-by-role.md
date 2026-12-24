@@ -5,7 +5,7 @@ Every entry of the admin menu, what it is for, and which roles see it. Use it wh
 - The menu shows a staff member only the entries their role can open. The rest are hidden, so nobody is offered a page that can only say "no access".
 - **Hiding is not the lock.** The server checks every request against the role. A person who types the address of a hidden page gets the page frame and a "no access" answer, never the data.
 - Seeing an entry does not mean being able to change things on it. Many roles can look and not edit. What each role can and cannot do is shown in **Settings → Roles & staff** when you pick a role.
-- The table lists the ten default roles. A role you have changed, or made yourself, sees the entries its own permissions open.
+- The table lists the ten roles. In the admin you give a person one of them; no screen changes what a role may do or makes a new one.
 - **Developer / our support** is our support account. It stays switched off until you switch it on for a support session.
 
 This chapter is checked by an automatic test against the menu rules in the code (`apps/backend/src/lib/rbac/menu.ts`). If the menu, a permission or a default role changes, the test fails until the tables below are updated, so this chapter cannot go out of date.
