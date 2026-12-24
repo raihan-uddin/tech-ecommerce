@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../lib/audit/actor";
 import { loadPalettes } from "../../../../lib/client";
-import { builderSettingsProblem } from "../../../../lib/builder-settings";
+import { builderSettingsProblem, savedSecurity } from "../../../../lib/builder-settings";
 import { campaignPagesProblem } from "../../../../lib/campaign-pages";
 import { bannerImageProblem, bannerProductProblem } from "../../../../lib/home-banners";
 import {
@@ -144,15 +144,14 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   }
   if (key === "builder") {
     // A form from before the Security builder (issue 606) sends no `security`: the saved one stays.
-    if (!Object.hasOwn(req.body!.value as object, "security")) {
-      const saved = await req.scope
-        .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
-        .getSetting<{ security?: unknown }>("builder");
-      if (saved?.security) check.value.security = saved.security;
+    const saved = await savedSecurity(req.scope);
+    if (saved && !Object.hasOwn(req.body!.value as object, "security")) {
+      check.value.security = saved;
     }
     const problem = await builderSettingsProblem(
       req.scope,
       check.value as unknown as Parameters<typeof builderSettingsProblem>[1],
+      saved,
     );
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });

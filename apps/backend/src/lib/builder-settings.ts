@@ -1,21 +1,39 @@
+import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { BuilderSettings } from "@technova/clients/builder" with {
   "resolution-mode": "import",
 };
+import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
+import type ShopSettingsModuleService from "../modules/shop-settings/service";
+
+type Security = BuilderSettings["security"];
+
+/** The door part of the saved `builder` setting (none before issue 606). */
+export async function savedSecurity(container: MedusaContainer): Promise<Security | undefined> {
+  const saved = await container
+    .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+    .getSetting<Partial<BuilderSettings>>("builder");
+  return saved?.security;
+}
 
 /** Every variant the setting names, by its path in the setting. */
-function namedVariants({ accessories, security }: BuilderSettings): [string, string][] {
+function namedVariants(
+  { accessories, security }: BuilderSettings,
+  doors: boolean,
+): [string, string][] {
   const all: [string, string | null][] = [
     ...Object.entries(accessories).map(([k, v]) => [`accessories.${k}`, v] as [string, typeof v]),
-    ...Object.entries(security.doors).flatMap(([door, d]): [string, string | null][] => [
-      [`security.doors.${door}.lock`, d.lock],
-      [`security.doors.${door}.bracket`, d.bracket],
-    ]),
-    ...Object.entries(security.accessories).map(
-      ([k, v]) => [`security.accessories.${k}`, v] as [string, typeof v],
-    ),
   ];
+  if (doors) {
+    for (const [door, d] of Object.entries(security.doors)) {
+      all.push([`security.doors.${door}.lock`, d.lock]);
+      all.push([`security.doors.${door}.bracket`, d.bracket]);
+    }
+    for (const [k, v] of Object.entries(security.accessories)) {
+      all.push([`security.accessories.${k}`, v]);
+    }
+  }
   return all.filter((e): e is [string, string] => !!e[1]);
 }
 
@@ -23,13 +41,18 @@ function namedVariants({ accessories, security }: BuilderSettings): [string, str
  * Server-side checks on a valid `builder` setting (issues 566, 606): every product the engine
  * adds must be a variant that exists, so a mistyped or deleted product never reaches it, and the
  * door products must be what they are chosen for by their `door_part`, the bracket for glass doors
- * a U-bracket by its `bracket_type` (no value = refused: it is not known to fit). Returns what to tell staff, or null.
+ * a U-bracket by its `bracket_type` (no value = refused: it is not known to fit).
+ * Door products that are the ones already saved (`saved`) are not checked: one that was deleted or
+ * lost its value later must not stop a CCTV change, and the rules check each of them again on
+ * every package. Returns what to tell staff, or null.
  */
 export async function builderSettingsProblem(
   container: MedusaContainer,
   value: BuilderSettings,
+  saved?: Security,
 ): Promise<string | null> {
-  const wanted = namedVariants(value);
+  const doors = !isDeepStrictEqual(value.security, saved);
+  const wanted = namedVariants(value, doors);
   if (!wanted.length) return null;
   const ids = [...new Set(wanted.map(([, id]) => id))];
   const found = await container
@@ -40,7 +63,7 @@ export async function builderSettingsProblem(
   if (missing) return `${missing[0]}: this product variant does not exist`;
 
   // What each door product is: only known parts reach the rules (they check it again).
-  const parts = namedDoorParts(value);
+  const parts = doors ? namedDoorParts(value) : [];
   if (!parts.length) return null;
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",
