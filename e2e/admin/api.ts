@@ -92,6 +92,26 @@ export async function firstLocation(owner: APIRequestContext) {
   return stock_locations[0]!;
 }
 
+const madeLocations: string[] = [];
+
+/** A new stock location, not linked to the shop. Use with `test.afterEach(deleteLocations)`. */
+export async function createLocation(owner: APIRequestContext, name: string) {
+  const { stock_location } = await ok<{ stock_location: { id: string; name: string } }>(
+    await owner.post("/admin/stock-locations", { data: { name } }),
+  );
+  madeLocations.push(stock_location.id);
+  return stock_location;
+}
+
+/** Deletes the locations the test made, also when it failed: each is a column on staff screens. */
+export async function deleteLocations() {
+  if (!madeLocations.length) return;
+  const owner = await staffApi("owner");
+  for (const id of madeLocations.splice(0)) {
+    await ok(await owner.delete(`/admin/stock-locations/${id}`));
+  }
+}
+
 /** Sets a product's stock at a location (creates the level). Returns the inventory item id. */
 export async function setStock(
   owner: APIRequestContext,

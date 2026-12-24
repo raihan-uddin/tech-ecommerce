@@ -444,3 +444,36 @@ export async function sendEmailConfirmation(
     return { status: "error" };
   }
 }
+
+export type EmailSwitchState = {
+  /** `confirm`: the address is not confirmed (any more), so nothing was changed. */
+  status: "idle" | "saved" | "confirm" | "error";
+  /** Whether the emails are sent now. */
+  receive: boolean;
+};
+
+/**
+ * Turns price and stock alert emails on or off for the signed-in customer's own confirmed address
+ * (issue 1718). The form carries no address. An ended session: to sign-in, then back.
+ */
+export async function setEmailPreference(
+  prev: EmailSwitchState,
+  form: FormData,
+): Promise<EmailSwitchState> {
+  const receive = form.get("receive") === "1";
+  try {
+    await post(
+      "/store/customers/me/email-preferences",
+      { topic: "alerts", receive },
+      await backendClientHeaders(),
+    );
+    return { status: "saved", receive };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401) toLogin(localeOf(form), routes.accountProfile);
+      if (err.status === 409) return { status: "confirm", receive: prev.receive };
+    }
+    console.error("email preference failed", err instanceof BackendError ? err.status : err);
+    return { status: "error", receive: prev.receive };
+  }
+}

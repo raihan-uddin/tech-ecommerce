@@ -1304,21 +1304,19 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 panel: (
                   <div className={`${panelCard} p-3.5`}>
                     <h2 className={panelTitle}>{t("warranty")}</h2>
-                    <div className="flex flex-col gap-2 text-body-lg text-fg-secondary">
-                      {p.warrantyMonths || !p.content.warrantyText ? (
-                        <p>
-                          {p.warrantyMonths
-                            ? t("warrantyMonths", { months: String(p.warrantyMonths) })
-                            : t("warrantyAsk")}
-                        </p>
-                      ) : null}
-                      {/* The terms in words (issue 303), printed as text. */}
-                      {p.content.warrantyText ? (
+                    {p.content.warrantyText ? (
+                      <div className="flex flex-col gap-2 text-body-lg text-fg-secondary">
+                        {warrantyText ? <p>{warrantyText}</p> : null}
+                        {/* The terms in words (issue 303), printed as text. */}
                         <p lang={p.content.warrantyTextLang} className="whitespace-pre-line">
                           {p.content.warrantyText}
                         </p>
-                      ) : null}
-                    </div>
+                      </div>
+                    ) : (
+                      <p className="text-body-lg text-fg-secondary">
+                        {warrantyText ?? t("warrantyAsk")}
+                      </p>
+                    )}
                   </div>
                 ),
               },

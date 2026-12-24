@@ -24,8 +24,18 @@ describe("Downloads block", () => {
       <Downloads
         labels={labels}
         items={[
-          { url: "https://media.example.test/a.pdf", title: "Datasheet", bytes: 2 * 1024 * 1024 },
-          { url: "https://media.example.test/b.pdf", title: "<b>Manual</b>", bytes: null },
+          {
+            url: "https://media.example.test/a.pdf",
+            title: "Datasheet",
+            titleLang: "en",
+            bytes: 2 * 1024 * 1024,
+          },
+          {
+            url: "https://media.example.test/b.pdf",
+            title: "<b>Manual</b>",
+            titleLang: "en",
+            bytes: null,
+          },
         ]}
       />,
     );
@@ -44,7 +54,10 @@ describe("Downloads block", () => {
 
   it("uses only design tokens: no raw colours, sizes or sm: classes", () => {
     const html = renderToStaticMarkup(
-      <Downloads labels={labels} items={[{ url: "https://m.test/a.pdf", title: "A", bytes: 1 }]} />,
+      <Downloads
+        labels={labels}
+        items={[{ url: "https://m.test/a.pdf", title: "A", titleLang: "en", bytes: 1 }]}
+      />,
     );
     expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\bsm:|\[\d+px\]/);
   });

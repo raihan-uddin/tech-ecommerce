@@ -9,6 +9,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
+import { guestAlertAllowed } from "../../lib/alert-emails";
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
 
@@ -83,7 +84,7 @@ const createAlertStep = createStep(
     // takes the address they just gave (issue 1588): the storefront tells them whether that one
     // gets the email. A guest sign-up never changes a waiting alert.
     const reuse = async (row: NonNullable<Awaited<ReturnType<typeof findActive>>>) => {
-      const answer = { id: row.id, created: false };
+      const answer = { id: row.id as string | null, created: false };
       if (!input.customer_id || row.email === input.email) {
         return new StepResponse(answer, null as Undo);
       }
@@ -92,9 +93,14 @@ const createAlertStep = createStep(
     };
     const existing = await findActive();
     if (existing) return reuse(existing);
+    if (!input.customer_id && !(await guestAlertAllowed(container, input.email))) {
+      return new StepResponse({ id: null as string | null, created: false }, null as Undo);
+    }
     try {
       const alert = await demand.createStockAlerts({ ...input, product_id });
-      return new StepResponse({ id: alert.id, created: true }, { created: alert.id } as Undo);
+      return new StepResponse({ id: alert.id as string | null, created: true }, {
+        created: alert.id,
+      } as Undo);
     } catch (e) {
       const raced = isUniqueViolation(e) ? await findActive() : undefined;
       if (!raced) throw e;
