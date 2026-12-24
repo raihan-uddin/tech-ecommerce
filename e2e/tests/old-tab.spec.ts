@@ -33,15 +33,16 @@ const addButton = (page: Page) => addNamed(page, "Add to Cart");
 const count = (page: Page) => page.getByTestId("cart-count").first();
 const errorPage = (page: Page) => page.getByRole("heading", { name: "Something went wrong" });
 
-async function fillCheckout(page: Page, phone: string) {
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill(phone);
-  await page.getByLabel("Special instructions").fill("Ring twice");
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await typeArea(page, "Upazila / Thana", "Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
-  await page.getByLabel(/I agree/).check();
+/** By field name, so it fills the Bangla page too; only the area field needs its label. */
+async function fillCheckout(page: Page, phone: string, area = "Upazila / Thana") {
+  await page.locator("[name=name]").fill("Rahim Ahmed");
+  await page.locator("[name=phone]").fill(phone);
+  await page.locator("[name=note]").fill("Ring twice");
+  await page.locator("[name='address.division']").selectOption("dhaka");
+  await page.locator("[name='address.district']").selectOption("dhaka");
+  await typeArea(page, area, "Mirpur");
+  await page.locator("[name='address.line']").fill("House 12, Road 4, Section 10");
+  await page.locator("[name=terms]").check();
 }
 async function checkFilled(page: Page, phone: string) {
   await expect(page.locator("[name=name]")).toHaveValue("Rahim Ahmed");
@@ -463,9 +464,9 @@ test("Place Order again while the first order is still being placed: never says 
   expect(await orders(page, phone)).toBe(1);
 });
 
-for (const [prefix, slow, button] of [
-  ["", "This is taking longer than usual. Please keep this page open.", "Place Order"],
-  ["/bn", "একটু বেশি সময় লাগছে। অনুগ্রহ করে পেজটি খোলা রাখুন।", "অর্ডার করুন"],
+for (const [prefix, slow, button, area] of [
+  ["", "This is taking longer than usual. Please keep this page open.", "Place Order", undefined],
+  ["/bn", "একটু বেশি সময় লাগছে। অনুগ্রহ করে পেজটি খোলা রাখুন।", "অর্ডার করুন", "উপজেলা / থানা"],
 ] as const) {
   test(`${prefix || "/"}: an order that takes longer than 5 seconds says so, then it is placed`, async ({
     page,
@@ -475,7 +476,7 @@ for (const [prefix, slow, button] of [
     const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
     await page.request.post(`${MOCK}/__mock/carts/${cartId}/slow`, { data: { ms: 8000 } });
     await page.goto(`${prefix}/checkout`, { waitUntil: "networkidle" });
-    await fillCheckout(page, newPhone());
+    await fillCheckout(page, newPhone(), area);
     const notice = page.getByRole("status").filter({ hasText: slow });
     await expect(notice).toHaveCount(0);
     await page.getByRole("button", { name: button }).click();
