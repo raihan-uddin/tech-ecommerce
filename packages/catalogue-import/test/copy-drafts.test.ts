@@ -8,6 +8,7 @@ import {
   MAX_FIVE_GRAM_SHARE,
   draftRowProblems,
   textOverlap,
+  wordingProblems,
 } from "../src/copy-drafts.ts";
 import { parseCsv } from "../src/csv.ts";
 
@@ -32,6 +33,7 @@ const good = {
   retrieved_on: "2026-12-24",
   status: "draft",
   approved: "",
+  approved_by: "",
 };
 const ids = new Set([7]);
 
@@ -40,10 +42,31 @@ describe("draftRowProblems", () => {
     expect(draftRowProblems(good, ids)).toEqual([]);
   });
 
+  it.each(["owner", "manager", "content_seo"])("passes a row approved on a date by %s", (by) => {
+    const row = { ...good, status: "approved", approved: "2026-12-26", approved_by: by };
+    expect(draftRowProblems(row, ids)).toEqual([]);
+  });
+
+  it.each([
+    [{ approved: "", approved_by: "owner" }, "approval date"],
+    [{ approved: "2026-02-30", approved_by: "owner" }, "approval date"],
+    [{ approved: "2026-12-26", approved_by: "" }, "never a name"],
+    [{ approved: "2026-12-26", approved_by: "Rahim Uddin" }, "never a name"],
+    [{ approved: "2026-12-26", approved_by: "rahim" }, "never a name"],
+    [{ approved: "2026-12-26", approved_by: "ALI" }, "never a name"],
+    [{ approved: "2026-12-26", approved_by: "RAJU" }, "never a name"],
+    [{ approved: "2026-12-26", approved_by: "MR" }, "never a name"],
+    [{ approved: "2026-12-26", approved_by: "Owner" }, "never a name"],
+  ])("refuses an approval with %j", (change, reason) => {
+    const problems = draftRowProblems({ ...good, status: "approved", ...change }, ids);
+    expect(problems.join(" | ")).toContain(reason);
+  });
+
   it.each([
     [{ erp_id: "8" }, "unknown"],
-    [{ status: "approved" }, "status"],
-    [{ approved: "2026-12-24" }, "approved"],
+    [{ status: "yes" }, "status must be"],
+    [{ approved: "2026-12-24" }, `"approved" must be empty in a draft`],
+    [{ approved_by: "owner" }, `"approved_by" must be empty in a draft`],
     [{ source_url: "http://maker.example/x-1" }, "https"],
     [{ source_url: "https://assets.blocked.example/x-1" }, "never-fetch"],
     [{ summary_bn: "A camera." }, "no Bangla"],
@@ -51,11 +74,47 @@ describe("draftRowProblems", () => {
     [{ key_specs: "2 MP" }, "Label: value"],
     [{ short_description: "The best camera for shops." }, "unbacked"],
     [{ features: "1 year warranty" }, "warranty"],
+    [{ best_for: "Low-cost upgrades" }, "Low-cost"],
+    [{ best_for: "Low cost upgrades" }, "Low cost"],
+    [{ short_description: "A cheap camera for coaxial recorders." }, "cheap"],
+    [{ features: "Affordable; Smart IR" }, "Affordable"],
+    [{ best_for: "Budget installs" }, "Budget"],
     [{ summary_bn: "দাম ৳5,000 টাকা।" }, "price"],
     [{ cons: "Lens not stated" }, "internal wording"],
   ])("refuses %j", (change, reason) => {
     const problems = draftRowProblems({ ...good, ...change }, ids, ["blocked.example"]);
     expect(problems.join(" | ")).toContain(reason);
+  });
+  it("a PoE or power budget is a spec, not a price claim", () => {
+    const row = { ...good, key_specs: "PoE budget: 36 W", features: "Power budget of 110 W" };
+    expect(draftRowProblems(row, ids)).toEqual([]);
+  });
+});
+
+describe("wordingProblems", () => {
+  const t = (from: number, to: number, p = "t") =>
+    Array.from({ length: to - from + 1 }, (_, i) => `${p}${from + i}`).join(" ");
+  const theirs = [{ erp_id: "7", short_description: t(1, 12) }];
+  const mine = (text: string) => wordingProblems({ erp_id: "7", short_description: text }, theirs);
+
+  it("allows 30% of the five-word sequences and refuses more (owner, 24 Dec 2026)", () => {
+    expect(MAX_FIVE_GRAM_SHARE).toBe(0.3);
+    // Seven of their words in a row are three shared sequences: 3 of 10, then 3 of 9.
+    expect(mine(`${t(1, 7)} ${t(1, 7, "own")}`)).toEqual([]);
+    expect(mine(`${t(1, 7)} ${t(1, 6, "own")}`).join()).toContain("33% of its five-word");
+  });
+
+  it("refuses one shared sentence, however small the share", () => {
+    const row = {
+      erp_id: "7",
+      short_description: `It records sound and video. ${t(1, 40, "own")}`,
+    };
+    const other = [{ erp_id: "7", short_description: "it records sound, and video! Then more." }];
+    expect(wordingProblems(row, other).join()).toContain("1 shared sentence");
+  });
+
+  it("only compares the same product", () => {
+    expect(wordingProblems({ erp_id: "8", short_description: t(1, 12) }, theirs)).toEqual([]);
   });
 });
 
@@ -102,7 +161,7 @@ describe.each(importDirs.filter((d) => existsSync(join(d, "copy-drafts.csv"))))(
       expect(new Set(drafts.map((r) => r.erp_id)).size).toBe(drafts.length);
     });
 
-    it("every row is an unapproved, sourced draft with no prices or promises", () => {
+    it("every row is a sourced draft, or approved with a date and an approver, with no prices or promises", () => {
       const bad = drafts.flatMap((r) =>
         draftRowProblems(r, erpIds, cfg.neverFetchHosts).map((p) => `ERP ${r.erp_id}: ${p}`),
       );
@@ -111,13 +170,7 @@ describe.each(importDirs.filter((d) => existsSync(join(d, "copy-drafts.csv"))))(
 
     it("no description repeats another shop's text for the same product", () => {
       const bad = drafts.flatMap((r) =>
-        others
-          .filter((o) => o.erp_id === r.erp_id)
-          .map((o) => ({
-            erp_id: r.erp_id,
-            ...textOverlap(r.short_description ?? "", o.short_description ?? ""),
-          }))
-          .filter((o) => o.sharedSentences > 0 || o.fiveGramShare > MAX_FIVE_GRAM_SHARE),
+        wordingProblems(r, others).map((p) => `ERP ${r.erp_id}: ${p}`),
       );
       expect(bad).toEqual([]);
     });

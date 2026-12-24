@@ -47,7 +47,19 @@ export const ProductQuestion = model
     status: model.enum([...QUESTION_STATUSES]).default("pending"),
     answer: model.text().nullable(),
     answered_at: model.dateTime().nullable(),
+    // Issue 327. The name shown with the answer: a staff member's display name, fixed when they
+    // answer; null = the shop itself. Never an email or a user id.
+    answered_by: model.text().nullable(),
+    // Staff chose to show this answered question in the product page's FAQ block and FAQ schema.
+    show_in_faq: model.boolean().default(false),
   })
+  // The FAQ rule lives in the table too, not only in the workflow that checks before it writes.
+  .checks([
+    {
+      name: "product_question_faq_published_check",
+      expression: "not show_in_faq or (status = 'published' and answer is not null)",
+    },
+  ])
   .indexes([{ on: ["product_id", "status"] }, { on: ["status"] }]);
 
 /**
