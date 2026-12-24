@@ -125,7 +125,7 @@ export const ecourierProvider: ProviderFactory = (v) => {
 
     async book(p) {
       if (p.cod_amount <= 0) {
-        // The document's payment methods are all "collect on delivery"; price 0 is refused.
+        // The document refuses a price of 0 for COD, the method used below.
         throw new CourierError(
           "eCourier's API books only parcels with an amount to collect. Book this one in the eCourier panel and enter its tracking number by hand.",
           true,
@@ -141,8 +141,11 @@ export const ecourierProvider: ProviderFactory = (v) => {
           recipient_thana: text(d.thana, "the thana"),
           recipient_area: text(d.area, "the area"),
           recipient_zip: text(d.zip, "the post code"),
+          // The document says "not more than 40 characters". Sent longer on purpose: a cut address
+          // would misdirect the parcel. The runbook has the sandbox check for it.
           recipient_address: p.recipient_address.slice(0, 250),
           package_code: v.package_code,
+          // Our reading: the document says only "Your Product Price", not that it is collected.
           product_price: p.cod_amount,
           payment_method: "COD",
           // eCourier refuses a second order with the same product id and mobile.
@@ -163,14 +166,16 @@ export const ecourierProvider: ProviderFactory = (v) => {
       const found = Array.isArray(res.body.query_data)
         ? (res.body.query_data as Record<string, unknown>[])
         : [];
-      const parcel = found.find((q) => q?.REFID === ecr) ?? (found.length === 1 ? found[0] : null);
+      // Only the parcel asked for: another one's status must never land on this order.
+      const parcel = found.find((q) => q?.REFID === ecr);
       const raw = latestStatus(parcel?.status);
       if (code(res) !== 200 || !raw) {
-        throw new CourierError(
-          // An unknown ID answers 200 with `query_data: "No Data Found"`.
-          `eCourier gave no status. ${rawStatus(res.body.query_data) || courierReasons(res.body) || `(HTTP ${res.status})`}`,
-          isRefusal(code(res)),
-        );
+        // An unknown ID answers 200 with `query_data: "No Data Found"`.
+        const why =
+          rawStatus(res.body.query_data) ||
+          (code(res) === 200 ? "This parcel is not in its answer." : courierReasons(res.body)) ||
+          `(HTTP ${res.status})`;
+        throw new CourierError(`eCourier gave no status. ${why}`, isRefusal(code(res)));
       }
       return { status: ecourierStatus(raw), raw_status: raw };
     },
@@ -186,7 +191,8 @@ export const ecourierProvider: ProviderFactory = (v) => {
       if (code(res) !== 200 || !ok) {
         throw new CourierError(
           `eCourier did not cancel the parcel. ${courierReasons(res.body) || `(HTTP ${res.status})`}`,
-          isRefusal(code(res)) || "success" in res.body,
+          // "success: false" on a 2xx is a clear no too; a 5xx never is, whatever its body says.
+          isRefusal(code(res)) || (code(res) < 300 && "success" in res.body),
         );
       }
     },

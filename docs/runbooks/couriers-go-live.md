@@ -162,9 +162,15 @@ the right amount to collect.
   own lists. The order page shows these four fields when eCourier is chosen; "Book with
   eCourier" stays off until all are filled. The lists: `GET /admin/couriers/ecourier/areas`
   (cities), `?city=…` (thanas), `?city=…&thana=…` (post codes), `?postcode=…` (areas).
-- **Only parcels with an amount to collect.** The document's payment methods are all collected
-  at the door and it refuses a price of 0, so a parcel that is already paid is booked in the
-  eCourier panel and its tracking number typed by hand.
+- **Only parcels with an amount to collect.** The store books with payment method `COD`, and the
+  document refuses a price of 0 for `BOD` and `COD`. It also lists `POS`, `MPAY` (mobile payment)
+  and `CCRD` (card payment) without saying when that money is collected, so the store does not
+  use them. A parcel that is already paid is booked in the eCourier panel and its tracking number
+  typed by hand.
+- **The amount to collect is our reading.** The store sends it as `product_price`. The document
+  calls that field only "Your Product Price" and never says it is what the customer pays.
+- **Long addresses.** The document allows at most 40 characters in `recipient_address`. The store
+  sends up to 250, because a cut address would send the parcel to the wrong place.
 - **A parcel sent twice is refused by eCourier** ("Duplicate product id and mobile supplied"):
   the order number is sent as the product ID.
 - **Cancel:** "Cancel with eCourier" works only while the parcel is still "Initiated" at
@@ -172,8 +178,19 @@ the right amount to collect.
 - **Price (admin API):** `GET /admin/couriers/ecourier/quote` gives the charge of the saved
   package (`?package_code=…` for another). The document names no collection fee.
 - **Not in eCourier's document:** a callback (status is asked every 15 minutes), and the
-  wording of statuses after a failed delivery or a return: such a parcel keeps its last status
-  on the tracking page and shows eCourier's own wording to staff.
+  wording of statuses after a failed delivery, a return or a cancel: such a parcel keeps its last
+  status on the tracking page and shows eCourier's own wording to staff.
+- **Check in the sandbox before `Live`**, and send the lead what you see (never the keys):
+  1. _A long address:_ book a test order whose full address is well over 40 characters. Is it
+     accepted, and does the eCourier panel show the whole address? If it is refused or cut, keep
+     eCourier `Off`.
+  2. _The amount:_ in the eCourier panel, the amount to collect from the customer must be the
+     order's unpaid Cash on Delivery money, not the price of the products and not with the
+     delivery charge added again. If it differs, keep eCourier `Off`.
+  3. _The wording of statuses:_ ask eCourier to move test parcels to a failed delivery and to a
+     return, and cancel one. Note the exact wording of each: the store does not know these words
+     yet. Until they are added a parcel that comes back does not show as returned, so the store
+     cannot stop a second parcel of that order from being booked with nothing to collect.
 
 ## Couriers without an API connector
 

@@ -17,6 +17,7 @@ import {
   PATHAO_VALUES,
   PATHAO_WEBHOOK_VALUES,
   ECOURIER_DESTINATION_VALUES,
+  ECOURIER_ID,
   ECOURIER_VALUES,
   REDX_VALUES,
   STEADFAST_CONSIGNMENT,
@@ -43,6 +44,8 @@ const VALUES: Record<string, Record<string, string>> = {
   redx: REDX_VALUES,
   ecourier: ECOURIER_VALUES,
 };
+/** The parcel the contract tests ask about; eCourier answers with rows that name theirs. */
+const PARCEL_ID = ECOURIER_ID;
 const delays = retry.delaysMs;
 
 let courier: ReturnType<typeof fakeCouriers>;
@@ -72,7 +75,7 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
   });
 
   it("tracks a parcel: a store status, and the courier's own wording kept", async () => {
-    const t = await provider().track("C1");
+    const t = await provider().track(PARCEL_ID);
     expect(COURIER_STATUSES).toContain(t.status);
     expect(t.raw_status).toEqual(expect.any(String));
   });
@@ -82,7 +85,7 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
     courier.state.steadfastStatus = "something_new";
     courier.state.redxStatus = "something_new";
     courier.state.ecourierStatus = "something_new";
-    expect(await provider().track("C1")).toEqual({
+    expect(await provider().track(PARCEL_ID)).toEqual({
       status: null,
       raw_status: expect.stringMatching(/something_new/i),
     });
@@ -90,7 +93,7 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
 
   it("never books twice by itself: a failed booking is not retried", async () => {
     const p = provider();
-    await p.track("C1"); // Pathao: the token is issued here, so only the booking is counted below
+    await p.track(PARCEL_ID); // Pathao: the token is issued here, so only the booking is counted below
     courier.calls.length = 0;
     courier.state.next = [courier.json(503, {})];
     await expect(p.book(PARCEL)).rejects.toBeInstanceOf(CourierError);
@@ -99,7 +102,7 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
 
   it("a courier that does not answer is a CourierError staff can read, without keys", async () => {
     const p = provider();
-    await p.track("C1");
+    await p.track(PARCEL_ID);
     courier.state.next = [new Error("connect ECONNREFUSED")];
     const err = await p.book(PARCEL).catch((e: Error) => e);
     expect(err).toBeInstanceOf(CourierError);
@@ -110,14 +113,14 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
 
   it("retries a status check after an outage", async () => {
     const p = provider();
-    await p.track("C1");
+    await p.track(PARCEL_ID);
     courier.state.next = [courier.json(502, {}), new Error("timeout")];
-    expect((await p.track("C1")).raw_status).toEqual(expect.any(String));
+    expect((await p.track(PARCEL_ID)).raw_status).toEqual(expect.any(String));
   });
 
   it("says whether the courier clearly refused (nothing booked) or the outcome is unknown", async () => {
     const p = provider();
-    await p.track("C1");
+    await p.track(PARCEL_ID);
     courier.state.next = [
       courier.json(422, { message: "Please fix the given errors" }),
       courier.json(500, {}),
@@ -137,7 +140,7 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
     courier.state.steadfastStatus = long;
     courier.state.redxStatus = long;
     courier.state.ecourierStatus = long;
-    expect((await provider().track("C1")).raw_status).toHaveLength(MAX_RAW_STATUS);
+    expect((await provider().track(PARCEL_ID)).raw_status).toHaveLength(MAX_RAW_STATUS);
     courier.state.next = [
       courier.json(200, {
         status: 200,

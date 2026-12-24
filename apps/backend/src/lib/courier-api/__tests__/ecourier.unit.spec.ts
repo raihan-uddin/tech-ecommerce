@@ -192,6 +192,19 @@ describe("eCourier (Merchant API v5.1)", () => {
       status: "handed_to_courier",
       raw_status: "Picked Up",
     });
+    // Another parcel's row, even alone, is not this parcel's status.
+    courier.state.next = [
+      courier.json(200, {
+        response_code: 200,
+        message: "Success",
+        query_data: [
+          { REFID: "ECR0000000000001", status: [["Delivered", "", "2026-12-24 12:04:55"]] },
+        ],
+      }),
+    ];
+    await expect(provider().track(ECOURIER_ID)).rejects.toThrow(
+      "eCourier gave no status. This parcel is not in its answer.",
+    );
     // A wording the document does not list keeps the store's status.
     courier.state.ecourierStatus = "Returned to Merchant";
     expect(await provider().track(ECOURIER_ID)).toEqual({
@@ -246,6 +259,11 @@ describe("eCourier (Merchant API v5.1)", () => {
     expect(await provider().cancel!(ECOURIER_ID, "x").catch((e: CourierError) => e)).toMatchObject({
       message: "eCourier did not cancel the parcel. Order not canceled",
       refused: true,
+    });
+    // A server error says nothing about the parcel, even with "success: false".
+    courier.state.next = [courier.json(500, { success: "false" })];
+    expect(await provider().cancel!(ECOURIER_ID, "x").catch((e: CourierError) => e)).toMatchObject({
+      refused: false,
     });
   });
 
