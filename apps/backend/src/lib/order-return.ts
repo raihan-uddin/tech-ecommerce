@@ -191,12 +191,10 @@ export async function ownOrderForReturn(
   }
   // A request staff cancel before confirming it is soft-deleted by core; one they confirmed and
   // then cancelled keeps its row with `canceled_at`.
-  const returns = await container
-    .resolve(Modules.ORDER)
-    .listReturns(
-      { order_id: orderId } as object, // typed as an order filter in core
-      { select: ["id", "created_by", "canceled_at", "deleted_at"], withDeleted: true, take: null },
-    );
+  const returns = await container.resolve(Modules.ORDER).listReturns(
+    { order_id: orderId } as object, // typed as an order filter in core
+    { select: ["id", "created_by", "canceled_at", "deleted_at"], withDeleted: true, take: null },
+  );
   return {
     ...order,
     open_change: await openOrderChange(container, orderId),

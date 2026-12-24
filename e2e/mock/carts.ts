@@ -319,13 +319,13 @@ const RETURN_REASONS = [
   {
     id: "rr_doa",
     value: "dead_on_arrival",
-    label: { en: "Dead on arrival", bn: "হাতে পাওয়ার সময় থেকেই অচল" },
+    label: { en: "Dead on arrival", bn: "হাতে পাওয়ার পর থেকেই চলছে না" },
   },
   { id: "rr_wrong", value: "wrong_item", label: { en: "Wrong item received", bn: "ভুল পণ্য এসেছে" } },
   {
     id: "rr_damaged",
     value: "damaged_in_delivery",
-    label: { en: "Damaged in delivery", bn: "ডেলিভারিতে ক্ষতিগ্রস্ত" },
+    label: { en: "Damaged in delivery", bn: "ডেলিভারির সময় ভেঙেছে বা নষ্ট হয়েছে" },
   },
   {
     id: "rr_described",
