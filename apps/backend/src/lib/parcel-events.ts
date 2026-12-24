@@ -5,7 +5,7 @@ import { SHIPPING_MODULE } from "../modules/shipping";
 import type { StaffEventStatus } from "../modules/shipping/models/shipment-event";
 import type ShippingModuleService from "../modules/shipping/service";
 import { recordAudit, type AuditActor } from "./audit/record";
-import { bookingOf } from "./courier-api/booking";
+import { parcelBooking } from "./couriers";
 import { queueParcelStatusEmail } from "./email/delivery-status-emails";
 import { fulfilmentType } from "./email/order-emails";
 import { withOrderMetadataLock } from "./order-metadata";
@@ -96,7 +96,7 @@ export function refuseEvent(
   e: { status: StaffEventStatus | null; note_public: boolean },
 ): string | null {
   if (order.status === "canceled" || f.canceled_at) return "This parcel is cancelled.";
-  const booking = bookingOf(f);
+  const booking = parcelBooking(f);
   if (booking?.sandbox && (e.status || e.note_public)) {
     return "This is a test booking: only a note for staff can be added.";
   }

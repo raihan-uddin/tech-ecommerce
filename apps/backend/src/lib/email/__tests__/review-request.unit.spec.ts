@@ -79,5 +79,19 @@ describe("orderDeliveredAt (issue 559)", () => {
         order({ fulfillments: [parcel("2026-12-01T10:00:00Z", { metadata: test })] }),
       ),
     ).toBeNull();
+    // That booking was cancelled before the parcel was sent by hand (issue 1882).
+    const sent = (status_at: string) =>
+      orderDeliveredAt(
+        order({
+          fulfillments: [
+            parcel("2026-12-01T10:00:00Z", {
+              shipped_at: "2026-12-01T06:00:00Z",
+              metadata: { courier_booking: { status: "cancelled", sandbox: true, status_at } },
+            }),
+          ],
+        }),
+      );
+    expect(sent("2026-12-01T05:00:00Z")).toEqual(new Date("2026-12-01T10:00:00Z"));
+    expect(sent("2026-12-01T07:00:00Z")).toBeNull();
   });
 });

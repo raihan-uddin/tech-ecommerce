@@ -34,6 +34,19 @@ describe("parcelStatus: the first that applies", () => {
     expect(parcelStatus({}, sent, none)).toEqual({ status: "handed_to_courier", at: SENT });
     expect(parcelStatus(ticked, { id: "f1" }, none)).toBeNull();
   });
+
+  it("a booking cancelled before the parcel left by hand does not count (issue 1882)", () => {
+    const e = events(["f1", "out_for_delivery"]);
+    for (const sandbox of [undefined, true]) {
+      const metadata = booked("cancelled", { status_at: "2026-12-21T04:00:00.000Z", sandbox });
+      const f = { ...sent, metadata };
+      expect(parcelStatus({}, f, none)).toEqual({ status: "handed_to_courier", at: SENT });
+      expect(parcelStatus({}, f, e)).toEqual({ status: "out_for_delivery", at: AT });
+      expect(orderOutForDelivery({ fulfillments: [f] }, e)).toEqual({ at: AT });
+      const status = "at_hub" as const;
+      expect(refuseEvent({ status: "pending" }, f, { status, note_public: true })).toBeNull();
+    }
+  });
 });
 
 describe("orderOutForDelivery", () => {

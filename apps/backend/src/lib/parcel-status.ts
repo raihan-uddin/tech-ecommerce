@@ -1,8 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { SHIPPING_MODULE } from "../modules/shipping";
 import type ShippingModuleService from "../modules/shipping/service";
-import { bookingOf } from "./courier-api/booking";
 import type { CourierStatus } from "./courier-api/provider";
+import { parcelBooking } from "./couriers";
 
 /**
  * Where a parcel is now (issue 483), worked out when it is read and never stored. Every reader
@@ -51,8 +51,10 @@ export function parcelStatus(
   events: CurrentEvents,
 ): { status: CourierStatus; at: string | null } | null {
   if (f.delivered_at) return { status: "delivered", at: iso(f.delivered_at) };
-  const booking = bookingOf(f);
-  if (booking) return { status: booking.status, at: iso(booking.status_at) };
+  const booking = parcelBooking(f);
+  if (booking?.status) {
+    return { status: booking.status as CourierStatus, at: iso(booking.status_at) };
+  }
   const event = events.get(f.id);
   if (event) return { status: event.status, at: iso(event.happened_at) };
   if (!f.shipped_at) return null;
@@ -71,7 +73,7 @@ export function orderOutForDelivery(
   events: CurrentEvents,
 ): { at: string | null } | null {
   const parcels = (order.fulfillments ?? []).filter(
-    (f): f is ParcelRow => !!f && !f.canceled_at && !bookingOf(f)?.sandbox,
+    (f): f is ParcelRow => !!f && !f.canceled_at && !parcelBooking(f)?.sandbox,
   );
   const times = parcels.flatMap((f) => {
     const s = parcelStatus(order, f, events);

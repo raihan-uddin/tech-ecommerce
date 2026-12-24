@@ -30,6 +30,8 @@ type ParcelEvent = {
 type Parcel = {
   id: string;
   canceled: boolean;
+  /** It left the shop: only then the customer sees its updates. */
+  sent: boolean;
   current: { status: string; at: string | null } | null;
   /** Why no status or no note can be added now; null = it can. */
   no_status: string | null;
@@ -154,7 +156,12 @@ function ParcelBlock({
                     e.by,
                     e.note &&
                       (e.note_public
-                        ? t({ en: "Customer sees the note", bn: "গ্রাহক নোটটি দেখেন" })
+                        ? parcel.sent
+                          ? t({ en: "Customer sees the note", bn: "গ্রাহক নোটটি দেখেন" })
+                          : t({
+                              en: "Customer sees the note after the parcel is sent",
+                              bn: "পার্সেল পাঠানোর পরে গ্রাহক নোটটি দেখবেন",
+                            })
                         : t({ en: "Note for staff only", bn: "নোটটি শুধু স্টাফের জন্য" })),
                   ]
                     .filter(Boolean)
@@ -267,6 +274,10 @@ function EventForm({
             maxLength={answer.max.branch}
             value={branch}
             onChange={(e) => setBranch(e.target.value)}
+          />
+          <Help
+            en="The customer sees this. Write only the name of the branch."
+            bn="গ্রাহক এটি দেখবেন। শুধু ব্রাঞ্চের নাম লিখুন।"
           />
         </div>
       )}

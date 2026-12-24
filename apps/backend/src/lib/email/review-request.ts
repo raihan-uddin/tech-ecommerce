@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { REVIEWS_MODULE } from "../../modules/reviews";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import { linkLocale } from "../bangla-site";
+import { parcelBooking } from "../couriers";
 import { stoppedEmails } from "../email-opt-out";
 import {
   emailChannelOff,
@@ -57,6 +58,7 @@ const ORDER_FIELDS = [
   "customer.first_name",
   "customer.last_name",
   "items.product_id",
+  "fulfillments.shipped_at",
   "fulfillments.delivered_at",
   "fulfillments.canceled_at",
   "fulfillments.metadata",
@@ -78,6 +80,7 @@ export type ReviewOrder = {
   } | null;
   items?: ({ product_id?: string | null } | null)[];
   fulfillments?: ({
+    shipped_at?: string | Date | null;
     delivered_at?: string | Date | null;
     canceled_at?: unknown;
     metadata?: Record<string, unknown> | null;
@@ -105,8 +108,7 @@ export function orderDeliveredAt(order: ReviewOrder): Date | null {
   if (!parcels.length) return null;
   let latest = 0;
   for (const f of parcels) {
-    const booking = f!.metadata?.courier_booking as
-      { status?: unknown; sandbox?: unknown } | undefined;
+    const booking = parcelBooking(f);
     if (!f!.delivered_at || booking?.sandbox || RETURN_STATUSES.includes(String(booking?.status)))
       return null;
     latest = Math.max(latest, new Date(f!.delivered_at).getTime());

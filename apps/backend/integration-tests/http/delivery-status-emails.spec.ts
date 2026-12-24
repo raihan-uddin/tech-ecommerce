@@ -112,7 +112,7 @@ medusaIntegrationTestRunner({
         quantity?: number;
       }) {
         const container = getContainer();
-        const { order } = await placeOrder(api, container, {
+        const { order, seeded } = await placeOrder(api, container, {
           option: input.pickup ? STORE_PICKUP : DELIVERY_DHAKA,
           provider: input.pickup ? SHOWROOM_PROVIDER : COD_PROVIDER,
           locale: input.locale,
@@ -122,18 +122,22 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "order_manager");
         const query = container.resolve(ContainerRegistrationKeys.QUERY);
         const packed: string[] = [];
-        const lines: { id: string; quantity: number }[] = [];
-        /** Packs one parcel: everything, or `quantity` of the order's line. Returns its id. */
-        const pack = async (quantity?: number) => {
+        /** What the last packed parcel holds. */
+        let sending: { id: string; quantity: number }[] = [];
+        const lines = async (quantity?: number) => {
           const { data } = await query.graph({
             entity: "order",
             fields: ["items.id", "items.quantity"],
             filters: { id: order.id },
           });
-          const items = (
-            data[0] as unknown as { items: { id: string; quantity: number }[] }
-          ).items.map((i) => ({ id: i.id, quantity: quantity ?? Number(i.quantity) }));
-          lines.splice(0, lines.length, ...items);
+          return (data[0] as unknown as { items: { id: string; quantity: number }[] }).items.map(
+            (i) => ({ id: i.id, quantity: quantity ?? Number(i.quantity) }),
+          );
+        };
+        /** Packs one parcel: everything, or `quantity` of the order's line. Returns its id. */
+        const pack = async (quantity?: number) => {
+          const items = await lines(quantity);
+          sending = items;
           const res = await api.post(
             `/admin/orders/${order.id}/fulfillments`,
             { items },
@@ -156,7 +160,7 @@ medusaIntegrationTestRunner({
         const send = async (parcelId: string) => {
           const res = await api.post(
             `${path(parcelId)}/shipments`,
-            { items: lines, labels: [], additional_data: { courier: "own_delivery" } },
+            { items: sending, labels: [], additional_data: { courier: "own_delivery" } },
             opts(manager.headers),
           );
           expect(res.status).toBe(200);
@@ -175,13 +179,34 @@ medusaIntegrationTestRunner({
           );
           expect(res.status).toBe(200);
         };
+        /** What the customer's tracking page gets. */
+        const lookup = async () => {
+          const res = await api.post(
+            "/store/orders/lookup",
+            { display_id: order.display_id, phone: "01700000000" },
+            opts({ "x-publishable-api-key": seeded.publishableKey }),
+          );
+          expect(res.status).toBe(200);
+          return res.data.order;
+        };
         const markDelivered = (parcelId: string) =>
           api.post(
             `/admin/orders/${order.id}/fulfillments/${parcelId}/mark-as-delivered`,
             {},
             opts(manager.headers),
           );
-        return { container, order, manager, pack, send, enter, withdraw, markDelivered };
+        return {
+          container,
+          order,
+          manager,
+          items: lines,
+          pack,
+          send,
+          enter,
+          withdraw,
+          lookup,
+          markDelivered,
+        };
       }
 
       it("courier statuses on a Bangla order: one email per parcel and status, also on a re-run and with two workers", async () => {
@@ -358,14 +383,7 @@ medusaIntegrationTestRunner({
         await fulfillments.updateFulfillment(parcel, {
           metadata: { courier_booking: { ...booking, status: "cancelled", sandbox: true } },
         });
-        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["items.id", "items.quantity"],
-          filters: { id: o.order.id },
-        });
-        const items = (
-          data[0] as unknown as { items: { id: string; quantity: number }[] }
-        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+        const items = await o.items();
         const states = async (template: string) => (await rows(template)).map((r) => r.status);
         const retryTwice = async () => {
           for (let i = 0; i < 2; i++) {
@@ -411,6 +429,68 @@ medusaIntegrationTestRunner({
         expect(await rows("order-out-for-delivery")).toEqual([]);
         expect(await rows("order-delivery-failed")).toEqual([]);
       });
+
+      it.each([
+        ["test", "by hand"],
+        ["live", "by hand"],
+        ["test", "own delivery"],
+        ["live", "own delivery"],
+      ])(
+        "a %s booking cancelled first, then sent %s: every email once; cancelled after that it counts (issue 1882)",
+        async (mode, how) => {
+          const o = await placed({});
+          const parcel = await o.pack();
+          const cancelBooking = () =>
+            o.container.resolve(Modules.FULFILLMENT).updateFulfillment(parcel, {
+              metadata: {
+                courier_booking: {
+                  courier: "pathao",
+                  consignment_id: "DT1",
+                  tracking_number: "DT1",
+                  status: "cancelled",
+                  status_at: new Date().toISOString(),
+                  ...(mode === "test" && { sandbox: true }),
+                },
+              },
+            });
+          await cancelBooking();
+          const own = how === "own delivery";
+          const shipped = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${parcel}/shipments`,
+            {
+              items: await o.items(),
+              labels: own ? [] : [{ tracking_number: "RX123456", tracking_url: "", label_url: "" }],
+              additional_data: own
+                ? { courier: "own_delivery", checked: true }
+                : { courier: "redx" },
+            },
+            opts(o.manager.headers),
+          );
+          expect(shipped.status).toBe(200);
+          await waitFor(() => subjects("is on its way")[0]);
+          expect((await o.enter(parcel, "out_for_delivery")).status).toBe(200);
+          await waitFor(() => subjects("out for delivery")[0]);
+          const tracking = await o.lookup();
+          expect(tracking.status).toBe("out_for_delivery");
+          expect(tracking.shipments).toHaveLength(1);
+          expect(tracking.shipments[0]).toMatchObject({
+            tracking_number: own ? null : "RX123456",
+            events: [{ status: "out_for_delivery" }],
+          });
+
+          // Cancelled now, after it left: as before for a courier's parcel.
+          await cancelBooking();
+          expect((await o.enter(parcel, "failed_attempt")).status).toBe(own ? 200 : 400);
+          expect(await rows("order-delivery-failed")).toHaveLength(own ? 1 : 0);
+
+          expect((await o.markDelivered(parcel)).status).toBe(200);
+          const delivered = own || mode === "live" ? 1 : 0;
+          await settle();
+          expect(subjects("is on its way")).toHaveLength(1);
+          expect(subjects("out for delivery")).toHaveLength(1);
+          expect(subjects("has been delivered")).toHaveLength(delivered);
+        },
+      );
 
       it("a hold is not a failed attempt; old news is not sent, also by the retry job", async () => {
         const o = await placed({});
