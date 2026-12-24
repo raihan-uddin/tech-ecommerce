@@ -177,6 +177,15 @@ describe("returnStates", () => {
     expect(state({ created_by: null }, null)).toEqual([]);
   });
 
+  it("the goods coming back in an exchange or a claim are not shown as a return", () => {
+    for (const status of ["requested", "partially_received", "received"]) {
+      const staff = { created_by: "user_1", status };
+      expect(state({ ...staff, exchange_id: "oexc_1" })).toEqual([]);
+      expect(state({ ...staff, claim_id: "claim_1" })).toEqual([]);
+      expect(state({ ...staff, exchange_id: null, claim_id: null })).toHaveLength(1);
+    }
+  });
+
   it("newest first with its day, nothing else; an old refusal goes once there is a newer return", () => {
     const day = (n: number) => new Date(`2026-12-1${n}T06:00:00.000Z`);
     const old = row({ created_at: day(1), deleted_at: day(1) });

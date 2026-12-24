@@ -139,11 +139,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
       ? tReturn("until", { date: formatDate(returns.deadline, locale) })
       : returns?.block === "request_limit"
         ? tReturn("request_limit")
-        : refused && returns?.block === "change_open"
-          ? tReturn("change_open")
-          : refused && returns?.block === "window_closed"
-            ? tReturn("closed")
-            : null;
+        : // A backend from before the states were sent (during a deploy) still says this much.
+          !states.length && returns?.block === "request_pending"
+          ? tReturn("request_pending")
+          : refused && returns?.block === "change_open"
+            ? tReturn("change_open")
+            : refused && returns?.block === "window_closed"
+              ? tReturn("closed")
+              : null;
   const policyHref = hasContentPage("warranty", locale) ? href(routes.warranty, locale) : null;
 
   return (

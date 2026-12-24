@@ -719,6 +719,46 @@ medusaIntegrationTestRunner({
         expect(await shown(id, me)).toEqual(["accepted"]);
       });
 
+      it("an exchange and a claim are not shown as a return, confirmed or received", async () => {
+        const me = await shopper();
+        const post = async (p: string, body: object = {}) => {
+          const res = await api.post(p, body, opts(staff.headers));
+          expect([p, res.status, res.data.message]).toEqual([p, 200, undefined]);
+          return res.data;
+        };
+        for (const kind of ["exchange", "claim"] as const) {
+          const { id, itemId } = await order(me);
+          const type = kind === "claim" ? { type: "refund" } : {};
+          const made = await post(`/admin/${kind}s`, { order_id: id, ...type });
+          const path = `/admin/${kind}s/${made[kind].id}`;
+          await post(`${path}/inbound/items`, {
+            location_id: location,
+            items: [{ id: itemId, quantity: 1 }],
+          });
+          if (kind === "exchange") {
+            // Medusa wants a replacement in every exchange: the same product again.
+            const { order: o } = (
+              await api.get(`/admin/orders/${id}?fields=items.variant_id`, opts(staff.headers))
+            ).data;
+            await post(`${path}/outbound/items`, {
+              items: [{ variant_id: o.items[0].variant_id, quantity: 1 }],
+            });
+          }
+          await post(`${path}/request`);
+          const [row] = await returnsOf(id);
+          expect(row.status).toBe("requested");
+          expect(await shown(id, me)).toEqual([]);
+
+          await post(`/admin/returns/${row.id}/receive`);
+          await post(`/admin/returns/${row.id}/receive-items`, {
+            items: [{ id: itemId, quantity: 1 }],
+          });
+          await post(`/admin/returns/${row.id}/receive/confirm`);
+          expect((await returnsOf(id))[0].status).toBe("received");
+          expect(await shown(id, me)).toEqual([]);
+        }
+      });
+
       it("refuses another customer's order, an unknown order and a visitor, all without a trace", async () => {
         const me = await shopper();
         const other = await shopper();

@@ -74,7 +74,8 @@ reason for the customer, and notes are internal.
 - `closed`: staff cancelled the return after accepting it.
 
 A declined or closed one is only shown while it is the newest. Returns that staff began are shown
-once confirmed; their drafts, and the ones they cancelled, are not.
+once confirmed; their drafts, and the ones they cancelled, are not. The goods coming back in an
+exchange or a claim are never shown as a return.
 
 Each shipment:
 

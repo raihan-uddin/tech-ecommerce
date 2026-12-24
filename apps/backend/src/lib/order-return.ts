@@ -215,15 +215,19 @@ export type ReturnRow = {
   created_at: string | Date;
   canceled_at?: unknown;
   deleted_at?: unknown;
+  exchange_id?: string | null;
+  claim_id?: string | null;
 };
 
 /**
  * The returns to show with an order, newest first, only their state and the day they were begun.
  * Of a return staff began, only what they confirmed: their drafts and what they cancelled stay
- * inside. A declined or closed one is shown while it is the newest.
+ * inside. The goods coming back in an exchange or a claim are a return row too, but not a return the
+ * customer should read about. A declined or closed one is shown while it is the newest.
  */
 export function returnStates(rows: ReturnRow[], customerId: string | null) {
   const stateOf = (r: ReturnRow): ReturnState | null => {
+    if (r.exchange_id || r.claim_id) return null;
     const own = !!customerId && r.created_by === customerId;
     if (r.deleted_at) return own ? "declined" : null;
     if (r.canceled_at) return own ? "closed" : null;
@@ -254,7 +258,16 @@ const orderReturns = (container: MedusaContainer, orderId: string): Promise<Retu
   container.resolve(Modules.ORDER).listReturns(
     { order_id: orderId } as object, // typed as an order filter in core
     {
-      select: ["id", "status", "created_by", "created_at", "canceled_at", "deleted_at"],
+      select: [
+        "id",
+        "status",
+        "created_by",
+        "created_at",
+        "canceled_at",
+        "deleted_at",
+        "exchange_id",
+        "claim_id",
+      ],
       withDeleted: true,
       take: null,
     },
