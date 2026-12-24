@@ -92,7 +92,7 @@ No codes either? The Owner does the same for you.
 - Answers they gave to customer questions under their own name keep showing that name on the product pages (and to Google). To take the name off: *Reviews & questions → Questions*, type their name in the search box, and choose **Answer as: The shop** on each answer.
 - The last active Owner cannot be switched off or demoted.
 - **Have two Owners.** The second one can press **Unlock** for you and help when your phone is lost. Nobody can be invited as Owner: invite the person with another role first, then use **Change role**.
-- **Roles made by the shop** (the *Roles* list lower on the page): … → *Duplicate* copies a role under a new name; then … → *Change permissions* switches each permission on or off. When you save, it counts at once for everyone with that role. The Owner and Developer roles cannot be duplicated. These can never be given to a role made by the shop: refunds, cost price changes, customer and activity log exports, managing staff accounts and roles, inviting staff, and changing the Builder rules. A role that may edit products changes a price only with *Change selling prices*, and the stock settings of a product (whether stock is counted, orders without stock, the linked stock item) only with *Adjust and count stock*. *Change selling prices* is also needed to switch between *Metre* and *Piece* in the card *Sold by*. The same rules apply to a product import; how to import is in [chapter 3](03-products.md#add-many-new-products-with-a-csv-file). Two roles cannot have the same name. A copy of Sales / Showroom or Warehouse / Stock still needs a showroom or warehouse for each person. A role can be deleted when nobody has it and no invite with it is waiting. The default roles cannot be changed or deleted; *Reset to default* gives one its default name and permissions again.
+- **Roles made by the shop** (the *Roles* list lower on the page): … → *Duplicate* copies a role under a new name; then … → *Change permissions* switches each permission on or off. When you save, it counts at once for everyone with that role. The Owner and Developer roles cannot be duplicated. These can never be given to a role made by the shop: refunds, cost price changes, customer and activity log exports, managing staff accounts and roles, inviting staff, and changing the Builder rules. A role that may edit products changes a price only with *Change selling prices*, and the stock settings of a product (whether stock is counted, orders without stock, the linked stock item) only with *Adjust and count stock*. *Change selling prices* is also needed to switch between *Metre* and *Piece* in the card *Sold by*. The same rules apply to a product import; how to import is in [chapter 3](03-products.md#add-or-change-many-products-with-a-csv-file). Two roles cannot have the same name. A copy of Sales / Showroom or Warehouse / Stock still needs a showroom or warehouse for each person. A role can be deleted when nobody has it and no invite with it is waiting. The default roles cannot be changed or deleted; *Reset to default* gives one its default name and permissions again.
 - Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
 - The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file. The same goes for the names and options of these fields on the **Spec attributes** page. A role made by the shop can never have this right.
 
@@ -104,6 +104,15 @@ No codes either? The Owner does the same for you.
 - **Export CSV** saves the list that you see as a file. Only the Owner and Accounts can do this.
 - Orders, products and stock pages have a **History** card with their own last 20 changes.
 - Nobody can change or delete an entry. Keys and passwords are never shown in it.
+
+## Sign-in log
+
+**Settings → Sign-in log:** who signed in to the admin, and who tried. Only the Owner can open it. Look here when an account was locked, or when you think someone else used it.
+
+- Choose a person at **Who**, or what happened. **Not a staff account** shows tries with an email address that no staff member has; the log does not say which address was typed.
+- Press a name to open that person in **Roles & staff**: there you can unlock or switch off the account.
+- The IP address and the device are a hint, not a proof: several people can share one internet connection.
+- An entry is deleted after 180 days. Passwords and codes are never in it.
 
 ## System status
 

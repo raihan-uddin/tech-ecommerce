@@ -283,7 +283,9 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
       }
       return deny(req, res, "Your role can change stock at your own location only.");
     }
-    if ("blocked" in need) return deny(req, res, need.blocked);
+    if ("blocked" in need) {
+      return deny(req, res, (access.role === OWNER_ROLE && need.ownerReads) || need.blocked);
+    }
     // Someone who may edit products, but not the price or stock setting they changed (#287).
     if ("all" in need && need.all.includes("catalogue.edit") && can(access, "catalogue.edit")) {
       const missing = need.all.filter((k) => !can(access, k));

@@ -32,10 +32,11 @@ async function uploaded(req: MedusaRequest): Promise<ProductBatch> {
   if (!file && typeof key !== "string") return {};
   const content =
     file?.buffer ?? (await req.scope.resolve(Modules.FILE).getAsBuffer(key as string));
-  const { result } = await withoutStripNotes(() =>
-    readProductImport(req.scope).run({ input: content.toString("utf-8") }),
+  const { result, errors } = await withoutStripNotes(() =>
+    readProductImport(req.scope).run({ input: content.toString("utf-8"), throwOnError: false }),
   );
-  return result as ProductBatch;
+  // The upload itself refuses a file that cannot be read, with the list of its problems.
+  return errors.length ? {} : (result as ProductBatch);
 }
 
 /** The products a waiting import will write: what Medusa read at the upload and kept. */
@@ -67,8 +68,9 @@ async function waiting(req: MedusaRequest, chunked: boolean): Promise<ProductBat
 
 /**
  * Both steps of both product imports. The upload is checked so the person hears it before
- * confirming; the confirm is checked again, because it writes, and someone else may confirm or
- * the products may have changed since. An import that cannot be read there needs both rights.
+ * confirming; the confirm is the check that counts, because it writes, on what the import itself
+ * read: someone else may confirm, the products may have changed since, and this reader drops a
+ * metadata cell that the import takes. An import that cannot be read there needs both rights.
  */
 export async function productImportRights(
   req: MedusaRequest,
