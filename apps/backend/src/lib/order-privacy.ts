@@ -1,4 +1,5 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { publicSessionData } from "./payments/session-data";
 
 /**
  * A value as JSON would send it: Medusa's big numbers become numbers and dates their text. An
@@ -83,17 +84,23 @@ export function stripPrivateOrderMetadata(
   next();
 }
 
-/** Payment sessions as a shopper needs them: Medusa's own `context` is for the provider only. */
-const withoutContext = (given: unknown): unknown => {
+/**
+ * Payment sessions and payments as a shopper needs them: `context` is for the provider only, and
+ * of the provider's `data` only what publicSessionData allows (a payment has no public data).
+ */
+const publicPayment = (given: unknown, session: boolean): unknown => {
   const v = asSent(given);
-  if (Array.isArray(v)) return v.map(withoutContext);
+  if (Array.isArray(v)) return v.map((one) => publicPayment(one, session));
   if (!v || typeof v !== "object") return v;
-  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "context"));
+  const kept: Record<string, unknown> = { ...v };
+  delete kept.context;
+  if ("data" in kept) kept.data = session ? publicSessionData(kept) : {};
+  return kept;
 };
 
 /**
  * Any store answer: whatever sits under `order` or `orders`, at any depth, is reduced like an
- * order answer; Medusa's staff-id fields and a payment session's `context` are left out. All
+ * order answer; Medusa's staff-id fields and a payment provider's own data are left out. All
  * other `metadata` (the customer's, the cart's, a product's) is not looked into and stays.
  * An object is copied only when something in it changes: long product lists pass through as is.
  */
@@ -117,8 +124,9 @@ function answerField(key: string, v: unknown): unknown {
   if (key === "metadata") return v;
   if (key === "order" || key === "orders") return customerFacing(publicOrderMetadata(v));
   if (key === "payment_session" || key === "payment_sessions") {
-    return customerFacing(withoutContext(v));
+    return customerFacing(publicPayment(v, true));
   }
+  if (key === "payment" || key === "payments") return customerFacing(publicPayment(v, false));
   return customerFacing(v);
 }
 
