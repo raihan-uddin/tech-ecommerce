@@ -144,8 +144,8 @@ export function importProblemText(p: ImportProblem): Pair {
             bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের "${p.value}" নষ্ট হয়ে গেছে। ফাইলটি খোলার সময় Excel লম্বা সংখ্যাটি ছোট করে ফেলেছে। পুরো সংখ্যাটি আবার লিখুন, অথবা ফাইলের কপিটি থেকে আবার শুরু করুন এবং স্টাফ গাইডের নিয়মে ফাইলটি খুলুন।`,
           }
         : {
-            en: `${rowEn(p)}${nameOf(p)}: letters under "${p.column}" are damaged: "${p.value}". The file was not saved as "CSV UTF-8". Start again from the copy of your file and save it as "CSV UTF-8". Did you type "???" yourself? Use one question mark.`,
-            bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের লেখা নষ্ট হয়ে গেছে: "${p.value}"। ফাইলটি "CSV UTF-8" হিসেবে সেভ করা হয়নি। ফাইলের কপিটি থেকে আবার শুরু করুন এবং "CSV UTF-8" হিসেবে সেভ করুন। "???" কি আপনি নিজে লিখেছেন? তাহলে একটি প্রশ্নচিহ্ন দিন।`,
+            en: `${rowEn(p)}${nameOf(p)}: letters under "${p.column}" are damaged: "${p.value}". The file was probably not opened or saved as UTF-8. Start again from the copy of your file, open it as the staff guide describes and save it as "CSV UTF-8". Is the text damaged in the copy too? Then type it again. Did you type "???" yourself? Use one question mark.`,
+            bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের লেখা নষ্ট হয়ে গেছে: "${p.value}"। ফাইলটি সম্ভবত UTF-8 হিসেবে খোলা বা সেভ করা হয়নি। ফাইলের কপিটি থেকে আবার শুরু করুন, স্টাফ গাইডের নিয়মে খুলুন এবং "CSV UTF-8" হিসেবে সেভ করুন। কপিতেও কি লেখাটি নষ্ট? তাহলে লেখাটি আবার টাইপ করুন। "???" কি আপনি নিজে লিখেছেন? তাহলে একটি প্রশ্নচিহ্ন দিন।`,
           };
     case "variants": {
       const names = list(p.variants.map(nameOf), p.more);
@@ -246,8 +246,8 @@ export function importProblemText(p: ImportProblem): Pair {
       }
       if (p.what === "variant") {
         return {
-          en: `${rowEn(p)}"${p.product}": this product has no variant with the ID "${p.id}" (column "Variant Id"). Export the product again under Products → Export, and copy the ID from that file. Is it a new variant? Then leave the cell empty.`,
-          bn: `${rowBn(p)}"${p.product}": এই পণ্যে "${p.id}" ID-র কোনো ভ্যারিয়েন্ট নেই ("Variant Id" কলাম)। Products → Export থেকে পণ্যটি আবার এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ID-টি কপি করুন। এটি কি নতুন ভ্যারিয়েন্ট? তাহলে ঘরটি খালি রাখুন।`,
+          en: `${rowEn(p)}"${p.product}": this product has no variant with the ID "${p.id}" (column "Variant Id"). Export the product again under Products → Export, and copy the ID from that file. If you don't find the variant there, it was deleted: take its row out of this file. Is it a new variant? Then leave the cell empty.`,
+          bn: `${rowBn(p)}"${p.product}": এই পণ্যে "${p.id}" ID-র কোনো ভ্যারিয়েন্ট নেই ("Variant Id" কলাম)। Products → Export থেকে পণ্যটি আবার এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ID-টি কপি করুন। সেখানে ভ্যারিয়েন্টটি না পেলে সেটি মুছে ফেলা হয়েছে: এই ফাইল থেকে তার সারিটি বাদ দিন। এটি কি নতুন ভ্যারিয়েন্ট? তাহলে ঘরটি খালি রাখুন।`,
         };
       }
       const orEmpty = p.canBeEmpty
@@ -282,8 +282,8 @@ export function importProblemText(p: ImportProblem): Pair {
           ? list(p.rows.slice(0, MAX_COLUMN_NAMES).map(String), p.rows.length - MAX_COLUMN_NAMES)
           : undefined;
         return {
-          en: `${rows ? `Rows ${rows.en}: ` : ""}"${p.value}" is in the file more than once under "Variant Id". Every variant has only one row. Is one of these rows a new variant? Then leave the cell empty there. If not, export the product again under Products → Export, and copy the right IDs from that file.`,
-          bn: `${rows ? `${rows.bn} নম্বর সারি: ` : ""}"Variant Id" কলামে "${p.value}" একাধিকবার আছে। প্রতিটি ভ্যারিয়েন্টের শুধু একটি সারি থাকে। এর কোনো সারি কি নতুন ভ্যারিয়েন্টের? তাহলে সেখানে ঘরটি খালি রাখুন। না হলে Products → Export থেকে পণ্যটি আবার এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ঠিক ID-গুলো কপি করুন।`,
+          en: `${rows ? `Rows ${rows.en}: ` : ""}"${p.value}" is in the file more than once under "Variant Id". Every variant has only one row. Is the same row there twice? Delete one. Is one of these rows a new variant? Then leave the cell empty there. If neither, export the product again under Products → Export, and copy the right IDs from that file.`,
+          bn: `${rows ? `${rows.bn} নম্বর সারি: ` : ""}"Variant Id" কলামে "${p.value}" একাধিকবার আছে। প্রতিটি ভ্যারিয়েন্টের শুধু একটি সারি থাকে। একই সারি কি দুইবার আছে? তাহলে একটি মুছে দিন। এর কোনো সারি কি নতুন ভ্যারিয়েন্টের? তাহলে সেখানে ঘরটি খালি রাখুন। দুটির কোনোটি না হলে Products → Export থেকে পণ্যটি আবার এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ঠিক ID-গুলো কপি করুন।`,
         };
       }
       return p.column === "Product Handle"
