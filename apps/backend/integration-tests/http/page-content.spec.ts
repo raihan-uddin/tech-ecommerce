@@ -8,6 +8,7 @@ import {
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { setProductionDomains } from "../../src/lib/indexnow";
+import { orderToken } from "../../src/lib/order-access";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
@@ -528,6 +529,66 @@ medusaIntegrationTestRunner({
           });
           await save("Sales team");
           expect((await storeProduct()).metadata).toMatchObject({ reviewed_by: "Sales team" });
+        });
+
+        it("nor from any other store answer a product is nested in (issue 1736)", async () => {
+          const container = getContainer();
+          const products = container.resolve(Modules.PRODUCT);
+          const email = "staff@example.test";
+          const [collection] = await products.createProductCollections([{ title: "Outdoor" }]);
+          const { metadata } = await products.retrieveProduct(productId);
+          await products.updateProducts(productId, {
+            collection_id: collection!.id,
+            metadata: { ...metadata, reviewed_by: email, seo_noindex_auto: ["no_photo"] },
+          });
+          const [variant] = await products.listProductVariants({ product_id: productId });
+          const headers = { "x-publishable-api-key": seeded.publishableKey };
+          const cart = (await post("/store/carts", { region_id: seeded.regionId }, headers)).data
+            .cart;
+          const added = await post(
+            `/store/carts/${cart.id}/line-items?fields=*items.product`,
+            { variant_id: variant!.id, quantity: 2 },
+            headers,
+          );
+          const order = await container.resolve(Modules.ORDER).createOrders({
+            currency_code: "bdt",
+            email: "buyer@example.test",
+            region_id: seeded.regionId,
+            items: [
+              {
+                title: "Bullet 4MP",
+                quantity: 1,
+                unit_price: 3000,
+                product_id: productId,
+                variant_id: variant!.id,
+              },
+            ],
+          });
+
+          const answers = {
+            collections: await store("/store/collections?fields=*products"),
+            collection: await store(`/store/collections/${collection!.id}?fields=*products`),
+            categories: await store("/store/product-categories?fields=*products"),
+            "cart after a POST": added,
+            cart: await store(`/store/carts/${cart.id}?fields=*items.product`),
+            order: await api.get(`/store/orders/${order.id}?fields=*items.product`, {
+              headers: { ...headers, "x-order-token": orderToken(order.id) },
+              ...ok,
+            }),
+          };
+          for (const [name, res] of Object.entries(answers)) {
+            const text = JSON.stringify(res.data);
+            expect([name, res.status]).toEqual([name, 200]);
+            expect([name, text.includes(productId)]).toEqual([name, true]); // the product is there
+            expect([name, text.includes(email)]).toEqual([name, false]);
+            expect([name, text.includes("seo_noindex_auto")]).toEqual([name, false]);
+          }
+          // What shoppers may see stays, and so do the numbers and dates.
+          const shown = answers.cart.data.cart;
+          expect(shown.items[0].product.metadata).toEqual(untouched);
+          expect(shown.items[0]).toMatchObject({ quantity: 2, unit_price: 3000 });
+          expect(shown.item_total).toBe(6000);
+          expect(new Date(shown.items[0].product.created_at).getTime()).not.toBeNaN();
         });
 
         it("refuses HTML, a made-up date and a date in the future in the note fields (issue 1501)", async () => {

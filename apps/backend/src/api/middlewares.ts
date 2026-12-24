@@ -131,7 +131,7 @@ import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
-import { publicStaffName } from "../lib/staff-name";
+import { hidePrivateProductMetadata } from "../lib/product-privacy";
 import { addStoreStock } from "../lib/store-stock";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
@@ -588,33 +588,6 @@ export function guardSuccessorMetadataBatch(
       }
     }
   }
-  next();
-}
-
-/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
-export function hideLoaderMetadata(
-  _req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const strip = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(strip);
-    if (!v || typeof v !== "object" || v instanceof Date) return v;
-    return Object.fromEntries(
-      Object.entries(v).map(([k, x]) => {
-        if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
-          const rest = { ...(x as Record<string, unknown>) };
-          delete rest.seo_noindex_auto;
-          // Nor does an email or a user id saved as the reviewer (issue 1736).
-          if ("reviewed_by" in rest && !publicStaffName(rest.reviewed_by)) delete rest.reviewed_by;
-          return [k, rest];
-        }
-        return [k, strip(x)];
-      }),
-    );
-  };
-  const json = res.json.bind(res);
-  res.json = (body: unknown) => json(strip(body));
   next();
 }
 
@@ -1935,17 +1908,18 @@ export default defineMiddlewares({
     // How each cart line is sold (issue 840): `sale_unit` on every line.
     { matcher: "/store/carts", middlewares: [addStoreSaleUnits] },
     { matcher: "/store/carts/*", middlewares: [addStoreSaleUnits] },
-    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65); how
-    // each variant is sold (issue 840).
+    // A product can be nested in any answer: its private metadata is hidden on all of them.
+    { matcher: "/store/*", middlewares: [hidePrivateProductMetadata] },
+    // Stock state instead of the exact quantity (#182); how each variant is sold (issue 840).
     {
       matcher: "/store/products",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
     {
       matcher: "/store/products/:id",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
   ],
 });
