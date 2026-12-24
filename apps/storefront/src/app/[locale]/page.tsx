@@ -47,6 +47,7 @@ import {
 import {
   bannerLinkAllowed,
   heroPick,
+  pickOrScan,
   slideLinkExists,
   type HeroPick,
 } from "../../lib/catalog/hero.ts";
@@ -82,7 +83,7 @@ import {
   topBrandsForHome,
 } from "../../lib/home-sections.ts";
 import { brandPath, routes } from "../../lib/routes.ts";
-import { lowestPrices } from "../../lib/search.ts";
+import { indexHeroPicks } from "../../lib/search.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
@@ -185,9 +186,9 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
   };
 }
 
-// Hero slides and side banners (issue 879): how many of a category's products are read for its
-// lowest price and photo. Enough for every category of the current catalogue. Category strip
-// tiles (issue 880) need a photo only: one page of the newest products.
+// Where the search index gives no pick (`pickOrScan`): how many of a category's products are read for
+// the lowest price and photo of a hero slide or side banner (issue 879). Enough for every category
+// of the current catalogue. Category strip tiles (issue 880) need a photo only: one page.
 const HERO_SCAN = 300;
 const TILE_SCAN = 24;
 
@@ -213,35 +214,31 @@ async function categoryPicks(
     ...home.promoBanners.map((b) => b.category),
     ...home.shopByNeed.map((n) => n.category),
   ]);
+  const wanted = categories.filter((c) => hero.has(c.handle) || strip.has(c.handle));
+  const indexed = await indexHeroPicks(wanted.map((c) => c.handle));
+  const scanCategory = async (c: CategoryRecord): Promise<HeroPick> => {
+    const ids = descendantIds(categories, c.id);
+    const scan = hero.has(c.handle) ? HERO_SCAN : TILE_SCAN;
+    const all: ProductRecord[] = [];
+    let complete = false;
+    for (let offset = 0; offset < scan; offset += PAGE) {
+      const limit = Math.min(PAGE, scan - offset);
+      const { products, total } = await listProducts({ categoryIds: ids, limit, offset });
+      all.push(...products);
+      if (offset + limit >= total) {
+        complete = true;
+        break;
+      }
+    }
+    return heroPick(all.map(toCardProduct), complete);
+  };
   const picks = await Promise.all(
-    categories
-      .filter((c) => hero.has(c.handle) || strip.has(c.handle))
-      .map(async (c): Promise<[string, HeroPick]> => {
-        const ids = descendantIds(categories, c.id);
-        const scan = hero.has(c.handle) ? HERO_SCAN : TILE_SCAN;
-        const all: ProductRecord[] = [];
-        let complete = false;
-        for (let offset = 0; offset < scan; offset += PAGE) {
-          const limit = Math.min(PAGE, scan - offset);
-          const { products, total } = await listProducts({ categoryIds: ids, limit, offset });
-          all.push(...products);
-          if (offset + limit >= total) {
-            complete = true;
-            break;
-          }
-        }
-        return [c.handle, heroPick(all.map(toCardProduct), complete)];
-      }),
-  );
-  // The exact lowest price from the index when it is configured; the scan's price otherwise.
-  // Strip tiles need a photo only.
-  const exact = await lowestPrices(picks.map(([h]) => h).filter((h) => hero.has(h)));
-  return new Map(
-    picks.map(([h, pick]): [string, HeroPick] => [
-      h,
-      exact?.has(h) ? { ...pick, from: exact.get(h) ?? null } : pick,
+    wanted.map(async (c): Promise<[string, HeroPick]> => [
+      c.handle,
+      await pickOrScan(indexed, c.handle, counts.get(c.id) ?? 0, () => scanCategory(c)),
     ]),
   );
+  return new Map(picks);
 }
 
 async function loadBrandsSafe() {
