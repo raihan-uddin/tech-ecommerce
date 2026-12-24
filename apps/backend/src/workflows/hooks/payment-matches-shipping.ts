@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { assertNotCallForPrice } from "../../lib/call-for-price";
 import {
   assertCartStock,
+  busyAsRefusal,
   notEnoughStock,
   settleReservations,
   type StockLine,
@@ -229,7 +230,7 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
     );
     if (short.length && !online) throw notEnoughStock();
   } catch (err) {
-    if (!online) throw err;
+    if (!online) throw busyAsRefusal(err);
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
       .warn(
