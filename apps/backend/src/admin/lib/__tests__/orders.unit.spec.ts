@@ -13,6 +13,8 @@ import {
   courierStatus,
   courierToSave,
   defaultCourier,
+  earlierParcel,
+  type Fulfillment,
   customerCancel,
   customerNote,
   hiddenCoreLabels,
@@ -295,5 +297,26 @@ describe("delivery timeline (issue 789)", () => {
   });
   it("today in Dhaka", () => {
     expect(dhakaToday(new Date("2026-12-21T18:00:00Z"))).toBe("2026-12-22");
+  });
+});
+
+describe("earlierParcel: a cancelled parcel the courier may still hold", () => {
+  const f = (extra: object) =>
+    ({ id: "ful_1", canceled_at: "2026-12-05", ...extra }) as Fulfillment;
+  const booked = (status: string) => ({
+    metadata: { courier_booking: { courier: "pathao", tracking_number: "T1", status } },
+  });
+  it.each([
+    [
+      "an attempt without an answer",
+      f({ metadata: { courier_booking_pending: { reference: "42" } } }),
+      "42",
+    ],
+    ["an open booking", f(booked("packed")), "T1"],
+    ["cancelled at the courier too", f(booked("cancelled")), null],
+    ["never sent anywhere", f({ metadata: null }), null],
+    ["not cancelled here", f({ ...booked("packed"), canceled_at: null }), null],
+  ])("%s", (_name, one, expected) => {
+    expect(earlierParcel([one])).toBe(expected);
   });
 });

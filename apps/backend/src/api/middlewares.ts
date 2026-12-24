@@ -59,7 +59,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
-import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
+import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { ReturnRequestBody } from "./store/orders/[id]/return-request/route";
@@ -79,6 +79,7 @@ import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-p
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import {
+  dropServerParcelKeys,
   holdOrderLock,
   orderInBody,
   orderInPath,
@@ -86,6 +87,7 @@ import {
   orderOfReturn,
   refuseOpenChange,
   refuseUnusedOrderRoute,
+  refuseWhileBooking,
 } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -1130,7 +1132,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      middlewares: [requireTrackingNumber],
+      middlewares: [requireTrackingNumber, holdOrderLock(orderInPath), refuseWhileBooking],
     },
     {
       // Own orders only (#624): the route also checks the order's customer.
@@ -1188,6 +1190,17 @@ export default defineMiddlewares({
     {
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [dropServerParcelKeys, holdOrderLock(orderInPath)],
+    },
+    { matcher: "/admin/fulfillments", methods: ["POST"], middlewares: [dropServerParcelKeys] },
+    {
+      matcher: "/admin/fulfillments/:id/shipment",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
     },
@@ -2031,7 +2044,7 @@ export default defineMiddlewares({
       matcher: "/hooks/couriers/:courier",
       methods: ["POST"],
       bodyParser: { sizeLimit: "16kb" },
-      middlewares: CALLBACK_RATE_LIMITS.map(rateLimit),
+      middlewares: [hideCallbackQuery, ...CALLBACK_RATE_LIMITS.map(rateLimit)],
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },
