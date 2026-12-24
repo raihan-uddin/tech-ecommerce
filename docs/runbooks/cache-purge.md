@@ -11,6 +11,8 @@ Use it when staff say a new price, stock state or setting does not show on the s
 5. **Still stale after 2 minutes:** Cloudflare dashboard → the zone → Caching → Configuration → **Purge Cache → Custom Purge → Hostname** `<DOMAIN>`. Check the catalogue Cache Rule's Edge TTL is 60 s (ADR 0006 §2) and not longer.
 6. Write down what you found (issue comment or the launch log).
 
+Admin → Settings → System status shows when Cloudflare was last asked and when that last failed ("Page refresh at Cloudflare"). "Works" means Cloudflare accepted the last request, not that it removed the page (step 4).
+
 ## CMS pages, guides and menus (issues 519, 530, 586)
 
 Publishing, unpublishing or deleting a guide, an info/policy page or the menus in the CMS (`/cms`) makes the `storefront-cms` container send the shop a signal as soon as the save is in the database. The shop then drops its own cached copy (`cms:posts`, `cms:pages`, `cms:menus`). **Cloudflare is not purged.** Draft saves and autosaves send nothing.
