@@ -1,7 +1,7 @@
 import { FetchError } from "@medusajs/js-sdk";
 import { STOCK_BUSY_MESSAGE } from "../../../lib/stock-lock";
 import { errorText } from "../sdk";
-import { transferQuantity } from "../stock-by-location";
+import { changeTransfer, newTransfer, transferQuantity } from "../stock-by-location";
 
 describe("stock transfer: the quantity box (issue 317)", () => {
   it("takes a whole number from 1 to what can be moved", () => {
@@ -13,6 +13,22 @@ describe("stock transfer: the quantity box (issue 317)", () => {
       expect([bad, transferQuantity(bad, 6)]).toEqual([bad, null]);
     }
     expect(transferQuantity("1", 0)).toBeNull();
+  });
+});
+
+describe("stock transfer: the answer got lost (issue 2018)", () => {
+  const sent = changeTransfer(changeTransfer(newTransfer(), { to: "sloc_1", text: "2" }), {
+    note: "For the showroom",
+  });
+  it("keeps the id while the drawer is open, so trying again is the same transfer", () => {
+    const again = changeTransfer(sent, { note: "" });
+    expect(again).toEqual({ id: sent.id, to: "sloc_1", text: "2", note: "" });
+  });
+  it("starts empty with another id when the drawer was closed", () => {
+    const next = newTransfer();
+    expect(next).toEqual({ id: expect.any(String), to: "", text: "", note: "" });
+    expect(next.id).not.toBe(sent.id);
+    expect(transferQuantity(next.text, 6)).toBeNull();
   });
 });
 
