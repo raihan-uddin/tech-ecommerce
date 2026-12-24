@@ -123,16 +123,24 @@ db_app_role() {
   echo "$role"
 }
 
-# `up --wait` and a container whose health check is switched off (medusa-worker): before Compose
-# 5.0.2 that is an error, and a good release would count as failed (issue 1897). Prints why the
-# deploy must not start and returns 1, else returns 0.
-compose_version_problem() { # <docker compose version --short>
-  local v=${1#v} major minor patch
-  IFS=. read -r major minor patch _ <<< "${v%%[-+]*}"
-  if [[ "$major.$minor.$patch" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-    && [ $((10#$major * 1000000 + 10#$minor * 1000 + 10#$patch)) -ge 5000002 ]; then return 0; fi
-  echo "this server has Docker Compose ${1:-(none found)}, the deploy needs 5.0.2 or newer: sudo apt-get update && sudo apt-get install docker-compose-plugin (docs/runbooks/deploy.md). Nothing was changed"
+# Docker itself (issue 1897). Compose 5.0.2: before it, `up --wait` ends with an error for a container
+# whose health check is switched off (medusa-worker), and a good release would count as failed.
+# Engine 25: the first that knows `start_interval`. Prints what is wrong and returns 1, else returns 0.
+docker_version_problem() { # <docker compose version --short> <docker version: the engine's>
+  local update="sudo apt-get update && sudo apt-get install" bad=""
+  _version_from "$1" 5 0 2 \
+    || bad="Docker Compose ${1:-(none found)}, needed is 5.0.2 or newer ($update docker-compose-plugin)"
+  _version_from "$2" 25 0 0 \
+    || bad="${bad:+$bad; }Docker Engine ${2:-(no answer)}, needed is 25 or newer ($update docker-ce docker-ce-cli)"
+  [ -z "$bad" ] && return 0
+  echo "this server has $bad. See docs/runbooks/deploy.md"
   return 1
+}
+_version_from() { # <version> <major> <minor> <patch>
+  local v=${1#v} a b c
+  IFS=. read -r a b c _ <<< "${v%%[-+~]*}"
+  [[ "$a.${b:-0}.${c:-0}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [ $((10#$a * 1000000 + 10#${b:-0} * 1000 + 10#${c:-0})) -ge $(($2 * 1000000 + $3 * 1000 + $4)) ]
 }
 
 # --- The way in from the internet: Cloudflare -> cloudflared -> Caddy (issue 1846) ---
