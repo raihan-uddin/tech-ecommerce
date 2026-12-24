@@ -79,21 +79,22 @@ describe("SSLCOMMERZ IPN signature", () => {
   it("cannot be forged by naming store_passwd among the signed fields", () => {
     // The attack of the security review: the IPN brings its own store_passwd and lists it in
     // verify_key, then signs with that value. No knowledge of the real password is needed.
+    const theirs = randomBytes(8).toString("hex");
     const forged: Record<string, string> = {
       status: "VALID",
       store_id: store.store_id,
       tran_id: sample.tran_id!,
-      store_passwd: "x",
+      store_passwd: theirs,
       verify_key: "status,store_id,store_passwd,tran_id",
     };
     forged.verify_sign = md5(
-      `status=VALID&store_id=${store.store_id}&store_passwd=x&tran_id=${sample.tran_id}`,
+      `status=VALID&store_id=${store.store_id}&store_passwd=${theirs}&tran_id=${sample.tran_id}`,
     );
     expect(ipnIsGenuine(store, forged)).toBe(false);
     // Our own password hash always wins over a field of that name, whatever verify_key says.
     expect(ipnSignature(forged, store.store_password)).not.toBe(forged.verify_sign);
     expect(ipnSignature(forged, store.store_password)).toBe(
-      ipnSignature({ ...forged, store_passwd: "y" }, store.store_password),
+      ipnSignature({ ...forged, store_passwd: theirs + "0" }, store.store_password),
     );
     // Even correctly signed, an IPN that names store_passwd in verify_key is refused.
     const named = { ...sample, verify_key: sample.verify_key + ",store_passwd" };
