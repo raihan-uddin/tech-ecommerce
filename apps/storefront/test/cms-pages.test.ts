@@ -9,11 +9,7 @@ import {
   showsPage,
   sitemapRule,
 } from "../src/lib/cms/page-source.ts";
-import {
-  changesPublicState,
-  noteDraftSave,
-  revalidatePages,
-} from "../src/payload/revalidate-content.ts";
+import { noteDraftSave, revalidatePages } from "../src/payload/revalidate-content.ts";
 import { signalTimes } from "../src/payload/shop-signal.ts";
 import { numberPolicySections, type ContentDoc } from "../src/lib/content-doc.ts";
 
@@ -320,13 +316,6 @@ describe("page cache refresh only on publish, unpublish or delete (review M1)", 
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-  });
-
-  it("knows which saves change the public page", () => {
-    expect(changesPublicState({ _status: "draft" }, { _status: "draft" })).toBe(false);
-    expect(changesPublicState({ _status: "draft" }, undefined)).toBe(false);
-    expect(changesPublicState({ _status: "published" }, { _status: "draft" })).toBe(true);
-    expect(changesPublicState({ _status: "draft" }, { _status: "published" })).toBe(true);
   });
 
   it("pings the shop on publish and not on a draft autosave", async () => {

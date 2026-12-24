@@ -94,15 +94,23 @@
 	}
 }
 
-# Every upstream sees the real client IP (for the audit log and rate limits): Cloudflare sets
-# CF-Connecting-IP and overwrites any client-supplied value; X-Forwarded-For and X-Real-IP from
-# the client are replaced, never trusted. Medusa is reachable only through Caddy (no published
-# ports), so nothing can bypass this. Every public request is HTTPS at Cloudflare, so upstreams
-# are told https (secure cookies) although the tunnel hop is plain HTTP.
+# Every upstream sees the real client IP (for the audit log and rate limits). Cloudflare sets
+# CF-Connecting-IP and overwrites any client-supplied value, and it is read only on requests that
+# come from cloudflared, at the fixed address compose.prod.yaml gives it (CLOUDFLARED_IP). Any
+# other caller inside the Docker network (the checks of deploy.sh, the cache signal) counts with
+# its own address; without CLOUDFLARED_IP every caller does. The three headers are replaced on
+# every request, never passed on as they came. Not `trusted_proxies`: that would also keep the
+# X-Forwarded-Host a visitor sent. Every public request is HTTPS at Cloudflare, so upstreams are
+# told https (secure cookies) although the tunnel hop is plain HTTP.
 (upstream) {
+	map {remote_host} {visitor_ip} {
+		{$CLOUDFLARED_IP:none} {header.CF-Connecting-IP}
+		default {remote_host}
+	}
 	reverse_proxy {args[0]} {
-		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-		header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+		header_up CF-Connecting-IP {visitor_ip}
+		header_up X-Forwarded-For {visitor_ip}
+		header_up X-Real-IP {visitor_ip}
 		header_up X-Forwarded-Proto https
 	}
 }
@@ -164,9 +172,10 @@ http://{$DOMAIN}:8080 {
 	# The storefront's own browser-facing routes: the header cart count, the header search
 	# suggestions, the customer's invoice PDF, the wishlist (hearts and header count), the builder
 	# quote and its insights ping (issue 569), an admin's theme preview start and exit (issue 358), the mega menu columns (issue
-	# 1455), the compare tray's product names (issue 152) and a mail app's one-click unsubscribe (issue 1738). Handled before the /api block below
+	# 1455), the compare tray's product names (issue 152) and a mail app's one-click unsubscribe (issue 1738). Also
+	# /api/status, the uptime check's address (issue 1872). Handled before the /api block below
 	# (the first matching handle wins).
-	@public_api path_regexp ^/api/(cart/summary|cart/renew|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|account/quotations/[\w-]{1,64}/pdf|wishlist|builder/quote|builder/metrics|theme-preview|theme-preview/exit|cms-preview|cms-preview/exit|mega-menu/(en|bn)|compare|email-opt-out)$
+	@public_api path_regexp ^/api/(status|cart/summary|cart/renew|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|account/quotations/[\w-]{1,64}/pdf|wishlist|builder/quote|builder/metrics|theme-preview|theme-preview/exit|cms-preview|cms-preview/exit|mega-menu/(en|bn)|compare|email-opt-out)$
 	handle @public_api {
 		import upstream storefront:3000
 	}
