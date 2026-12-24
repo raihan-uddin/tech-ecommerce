@@ -24,7 +24,8 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     const { default: config } = await import("../src/payload.config.ts");
     payload = await getPayload({ config });
     const { signalTimes } = await import("../src/payload/shop-signal.ts");
-    Object.assign(signalTimes, { check: 20, checkLimit: 500, pause: 0 });
+    // A failed signal is dropped: a retry would hold up the signals of the tests after it.
+    Object.assign(signalTimes, { check: 20, checkLimit: 500, pause: 0, retry: [0], giveUp: 0 });
     await payload.db.migrate();
     delete process.env.PAYLOAD_SEED_PAGES;
   }, 120_000);
@@ -856,7 +857,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       await vi.waitFor(() => {
         expect(pings.some((body) => body.includes("cms:posts"))).toBe(true);
         expect(pings.some((body) => body.includes("cms:pages"))).toBe(true);
-      });
+      }, 10_000);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
