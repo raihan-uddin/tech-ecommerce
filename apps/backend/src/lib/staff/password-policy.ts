@@ -121,11 +121,6 @@ function resetLinkEmail(req: MedusaRequest): string | null {
 }
 
 /**
- * POST /auth/user/emailpass/register (invite) and …/update (reset link). Runs before core, so a
- * refused password does not use up the reset link: 400 with the reason. A password that was
- * set is added to the login's history.
- */
-/**
  * POST /auth/user/emailpass/reset-password ("Forgot password"): written to the sign-in log
  * before core answers, for any address, so the answer and its timing stay the same whether or
  * not the address is a staff account. The user id, else the keyed hash; never the link.
@@ -161,6 +156,11 @@ async function passwordWasReset(req: MedusaRequest, email: string) {
   });
 }
 
+/**
+ * POST /auth/user/emailpass/register (invite) and …/update (reset link). Runs before core, so a
+ * refused password does not use up the reset link: 400 with the reason. A password that was
+ * set is added to the login's history.
+ */
 export const staffPasswordRules =
   (route: "register" | "update") =>
   async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {

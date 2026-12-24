@@ -11,7 +11,7 @@ const Query = z.object({
 });
 
 /**
- * GET /admin/sign-in-log (`audit.view`, issue 288): the staff sign-in log, newest first, by
+ * GET /admin/sign-in-log (`staff.manage`, issue 288): the staff sign-in log, newest first, by
  * action and by staff user. Read-only; rows are deleted after 180 days.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {

@@ -295,9 +295,9 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
 | | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
 | | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned two days after the sign-in |
-| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. `GET /admin/sign-in-log` (`audit.view`) |
+| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
 | | user_id, email_hash | text, null | the staff user; for an address that is no staff account only the keyed hash |
-| | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` |
+| | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused) |
 | | ip, user_agent | text, null | of whoever submitted the form |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
@@ -20,6 +20,21 @@ const ok = { validateStatus: () => true };
 const RIGHT = "right-pw-" + randomUUID();
 const WRONG = "wrong-pw-" + randomUUID();
 const MINUTE = 60_000;
+// Encrypts the two-factor secrets; read when medusa-config.ts loads, so set before the runner.
+process.env.AUTH_MFA_ENCRYPTION_KEY = randomUUID() + randomUUID();
+
+/** The six digits an authenticator app shows for a base32 secret now (RFC 6238). */
+function totp(secret: string) {
+  const bits = [...secret]
+    .map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0"))
+    .join("");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const mac = createHmac("sha1", key).update(step).digest();
+  const at = mac.at(-1)! & 15;
+  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
 
 medusaIntegrationTestRunner({
   env: {},
@@ -490,12 +505,19 @@ medusaIntegrationTestRunner({
           .listAuditEntries({});
         expect(kept.filter((e) => e.action.startsWith("auth."))).toEqual([]);
 
-        // Read by audit.view only, newest first; deleted after 180 days.
+        // Read by staff.manage (Owner) only, not by everyone with audit.view; newest first; deleted after 180 days.
         const owner = await staffUser(getContainer(), "owner");
         const sales = await staffUser(getContainer(), "support_readonly");
         const read = (headers: object, query = "") =>
           api.get(`/admin/sign-in-log${query}`, { headers, ...ok });
         expect((await read(sales.headers)).status).toBe(403);
+        const manager = await staffUser(getContainer(), "manager");
+        expect((await api.get("/admin/audit", { headers: manager.headers, ...ok })).status).toBe(
+          200,
+        );
+        const refused = await read(manager.headers);
+        expect(refused.status).toBe(403);
+        expect(refused.data.entries).toBeUndefined();
         const listed = await read(owner.headers, `?action=auth.login_failed&user_id=${user.id}`);
         expect(listed.status).toBe(200);
         expect(listed.data.count).toBe(all.filter((e) => e.user_id === user.id).length);
@@ -513,6 +535,62 @@ medusaIntegrationTestRunner({
         expect(left).toHaveLength(Number(before.n) + 1);
         expect(left.map((r: { id: string }) => r.id)).toContain("ssil_recent");
         expect(left.map((r: { id: string }) => r.id)).not.toContain("ssil_old");
+      });
+
+      it("a two-factor code is logged when it works and when it is refused; never the code", async () => {
+        const email = "log2fa@shop.test";
+        const user = await staffLogin(email);
+        const post = (path: string, body: object, headers: object) =>
+          api.post(path, body, {
+            headers: { "x-forwarded-for": from("192.0.2"), ...headers },
+            ...ok,
+          }) as Promise<Answer>;
+        const first = bearerOf(await login(email, RIGHT));
+        const started = await post("/auth/mfa/factors", { provider: "totp" }, first);
+        expect(started.status).toBe(200);
+        const code = totp(String(started.data.secret));
+        const { id } = started.data.mfa_factor as { id: string };
+        expect((await post(`/auth/mfa/factors/${id}/verify`, { code }, first)).status).toBe(200);
+
+        const pending = await login(email, RIGHT);
+        expect(pending.data).toMatchObject({ mfa_required: true });
+        const challenge = (pending.data.mfa_challenge as { id: string }).id;
+        const answer = (value: string) =>
+          post(
+            `/auth/mfa/challenges/${challenge}/verify`,
+            { method: "totp", code: value },
+            { ...bearerOf(pending), ...UA },
+          );
+        const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, "0");
+        expect((await answer(wrong)).status).toBe(400);
+        expect((await answer(code)).status).toBe(200);
+
+        expect((await signIns("auth.login")).map((e) => e.detail)).toEqual([
+          null,
+          "two_factor_pending",
+          "two_factor",
+        ]);
+        const failed = await signIns("auth.login_failed");
+        expect(failed).toHaveLength(1);
+        for (const row of [failed[0], (await signIns("auth.login"))[2]]) {
+          expect(row).toMatchObject({
+            user_id: user.id,
+            email_hash: null,
+            detail: "two_factor",
+            user_agent: "TestBrowser/1.0",
+          });
+          expect(row!.ip).toMatch(/^192\.0\.2\./);
+        }
+        const kept = (await pg()("staff_sign_in_log").select(
+          "action",
+          "user_id",
+          "email_hash",
+          "detail",
+          "user_agent",
+        )) as object[];
+        for (const secret of [code, wrong]) {
+          expect(kept.flatMap((r) => Object.values(r))).not.toContain(secret);
+        }
       });
 
       it("the reset link: 15 minutes, stored hashed, works while locked, clears the lock, ends the sessions, single use, dies on switch-off; logged", async () => {

@@ -604,8 +604,9 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
   { methods: ["GET"], path: "/admin/audit/export", need: key("audit.export") },
-  // The staff sign-in log (issue 288): its own table, kept 180 days.
-  { methods: ["GET"], path: "/admin/sign-in-log", need: key("audit.view") },
+  // The staff sign-in log (issue 288): client addresses and browsers, so Owner only, not
+  // everyone with audit.view. Its own table, kept 180 days.
+  { methods: ["GET"], path: "/admin/sign-in-log", need: key("staff.manage") },
   { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
   {
     methods: ["GET"],
