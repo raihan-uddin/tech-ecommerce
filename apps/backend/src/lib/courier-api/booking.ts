@@ -911,7 +911,8 @@ export async function cancelBooking(
 
 export type BulkResult =
   | { fulfillment_id: string; ok: true; booking: CourierBooking }
-  | { fulfillment_id: string; ok: false; message: string };
+  /** `unclear`: a booking of this parcel has no clear answer, so the courier may have it. */
+  | { fulfillment_id: string; ok: false; message: string; unclear?: true };
 
 /**
  * Books several packed parcels with one courier, one after the other, each exactly as the single
@@ -947,7 +948,19 @@ export async function bookMany(
       results.push({ fulfillment_id: p.fulfillment_id, ok: true, booking });
     } catch (err) {
       if (!(err instanceof CourierError) && !(err instanceof MedusaError)) throw err;
-      results.push({ fulfillment_id: p.fulfillment_id, ok: false, message: err.message });
+      // The marker stays on a parcel that did not leave until the courier's answer is clear.
+      const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "fulfillment",
+        fields: ["id", "metadata"],
+        filters: { id: p.fulfillment_id, shipped_at: null, canceled_at: null },
+      });
+      const f = data[0] as unknown as FulfilmentRow | undefined;
+      results.push({
+        fulfillment_id: p.fulfillment_id,
+        ok: false,
+        message: err.message,
+        ...(f && pendingOf(f) && { unclear: true }),
+      });
     }
   }
   return results;

@@ -637,6 +637,9 @@ export const ROUTE_TABLE: Rule[] = [
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.
   { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
+  // Shipments (#492). The route leaves the phone out without customers.view and keeps
+  // location-limited staff to the parcels packed at their own location.
+  { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   {

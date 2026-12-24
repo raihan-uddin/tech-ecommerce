@@ -198,6 +198,8 @@ services:
       # No Payload settings here: the shop does not read the CMS until phase 3 (then with a
       # read-only database role, docs/sprints/cms-payload-plan.md).
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+      # Signs the CMS's cache signals (issue 586); empty = none are accepted.
+      CMS_REVALIDATE_SECRET: ${CMS_REVALIDATE_SECRET:-}
       # Served at /<key>.txt on the production host, so the engines accept the backend's pings.
       INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       MEILISEARCH_HOST: http://meilisearch:7700
@@ -253,6 +255,10 @@ services:
       PAYLOAD_SERVER_URL: https://admin.${DOMAIN:?}
       PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
+      # After a publish the CMS tells the shop to drop its cached copy, through Caddy's internal
+      # port (caddy/Caddyfile, issue 586). It has its own secret, never the backend's.
+      STOREFRONT_INTERNAL_URL: http://caddy:8081
+      CMS_REVALIDATE_SECRET: ${CMS_REVALIDATE_SECRET:-}
       # The only address that can create the first CMS account (the owner).
       PAYLOAD_OWNER_EMAIL: ${PAYLOAD_OWNER_EMAIL:-}
       # The CMS's own R2 bucket and token (never the product media bucket). Empty = no uploads
