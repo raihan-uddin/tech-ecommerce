@@ -2,7 +2,7 @@
 
 **Use it when:** a cancel or refund in the admin ended with an error, and once per shop after the release that fixes it. **Read-only: these queries change nothing.** What to do with an order they list is decided per order; do not edit the tables.
 
-While a change (edit, return, claim, exchange) was open on an order, cancelling or refunding it could fail half way. Such an order kept a refund that its own accounts do not show, or stayed open with its payment already cancelled. The admin, the customer's own cancel and the pickup-hold job now refuse first, so no new ones should appear.
+While a change (edit, return, claim, exchange) was open on an order, cancelling or refunding it could fail half way. Such an order kept a refund that its own accounts do not show, or stayed open with its payment already cancelled. The admin, the customer's own cancel and the pickup-hold job now refuse first, so no new ones should appear. If a cancel is undone and the payment still cannot be opened again, the owner gets an alert email: `[jobs] ALERT order cannot be paid after an undone cancel: ids=<order>`.
 
 Set `P`, `V` and `dc()` as in [README.md](README.md), then paste a query at the `psql` prompt:
 

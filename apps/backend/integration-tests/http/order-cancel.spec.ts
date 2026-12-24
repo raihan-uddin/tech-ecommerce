@@ -544,6 +544,10 @@ medusaIntegrationTestRunner({
         expect(
           logged.filter((m) => m.includes(`ORDER #${order.display_id} CANNOT BE PAID`)),
         ).toEqual([expect.stringContaining(order.id)]);
+        // The text infra/scripts/log-alerts.sh emails the owner about, with the record id only.
+        expect(logged.filter((m) => m.includes("[jobs] ALERT"))).toEqual([
+          `[jobs] ALERT order cannot be paid after an undone cancel: ids=${order.id}`,
+        ]);
         const undone = await saved();
         expect(undone.status).toBe("pending");
         expect(undone.metadata).not.toHaveProperty("customer_cancel");
