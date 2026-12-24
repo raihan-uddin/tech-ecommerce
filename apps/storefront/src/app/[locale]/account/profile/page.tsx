@@ -86,6 +86,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
               phone: customer.phone ?? "",
               email,
             }}
+            noPassword={noPassword}
             saved={sp.saved !== undefined}
             addPhone={
               sp.add === "phone" ? { next: safeNext(sp.next, href("/", locale)) } : undefined

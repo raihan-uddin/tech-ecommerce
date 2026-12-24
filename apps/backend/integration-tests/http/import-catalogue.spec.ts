@@ -1035,7 +1035,13 @@ medusaIntegrationTestRunner({
           input: { category_id: cat!.id, attribute_id: lens!.id, op: "remove", actor },
         });
         await updateAttributeWorkflow(container).run({
-          input: { id: lens!.id, label: { en: "Lens size", bn: "লেন্সের মাপ" }, unit: "mm", actor },
+          input: {
+            id: lens!.id,
+            label: { en: "Lens size", bn: "লেন্সের মাপ" },
+            unit: "mm",
+            actor,
+            may_edit_door_facts: false,
+          },
         });
         const facetKeys = async () =>
           (
@@ -1078,6 +1084,7 @@ medusaIntegrationTestRunner({
             id: resolution!.id,
             label: { en: "Resolution" },
             actor: { user_id: "user_1", role: "manager", ip: null },
+            may_edit_door_facts: false,
           },
         });
         expect(
@@ -1102,7 +1109,9 @@ medusaIntegrationTestRunner({
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
         const actor = { user_id: "user_1", role: "manager", ip: null };
         const edit = (id: string, input: Record<string, unknown>) =>
-          updateAttributeWorkflow(container).run({ input: { id, actor, ...input } });
+          updateAttributeWorkflow(container).run({
+            input: { id, actor, may_edit_door_facts: false, ...input },
+          });
         const get = async (key: string) => (await attrs.listAttributes({ key }))[0]!;
         const stored = (list: unknown) => list as Record<string, unknown>;
 

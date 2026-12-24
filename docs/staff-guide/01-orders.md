@@ -66,19 +66,33 @@ Owner, Manager or Accounts:
 4. Compare the amount in the question, then press **Record an advance** again. This cannot be undone here.
 5. The box now says how much is left to collect at the delivery. Was the parcel packed already? Print its label again: the old one still shows the full amount. Did you already book it on the courier's own website? Correct the amount there too, otherwise the courier collects the full amount.
 
+**Typed the wrong amount?** Do not use a refund to undo it.
+
+- **Too little:** record the missing part as a second advance.
+- **Too much:** stop the parcel and tell the Owner at once. The order page and the label now show too little to collect. Write the right amount to collect in a note on the order, and tell it to the packers and the person who brings the parcel. If a courier brings it, book it on the courier's own website or app with the right amount, not from our admin. When the money is in the shop, press **Cash received** if the button is there, and write in a second note how much really came in.
+
 **Is the parcel already sent, or booked from our admin?** Then an advance cannot be recorded any more. Call the courier or the person who delivers it: only the rest is to be collected. After the delivery, when the shop has all the money, the advance and the rest, press **Cash received**.
 
 ## The morning routine
 
-1. Open **Order queue**. `[screenshot]`
+1. Open **Order queue**.
+
+   ![The Order queue with filters and a list of orders](img/01-order-queue-en.webp)
+
 2. Look at every **New** order. Use the filters (payment method, delivery or pickup, district, dates) to focus.
-3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**. `[screenshot]`
+3. **Call each COD customer** to confirm (COD has no limit, so the call is the safety check). Open the order, find the box **COD confirmation call**, choose the result, write a short note that only staff see, press **Save call**.
+
+   ![The box COD confirmation call on an order](img/01-cod-call-en.webp)
+
 4. If the customer does not want the order, cancel it (see "Cancel" below).
 5. Pack the confirmed orders. Tick them in the queue and press **Mark packed**, or open an order and create the fulfilment. Do this only when the products are really packed.
    **The order shows the box "Pack this order here"?** Its products are kept at another location, or at more than one. Do not use Medusa's own form. Each location packs its own products with the button **Pack from …** in that box.
 6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed. At most 50 orders at once.
    Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. At most 50 orders at once. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
-7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. `[screenshot]`
+7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details.
+
+   ![The box Courier booking (manual) with courier and tracking number](img/01-courier-en.webp)
+
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
 ## Where is a parcel?
@@ -193,6 +207,24 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 - The product is **unscratched**, with its **box intact**, all accessories and the invoice. Otherwise it is not replaced.
 - Our technicians check it at the showroom and confirm the fault. It is replaced with the same product.
 
+**What the replacement parcel collects.** Once an exchange or a claim is accepted, the old product counts as given back, also while it is still on its way. So the customer pays only the difference between the two products:
+
+- **Same price:** collect nothing.
+- **New product cheaper:** collect nothing. The Owner decides about the difference.
+- **New product dearer:** collect only the difference, plus the delivery charge if you added one for this parcel.
+
+**The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash. Do not send the parcel yet:
+
+1. Is the cash of the first parcel recorded? If not, and the money is in the shop, record it now with **Cash received** (see "When the parcel is delivered" above). The money is not in the shop yet? Wait until it is.
+2. Load the order page again. Does it now show an amount, or **Collect no cash**? Then print the label again and send the parcel as usual.
+3. Does it still say **check with the office**? With a dearer product that is normal. Work out the difference yourself, and write it in a note on the order.
+4. Book the parcel on the courier's own website or app with that amount, not from our admin. Your own people bring it? Tell them the amount.
+5. **Cash received** may already ask for the difference. Press it only when the replacement parcel has brought that money to the shop.
+
+Example: the customer paid ৳5,080 for the first parcel: ৳5,000 for the camera and ৳80 for delivery. The new camera costs ৳7,000. First record the ৳5,080. Then collect ৳2,000 with the replacement parcel (৳7,000 less ৳5,000). The ৳80 was for the first delivery and is not taken off.
+
+Not sure about the amount? Ask the Owner before the parcel leaves.
+
 **Collection.** A wrong item is collected at no cost. If the customer asks us to collect a faulty product, the delivery charge applies (inside or outside Dhaka, as at checkout).
 
 **Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
@@ -209,15 +241,15 @@ Record the claim, the check result and the replacement or refund in the order's 
 
 Customers with an account can ask for a return on their order page. This works only when a number is set in **Settings → Business & legal → Replacement period (days)**, and only for that many days after the delivery. The shop gets an email.
 
-**The policy above decides, not the request.** Everybody can read the request. Only the Owner can accept, refuse or receive it.
+**The policy above decides, not the request.** All staff who can see orders can read the request. Only the Owner can accept, refuse or receive it.
 
 1. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
 3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
-5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross or the Esc key, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
+5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross, the Esc key or Cancel Return, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
 6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
-7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: lower the normal number, press the button with the broken heart, and type the faulty number there. Then press **Save**.
+7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**.
 8. Replace the product, or refund it as the policy says.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.

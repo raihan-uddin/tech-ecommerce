@@ -22,6 +22,7 @@ const status = (over: Partial<SystemStatus["parts"]> = {}, purge = {}): SystemSt
   },
   purge: { last_at: "2026-12-24T12:00:00.000Z", last_failed_at: null, ...purge },
   email_test_mode: false,
+  email_key_unreadable: false,
   emails: null,
 });
 const en = (lines: { en: string }[]) => lines.map((l) => l.en);
@@ -46,6 +47,19 @@ describe("System status page (#1821)", () => {
     expect(partBadge("email", down).label.en).toBe("Doesn't work");
     const lines = partLines("email", test);
     expect(en(lines)).toEqual([expect.stringMatching(/^Test mode is on: .* delivers none,/)]);
+  });
+
+  it("a saved email key that cannot be read: tell the developer, never wait", () => {
+    for (const email_test_mode of [false, true]) {
+      const lines = partLines("email", {
+        ...status({ email: "down" }),
+        email_key_unreadable: true,
+        email_test_mode,
+      });
+      expect(en(lines)).toEqual([
+        expect.stringMatching(/no emails go out.*tell the developer at once\.$/),
+      ]);
+    }
   });
 
   it("the refresh at Cloudflare has its own line: waiting alone changes nothing", () => {
