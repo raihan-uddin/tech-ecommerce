@@ -16,7 +16,8 @@ return the same tracking object, built by `trackingView` in
 Guest lookup rules:
 
 - One 404 for every miss: unknown number, wrong phone, unusable input, a draft order, an order
-  older than 60 days, a cancelled parcel's tracking number, a tracking number shorter than 6
+  older than 60 days, a cancelled parcel's tracking number (not that of a
+  parcel that came back or is lost: it still finds the order), a tracking number shorter than 6
   characters. It never says which part was wrong.
 - The same queries for every miss (issue 1619), so the response time does not show that a number
   belongs to this shop: the parcel is looked up by tracking number, then the phone is checked on
@@ -58,6 +59,7 @@ inside `cancel`, while the order can still be cancelled.
 | `eta`                 | `YYYY-MM-DD` or null | Expected delivery day (Asia/Dhaka), set by staff                                                  |
 | `pickup_ready_at`     | ISO time or null     | Guest only; store pickup                                                                          |
 | `delivered_at`        | ISO time or null     | Latest delivery or pickup                                                                         |
+| `parcel_did_not_arrive` | boolean | The last parcel came back or is lost, and no other one is packed yet (issue 1965) |
 | `can_cancel`          | boolean              | The customer may still cancel the order (issue 1554)                                              |
 | `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
 | `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |

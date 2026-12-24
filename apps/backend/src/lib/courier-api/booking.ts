@@ -445,8 +445,8 @@ const cancelUnclear = (f: FulfilmentRow) => !!carriedBy(f)?.cancel_unclear;
 
 /**
  * The parcel left, or may have, with cash to collect, or brought it in (also a pickup handed over).
- * Not one that was sent out to collect nothing, is coming back, did not arrive, was booked in test mode, or never
- * has the cash (`canHoldCash`).
+ * Not one that was sent out to collect nothing, is coming back, did not arrive, was booked in test
+ * mode, or never has the cash (`canHoldCash`).
  */
 const hasCashOut = (order: CodOrder, f: FulfilmentRow): boolean =>
   sentCod(f) !== 0 &&

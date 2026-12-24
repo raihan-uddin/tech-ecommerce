@@ -137,7 +137,9 @@ describe("parcel label data (issue 495)", () => {
       metadata: { courier_booking_pending: { courier: "pathao", reference: "42", at: "" } },
     });
     const delivered = (f: object) => ({ ...f, delivered_at: "2026-12-08" });
-    const cancelled = (f: object) => ({ ...f, canceled_at: "2026-12-06" });
+    // Before it left: Medusa refuses it for a parcel that was sent.
+    const cancelled = (f: object) => ({ ...f, shipped_at: null, canceled_at: "2026-12-06" });
+    const didNotArrive = (f: object) => ({ ...f, canceled_at: "2026-12-06" });
     const paid = { ...cod, captured_at: "2026-12-04" };
     const advance = { ...cod, captures: [{ amount: 5000 }] };
     const DUE = cod.amount;
@@ -196,6 +198,8 @@ describe("parcel label data (issue 495)", () => {
       ["the first without an answer", order([pending(one), two]), [DUE, check]],
       ["cancelled, but maybe at the courier", order([cancelled(pending(one)), two]), [check]],
       ["cancelled here, still booked", order([cancelled(booked(one, DUE)), two]), [check]],
+      ["came back or lost, packed again", order([didNotArrive(sent(one, DUE)), two]), [DUE]],
+      ["the same, booked before", order([didNotArrive(booked(one, DUE)), two]), [DUE]],
 
       // Parcels that left before the amount was saved: never 0 when it is not known.
       ["one parcel, nothing saved", order([sent(one)]), [DUE]],
