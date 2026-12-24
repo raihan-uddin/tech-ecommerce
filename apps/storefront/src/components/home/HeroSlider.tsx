@@ -13,6 +13,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { WholeEnd } from "../shell/WholeEnd.tsx";
 
 /** Labels of the carousel controls (artwork slides), in the page's language. */
 export interface SliderControls {
@@ -325,7 +326,7 @@ export function HeroSlider({
       {many ? (
         carousel ? (
           // Carousel: the tabs and Pause share the bar under the slide.
-          <div className="flex h-13 bg-overlay focus-inverse max-lg:hidden">
+          <div data-whole className="flex h-13 bg-overlay focus-inverse max-lg:hidden">
             <div
               role="tablist"
               aria-label={controls.choose}
@@ -335,24 +336,30 @@ export function HeroSlider({
               {tabButtons}
             </div>
             {pauseButton}
+            <WholeEnd />
           </div>
         ) : (
           <div
             role="tablist"
             aria-label={label}
             onKeyDown={onKey}
+            data-whole
             className={cx(
               "flex h-13 bg-overlay focus-inverse max-lg:hidden",
               !tabsBelow && "absolute inset-x-0 bottom-0",
             )}
           >
             {tabButtons}
+            <WholeEnd />
           </div>
         )
       ) : null}
       {carousel ? (
         // Phones and tablets: dots and Pause under the slide (the artwork stays uncovered).
-        <div className="flex h-11 items-center justify-center bg-overlay focus-inverse lg:hidden">
+        <div
+          data-whole
+          className="flex h-11 items-center justify-center bg-overlay focus-inverse lg:hidden"
+        >
           {slides.map((_, i) => (
             <button
               key={i}
@@ -378,6 +385,7 @@ export function HeroSlider({
             </button>
           ))}
           {pauseButton}
+          <WholeEnd />
         </div>
       ) : null}
       {carousel ? (

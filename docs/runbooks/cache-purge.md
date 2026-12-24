@@ -61,7 +61,7 @@ ask; ask      # repeat until it says HIT, with an age under 40
 
 ## Old copy while refreshing (issue 1098)
 
-**Off by default.** Switch it on only after the check above answered `MISS`, and never without `CF_ZONE_ID` and `CF_PURGE_TOKEN`: otherwise a changed price stays on the page for about 6 minutes instead of one. In the env file: `EDGE_STALE_PAGES=home,category`, then `up -d storefront` (also possible: `product`, `brand`, `price-list`; empty = none).
+**Off by default.** Switch it on only after the check above answered `MISS`, and never without `CF_ZONE_ID` and `CF_PURGE_TOKEN`: otherwise a changed price stays on the page for about 6 minutes instead of one. In the env file: `EDGE_STALE_PAGES=home,category`, then deploy the same version again (also possible: `product`, `brand`, `price-list`; empty = none).
 
 On these page types Cloudflare keeps a page 60 s, and for 5 more minutes answers with the old copy at once while it fetches a new one, so the first visitor after a quiet minute does not wait for the server. The shop sends this in `Cloudflare-CDN-Cache-Control`, only for an address without any query (a purge by URL does not reach the copies with `?utm_source=…`; those keep the 60 s); Caddy drops it from `no-store` pages, errors and redirects.
 
@@ -79,7 +79,7 @@ ask; sleep 90; ask; sleep 5; ask
 - Second answer `EXPIRED`, `REVALIDATED` or `MISS`: Cloudflare still waits for the server, or somebody else's visit refreshed the page (`HIT` with an `age` under 60: try again). Check that the "Shop pages" cache rule uses the origin's cache headers and that its "Serve stale content while revalidating" is on, and that **Always Online** is off for the zone (Caching → Configuration): with it on, Cloudflare ignores `stale-while-revalidate`. Nothing is broken meanwhile: pages behave as with 60 s only.
 - The browser never sees the header (Cloudflare removes it). To see what the shop sends, ask inside the Docker network.
 
-**Switch it off:** empty `EDGE_STALE_PAGES=` in the env file, `up -d storefront`, then purge the hostname (step 5).
+**Switch it off:** empty `EDGE_STALE_PAGES=` in the env file, deploy the same version again (never recreate the storefront by hand, see "Old 404 entries"), then purge the hostname (step 5).
 
 ## Bangla site switched back on, /bn still goes to English (issue 1435)
 
@@ -111,4 +111,4 @@ dc exec -T storefront sh -c 'cd apps/storefront/.next/server/route-cache 2>/dev/
 dc exec -T storefront du -sh apps/storefront/.next/cache/fetch-cache
 ```
 
-The `_p` count is cached product pages plus old 404s; compare it with the number of products. To drop them without a deploy, recreate the container (a plain `restart` keeps its filesystem): `dc up -d --force-recreate storefront`. Every page is then rendered again on its first visit; `deploy.sh`'s warm-up list can be requested by hand afterwards. Do not delete files inside a running container.
+The `_p` count is cached product pages plus old 404s; compare it with the number of products. To drop them before the next release, remove the container (a plain `restart` keeps its filesystem) and **deploy the same version again at once**, because the shop is away until then: `dc rm -sf storefront`, then `deploy.sh /srv/<project> "$(cat /srv/<project>/current-release)"`. Never recreate the storefront by hand with `dc up`: only `deploy.sh` tells it which info pages staff unpublished in the CMS, so their old text would be visible again (issue 1893). Do not delete files inside a running container.

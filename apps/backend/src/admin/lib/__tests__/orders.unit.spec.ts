@@ -4,6 +4,7 @@ import {
   milestones,
   timelineClosed,
   callBy,
+  cashChange,
   cashToRecord,
   codCallBody,
   codCalls,
@@ -211,6 +212,41 @@ describe("cashToRecord", () => {
         { id: "pay_3", amount: 10, canceled_at: "2026-12-10T06:00:00Z" },
       ]),
     ).toEqual([pay]);
+  });
+});
+
+describe("cashChange (issue 1845)", () => {
+  const pay = { id: "pay_1", amount: 15080, captures: [{ amount: 10080 }] };
+  const cash = (open: number, owed: number, kind: "first" | "rest" | "all", amount: number) => ({
+    open,
+    owed,
+    record: { kind, amount },
+    waiting: false,
+  });
+  it("no change of the total after the parcel left: the usual texts", () => {
+    expect(cashChange(pay, cash(10080, 10080, "all", 10080))).toBeNull();
+    expect(cashChange(pay, cash(10080, 10080, "first", 10080))).toBeNull();
+  });
+  it("up: what was to be collected first, then the rest", () => {
+    expect(cashChange(pay, cash(15080, 15080, "first", 10080))).toEqual({
+      kind: "up",
+      amount: 10080,
+      other: 5000,
+    });
+    expect(cashChange(pay, cash(5000, 5000, "rest", 5000))).toEqual({
+      kind: "rest",
+      amount: 5000,
+      other: 10080,
+    });
+  });
+  it("down: all that is open with a refund, or only what is owed now", () => {
+    expect(cashChange(pay, cash(15080, 5080, "first", 10080))).toEqual({
+      kind: "down",
+      amount: 15080,
+      other: 10000,
+      lower: 5080,
+    });
+    expect(cashChange(pay, cash(10080, 0, "all", 10080))).toMatchObject({ other: 10080, lower: 0 });
   });
 });
 
