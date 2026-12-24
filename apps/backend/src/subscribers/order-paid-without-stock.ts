@@ -1,5 +1,5 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { stockShortages } from "../lib/cart-stock";
 import { GATEWAYS } from "../lib/payments/gateways";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
@@ -59,26 +59,29 @@ export default async function orderPaidWithoutStock({
     short.set(title, (short.get(title) ?? 0) + wanted - available);
   }
   const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-  const [known] = await audit.listAuditEntries(
-    { action: ACTION, entity_id: data.id },
-    { select: ["id"], take: 1 },
-  );
-  if (known) return;
-  await recordAudit(container, {
-    actor: { user_id: null, role: null },
-    action: ACTION,
-    entity_type: "order",
-    entity_id: data.id,
-    after: {
-      // Named and written as in `payment.refund_needed` (issue 500): one list shows them all.
-      gateway: gatewayOf(payment),
-      // Our order id at the gateway: what both merchant panels show.
-      reference: String(payment.data?.ref),
-      amount: String(payment.data?.amount),
-      order: order.display_id,
-      products: [...short].map(([title, n]) => ({ title, short: n })),
-    },
-    source: "system",
+  // One entry per order, also when the event comes twice at the same moment.
+  await container.resolve(Modules.LOCKING).execute(`${ACTION}:${data.id}`, async () => {
+    const [known] = await audit.listAuditEntries(
+      { action: ACTION, entity_id: data.id },
+      { select: ["id"], take: 1 },
+    );
+    if (known) return;
+    await recordAudit(container, {
+      actor: { user_id: null, role: null },
+      action: ACTION,
+      entity_type: "order",
+      entity_id: data.id,
+      after: {
+        // Named and written as in `payment.refund_needed` (issue 500): one list shows them all.
+        gateway: gatewayOf(payment),
+        // Our order id at the gateway: what both merchant panels show.
+        reference: String(payment.data?.ref),
+        amount: String(payment.data?.amount),
+        order: order.display_id,
+        products: [...short].map(([title, n]) => ({ title, short: n })),
+      },
+      source: "system",
+    });
   });
 }
 

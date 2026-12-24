@@ -34,6 +34,24 @@ export type Shortage<L extends StockLine = StockLine> = {
   available: number;
 };
 
+type SoldAt = { id: string; sales_channels?: { id: string } | ({ id: string } | null)[] | null };
+type CartLine = StockLine & {
+  variant?:
+    | (Omit<VariantRow, "inventory_items"> & {
+        inventory_items?:
+          | {
+              inventory_item_id: string;
+              required_quantity?: number | null;
+              inventory?: {
+                location_levels?:
+                  (Level & { stock_locations?: SoldAt | (SoldAt | null)[] | null })[] | null;
+              } | null;
+            }[]
+          | null;
+      })
+    | null;
+};
+
 type Options = { changed?: StockLine[]; reserved?: boolean };
 
 /**
@@ -141,30 +159,92 @@ export async function assertCartStock(
 ) {
   if (!single && lines.filter((l) => l.variant_id).length < 2) return;
   if ((await stockShortages(container, salesChannelId, lines, options)).length) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      "Some variant does not have the required inventory",
-      MedusaError.Codes.INSUFFICIENT_INVENTORY,
-    );
+    throw notEnoughStock();
   }
+}
+
+const notEnoughStock = () =>
+  new MedusaError(
+    MedusaError.Types.NOT_ALLOWED,
+    "Some variant does not have the required inventory",
+    MedusaError.Codes.INSUFFICIENT_INVENTORY,
+  );
+
+const list = <T>(x: T | (T | null)[] | null | undefined) =>
+  (Array.isArray(x) ? x : [x]).filter((v): v is T => !!v);
+
+/**
+ * Whether Medusa can reserve every line (its `prepareConfirmInventoryInput` and
+ * `reserveInventoryStep`): each part of each line at ONE location, the first of the channel that
+ * has enough for that line alone, never spread over two. Lines that would get the same location
+ * must fit there together. `lines` in the cart's own order, with Medusa's own fields: the order
+ * of the locations follows from them.
+ */
+function fitsOneLocationEach(salesChannelId: string, lines: CartLine[]) {
+  const locations = new Set<string>();
+  const free = new Map<string, number>();
+  const at = (location: string, part: string) => `${location} ${part}`;
+  for (const { variant } of lines) {
+    for (const part of variant?.inventory_items ?? []) {
+      for (const level of part.inventory?.location_levels ?? []) {
+        const sellsHere = list(level.stock_locations).some((l) =>
+          list(l.sales_channels).some((c) => c.id === salesChannelId),
+        );
+        if (sellsHere) locations.add(level.location_id);
+        free.set(
+          at(level.location_id, part.inventory_item_id),
+          Number(level.stocked_quantity) - Number(level.reserved_quantity),
+        );
+      }
+    }
+  }
+  const taken = new Map<string, number>();
+  return lines.every(({ variant, quantity }) => {
+    if (!variant?.manage_inventory || variant.allow_backorder) return true;
+    return (variant.inventory_items ?? []).every((part) => {
+      const need = Number(quantity) * (part.required_quantity ?? 1);
+      const places = [...locations].map((l) => at(l, part.inventory_item_id));
+      const place = places.find((p) => (free.get(p) ?? 0) >= need);
+      if (!place) return false;
+      taken.set(place, (taken.get(place) ?? 0) + need);
+      return taken.get(place)! <= free.get(place)!;
+    });
+  });
 }
 
 /**
  * Before the shopper is sent to an online gateway (issue 1795): the whole cart, also a single
- * line. Medusa looks at the stock only when the order is made, and then the money is taken.
+ * line, and where Medusa will reserve it. Medusa looks at the stock only when the order is made,
+ * and then the money is taken.
  */
 export async function assertStockBeforePayment(container: MedusaContainer, collectionId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "payment_collection",
-    fields: ["cart.sales_channel_id", "cart.items.variant_id", "cart.items.quantity"],
+    fields: [
+      "cart.sales_channel_id",
+      "cart.items.variant_id",
+      "cart.items.quantity",
+      "cart.items.variant.manage_inventory",
+      "cart.items.variant.allow_backorder",
+      "cart.items.variant.inventory_items.inventory_item_id",
+      "cart.items.variant.inventory_items.required_quantity",
+      "cart.items.variant.inventory_items.inventory.location_levels.stocked_quantity",
+      "cart.items.variant.inventory_items.inventory.location_levels.reserved_quantity",
+      "cart.items.variant.inventory_items.inventory.location_levels.location_id",
+      "cart.items.variant.inventory_items.inventory.location_levels.stock_locations.id",
+      "cart.items.variant.inventory_items.inventory.location_levels.stock_locations.sales_channels.id",
+    ],
     filters: { id: collectionId },
   });
   const cart = (
     data[0] as
-      { cart?: { sales_channel_id?: string | null; items?: StockLine[] | null } | null } | undefined
+      { cart?: { sales_channel_id?: string | null; items?: CartLine[] | null } | null } | undefined
   )?.cart;
   // Not a cart's collection (or none): core answers as it always does.
-  await assertCartStock(container, cart?.sales_channel_id, cart?.items ?? [], { single: true });
+  if (!cart?.sales_channel_id) return;
+  const lines = cart.items ?? [];
+  await assertCartStock(container, cart.sales_channel_id, lines, { single: true });
+  if (!fitsOneLocationEach(cart.sales_channel_id, lines)) throw notEnoughStock();
 }
 
 type OrderLine = {
