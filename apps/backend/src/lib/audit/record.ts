@@ -156,9 +156,8 @@ export async function recordAudit(container: MedusaContainer, input: AuditInput)
 
 /**
  * Writes one entry inside the caller's database transaction (`trx` from the PG connection), so the
- * entry and the change it records commit or roll back together (issue 789). `email`: a staff
- * member's, from `actorEmail()`; customers and the system have none. The chain trigger fills
- * chain_seq and hash.
+ * entry and the change it records commit or roll back together (issue 789). There is no
+ * email lookup in here: for a staff member pass `actorEmail`, read before the transaction. The chain trigger fills chain_seq and hash.
  */
 export async function recordAuditInTransaction(
   trx: { raw(sql: string, bindings: unknown[]): Promise<unknown> },
