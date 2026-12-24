@@ -1,8 +1,10 @@
 import "server-only";
 import {
+  FAQ_MAX,
   NO_QUESTIONS,
   NO_REVIEWS,
   PAGE_SIZE,
+  type Question,
   type QuestionPage,
   type ReviewPage,
 } from "../reviews.ts";
@@ -31,4 +33,14 @@ export async function getQuestions(productId: string, handle: string): Promise<Q
     tags: [tags.product(handle)],
   });
   return res?.questions ? res : NO_QUESTIONS;
+}
+
+/** The answered questions staff marked "Show in product FAQ" (issue 327), cached as the lists. */
+export async function getProductFaq(productId: string, handle: string): Promise<Question[]> {
+  if (!(await themeFlags()).qna) return [];
+  const res = await storeGet<QuestionPage>(`/store/products/${productId}/questions`, {
+    query: { faq: 1, limit: FAQ_MAX },
+    tags: [tags.product(handle)],
+  });
+  return res?.questions ?? [];
 }
