@@ -14,6 +14,7 @@ import {
   ruleBlocks,
 } from "../../lib/payment-rule";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
+import { settleDiscounts, showOrderCodesOf } from "../../lib/payments/kept-discount";
 import { paymentFeeOf, paymentRules } from "../../lib/settings/schemas";
 import { PICKUP_OFF, storePickupEnabled } from "../../lib/store-pickup";
 import { SHOWROOM_PROVIDER } from "../../lib/seed-store";
@@ -189,7 +190,7 @@ type Hook<T> = (
 ) => void;
 const hooks = completeCartWorkflow.hooks as unknown as {
   beforePaymentAuthorization: Hook<{ input: { id: string } }>;
-  orderCreated: Hook<{ order_id: string }>;
+  orderCreated: Hook<{ order_id: string; cart_id: string }>;
 };
 
 // Two checkouts at the same moment can both pass the check above and then reserve one after the
@@ -197,6 +198,7 @@ const hooks = completeCartWorkflow.hooks as unknown as {
 // together took too much, the later one always sees it, and Medusa takes its order and
 // reservations back. Same exception for a paid online gateway.
 hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
+  await showOrderCodesOf(container, input.id);
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "cart",
     fields: [
@@ -221,7 +223,9 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
   }
 });
 
-// The unit each line was sold in stays on the order (issue 840); runs once the order exists.
-hooks.orderCreated(async ({ order_id }, { container }) => {
+// The unit each line was sold in stays on the order (issue 840), and the coupon a customer paid
+// with is counted (issue 1814); runs once the order exists.
+hooks.orderCreated(async ({ order_id, cart_id }, { container }) => {
   await saveOrderSaleUnits(container, order_id);
+  await settleDiscounts(container, order_id, cart_id);
 });

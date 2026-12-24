@@ -27,6 +27,7 @@ import type {
 import { container as appContainer } from "@medusajs/framework";
 import { currentAuditActor } from "../audit/actor";
 import { recordAudit } from "../audit/record";
+import { dropKeptDiscounts, keepDiscounts } from "./kept-discount";
 import { gatewayConfig, type GatewayConfig } from "./gateway-config";
 import {
   hasCapturedPayment,
@@ -186,6 +187,8 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
         locale: input.data?.locale,
         shopper: shopper && typeof shopper === "object" ? (shopper as SessionData) : {},
       });
+      // Before the shopper gets the gateway's page: from here on they may pay this amount.
+      await keepDiscounts(appContainer, sessionId);
       // `shopper` went to the gateway only: it is not kept with the session.
       return { id: sessionId, data: { ...data, ref, amount, shopper: null } };
     } catch (err) {
@@ -242,7 +245,11 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   }
 
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
-    return this.verify(input.data);
+    const result = await this.verify(input.data);
+    if (result.status === PaymentSessionStatus.ERROR && typeof input.data?.ref === "string") {
+      await this.dropDiscounts(input.data.ref);
+    }
+    return result;
   }
 
   /** Only a question (cart-owner.ts asks it for an order that cannot be placed). */
@@ -544,8 +551,18 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
             `check the merchant panel (${err instanceof GatewayError ? err.message : "check failed"})`,
         );
       }
+      await this.dropDiscounts(data.ref);
     }
     return { data };
+  }
+
+  /** The coupon of a payment that is over. Never throws: `repairKeptDiscounts` does it later. */
+  private async dropDiscounts(ref: string) {
+    try {
+      await dropKeptDiscounts(appContainer, sessionIdOf(ref));
+    } catch (err) {
+      this.logger.warn(`[payments] ${this.slug}: coupon not freed yet: ${(err as Error).message}`);
+    }
   }
   async retrievePayment(input: RetrievePaymentInput): Promise<RetrievePaymentOutput> {
     return { data: input.data ?? {} };

@@ -12,6 +12,7 @@ import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { isGatewayProvider } from "./payments/gateways";
+import { recheckDiscounts } from "./payments/kept-discount";
 
 /**
  * An order is placed at today's price, and the customer has seen it (issue 1814). Medusa keeps
@@ -254,6 +255,10 @@ export async function cartPriceGuard(
       filters: { id: req.params.id! },
     });
     const cartId = (data[0] as { cart?: { id?: string } | null } | undefined)?.cart?.id;
+    // A coupon that ended, or one kept for an earlier payment only.
+    if (cartId && (await recheckDiscounts(req.scope, cartId))) {
+      return void res.status(409).json(refusal(PRICE_CHANGED, { changes: [] }).body);
+    }
     const problem = cartId ? await priceProblem(req.scope, cartId) : null;
     if (problem) return void res.status(problem.status).json(problem.body);
     next();
