@@ -1,7 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { WorkflowManager } from "@medusajs/framework/orchestration";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ApiKeyType, ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
-import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
+import { cancelOrderWorkflow, cancelOrderWorkflowId } from "@medusajs/medusa/core-flows";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -977,6 +978,33 @@ medusaIntegrationTestRunner({
           const [after] = await orderPayments(container, orderId);
           expect(after.captures).toHaveLength(1);
           expect(after.refunds).toHaveLength(0);
+        });
+
+        it("money that arrives after the cancel's check stops it too: no refund is even tried", async () => {
+          const { orderId, payment } = await cashOrder();
+          const payments = container.resolve(Modules.PAYMENT);
+          const refunds = jest.spyOn(payments, "refundPayment");
+          const step = (
+            WorkflowManager.getWorkflow(cancelOrderWorkflowId)!.handlers_ as unknown as Map<
+              string,
+              { invoke: (args: unknown) => Promise<unknown> }
+            >
+          ).get("cancel-validate-order")!;
+          const checked = step.invoke;
+          step.invoke = async (args) => {
+            const result = await checked(args);
+            await payments.capturePayment({ payment_id: payment.id });
+            return result;
+          };
+          const res = await cancel(orderId).finally(() => (step.invoke = checked));
+          expect(res.status).toBe(400);
+          expect(res.data.message).toContain("the money is not refunded yet");
+          expect(refunds).not.toHaveBeenCalled();
+          expect(await statusOf(orderId)).toBe("pending");
+          const { rows } = await sql(`select id from refund where payment_id = ?`, [payment.id]);
+          expect(rows).toHaveLength(0);
+          // Staff find the order open, with its money, and are told what to do first.
+          expect((await cancel(orderId)).data.code).toBe("order_has_captured_money");
         });
 
         it("marking the order as paid waits for a cancel that is running, and finds it cancelled", async () => {
