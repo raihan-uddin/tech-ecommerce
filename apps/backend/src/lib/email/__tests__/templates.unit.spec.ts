@@ -119,6 +119,19 @@ describe("order email templates (#487)", () => {
     expect(adjusted(0)).not.toContain("Adjustment");
   });
 
+  it("shows the VAT under the total, and nothing without VAT (issue 2122)", () => {
+    const order = { ...base.order, vat: [{ rate_pct: 7.5, amount: 353.02 }] };
+    expect(renderEmail("order-placed", { ...base, order }).text).toMatch(
+      /\nTotal: [^\n]+\nVAT \(7\.5%, included in prices\): ৳353\n/,
+    );
+    expect(renderEmail("order-placed", { ...base, locale: "bn", order }).text).toContain(
+      "ভ্যাট (7.5%, দামে অন্তর্ভুক্ত): ৳353",
+    );
+    const none = renderEmail("order-placed", { ...base, order: { ...order, vat: [] } }).text;
+    expect(none).toBe(renderEmail("order-placed", base).text);
+    expect(none).not.toContain("VAT");
+  });
+
   it("names the coupon code, between the items and delivery (issue 1162)", () => {
     const withCode: OrderEmailData = {
       ...base,

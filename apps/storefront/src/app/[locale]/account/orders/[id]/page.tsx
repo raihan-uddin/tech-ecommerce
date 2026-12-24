@@ -1,5 +1,4 @@
-import { withoutPaymentFee } from "@technova/clients/payment-fee";
-import { returnedItems } from "@technova/clients/returned-items";
+import { orderAmounts } from "@technova/clients/order-amounts";
 import { Alert, ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
@@ -116,17 +115,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
     String(order.created_at),
     typeof ready === "string" ? ready : null,
   );
-  // The online-payment fee line (issue 494) is a totals line, not an item.
-  const { items, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
-  // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
-  const { discount: discountNow, coupon } = orderDiscount(order);
-  // The lines as ordered, and what came back as its own line (issue 2047).
-  const back = returnedItems(items.map((i) => ({ ...i, subtotal: i.original_total })));
-  const discount = discountNow + back.discount;
-  // What the shop took off beyond that, such as the delivery charge given back; below 0: added.
-  const credit = Number(order.credit_line_total ?? 0);
+  // As on the invoice and in the emails (issue 2122): the lines as ordered, what came back as its
+  // own line (issue 2047), and the payment fee as a totals line, not an item.
+  const amounts = orderAmounts(order);
+  const { coupon } = orderDiscount(order);
   const a = order.shipping_address;
-  const shipping = order.shipping_total ?? 0;
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const ordersHref = href(routes.accountOrders, locale);
   const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`;
@@ -263,10 +256,10 @@ export default async function OrderPage({ params, searchParams }: Props) {
           id="items"
           className="flex h-12 items-center bg-surface-page px-5 text-body font-semibold text-fg-primary"
         >
-          {t("items", { count: items.length })}
+          {t("items", { count: amounts.items.length })}
         </h2>
         <ul className="flex flex-col divide-y divide-line-default px-5">
-          {back.items.map(({ line: i, returned, remaining, ordered }) => {
+          {amounts.items.map(({ line: i, returned, remaining, ordered }) => {
             const months = lineWarrantyMonths(i);
             return (
               <li key={i.id} data-testid="order-item" className="flex min-h-21 items-center gap-4">
@@ -314,37 +307,37 @@ export default async function OrderPage({ params, searchParams }: Props) {
           <p className="text-body text-fg-secondary">{payment}</p>
           <dl className="flex flex-col gap-1.5 text-body">
             {[
-              {
-                label: t("subtotal"),
-                value: formatPrice(
-                  (order.item_total ?? order.total - shipping - payFee) -
-                    payFee +
-                    discountNow +
-                    back.subtotal,
-                ),
-              },
+              { label: t("subtotal"), value: formatPrice(amounts.subtotal) },
               // Like the cart's Order Summary: "− ৳320" in the success colour.
-              ...(discount > 0
+              ...(amounts.discount > 0
                 ? [
                     {
                       label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
-                      value: `− ${formatPrice(discount)}`,
+                      value: `− ${formatPrice(amounts.discount)}`,
                       saving: true,
                     },
                   ]
                 : []),
-              ...(back.total > 0
-                ? [{ label: t("returnedItems"), value: `− ${formatPrice(back.total)}` }]
+              ...(amounts.returned > 0
+                ? [{ label: t("returnedItems"), value: `− ${formatPrice(amounts.returned)}` }]
                 : []),
-              { label: t("delivery"), value: shipping ? formatPrice(shipping) : t("free") },
-              ...(payFee > 0
-                ? [{ label: t("paymentFee", { percent: feePercent }), value: formatPrice(payFee) }]
+              {
+                label: t("delivery"),
+                value: amounts.delivery ? formatPrice(amounts.delivery) : t("free"),
+              },
+              ...(amounts.fee
+                ? [
+                    {
+                      label: t("paymentFee", { percent: amounts.fee.percent }),
+                      value: formatPrice(amounts.fee.amount),
+                    },
+                  ]
                 : []),
-              ...(credit
+              ...(amounts.adjustment
                 ? [
                     {
                       label: t("adjustment"),
-                      value: `${credit > 0 ? "− " : ""}${formatPrice(Math.abs(credit))}`,
+                      value: `${amounts.adjustment < 0 ? "− " : ""}${formatPrice(Math.abs(amounts.adjustment))}`,
                     },
                   ]
                 : []),
@@ -364,9 +357,19 @@ export default async function OrderPage({ params, searchParams }: Props) {
             <div className="flex justify-between gap-4 border-t border-line-default pt-1.5 font-semibold text-fg-primary">
               <dt>{t("total")}</dt>
               <dd className="tabular-nums" data-testid="order-total">
-                {formatPrice(order.total)}
+                {formatPrice(amounts.total)}
               </dd>
             </div>
+            {/* Part of the total, not added to it. */}
+            {amounts.vat.map((v) => (
+              <div
+                key={v.rate_pct}
+                className="flex justify-between gap-4 text-caption text-fg-secondary"
+              >
+                <dt>{t("vatIncluded", { rate: v.rate_pct })}</dt>
+                <dd className="tabular-nums">{formatPrice(v.amount)}</dd>
+              </div>
+            ))}
           </dl>
         </section>
       </div>

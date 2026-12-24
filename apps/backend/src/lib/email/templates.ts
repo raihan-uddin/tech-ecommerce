@@ -53,6 +53,8 @@ export type OrderEmailData = {
     returned?: number;
     /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
     adjustment?: number;
+    /** The VAT inside the total, as `InvoiceData.vat`. */
+    vat?: { rate_pct: number; amount: number }[];
     total: number;
     address: string | null; // delivery address, one line
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
@@ -129,6 +131,7 @@ const T = {
     remaining: "Kept",
     returnedItems: "Returned items",
     adjustment: "Adjustment",
+    vatIncluded: (pct: number) => `VAT (${pct}%, included in prices)`,
     deliveryCharge: "Delivery charge",
     paymentFee: "Payment fee",
     total: "Total",
@@ -272,6 +275,7 @@ const T = {
     remaining: "রেখেছেন",
     returnedItems: "ফেরত দেওয়া পণ্য",
     adjustment: "সমন্বয়",
+    vatIncluded: (pct: number) => `ভ্যাট (${pct}%, দামে অন্তর্ভুক্ত)`,
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
@@ -450,6 +454,11 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
         ] as [string, string][])
       : []),
     [t.total, formatPrice(o.total)],
+    // Under the total: it is part of it, not added to it (issue 2122).
+    ...(o.vat ?? []).map((v): [string, string] => [
+      t.vatIncluded(v.rate_pct),
+      formatPrice(v.amount),
+    ]),
   ];
   const method: [string, string][] = [
     [t.deliveryMethod, o.fulfilment === "pickup" ? t.storePickup : t.homeDelivery],

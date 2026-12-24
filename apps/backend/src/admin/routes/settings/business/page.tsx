@@ -55,6 +55,7 @@ import {
   PRICING_DEFAULT,
   type PricingSettings,
   taxErrors,
+  vatOnTopSaved,
   testModeAtCheckout,
   thresholdHelp,
   TIME_ERROR,
@@ -763,8 +764,8 @@ function TaxSection() {
       <PageHeader
         title={{ en: "VAT (Owner only)", bn: "ভ্যাট (শুধু মালিক)" }}
         help={{
-          en: "Ask your accountant before changing. Applies to new orders.",
-          bn: "বদলানোর আগে হিসাবরক্ষকের সাথে কথা বলুন। শুধু নতুন অর্ডারে প্রযোজ্য।",
+          en: "Ask your accountant before changing. Orders already placed do not change.",
+          bn: "বদলানোর আগে হিসাবরক্ষকের সাথে কথা বলুন। আগের অর্ডারগুলো বদলায় না।",
         }}
         langSwitch={false}
         level="h2"
@@ -772,41 +773,62 @@ function TaxSection() {
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <div className="flex flex-wrap items-end gap-4 px-6 py-4">
-          <div className="flex flex-col gap-y-1">
-            <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "ভ্যাটের হার (%)" })}</Label>
-            <Input
-              id="vat"
-              type="number"
-              className="w-32"
-              value={String(tax.vat_rate_pct)}
-              onChange={(e) => setTax({ ...tax, vat_rate_pct: Number(e.target.value) })}
-            />
-            {errors.vat_rate_pct && (
-              <Text size="xsmall" className="text-ui-fg-error">
-                {t(errors.vat_rate_pct)}
-              </Text>
-            )}
+        <div className="flex flex-col gap-y-4 px-6 py-4">
+          {vatOnTopSaved(q.data?.value) && (
+            <InlineTip variant="warning" label={t({ en: "VAT", bn: "ভ্যাট" })}>
+              {t({
+                en: "A VAT rate is saved, but “Prices already include VAT” is off. Nothing was changed: the shop still adds VAT on top of the prices. Turn on “Prices already include VAT”, or set the rate to 0, and save. After that, customers pay your prices without VAT added on top.",
+                bn: "ভ্যাটের হার সেভ করা আছে, কিন্তু “দামের মধ্যে ভ্যাট ধরা আছে” বন্ধ। কিছু বদলানো হয়নি: শপ এখনো দামের সাথে আলাদা করে ভ্যাট যোগ করছে। “দামের মধ্যে ভ্যাট ধরা আছে” চালু করুন, অথবা হার 0 দিন, তারপর সেভ করুন। এরপর গ্রাহকরা শুধু আপনার দেওয়া দামই দেবেন, আলাদা ভ্যাট যোগ হবে না।",
+              })}
+            </InlineTip>
+          )}
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "ভ্যাটের হার (%)" })}</Label>
+              <Input
+                id="vat"
+                type="number"
+                className="w-32"
+                value={String(tax.vat_rate_pct)}
+                onChange={(e) => setTax({ ...tax, vat_rate_pct: Number(e.target.value) })}
+              />
+              {errors.vat_rate_pct && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {t(errors.vat_rate_pct)}
+                </Text>
+              )}
+            </div>
+            <div className="flex items-center gap-x-2">
+              <Switch
+                className="shrink-0"
+                id="incl"
+                checked={tax.prices_include_tax}
+                onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
+              />
+              <Label htmlFor="incl">
+                {t({ en: "Prices already include VAT", bn: "দামের মধ্যে ভ্যাট ধরা আছে" })}
+              </Label>
+            </div>
+            <Button
+              size="small"
+              disabled={Object.keys(errors).length > 0}
+              isLoading={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {t({ en: "Save VAT", bn: "ভ্যাট সেভ করুন" })}
+            </Button>
           </div>
-          <div className="flex items-center gap-x-2">
-            <Switch
-              className="shrink-0"
-              id="incl"
-              checked={tax.prices_include_tax}
-              onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
-            />
-            <Label htmlFor="incl">
-              {t({ en: "Prices already include VAT", bn: "দামের মধ্যে ভ্যাট ধরা আছে" })}
-            </Label>
-          </div>
-          <Button
-            size="small"
-            disabled={Object.keys(errors).length > 0}
-            isLoading={save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {t({ en: "Save VAT", bn: "ভ্যাট সেভ করুন" })}
-          </Button>
+          {errors.prices_include_tax && (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t(errors.prices_include_tax)}
+            </Text>
+          )}
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({
+              en: "A saved rate counts for new carts at once. An order from a cart that was already open can still have no VAT, or too little, on its invoice. After saving, place a test order with a new cart and check the VAT on its invoice.",
+              bn: "হার সেভ করলে সাথে সাথে সব নতুন কার্টে তা ধরা হয়। আগে থেকে খোলা থাকা কার্ট থেকে অর্ডার হলে তার ইনভয়েসে ভ্যাট না থাকতে পারে, বা কম থাকতে পারে। সেভ করার পরে নতুন কার্ট দিয়ে একটি টেস্ট অর্ডার দিন এবং ইনভয়েসে ভ্যাট ঠিক আছে কি না দেখুন।",
+            })}
+          </Text>
         </div>
       )}
     </Container>
