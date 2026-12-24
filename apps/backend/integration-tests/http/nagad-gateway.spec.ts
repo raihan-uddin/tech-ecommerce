@@ -1,6 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
@@ -203,20 +203,41 @@ medusaIntegrationTestRunner({
         expect((await save({ merchant_id: "../../x" })).status).toBe(400);
       });
 
-      it("refunds are by hand: recorded, staff are told, Nagad is not called", async () => {
+      it("refunds are by hand: recorded, staff are told, Nagad is not called; one nobody asked for is audited", async () => {
         await switchOn();
         const cart = await atNagad();
         shopper("Success");
         const done = await cart.complete();
         const [payment] = await orderPayments(container, done.order!.id);
         const calls = nagad.requests.length;
-        const res = await api.post(
-          `/admin/payments/${payment.id}/refund`,
-          { amount: 500 },
-          { headers: owner, validateStatus: () => true },
-        );
-        expect(res.status).toBe(200);
+        const refund = () =>
+          api.post(
+            `/admin/payments/${payment.id}/refund`,
+            { amount: 500 },
+            { headers: owner, validateStatus: () => true },
+          );
+        const both = await Promise.all([refund(), refund()]);
+        expect(both.map((r) => r.status)).toEqual([200, 200]);
         expect(logged()).toContain("REFUND NEEDED BY HAND: send 500.00 BDT");
+        const audited = async () => {
+          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+            raw: (sql: string, bindings: unknown[]) => Promise<{ rows: { action: string }[] }>;
+          };
+          const { rows } = await pg.raw(
+            `select action from audit_entry where entity_type = 'payment' and entity_id = ? order by chain_seq`,
+            [payment.payment_session_id],
+          );
+          return rows.map((r) => r.action);
+        };
+        // Staff's own refunds are in the log as their requests (#294).
+        expect(await audited()).toEqual([]);
+
+        // What Medusa does when a paid cart cannot become an order.
+        await container
+          .resolve(Modules.PAYMENT)
+          .refundPayment({ payment_id: payment.id, amount: 50 });
+        expect(await audited()).toEqual(["payment.refund_needed"]);
+        expect((await orderPayments(container, done.order!.id))[0].refunds).toHaveLength(3);
         expect(nagad.requests).toHaveLength(calls);
       });
     });

@@ -30,7 +30,10 @@ const pem = (kind: "PUBLIC" | "PRIVATE", derKey: Buffer) => ({
   format: "pem" as const,
 });
 
-export const NAGAD_MERCHANT_ID = "683002007104225";
+// Made for this run: no real or documented merchant id or number is in the tests.
+const digits = (n: number) =>
+  Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join("");
+export const NAGAD_MERCHANT_ID = "9" + digits(14);
 /** What the owner types into admin; the keys as Nagad's portal shows them (bare base64). */
 export const NAGAD_KEYS = {
   merchant_id: NAGAD_MERCHANT_ID,
@@ -39,7 +42,9 @@ export const NAGAD_KEYS = {
   server_ip: "203.0.113.10",
 };
 /** The payer's number Nagad's answers carry; our code must never keep it. */
-export const PAYER_NUMBER = "01711000000";
+export const PAYER_NUMBER = "017" + digits(8);
+
+const MERCHANT_NUMBER = "018" + digits(8);
 
 type Order = {
   orderId: string;
@@ -207,7 +212,7 @@ export async function mockNagad({ digest = "sha256" as "sha256" | "sha1" } = {})
           paymentRefId: verify[1],
           amount: state.reportAmount ?? order.amount,
           clientMobileNo: paid ? PAYER_NUMBER : null,
-          merchantMobileNo: "01745000003",
+          merchantMobileNo: MERCHANT_NUMBER,
           orderDateTime: null,
           issuerPaymentDateTime: paid ? "20261224100000" : null,
           issuerPaymentRefNo: paid ? "70IZV6G7" : null,
