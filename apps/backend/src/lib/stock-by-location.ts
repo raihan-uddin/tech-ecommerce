@@ -3,12 +3,14 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { StaffAccess } from "../modules/staff-rbac/service";
 import { overviewStamp, OVERVIEW_MAX_AGE_MS } from "./products-overview";
 import { can, outsideOwnLocation } from "./rbac/guard";
-import { inStockMin, productInStockMin, stockOf, type StockState } from "./stock-state";
+import { inStockMin, productInStockMin, stockOf, variantQty, type StockState } from "./stock-state";
 
 /**
  * Stock by location (issue 315): one row per variant with tracked stock, one quantity per stock
- * location, and the stock state of lib/stock-state (the same rule as the shop and the products
- * overview: the product's own low-stock level, else the shop's).
+ * location, and the variant's stock state in the shop (lib/stock-state, the one rule for "low" in
+ * the admin, issue 1676): what a customer can buy over all locations together, against the
+ * product's own low-stock level, else the shop's. One location that is nearly empty does not make
+ * a row low; that location's own reorder point flags it (lib/reorder-points.ts).
  *
  * Everyone with `stock.view` sees every location (issue 1615), as on Medusa's own inventory
  * pages: a branch can tell a customer that another branch has the item. Each location says
@@ -40,6 +42,7 @@ export type StockRow = {
   levels: Record<string, LocationQty>;
   /** Units that can be sold now (stocked − reserved) over the locations shown. */
   available: number;
+  /** The variant's stock state in the shop: all locations together, never one location's. */
   status: StockState;
 };
 
@@ -106,7 +109,7 @@ export function stockRow(v: StockVariant, locationIds: string[], shopMin: number
         : null,
     levels,
     available,
-    status: stockOf(available, productInStockMin(v.product?.metadata) ?? shopMin).stock_state,
+    status: stockOf(variantQty(v), productInStockMin(v.product?.metadata) ?? shopMin).stock_state,
   };
 }
 
@@ -121,9 +124,14 @@ function matches(row: StockRow, q: string): boolean {
   );
 }
 
-/** One page of the matrix. `low` keeps the rows that are low or out. */
-export function queryStock<T extends StockRow>(rows: T[], query: StockQuery) {
-  const matching = rows.filter((r) => matches(r, query.q) && (!query.low || r.status !== "in"));
+/** One page of the matrix. `low` keeps the rows that are low, out, or at a reorder point. */
+export function queryStock<T extends StockRow & { reorder_reached?: unknown[] }>(
+  rows: T[],
+  query: StockQuery,
+) {
+  const matching = rows.filter(
+    (r) => matches(r, query.q) && (!query.low || r.status !== "in" || !!r.reorder_reached?.length),
+  );
   return {
     rows: matching.slice(query.offset, query.offset + query.limit),
     count: matching.length,

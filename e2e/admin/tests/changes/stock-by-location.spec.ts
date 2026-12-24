@@ -3,7 +3,7 @@ import { createProduct, firstLocation, ok, setStock, staffApi, stockAt } from ".
 import { openScreen, staffState } from "../../staff.ts";
 
 // Stock by location (issue 315), as the Warehouse / Stock role (limited to the first stock
-// location): the matrix shows the level, "Low stock only" keeps a low product, and a quantity
+// location): the matrix shows the level, "Low, out or to reorder" keeps a low product, and a quantity
 // changed in place is saved. Issue 1615: other locations are shown read-only, the search waits
 // for a pause in the typing, and a save the server refuses shows its reason and changes nothing.
 
@@ -20,7 +20,7 @@ test("finds a product, filters to low stock and changes a quantity in place", as
   await openScreen(page, "/stock-by-location");
   await expect(page.getByRole("columnheader", { name: location.name })).toBeVisible();
   await page.getByPlaceholder("Search product name or SKU").fill(sku);
-  await page.getByLabel("Low stock only").click();
+  await page.getByLabel("Low, out or to reorder").click();
   const row = page.getByRole("row").filter({ hasText: sku });
   await expect(row).toHaveCount(1);
   await expect(row.getByText("Low", { exact: true })).toBeVisible();

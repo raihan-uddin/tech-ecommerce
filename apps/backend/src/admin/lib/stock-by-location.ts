@@ -14,11 +14,14 @@ export type StockRow = {
   inventory_item_id: string | null;
   levels: Record<string, LocationQty>;
   available: number;
+  /** The shop's stock state: what customers can buy, all locations together. */
   status: "in" | "low" | "out";
   /** Reorder point over all locations (issue 316); null when none is set. */
   reorder_at: number | null;
   /** Reorder points of single locations, by location id. */
   reorder_at_by_location: Record<string, number>;
+  /** Where a reorder point is reached: null = over all locations, else the location's id. */
+  reorder_reached: (string | null)[];
 };
 export type StockByLocation = {
   /** `editable`: this staff member may change stock at this location (the server decides). */

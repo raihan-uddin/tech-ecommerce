@@ -167,8 +167,8 @@ const StockByLocationPage = () => {
       <PageHeader
         title={{ en: "Stock by location", bn: "লোকেশন অনুযায়ী স্টক" }}
         help={{
-          en: "How many of each product are at each showroom or warehouse. Turn on “Low stock only” to see what is running out: a product is low at or below its reorder point, or below the shop’s low-stock level when it has none.",
-          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। যা ফুরিয়ে আসছে তা দেখতে “শুধু কম স্টক” চালু করুন: স্টক রিঅর্ডার সীমায় বা তার নিচে নামলে পণ্যটি কম ধরা হয়; সীমা না থাকলে দোকানের স্টক সীমিতের সীমা ব্যবহার হয়।",
+          en: "How many of each product are at each showroom or warehouse. “Low” and “Out” are what customers see in the shop: the stock of all locations together, against the low-stock level. A location with little stock does not make a product low. “Reorder” means a reorder point is reached; it names the location, or all locations. Turn on “Low, out or to reorder” to see only these products.",
+          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। “কম” ও “নেই” মানে ক্রেতা শপে যা দেখেন: সব লোকেশনের স্টক একসাথে ধরে, স্টক সীমিতের সীমার সঙ্গে মিলিয়ে। একটি লোকেশনে স্টক কম হলেই পণ্যটি “কম” হয় না। “রিঅর্ডার” মানে স্টক রিঅর্ডার সীমায় নেমেছে; কোন লোকেশনে, নাকি সব লোকেশন মিলিয়ে, তা পাশে লেখা থাকে। শুধু এসব পণ্য দেখতে “কম, নেই বা রিঅর্ডার দরকার” চালু করুন।",
         }}
       />
       {locations.length > 0 && (
@@ -205,7 +205,7 @@ const StockByLocationPage = () => {
               }}
             />
             <Label htmlFor="stock-low-only" size="small" lang={lang}>
-              {t({ en: "Low stock only", bn: "শুধু কম স্টক" })}
+              {t({ en: "Low, out or to reorder", bn: "কম, নেই বা রিঅর্ডার দরকার" })}
             </Label>
           </div>
           <ReorderBadge />
@@ -282,6 +282,22 @@ const StockByLocationPage = () => {
                     <Badge size="2xsmall" color={STATUS[r.status].color}>
                       {t(STATUS[r.status].label)}
                     </Badge>
+                    {r.reorder_reached.length > 0 && (
+                      <div lang={lang}>
+                        <Badge size="2xsmall" color="purple">
+                          {t({ en: "Reorder", bn: "রিঅর্ডার" })}
+                        </Badge>
+                        <Text size="xsmall" className="text-ui-fg-subtle">
+                          {r.reorder_reached
+                            .map((id) =>
+                              id === null
+                                ? t({ en: "All locations", bn: "সব লোকেশন" })
+                                : locations.find((l) => l.id === id)?.name,
+                            )
+                            .join(", ")}
+                        </Text>
+                      </div>
+                    )}
                   </Table.Cell>
                   <Table.Cell>
                     <TransferStock row={r} locations={locations} />

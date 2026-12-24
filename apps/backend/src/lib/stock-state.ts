@@ -63,12 +63,14 @@ type VariantRow = {
   product_id: string;
   product?: { metadata?: Record<string, unknown> | null } | null;
   manage_inventory?: boolean | null;
-  inventory_items?: {
-    required_quantity?: number | null;
-    inventory?: {
-      location_levels?: { stocked_quantity?: unknown; reserved_quantity?: unknown }[] | null;
-    } | null;
-  }[];
+  inventory_items?:
+    | {
+        required_quantity?: number | null;
+        inventory?: {
+          location_levels?: { stocked_quantity?: unknown; reserved_quantity?: unknown }[] | null;
+        } | null;
+      }[]
+    | null;
 };
 
 const VARIANT_STOCK_FIELDS = [
@@ -81,8 +83,10 @@ const VARIANT_STOCK_FIELDS = [
   "inventory_items.inventory.location_levels.reserved_quantity",
 ];
 
-/** Units a variant can sell now; null when its stock is not tracked. */
-function variantQty(v: VariantRow): number | null {
+/** Units a variant can sell now, over all locations; null when its stock is not tracked. */
+export function variantQty(
+  v: Pick<VariantRow, "manage_inventory" | "inventory_items">,
+): number | null {
   if (v.manage_inventory === false) return null;
   const items = v.inventory_items ?? [];
   if (!items.length) return 0;
