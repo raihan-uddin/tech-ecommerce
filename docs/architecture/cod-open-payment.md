@@ -85,6 +85,14 @@ less than was to be collected also stays on the "Cash on delivery" page, in a li
 amounts, who and when: `metadata.paid_less` on the session of the closed payment, which the Store API
 never returns.
 
+**More of it comes in later** (#1965): `POST /admin/orders/:id/late-cash {payment_id, amount, missing}`
+(`payments.mark_paid`), under the order's lock (`lib/late-cash.ts`). `payment_id` is the closed payment.
+The money becomes a payment of its own, in a new collection; its session says which closed payment it
+belongs to (`metadata.late_for`), and what came in later is the sum of these. Never more than is
+missing. `missing` is what the page showed: on a repeat, or when it changed, 409 and nothing is
+recorded. An error closes the new payment; one left open by a server stop is closed by the next try.
+The log has `payment.late_cash_received`. The order can be overpaid afterwards; the Owner decides.
+
 While another parcel with cash is still on its way, staff cannot choose yet. One that never arrives does
 not lock the order: the Owner (`refunds.create`) can choose in spite of it (`parcel_lost`), after a
 warning and with `parcel_not_delivered` in the log. Medusa cannot cancel a parcel that was marked as

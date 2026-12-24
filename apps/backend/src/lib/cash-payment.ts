@@ -198,7 +198,7 @@ export function cashOutBefore(cash: Cash): number | null {
 export type PaidLess = { at: string; by: string | null; to_collect: number; paid: number };
 
 /** Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. */
-async function closePayments(
+export async function closePayments(
   payments: IPaymentModuleService,
   open: Payment[],
   paid_less?: PaidLess,
