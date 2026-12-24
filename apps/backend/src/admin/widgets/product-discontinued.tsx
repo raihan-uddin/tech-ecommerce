@@ -125,6 +125,7 @@ const ProductDiscontinuedWidget = ({ data: product }: DetailWidgetProps<AdminPro
           />
         </div>
         <Switch
+          className="shrink-0"
           id="manufacturer_discontinued"
           checked={discontinued}
           disabled={!editable || save.isPending}
