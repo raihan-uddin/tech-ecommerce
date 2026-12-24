@@ -13,6 +13,9 @@ import { named, openOrders, personalDataCustomer } from "./personal-data";
 // the Owner has to confirm. Every query is bound to this customer's id and starts from
 // IDX_order_customer_id, except the search for other records of the same person.
 
+/** `deleted`: the record has no page; the card is on the page of its newest order, `order_id`. */
+type OtherRecord = { id: string; has_account: boolean; deleted: boolean; order_id: string | null };
+
 export type OpenPoints = {
   /** The customer record was deleted (issue 2010); its details may still be on the orders. */
   deleted: boolean;
@@ -35,7 +38,7 @@ export type OpenPoints = {
   /** Names exactly the returns, warranties and amounts above; null when there are none. */
   fingerprint: string | null;
   /** Other customer records with the same email or mobile, e.g. a guest order's. */
-  other_records: { id: string; has_account: boolean }[];
+  other_records: OtherRecord[];
   /** False: the "your data is deleted" email can't be sent, so staff tell the customer. */
   can_email: boolean;
   /** The account has an email address that was never confirmed: nothing is sent there. */
@@ -125,8 +128,15 @@ export async function customerOpenPoints(
     ),
     // Mobiles are saved as 01…, but old records may hold +880… or 880….
     rows(
-      `select id, has_account from customer
-        where id <> :id and deleted_at is null
+      `select id, has_account, deleted_at is not null as deleted,
+              case when deleted_at is not null then
+                (select o.id from "order" o
+                  where o.customer_id = customer.id and o.deleted_at is null
+                    and o.is_draft_order = false
+                  order by o.created_at desc limit 1)
+              end as order_id
+         from customer
+        where id <> :id
           and (lower(email) = lower(:email)
                or (cast(:phone as text) is not null
                    and phone in (:phone, '88' || :phone, '+88' || :phone)))
@@ -160,7 +170,12 @@ export async function customerOpenPoints(
     open_orders: open,
     ...warnings,
     fingerprint: fingerprintOf(warnings),
-    other_records: others.map((r) => ({ id: String(r.id), has_account: r.has_account === true })),
+    other_records: others.map((r) => ({
+      id: String(r.id),
+      has_account: r.has_account === true,
+      deleted: r.deleted === true,
+      order_id: r.order_id ? String(r.order_id) : null,
+    })),
     can_email: mail.can_email,
     email_unconfirmed: mail.unconfirmed,
   };

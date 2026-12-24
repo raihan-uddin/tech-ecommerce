@@ -83,3 +83,30 @@ test("a deletion request: listed, closed without deleting, asked again and erase
   await expect(page).toHaveURL(new RegExp(`/app/customers/${id}$`));
   await expect(card.getByRole("button", { name: "Erase remaining data" })).toBeVisible();
 });
+
+test("a customer deleted from the list: the Owner has the card on the page of the order", async ({
+  page,
+  browser,
+}) => {
+  const owner = await staffApi("owner");
+  const { orders } = await ok<{ orders: { id: string }[] }>(
+    await owner.get("/admin/orders?q=deleted-customer@e2e.invalid&fields=id"),
+  );
+  expect(orders).toHaveLength(1); // made by seed-staff.cjs
+  const path = `/app/orders/${orders[0]!.id}`;
+
+  await page.goto(path, { waitUntil: "domcontentloaded" });
+  const card = page.getByTestId("personal-data");
+  await expect(card).toContainText("This customer was deleted from the customer list");
+  await expect(card).toContainText("No open orders, returns, warranties or amounts.");
+  await expect(card.getByRole("button", { name: "Erase customer" })).toBeEnabled();
+
+  const manager = await browser.newPage({
+    storageState: staffState("manager"),
+    extraHTTPHeaders: { "x-forwarded-proto": "https" },
+  });
+  await manager.goto(path, { waitUntil: "domcontentloaded" });
+  await expect(manager.getByRole("heading", { name: "Invoice" })).toBeVisible();
+  await expect(manager.getByTestId("personal-data")).toHaveCount(0);
+  await manager.close();
+});

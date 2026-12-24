@@ -21,7 +21,7 @@ export type OpenPoints = {
   warranty: { order: number; title: string; until: string }[];
   unpaid: { order: number; amount: number }[];
   owed: { order: number; amount: number }[];
-  other_records: { id: string; has_account: boolean }[];
+  other_records: { id: string; has_account: boolean; deleted: boolean; order_id: string | null }[];
   /** Names exactly the points to confirm; null when there are none. */
   fingerprint: string | null;
   can_email: boolean;
@@ -295,21 +295,32 @@ export function PersonalDataCard({
           {points?.other_records.length ? (
             <div className="txt-small text-ui-fg-subtle">
               {t({
-                en: "Other records with the same email or mobile (erase each one):",
-                bn: "একই ইমেইল বা মোবাইলের অন্য রেকর্ড (প্রতিটি আলাদা করে মুছুন):",
+                en: "Other records with the same email or mobile. Does one belong to the same person? Erase it too, on its own page:",
+                bn: "একই ইমেইল বা মোবাইলের অন্য রেকর্ড। কোনোটি কি একই গ্রাহকের? তাহলে তার নিজের পেজ থেকে সেটিও মুছুন:",
               })}{" "}
               {points.other_records.map((r, i) => (
                 <span key={r.id}>
                   {i ? ", " : ""}
-                  <Link
-                    to={`/customers/${r.id}`}
-                    className="text-ui-fg-interactive-hover hover:underline"
-                  >
-                    {r.has_account
-                      ? t({ en: "account", bn: "অ্যাকাউন্ট" })
-                      : t({ en: "guest", bn: "গেস্ট" })}{" "}
-                    {i + 1}
-                  </Link>
+                  {r.deleted && !r.order_id ? (
+                    t({
+                      en: `deleted record ${i + 1}, without an order (tell our support)`,
+                      bn: `মুছে ফেলা রেকর্ড ${i + 1}, কোনো অর্ডার নেই (আমাদের সাপোর্টকে জানান)`,
+                    })
+                  ) : (
+                    <Link
+                      to={r.deleted ? `/orders/${r.order_id}` : `/customers/${r.id}`}
+                      className="text-ui-fg-interactive-hover hover:underline"
+                    >
+                      {r.deleted
+                        ? t({
+                            en: `deleted record ${i + 1} (open an order)`,
+                            bn: `মুছে ফেলা রেকর্ড ${i + 1} (অর্ডার খুলুন)`,
+                          })
+                        : r.has_account
+                          ? t({ en: `account ${i + 1}`, bn: `অ্যাকাউন্ট ${i + 1}` })
+                          : t({ en: `guest ${i + 1}`, bn: `গেস্ট ${i + 1}` })}
+                    </Link>
+                  )}
                 </span>
               ))}
             </div>

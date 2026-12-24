@@ -496,6 +496,11 @@ medusaIntegrationTestRunner({
         const guest = await container
           .resolve(Modules.CUSTOMER)
           .createCustomers({ email: "guest@example.test", phone: `+88${phone as string}` });
+        // And one that was deleted from the list before (issue 2010).
+        const gone = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomers({ email: "RAHIM@example.test" });
+        await container.resolve(Modules.CUSTOMER).softDeleteCustomers([gone.id]);
 
         const points = await pointsOf(rahim.id);
         const paid = await rows(
@@ -512,7 +517,10 @@ medusaIntegrationTestRunner({
           unpaid: [{ order: number, amount: due }],
           owed: [],
           warranty: [{ order: number, title: order.items[0].title }],
-          other_records: [{ id: guest.id, has_account: false }],
+          other_records: [
+            { id: guest.id, has_account: false, deleted: false, order_id: null },
+            { id: gone.id, has_account: false, deleted: true, order_id: null },
+          ],
         });
         const days = (Date.parse(points.warranty[0].until) - Date.now()) / 86_400_000;
         expect(days).toBeGreaterThan(363);

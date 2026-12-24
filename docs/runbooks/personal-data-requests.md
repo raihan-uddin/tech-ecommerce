@@ -21,6 +21,7 @@ Do this before either action. A wrong erase cannot be undone, and an export sent
 
 1. The request must come from the customer's own email address or phone number as saved on the account (reply to their email, or call the saved number back).
 2. Search **Customers** by the phone and by the email. A shopper who ordered as a guest and later made an account has **more than one customer record** (Medusa keeps a guest record per checkout email). Handle each record that belongs to the person.
+3. Before you erase, search **Orders** by the customer's phone and email too. Do the steps for each customer record that belongs to this person, and only for those. Not sure about one? Do not touch it. Search again afterwards: no order of this person should come up any more. This search also finds the orders of a record that was deleted from the list.
 
 ## 2. Export (access request)
 
@@ -46,7 +47,7 @@ The card lists what is still open. Read it before you erase:
 
 - **Open returns, products under warranty, amounts still to be paid, refunds to check** do not stop the erase, but you have to tick that you have read them. Settle them first where you can: after the erase you have no name or number to reach the customer.
 - When no email can be sent to the customer, the card asks you to **note their mobile number** before you erase. When their email address was never confirmed, the dialog says so: **tell them before you erase**, their contact details are gone afterwards.
-- **Other records with the same email or mobile**, for example a guest order's. Each one is erased on its own page.
+- **Other records with the same email or mobile**, for example a guest order's. It may also be another person's who shares the number, for example in a family. Erase one only when it belongs to the same person, on its own page. A record that was deleted from the list is there too, with a link to its newest order.
 
 If the customer withdrew the request, or sent one after you opened the page, the erase is refused and nothing changes. Reload the page and look again.
 

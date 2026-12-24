@@ -658,6 +658,16 @@ medusaIntegrationTestRunner({
         const first = await points();
         expect(first).toMatchObject({ deleted: true, last_order_id: orders[1], erased: false });
         expect(first.open_orders).toHaveLength(2);
+        // Another record of the same person leads to the page of the newest order.
+        const again = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomers({ email: "again@example.test", phone: "01712345070" });
+        const others = async () =>
+          (await api.get(`/admin/customers/${again.id}/open-points`, staff)).data.open_points
+            .other_records;
+        expect(await others()).toEqual([
+          { id: who.id, has_account: true, deleted: true, order_id: orders[1] },
+        ]);
         const held = await api.get(`${path}/personal-data`, staff);
         expect(held.data.orders).toHaveLength(2);
         expect(held.data.addresses).toEqual([expect.objectContaining({ address_1: "Lane 90" })]);
@@ -670,6 +680,8 @@ medusaIntegrationTestRunner({
         expect((await eraseCustomer(api, who.id, manager.headers)).status).toBe(403);
         const done = await eraseCustomer(api, who.id, owner.headers);
         expect([done.status, done.data.erased?.orders]).toEqual([200, 2]);
+        expect(await others()).toEqual([]);
+        await container.resolve(Modules.CUSTOMER).deleteCustomers([again.id]);
         expect(await columnsWith(["Selina", "gone@example.test", "Lane 9", "01712345070"])).toEqual(
           [],
         );
