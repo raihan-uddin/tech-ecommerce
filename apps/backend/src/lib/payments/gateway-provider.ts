@@ -143,6 +143,11 @@ export const sessionIdOf = (ref: string) => SESSION_PREFIX + ref;
  */
 export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   protected abstract readonly slug: GatewaySlug;
+  /**
+   * The shopper pays on the gateway's own page and the gateway sends no notification: a payment
+   * still open when its cart moves on can be paid later without the shop hearing of it.
+   */
+  protected readonly paidUnheard: boolean = false;
   protected readonly logger: Logger;
 
   constructor(container: Record<string, unknown>, options: Record<string, unknown> = {}) {
@@ -526,6 +531,11 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
           await this.refundNeeded(
             data,
             verdict.state === "paid" ? String(verdict.data.paid_amount) : "?",
+          );
+        } else if (verdict.state === "pending" && this.paidUnheard) {
+          this.logger.warn(
+            `[payments] ${this.slug}: PAYMENT PAGE LEFT OPEN for reference ${this.reference(data)} ` +
+              `(${data.amount} BDT): the cart changed while it could still be paid. Check the merchant panel later`,
           );
         }
       } catch (err) {
