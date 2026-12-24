@@ -375,8 +375,9 @@ medusaIntegrationTestRunner({
         const part = await pack(order.id);
         await delivery(true);
         await part.deliver();
-        const amount = (await graph<{ total: number }>("order", ["total"], { id: order.id }))[0]!
-          .total;
+        const amount = Number(
+          (await graph<{ total: number }>("order", ["total"], { id: order.id }))[0]!.total,
+        );
         // The real parcel is still to come: not listed, and a tick made up by hand is refused.
         expect(await list()).toEqual([]);
         expect(resultsOf(await receive([{ order_id: order.id, amount }]))).toEqual([
