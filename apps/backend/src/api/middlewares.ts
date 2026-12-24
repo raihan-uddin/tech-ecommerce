@@ -89,6 +89,7 @@ import {
   refuseUnusedOrderRoute,
   refuseWhileBooking,
 } from "../lib/order-route-guards";
+import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -463,6 +464,8 @@ export const staffResetLimit = rateLimit({
   perIdentifier: 3,
   identifiers: bodyKey("identifier"),
 });
+/** Setting the new password from the emailed link, as for customers: room for a few mistakes. */
+const staffResetUpdateLimit = rateLimit({ name: "staff-reset-update", windowSec: 900, perIp: 10 });
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
@@ -484,7 +487,7 @@ const gatewaySessionLimit = rateLimit({
   // Shoppers on mobile data share addresses (CGNAT); the per-cart limit is the tight one.
   perIp: 30,
   perIdentifier: 5,
-  identifiers: (req) => [/\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1]],
+  identifiers: (req) => [req.params.id],
 });
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
@@ -503,9 +506,8 @@ async function paymentFeeOnSession(
   next: MedusaNextFunction,
 ) {
   try {
-    const collectionId = /\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1];
     const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-    if (collectionId) await applyPaymentFee(req.scope, decodeURIComponent(collectionId), provider);
+    await applyPaymentFee(req.scope, req.params.id!, provider);
     next();
   } catch (err) {
     next(err);
@@ -522,7 +524,7 @@ const couponLimit = rateLimit({
   windowSec: 900,
   perIp: 20,
   perIdentifier: 8,
-  identifiers: (req) => [/\/carts\/([^/]+)\//.exec(req.originalUrl)?.[1]],
+  identifiers: (req) => [req.params.id],
   countStatuses: [400],
 });
 
@@ -840,7 +842,15 @@ export default defineMiddlewares({
     {
       matcher: "/admin/*",
       // holdStockLock (issue 1622): core stock writes run alone per product, audit included.
-      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, holdStockLock, auditCoreWrites],
+      // checkStockEdit (issue 1813): the quantity's limits and "changed meanwhile", under that lock.
+      middlewares: [
+        adminWriteGuard,
+        rbacGuard,
+        bindAuditActor,
+        holdStockLock,
+        checkStockEdit,
+        auditCoreWrites,
+      ],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
@@ -1406,7 +1416,8 @@ export default defineMiddlewares({
       middlewares: [pickupShippingGuard],
     },
     {
-      matcher: "/hooks/payment/sslcommerz_default",
+      // Every provider name: Medusa takes it with or without its "pp_" prefix.
+      matcher: "/hooks/payment/:provider",
       methods: ["POST"],
       middlewares: [
         rateLimit({
@@ -1959,6 +1970,11 @@ export default defineMiddlewares({
       matcher: "/auth/user/emailpass/reset-password",
       methods: ["POST"],
       middlewares: [staffResetLimit],
+    },
+    {
+      matcher: "/auth/user/emailpass/update",
+      methods: ["POST"],
+      middlewares: [staffResetUpdateLimit],
     },
     {
       matcher: "/auth/user/emailpass/register",
