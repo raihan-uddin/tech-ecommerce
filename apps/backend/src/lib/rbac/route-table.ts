@@ -619,9 +619,13 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
-  // What staff enter about a parcel (issue 483). Adding falls under
-  // POST /admin/orders/:id/fulfillments/:fulfillment_id/*; withdrawing has the same rule.
+  // What staff enter about a parcel (issue 483): adding and withdrawing at the parcel's location.
   { methods: ["GET"], path: "/admin/orders/:id/parcel-events", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
   {
     methods: ["DELETE"],
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id",

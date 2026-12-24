@@ -361,7 +361,7 @@ medusaIntegrationTestRunner({
         await o.send();
         let answered = false;
         const [waiting] = await withOrderMetadataLock(o.container, o.order.id, async () => {
-          const started = o.add({ note: "x" }).then((r) => {
+          const started = o.add({ note: "x" }).then((r: { status: number }) => {
             answered = true;
             return r;
           });
