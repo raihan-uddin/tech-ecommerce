@@ -8,6 +8,11 @@ describe("the cash of each parcel on the order page (#495)", () => {
   it.each([
     [cash(25060), "Cash to collect: ৳25,060"],
     [cash(0), "Collect no cash"],
+    [cash(0, 0), "Collect no cash"],
+    [
+      cash(0, 5060),
+      "Paid. This parcel was sent out with ৳5,060: if it is not delivered yet, tell the courier to collect nothing.",
+    ],
     [cash(null), "Cash to collect: check with the office"],
     [cash(null, 25060), "Cash to collect: check with the office (it was sent out with ৳25,060)"],
   ])("%j", (value, en) => {

@@ -81,6 +81,7 @@ import {
   dropServerParcelKeys,
   holdOrderLockForFulfilment,
   refuseUnusedOrderRoute,
+  refuseWhileBooking,
 } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -1046,7 +1047,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      middlewares: [requireTrackingNumber, holdOrderLockForFulfilment],
+      middlewares: [requireTrackingNumber, holdOrderLockForFulfilment, refuseWhileBooking],
     },
     {
       // Own orders only (#624): the route also checks the order's customer.

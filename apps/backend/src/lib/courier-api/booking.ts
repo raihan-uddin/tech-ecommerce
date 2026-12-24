@@ -10,6 +10,7 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS } from "../couriers";
 import { COD_PROVIDER } from "../seed-store";
+import { withOrderMetadataLock } from "../order-metadata";
 import { ecourierProvider } from "./ecourier";
 import { pathaoProvider, pathaoWebhook } from "./pathao";
 import {
@@ -235,6 +236,18 @@ function maybeThere(order: OrderRow, f: { id: string }) {
     }
   }
   return null;
+}
+
+/** Shown in Bangla too: admin/lib/sdk.ts has the same sentence as a key. */
+export const BOOKING_UNDER_WAY =
+  "This parcel is being booked with a courier right now. Wait a minute, open the order again, and mark it shipped by hand only if it was not booked.";
+const ALREADY_GONE = "This parcel is already shipped or cancelled.";
+const BOOKING_MS = 60_000;
+
+/** A booking that started less than a minute ago has no answer yet. */
+export function bookingUnderWay(f: FulfilmentRow | { metadata?: FulfilmentRow["metadata"] }) {
+  const pending = pendingOf(f);
+  return !!pending && Date.now() - +new Date(pending.at) < BOOKING_MS;
 }
 
 const oldestFirst = (x: FulfilmentRow, y: FulfilmentRow) =>
@@ -464,7 +477,7 @@ export async function bookFulfilment(
   const order = data[0] as unknown as OrderRow | undefined;
   const f = order?.fulfillments?.find((x) => x.id === input.fulfillmentId);
   if (!order || !f) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
-  if (f.shipped_at || f.canceled_at) throw invalid("This parcel is already shipped or cancelled.");
+  if (f.shipped_at || f.canceled_at) throw invalid(ALREADY_GONE);
 
   let booking = bookingOf(f);
   if (booking && booking.courier !== input.courier) {
@@ -511,8 +524,16 @@ export async function bookFulfilment(
       reference: parcel.reference,
       at: new Date().toISOString(),
     };
-    await fulfillments.updateFulfillment(f.id, {
-      metadata: { ...metadata, courier_booking_pending: marker },
+    // Under the lock that shipping by hand takes: a parcel that left meanwhile is not booked too,
+    // and shipping by hand is refused while this booking runs (`bookingUnderWay`).
+    await withOrderMetadataLock(container, order.id, async () => {
+      const now = await fulfillments.retrieveFulfillment(f.id, {
+        select: ["id", "shipped_at", "canceled_at"],
+      });
+      if (now.shipped_at || now.canceled_at) throw invalid(ALREADY_GONE);
+      await fulfillments.updateFulfillment(f.id, {
+        metadata: { ...metadata, courier_booking_pending: marker },
+      });
     });
     let booked;
     try {

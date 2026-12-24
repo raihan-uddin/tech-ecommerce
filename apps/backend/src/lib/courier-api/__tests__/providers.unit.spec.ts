@@ -1,5 +1,6 @@
 import { errorText } from "../../../admin/lib/sdk";
 import {
+  BOOKING_UNDER_WAY,
   bookingOf,
   CANCEL_UNKNOWN,
   COD_UNSURE,
@@ -654,7 +655,7 @@ describe("parcelFor: the parcel sent to a courier", () => {
 });
 
 describe("the shared messages on the order page", () => {
-  it.each([COD_UNSURE, CANCEL_UNKNOWN, PARCEL_MAYBE_THERE, OTHER_MODE])(
+  it.each([COD_UNSURE, CANCEL_UNKNOWN, PARCEL_MAYBE_THERE, OTHER_MODE, BOOKING_UNDER_WAY])(
     "has a Bangla text: %s",
     (message) => {
       const text = errorText(new Error(message));

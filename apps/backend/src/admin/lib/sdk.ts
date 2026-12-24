@@ -53,6 +53,8 @@ const KNOWN_BN: Record<string, string> = {
     "কুরিয়ার অন্য মোডে (টেস্ট বা লাইভ) থাকার সময় এই পার্সেলটি বুক হয়েছিল। কাজ চালিয়ে যেতে আগের মোডে ফিরে যান, অথবা কুরিয়ারের ওয়েবসাইটে হাতে করুন।",
   "The courier gave no clear answer. The parcel may or may not be cancelled: check it on the courier's website.":
     "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
+  "This parcel is being booked with a courier right now. Wait a minute, open the order again, and mark it shipped by hand only if it was not booked.":
+    "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। এক মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই হাতে করে কুরিয়ারে দেওয়া হয়েছে বলে চিহ্নিত করুন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
