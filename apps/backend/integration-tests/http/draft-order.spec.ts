@@ -268,6 +268,7 @@ medusaIntegrationTestRunner({
           entity_id: id,
           actor_role: "sales_showroom",
         });
+      });
 
       it("the email is kept in small letters, typed or from the customer's record (issue 2050)", async () => {
         const sales = as(await staffUser(container, "sales_showroom"));
