@@ -1,7 +1,9 @@
 import type { Logger, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { flushPurge, purgesSettled } from "./cloudflare-purge";
+import { inFlight } from "./in-flight";
 import { queueIndexNow } from "./indexnow";
-import { revalidateStorefront } from "./settings/revalidate";
+import { revalidateStorefront, revalidationsSettled } from "./settings/revalidate";
 
 /**
  * Stock and price changes reach the storefront at once (#737, ADR 0006): the affected
@@ -24,8 +26,12 @@ let scope: MedusaContainer | null = null;
 let timer: NodeJS.Timeout | null = null;
 let logger: Logger | null = null;
 
+const flushes = inFlight();
+
 /** Sends what is queued now (also used by tests). */
-export async function flushRevalidation() {
+export const flushRevalidation = () => flushes.track(sendQueued());
+
+async function sendQueued() {
   if (timer) clearTimeout(timer);
   timer = null;
   if (!pending.size || !logger || !scope) return;
@@ -50,6 +56,46 @@ export async function flushRevalidation() {
       logger,
     );
   }
+}
+
+/** Docker kills a stopping container after 10 s. */
+const SHUTDOWN_MS = 6000;
+
+/**
+ * Before the process stops: the changes still waiting here and for the Cloudflare purge are sent,
+ * otherwise a deploy just after a price change would leave the old page (called by the
+ * shop-settings module's shutdown hook). A send already under way is waited for too. Best effort
+ * within SHUTDOWN_MS. Never throws.
+ *
+ * One SIGTERM runs Medusa's shutdown twice, some ms apart (a dependency sends the signal again),
+ * and the first run to end stops the process: both calls wait for the same send.
+ */
+export function sendWaitingChanges(): Promise<void> {
+  return (stopping ??= sendAll().finally(() => (stopping = undefined)));
+}
+let stopping: Promise<void> | undefined;
+
+async function everythingSent() {
+  await flushRevalidation();
+  await flushes.settled();
+  await revalidationsSettled();
+  await flushPurge();
+  await purgesSettled();
+}
+
+async function sendAll() {
+  let limit: NodeJS.Timeout | undefined;
+  const sent = await Promise.race([
+    everythingSent().then(
+      () => true,
+      () => false,
+    ),
+    new Promise<false>((resolve) => {
+      limit = setTimeout(() => resolve(false), SHUTDOWN_MS);
+    }),
+  ]);
+  clearTimeout(limit);
+  if (!sent) logger?.warn("[revalidate] stopped before every waiting change was sent");
 }
 
 type Category = { id: string; mpath?: string | null };

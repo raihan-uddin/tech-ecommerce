@@ -12,7 +12,7 @@ seo_description: "The personal data {{business.tradingName}} keeps when you shop
 ## In short
 
 - To take an order or open an account we need your name, mobile number and delivery address.
-- The courier gets what it needs to deliver your parcel. Your personal information is never sold.
+- If your parcel goes by courier, the courier gets what it needs to deliver it. Your personal information is never sold.
 - Google Analytics counts visits anonymously, without cookies; analytics cookies stay off unless you accept them.
 
 This page describes the personal information that {{business.legalName}} ("we") collects through {{site.url}}, and what we do with it.

@@ -15,6 +15,8 @@ export type StaffRow = {
   role: string | null; // null = no role yet, or unknown while GET /admin/staff is pending
   location_id?: string | null; // showroom / warehouse scope for location-scoped roles (#752)
   disabled?: boolean; // undefined = unknown (GET /admin/staff pending)
+  /** Sign-in locked after wrong passwords (issue 288): until when, and whether on every network. */
+  locked?: { locked_until: string; everywhere: boolean } | null;
 };
 
 export const OWNER_ROLE = "owner";

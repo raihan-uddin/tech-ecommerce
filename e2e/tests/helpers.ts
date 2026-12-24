@@ -412,3 +412,36 @@ export async function expectedAround(
   }).format(new Date(`${date}T00:00:00Z`));
   return locale === "bn" ? `${day} নাগাদ স্টকে আসতে পারে` : `Expected around ${day}`;
 }
+
+/**
+ * Texts inside `selector` below AA contrast, in the light and in the dark theme: for parts that
+ * use none of the muted, success and danger colours `axeViolations` leaves out.
+ */
+export async function lowContrast(page: Page, selector: string): Promise<string[]> {
+  await page.evaluate(axeSource);
+  const root = page.locator("html");
+  const before = await root.getAttribute("data-appearance");
+  const found: string[] = [];
+  for (const theme of ["light", "dark"]) {
+    await root.evaluate((el, value) => el.setAttribute("data-appearance", value), theme);
+    const nodes = await page.evaluate(async (within) => {
+      // Colours that fade in are measured once they have settled.
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null)));
+      type Result = { nodes: { target: unknown[]; failureSummary?: string }[] };
+      const axe = (
+        window as unknown as {
+          axe: { run(c: string, o: object): Promise<{ violations: Result[] }> };
+        }
+      ).axe;
+      const { violations } = await axe.run(within, {
+        runOnly: { type: "rule", values: ["color-contrast"] },
+      });
+      return violations.flatMap((v) =>
+        v.nodes.map((n) => `${n.target.join(" ")}: ${n.failureSummary}`),
+      );
+    }, selector);
+    found.push(...nodes.map((n) => `${theme}: ${n}`));
+  }
+  await root.evaluate((el, value) => el.setAttribute("data-appearance", value!), before);
+  return found;
+}

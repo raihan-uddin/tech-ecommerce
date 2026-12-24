@@ -9,6 +9,7 @@ import { TrackOrderForm } from "../src/components/track/TrackOrderForm.tsx";
 import {
   COURIER_STATUSES,
   courierStatusOf,
+  RETURN_STATE_MESSAGE_KEYS,
   TRACKING_MESSAGE_KEYS,
   type Shipment,
 } from "../src/lib/orders.ts";
@@ -32,6 +33,9 @@ const messages = (locale: "en" | "bn") => {
     cancelOrder: m.cancelOrder,
     // What the page passes: only the listed "account" messages.
     account: Object.fromEntries(TRACKING_MESSAGE_KEYS.map((k) => [k, m.account[k]])),
+    returnRequest: Object.fromEntries(
+      RETURN_STATE_MESSAGE_KEYS.map((k) => [k, m.returnRequest[k]]),
+    ),
   };
 };
 const render = (locale: "en" | "bn", children: ReturnType<typeof createElement>) =>
@@ -114,6 +118,16 @@ describe.each([
     expect(bangla).toContain("কুরিয়ারের স্ট্যাটাস: পথে আছে");
     expect(bangla).toMatch(/<time[^>]*>আপডেট [^<]*9:05/);
     expect(bangla).not.toMatch(/[০-৯]/);
+  });
+
+  it("own delivery: our own team brings it, no courier, number or link (issue 483)", () => {
+    const own = shipment({ courier: "Own delivery", tracking_number: null, own_delivery: true });
+    const html = stepper("en", [own]);
+    expect(html).toContain("Delivery by our own team");
+    expect(html).not.toMatch(/Own delivery|Courier:|Tracking number|<a /);
+    const bangla = stepper("bn", [own]);
+    expect(bangla).toContain("ডেলিভারির দায়িত্বে: আমাদের নিজস্ব টিম");
+    expect(bangla).not.toMatch(/Own delivery|কুরিয়ার:|ট্র্যাকিং নম্বর/);
   });
 
   it("shows nothing extra for a parcel booked by hand or an unknown status", () => {

@@ -46,13 +46,14 @@ export type SentEmail = {
 
 /**
  * Brevo is mocked: no email leaves the test; other fetch calls pass through. Set `down` to make
- * Brevo answer 503. Undo with `jest.restoreAllMocks()`.
+ * Brevo answer 503, or "timeout" for no answer at all. Undo with `jest.restoreAllMocks()`.
  */
 export function mockBrevo() {
   const realFetch = global.fetch;
-  const brevo = { sent: [] as SentEmail[], down: false };
+  const brevo = { sent: [] as SentEmail[], down: false as boolean | "timeout" };
   jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
     if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+    if (brevo.down === "timeout") throw new DOMException("too slow", "TimeoutError");
     if (brevo.down) return new Response("{}", { status: 503 });
     const body = JSON.parse(String(init!.body));
     brevo.sent.push({

@@ -33,6 +33,12 @@ export const MAX_ROWS = 5000;
 /** Shown to staff, like the message below (বাংলা in src/admin/lib/sdk.ts). */
 export const ambiguousLocationMessage = (line: number, name: string) =>
   `Line ${line}: more than one location is called "${name}". Nothing was read. Write the location's ID in the location column (the last part of the address of its page in Settings, Locations & Shipping), or give the locations different names.`;
+/** The file names a location that more than one location could be; its message is for staff. */
+export class AmbiguousLocationError extends MedusaError {
+  constructor(line: number, name: string) {
+    super(MedusaError.Types.INVALID_DATA, ambiguousLocationMessage(line, name));
+  }
+}
 export const STOCK_MOVED_MESSAGE =
   "Stock has changed since the preview. Count the products that were sold or received again, then upload.";
 
@@ -78,13 +84,18 @@ type Variant = {
   }[];
 };
 
-/** Says of a location whether another one has the same name (any case). */
+/**
+ * Says of a location whether its name can mean another one: another has the same name (any case),
+ * or an ID that is this name (an upload looks for the ID first).
+ */
 function sharesName(locations: Location[]) {
   const count = new Map<string, number>();
   for (const { name } of locations) {
     count.set(name.toLowerCase(), (count.get(name.toLowerCase()) ?? 0) + 1);
   }
-  return ({ name }: Location) => count.get(name.toLowerCase())! > 1;
+  return ({ id, name }: Location) =>
+    count.get(name.toLowerCase())! > 1 ||
+    locations.some((other) => other.id !== id && other.id === name.trim());
 }
 
 /** The diff a count CSV would make (current → counted). Reads only; the same file gives the same result. */
@@ -131,10 +142,7 @@ export async function previewStockCount(
   // Which location is meant cannot be known, so nothing of the file is used (issue 1813).
   const unclear = checked.issues.find((i) => i.problem === "ambiguous_location");
   if (unclear) {
-    throw new MedusaError(
-      MedusaError.Types.INVALID_DATA,
-      ambiguousLocationMessage(unclear.line, unclear.value),
-    );
+    throw new AmbiguousLocationError(unclear.line, unclear.value);
   }
   const shared = sharesName(locations);
   const byId = new Map(

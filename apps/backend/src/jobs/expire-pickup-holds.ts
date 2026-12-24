@@ -39,9 +39,8 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
     if (now.getTime() - at >= RETRY_AFTER_MS) failedHolds.delete(id);
   }
   const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-  // Every condition of `holdBlock` is here too, not only in the check below: an order it refuses
-  // stays pending for good (paid, packed, not a pickup, another payment method), and enough of
-  // those would fill every batch.
+  // Every check below is here too: an order they refuse stays pending (paid, packed, not a pickup,
+  // another payment method, a change staff left open), and enough of those would fill every batch.
   const { rows } = await pg.raw(
     `select o.id
        from "order" o
@@ -63,6 +62,10 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
             join fulfillment f on f.id = ofl.fulfillment_id
            where ofl.order_id = o.id and ofl.deleted_at is null and f.deleted_at is null
              and f.canceled_at is null)
+        and not exists (
+          select 1 from order_change oc
+           where oc.order_id = o.id and oc.deleted_at is null
+             and oc.status in ('pending', 'requested'))
         and exists (
           select 1 from order_shipping os
            where os.order_id = o.id and os.version = o.version and os.deleted_at is null)

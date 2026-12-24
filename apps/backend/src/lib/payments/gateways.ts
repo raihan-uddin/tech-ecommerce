@@ -30,6 +30,9 @@ export const GATEWAYS = [
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
 
+/** Said to the shopper when the chosen gateway is switched off or has no keys. */
+export const GATEWAY_UNAVAILABLE = "This payment method is not available.";
+
 export const isGatewayProvider = (providerId: unknown) =>
   GATEWAYS.some((g) => g.provider_id === providerId);
 
@@ -104,3 +107,9 @@ export const cutText = (value: string, max: number) =>
 /** A display string from the shopper for the gateway's page: trimmed, capped, never trusted. */
 export const text = (value: unknown, max: number, fallback: string) =>
   (typeof value === "string" && cutText(value.trim(), max)) || fallback.slice(0, max);
+
+/** Like `text`, for an email or a phone number: whole, or the fallback. A part is another one. */
+export function whole(value: unknown, max: number, fallback: string) {
+  const own = typeof value === "string" ? value.trim() : "";
+  return own && cutText(own, max) === own ? own : fallback;
+}

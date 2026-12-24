@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { axeViolations, lowContrast } from "./helpers.ts";
 
 // Guest order lookup on /track-order (#710) on the mock Store API (E2E_MOCK=1): order number +
 // the mobile number given when ordering, no account. The mock follows the backend's
@@ -87,7 +87,9 @@ test("a guest finds an order by number + phone: status, timeline, courier tracki
   await expect(result.getByTestId("order-status")).toHaveText("Processing");
   await expect(result.getByTestId("timeline-step")).toHaveCount(3);
   await expect(result.getByTestId("eta")).toHaveCount(0); // no milestones (issue 789)
-  await expect(result.getByText(/tracking number appear here when your order ships/)).toBeVisible();
+  await expect(
+    result.getByText(/Delivery details appear here when your order is sent/),
+  ).toBeVisible();
   // What the shopper typed is still there, and nothing personal is shown.
   await expect(number).toHaveValue(`#${order.display_id}`);
   await expect(result).not.toContainText("Rahima");
@@ -393,5 +395,42 @@ for (const prefix of ["", "/bn"] as const) {
         bn ? /অনেকবার চেষ্টা করা হয়েছে। 15 মিনিট পর/ : /Too many attempts. Please wait 15 minutes/,
       ),
     ).toBeVisible();
+  });
+}
+
+// How a return stands (issue 230): the guest reads the same text as the account's order page.
+for (const prefix of ["", "/bn"] as const) {
+  test(`${prefix || "/en"}: the lookup shows how each return of the order stands`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const order = await guestOrder(request, phone);
+    const staff = (data: Json) => request.post(`${MOCK}/__mock/orders/${order.id}`, { data });
+    const main = page.locator("main");
+    const states = main.getByTestId("return-states");
+    const look = async () => {
+      await page.goto(`${prefix}/track-order`);
+      const fields = main.getByRole("textbox");
+      await fields.nth(0).fill(String(order.display_id));
+      await fields.nth(1).fill(phone);
+      await main.locator('button[type="submit"]').click();
+      await expect(main.getByTestId("track-result")).toContainText(`#${order.display_id}`);
+    };
+    await look();
+    await expect(states).toHaveCount(0);
+    for (const [state, text] of [
+      ["accepted", prefix ? /এই রিটার্নের পণ্য ফেরত দিতে পারবেন/ : /This return has been accepted/],
+      ["received", prefix ? /এই রিটার্নের পণ্য আমরা পেয়েছি/ : /We have received products/],
+      ["declined", prefix ? /অনুরোধটি আমরা গ্রহণ করতে পারিনি/ : /We could not accept this return/],
+    ] as const) {
+      expect((await staff({ return_state: state })).ok()).toBe(true);
+      await look();
+      await expect(states.getByRole("listitem")).toHaveCount(1);
+      await expect(states).toContainText(text);
+      await expect(states).not.toContainText(/[০-৯]/);
+    }
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=return-states]")).toEqual([]);
   });
 }

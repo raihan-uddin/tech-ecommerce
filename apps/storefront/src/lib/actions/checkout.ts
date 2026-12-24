@@ -22,6 +22,7 @@ import {
 import { ORDER_COOKIE, orderCookieValue, PAY_COOKIE } from "../order.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
+import { isTryAgain } from "../try-again.ts";
 
 // Place order (#209): save contact + address + locale on the cart, set the delivery method, open
 // the payment session (the launch rule's method by default, #625), then complete. Medusa
@@ -41,9 +42,11 @@ export type PlaceOrderState =
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff" }
   | { status: "error" }
+  /** The backend cannot take orders for a moment: nothing was ordered, the cart is unchanged. */
+  | { status: "tryAgain" }
   /** The payment provider could not start the payment: nothing was charged. */
   | { status: "gateway" }
-  /** Send the browser to the payment provider's page. */
+  /** Send the browser to the payment provider's page, or to our own return page. */
   | { status: "redirect"; url: string };
 
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
@@ -106,7 +109,8 @@ type Completion =
   | Placed
   /** The gateway has not confirmed the payment: Medusa's "was not authorized with the provider". */
   | { pending: true }
-  /** Another request (the gateway's notification, a second tab) is completing this cart now. */
+  /** Another request (the gateway's notification, a second tab) is completing this cart now, or the
+   *  backend cannot take orders for a moment. */
   | { busy: true }
   /** There is no such cart any more. */
   | { gone: true }
@@ -133,7 +137,8 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     if (cartRefusal(err) === "paid") return { received: true };
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
-    if (BUSY.test(err.message)) return { busy: true };
+    // Not a problem with the order: it can be completed in a moment.
+    if (BUSY.test(err.message) || isTryAgain(err)) return { busy: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
 }
@@ -144,6 +149,13 @@ const hasPendingGatewayPayment = (cart: {
   (cart.payment_collection?.payment_sessions ?? []).some(
     (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
   );
+
+/**
+ * Not "the gateway has not confirmed": the shopper may have paid and still has no order. Staff
+ * find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
+ */
+const logUnplaced = (cartId: string, problem: string) =>
+  console.error(`[payments] cart ${cartId}: paid at gateway? completion failed: ${problem}`);
 
 export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
   const parsed = parseCheckout(form);
@@ -162,6 +174,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
       const completion = await completeGatewayCart(cart.id);
       if ("orderId" in completion) paid = completion;
       busy = "busy" in completion;
+      if ("problem" in completion) logUnplaced(cart.id, completion.problem);
     }
   } catch (err) {
     refused = cartRefusal(err);
@@ -260,8 +273,14 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
           (s) => s.provider_id === method.provider_id && s.status === "pending",
         )?.data?.redirect_url;
       } catch (err) {
-        // Refused before the gateway was asked: nothing was charged (issue 1795).
+        // An earlier payment for this cart was received, but it can't become an order now: the
+        // return page says so, and that nobody should pay again (issue 1795).
+        if (hasPayment(err)) {
+          return { status: "redirect", url: localePath(routes.paymentReturn, v.locale) };
+        }
+        // Too little stock: no new payment was started.
         if (isStockError(err)) return { status: "stock" };
+        if (isTryAgain(err)) return { status: "tryAgain" };
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -289,6 +308,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     if (isStockError(err)) return { status: "stock" };
+    if (isTryAgain(err)) return { status: "tryAgain" };
     if (err instanceof FetchError && PICKUP_OFF.test(err.message)) return { status: "pickupOff" };
     console.error("place order failed", err);
     return { status: "error" };
@@ -302,10 +322,17 @@ export type ConfirmPaymentState =
   | { status: "pending" }
   /** Nothing is waiting for a payment here. */
   | { status: "none" }
-  /** Paid, and the order is in the account that started the payment: nothing is shown of it. */
+  /**
+   * Paid, and the order is in the account that started the payment: nothing is shown of it. The
+   * page says so and then calls `leavePaidCart`.
+   */
   | { status: "received" }
   /** The order could not be placed for another reason; the shopper may have paid. Staff follow up. */
-  | { status: "problem" };
+  | {
+      status: "problem";
+      /** The cart is another customer's: this shopper can go on with a new one (`leavePaidCart`). */
+      canLeave?: true;
+    };
 
 /**
  * The shopper is back from the payment gateway (#210). Nothing from the gateway's return URL is
@@ -323,6 +350,7 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   }
   const sdk = medusa();
   const headers = await backendClientHeaders();
+  let foreign = false;
   /** The state of this cart's gateway payment, or null when it has none. */
   const waiting = async () => {
     try {
@@ -333,6 +361,7 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
       // The session ended while paying: the backend keeps the cart from us, but says whether its
       // payment is still open, and completes it.
       const refusal = cartRefusal(err);
+      foreign = !!refusal;
       if (refusal) return refusal === "paying" ? "pending" : refusal;
       throw err;
     }
@@ -345,26 +374,16 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   // Only a cart that went to a gateway is completed here.
   const before = await waiting();
   if (!before) return { status: "none" };
-  /** Told once: this browser starts with an empty cart. */
-  const received = (): ConfirmPaymentState => {
-    jar.delete(CART_COOKIE);
-    jar.delete(PAY_COOKIE);
-    return { status: "received" };
-  };
-  if (before === "paid") return received();
+  if (before === "paid") return { status: "received" };
   // "other" may be a payment started long ago that was paid after all: ask before giving up.
   if (before === "failed") redirect(failed);
 
   const completion = await completeGatewayCart(cartId);
   if ("gone" in completion) return { status: "none" };
-  if ("received" in completion) return received();
+  if ("received" in completion) return { status: "received" };
   if ("problem" in completion) {
-    // Not "the gateway has not confirmed": the shopper may have paid and still has no order.
-    // Staff find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
-    console.error(
-      `[payments] cart ${cartId}: paid at gateway? completion failed: ${completion.problem}`,
-    );
-    return { status: "problem" };
+    logUnplaced(cartId, completion.problem);
+    return { status: "problem", ...(foreign ? { canLeave: true as const } : {}) };
   }
   // Busy = somebody else is completing it: "pending" makes the page ask again in a moment.
   if ("busy" in completion) return { status: "pending" };
@@ -373,4 +392,14 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
     redirect(failed);
   }
   return finish(completion, jar.get(PAY_COOKIE)?.value === "pickup", locale === "bn" ? "bn" : "en");
+}
+
+/**
+ * After the return page has told the shopper about the payment of a cart that is not theirs: this
+ * browser forgets that cart, and starts with an empty one. Nothing else is changed.
+ */
+export async function leavePaidCart(): Promise<void> {
+  const jar = await cookies();
+  jar.delete(CART_COOKIE);
+  jar.delete(PAY_COOKIE);
 }

@@ -3,7 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import { ReturnRequestForm } from "../src/components/account/ReturnRequestForm.tsx";
-import { RETURN_NOTE_MAX, returnBody, returnResultOf } from "../src/lib/order-return.ts";
+import { ReturnStates } from "../src/components/track/ReturnStates.tsx";
+import {
+  RETURN_NOTE_MAX,
+  returnBody,
+  returnErrors,
+  returnResultOf,
+} from "../src/lib/order-return.ts";
+import { orderReturns, type OrderReturn } from "../src/lib/orders.ts";
 import en from "../messages/en.json" with { type: "json" };
 import bn from "../messages/bn.json" with { type: "json" };
 
@@ -78,6 +85,13 @@ describe("returnBody", () => {
   it("is null without an item or a reason; a bad quantity counts as one; the note is capped", () => {
     expect(returnBody(form([["reason_id", "rr_1"]]))).toBeNull();
     expect(returnBody(form([["item", "ordli_1"]]))).toBeNull();
+    // Each field left out has its own error.
+    expect(returnErrors(form([["reason_id", "rr_1"]]))).toEqual({ item: "required" });
+    expect(returnErrors(form([["item", "ordli_1"]]))).toEqual({ reason_id: "required" });
+    expect(returnErrors(form([["reason_id", ""]]))).toEqual({
+      item: "required",
+      reason_id: "required",
+    });
     expect(
       returnBody(
         form([
@@ -160,5 +174,46 @@ describe("ReturnRequestForm", () => {
 
   it("every message has its Bangla twin", () => {
     expect(Object.keys(bn.returnRequest).sort()).toEqual(Object.keys(en.returnRequest).sort());
+  });
+});
+
+describe("ReturnStates", () => {
+  const STATES = ["asked", "accepted", "received", "declined", "closed"] as const;
+  const render = (locale: "en" | "bn", returns: OrderReturn[]) =>
+    renderToStaticMarkup(
+      createElement(NextIntlClientProvider, {
+        locale,
+        messages: { returnRequest: (locale === "bn" ? bn : en).returnRequest },
+        children: createElement(ReturnStates, { locale, returns }),
+      }),
+    );
+
+  it("each state has its own text and the day it was begun, in English and Bangla", () => {
+    for (const [locale, m] of [["en", en] as const, ["bn", bn] as const]) {
+      const texts = STATES.map((state) => {
+        const html = render(locale, [{ state, begun_at: "2026-12-13T20:00:00.000Z" }]);
+        expect(html).toContain(m.returnRequest.state[state]);
+        expect(html).toContain("14"); // Dhaka's day, Latin digits
+        expect(html).not.toMatch(/[০-৯]/);
+        return m.returnRequest.state[state];
+      });
+      expect(new Set(texts).size).toBe(STATES.length);
+    }
+    expect(render("en", [])).toBe("");
+  });
+
+  it("only an accepted return says accepted; asked and accepted both say no refund is confirmed", () => {
+    const text = en.returnRequest.state;
+    expect(STATES.filter((s) => /accepted/.test(text[s]))).toEqual(["accepted"]);
+    expect(text.asked).toMatch(/does not confirm a return or a refund/);
+    expect(text.accepted).toMatch(/does not confirm a refund/);
+  });
+
+  it("leaves out a state it has no text for, and copes with an answer without returns", () => {
+    const known = { state: "asked", begun_at: "2026-12-13T20:00:00.000Z" } as const;
+    expect(orderReturns({ returns: [{ ...known, state: "new" as "asked" }, known] })).toEqual([
+      known,
+    ]);
+    expect(orderReturns({})).toEqual([]);
   });
 });

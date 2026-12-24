@@ -45,7 +45,11 @@ export function GuestStepper({
               data-testid="shipment"
               className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-fg-secondary"
             >
-              {s.courier ? <span>{t("courier", { name: s.courier })}</span> : null}
+              {s.own_delivery ? (
+                <span>{t("ownDelivery")}</span>
+              ) : s.courier ? (
+                <span>{t("courier", { name: s.courier })}</span>
+              ) : null}
               {s.tracking_number ? (
                 <span className="font-semibold text-fg-primary tabular-nums">
                   {t("trackingNumber", { number: s.tracking_number })}

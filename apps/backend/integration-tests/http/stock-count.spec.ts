@@ -298,6 +298,29 @@ medusaIntegrationTestRunner({
         ]);
       });
 
+      it("a location named like another one's ID is written by its own ID (issue 1813)", async () => {
+        const own = seeded.locationIds[0]!;
+        const odd = await getContainer()
+          .resolve(Modules.STOCK_LOCATION)
+          .createStockLocations({ name: own });
+        const template = await api.get("/admin/stock-count/template", { headers: owner.headers });
+        expect(template.data.csv).toContain(`\nCAM-1,${location},,`);
+        expect(template.data.csv).toContain(`\nCAM-1,${odd.id},,`);
+        expect(template.data.csv).not.toContain(`\nCAM-1,${own},,`);
+        const { data } = await call("preview", {
+          csv: `sku,location,quantity\nCAM-1,${odd.id},8\nCAM-1,${own},9\n`,
+        });
+        expect(
+          data.changes.map((c: { location: string; location_id: string }) => [
+            c.location_id,
+            c.location,
+          ]),
+        ).toEqual([
+          [odd.id, `${own} (${odd.id})`],
+          [own, location],
+        ]);
+      });
+
       it("apply: stock that moved after the preview stops the apply (409), nothing is written", async () => {
         const csv = "sku,quantity\nCAM-1,9\n";
         const preview = await call("preview", { csv });

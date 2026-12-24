@@ -28,10 +28,21 @@ describe("shipments screen (#492)", () => {
   });
 
   it("a hold is not called a failed attempt", () => {
-    expect(statusText({ group: "on_hold", status: "failed_attempt" }).en).toBe("On hold");
-    expect(statusText({ group: "failed", status: "failed_attempt" }).en).toBe("Failed attempt");
-    expect(statusText({ group: "on_the_way", status: "at_hub" }).en).toBe("At the courier hub");
-    expect(statusText({ group: "waiting", status: null }).en).toBe("Waiting for a courier");
+    expect(statusText({ group: "on_hold", status: "failed_attempt", own_delivery: false }).en).toBe(
+      "On hold",
+    );
+    expect(statusText({ group: "failed", status: "failed_attempt", own_delivery: false }).en).toBe(
+      "Failed attempt",
+    );
+    expect(statusText({ group: "on_the_way", status: "at_hub", own_delivery: false }).en).toBe(
+      "At the courier hub",
+    );
+    expect(statusText({ group: "waiting", status: null, own_delivery: false }).en).toBe(
+      "Waiting for a courier",
+    );
+    const own = { group: "on_the_way", own_delivery: true } as const;
+    expect(statusText({ ...own, status: "handed_to_courier" }).en).toBe("On the way");
+    expect(statusText({ ...own, status: "out_for_delivery" }).en).toBe("Out for delivery");
   });
 
   it("never shows a number for cash that is not certain or not real", () => {

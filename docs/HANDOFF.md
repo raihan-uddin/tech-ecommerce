@@ -1,16 +1,64 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 24 Dec 2026. **Live:** Arvex runs v0.35.0 since 24 Dec 2026; v0.35.1 is built and waits for its deploy; what is merged after the tag waits for the next release. TMEBD is not live yet. Read this first in any new session. **Start with §0-dec24**, then §0-dec19-access and §0-dec19, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 24 Dec 2026, evening. Read this first in any new session, then `docs/WORKFLOW.md`. Start with §0-dec24; the older §0 sections hold rules that still apply, by date. What each release brought: `gh release view <tag>`.
 
-## 0-dec24. Merged on 23–24 Dec 2026 (short; details in the linked documents)
+## 0-dec24. State, decisions, rules and open questions (24 Dec 2026, evening)
+
+**Live**
+- **Arvex** runs **v0.35.0**. **v0.35.2** is released and waits for its deploy: v0.35.1 plus the fix that gives every new product the shop's shipping profile (#1866). After that deploy run the repair once per shop, dry run first: `docs/runbooks/products-without-shipping-profile.md`.
+- **TMEBD** is not live; its server is not decided (#96).
+- Most of what was merged from the evening of 24 Dec on (own delivery, SSLCOMMERZ refunds, return texts, the stop link in review request emails, the cash rule of #1873) is **not in v0.35.2**. It goes out with the next release. For that one: before the update staff record any cash already taken for a part of an order; afterwards they print the labels again of mixed orders (products with and without delivery) that have not left.
+
+**Decisions that hold**
+- **Refunds (owner):** nothing is refunded automatically, at any gateway. Staff check and approve every refund; "Send approved refunds through …" only decides who sends the money, and stays off.
+- **Delivery (owner):** the shop's own people and couriers booked by hand. Courier APIs stay off.
+- **Packed, unpaid pickup orders (owner):** never cancelled by themselves; staff decide.
+- **Returns at TMEBD (owner):** a customer can ask within 7 days after delivery. Set "Replacement period (days)" at set-up and make the policy page say the same.
+- **Deleting an account (owner):** the customer sends a request and staff check open orders, returns and warranty first (#223). No delete-at-once button.
+- **Contact email on arvexit.com (owner):** right as it is; don't ask again.
+- **Security builder (owner):** the six safety sentences in `builder-security-texts.ts` are approved word for word. That is not an approval of looser rules: a fire or escape door always goes to an engineer.
+- **Connection cards** for email, payments, couriers and Cloudflare Access can be changed by the Owner only (#1756, #1767).
+- **Cash from a courier:** an order is recorded in full when the difference is exactly the charge on the courier's statement; otherwise staff first find out why (#499).
+- **Medusa 2.25.3** (#1783): not before 31 Dec, as a release of its own.
+- **No product re-import on a live shop until #1824 is live.** With it, a spec the file doesn't have is kept.
+- **Bangla:** cash is "ক্যাশ", never "নগদ", which reads as the wallet Nagad; analog HD is "HD অ্যানালগ" (`docs/l10n/glossary.md`).
+
+**Rules for code**
+- **`canHoldCash(order, f)`** (`lib/courier-api/booking.ts`) is the one place that decides which parcels can have the order's cash. It needs the whole order: next to something to deliver, a part packed without delivery never has it. Labels and booking ask `parcelCod`; don't repeat the rule.
+- **Shipping profile:** Medusa counts a product without one as "without delivery", so "no parcel needs delivery" does not mean "nothing to send". Code that creates products must leave them with the shop's profile (#1866).
+- **Own delivery** (#483, #492): `metadata.courier` = `own_delivery`; who carries it is in `metadata.carried_by`, for staff only, never in a store answer, an email or on the label. On **Orders → Shipments** it has its own filter and its own cash line: never add it to what couriers owe.
+- **Refund rules for staff** are one list, in this order: the entry `/admin/payments/:id/refund` in `api/middlewares.ts` (right, one at a time, order lock, no open change, no cancelled order, approval last). A new refund rule goes there, not into a gateway.
+- **`settlePaymentFirst`** (`lib/cart-session.ts` in the storefront; comes with #1867, still open): every new way to fill a cart must call it, so that a cart with a payment is settled before it changes.
+- **Door products:** safety words in texts are checked by one list, `safety-wording.ts` (comes with #1874, in the admin with #1881; both still open). Never derive "opens in a power cut" from a text.
+- **Cache purge** (#1823): at most 5 calls a minute to Cloudflare; always through `lib/cloudflare-purge.ts`, never from new code.
+
+**Before you switch something on**
+- **A new release (v0.36.0):** staff sign in once more; server steps are in the runbooks and with the lead.
+- **Online payments:** first a release with #1795 (PR #1841), #1797 (PR #1826), #1814 (PR #1850), #1820, #521 and the staff list of refunds that are still needed (#518), and the staff list of #518 connected with the customer erase (#223). Then the client's sandbox checks: `docs/runbooks/payments-go-live.md`, #863. Nagad is not merged (#503).
+- **A courier's API:** first a release with #1836 and #1873, then #1882. Then the checklist per courier: `docs/runbooks/couriers-go-live.md`.
+- **Review request emails:** first a release with #1851 (the stop link) and the owner's check in #1760. See `docs/runbooks/order-emails.md`.
+- **`EDGE_STALE_PAGES`:** first the Cloudflare rule and the check in `docs/runbooks/cache-purge.md`.
+- **CMS accounts and pages:** an own `CMS_REVALIDATE_SECRET` per installation; `docs/runbooks/cache-purge.md`, `rollback.md`.
+- **Google product feed:** not submitted before the stock count.
+
+**Open questions for the owner**
+- TMEBD: the server (#96); domain and business email (#85); legal details (#86); brand logos (#90); the stock count.
+- Security builder: the wording of the question about fire and escape doors, and the facts about one door lock (#1874).
+- One real courier payout statement, for matching payouts with orders (#499). It stays on the owner's computer, never on GitHub.
+- Connecting Figma to Claude, for the open design checks (#1609).
+- Two GitHub secrets once #1878 is merged (steps in that PR).
+
+**Open milestones:** TMEBD launch, S5 (payments, couriers, orders) and S8 (hardening and launch) come first; then P4 admin growth and P3 other builders. Numbers: `python3 tools/status/status.py`.
+
+## 0-dec24-merged. How the parts merged on 23–24 Dec work (details in the linked documents)
 
 **Orders, parcels, returns**
 - **Status emails (#508):** Out for delivery, Order delivered and Delivery attempt failed, once per parcel and status, on by default, each with a switch under Settings → Notifications. None for a store pickup.
-- **Review request email (#559):** off until staff switch it on; hourly job, 3 days after delivery (1–30), accounts only, never for old orders. The link ends in `#write-review`, which the product page does not open yet. Staff can record that someone wants no more of these emails (#1785).
-- **Returns (#230, #346):** a signed-in customer can ask for a return within "Replacement period (days)" (Business settings; empty = not offered). Staff get an email, receive the goods and refund or exchange; nothing is refunded automatically. Return reasons are seeded. The form's Figma check is pending (#1609).
+- **Review request email (#559):** off until staff switch it on; hourly job, 3 days after delivery (1–30), accounts only, never for old orders. The link ends in `#write-review`, which the product page does not open yet. Every one carries a stop link; customers can also stop them in their account, and staff can record it (#1738).
+- **Returns (#230, #346):** a signed-in customer can ask for a return within "Replacement period (days)" (Business settings; empty = not offered). Staff get an email, receive the goods and refund or exchange; nothing is refunded automatically. The customer sees a text per return state (`returnStates` in `lib/order-return.ts`, `docs/architecture/tracking-feed.md`). Return reasons are seeded. The form's Figma check is pending (#1609).
 - **Exchange and phone orders with Medusa's own screens (#346, #348):** an exchange reserves the replacement only when it has an outbound delivery method. A converted draft order already has one unpaid payment: mark that one paid, do not add a second. Tested over the admin API, not yet clicked through on staging.
 - **Pickup hold (#524):** built, off for both clients (`payments.pickup_hold_hours` empty). When on, unpaid and unpacked pickup orders are cancelled after that many hours, counted from the switch-on for older orders. An expiry that is undone leaves the order payable (#1790).
-- **Cash of a parcel (#1744, #1750):** the first packed parcel still in the order collects all of it, the others 0; the amount is saved when the parcel is booked or shipped. Read it only through `parcelCod`; `null` = staff must check.
+- **Cash of a parcel (#1744, #1750, #1873):** the first packed parcel still in the order that can hold cash collects all of it, the others 0; the amount is saved when the parcel is booked or shipped. Read it only through `parcelCod`; `null` = staff must check.
 - **Labels (#495):** Order queue → Print labels, 100 × 150 mm or four on A4, at most 50 orders. **Packing (#1779)** uses the location that holds the order's reservations; a set reserved at two locations is first moved to one (steps in PR #1812). Cancels are refused while an order change is open (#1751).
 
 **Catalogue and stock**
@@ -69,15 +117,9 @@ Lead decision (b), the owner may overrule; nothing changes while a client has on
 - A save revalidates the storefront tag `builder` and purges `/` and `/package-builder` (ready-made package prices). Stored quotations keep their lines and totals; saved packages are re-priced live (owner, 15 Dec).
 - Not built: Security/Network/PC tabs (builders do not exist), staff-defined ready-made packages (no data model; the hub's presets are in `apps/storefront/src/lib/builder/packages.ts`), Figma's "fixed price per device" and "always survey" pricing methods and per-builder "Applies to" (CCTV only), Builder insights (#569).
 
-## 0-dec19-access. Medusa's admin can run without Cloudflare Access (owner decision, 19 Dec 2026)
+## 0-dec19-access. The admin can run without Cloudflare Access (owner decision, 19 Dec 2026)
 
-The owner finds the emailed Access code too annoying and decided to take Access away from the admin, knowing it exposes Medusa's login page to the internet. PR #1474 (with the security review's fixes).
-- **Switch:** `ADMIN_ACCESS` in the server env file (default `on` = unchanged). With exactly `off`, Caddy's `admin.` host skips the `forward_auth` check (#676) for Medusa's admin only; any other value keeps it (fail closed). **The CMS (`/cms`, `/_next`) stays behind Access in every mode** (Payload has no second factor), so it needs a path-scoped Access application before the host-wide one goes. Caddy reads the value at start: recreate (`up -d caddy`), not reload.
-- **deploy.sh with `off`:** refuses without `AUTH_MFA_ENCRYPTION_KEY` (now passed to the backend; staff can enrol TOTP), while the CMS runs with no account, and while any staff account has no two-factor (override `ADMIN_ACCESS_ALLOW_NO_MFA=yes`, logged every deploy); the smoke test expects Medusa's login, `robots.txt`, `/cms` 403 and logs `⚠⚠⚠ … NOT behind Cloudflare Access` every deploy.
-- **Limits (both modes, IPv6 by /64):** staff sign-in and `/auth/session` 10/min + 40/h per IP; failed logins 10/IP and 5 per email **per network** (/24, /64), 50 per account overall (no lock-out of the owner from elsewhere); `/auth/mfa/*` 5/min + 20/h (core voids a challenge after 5 wrong codes, pinned); reset 10/IP + 3/email per 15 min; register 5/IP/h; verification 10/IP/15 min; CMS login 5/min + 20/h and CMS forgot-password 10/IP + 3/email, on the decoded route. `admin.` sends noindex and a disallow-all `robots.txt`.
-- **Order and owner checklist** (strong unique passwords, remove unused accounts, everyone enrols two-factor, Cloudflare rate-limit rule, clearing a lock in Redis): `docs/runbooks/cloudflare-access.md` "Turning Access off". Forcing every staff member to enrol is #289 (Medusa cannot); until then deploy.sh refuses `off` while anyone has not enrolled. A locked account: `infra/scripts/clear-staff-lock.sh <env-dir> <email>`.
-- The staff sync (#1416) keeps the **Shop staff** group up to date and logs that Access is off. Keep `CF_ACCESS_*` in the env file.
-- The §2 decision "Admin protection: Cloudflare Access" is now optional per installation for Medusa's admin.
+`ADMIN_ACCESS` in the server env file, default `on`. Before setting it to `off`, follow the order and the owner checklist in `docs/runbooks/cloudflare-access.md` ("Turning Access off"): the deploy refuses `off` until its conditions are met, and the sign-in limits are listed there. Any other value keeps Access. **The CMS (`/cms`) stays behind Access in every mode.** A locked staff account: `infra/scripts/clear-staff-lock.sh <env-dir> <email>`. The staff sync (#1416) keeps the **Shop staff** group up to date in both modes; keep `CF_ACCESS_*` in the env file.
 
 ## 0-dec19. CMS info and policy pages (#530, #250) — merged, not used by the shop
 
@@ -108,11 +150,8 @@ Merged (PR #1473). Policy template #250 is still open, so #851 stays open.
 
 Settings → Notifications edits the `notifications` shop setting (no migration, no new module). Each event has email, SMS and push: on/off, subject (email) and a body in English and বাংলা. Variables are an allow-list (`{customer_name}`, `{order_no}`, …); an unknown name is a 400. Nothing saved, or an enabled email with a blank subject and body in that language, keeps today's built-in email. Email off sends nothing. SMS and push have no provider: an enabled template is logged and not delivered. HTML is escaped, including the template text. `GET`/`POST /admin/settings/notifications` need `settings.view` / `settings.edit` and a save is audited `settings.notifications.update`. The value is not on the store API.
 
-## 0-dec18-afternoon. v0.17.0 + v0.17.1 live; Cloudflare staff sync; returns policy; wiki (18 Dec 2026)
+## 0-dec18-afternoon. Builder, SEO, staff sync, returns policy, wiki (18–23 Dec 2026)
 
-**Live on Arvex: v0.17.1** (tag on 046ca33c, deployed 07:54 UTC). v0.17.0 (5dbc8a54) went out at 06:50 UTC. Both passed CI on `main`, the deploy smoke test and live checks.
-
-**v0.17.0 holds:**
 - **#1404 builder** (owner review of the live builder; issues #1405–#1409):
   - a place sets the starting cameras (home 4, shop 4, office 8, factory/warehouse 16; a count the customer changed is kept);
   - steps 1–2 show "Starting package (sample)" with Next instead of Add to cart;
@@ -134,31 +173,16 @@ Settings → Notifications edits the `notifications` shop setting (no migration,
   - set up and verified live on 18 Dec: the group is included in the admin's reusable policy, and the token is an **account** API token with Access groups Edit, **IP-restricted to the server**;
   - **if the server's IP changes, edit the token's IP filter.** Runbook: `docs/runbooks/cloudflare-access.md`.
 
-**v0.17.1 holds:**
-- **#1417:** the admin's "Forgot password" now emails staff a reset link (`auth.password_reset`, `actor_type user`, switched-on accounts only, 15 min). Tested live on the owner's account (201, sent; awaiting the owner's inbox confirmation).
-- Stale docs fixed: Lighthouse on main only, no staging, Node 26, the lead merges, architecture status, staff guide roles.
-
 **Search Console (owner, 18 Dec):** 2 non-critical Merchant listings issues are fixed by #1413 (validate after a recrawl). Product snippets "review/aggregateRating" come only from real reviews (#1411, no code). Indexing (#1412) was checked:
-- the 273 noindex pages are by design (no photo, or `/bn` untranslated);
-- robots 2 = filter + search; redirect 1 = http→https;
-- **do not "Validate fix" the noindex row.** Photos are the lever.
-
-**Staff:** the TMEBD CEO is invited as **Manager** and is in the Shop staff group. **Owner to do:** Resend the invite (it predates the invite email), then change the role to Owner after acceptance (Owner cannot be invited directly, by design).
-
-**Search Console metrics setup (half done, 18 Dec):**
 - Done: Google Cloud project `arvex-seo`, Search Console API enabled, and a service account with no project roles.
 - **Left:**
   1. Add the service account as a **Restricted** user in Search Console. It failed with "email not found", which is Google propagation; retry later.
   2. **The owner** creates the JSON key and pastes it with property `sc-domain:<domain>` (the lead must not create or handle the key).
 - Bing key is optional; the SEO Center does not call Bing.
 
-**Wiki (owner, 18 Dec):** github.com/<repo>/wiki, **public**. 45 pages: staff guide (12), admin screens (23), developer guide (9), Home + sidebar. Drafted by 3 helper agents, reviewed and scanned for secrets by the lead. Wiki repo: `tech-ecommerce.wiki.git`. **Update it when features change.**
+**Wiki (owner, 18 Dec):** github.com/<repo>/wiki, **public**. Wiki repo: `tech-ecommerce.wiki.git`. **Update it when features change.**
 
-**Open:**
-- Grok 3 staff-access PRs: #290 in PR 1610 (security review each); the others not started.
 - **Staff session revoke rule (#290, PR 1610):** switching an account off sets `staff_security.sessions_revoked_at` to the start of the next second (never cleared). `/admin/*` answers 401 to a bearer token whose `iat` is before it, and to a cookie session made before it (`staff_signed_in_at`, ms); 403 "switched off" while the account is off. `/auth/*` drops such credentials, and every credential of a switched-off account, so nothing can be refreshed or made into a session. It also cancels pending invites that person sent and deletes their MFA factors and recovery codes (audited). Assigning the Developer role only ends sessions. **Not revoked:** a password-reset link issued before the switch-off (the account answers 403 while off). Payload access: #292.
-- Photos for 587 products.
-- Recheck Search Console counts in about 2 weeks (#1412).
 
 **Builder: several PoE switches (#1353, 22 Dec):** when no single in-stock switch powers every cabled IP camera, the engine (`poePlan` in `builder-engine.ts`) lets a PoE NVR's own ports take what they can, then picks the cheapest in-stock set of **one switch model, up to `MAX_POE_SWITCHES` = 4**, for the rest; more than that is a `missing_part` (request / ask an engineer). It stays one `poe_switch` line with `quantity` N, so `picksOf`/`reopenPicks`, saved packages, the cart and the PDF carry it as `{ variant_id, quantity: N }`. Port check: the first switch's uplink goes to the NVR's LAN port (or the router) and **each further switch's uplink takes a PoE port of the one before** (without an `uplink_ports` value of 2 or more, see #1518 below): 32 cameras on the live snapshot take 3 × 16-port, not 2. `Fix.quantity` and `Option.quantity` (absent = 1) carry the count; a picked switch is set to the units needed (the pick's own quantity is ignored, so a stale count never keeps extra switches). Single-switch results are unchanged.
 
@@ -180,129 +204,41 @@ Settings → Notifications edits the `notifications` shop setting (no migration,
   - disk: the first disk recommended for the days asked.
 - Days are 7/15/30/60 (90 dropped). Bangla copy follows the Bangla frames, with Latin digits.
 
-## 0-dec18. Overnight 17→18 Dec: v0.13.0 → v0.16.0 live, Grok sessions, settings merge bug (18 Dec 2026)
-
-**Live on Arvex: v0.16.0** (tag 21bb9200, deployed 21:45 UTC 17 Dec). Releases tonight, each tested on `main` and checked live:
-- **v0.13.0:** #1382 builder System before Cameras, camera list follows the system (99 analog / 165 IP instead of 289), best 8 + filters; #1378 (#1377) indoor default no longer the 1MP camera (2MP ৳400), recorder-check wording, "1 disk bay", cable in metres.
-- **v0.14.0:** #1383 Quick quote extra places as a [−] n [+] stepper; #1380 "+ Compare" on similar products; #1384 CI by area.
-- **v0.15.0:** #1392 blog/buying guides (Payload; **invisible while the CMS is off**: routes 404, no links, no sitemap); #1381 All Brands one-track A–Z bar; #1394 (#1379) cable/conduit in metres in cart package and PDF quote, a length counts as one item ("Your cart (108)" fixed); #1391 midnight-safe price-pill e2e.
-- **v0.16.0:** #1393 nightly **SEO issues report** (admin SEO page; job 03:45 Dhaka, first run expected 18 Dec night); #1396 feed exclusions report and Dhaka/outside shipping in the Google feed, `/feeds/status`; #1400 **settings save replaces the value** (see below); #1399 backend integration timeout 25→40 min; #1398 GA4 runbook.
-
-**Feed status on live (v0.16.0):** 475 products in the Google feed, **587 left out for no photo**, 33 noindex, 14 per metre. Photos are the biggest feed/SEO gap. Feeds are still **not submitted** (Merchant Center waits for the stock count).
+## 0-dec18. Settings values and local tests (18 Dec 2026)
 
 **Settings merge bug (fixed in #1400):** Medusa's generic `updateShopSettings` **deep-merges JSON objects** (probed on Postgres: a removed key, even nested, stays; arrays and scalars are replaced). The settings workflow (save and undo) now uses `replaceSettingValue` (`lib/shop-setting-value.ts`, one UPDATE, row kept). **Any new code that writes a `shop_setting` value must use it**, not `updateShopSettings`. `indexnow.ts` still updates (fixed-shape log, harmless). Test helpers: #1401 (PR open).
 
-**Grok sessions** (5 running, the owner prompts them; the lead reviews and merges). Brief scopes are in §0-dec17-evening; Grok 5 = SEO Center (#529 plan with the lead's conditions on the issue). State at handoff:
-- Grok 1 (category/search): #1381 merged (lead wrote its e2e).
-- Grok 2 (product page): #1380 merged (lead fixed its stale e2e).
-- Grok 3 (staff access): all six plans got the lead's decision on 18 Dec (#290 opt 1 first; #288 opt 2 = cookie stays 10 h; #289 opt 1; #287 **opt 2 = custom roles cannot hold staff.manage, cost.edit, customers.export, audit.export, refunds.create**; #293 opt 1; #291 design only). No PRs yet.
-- Grok 4 (blog): its 5 stacked PRs were replaced by the lead's #1392 (merged). Continue from `main`.
-- Grok 5 (SEO): #1393, #1396, #1398 merged. **#1395** (SEO Center screen) needs a `main` update + conflict fix. **#1397** (metrics) **changes requested**: drop OAuth for a read-only service account, no `business.manage` scope, Business Profile as "awaiting access", 403 tests per write, Run-now cooldown.
-
-**Worktrees:** Grok 5 worked in the main checkout (`tech-ecommerce`) on 17 Dec and switched its branch; the lead now works in `~/PycharmProjects/te-lead`. Every agent needs its own worktree.
-
-**Gotchas from tonight:**
-- The backend integration suite now takes 20–24 min; if it nears 30, split it into two jobs.
 - `pnpm install` in a fresh worktree also needs `pnpm -C packages/tokens build` before storefront tests, and `pnpm typecheck` (not bare `tsc`) for route types.
 - Local integration tests work against the `technova-postgres-1` container: `DATABASE_URL=postgres://technova:technova@localhost:5432/medusa CLIENT=tmebd TEST_TYPE=integration npx jest --runInBand <spec>` in `apps/backend`.
 
-## 0-dec17-evening. Builder P0 hotfix v0.12.2, builder fixes in flight, Grok sessions, CI by area (17 Dec 2026)
-
-**v0.12.2 is live on Arvex** (tag dfc0171c, PR #1375, deployed ~21:05 Dhaka). The owner found "Prices couldn't be loaded" on every builder step after the first answer:
-- **Cause:** the storefront sends `seen_prices` on every re-price; the backend's `EvaluateBody` (strict zod) did not list it, so every re-price was a 400. The go-live check only loaded pages, so it never re-priced. **Fixed** in the validator (bounds match the storefront filter), with unit and integration tests.
-- **Also fixed:** steps ticked the last *priced* result (System, recording, days, cable), so a new click showed the old tick while pricing was pending or failed. Now a stale result has the shopper's own choices laid over it (`chosenAnswers`); once fresh, the engine's answers win (it derives `system` from the camera picks).
-- **Verified live in a browser:** a change re-prices, the System tick follows the click, the Review step loads. The storefront logs show no "package builder call failed".
-
-**Merged, not yet released:** #1378 (closes #1377):
-- indoor spots now take untagged cameras (the default package no longer uses the only tagged-indoor model, a 1MP); outdoors needs an outdoor/both tag or IP66+;
-- a swap keeps the mount;
-- data gaps are reported per mount;
-- the recorder check has no nested brackets;
-- "1 disk bay";
-- cable/conduit reads "· 125 m" (BN "মি.");
-- the summary context line is not link blue.
+## 0-dec17-evening. Gotchas (17 Dec 2026)
 
 Every camera showing as in stock is **by design** (stock tracking is off on Arvex until the stock count).
-
-**Open PRs at handoff** (all checks running, none failing):
-| PR | What | Next |
-|---|---|---|
-| #1382 (closes #1376) | **System before Cameras**; camera options follow the system (hybrid: both), no price-on-request, best first by priorities, `Option.brand`; list shows the **best 8 + "Show all"**, chips for MP band / brand / colour at night (owner decisions 17 Dec, on the issue). Reviewed, fixes in. | Merge when green → with #1378 and #1383 tag **v0.13.0** (feat = MINOR) → deploy → live check |
-| #1383 | Quick quote "extra places" as a labelled [−] n [+] stepper (owner: the old "+" text link was hard to find) | Merge with #1382 |
-| #1384 | **CI by area** (owner decision): backend integration only for backend/shared/clients/lockfile/CI/unknown paths; e2e + CMS smoke only for storefront/e2e/ui/tokens/shared/clients/lockfile/CI/unknown; Lighthouse moved to push on `main` + manual. `docs/WORKFLOW.md` updated. | Merge when green |
-| #1380 (Grok 2, #192) | "+ Compare" on the similar-products side list (Figma 198:3847). The lead pushed the stale e2e test fix to the branch. | Re-check CI, look at it on a local build, merge |
-| #1381 (Grok 1, #166) | All Brands A–Z one-track bar, sticky below `lg`. Required checks are green. | Waiting on Grok's e2e test (asked on the PR); lead does the Figma side-by-side (252:44101) |
-
-**Grok sessions (owner, 17 Dec):** four Grok sessions work in parallel; the lead reviews and merges every PR. Each has its own worktree. Briefs, given to the owner (paste-ready):
-1. Milestone 3 (category, filters, search): #162, #166, #165, #151, #153.
-2. Milestone 4 (product page): audit first, then gaps: reviews/Q&A #188–#191, #325–#327, PDP #168 children, compare #192, #183.
-3. Staff access (backend + admin only): #290, #288, #289, #287, #293; #291 plan only. They post a plan and wait for the lead's 👍 before anything with a migration or login change. **Security review on every PR.**
-4. Blog and guides on Payload (CMS stays **off** in prod: blog routes 404, no links): #516, #519, #522, #525, #145.
-
-Kept out of all four briefs: the Package Builder (the lead's area). Grok PRs so far have no screenshots (no browser), so check them on a local build before merging. When the lead pushes to a Grok branch, say so on the PR (Grok must `git pull` first).
-
-**Issues filed today:** #1376 and #1377 (above), #1379 (cart package group and PDF quote still show cable as a bare count).
-
-**Gotchas from today:**
-- **Deploy:** the server's repo copy is a **detached checkout of the last tag**, so `git pull` fails. Run `git -C ~/tech-ecommerce fetch --tags origin && git -C ~/tech-ecommerce checkout vX.Y.Z`, then `deploy.sh /srv/arvex-prod vX.Y.Z`.
+- **Deploy:** the server's repo copy is a **detached checkout of the last tag**, so `git pull` fails: run `git fetch --tags origin`, check out the new tag, then `deploy.sh` (`docs/runbooks/deploy.md`).
 - **Token lint:** `tokens/no-hardcoded-values` reads an issue number like `#1377` in a storefront **test or source string** as a hex colour. Write "issue 1377" instead (comments are fine).
 - **Strict request bodies:** a new field the storefront sends must also be added to the backend's zod body, or every call fails with 400. A unit test on the body now guards `seen_prices`.
-- **Local `tsc`** in the storefront and backend reports missing Payload / qrcode / svg-to-pdfkit types on this Mac. These are pre-existing; CI is clean. The cms-* and web-manifest vitest suites fail locally for the same reason.
+- **Local `tsc`** in the storefront and backend reports missing Payload / qrcode / svg-to-pdfkit types. These are pre-existing; CI is clean. The cms-* and web-manifest vitest suites fail locally for the same reason.
 
-## 0-dec17. CCTV Package Builder is live on Arvex; v0.12.0 and v0.12.1 (17 Dec 2026)
+## 0-dec17. The Package Builder is on for Arvex by a runtime switch (17 Dec 2026)
 
-**Owner, 17 Dec ~13:00 Dhaka: "now deploy... and enable the cctv build on production".** Done:
+- **Switch-on:** the builder is on **at runtime**: shop setting `theme.flags.package_builder = true` (saved through `updateShopSettingWorkflow` as the system, storefront revalidated). `clients/arvex/client.json` `features.packageBuilder` stays `false`; the runtime flag wins. **To switch off:** Admin → Settings → Theme & layout → untick the builder. Error/404 pages still read `client.json`, so they show no builder link (minor).
+- **Catalogue loader:** it needs the git-ignored `data/tmebd/builder_attributes.csv` and `products_raw.tsv` next to `data/arvex/.out/erp_snapshot.json` in whatever checkout builds the merged file. Scripts copied into the backend container must go to `/tmp` (the image is read-only) and resolve `@medusajs/framework/utils` with `require.resolve(..., { paths: ['/app/apps/backend/.medusa/server/src'] })`.
 
-- **v0.12.0** (tag on `main` 58ee11f9): the builder work of milestone 10 (Bangla, phase B gaps, cart package group, PDF quote, installation by phone, Wi-Fi/4G cameras, step 1 questions, step 6 cable stepper, phone package bar, one-line package in cart/checkout), plus media library + PDF documents (#808), audit CSV export and History (#732), staff invites with location scope (#752), tablet 834 px fixes (#729), photo batch 2, 35 verified maker specs (#74). **Three additive migrations:** `Migration20261217063000` (media `media_item`), `Migration20261217061500` (staff-invite `location_id`), `Migration20261217061501` (staff-rbac `location_id`). No new env vars. Notes: `gh release view v0.12.0`.
-- **v0.12.1** (tag 85acf2c2): #1360 (#1336) step 2 "What matters most" chips (priorities + colour at night + audio in one row) and the spare-channel note. Live 17 Dec 13:49 Dhaka.
-- **Catalogue load on Arvex after v0.12.0** (backup `arvex-prod/db/manual/20261217T070122Z` first): merged file rebuilt from the v0.12.0 inputs with `--from-snapshot` (the 16 Dec ERP snapshot), streamed into the backend container, dry run → load → second run. Result: **0 product creates/updates (no price changes)**, `power` options +solar/+battery/+usb_5v (loader step 3c, #1369), `connection` and `hdd_surveillance` created; live values connection 63, power 43, hdd_surveillance 4. `flag-product-checks.js apply`: 21 more products flagged (none drafted). Search reindexed: 1,109 products.
-- **Builder dry run on the live snapshot:** 36/40 builds ok, no anomalies; the 4 incomplete are the 32-camera IP builds (one PoE switch cannot power 32 cameras → #1353).
-- **Switch-on:** the builder is on **at runtime**: shop setting `theme.flags.package_builder = true` (saved through `updateShopSettingWorkflow` as the system, storefront revalidated). `clients/arvex/client.json` `features.packageBuilder` stays `false`; the runtime flag wins. **To switch off:** Admin → Settings → Theme & layout → untick the builder. The admin is behind Cloudflare Access, which the lead cannot pass; it used a one-off `medusa exec` script in `/tmp` of the container (removed afterwards). Error/404 pages still read `client.json`, so they show no builder link (minor).
-- Live check: `/package-builder`, `/bn/package-builder`, quick quote (4 cameras ৳19,630, "Installation: price confirmed over the phone", all checks passed), PDF quote routes answer.
+## 0-dec16. Forms, CMS decisions, owner decisions, installation by phone (16 Dec 2026)
 
-**Open for the owner (switch-on checklist #572):**
-1. **Cloudflare rate-limit rule** (the Free plan has one): the expression is in `infra/README.md` §5b (#709). `/api/builder/quote` is limited by the backend.
-2. Staff told about the Hero C banners and the call-back requests (admin handles call-backs; no response time promised).
-3. `deploy.sh` cannot verify the private bucket: Cloudflare → R2 → `arvex-private`: public access off, no custom domain (or set `CF_ACCOUNT_ID` + `CF_R2_READ_TOKEN` so it checks).
-
-**Lead to-do:** Figma side-by-side before closing #1343 (PM-01 228:9146, Bangla 250:16528) and #1340 (P-02d 240:12139, Bangla 258:33536); open the Builder rules and media library screens in a browser (needs the owner's Access session). Remaining milestone 10 issues: #1353 multi-switch, #1352 data gaps, #1344 camera groups, #1341 rack/monitor add-ons, #1339 step 5, #1338 option cards, #1337 step 3 cards, #1334 umbrella, #610 leads, #600/#603 share, #607/#225 saved packages, #569 insights, #1072, #575/#572/#592/#594/#598/#566/#545 (umbrellas or awaiting QA boxes). Cleanup later: old worktrees (`~/.gemini` Antigravity, scratchpad `wt-*`, `tech-ecommerce-wt-*`).
-
-**Agents:** owner rule 17 Dec: **no new agents and no new agent work until the owner says** (memory `feedback-agent-concurrency`). The lead reviews, merges and does small fixes itself.
-
-**Gotchas from today:** the catalogue loader needs the git-ignored `data/tmebd/builder_attributes.csv` and `products_raw.tsv` next to `data/arvex/.out/erp_snapshot.json` in whatever checkout builds the merged file. Scripts copied into the backend container must go to `/tmp` (the image is read-only) and resolve `@medusajs/framework/utils` with `require.resolve(..., { paths: ['/app/apps/backend/.medusa/server/src'] })`. `backup.sh` is run from `~/tech-ecommerce/infra/scripts/` (not from `current-release`, which is a file).
-
-## 0-dec16. Crash fix, CMS foundation, Figma matches, photos and SEO copy (16 Dec 2026)
-
-Same rule as below: no hostnames, addresses, keys, account ids or personal emails here.
-
-**Releases on 16 Dec** (`gh release view <tag>` has the full notes):
-- **v0.9.1:** city thanas, QA fixes #1275–#1279, inline phone checks on every form, product card stories, hero carousel progress bar, area combobox, stock-alert polish (#731).
-- **v0.9.2:** **storefront restart under crawl load fixed** (incident #1306, PR #1309), and the Bangla shop name in LocalBusiness JSON-LD on `/bn` (#1305).
+- **Storefront restarts under crawl load** (incident #1306, fixed in PR #1309):
   - The container healthcheck now calls `/api/health` (process only, internal), and the deploy smoke test loads the home page.
   - The proxy's redirect and top-category lists never hold a request more than 300 ms.
   - `process:` log lines give the start, memory warnings and the exit cause. After a restart, run `dc logs storefront | grep "process:"`; no `process:` line before the new start means a SIGKILL.
-  - Load test in `perf/crawl/`.
   - Env change on the server: storefront memory limit **1536m** (heap stays 768 MB).
-- **v0.10.0:**
-  - **Forms keep what was typed** after a failed submit (shared `useKeptForm` in `@technova/ui`, #1311). Errors clear on edit.
-  - The shared `PhoneInput` caps a BD number's digits, including the `+880 0…` and `00880` forms.
-  - "Needed by": click-to-open picker, no past dates, at most 2 years ahead (browser and server).
-  - One shared **NoPhoto** placeholder everywhere a product photo can be missing (#1310).
-  - **Payload CMS foundation, switched off** (#1308, see below).
-- **v0.11.0** (releasing):
-  - discontinued products with a successor link and an optional 301 (#179, #1312, #1318);
-  - compare tool to Figma T-05 and M12 (#1320);
-  - X vs Y pages to F-49/T49/M29, with admin-written content (#1322);
-  - wishlist Share List and Add All to Cart (#1319);
-  - admin products overview cached by a DB fingerprint (#1321: about 1.1 s to milliseconds);
-  - product SEO widget: canonical override, Merchant Center switch, GTIN/MPN, SERP preview (#1323);
-  - dark-mode admin login logo (#1317).
-  - Migrations: `attribute.better` and `comparison.content`, both nullable.
+- **Forms keep what was typed** after a failed submit (shared `useKeptForm` in `@technova/ui`, #1311). Errors clear on edit.
+- The shared `PhoneInput` caps a BD number's digits, including the `+880 0…` and `00880` forms.
+- "Needed by": click-to-open picker, no past dates, at most 2 years ahead (browser and server).
+- One shared **NoPhoto** placeholder everywhere a product photo can be missing (#1310).
 
 **CMS (Payload) — merged, OFF.** Owner decisions are in issue #1308 and in `docs/sprints/cms-payload-plan.md`:
 - **Where it runs:** admin at the admin host under `/cms`, behind the existing Cloudflare Access app, in its own `storefront-cms` container (compose profile `cms`) on its own `cms` network.
 - **Media:** a **separate R2 bucket** with a public media subdomain and a token limited to that bucket and the server's IP (created 16 Dec; the owner holds the keys).
-- **Security:** two security reviews passed (findings 1–10, N1–N7 and N2b fixed). The CMS smoke tests run in CI.
 - **Switch-on, with the owner:**
   1. Set `PAYLOAD_SECRET`, `PAYLOAD_OWNER_EMAIL`, `PAYLOAD_S3_*` and `COMPOSE_PROFILES=storefront,cms` in the env file. The owner pastes the keys, never through Claude.
   2. Check `free -m`, and watch RSS during a 20-image upload.
@@ -324,35 +260,13 @@ Same rule as below: no hostnames, addresses, keys, account ids or personal email
   - cash-on-delivery advance skipped.
 - **Photo sources:** the `neverFetchHosts` rule stands. Batch 1 (#1313) used already-downloaded official Dahua/Hikvision images as a **one-time exception**. Images shared across models were dropped, and so were inexact model matches.
 
-**Data and ops done on 16 Dec:**
-- **SEO meta** (title and description, EN + বাংলা) for the **115 published products that had none**. Fill-empty only, after a DB backup. Admin "Missing SEO" went from 188 to 73; the rest are drafts.
-- **Photo batch 1:** 92 official images for **42 products**, built with `media build`, uploaded with `media upload` and attached on the server with `attach-images.js`. Sources are logged in `photo-sources.csv` (#1325). About 590 published products still have no photo.
-- **222 macOS `._*` junk files** deleted from the product photo bucket.
+**Operations:**
 - **Cloudflare cache rule** for `/api/search/suggest`: follows the origin's `Cache-Control`, since #162 `public, max-age=60, stale-while-revalidate=600` without `s-maxage` (Cloudflare serves no stale copy with it). To check on the live zone after the deploy: a prefix asked again after 1 to 11 minutes answers `UPDATING`.
-- **Live GTIN count:** 0 products have a GTIN, so the new check-digit rule removes nothing from the feeds.
 - **Daily status report:** regenerate it on demand with `gh workflow run daily-status.yml`.
 
-**Process lessons:**
-- **Local release gate:**
-  - Failures under machine load are usually false. Re-run the failing file alone on the gate commit before deciding.
-  - Ask agents to pause local e2e while a gate runs.
-  - A merge to main during a release cancels main CI.
 - **Merge scripts:** never `pgrep -f` for a pattern the waiting script's own command line contains (it waits on itself), and don't grep release logs for `exit 1` (the gate prints "e2e exit 1" per client). Run merges as one sequential chain.
-- **Upload commands:** the owner prefers giving one command. Secrets go in a private local env file the owner edits (`~/.arvex-r2.env`, mode 600); Claude only checks lengths.
+- **Upload commands:** the owner prefers giving one command. Secrets go in a private local env file the owner edits (mode 600); Claude only checks lengths.
 - `medusa exec` scripts copied to `/tmp` must `require.resolve(..., { paths: ["/app/apps/backend"] })` for Medusa packages.
-
-**Open (owner unless noted):**
-- Wishlist screenshot sign-off (#196).
-- CMS switch-on (above).
-- Staff: "higher/lower is better" on number attributes; "Our verdict" texts for comparison pages.
-- **Photo batches 2+:** allowed hosts, distributor packs or own photos only. 11 batch-1 products had no exact match.
-- 9 products with thin source data need better descriptions (list on #1313).
-- External checks: Merchant Center (#504), Meta Commerce Manager (#510), production Lighthouse (#1098).
-- **Lead:**
-  - #1316: discontinued follow-ups (Antigravity);
-  - #1324: warn about canonical targets that are noindex or redirected;
-  - #912, #303, #304 remaining parts (#304 code merged; boxes to verify).
-- TMEBD launch date and host still open (#96).
 
 **Package Builder: installation priced by phone (#1328, 16 Dec, owner decision).** Admin → Builder rules → Installation pricing: *By price bands* (the default; the bands, the above-15-ft extra and the engine behave as before) or *Confirmed by phone*. With phone the engine returns `installation.mode: "phone"` with no amount, `totals.installation` is null and `totals.total` is the parts only; the survey fee is never shown (`survey.fee` null); no band survey quote; travel and height are not asked in step 6. Every surface (summary, review step, Quick quote, ready-made packages, the hub note) says "Installation: price confirmed over the phone", EN and বাংলা, with no amount and **no response time anywhere** (a test scans the builder copy). The bands are kept while phone is on. The client's preset is `builder.installationPricing` in `client.json` (Arvex: `phone`; default `bands`): it seeds the setting, and a saved setting without a value falls back to it. Next to the installation line the shop's hotline (a `tel:` link) and a WhatsApp button show on the package summary, the review step, Quick quote and the hub note (both from the business details in admin settings, each hidden when empty), until the request forms (#610) ship. The cart line (#594) must follow `installation.mode === "phone"` the same way. Audit action is the usual `settings.builder.update`.
 
@@ -363,23 +277,12 @@ Same rule as below: no hostnames, addresses, keys, account ids or personal email
 - **Header "Offers & Deals"** (top row and phone menu) shows only while a campaign, the flash deal or a public coupon is live, decided in the layout from the cached reads (same tags, no shorter expiry).
 - Owner decisions: one product set per campaign (no category tabs). Left out as unbacked: bank/wallet offers and Figma's other offer types.
 
-## 0-dec13-evening. Arvex is public; releases v0.2.5 to v0.2.9 (13 Dec 2026)
+## 0-dec13-evening. Sign-in, photos and Cloudflare (13 Dec 2026)
 
-Same rule as below: no hostnames, addresses, keys, account ids or personal emails here.
-
-**Live:** arvexit.com runs **v0.2.9** (deployed 13 Dec, ~15:00 UTC). The pre-launch lock is off; the admin and `cms.` stay behind Cloudflare Access.
-
-**What each release brought** (`gh release view <tag>` has the full notes):
-- **v0.2.5:** wishlist (#1191) with price-drop alerts (#1208), compare and "X vs Y" pages managed in the shop admin (#1193, #1211), robots switches (#1218), SEO connections and verification tokens (#1216), `llms.txt` with showroom and categories (#1215), Web Vitals to GA4 (#1217), Lighthouse in CI (#1219), feed cache (#1209), `import-page-content` revalidates (#1210), privacy data map and release runbook docs.
-- **v0.2.6:** **origin JWT check for Cloudflare Access** (#1220): Caddy `forward_auth` to the `access-verify` service, so `admin.` and `cms.` refuse requests that did not pass Access even if the tunnel is bypassed. Needs `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file.
-- **v0.2.7:** **Google sign-in for customers** (#1228), admin **Home banners** page (#1230: hero, side and promo banners with photos, links, schedules; save shows within a minute, dates within ~11 min), generated hero and side banners (#1226), optional sign-in panel photo (#1227, #1225), redirects: 410 gone (#1222), CSV import (#1223), 404 log with one-click 301 (#1224), SEO title templates (#1221), LocalBusiness JSON-LD (#1214).
-- **v0.2.8:** search relevance (#1234: category first, `quality_rank`, short queries match word starts, brand counts, "/ m" on per-metre cables, no-photo placeholder in suggestions), home category strip = top-level categories only and fuller showroom cards (#1233: "Every day except Sunday", Open now and Today line in Dhaka time, map placeholder, Call and WhatsApp), Bangla summary on `/bn` only (#1231), Notify-me focus race fixed (#1236), photo source log (#1235). **Search was reindexed after this deploy** (1,121 products).
-- **v0.2.9:** listings (#1232): hybrid loading (two automatic loads, then a "Load more" button; `?upto=N` restores what was loaded, capped at 240 products; crawlable `?page=N` links kept, visually hidden), filters/sort/chips keep the scroll position, list view rebuilt (no clipping, small "Quick view" button for mouse users only), Quick View on hover only, clear Compare icon with active state, square card photos (owner decision; the Figma ratios are now out of date).
-- **Admin → Shop by need** (#1271, unreleased): staff edit the home "Shop by need" tiles (up to 5: category, title and short line EN/বাংলা, order) as the `shop_by_need` setting, same permissions as Home banners; unsaved or "Reset to defaults" = client.json `home.shopByNeed`, a saved empty list hides the section; the photo always comes from the category.
+- **Admin → Shop by need** (#1271): staff edit the home "Shop by need" tiles (up to 5: category, title and short line EN/বাংলা, order) as the `shop_by_need` setting, same permissions as Home banners; unsaved or "Reset to defaults" = client.json `home.shopByNeed`, a saved empty list hides the section; the photo always comes from the category.
 
 **Owner decisions (13 Dec, afternoon and evening):**
-- **Social sign-in:** Google now; **Facebook parked** (#1229 open, built, unmerged). **No auto-link by email** for any provider: a matching email is refused ("sign in with your mobile number, then connect from Profile"); Profile → Security connects or disconnects a provider; disconnect needs another way to sign in left. Security review passed after fixes (phone number fixed once set for Google accounts; 10 s timeouts).
-- **Facebook verification route:** Arvex has no documents of its own; it runs under TMEBD's business (sole proprietorship). Meta verification would use TMEBD's existing Meta business portfolio with TMEBD's trade licence and VAT certificate, the portfolio address must match the licence, and the owner's account needs **Full control** on that portfolio first. Personal tax and ID numbers never go on the site or in files.
+- **Social sign-in:** Google now; **Facebook parked** (#1229, closed). **No auto-link by email** for any provider: a matching email is refused ("sign in with your mobile number, then connect from Profile"); Profile → Security connects or disconnects a provider; disconnect needs another way to sign in left. Security review passed after fixes (phone number fixed once set for Google accounts; 10 s timeouts).
 - **Photos:** a "Photo coming soon" placeholder is better than a wrong or misleading photo. Photos come **only from the maker's own assets** (product pages, media centres, official stores, datasheets), exact model; cropping and background removal allowed; never from other shops or TMEBD's dummy site; never from hosts in `neverFetchHosts` (Hikvision, Dahua) or behind bot protection.
 - Category strip: top-level categories only. Showroom times keep Latin digits on `/bn` (earlier decision stands). Load more: hybrid.
 
@@ -387,50 +290,31 @@ Same rule as below: no hostnames, addresses, keys, account ids or personal email
 - **Cloudflare cache rule "Cache photos"** (zone → Caching → Cache Rules): `media.` host and `/_next/image*` are eligible for cache, TTL from our headers, Vary normalised. Photos now come from the edge. **Check caching with a GET, not `curl -I`:** HEAD requests show `DYNAMIC` even for cached files.
 - **Google OAuth app published** ("In production", External, basic scopes only, no logo so no verification needed). Branding: home, `/privacy`, `/terms`, authorised domain. Keys are in the server env file only.
 - **Search suggestions endpoint** `/api/search/suggest` needs `locale=en|bn`; without it the answer is empty by design (do not mistake that for an outage).
-- **Photo audit** (all 728 photos checked): 5 wrong photos removed (products show the placeholder and are auto-noindexed), 18 photos added from makers' sites. Automatic sourcing stopped at ~1 usable photo per 10 products. `rembg` lives in a scratch venv only, not in the repo.
-- Release scripts that wait for a merge must check the PR is MERGED before tagging (a merge loop that times out still exits 0).
 
-**Still open (owner unless noted):**
-- **Photos:** 652 published products have none. Fastest: distributor dealer photo packs (Hikvision, Dahua, EZVIZ, Imou) and shop photos of unbranded items, with the model in each file name or a sheet; the data helper matches, trims, whitens and uploads.
-- **Facebook:** Full control on TMEBD's Meta portfolio, then business verification, domain verification (DNS TXT), connect the app, switch to Live; then merge #1229 after its security review, set `FACEBOOK_APP_ID/SECRET`, point data deletion to the backend callback.
+**Still open (owner):**
 - **Product data:** what "Intercom Set TS-500" really is (photo removed); roll length and "per roll" label for the Uniview Cat 6 and Safenet Cat 7 cables; a price for "UTP Cat 6 Cable (per metre)"; per metre or per piece for 7 whole-priced cables; the Hikvision DS-1LN6UU/CCA cable is listed twice (keep one).
-- Optional: Cloudflare **Bot Fight Mode**; most of today's foreign traffic was crawlers and scanners.
-- Lead: commit the removal of the wrong source photo `data/tmebd/trimmed/1106.jpg`; decide on the long-running local demo stack (`demo` worktree); update the Figma card photo ratio note.
 
-## 0-dec13-postlaunch. First post-launch work, release v0.2.4 (13 Dec 2026)
+## 0-dec13-postlaunch. Forms protection, feeds, IndexNow, brand hub (13–19 Dec 2026)
 
-Same rule as below: no hostnames, addresses, keys or account ids here.
-
-**v0.2.4 contents** (PRs merged or in review on 13 Dec; check `gh release view v0.2.4` for the final list):
-- **#1180** admin sign-in: Caddy passes `/auth/mfa/*` and `/auth/verification/*` (Medusa 2.23's admin calls them; Caddy answered 404). Hot-patched on arvex-prod v0.2.3 before the release.
 - **#1179** Cloudflare Turnstile on the public forms (contact, notify/price alerts, requests, order lookup, register, reset password, reviews, questions). **Off until** `TURNSTILE_SITE_KEY` (storefront) and `TURNSTILE_SECRET_KEY` (medusa-server) are set. Fails closed on a bad token, open (logged `Turnstile check skipped`) on a Cloudflare outage or wrong secret.
 - **#1182** product feeds `/feeds/google.xml` (Merchant Center) and `/feeds/meta.csv`, same price and availability as the product page; only indexable, priced, single-variant products with a known stock state.
-- **#1185** every version tag gets a GitHub Release with notes (release.yml `github-release` job).
 - **#1190** speed: storefront images build without a backend, so `[locale]` pages are ISR (rendered on first visit, then cached); the shared catalogue data is under its own `catalog` tag and is **served stale and refreshed in the background** after an edit, instead of every page refetching it. Also the 2 MB cache limit fix for the product index, footer contrast, static `/llms.txt`, LCP image priority. Trade-off: an uncached page's first visit during a backend outage is a 500.
 - **#1187 / #1188** IndexNow and SEO Center (#511, #523). Pings Bing and the other IndexNow engines for changed indexable product and category pages; admin → **SEO Center** shows the status, "Submit all pages" (once an hour) and the indexable vs hidden product list with reasons. **`INDEXNOW_KEY` is production-only:** set it in the production env (`openssl rand -hex 16`), never staging; pings are also refused when `STOREFRONT_URL` is not a client production domain. After the shop is unlocked and the sitemaps are submitted, press "Submit all pages" once. Weekly owner routine: `docs/runbooks/seo-weekly.md` (#1186).
 - **#1181 / #1189** meta descriptions without unbacked "best price" / "official warranty" claims; brand pages get their own intro, why-buy text, FAQ and SEO (admin + `import-page-content`). **Migration** `Migration20261214090000` adds the nullable `brand.content` column: `db:migrate` runs in the deploy as usual.
 - **#165** brand hub extras (owner 19 Dec 2026). In the brand's `content` (no migration), edited in the brand drawer (Brands → page text), audited as `brand.content.update`: `official_partner` and `genuine` ticks (the hero badges show only when ticked), `series` chips (label EN/BN + a link to a page of this shop, query allowed, no `/bn`) and `best_sellers` (the staff pick of product handles; only this brand's products, others are refused with a 400 naming them). Best-sellers: `GET /store/brands/:handle/best-sellers` returns at most 10 in-stock, published handles ranked by units delivered in the last 30 days (the #1458 rules, `lib/brand-best-sellers.ts`, one aggregate per hour, no counts or PII); the storefront keeps in-stock ones and shows 5 (4 on phones) when at least 3 are left, else the pick as "Recommended", else nothing.
 
 **Ops gotchas:**
-- **Run `search:reindex` after the deploy that brings the search relevance fix (#1234)**: new index settings (category first, `quality_rank` ranking rule) and a new document field; until then search keeps the old order. Runbook: `docs/runbooks/search-reindex.md`.
 - **Cloudflare Web Analytics automatic injection must be off** (zone → Web Analytics / Speed settings): it injects `static.cloudflareinsights.com/beacon.min.js`, which our CSP blocks (console error, Lighthouse issue). Do not widen the CSP for it.
 - **Stock tracking is temporarily off on Arvex's published variants** (owner decision, 13 Dec) so products can be ordered before the stock count. The list of changed variant ids is saved on the server; **turn tracking back on for exactly those variants after the stock count**.
 - **Hold the Merchant Center feed** (do not submit `/feeds/google.xml`) until the stock count is in: availability would be wrong.
 - Owner to do: **create the Google Business Profile** for the showroom.
 
-## 0-dec13-night. Arvex is installed and loaded on a real server (13 Dec 2026)
+## 0-dec13-night. First real server: rules and gotchas (13 Dec 2026)
 
 Hostnames, addresses, accounts and staff emails are kept out of this public repo; the lead's private notes have them.
 
-**Owner decisions (13 Dec night):** start on the owner's own existing server instead of paying for one now (a dedicated host before real order volume); contact email **info@arvexit.com**; the owner gave the lead full power to take Arvex live and to publish AI-researched product copy **without per-batch review** (spot-check the top sellers instead), with up to 3 helper agents; Medusa Options and Collections stay unused.
-
-**Server:** the owner's shared staging server (2 vCPU / 5.8 GB, Ubuntu 22.04, amd64). It also runs the owner's other sites (nginx on 80/443, MySQL, Postgres, Redis): **never touch those**, and do not run `bootstrap-server.sh` there (it turns off root login, runs apt upgrade and restarts Docker). Arvex runs as a separate `deploy` user in `/srv/arvex-prod`, release **v0.2.3**, with memory caps lowered in its env file (stack ~0.6 GB idle). To move: back up, restore on the new host, point the tunnel.
-
-**Cloudflare:** Zero Trust Free; tunnel `arvex-prod` with routes for the apex, `www`, `api`, `admin`, `cms` → `http://caddy:8080` (DNS made by the tunnel); login by one-time PIN or Cloudflare; Access policy "Arvex staff" on two applications: **Arvex admin** (`admin.`, `cms.`) and **Arvex shop pre-launch lock** (apex, `www`, `api`). SSL Full (strict), Always Use HTTPS on. R2 buckets `arvex-media` (custom domain `media.`, transform rule "media: no sniffing, no scripts"), `arvex-private` (checked: no public URL, no domain), `arvex-backups`; one Object Read & Write token per bucket. Search Console domain property verified by the owner.
-
-**Backups:** nightly and before every deploy, encrypted to the owner's age key; **restore tested** 13 Dec (dump decrypted on the owner's machine, restored into a scratch Postgres: 1,221 products, 33 categories). The key is a classic X25519 key: the server's age 1.0 cannot use age 1.4's default post-quantum keys (`age-keygen -pq=false`).
-
-**Data on the server:** catalogue (1,221 products); Arvex's own copy for all 1,033 published products (`clients/arvex/import/copy.csv`, #1176); product notes, Bangla summaries and SEO for the same products and text for all 32 categories (`import-page-content`, #1174); photos for 463 products; search reindexed. 438 products are indexable (photo + own copy), 437 in the product sitemap.
+**Server:** Arvex shares its server with other sites of the owner: **never touch those**, and do not run `bootstrap-server.sh` there. How the installation is built: `infra/README.md`.
+**Backups:** nightly and before every deploy, encrypted; restore tested 13 Dec (`docs/runbooks/backups.md`, `restore.md`). The server's age 1.0 needs a classic key (`age-keygen -pq=false`).
 
 **Gotchas found on the first real deploy:**
 - **Admin sign-in** needs `POST /auth/session` through Caddy (#1173, in v0.2.3). Symptom: the login form spins and resets.
@@ -440,68 +324,36 @@ Hostnames, addresses, accounts and staff emails are kept out of this public repo
 - AI-written copy leaked internal wording ("ERP", "not stated"); the local copy build refuses such text. **The shared catalogue text had the same leak in ~64 products**: rewritten in #112 (`data/tmebd/catalogue_researched.json`), and `packages/catalogue-import/src/internal-wording.ts` now refuses it in `copy.csv` and in a test of that file.
 - A product SEO title must not end in "| Arvex": the storefront adds the shop name.
 
-**Still open (owner unless noted):** unlock the shop (Zero Trust → Access → Applications → remove **Arvex shop pre-launch lock**; keep **Arvex admin**), then submit `sitemap.xml` and `sitemaps/bn.xml` in Search Console; stock count; email (Brevo + DNS); change the first admin password, then delete the initial-password file on the server; put the backup key in the vault; spot-check the top sellers' copy; GHCR packages are public (runbook: private + read token on the host); lead: second media transform rule (Content-Disposition), API rate-limit rule, R2 lifecycle rules, cache-purge token, uptime check, Sentry, log-alert SMTP.
-
-## 0-dec13. Hosting attempt and late 12 Dec merges (13 Dec 2026)
-
-**Hosting: owner wants $0, never paid.** Never click Upgrade or Pay As You Go in Oracle, and do not propose paid hosts again unless the owner asks. The Oracle Cloud account exists (Free Tier, home region **ap-mumbai-1**, one availability domain; the home region cannot change and Always Free resources exist only there).
-- **No server yet:** every create of `VM.Standard.A1.Flex` (4/24, 2/12 and 1/6) answers "Out of host capacity" (12–13 Dec).
-- **Made through the OCI CLI (all free):** VCN `arvex-vcn` 10.0.0.0/16, internet gateway `arvex-igw`, default route 0.0.0.0/0 to it, public subnet `arvex-public` 10.0.0.0/24 (default security list: only 22 open from outside). Image: Canonical Ubuntu 24.04 aarch64 2026.11.05.
-- **Automatic retry on the owner's Mac:** `~/oci-retry/retry.sh` (run under `caffeinate -i`, log `~/oci-retry/retry.log`) tries 4/24, then 2/12, then 1/6 every ~3 minutes with a public IP and a 100 GB boot volume, and stops (Mac notification) once an instance named `arvex-prod` exists. It pauses while the Mac sleeps or the lid is closed. Check it: `tail ~/oci-retry/retry.log`, `pgrep -fl retry.sh`. CLI config `~/.oci/config` with an API key made on the Mac; SSH key `~/.ssh/arvex_oci` (user `ubuntu`).
-- **When it exists:** `ssh -i ~/.ssh/arvex_oci ubuntu@<IP>`, then the first install (`infra/README.md`, `docs/runbooks/`). The host is **arm64**: release images are already built for amd64 and arm64.
-- **Free fallbacks told to the owner:** a spare shop PC or laptop with 8 GB+ behind the free Cloudflare Tunnel (works with the planned setup; down when that PC is off). Last resort: split free tiers (Cloudflare for the storefront, Neon/Supabase Postgres, Upstash Redis, Render/Koyeb for Medusa); slow and fragile, because Medusa on 512 MB that sleeps is not fit for a shop. Not allowed: Vercel Hobby (non-commercial only), a second Oracle account. The owner has not answered yet whether a spare PC exists.
+## 0-dec13. Order pages, margin warning, notes, icons (12–15 Dec 2026)
 
 **Owner decisions:** hreflang codes are `en` / `bn` (not en-BD / bn-BD), confirmed. The Caddy rule for old `.php`/`.html`/`?query` addresses is approved (#852). Bulk prices get the same below-margin warning as the card price.
 
-**Merged late 12 Dec:**
-- #1161 order pages show the coupon line and the paid gateway (#917).
+**How these work:**
 - #1163 product count per category in admin, own and with sub-categories (#1160): `GET /admin/categories/product-counts`, needs `catalogue.view`.
 - #1164 coupon line on the invoice PDF and order emails (#1162): EN `Coupon (CODE)`, BN `কুপন (CODE)`, from `item_discount_total` and the first non-automatic promotion code.
 - #1165 + #1168 below-margin warning (#1079, #753): Settings → Business → **Pricing** → minimum margin % (0 = off, default). The card price and each bulk price ask "Save anyway / Go back" when below cost + margin, and show the lowest price that keeps it. Roles without `cost.view` get no warning (it would reveal the cost). **#753 stays open:** the cash price is edited in Medusa's own price editor, which cannot ask before saving; the variant card only shows a warning after.
 - #1166 staff internal notes on the order page (#755): `POST /admin/orders/:id/notes` (text 1–1000), append only, kept in `metadata.staff_notes`, audited as `order.note`, never shown to the customer; core order updates may not write `staff_notes`.
 - #1167 small fixes: product page WhatsApp button with the product in the message (#1071); per-client web manifest (#705, **stays open** for a Lighthouse run and 192/512 icons); Caddy 301 for old addresses with an extension or `?query` (#852), which leaves Google `google….html` verification files alone.
 - #1266 app icon and address-bar colour (#1263, closes the #705 follow-up): `<meta name="theme-color">` from the `brand-primary` token (a dark value only when the theme's differs); `/brand-icon/maskable-512.png` built at runtime (brand colour full bleed, a `surface-card` disc over the 80% safe zone, the favicon mark at 55% of the disc). Lighthouse 11 PWA 1/1 on both clients; checked under circle, rounded-square, squircle and safe-zone masks (15 Dec). Owner choice: the white disc, so the blue marks keep their contrast.
-- Closed after checking they were already built: #1118, #907 (360° view moved to #733, Compare to #192), #699. Epic #872 body updated with ticks and a status section.
 
-**Waiting on the owner (unchanged plus):** a spare PC answer; Cloudflare (R2 with three buckets, Tunnel, Access, DNS API token); an `age` public key; a GHCR `read:packages` token; the email decision; batch 1 approvals; #650 photo packs, payment logos, #863 bKash sandbox, #1101 TMEBD privacy wording.
-
-## 0-dec12-plan. Arvex launches first: owner decisions and state (12 Dec 2026)
+## 0-dec12-plan. Arvex launches first; shared catalogue (12 Dec 2026)
 
 **Owner decisions, 12 Dec:**
-- **Arvex goes live first; TMEBD later.** The "Launch · 10 Dec 2026" milestone stays open. Its shared work (hosting, admin, payments, go-live process) is done for Arvex first; the TMEBD-only items (TMEBD data, stock counts, TMEBD inputs, TMEBD SEO) wait.
+- **Arvex goes live first; TMEBD later.** What only TMEBD needs is in the milestone "TMEBD launch".
 - **Same catalogue as TMEBD** (1,232 products), so no separate Arvex ERP import, range, cleanup or photos for launch (#111–#114, #860 not needed now). Five Arvex-only items that sell are missing from the catalogue (CCD box adapter 12V-2A, 4/8/16-channel CCTV power supplies, 1TB laptop HDD); owner to confirm adding them.
 - **Arvex installs too** (#1120): `features.installation` is on for both clients.
-- **Domain: arvexit.com** (#1122; Cloudflare zone exists). The contact email is **info@arvexit.com** (owner, 13 Dec).
-- **Unique copy (changed later on 12 Dec):** Arvex is a separate company and gets its own descriptions, titles, meta, home, category and info pages. **Launch no longer waits for all 1,232:** Arvex goes live once its best sellers' copy is approved; a product whose Arvex copy is not approved yet is **on sale but noindex** (out of the sitemap) until it is. AI drafts batches of 100; **the owner approves each batch**. Review sheets: `data/arvex/review/description-review-batchNN.csv` + `questions-batchNN.csv` (untracked). Batches 1–8 are written (ranks 1–800, ~420 identity questions); a duplicate audit is in `duplicates-audit.csv`. The copy-import layer (`clients/arvex/import/copy.csv`, see its README) and the noindex-until-approved switch are **not built yet**. TMEBD needs its own copy too (#76).
-- **Inputs for Arvex:** couriers are booked by hand at launch (no API keys); legal ids (trade licence, TIN, BIN, DBID) come after go-live (pages show them once entered); company story, policies and FAQ are seeded placeholders (§0-dec12 below). Without a trade licence online payment merchant accounts are unlikely, so Arvex probably opens with cash on delivery and pickup only.
-- **Pre-launch Figma scope narrowed (epic #872):** only #904 content cards, #903 reviews and Q&A, #905 bulk pricing, and coupons from #912. The rest after launch.
-- **Hosting:** one install per client, **no separate staging** (Cloudflare's free certificate covers one subdomain level): Arvex goes on arvexit.com locked behind Cloudflare Access until go-live (#628). Options checked with the owner: Oracle Always Free ARM (2 OCPU / 12 GB reported, $0, reclamation risk), **Contabo Cloud VPS 4** (4 vCPU / 8 GB / 100 GB, about $7.70/mo + region fee; best value), Hosttier (Bangladesh, BDT, 4 GB Standard is the minimum), DigitalOcean blr1 8 GB (about $48, reliable). Needs: Ubuntu 24.04, KVM, root SSH, 8 GB recommended (idle stack ~0.9 GB), only port 22 open. The owner's existing droplet was rejected (1 vCPU / 2 GB, 7 other sites). **No server yet.**
-- **Agents (latest, 12 Dec):** no new agents unless the owner names the work; when allowed, 2 at a time. **No new Fable agents** (Fable usage at 98%): Opus for security/performance/complex backend, Sonnet for text/docs/data/tests, Haiku for mechanical. The lead reviews and merges; every PR is updated against main and green before merge, and the full suite runs on main before any release tag.
 
-**Arvex catalogue import (#113, 12 Dec):** `clients/arvex/import/import.json` holds only `catalogueFrom: "tmebd"` plus its own `outDir` and `report`; every import command and the backend loader resolve it through `resolveImport()` (`packages/clients/src/import-config.ts`), so the catalogue files stay once in `clients/tmebd/import/` and both shops get the same 1,232 rows (checked: identical merged output; 1,221 products loaded for each client in a scratch database). An optional `clients/arvex/import/overrides.csv` is laid over TMEBD's. **TMEBD's `overrides.csv` is now shared:** six service lines and placeholders were excluded there (ERP 67, 70, 676, 677, 678, 1426), so published at launch is **1,162** (was 1,168) and 11 rows are excluded. Server steps: `docs/runbooks/catalogue-first-import.md` (build `data/arvex/.out/catalogue_merged.json` locally, copy it to `/srv/arvex-prod/import/`, seed, dry run, load inside the backend container with `file=`); the release must be tagged after #113 merged. Seed, dry run and load were run in a locally built backend image against a scratch Postgres; not on a real host yet. **Two image findings from that test:** the backend image on `main` (and `v0.1.0`) could not start any `medusa` command, because the Dockerfile did not copy `packages/permissions` and `packages/ui/src/data/bd-geo.ts` (fixed in the same PR); and `medusa db:migrate`, the step `deploy.sh` runs, failed 3 of 3 times in the local image with `Knex: Timeout acquiring a connection` (works from a checkout; cause not found, may be local Docker: check on the first staging deploy). **Arvex's own descriptions are not imported yet:** the place is `clients/arvex/import/copy.csv` (`clients/arvex/import/README.md`, "Own product copy"); the loader writes names and descriptions only when it creates a product, so decide before the first batch whether the copy is loaded before the first server import or the loader gets a copy refresh.
+**Arvex catalogue import (#113, 12 Dec):** `clients/arvex/import/import.json` holds only `catalogueFrom: "tmebd"` plus its own `outDir` and `report`; every import command and the backend loader resolve it through `resolveImport()` (`packages/clients/src/import-config.ts`), so the catalogue files stay once in `clients/tmebd/import/` and both shops get the same 1,232 rows (checked: identical merged output; 1,221 products loaded for each client in a scratch database). An optional `clients/arvex/import/overrides.csv` is laid over TMEBD's. **TMEBD's `overrides.csv` is now shared:** six service lines and placeholders were excluded there (ERP 67, 70, 676, 677, 678, 1426), so published at launch is **1,162** (was 1,168) and 11 rows are excluded. Server steps: `docs/runbooks/catalogue-first-import.md` (build `data/arvex/.out/catalogue_merged.json` locally, copy it to `/srv/arvex-prod/import/`, seed, dry run, load inside the backend container with `file=`). The loader writes names and descriptions only when it creates a product; Arvex's own copy is in `clients/arvex/import/copy.csv` (`clients/arvex/import/README.md`).
 
 **Arvex gets no TMEBD cost or stock, and its own SKU prefix (#113, owner 12 Dec; security review finding H2):**
 - **Rule for every `catalogueFrom`, no opt-out key:** the import drops the catalogue owner's cost and stock right after the ERP is read (`withoutCostAndStock()` in `packages/catalogue-import/src/extract.ts`, called in `cli.ts`). Arvex's snapshot, merged file and report have no `prices.cost`, no `stock` and no flag made from them. Selling prices, call for price and sale units stay. Checked on the real data: Arvex's 1,232 rows equal TMEBD's minus those fields, and TMEBD's own products and `REPORT.md` are exactly what they were.
 - **Loader:** a product with no cost in the file (absent or null) gets no cost, and a cost staff entered survives a re-import. It never read stock: a missing showroom level is created at 0 and an existing level is left alone. Arvex staff enter their own costs; stock comes from Arvex's own go-live count.
 - **SKUs:** `"skuPrefix": { "TME-": "ARX-" }` in `clients/arvex/import/import.json`. Only placeholder codes change (588 SKUs, 535 published; `TME-0353` → `ARX-0353`); real model codes do not. All 1,232 SKUs stay unique, and the import now stops on a duplicate SKU for every client. The SKU lives in each shop's own database, so search, invoices, the count sheet and the stock upload follow it; overrides, photos and research are keyed by ERP id.
-- **Not changed, for the owner to decide:** `SRV-005`, `SRV-024` (both excluded) and `SRV-037` (published) are not placeholders by TMEBD's pattern and keep their code in both shops. `sold_120d` is **kept** in Arvex's file (owner, 12 Dec). (TMEBD's 120-day sales count per product) is still in Arvex's file; the loader does not read it.
 - A database loaded before this keeps `TME-…` SKUs (the loader sets a SKU only on create): load Arvex's server from a fresh database. Details: `clients/arvex/import/README.md`, `docs/runbooks/catalogue-first-import.md`.
-
-**Later on 12 Dec (merged):** #1124 content cards (#904); #1127 categories in admin (#307); #1129 coupons (#912); #1130/#1131/#1133 bulk prices, price history, price alerts (#905); #1132/#1134 reviews and Q&A (#903); #1136/#1142 Arvex shared-catalogue import (no TMEBD cost/stock, `ARX-` SKUs); #1137 admin Settings reload (#854); #1138 audit id keys (#1135); #1139 production stack fixes (migrate needs `sslmode=disable`, deploy smoke, `SITE_URL`, private R2 keys); #1140 security review report; #1141 LICENSE (proprietary, Raihan Uddin), SECURITY, CODE_OF_CONDUCT, ACCESSIBILITY; #1143 H1 admin write guard and image-only uploads; #1144 product Featured switch and featured row (#1118); #1145 brand and landing-page redirects (#1126); #1148 Dependabot (10 of 11; glob 7 left open, see security-scan runbook); #1149/#1150 security follow-ups M1, M2 (Owner export/erase customer data), L1–L5, L7; #1151 Cloudflare purge on change (#23); #1152 Arvex privacy line on reviews; #1153 product name style (#765); #1154 payment wording and sandbox labels (#863); #1155 launch docs (UAT `docs/uat/`, staff guide `docs/staff-guide/`, account register template, `docs/runbooks/go-live-arvex.md`); #1156 `www.` 301 to the bare domain; #1157 mobile LCP (#1098). **Release `v0.2.0`** (tag on 07ed6377) was built for amd64 and arm64 after the full suite passed on main; a `v0.2.1` follows the later merges.
-
-**Owner steps in Cloudflare, once the zone is set up:** the two media response-header rules (`infra/README.md` §5, H1), the rate-limit rule (§5b), and `CF_ZONE_ID` + `CF_PURGE_TOKEN` for cache purge (`docs/runbooks/cache-purge.md`).
-
-**Open decisions for the owner:** the short cookie-banner text (#1157, EN/BN); AVIF images with the CDN; how to wipe UAT test data before go-live (go-live runbook); approve batch 1 and the question sheets; names that do not say what the product is (#765 report: WGP, TX-20 Pro, 60 Amplifier, …); Arvex about/delivery/terms say "cash only" until online payments go on.
-
-**Done 12 Dec:** #1119 admin product facts widget (#297), #1120 Arvex installs, #1121 Arvex info pages + e2e matrix per client (§0-dec12 below), #1122 domain. **`v0.1.0` tagged:** `release.yml` ran for the first time and built backend + `storefront-arvex` + `storefront-tmebd` for amd64 and arm64 to GHCR. Package visibility could not be checked from the lead's token: the owner checks they are Private.
 
 **Admin writes and uploads (security review H1, #371):** every POST/PUT/PATCH/DELETE on `/admin/*` and `/auth/user/*` must come from the admin origin (`ADMIN_CORS`) with a JSON body; `Sec-Fetch-Site: same-site|cross-site` or a foreign `Origin` gets 403, a form or text body 415 (`apps/backend/src/lib/admin-write-guard.ts`). Multipart is allowed only on `/admin/uploads` and `/admin/products/import`: a new admin route that takes a file must be added to `MULTIPART_ROUTES`. `POST /admin/uploads` accepts only JPEG, PNG, WebP, AVIF and GIF, checked by their bytes (no SVG, HEIC or PDF); presigned upload URLs are private only. **Owner step per client zone:** the two Cloudflare response-header rules for `media.` in `infra/README.md` §5.
 
-**Production stack checked locally (#110, 12 Dec):** both arm64 images built from the Dockerfiles, `compose.prod.yaml` run on a laptop with `infra/compose.local-check.yaml` (no tunnel, Caddy on 127.0.0.1:18080), the whole first install + Arvex catalogue load + smoke test pass (`infra/README.md` §8). Fixed: the `/apiary` smoke check failed every deploy with the storefront on; the migrate "Knex timeout" = `DATABASE_URL` without `sslmode=disable` (deploy.sh now refuses it); Compose did not pass `SITE_URL` or the private-bucket token. **Tag a new release before the first deploy, and `git pull` the host clone** (deploy.sh runs from it).
-
 **CI:** the main ruleset requires a check named `e2e (storefront + mock API)`. Since the e2e job became a per-client matrix (#1121), a small `e2e-gate` job keeps that name and passes only if every client's run passed (or e2e was skipped).
-
-**Waiting on the owner:** the Oracle instance IP (see §0-dec13: capacity retry running); Cloudflare R2 (card on file, three buckets), Tunnel, Access, a DNS-scoped API token; an `age` public key for backups; a `read:packages` GHCR token; the email decision; noindex or index for the placeholder info pages; batch 1–2 approvals.
 
 ## 0-dec12-371. Security review fixes (issue 371, 12 Dec 2026)
 
@@ -525,29 +377,23 @@ Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1
 
 ## 0-dec12. Arvex info pages and e2e for both clients (issue 818, 12 Dec 2026)
 
-- **Owner, 12 Dec:** Arvex launches first; it sells the same catalogue and installs too (#1120).
-- **Arvex has info pages now:** `clients/arvex/content/`, the same ten pages as TMEBD in EN and বাংলা, in Arvex's own wording (no sentence shared with TMEBD's pages), same policy substance (cash only, manufacturer warranty; returns: the 18 Dec policy, faulty on arrival replaced within 24 h with an unboxing video, refund only when not replaceable). The privacy page names Google Analytics and YouTube.
-- **They are placeholders:** every file has `status: placeholder`. Like a draft, a placeholder page is shown and linked but is `noindex` and out of the sitemaps. To publish a page for search: set both language files to `status: approved` and rebuild. Find them with `grep -l "^status: placeholder" clients/arvex/content/*.md`. What Arvex still has to give is listed in `clients/arvex/content/README.md`.
-- **Open for the owner:** (1) Arvex goes live with its info pages noindex unless they are approved first; (2) Arvex has no `filter-pages.json` (curated pages such as `/cctv-camera/dahua`; since issue 307 these are added in admin, on a category's "Brand pages for Google" card, each with Arvex's own intro in English and Bangla: see "Categories in admin" in §0-night), no `home.shopByNeed`, `home.menuPromos` or `home.featuredSubtitle`, so those sections are not on its site; (3) Arvex's seed has no opening hours or map link, so those lines are left out until they are entered in admin.
+- **Arvex has its own info pages:** `clients/arvex/content/`, the same ten pages as TMEBD in EN and বাংলা, in Arvex's own wording (no sentence shared with TMEBD's pages), same policy substance (cash only, manufacturer warranty; returns: the 18 Dec policy, faulty on arrival replaced within 24 h with an unboxing video, refund only when not replaceable). The privacy page names Google Analytics and YouTube.
 - **Local e2e trap:** empty `apps/storefront/.next/cache/fetch-cache` before a second run against a restarted storefront (`e2e/README.md`).
 
-## 0-dec7. Update, 7 Dec 2026
+## 0-dec7. Delivery card, extras, flash deals, cables (7 Dec 2026)
 
-**Merged 7 Dec (7 PRs, each passed a reviewer agent and green CI):**
+**How these work:**
 - **#1087 delivery card (issue 906):** fees from `GET /store/settings/storefront` `delivery.*`, a "Delivering to … Change" zone control kept in localStorage (`tn_delivery_zone`), free-delivery line only when `free_over` is set, pickup and COD rows. No express, dates or outlet stock.
 - **#1088 product extras (issue 907):** Frequently Bought Together (admin product notes `bought_with`, up to 3 handles; live total; "Add All N to Cart"), product video (admin `video_url`, YouTube only, saved as `https://youtu.be/<id>` so the audit log keeps the id), desktop "More similar products" side list. FBT and video show on no product until staff fill them in: start with 10–20 best sellers.
 - **#1089 Rating component (issue 1074)** in packages/ui. It shows the number by default, because the `rating` token is under 3:1 on light surfaces. Not used by any page yet (reviews are issue 190).
 - **#1090 per-client message overrides (issue 1069):** optional `clients/<id>/messages/{en,bn}.json`, sparse. The build fails on an unknown key, a changed placeholder, a broken ICU message, a Bangla rule, or an en/bn pair that doesn't match. No client has overrides yet.
-- **#1092 Flash Deals and /deals (issue 1073).** See the decisions and staff steps below.
 - **#1093 import overrides (issue 840):** `overrides.csv` gains `call_for_price` and `name`. Six cables are held at call for price (ERP ids 407, 905, 1179, 1213, 1398, 1452: per-length ERP prices on whole items). `name` applies only when the loader first creates a product; on an installed store, rename in admin (the slug 301 applies there).
 - **#1094 account Stock Alerts and Quotations (issue 925):** `/account/alerts` lists the customer's Notify-me sign-ups with cancel and a sidebar badge; `/account/quotations` lists their requests and statuses. New store routes `GET /store/demand/alerts`, `DELETE /store/demand/alerts/:id` and `GET /store/demand/requests` are scoped by the session `customer_id` only; guest sign-ups are never matched by email (emails are unverified). Wishlist, Saved Packages, Reward Points and Warranty are left out.
 
-**Merged later on 7 Dec (lead review, green CI):**
+**Also:**
 - **#1096 product video in privacy mode:** CSP `frame-src https://www.youtube-nocookie.com` (was `'none'`; the CSP must not grow beyond this one host); a click-to-load facade, so nothing from YouTube loads before the tap; plays in a dialog.
 - **#1097 cable sale units (issue 840):** a per-variant "Sold by: metre | piece" with min and step, set in admin (audited `variant.sale_unit.update`), enforced by cart hooks (create, add, update, complete); the unit is saved on order lines (`orderCreated` hook); the import no longer refreshes the price or call for price of a staff-configured variant.
-- **#1091 price list Figma match (Grok, issue 1075):** owner OK'd the merge. The lead added explicit table roles (`role="table|row|cell|…"`), because the phone (flex) and tablet (grid) rows change `display`, which drops table semantics in WebKit; same pattern as `/account/quotations`.
-- **#1099 launch quality gate dry run (issue 102):** results in `docs/qa/launch-gate-dry-run-2026-12-07.md`; checkout meta description and header tap targets fixed. Mobile LCP over 2.5 s everywhere is #1098 (consent banner is the LCP element; Bangla font not preloaded). Issue 102 stays open for the production-hardware run.
-- **#1100 / #1102 this handover:** #1100 merged its first version only; the rest came in #1102 (see the lesson below).
+- **#1091 price list Figma match (issue 1075):** explicit table roles (`role="table|row|cell|…"`), because the phone (flex) and tablet (grid) rows change `display`, which drops table semantics in WebKit; same pattern as `/account/quotations`.
 
 **Flash deals, staff steps (after deploy):** Medusa admin → Price lists → Create, type Sale, start and end dates → add products and deal prices → Active → in the "Flash deal" card switch on "Show as flash deal", optionally a quantity per product → Save. Only a list for every shopper (no customer groups) can be a flash deal. When the quantity is ordered, that product's deal price is removed (audited `price_list.flash_deal.sold_out`) and kept in the list's metadata; raising the quantity, unmarking the list or cancelling orders restores it (`…restored`). Removal and restore take the Redis lock `flash-sold-out:<list id>`, so the server and the worker can't clash. Known limit: a cart priced just before the last unit can still check out at the deal price. Contract: `docs/architecture/modules-and-apis.md` §1.2b.
 
@@ -562,34 +408,13 @@ Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1
 - **Wishlist:** after launch, issue 196.
 - **Questions to the owner:** ask decisions as small multiple-choice sets based on standard practice, recommended option first.
 
-**After deploy, in addition to §0-pm:**
-1. `import:catalogue`, then `search:reindex` (the six cables become call for price; search documents gain `min_quantity` and `quantity_step`).
-2. Revalidate the storefront, or wait 10 minutes.
-3. Check by hand on staging: the flash deal admin card (including its warning toast), the sale-unit widget, the real YouTube player on iOS Safari.
-
-**Follow-ups filed or open:**
-- #1095: a signed-in Notify me is dropped when an active guest alert with the same email exists (needs a per-customer unique key).
-- #1101 (launch milestone): the privacy policy's third-party list names only Google Analytics; playing a product video contacts YouTube (Google). Proposed EN/BN line is on the issue; TMEBD's page is `approved`, so the shop OKs the wording first. Arvex gets it with its content pages (#818).
-- #1097 follow-up: a shopper can send `metadata.sale_unit` on a cart line; the order hook overwrites it with the real unit, so it only matters if that write fails (display only, never the quantity rule).
+**Follow-ups open:**
 - #858: native Bangla check now also covers the delivery card, FBT, the video strings, flash deals (storefront and widget), account alerts and quotations, and the sale-unit captions.
-- Issues 906 and 907 stay open: their acceptance criteria want measured Figma values at 1440/834/390 (the PRs had screenshots), and 907 also lists 360° (no data). A brief for this measurement pass, with WhatsApp issue 1071, was written for Grok.
 - Staff order paths (order edits, draft orders, exchanges, claims) don't enforce the sale unit (#1097 "left open").
-- `card-actions.spec.ts:80` (a card's Notify me opens the form, by keyboard) failed intermittently in local runs; it passed in CI each time. Watch it.
 
-**Agents, lessons of 7 Dec:** several agents shared the scratchpad and used generic `mock.pid`/`sf.pid` files; one agent's cleanup killed another's servers mid-run. Every brief now says: pid and log files go in a private scratchpad subfolder, and stop only a PID that `lsof` shows listening on your own ports. Secret gists (the brief's evidence screenshots) trip the "public data-sharing" monitor; they are secret, not public. Port map used on 7 Dec: 3195/9195 (lead), 3205/9205 (Grok), 3215, 3225, 3235, 3245, 3255, 3265 (agents).
+**The main checkout is shared:** its branch can change under you. Work and commit from your own worktree, and remove the worktree once its PR is merged.
 
-**Lead, lessons of 7 Dec (late):** the main checkout is shared, and its branch changed under the lead mid-session (`docs/handoff-7-dec` → `feat/889-category-below`), so a HANDOFF commit landed on the wrong branch and #1100 merged without it. Run `git branch --show-current` before every commit in the main checkout, or commit from your own worktree. Worktree cleanup (owner OK, 7 Dec): 175 old worktrees and 172 local branches removed; only `.claude/worktrees/demo` is left (the `run-local-demo` skill uses it, and it holds the newest `catalogue_merged.json`, 4 Dec; rebuild with `packages/catalogue-import` if it goes). New agent worktrees should be removed once their PR merges.
-
-**Open questions for the owner:** sign-in options (#920); keep the cart cross-sell row on phones; a showroom photo for hero B; real names and units for the six cables; the YouTube line for the privacy policy (#1101).
-
-## 0-night. Update, 6 Dec 2026 (night)
-
-**Merged since §0-pm (about 20 more; 6 Dec total is over 60):**
-- Storefront: #1038 desktop photo viewer fits at 1440x900 (#1041); #849 variant switching (#1047), with chips that write `#variant=<id>` (a URL hash GA4 ignores; `?variant=` deep links still work) and lock while Add to Cart is pending (#1060); #1044 a Division picked before hydration is kept (#1045); #952 flaky e2e fixed at the root (#1043); #947 card focus ring (#1033); #904 product content cards shown only with data (#1052); #981 full-screen phone search overlay (#1053); #979 search sub-category tabs, any `?category=` (#1056); #969 facet display `chip` for Lens (#1055); #167 **price list page** (#1061); #138 **hero B and C** switchable in Theme & layout (#1063).
-- Backend and admin: #1026 index former price and needs_photo from Medusa's calculated prices (#1030); #852 slug-change 301s, one hop, lowercase (#1040) and their follow-ups (#1048); renamed landings stay in the sitemap and mega menu via a cached redirect read (#1057); #941/#945 footer about text and payment marks derived from the real "Show at checkout" switches (#1054); **admin content widgets** (#1062, #1064): category page text, product SEO, product notes and a Products overview page.
-- SEO: separate Bangla sitemap, Twitter cards, metadata overrides, head snapshots, one BreadcrumbList helper, default share image on every page (#1051).
-- Ops: **CI guardrail** `tools/guardrails/check-test-switches.sh` fails a PR that reads any `E2E_*` variable in app or package source, next.config, turbo.json or infra (#1059); TMEBD seed no longer promises "7-day replacement" (#1058, matched the Terms of that time; since 18 Dec the Terms state the replacement/refund policy, issue 1560).
-- Late night: Grok's #1065 (EN/BN message-key parity test, every sort), #1066 (load more in the URL; the lead made its server action rebuild filters on the server, it used to trust the request: never pass client-derived filters into a search query), #1067 (WhatsApp greeting per language, Clear history) are merged. The lead did #1068 (PR 1084: `theme.hero` removed from client config; the strict schema now rejects it) and #1082 (PR 1085: price list answer in the category widget; the facet-display route is in `SELF_AUDITED`, proven by an integration test that fails without it). #1077 was a duplicate of PR 1062 and is closed with both criteria verified.
+## 0-night. Stock, categories, content keys, hero (6–24 Dec 2026)
 
 **Stock by location (issue 315, 24 Dec).** Inventory → Stock by location (`admin/routes/stock-by-location`, `GET /admin/stock-by-location`, `stock.view`): a card per stock location and one row per tracked variant with its quantity at each location, search, "Low, out or to reorder" and pages cut on the server (`lib/stock-by-location.ts` reads every tracked variant and filters in memory, like the products overview; since issue 1615 the rows are kept in the process while the overview's fingerprint `overviewStamp` and the set of locations are unchanged, ten minutes at most, and the search box waits 300 ms: on 1,227 products a request takes about 350 ms when it reads the catalogue and about 12 ms otherwise). Status is the shop's stock state over all locations the shop sells from (`lib/stock-state.ts`: the product's own `in_stock_min`, else the shop's); a location not linked to its sales channel is marked "Not sold in the shop" and does not count. **Reorder points (issue 316)** are staff-only purchasing data, set per variant for all locations or one (widget on the product page): they never change the status, only add the "Reorder" badge, the "Reorder at" column and the daily list (06:00 Dhaka). Do not add a fourth low-stock level. **Everyone with `stock.view` sees every location; staff limited to a location can edit their own only** (lead's decision of 24 Dec, issue 1615, the owner may overrule: a branch can tell a customer that another branch has the item, and it matches Medusa's own inventory pages). Each location in the response carries `editable`, worked out on the server from the staff access (`mayEditAt`: `stock.edit` and the own location), and the screen shows the other cells as plain numbers. A quantity is changed in place through Medusa's `POST /admin/inventory-items/:id/location-levels/:location_id` (`stock.edit`, own location, audited as `stock.adjust`), which refuses another location with 403 whatever the screen shows; a kit, a bundle (`required_quantity` above 1: the number shown is whole bundles, not the units stored) or a location without a level is not editable there. Built without Figma A10 open: needs a visual check.
 
@@ -602,7 +427,6 @@ Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1
 - "Filters": switch a filter on or off, move it up or down, and choose how it is drawn (`POST /admin/categories/:id/attributes`). Adding a new attribute to a category is still done by the import (`category-facets.csv`).
 - "Brand pages for Google": the indexable filter landing pages (`/cctv-camera/dahua`). They are **kept in admin now**, in the table `filter_page`, not read from `clients/<id>/filter-pages.json` at build. That file is only the starting list: `import:catalogue` creates each pair once and never brings back one that staff deleted. The storefront reads `GET /store/filter-pages`; `GET /store/filter-pages/resolve` answers `noindex: true` for every filter combination that is not on the list. Arvex has no file, so it starts with none and adds them in admin.
 - Redirects for these pages (issue 1126): a brand handle change (`POST /admin/brands/:id`) leaves one-hop 301s from `/brand/{old}` and from each landing page's old address; deleting a landing page redirects its address to the category page (staff can change it in Redirects); adding a page the shop shows, creating an active brand or switching a brand on removes an old redirect on that address. All inside the brand and filter-page workflows (`syncSlugRedirects`), audited `redirect.*`, undone with the change. Deleting a brand leaves no redirect.
-- **After deploy:** `db:migrate` (new table), then `import:catalogue` once so TMEBD's four pages exist; until then the shop has no landing pages (their URLs are "not found" and leave the sitemap). Deploy the backend before the storefront.
 - Known limits: renaming a brand's handle moves its landing pages but leaves no redirect from the old address; a deleted page's address is "not found" (add a redirect by hand if it had traffic).
 
 **Admin content keys (one source of truth).** Validation lives in `packages/clients/src/content-rules.ts` and `content.ts`; the storefront readers import the same rules, and a contract test checks that whatever the admin accepts is shown.
@@ -614,66 +438,24 @@ Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1
 **Hero B/C (#138):** Admin → Settings → Theme & layout → "Home page hero" (a/b/c, default a; publish needs theme.edit + theme.publish, audited). Only the selected variant's client code ships. Hero C's Quick quote waits for the Package Builder (P2), so hero C shows hero A's content in the story layout. Figma's scene photos were not used (licence unknown); TMEBD can supply a showroom or installation photo. The old client.json `theme.hero` is removed (#1068).
 
 **Owner decisions and rules, 6 Dec night:**
-- **Models: mix by task** again (owner): opus for security and hard bugs, fable for features, sonnet for tests, QA and close-out, haiku for mechanical work. This replaces "Agents use Fable" below.
-- **Agents may be started when the owner asks**; otherwise the lead reviews and fixes itself.
-- **Process kills:** every agent brief says to stop only its own processes, by PID or its own ports. Never `pkill`/`killall` by pattern, `-P` or `-u`: at 17:13 an agent's `pkill -f "next start" -u $USER -P 1` killed 54 owner processes (Docker Desktop with the medbox and lioncinema containers, the demo, MCP servers). Don't restart Docker or other shared services without the owner's OK.
+- **Process kills:** stop only your own processes, by PID or your own ports. Never `pkill`/`killall` by pattern. Don't restart Docker or other shared services without the owner's OK.
 - **Closing issues:** only when every acceptance checkbox is verified (tick it in the issue). A milestone audit that closed 42 old sprint issues on "the main file exists" was reversed (40 reopened); S0–S8 percentages are honest again.
-- **Amex mark:** moot for now: footer marks follow the real payment switches, and SSLCOMMERZ is off. Decide when it is switched on.
-- Stale remote branches: all 29 deleted (merged or superseded); merged PR branches are now removed automatically, so the repo has only `main` plus open PR branches. Git history (incl. the old ERP export, commit 3829e06) is unchanged: keep, make private or purge is still the owner's call.
 
-**Open questions for the owner:** outlet stock exact counts on the product page (#906); sign-in options (OTP needs an SMS gateway; social login; passkey; #920); keep the cart cross-sell row on phones; footer app badges (no app); a showroom photo for hero B.
-
-**Local machine state (6 Dec night):** Docker Desktop running (technova Postgres, Redis and Meilisearch healthy; medbox and lioncinema up). The demo runs from `.claude/worktrees/demo` (built 4 Dec morning, so it does not show today's work): storefront :3200, backend and admin :9200, photos :9300. To stop it, kill those three PIDs (`lsof -ti tcp:3200`, etc.), never by pattern. Rebuild the demo from current main after launch work settles.
-
-**In flight:** nothing of the lead's is running. Grok finished its first S1/S2 close-out batch (#1069–#1081 were split from it) and waits for the owner to send more. Antigravity has #906 (delivery card: real fees, Dhaka/outside zone switch, free-delivery line; no express or dates; outlet stock waits for the owner) but has not started: its worktree `feat-906-delivery-card` has no changes (likely its quota). After launch: #1075 (price list Figma polish), #1070 (flash deals, packages, blog pages), #1076 (products overview at 1,200 products), P4 admin issues.
-
-## 0-pm. Update, 6 Dec 2026 (afternoon and evening)
-
-**Merged 6 Dec (24 PRs):**
-- Catalogue: #1006 (category SEO text, price table, FAQ; per-metre rows show "per metre"), #1034 (home fetches category rows 5 at a time until 5 tabs have cards).
-- Search index: #1018 (CI runs the index-backed e2e: a second storefront on :3001 with the mock Meilisearch runs `facets card-actions quick-view`), #1024 (key specs, warranty, `variant_id`, `has_options`), #1030 (former price and `needs_photo`; prices are **Medusa's calculated prices** for the store's default region, never a hand-written price-list rule).
-- Cards and product page: #1021 (Notify me / Call now; none for discontinued models), #1033 (focus ring on the title link only; phone radius follows the theme), #1023 (desktop sticky bar for out-of-stock and call-for-price), #1037 (phone photo viewer full screen with swipe; `Modal` has a `fullscreen` prop).
-- Cart and checkout: #1019 (free delivery, see below), #1036 (drawer and phone-cart free-delivery strip), #1025 (cart row "Goes well with your cart": left column like Figma 198:6827, noindex excluded, one cached query per cart category, Suspense), #1031 (request form focus).
-- Other: #1020 (consent decline clears `tn_recent`), #1027 (/bn prefetch loop: `experimental.optimisticRouting: false` in next.config, a Next.js 16.5 bug), #1032 (hero photo 160 px between lg and xl), #1022 (store locator `/stores` and showroom page, one showroom from business settings, no map), plus handover docs.
+## 0-pm. Price lists and free delivery (6 Dec 2026)
 
 **Price list page (#167, merged in PR 1061):** `/price-list/{category handle}` and `/bn/…` for every category or sub-category with a priced product (404 otherwise), listed in `/sitemaps/price-lists.xml` and the Bangla sitemap. Table cheapest first, 20 rows a page, `?page=n` self-canonical; a chip (`?brand=` or `?attr_…=`) makes the page noindex. The page is rendered per request, so the month in the H1 is always the current Dhaka month. Quick answer = min / median / max of priced in-stock products, or the shop's own text in category metadata `price_list_answer` / `price_list_answer_bn` (plain text). The FAQ is the category's `faqs`. Left out as unbacked: the "Checked by …" line, a time of day on the stamp, price-band chips and "Best for …" picks (the picks are lowest prices only). Spec chips need the search index; brand chips work without it.
-
-**After deploy, in this order:** `search:reindex` (the index document gained `discontinued`, `key_specs`, `warranty_months`, `variant_id`, `has_options`, `compare_at`, `needs_photo`; old documents render as before until then; time the first full reindex on staging), then enter the free-delivery amount in admin. Production must set `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` (deploy runbook). A sale that starts or ends by date reaches listing cards at the nightly reindex (03:00 Dhaka); product page and checkout are always current.
-
 **Owner decisions, 6 Dec:**
 - **One source of truth.** The owner rejected keeping a value in two places (free delivery was first stored as a setting *and* a price rule). Design so the shop's promise is derived from what checkout actually does. The same rule made #1030 use Medusa's own price calculation.
 - Free delivery is optional and configurable; nothing is seeded for any client.
-- ~~Agents use Fable~~ (superseded the same night: mix by task, see §0-night).
 - **Figma fix, F-15 free-delivery strip:** background, text and bar were all `status/success`, so only the emoji showed. Figma now has a **"Free-delivery strip" component** (node 357:24037, beside F-15) with states **Progress** ("Just ৳1,800 more and delivery is FREE") and **Unlocked** ("🎉 You've unlocked FREE delivery!"); F-15 uses the Unlocked instance. Tints sit on separate layers with layer opacity, because a variable-bound paint's opacity is dropped inside instances.
-- The lead (not Grok) fixed Grok's #1022 and #1025 after review, on the owner's request.
 
-**Open questions for the owner:** keep the cart cross-sell row on phones (Figma M07 does not draw it; currently shown, 2 columns at 390)?
+## 0. Figma match: decisions and local tests (4–15 Dec 2026)
 
-**Follow-ups:** #1038 (desktop photo viewer scrolls at 1440x900; arrow keys only on the photo row: lead agent working), #858 (native Bangla check now also covers the free-delivery line and three store-locator labels), #981 (real iPhone: also the full-screen viewer's safe area).
+The owner decided the storefront must **match Figma in full, including the deferred features** (4 Dec, epic #872, "Figma wins").
 
-**In flight (6 Dec evening; superseded by §0-night):**
-- Lead agent: #1038.
-- Antigravity (briefs relayed by the owner): #852 part 1 (automatic 301 on slug change, one hop, lowercase). Ports 3195/9195.
-- Grok: #952 (flaky e2e: address book, checkout double click, category mobile sheet; root causes, not timeouts). Ports 3110/9110.
-- Grok has no Figma access by default: give it the Figma MCP (`https://mcp.figma.com/mcp`, or the desktop app's local server), a read-only REST token kept in an env var only (repo is public), or a reference pack exported by the lead.
-- Merge helper: `merge-green.sh <PR…>` in the lead's scratchpad merges reviewed PRs as their checks turn green (stops on failure or conflict). Recreate it if gone.
-
-## 0. Handover, 6 Dec 2026 (morning)
-
-**What changed since 4 Dec:** the owner decided the storefront must **match Figma in full, including the deferred features** (4 Dec, epic #872, "Figma wins"; the 10 Dec date may move). **70 PRs merged 4–5 Dec.** Every storefront page now follows its Figma frame: home, header and mega menu, category and filters, search, product page, cart page, drawer and mobile, checkout (desktop, tablet, mobile), order confirmation, login/register/forgot, account dashboard, orders, order detail, addresses and profile, track order, help and FAQ, about and contact, policy pages, 404, toasts and footer.
-
-**Open right now:**
-- ~~PR #1006~~ merged 6 Dec (see §0-pm).
-- **Figma issues not built**, mostly features that need backend work. Suggested: launch without them and add after.
-  - Product page: #903 reviews and Q&A; #904 content cards; #905 bulk pricing and price alerts; #906 delivery card, outlet stock, desktop sticky bar; #907 Frequently Bought Together, video, 360°.
-  - Cart and checkout: #912 cart extras; #915 checkout extras; #917 confirmation extras.
-  - Account and sign-in: #920 OTP and social sign-in; #925 account extras; #926 returns.
-  - Other pages: #886 footer newsletter; #932 store locator.
-- **Follow-ups filed 5 Dec:** #1015 and #1016 merged 6 Dec; #998 (clear `tn_recent` when consent is withdrawn) is with Antigravity.
 - **Free delivery (#964, built 6 Dec):** optional and off by default. Staff enter the amount under Admin → Settings → Business & legal → Delivery (empty = off; nothing is seeded for any client, so **TMEBD's ৳5,000 must be entered in admin after deploy**). The amount is **not a stored setting**: it lives only as a 0 price with an `item_total ≥ amount` rule on the home-delivery shipping options, so Medusa waives the fee itself. The Delivery tab and Medusa's shipping-option prices edit the same data. The Store API gives `delivery.free_over` only when every home-delivery fee is waived from one shared amount, else `null`. The home trust strip and the cart FREE row show it only then. Figma's drawer and phone-cart progress strip is #1028.
-- **Before launch:** real-iPhone check (sticky-bar safe area, search panel on keyboard dismiss, #981); Bangla native-speaker check (#858).
 
-**Owner decisions, 4–5 Dec (also in memory `project-full-figma-match.md`):**
+**Owner decisions, 4–5 Dec **
 - **Figma wins** on visuals, **except where it would put false or unbacked claims in shared code.** The rule is: no free delivery, delivery dates, EMI, demo promises, points, wishlist, offers or live chat until the feature or backend exists. **Free delivery** shows only when the shop has set a threshold in admin (#964). **Unbacked features**, such as stat cards and promo tiles, are left out, not stubbed.
 - Shop by place tiles are out of the TMEBD config until place landing pages exist (#1005). The component stays.
 - No invoice download on cancelled orders. Processing orders still offer it (#992).
@@ -686,41 +468,26 @@ Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1
 - Toasts (#1003): the default style is alert, dark only for "Added to cart" and "Notify me", and an error is never dark. **Only one cart drawer exists:** `CartDrawerHost` in the locale layout. Add to Cart forms only announce (`lib/cart-drawer-bus.ts`), and the drawer closes on navigation (#1012). Below lg, toasts are hidden visually while a dialog is open and drawn again after it closes.
 
 **Agents and tools:**
-- **Agents:** owner, 4 Dec night: 1–3 at a time when needed, Fable for review and features. Grok and Antigravity (the owner's external agents) work from briefs the owner relays. Give each one ports and fresh branches from main, and never let two agents push to one branch.
-- **Merge script:** `chain2b.sh` (scratchpad; recreate it if gone). For each PR in turn it fast-forwards to the PR branch, merges `origin/main` (resolving only conflicts in `packages/tokens/src/css.ts` and `scales.ts` by keeping both sides), pushes, waits for all 6 checks, then merges with retries (GitHub TLS timeouts happen). Many PRs append to the same lines of `css.ts`, so always merge them one at a time.
 - **Pre-push checklist:** run the root `pnpm lint`, not just the storefront one, because it also lints `packages/ui` and the e2e folder.
   - The token lint reads "#NNN" in strings, such as test names, as a hex colour. Write "issue NNN".
   - Unused e2e fixtures fail `@technova/e2e:lint`.
 - **Local e2e:**
   - Under load (several dev servers), whole suites time out at about 30–40 s. Rerun with `--workers=2` or `3` before blaming code.
-  - The account address-book tests and `category.spec.ts` mobile toolbar flake.
   - After rebuilding `@technova/tokens` while `next dev` runs, every route answers 500. Delete `.next/dev` and restart.
 - **Browser checks** (chrome-devtools MCP) catch what tests miss: the stacked drawers, the mega menu semantics and the layout shifts were all found by the owner's eyes, not CI. Always look at a page before calling it done.
-- **The owner's local view on :3100** was running Grok's branch `feat/889-category-below` in the main checkout. The lead's test server is :3150 and is restarted often, so reload stale tabs.
 
-## 0b. Previous handover, 4 Dec 2026 (morning): launch code complete
-**Launch:** TMEBD live on **10 Dec 2026**; feature freeze 8 Dec evening. **The launch code is complete**: no open launch-blocking bug. Launch milestone: 185 closed / 75 open, and the open ones are almost all hosting/launch ops (~44) and TMEBD/owner inputs (~18). Two full real-stack QA passes and a final pre-launch security review (#35) are done and their findings fixed. 141 PRs merged since 3 Dec.
+## 0b. How the main parts work (from 4 Dec 2026)
 
-**Working rules (owner):**
-- **No new agents for now** (owner, 4 Dec: "no new agent please"); no agents were running at handover. Before that: up to 3 at once, models mixed by task (opus security, fable features, sonnet research/QA, haiku mechanical). See the memory files.
-- Wait for CI with background `gh` scripts (they cost no tokens). Do small reviews and fixes yourself.
+**Working rules:**
 - **The GitHub repo is public** (owner, 4 Dec, for free Actions minutes, "until the full development complete"). Nothing secret, no client data, no cost prices in commits, issues or PRs. Make it private again when development is done.
 
 **Lead process:**
 - The lead (main session) is product owner and merges PRs via merge commit once checks pass and a review is done. Auth/payment PRs also get a `security-engineer` review.
-- The `e2e` job is not required, but auto mode refuses to merge with any red check, so treat e2e as required in practice.
 - Never force-push. If GitGuardian flags a fake test secret in history, replace the PR with a squashed `-vN` branch from `origin/main` and prove the tree is identical (done for #736 → #782).
 - **CI:** `test:integration` runs with `--maxWorkers=1 --workerIdleMemoryLimit=1500MB` (#844; `--runInBand` ran out of heap). The "Connection Error: Connection ended unexpectedly" lines in its log are noise; a red run is a real failing test (see #865). `pnpm audit --prod --audit-level high` runs in CI (#861).
 - **e2e runs the whole suite per client (issue 818, 12 Dec):** the `e2e` job is a `client` matrix (`tmebd`, `arvex`), one job each, side by side, about 13 minutes (timeout 30). A new client folder needs a line in the matrix. The tests read the client's own files through `e2e/tests/helpers.ts` (`clientPage()`, `clientFaq()`, `pageIndexable()`, `clientHome()`, `inCatalogue()`, `hasFilterPage()`); a test for something the client lacks skips with the reason. See `e2e/README.md`. This replaces the sequence of #1105 (one job, a second build, only the wording spec on :3002) and the "allowed to 404" and "only this spec runs for Arvex" notes below.
-- **Wording sweep (#1105, 8 Dec):** `arvex-wording.spec.ts` fails if any page, in EN or `/bn`, on desktop or mobile, mentions installation, an installer or a site survey (Bangla ইনস্টল / স্থাপন / সাইট সার্ভে too), including closed menus, meta tags, aria-labels, alts and JSON-LD. Nothing is allow-listed: fix the wording or gate it on `features.installation` / `features.packageBuilder`. It skips for a client that installs. The mock footer text now says "delivers", not "installs". Arvex's help/FAQ/about/contact are allowed to 404 until #818. Only this spec runs for Arvex, because the rest of the suite still expects TMEBD's info pages and hero slides. Helpers: `clientInstalls()`, `ipCameraHome()`, `clientHasContent()` in `e2e/tests/helpers.ts`.
 - **CI traps that failed PRs on 3 Dec:** (1) `packages/clients/test/no-client-names.test.ts` fails any file under apps/, packages/ or e2e/ that names a client (comments and `?? "<client>"` fallbacks too); (2) lint reads `#123` inside a string literal as a hex colour, so keep issue numbers in comments; (3) no literal passwords in tests: derive them.
 
-**Built and merged, 3–4 Dec (see `gh pr list --state merged`):**
-- **Shop:** catalogue with spec filters, search, brand pages and 4 curated indexable landing pages, product page (research copy, photos, Buy now, sticky bar, quick view, discontinued note), cart drawer and header count, checkout (COD, pay at showroom), accounts (phonepass), orders, tracking, guest order lookup (60-day window), invoice download, help/FAQ/contact, 8 info pages, full `/bn`, GA4 after consent, sitemaps, security headers, maintenance page (`MAINTENANCE=on`).
-- **Admin:** 10 roles with RBAC + audit, stock tab (threshold, Notify me / Request switches), stock count CSV upload, discontinued flag, order queue with BD filters and bulk actions, invoice PDF (EN/BN), COD and showroom cash-received prompts, redirects, Theme & layout (palettes only), back-in-stock emails, menu hidden per role.
-- **Switched off until the owner adds keys:** SSLCOMMERZ + bKash (`docs/runbooks/online-payments.md`; checklist #863), Pathao + Steadfast (`docs/runbooks/courier-api.md`), shopper dark mode.
-- **Data:** research is complete: 1,227 of 1,228 products have a description, 1,216 features, 737 key specs, 468 at least one filter value (PRs #819, #867; 70 high / 427 medium / 305 low confidence; 7 review flags in the research worktree's `data/tmebd/enriched/PROGRESS.json`). ERP id 74 is an accounting line and is excluded (#868). About 20 best sellers (cables, adapters, memory cards) still lack key specs: TMEBD's product details would fix them. 1,168 products publish after the next import (183 unbranded accessories kept published, lead decision); 460 are indexable once they have photos. Per-metre cable rule, category icons, PoE switch specs.
-- **Ops:** runbooks in `docs/runbooks/` (deploy, rollback, restore, re-import, reindex, secrets, emails, Cloudflare Access, maintenance, security scan, courier API, payments), error tracking (Sentry protocol, off until `SENTRY_DSN`), production compose fixed and checked in CI (#815).
 - **Local demo:** `tools/local-demo/` (setup/start/stop, staff-user helper) and the `run-local-demo` skill.
 
 **Lead decisions on 3 Dec:**
@@ -733,25 +500,10 @@ Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1
 - Storefront building blocks: `tap-target` utility (44 px hit area via pseudo-element); `tn_signed_in` = readable flag cookie (no PII) beside the httpOnly `tn_auth`, used only to label the header.
 - Launch leftovers (4 Dec): **maintenance page** = `MAINTENANCE=on` in the server env file, then `dc up -d caddy` (`docs/runbooks/maintenance.md`; shop hosts answer 503, admin and API keep working). **Admin menu** hides links a role cannot open: `GET /admin/me/permissions` returns `hidden_menu`, worked out from the route table by `apps/backend/src/lib/rbac/menu.ts` (a new admin page with a menu link gets a line there). **VAT line** on the storefront shows only when the VAT rate is above 0. **COD cash:** Order handling asks staff to record the cash once a COD order is delivered (core capture, `payments.mark_paid`: Owner, Manager, Accounts).
 - **Online payments (#491, pulled into launch 4 Dec, switched off):** SSLCOMMERZ and bKash are built as Medusa payment providers; Nagad is not merged. Nothing shows at checkout until the client saves keys and sets "Show at checkout" to On in Admin → Settings → Business & legal → Integrations. How to switch on, set the customer fee, what the log lines mean: `docs/runbooks/online-payments.md`; keys and sandbox checklist: `docs/runbooks/payments-go-live.md`. Staff approve every refund; bKash can then send it when "Send approved refunds through bKash" is On (off by default, #1689). bKash is untested against its real sandbox (no keys yet). Card price stays display-only. **Payment step (8 Dec, issues 512 and 210):** methods show in groups (mobile wallets, card and banking, pay later) in the admin order; a payment the gateway refused or the shopper cancelled comes back to checkout with a "Payment failed" message and the cart kept (the return page keeps only "not confirmed yet" and "paid but no order"). Since issue 1115 that message is the F-19 card (Retry Payment = the form's own submit with the method chosen in step 3, the refused one by default; Change Payment Method = a link to step 3), the form is filled again from the cart (`failedCheckoutDefaults`, only while the cart's payment is "failed"), and tablets show the method pills without group names. **Gateway logos (19 Dec, issue 1115):** Admin → Payments takes a logo per method (upload `POST /admin/settings/payments/logo`, `settings.edit`, PNG/WebP/JPEG ≤ 2 MB on the media host, audited `media.upload` with `purpose: "payments.logo"`); saved as `payments.methods[].logo {url, width, height}` (checked on the media host on save) and drawn in the method's 30 px tile on the card colour instead of the theme-colour icon. No logo = the icon, as before. The official files are client input (#90). Still open on 1115: the "Card & 0% EMI" group name (EMI add-on #447) and the native Bangla review (#858). **Customer fee (8 Dec, issue 494, owner decision):** Admin → Payments takes a percent (0–10, 2 decimals, default 0) on SSLCOMMERZ and bKash only. Fee = ceil((items + delivery) × percent / 100) taka. It is one custom line item (no variant, `metadata.payment_fee {code, percent}`) that only the server writes: added when a gateway payment session is created (middleware on `POST /store/payment-collections/:id/payment-sessions`, `lib/payments/payment-fee.ts`), removed first thing in every cart refresh (`refreshCartItemsWorkflow` pricing-context hook) and when a COD/showroom session is created, so free delivery and min/max are always decided without it. Every list of items leaves it out (`withoutPaymentFee` in `@technova/clients/payment-fee`: cart view and count, order queue and packing, invoice, emails, account orders); it shows as "Payment fee (n%)" in the checkout summary, order confirmation, account order, invoice, emails and the admin order widget. In Medusa's own admin it is an item called "Payment fee": staff leave it out when fulfilling, so Medusa shows such orders as "partially" fulfilled/delivered (our status mappers already read those as the full state). Back at checkout after a failed payment, the storefront drops the fee line before delivery is priced again (Medusa prices delivery on the cart as it is). e2e covers each provider's way back (success, fail, cancel) on the mock; real sandbox runs still need the keys.
-- **Theme & Layout (4 Dec, pulled into launch):** Admin → Settings → Theme & layout (`theme.view`; publishing needs `theme.edit` + `theme.publish`: Owner, Developer). Stored as the `theme` key of `shop_settings`; a publish is audited and shows on the second request to each page: the theme has its own `theme` cache tag served stale while it refreshes, so no shopper waits for a render, and the shop host is purged at Cloudflare at once and again about 10 s later so the edge never keeps the old page (#1454, 19 Dec) (drafts, versions and rollback added by #354 on 18 Dec; admin-only storefront preview of the draft #358 and logo slots #357 after it). Switches: palette (the client's `theme.json` only), hero A/B/C, and (epic 855 PR 3, issues 361–363) desktop header v2 / V1 "Browse categories" (12:3164), home layout A Classic / B Editorial / C Deals-first (140:2277; C = a sale bar above the header on every page from the live campaign or flash deal and a public coupon, the flash deal first, then the first three hero slides as compact tiles instead of the hero), sign-in style C In-site / A Classic / B Modern split (A and B keep the site header and footer: owner, 19 Dec), heading font Inter / Poppins / Montserrat (A08 144:1531; it sets `--tn-font-display` for h1–h3; a palette's own `displayFont` in `theme.json` is not applied by itself); the flags `installation` and `shopper_dark_mode` (off); `wishlist` and `compare` (on, in `DEFAULT_ON_FLAGS`; off hides every entry point and closes their pages and the wishlist Store API, data kept: #1426, #1427); `reviews` and `qna` (on, in `DEFAULT_ON_FLAGS`; off drops the tabs, rating row and AggregateRating, and their Store API answers 404, rows kept: #1428, #1429), and `store_pickup` (#1434, on; a theme saved without it keeps pickup on: off hides the checkout's pickup card and "Pay at showroom", the product page's pickup line and the footer mark, and the Store API stops listing and refuses pickup and the showroom payment; orders already placed are unchanged). **#1431/#1432 closed as covered by #323** (lead, 19 Dec): "Request this product" and price alerts keep their single switch in Business & legal → Stock (`demand.product_requests`, `demand.notify_me`; price alerts follow Notify me). **#1433 `pc_builder` waits for the PC builder (#564)**: no flag until there is a feature to switch. **Bangla site** `bangla_site` (#1435, 19 Dec; on = today, default-on like `store_pickup`): off hides the language switch, hreflang and the /bn sitemap, emails link to English, and /bn answers a **302** (temporary, never 301) to the English page, except guide articles, which may be Bangla-only; it is a **long-term decision, not a quick test** (Google drops the Bangla pages and can take weeks to list them again), so the admin warns and asks to confirm. **No "Powered by" credit** (owner, 19 Dec: #1436 closed). **#1431/#1432 closed as covered by #323** (lead, 19 Dec): "Request this product" and price alerts keep their single switch in Business & legal → Stock (`demand.product_requests`, `demand.notify_me`; price alerts follow Notify me). **#1433 `pc_builder` waits for the PC builder (#564)**: no flag until there is a feature to switch. **Designed options only** (lead, 4 Dec). **Card style and corner radius are dropped from epic 855** (owner, 19 Dec); the schema refuses them. **Every page inlines the CSS of exactly one palette, the one in use, in one `<style>`; no stylesheet holds palette colours** (#359, 19 Dec: one render-blocking stylesheet instead of two, so the default-look HTML is about 1.5 KB gz bigger than before and no longer byte-identical; it is the same look). A heading font adds its rule to that `<style>`. Per-palette screenshot baselines run in the e2e job when the look can change (#364, `e2e/README.md` "Screenshot baselines"); since issue 855 (22 Dec) they are **not in git**: main records them after each push as the artifact `visual-baselines-<client>` (90 days; the Actions cache is full and evicts within the hour) and a PR downloads the newest and compares; an intended change of look gets the PR label `visual-change` (recorded, not compared, uploaded as an artifact). Square mark (#1423): a fourth logo slot (square, ≥ 512 px) drives the favicon, apple-touch and manifest icons (published theme only, `?v=` cache-busting; a preview does not change icons); the checkout header uses the uploaded logos; a draft preview that switches the Package Builder on opens it for the previewing browser only. **Icon colours after a palette publish (#1448):** `theme-color` changes on the next page; the manifest colours and the maskable icon background (and the disc of the other icons) are redrawn at once on the server, but icon URLs are versioned by the uploaded mark only, so browsers keep the old icons up to their 1-hour `max-age`, and an installed app keeps its icon until the phone re-reads the manifest. A preview never changes the manifest or icons. **Preview needs** the Cloudflare cache rule to skip requests with the `tn_theme_preview` cookie, or an edge-cached page shows the live look to the previewing admin (customers are never affected). Details: `docs/architecture/modules-and-apis.md` §1.9, `packages/tokens/README.md`.
+- **Theme & Layout (4 Dec, pulled into launch):** Admin → Settings → Theme & layout (`theme.view`; publishing needs `theme.edit` + `theme.publish`: Owner, Developer). Stored as the `theme` key of `shop_settings`; a publish is audited and shows on the second request to each page: the theme has its own `theme` cache tag served stale while it refreshes, so no shopper waits for a render, and the shop host is purged at Cloudflare at once and again about 10 s later so the edge never keeps the old page (#1454, 19 Dec) (drafts, versions and rollback added by #354 on 18 Dec; admin-only storefront preview of the draft #358 and logo slots #357 after it). Switches: palette (the client's `theme.json` only), hero A/B/C, and (epic 855 PR 3, issues 361–363) desktop header v2 / V1 "Browse categories" (12:3164), home layout A Classic / B Editorial / C Deals-first (140:2277; C = a sale bar above the header on every page from the live campaign or flash deal and a public coupon, the flash deal first, then the first three hero slides as compact tiles instead of the hero), sign-in style C In-site / A Classic / B Modern split (A and B keep the site header and footer: owner, 19 Dec), heading font Inter / Poppins / Montserrat (A08 144:1531; it sets `--tn-font-display` for h1–h3; a palette's own `displayFont` in `theme.json` is not applied by itself); the flags `installation` and `shopper_dark_mode` (off); `wishlist` and `compare` (on, in `DEFAULT_ON_FLAGS`; off hides every entry point and closes their pages and the wishlist Store API, data kept: #1426, #1427); `reviews` and `qna` (on, in `DEFAULT_ON_FLAGS`; off drops the tabs, rating row and AggregateRating, and their Store API answers 404, rows kept: #1428, #1429), and `store_pickup` (#1434, on; a theme saved without it keeps pickup on: off hides the checkout's pickup card and "Pay at showroom", the product page's pickup line and the footer mark, and the Store API stops listing and refuses pickup and the showroom payment; orders already placed are unchanged). **#1431/#1432 closed as covered by #323** (lead, 19 Dec): "Request this product" and price alerts keep their single switch in Business & legal → Stock (`demand.product_requests`, `demand.notify_me`; price alerts follow Notify me). **#1433 `pc_builder` waits for the PC builder (#564)**: no flag until there is a feature to switch. **Bangla site** `bangla_site` (#1435, 19 Dec; on = today, default-on like `store_pickup`): off hides the language switch, hreflang and the /bn sitemap, emails link to English, and /bn answers a **302** (temporary, never 301) to the English page, except guide articles, which may be Bangla-only; it is a **long-term decision, not a quick test** (Google drops the Bangla pages and can take weeks to list them again), so the admin warns and asks to confirm. **No "Powered by" credit** (owner, 19 Dec: #1436 closed). **Designed options only** (lead, 4 Dec). **Card style and corner radius are dropped from epic 855** (owner, 19 Dec); the schema refuses them. **Every page inlines the CSS of exactly one palette, the one in use, in one `<style>`; no stylesheet holds palette colours** (#359, 19 Dec: one render-blocking stylesheet instead of two, so the default-look HTML is about 1.5 KB gz bigger than before and no longer byte-identical; it is the same look). A heading font adds its rule to that `<style>`. Per-palette screenshot baselines run in the e2e job when the look can change (#364, `e2e/README.md` "Screenshot baselines"); since issue 855 (22 Dec) they are **not in git**: main records them after each push as the artifact `visual-baselines-<client>` (90 days; the Actions cache is full and evicts within the hour) and a PR downloads the newest and compares; an intended change of look gets the PR label `visual-change` (recorded, not compared, uploaded as an artifact). Square mark (#1423): a fourth logo slot (square, ≥ 512 px) drives the favicon, apple-touch and manifest icons (published theme only, `?v=` cache-busting; a preview does not change icons); the checkout header uses the uploaded logos; a draft preview that switches the Package Builder on opens it for the previewing browser only. **Icon colours after a palette publish (#1448):** `theme-color` changes on the next page; the manifest colours and the maskable icon background (and the disc of the other icons) are redrawn at once on the server, but icon URLs are versioned by the uploaded mark only, so browsers keep the old icons up to their 1-hour `max-age`, and an installed app keeps its icon until the phone re-reads the manifest. A preview never changes the manifest or icons. **Preview needs** the Cloudflare cache rule to skip requests with the `tn_theme_preview` cookie, or an edge-cached page shows the live look to the previewing admin (customers are never affected). Details: `docs/architecture/modules-and-apis.md` §1.9, `packages/tokens/README.md`.
 - **Courier APIs pulled into launch (owner, 4 Dec), switched off by default:** Steadfast, Pathao, RedX and eCourier. Nothing changes until the owner saves a courier's keys under Settings → Integrations (mode `Off` switches it off again); manual booking stays as the fallback. Status is asked every 15 minutes; a callback only makes the store ask sooner. **Orders → Shipments** (#492, #856) lists every parcel, also those sent by hand; bulk booking and the price and area lookup show there while a courier is on. Keys, what each courier can do and the test checklist: `docs/runbooks/couriers-go-live.md`; day-to-day use: `docs/runbooks/courier-api.md`.
 
-**Owner decisions, 4 Dec:** the 8 info/policy pages are final launch content (`status: approved`, indexable, in the sitemap; the owner edits them later). TMEBD **does not charge VAT**; **no refunds** at launch, returns case by case through the showroom (superseded 18 Dec: faulty on arrival replaced within 24 h with an unboxing video, refund only when not replaceable; TMEBD pages updated in issue 1560); manufacturer warranty through TMEBD. All researched product copy is approved: `copyApproved: true` in `clients/tmebd/import/import.json` drops the `unchecked_copy` noindex reason on the next `import:catalogue` (products stay noindex only while they have no photo).
-
-**Next, in order:**
-1. **Hosting** (owner arranges it). Then deploy with `docs/runbooks/deploy.md`: DNS cut-over, R2 upload of product photos (#65), **fresh catalogue import before staff edit prices or specs** (#67, the loader overwrites prices and attributes), `search:reindex`, stock count (#629, CSV upload in admin), email connector, GA4 id, Cloudflare Access, Cloudflare rate limit on search (#709).
-2. **Go-live checklist #628** (it collects every live-only check from 3–4 Dec: Rich Results, Search Console, hreflang, staging static/ISR check, maintenance mode, keyboard audit, owner sign-off of `docs/sprints/sample-content-audit.md`, one Pathao sandbox booking, GET-body 405 through Cloudflare, ZAP baseline).
-3. Before switching on online payments: #863. Before courier APIs: one sandbox booking.
-4. Re-import so the new research reaches the shop (part of step 1).
-5. #765 product-name normalisation together with the pre-launch re-import.
-
-**Owner inputs still needed:**
-- **Hosting** (owner handles; needed before 10 Dec).
-- **Security review H1 (#35):** TMEBD's raw ERP export (12-month sales/revenue) is in the public repo's history (commit 3829e06). Owner accepted the exposure when making the repo public; options are keep (default), make private, or purge history.
-- TMEBD: trade licence / TIN / BIN / DBID (#86), business mailbox and Cloudflare zone access (#85), Google account access (#538), distributor photo packs (#650), how electric/coax/telephone cable is sold (#840), native-speaker check of the Bangla (#858), stock count by 9 Dec.
-- Delete stale remote branches: `chore/32-runbooks`, `feat/214-auth`, `feat/345-orders-admin`, `feat/342-order-queue` (old ones hold flagged test passwords).
-
-**Local leftovers:** many `.claude/worktrees/*` (agent worktrees, `demo` = the owner's running demo on :3200/:9200 with photos on :9300, `qa5`, `qa4-real`, `research-all`). The shared Postgres container's init-script mount may point into an agent worktree; run `pnpm services:up` once from the main checkout when no tests are running. Agents share the scratchpad, so give temp files unique prefixes.
+**Owner decisions, 4 Dec:** the 8 info/policy pages are final launch content (`status: approved`, indexable, in the sitemap; the owner edits them later). TMEBD **does not charge VAT**; **no refunds** at launch, returns case by case through the showroom (superseded: §0-dec24; faulty on arrival replaced within 24 h with an unboxing video, refund only when not replaceable; TMEBD pages updated in issue 1560); manufacturer warranty through TMEBD. All researched product copy is approved: `copyApproved: true` in `clients/tmebd/import/import.json` drops the `unchecked_copy` noindex reason on the next `import:catalogue` (products stay noindex only while they have no photo).
 
 **Raw import inputs (4 Dec):** the git-ignored `data/tmebd/products_raw.tsv` and `data/tmebd/builder_attributes.csv` were copied into the main checkout on 4 Dec (git-ignored). The attribute sheet is research and cannot be rebuilt from the ERP: keep a backup. Corrections to the sheet are in git as `clients/tmebd/import/attribute-fixes.csv` and `attributesNotFor` in `import.json` (#775).
 
@@ -764,9 +516,7 @@ A **white-label e-commerce platform** for computer and CCTV/security shops in Ba
 | Client | Who | Address / contact | What they sell |
 |---|---|---|---|
 | **TMEBD = The Mihan Engineer’s** (first to launch) | CCTV/security retailer + installer | 583 Anamika Concorde, 1st floor, Shop 243–245 · 01832-298761 · tmebd.com | CCTV cameras, NVR/XVR, PoE, cable, access control, intercom, some IT |
-| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · info@arvexit.com · arvexit.com (domain, owner 12 Dec) | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
-
-The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
+| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · arvexit.com | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
 
 ## 2. Decisions already made (don’t re-open without the owner)
 
@@ -783,18 +533,15 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
    - **Payload CMS** (pages, blog, hero, FAQ; EN + বাংলা)
    - Meilisearch, Redis
    - Fallback if the team is PHP-only: Laravel + Bagisto
-5. **Hosting:** not shared hosting. A VPS in Singapore (4 vCPU / 8 GB) + Cloudflare + R2 + backups. About US$45–75/month for TMEBD.
+5. **Hosting:** not shared hosting. A VPS + Cloudflare + R2 + backups, one Docker Compose stack.
 6. **Business rules:**
-   - Delivery: no own delivery; courier APIs only (Pathao, Steadfast, RedX…).
+   - Delivery: the shop's own people and couriers booked by hand (owner, 24 Dec 2026); courier APIs are built and off.
    - Phone number: required and unique (one account per number). OTP comes later, when an SMS gateway exists.
    - Login: social login (Google/Facebook/Apple) is allowed but must add a phone number.
    - Payments: every gateway (bKash, Nagad, SSLCOMMERZ, COD) is configurable in admin. **EMI is an optional add-on.**
    - Out of stock: TMEBD **does not sell on order**. Zero stock means out of stock: Notify me, Request this product, similar items in stock. "Expected" shows only when a PO exists.
    - Installation pricing: TMEBD and Arvex both install (owner, 12 Dec 2026: Arvex installs too; `features.installation` is on for both). Installation is priced by **package-value bands** set in admin.
-7. **Launch order** (superseded 3 Dec 2026: TMEBD goes live 10 Dec 2026, see the owner decisions below §2):
-   - TMEBD store first: Sprint 0 starts 14 Dec 2026; soft launch 3 May 2027; **public launch 25 May 2027**.
-   - Builders follow after launch: Phase 2 CCTV Package Builder → Phase 3 Security → Phase 4 Network/PC.
-   - Arvex follows on the same code.
+7. **Launch order (owner, 12 Dec 2026):** Arvex first (live), then TMEBD. Builders: CCTV is built; then Security, then Network/PC.
 8. **Build approach:** backend and frontend together, in **vertical slices**, with the backend one sprint ahead. See `docs/WORKFLOW.md`.
 9. **Admin (3 Dec 2026):** launch on **Medusa's ready-made admin** plus Medusa admin extensions for our own features. The custom B · Modern admin (Figma 142:2) is built **after launch** and replaces it screen by screen. **No multi-store switcher** (one installation per client).
 10. **CMS (3 Dec 2026):** Payload runs inside the storefront Next.js app.
@@ -802,13 +549,11 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 ### Owner decisions, 3 Dec 2026 (supersede older notes where they differ)
 **Owner handover (3 Dec 2026):** the owner delegated product ownership, all decisions and merging to the lead (main Claude session). The lead decides and records decisions here; the owner keeps final say on business matters.
 
-**Launch: live public launch of TMEBD on 10 Dec 2026** (7 days from 3 Dec). Full process (issues, PRs, QA, review; the owner merges every PR), up to 5 agents in parallel.
-
 | Topic | Decision |
 |---|---|
 | Launch scope | **Core shop** (catalogue, home, categories + filters, search, product page, stock states, Notify me + Request this product, cart, checkout, phone-login accounts, order emails, SEO basics) + **admin essentials** (Medusa admin, 10 default roles, business settings, Demand board, order handling) + **full Bangla `/bn` site**. Everything else is post-launch. |
-| Payments | Launch with **Cash on Delivery + pay at showroom**. Online gateways (bKash, Nagad, SSLCOMMERZ) are configurable and **built after launch**; switched on per client in admin. |
-| Couriers | **Manual booking** at launch: staff book on the courier portal and paste the tracking number. API integrations after launch. |
+| Payments | **Cash on Delivery + pay at showroom.** Online gateways are built or being built, off, and switched on per client in admin (§0-dec24 "Before you switch something on"). |
+| Couriers | **Manual booking**: staff book on the courier portal and paste the tracking number, or choose Own delivery. APIs off. |
 | Store pickup | Yes, from the showroom. |
 | Stock locations | Configurable; seed **one showroom** by default. |
 | Stock states | In stock / Low / Out of stock, with **Notify me + Request this product + Demand board at launch**. **No "Expected" state** at launch. |
@@ -823,19 +568,17 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Mobile design | Build from the generic mobile frames (47:19611, M01–M44) with the TMEBD theme. |
 | Theme colours | Designed palettes only (no free hex). New palette = new Figma mode + release. |
 | Dark mode | Off for shoppers at launch (tokens support it). |
-| Client inputs | Owner collects from TMEBD by **Day 2 (5 Dec)**: domain/DNS access, server account + card, legal details, policy texts; **stock count by Day 6 (9 Dec)**. |
 | **No paid services** | Free and open-source software and free tiers only (Cloudflare free + Access ≤50 users, R2 free tier, GitHub free, Brevo/Resend free email tier, UptimeRobot free). No paid licences (e.g. no Medusa Enterprise: we build our own roles layer). Unavoidable usage costs belong to TMEBD's business (payment and courier fees, SMS later). |
-| Hosting | **Decided later** (options: Oracle Cloud Always Free ARM, cheap VPS, planned VPS). Build must be host-independent: one Docker Compose production stack, multi-arch images (amd64 + arm64). Needed by ~7 Dec for a 10 Dec launch. |
+| Hosting | Arvex: live. TMEBD: server not decided (#96). The build is host-independent: one Docker Compose production stack. |
 | Cloudflare Access login | **One-time code by email** (free). Google sign-in optional later. |
 | Secrets backup | Owner keeps an **encrypted offline copy** of the server boot secrets and the settings encryption key (own device + one printed/USB copy); used only if the server is lost. |
 | Medusa licence | Build our own minimal RBAC + audit; never buy Enterprise. |
-| Role matrix | 10 roles per `docs/architecture/data-model.md` §2.9 (branch docs/system-design). Accounts sees cost; **no refund feature at launch** (`refunds.create` Owner only; refund feature post-launch); Order manager no refunds; Writer edits product text + content; Content & SEO publishes directly. |
+| Role matrix | 10 roles per `docs/architecture/data-model.md` §2.9 (branch docs/system-design). Accounts sees cost; refunds need `refunds.create`; Writer edits product text + content; Content & SEO publishes directly. |
 | `/bn` content | UI, menus, categories, policies in Bangla; **product names/specs/descriptions stay English** at launch. `/bn` product pages without a Bangla description show English with a notice and are `noindex` until translated. **Latin digits** in prices. |
 | Delivery | **৳60 inside Dhaka, ৳120 outside**, store pickup free (editable in admin). |
 | COD | **No limit**; staff phone the customer to confirm before shipping (no SMS/OTP at launch). |
 | Analytics | **GA4 + Search Console** at launch (Google account in TMEBD's name), with a cookie consent banner. |
 | Order alerts | Recipients set in admin settings before launch. |
-| Merging | Owner merges PRs **whenever ready** (no fixed windows); bundled PRs per feature slice are fine. |
 | Audit rule | Audit-write failure blocks our own module changes; core Medusa changes go through, the entry retries and alerts. |
 | Git content | Client logo SVGs live in git (small, used by code). Raw ERP data exports are **not** kept in git from now on. |
 | Card price | Display-only until online payments launch. |
@@ -902,17 +645,15 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
   - `ai-images/`
   - `RESEARCH_BRIEF.md`
 - `data/arvex/ai-placeholders/`: AI placeholder photos for 6 imported items. These must be replaced with real photos.
-- Local MySQL (user `root`, no password): `tmebd_prod`, `arvex`. Same Yii ERP schema.
-  - `prod_brands` holds **categories**; the brand is inside `model_name`.
+- In the old Yii ERP schema `prod_brands` holds **categories**; the brand is inside `model_name`.
 
 ### Code
 - Monorepo on `main` (pnpm + Turborepo): see the root `README.md` for the folder map, first run and scripts.
 - Built so far: see §0 (storefront, backend, admin extensions, tokens, catalogue import, CI). API contracts are in `docs/architecture/modules-and-apis.md` (store/admin routes, the search index §2.1, facets §1.3).
-- The old `storefront/` prototype is in git history only (commit `3829e06`); its ERP import script is reference for the new import.
 - `tools/figma_export_to_ai.py`: turns a Figma ⇧⌘E export folder into AI/PDF/SVG folders.
 
 ## 4. How to run things (gotchas)
-- **Node:** use Homebrew Node: `export PATH=/opt/homebrew/bin:$PATH`. The nvm Node 14 in PATH is an x86 binary and fails ("Bad CPU type").
+- **Node:** version 26 (`.nvmrc`); on Linux `nvm use`. On the owner's Mac use Homebrew Node: `export PATH=/opt/homebrew/bin:$PATH`. The nvm Node 14 in PATH is an x86 binary and fails ("Bad CPU type").
 - **Figma API gotchas:**
   - A failed `use_figma` script rolls back everything.
   - **Clone across pages drops tint opacity and breaks prototype links; move with `appendChild` instead** (keeps IDs, opacity and links).
@@ -921,78 +662,19 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
 - **Cached catalogue pages (#1274):** a page that reads `searchParams`, makes a `cache: "no-store"` fetch (incl. `getRedirectRules()` from `lib/redirects.ts`; use `getCachedRedirectRules()`) or has a dynamic segment without `generateStaticParams` is rendered per request and sent `no-store`. Product pages (proxy rewrites the clean `/{handle}` to `app/[locale]/%5Fp/`, using a 1-minute list of top-level category handles), All Brands (`?q=` goes to `%5Fq/brands`) and showrooms are ISR at the origin (`x-nextjs-cache`; All Brands and showrooms send `s-maxage=600`). **Listings (category, landing, brand page, price list) stay per request on purpose:** a filter/sort change is a client navigation that must stay within one route, or the sidebar, focus and scroll are lost (#1232; a twin route remounts the page). Catalogue documents (products and listings) get `Cache-Control: public, s-maxage=60` from `next.config.ts` headers (`edgeCacheRules`: edge only, same HTML for everyone, never on `RSC`/prefetch/`_rsc` requests; the proxy cannot do this because Next strips router headers before it runs), and the listings' clean index query is cached; the proxy sets `no-store` on any query the page reads, and its header wins over next.config's. Only known products (the in-memory catalogue list, `lib/product-handles.ts`) go to the product twin, so no 404 becomes an ISR entry (#1482: before, every made-up `/{slug}` was stored, ~200 KB each); an unknown path's product lookup is uncached, and a product lookup gives up after 5 s. Unknown paths the proxy can judge get a complete server-rendered 404 page (#1667, `missingRoute` in `lib/query-route.ts`); every `notFound()` inside a page is still Next's error shell (`__next_error__`; ADR 0006 lists which); a dynamic API before `notFound()` in an ISR route is a 500, not an uncached 404. Guides, authors and showrooms (#1484): only published slugs and existing listing pages go to their ISR routes; any other one goes to a per-request twin (`app/[locale]/%5Fq/{guides,author,stores}`), using the known slugs in `lib/known-slugs.ts` (set by `guideCatalogue()` and `loadShowroom()`, so they follow `cms:posts`/`settings`; a new article renders per request once, then is cached). While the product list is missing (cold start), every path renders per request, real products included (#1482 regression in v0.33.0: the earlier handle-shape fallback stored each cold-start 404 as an ISR entry, each rendered in 20–25 s while the list loaded), with a log line if still missing 5 min after start; a per-request render reads the list in memory only, for at most 0.5 s, never the walk fallback (the mega menu then has no counts), ISR renders still wait for it. **Next upgrade check:** `lib/nav-menus.ts` tells the two apart with Next's private `next/dist/server/app-render/work-unit-async-storage.external` (`type === "request"`); after a Next upgrade confirm the path and store types still exist (`e2e/tests/cold-start.spec.ts` fails if a 404 waits again); `findProduct` skips segments that cannot be handles once the list is loaded (with no list it looks everything up, so staff-typed or Unicode handles still work). Unknown-slug twins are sent `no-store`, not the guides' `s-maxage=600`. Dotted paths (#1486): the proxy matcher skips any path with a dot, so a `next.config.ts` `afterFiles` rewrite (`lib/dotted-paths.ts`) sends every dotted path no file or static route answers (`/wp-login.php`, `/.env`, `/en/guides/x.php`) to a per-request 404 (`app/[locale]/%5Fq/missing`); real files, `/_next`, and the dotted route handlers (`/feeds`, `/sitemaps`, `/brand-icon`, `/api`, `/cms`) are untouched. The 404 is sent `no-store`; the guide/author edge rules (`cmsEdgeCacheRules`) skip dotted paths, else their `public, s-maxage=600` would win (a `/brand/<file>` miss keeps the logo rule's day-long header). A new dynamic route handler serving dotted paths must be added to `DOTTED_ROUTE_PREFIXES` (`e2e/tests/dotted-paths.spec.ts`). A `listing`/`catalog` revalidation makes the proxy reload its category list; `search:reindex` ends with a `listing` revalidation. **Cloudflare (arvexit.com, 15 Dec):** rule "Shop pages (respect origin s-maxage)": Edge TTL follows the origin's Cache-Control (bypass without one), no `rsc`/`next-router-prefetch` requests, no 5xx stored, Browser TTL bypass; ADR 0006 §2 "As built". Ad tags (`utm_*`, `fbclid`, `gclid`) do not count as a query (`lib/query-route.ts`). A new top-level folder in `app/[locale]` must be added to `OWN_ROUTES` (a unit test fails otherwise). `e2e/tests/catalogue-cache.spec.ts` fails if these pages go `no-store` again.
 - **Whole-catalogue list in memory (#1455, 19 Dec):** pages never call `listProductsForSitemap()` directly; they use `catalogProducts()` from `lib/data/catalog-memory.ts` (loaded by a timer from `instrumentation-node.ts`, reloaded after a `listing`/`catalog` revalidation and every 10 min). Reason: an ISR render waits for a stale `unstable_cache` entry, so the whole-catalogue walk made the first product page or 404 after each revalidation take 4–9 s live. `deploy.sh` warms `/`, `/bn`, one made-up 404 path (#1482: live, the first 404 after a deploy took ~20 s, later ones 0.5 s; cause not found locally), 10 categories and 20 products after the smoke test. **Owner, Cloudflare (#1447):** set Browser TTL to "Respect origin" in the "Shop pages" and "Shop icons" rules; "Bypass cache" appends `no-store` to cached GETs (ADR 0006, runbook `cache-purge.md`).
 - **Mega menu columns on demand (#1455, 19 Dec, branch `perf/lighter-shell`):** the v2 desktop mega menu's link columns, except Top brands, are no longer in every page's HTML and RSC payload. Each panel keeps its trigger, its **Top brands** column (brand landing links stay crawlable sitewide, owner 20 Dec), its promo tile and its footer (summary and "Show all <category>" link) in the HTML. The columns come from `GET /api/mega-menu/<locale>` (ISR, same data, tags and 10-minute safety net as the layout, via `lib/nav-menus.ts`; allow-listed in Caddy's `@public_api`). `MegaMenuEscape` fetches them when the pointer or focus first reaches the bar, or when a desktop-wide page is idle, and opens a panel once they are in. Without JS, a panel shows its brand links and footer link. Sub-category links stay in the HTML through the phone menu. A published CMS menu has no generated brand column, so all its columns load on demand. Header V1 is unchanged.
-- **Web research:** the session that ran the TMEBD research hit its web-search limit. About 850 TMEBD products are still unresearched.
 - **Security:** never bypass site bot protection (no spoofed user agents, no browser extensions to scrape Hikvision). Never use TMEBD’s current website as a data source: it’s a dummy site.
 - **Figma AI credits** are the user’s. Use them only for illustrations, never for product photos.
 
 ## 5. Open items / waiting on the client
-- **TMEBD inputs for the launch** (owner collects): domain/DNS access and hosting account by 5 Dec; legal details (trade licence, TIN, BIN, DBID) and policy texts by 5 Dec; courier portal accounts by 6 Dec; staff list with roles by 7 Dec; **stock count by 9 Dec 12:00**. Full list: `docs/sprints/launch-plan.md` §6.
-- **Hosting choice** (free-only rule): needed by ~7 Dec.
-- **Post-launch accounts:** bKash, Nagad, SSLCOMMERZ and courier API keys (online payments and courier APIs come after launch).
 - **Visiting cards:** placeholder contact details in Figma must be fixed before printing.
 - **Values to confirm later:** installation band values, PSU specs. (Arvex baluns are sold per pair, #116.)
-- **Research:** about 850 TMEBD products unresearched (`data/tmebd/RESEARCH_BRIEF.md`).
-- Older questions in issue #1: most launch ones are answered in §2; the rest belong to post-launch work.
 
 ## 6. Next steps
-See §0 "Next, in order". The day-by-day plan is in `docs/sprints/launch-plan.md` (milestone "Launch · 10 Dec 2026"). The lead runs `python3 tools/status/status.py` at the start of each session, dispatches **one agent at a time**, reviews and merges.
+Work comes from the milestones in §0-dec24 and their issues. The lead runs `python3 tools/status/status.py` at the start of each session, briefs agents, reviews and merges (`docs/WORKFLOW.md`).
 
-## 7. Session record: 3 Dec 2026
-Everything done in this session, in order.
-
-### Decisions (owner-approved)
-| # | Decision |
-|---|---|
-| 1 | **Master design = Figma 283:1159** (TMEBD Real Site · Desktop) for every client |
-| 2 | Old `storefront/` prototype **deleted**; start fresh (still in git history, commit `3829e06`) |
-| 3 | **Admin at launch = Medusa's ready-made admin + Medusa admin extensions.** Custom B · Modern admin (142:2) comes **after launch** (milestone P4) |
-| 4 | **One installation per client**: no multi-store switcher (admin-panel-spec §5.1 marked superseded) |
-| 5 | **Payload CMS runs inside** the storefront Next.js app |
-| 6 | Agents may commit and open PRs on **feature branches**; only the owner merges to `main` |
-| 7 | **Default staff roles** ship ready-made (Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support read-only, Developer/our support via break-glass); invite = pick a role; custom roles by duplicating |
-| 8 | Work comes from **GitHub issues** (epics → sub-issues); milestones = slices S0–S8, then P2–P4 and Arvex rollout |
-| 9 | **Design backup**: monthly `.fig` on a GitHub Release + JPG of every frame on branch `design-screens` (`WORKFLOW.md` §8) |
-
-### Repo changes (all merged to `main` via PR #621 on 3 Dec 2026)
-| Commit | What |
-|---|---|
-| `6162d2a` | Removed `storefront/`; added `docs/WORKFLOW.md`; decisions into HANDOFF, CLAUDE.md, admin-panel-spec |
-| `add9546` | `tools/backlog/`: drafting brief, 4 area drafts, merge + GitHub creation scripts |
-| `a1328b9` | Full admin-access epic; demand-module ownership note |
-| `e79d2ec` | WORKFLOW §8 design backup routine |
-| (this commit) | `docs/BACKLOG.md` index; HANDOFF session record; final tooling (`finalize.py`, `state_all.json`, `frames.json`, generators) |
-
-New/changed files: `docs/WORKFLOW.md` (how we build: roles, slice loop, git, issues, definition of done, backup), `docs/BACKLOG.md` (every epic → issue number), `CLAUDE.md` (read HANDOFF then WORKFLOW; new rules), `tools/backlog/*`.
-
-### GitHub backlog (repo `raihan-uddin/tech-ecommerce`, public)
-- **620 issues = 93 epics + 527 sub-issues**, each sub-issue linked under its epic; 13 milestones with due dates; 22 labels (`type:*`, `area:*`, `priority:p0–p2`, `platform:mobile`, `client:*`, `phase:post-launch`). Verified: no duplicates, nothing unlinked.
-- Areas: A Foundation/data/ops/access (15 epics), B Storefront (22), C Admin (33), D Integrations/CMS/SEO/Package Builder (22), plus #1 Owner decisions.
-- Every issue: Summary · Figma links · Spec refs · Details · Acceptance criteria · Dependencies · Out of scope.
-- Full index: `docs/BACKLOG.md`. Source of all issue text: `tools/backlog/merged.json`. Issue numbers: `tools/backlog/state_all.json`.
-- How it was made: 4 drafting agents (one per area) from HANDOFF/WORKFLOW/specs/Figma → merged (placeholders mapped, `/bn` and robots duplicates removed) → `create_issues.py` (3 parallel workers).
-
-### Design backups (done 3 Dec 2026)
-| What | Where |
-|---|---|
-| Editable `.fig` (63 MB) | GitHub release `design-backup-2026-12` + owner's Mac `~/Downloads/FIgma/TechNova-design-backup-2026-12-03/1-figma-source/` |
-| 16 page PDFs, high quality, sRGB (739 pages, 1.3 GB) | Release + `…/2-page-pdfs/` |
-| Brand assets TMEBD + Arvex: logos, web logos, header options, visiting cards (print artwork + proof with guides), colour boards in SVG/PDF/PNG 4000 px/JPG (637 files) | Release `technova-brand-assets-2026-12-03.zip` + `…/3-brand-assets/` |
-| JPG of every frame on all 16 pages (817) + `INDEX.md` | Owner's Mac only: `…/4-frame-images/` (kept out of git on purpose) |
-
-⚠️ Both clients' visiting cards still show **placeholder contact details** (phone, email, website, address). Fix them in Figma before printing.
-
-### Issue screenshots
-Issues link to Figma frames (no embedded images, to keep design files out of GitHub/git). Epic ids (A-01…) in issue text are links to the issues (`tools/backlog/finalize.py --no-images`). A short-lived `design-screens` image branch was deleted on 3 Dec 2026 for repo size.
-
-### Owner to-dos
-- Collect the TMEBD launch inputs (§5) and choose hosting by ~7 Dec.
-- Optional: set ECC `hook_profile` to `"minimal"` in `~/.claude/settings.json` for fewer approval prompts (Claude may not lower it itself).
-- Optional: in GitHub → Settings → Billing, keep the Actions spending limit at $0 so CI can never charge.
-
-### Gotchas learned
+## 7. Gotchas for the backend, GitHub and Figma (3 Dec 2026)
 - Medusa v2 core RBAC and audit logs need a **paid Enterprise licence**; under the no-paid rule we build a minimal RBAC + audit ourselves. Staff log in by email; core has staff MFA (TOTP). Customer phone login is a custom `phonepass` provider.
 - Most mobile frames (M13–M44) exist only on the generic page 47:19611, not on TMEBD mobile 283:1160.
-- The Build Plan doc still lists the B · Modern shell, old repo folders and the prototype in Sprint 0; HANDOFF and WORKFLOW override it.
 - GitHub: create issues with ~3 s spacing; a sub-issue link can succeed even when the call times out (re-link returns HTTP 422, which is harmless).
 - Figma MCP screenshots are rate-limited; exports of hundreds of frames take hours.
 
@@ -1007,4 +689,3 @@ Issues link to Figma frames (no embedded images, to keep design files out of Git
 - **Notifications:** for roles without `customers.view` + `orders.view`, the list is forced to `channel=feed`, because core returns customer emails on other channels to any admin.
 - **Admin shell reads** (`/admin/modules`, `layouts/*` GET, `search-indexes`, `cloud/announcements`) are open to all staff. Denying them made the dashboard retry in a loop (#739).
 - **Tests locally:** `DATABASE_URL=postgres://technova:technova@localhost:5432/medusa CLIENT=tmebd pnpm --filter @technova/backend test:integration` with the compose services up. The suite needs the 4 GB heap now set in the script (CI ran out of memory at 2 GB). `search.spec.ts` creates and deletes its own Meilisearch index.
-- **#749 (held):** merge `main` into it before marking it ready.

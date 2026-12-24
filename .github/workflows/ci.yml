@@ -454,9 +454,9 @@ jobs:
       MEDUSA_PUBLISHABLE_KEY: pk_mock
       E2E_BASE_URL: http://127.0.0.1:3000
       E2E_MOCK: "1"
-      # Off by default in infra/compose.prod.yaml (issue 1098); on here, so that
-      # catalogue-cache.spec.ts checks the header.
-      EDGE_STALE_PAGES: home,category
+      # Off by default in infra/compose.prod.yaml (issue 1098). On for one client and off for the
+      # other, so that catalogue-cache.spec.ts checks the header in both states.
+      EDGE_STALE_PAGES: ${{ matrix.client == 'tmebd' && 'home,category' || '' }}
       # visual.spec.ts (issue 364): only when the storefront, UI, tokens or client files change.
       E2E_VISUAL: ${{ !(needs.changes.result == 'success' && needs.changes.outputs.visual == 'false') && '1' || '0' }}
     steps:

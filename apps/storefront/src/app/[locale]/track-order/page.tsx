@@ -4,7 +4,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { contentRoute } from "../../../components/content/ContentPage.tsx";
 import { TrackOrderForm } from "../../../components/track/TrackOrderForm.tsx";
 import { localePath } from "../../../i18n/alternates.ts";
-import { TRACKING_MESSAGE_KEYS } from "../../../lib/orders.ts";
+import { RETURN_STATE_MESSAGE_KEYS, TRACKING_MESSAGE_KEYS } from "../../../lib/orders.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
 
 // /track-order (252:51403): one centred card, no content-page sidebar and no help article.
@@ -41,6 +41,9 @@ export default async function TrackOrderPage({ params }: { params: Promise<{ loc
           account: Object.fromEntries(
             TRACKING_MESSAGE_KEYS.map((k) => [k, messages.account[k]]),
           ) as unknown as typeof messages.account,
+          returnRequest: Object.fromEntries(
+            RETURN_STATE_MESSAGE_KEYS.map((k) => [k, messages.returnRequest[k]]),
+          ) as unknown as typeof messages.returnRequest,
         }}
       >
         <TrackOrderForm />

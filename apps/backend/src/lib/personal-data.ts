@@ -14,6 +14,8 @@ import { emailHash } from "./email-opt-out";
 
 /** What replaces an email in rows that need one (alerts, requests): never deliverable. */
 export const ERASED_EMAIL = "erased@erased.invalid";
+/** What replaces the address or number of a stored notification: nothing is sent to it. */
+export const ERASED_RECIPIENT = "erased";
 
 type Pg = {
   raw: (
@@ -341,7 +343,7 @@ export async function erasePersonalData(
         { id: customerId },
       ));
     out.notifications = await run(
-      `update notification set "to" = 'erased', updated_at = now()
+      `update notification set "to" = '${ERASED_RECIPIENT}', updated_at = now()
         where receiver_id = :id or "to" = :email or (cast(:phone as text) is not null and "to" = :phone)`,
       who,
     );

@@ -10,7 +10,7 @@ import {
   type OrderRow,
 } from "./courier-api/booking";
 import type { CourierStatus } from "./courier-api/provider";
-import { courierName, trackingTemplates } from "./couriers";
+import { courierName, isOwnDelivery, trackingTemplates } from "./couriers";
 import { isFailedAttempt } from "./email/delivery-status-emails";
 import { dhakaDay, NO_COURIER } from "./order-queue";
 import { STORE_PICKUP } from "./seed-store";
@@ -62,6 +62,10 @@ export type ShipmentRow = {
   raw_status: string | null;
   /** It left and no courier API reports on it: staff keep its status. */
   by_hand: boolean;
+  /** The shop's own people bring it (issue 483): no courier has it, and it has no number. */
+  own_delivery: boolean;
+  /** Who brings an own delivery, when staff wrote it down. For staff only. */
+  carried_by: string | null;
   /** Booked on the courier's test server: no real parcel. */
   sandbox: boolean;
   /** A booking got no clear answer: the courier may have the parcel already. */
@@ -110,10 +114,13 @@ const GROUP: Record<CourierStatus, ShipmentGroup> = {
   cancelled: "returning",
 };
 
+/** The courier's booking; one left on an own delivery was cancelled and is not this parcel's. */
+const currentBooking = (f: ParcelRow) => (isOwnDelivery(f.metadata?.courier) ? null : bookingOf(f));
+
 /** The parcel's status: the courier's, else what staff did by hand; null while it waits. */
 function statusOf(order: ShipmentOrder, f: ParcelRow): CourierStatus | null {
   if (f.delivered_at) return "delivered";
-  const booking = bookingOf(f);
+  const booking = currentBooking(f);
   if (booking) return booking.status;
   if (!f.shipped_at) return null;
   // Staff tick "out for delivery" once for the order: it is about the parcels that left by hand.
@@ -128,9 +135,10 @@ export function toShipment(
   templates: Record<string, string>,
 ): ShipmentRow {
   const a = order.shipping_address ?? {};
-  const booking = bookingOf(f);
+  const booking = currentBooking(f);
   const view = shipmentView(f, templates);
   const { n, count } = parcelOf(order, f);
+  const carrier = view.own_delivery && f.metadata?.carried_by;
   const status = statusOf(order, f);
   const raw = booking?.raw_status ?? null;
   const group = !status
@@ -158,6 +166,8 @@ export function toShipment(
     status,
     raw_status: raw,
     by_hand: !booking && !!f.shipped_at,
+    own_delivery: view.own_delivery,
+    carried_by: carrier && typeof carrier === "string" ? carrier : null,
     sandbox: !!booking?.sandbox,
     booking_unclear: !booking && !f.shipped_at && !!pendingOf(f),
     bookable: !f.shipped_at && !f.delivered_at && (!booking || group === "booked"),
@@ -181,20 +191,25 @@ export function groupCounts(rows: ShipmentRow[]): Record<ShipmentTab, number> {
   return counts;
 }
 
-/** Real parcels a courier has and may still deliver. */
+/** Parcels that are out and may still be delivered. */
 const OUT: readonly ShipmentGroup[] = ["booked", "on_the_way", "on_hold", "failed"];
 
 /**
- * The cash the couriers still have to collect for these parcels. `unsure`: parcels whose amount is
- * not certain; `tests`: test bookings, which are no real parcels. Neither is in `total`.
+ * The cash still to collect for these parcels: by the couriers, and apart from it (`own`) by the
+ * shop's own people. `unsure`: parcels whose amount is not certain; `tests`: test bookings, which
+ * are no real parcels. Neither is in a `total`.
  */
 export function codToCollect(rows: ShipmentRow[]) {
   const all = rows.filter((r) => OUT.includes(r.group));
-  const out = all.filter((r) => !r.sandbox);
-  return {
+  const real = all.filter((r) => !r.sandbox);
+  const cash = (out: ShipmentRow[]) => ({
     total: out.reduce((sum, r) => sum + (r.cod_amount ?? 0), 0),
     unsure: out.filter((r) => r.cod_amount === null).length,
-    tests: all.length - out.length,
+  });
+  return {
+    ...cash(real.filter((r) => !r.own_delivery)),
+    tests: all.length - real.length,
+    own: cash(real.filter((r) => r.own_delivery)),
   };
 }
 

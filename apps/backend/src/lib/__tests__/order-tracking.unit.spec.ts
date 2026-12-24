@@ -143,6 +143,7 @@ describe("courier status on a shipment (issue 505)", () => {
       courier: "Pathao",
       tracking_number: null,
       tracking_url: null,
+      own_delivery: false,
       shipped_at: T,
       delivered_at: null,
       courier_status: "at_hub",

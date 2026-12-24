@@ -198,6 +198,17 @@ medusaIntegrationTestRunner({
           const all = res.data.order.fulfillments as { id: string; created_at: string }[];
           return all.sort((x, y) => +new Date(y.created_at) - +new Date(x.created_at))[0]!.id;
         };
+        /** Medusa packs a line for delivery only when its product has a shipping profile. */
+        const delivery = async (requires_shipping: boolean) => {
+          const orders = container.resolve(Modules.ORDER);
+          const [line] = await orders.listOrderLineItems({ id: read.items[0]!.id });
+          const [profile] = await container.resolve(Modules.FULFILLMENT).listShippingProfiles();
+          await container.resolve(ContainerRegistrationKeys.LINK).create({
+            [Modules.PRODUCT]: { product_id: line!.product_id! },
+            [Modules.FULFILLMENT]: { shipping_profile_id: profile!.id },
+          });
+          await orders.updateOrderLineItems(line!.id, { requires_shipping });
+        };
         const ship = (id: string, tracking_number = "PA10001", courier = "Pathao") =>
           api.post(
             `${base}/${id}/shipments`,
@@ -233,6 +244,7 @@ medusaIntegrationTestRunner({
           total,
           payment,
           pack,
+          delivery,
           ship,
           cancel,
           saved,
@@ -293,6 +305,41 @@ medusaIntegrationTestRunner({
         await Promise.all([o.ship(b), o.ship(a)]);
         expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
         expect(await o.saved(b)).toMatchObject({ cod_amount: 0 });
+      });
+
+      it("cash: a parcel packed without delivery leaves it to the one that is delivered", async () => {
+        const o = await parcels(2);
+        // Medusa packs products with and without delivery apart. One line stands for both here:
+        // what it says when a parcel is packed decides that parcel's kind.
+        await o.delivery(false);
+        const a = await o.pack();
+        await o.delivery(true);
+        // Its delivered parcel is still to come.
+        expect(await o.amount(a)).toMatchObject({ cod_amount: 0 });
+        expect((await o.cash()).uncollected).toBe(0);
+        const b = await o.pack();
+        expect(await o.amount(a)).toMatchObject({ cod_amount: 0 });
+        expect(await o.amount(b)).toMatchObject({ cod_amount: o.total });
+        const t = await o.text();
+        expect(count(t, taka(o.total))).toBe(1);
+        expect(count(t, "Collect no cash")).toBe(1);
+        await o.ship(a);
+        await o.ship(b);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: 0 });
+        expect(await o.saved(b)).toMatchObject({ cod_amount: o.total });
+        expect((await o.cash()).uncollected).toBe(0);
+      });
+
+      it("cash: an order with nothing to deliver has it on the first parcel", async () => {
+        const o = await parcels(2);
+        await o.delivery(false);
+        const a = await o.pack();
+        const b = await o.pack();
+        expect(await o.amount(a)).toMatchObject({ cod_amount: o.total });
+        expect(await o.amount(b)).toMatchObject({ cod_amount: 0 });
+        expect(count(await o.text(), taka(o.total))).toBe(1);
+        await o.ship(a);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
       });
 
       it("cash: shipping by hand waits for a booking under way, and settles an old one", async () => {

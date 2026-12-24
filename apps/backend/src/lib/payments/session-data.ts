@@ -17,6 +17,8 @@ export function publicSessionData(session: Record<string, unknown>): { redirect_
 /** What the checkout sends about the shopper, and its longest text (MAX_TEXT in the storefront). */
 const SHOPPER_KEYS = ["name", "email", "phone", "address", "city"];
 const SHOPPER_TEXT_MAX = 200;
+/** Left out when it cannot be kept whole: a changed one is somebody else's (see `whole`). */
+const CONTACT_KEYS = ["email", "phone"];
 
 /** The `data` a payment may start with: text for an online gateway's own page, else nothing. */
 export function allowedStartData(provider: unknown, data: unknown): Record<string, unknown> {
@@ -26,10 +28,12 @@ export function allowedStartData(provider: unknown, data: unknown): Record<strin
     ...((locale === "en" || locale === "bn") && { locale }),
     ...(isRecord(shopper) && {
       shopper: Object.fromEntries(
-        SHOPPER_KEYS.filter((k) => typeof shopper[k] === "string").map((k) => [
-          k,
-          cutText(shopper[k] as string, SHOPPER_TEXT_MAX),
-        ]),
+        SHOPPER_KEYS.flatMap((k) => {
+          const own = shopper[k];
+          if (typeof own !== "string") return [];
+          const kept = cutText(own, SHOPPER_TEXT_MAX);
+          return CONTACT_KEYS.includes(k) && kept !== own ? [] : [[k, kept]];
+        }),
       ),
     }),
   };

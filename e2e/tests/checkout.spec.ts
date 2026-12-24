@@ -477,7 +477,7 @@ test("delivery inside Dhaka: ৳60, cash on delivery, confirmation", async ({ pa
   const tracker = page.getByRole("list", { name: "Order progress" });
   await expect(tracker.getByRole("listitem")).toHaveText([
     /Order placed: Done$/,
-    /Handed to courier: Not yet$/,
+    /Sent: Not yet$/,
     /Delivered: Not yet$/,
   ]);
   await expect(tracker.locator('[aria-current="step"]')).toContainText("Order placed");
@@ -615,11 +615,11 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   await page.getByRole("button", { name: "অর্ডার করুন" }).click();
 
   await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
-  await expect(page.getByText("পণ্য হাতে পেয়ে নগদে ৳3,260 পেমেন্ট করুন।")).toBeVisible();
+  await expect(page.getByText("পণ্য হাতে পেয়ে ক্যাশে ৳3,260 পেমেন্ট করুন।")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "চেকআউটের ধাপ" })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "অর্ডারের ধাপ" }).getByRole("listitem")).toHaveText([
     /অর্ডার করা হয়েছে: সম্পন্ন$/,
-    /কুরিয়ারে দেওয়া হয়েছে: এখনো হয়নি$/,
+    /পাঠানো হয়েছে: এখনো হয়নি$/,
     /ডেলিভারি হয়েছে: এখনো হয়নি$/,
   ]);
   await expect(

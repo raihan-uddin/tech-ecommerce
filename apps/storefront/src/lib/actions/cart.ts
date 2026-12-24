@@ -7,8 +7,8 @@ import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { cartId as cartInBrowser, hasPayment } from "../cart.ts";
-import { newCart, onOwnCart, renewCart, usableCart } from "../cart-session.ts";
+import { cartId as cartInBrowser } from "../cart.ts";
+import { newCart, onOwnCart, renewCart, settlePaymentFirst, usableCart } from "../cart-session.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
 import { packageMeta } from "../builder/cart-package.ts";
@@ -23,6 +23,7 @@ import { medusa } from "../medusa.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 import { previewTokenHeaders } from "../theme-preview.ts";
+import { isTryAgain } from "../try-again.ts";
 import { wishlistCartPlan } from "../wishlist.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -105,11 +106,7 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
       return { status: "added", cart: view, ...(addedLine ? { addedLine } : {}), at: Date.now() };
     }
   } catch (err) {
-    // Nothing can go in a cart with a payment: the return page settles that first, or says that it
-    // was received.
-    if (hasPayment(err)) {
-      redirect(localePath(routes.paymentReturn, form.get("locale") === "bn" ? "bn" : "en"));
-    }
+    settlePaymentFirst(err, form.get("locale") === "bn" ? "bn" : "en");
     if (isStockError(err)) return { status: "error", stock: true };
     console.error("add to cart failed", err);
     return { status: "error" };
@@ -138,9 +135,11 @@ export async function buyAgain(form: FormData): Promise<void> {
           added++;
         } catch (err) {
           console.error("buy again line skipped", err);
+          if (isTryAgain(err)) break; // the next line would wait for the same answer
         }
       }
     } catch (err) {
+      settlePaymentFirst(err, locale);
       console.error("buy again failed", err);
     }
   }
@@ -167,7 +166,10 @@ export async function addBundleToCart(_prev: BundleState, form: FormData): Promi
     ...new Set(form.getAll("variant_id").filter((v): v is string => typeof v === "string" && !!v)),
   ];
   if (!ids.length || ids.length > BUNDLE_MAX) return { status: "error" };
-  return addLines(ids.map((variant_id) => ({ variant_id, quantity: 1 })));
+  return addLines(
+    ids.map((variant_id) => ({ variant_id, quantity: 1 })),
+    form.get("locale") === "bn" ? "bn" : "en",
+  );
 }
 
 export type WishlistCartState =
@@ -198,7 +200,7 @@ export async function addWishlistToCart(
     const cartId = await usableCart(headers);
     let cart: HttpTypes.StoreCart | undefined;
     let added = 0;
-    for (const { variant_id, quantity, title } of lines) {
+    for (const [i, { variant_id, quantity, title }] of lines.entries()) {
       try {
         ({ cart } = await medusa().store.cart.createLineItem(
           cartId,
@@ -208,7 +210,13 @@ export async function addWishlistToCart(
         ));
         added++;
       } catch (err) {
+        if (!added && isTryAgain(err)) throw err; // none of them sold out: "try again", not "none"
         console.error("wishlist line skipped", err);
+        if (isTryAgain(err)) {
+          // The next line would wait for the same answer.
+          skipped.push(...lines.slice(i).map((l) => l.title));
+          break;
+        }
         skipped.push(title);
       }
     }
@@ -217,6 +225,7 @@ export async function addWishlistToCart(
   } catch (err) {
     // The sign-in redirect of an expired session is passed on.
     unstable_rethrow(err);
+    settlePaymentFirst(err, locale);
     console.error("add wishlist to cart failed", err);
     return { status: "error" };
   }
@@ -241,7 +250,10 @@ export interface PackageInput {
  * its "Edit in builder" link itself. A 409 (a part changed since the package was priced) or no
  * stock for a part next to what the cart already has: nothing was added.
  */
-export async function addBuilderPackage(input: PackageInput): Promise<PackageState> {
+export async function addBuilderPackage(
+  input: PackageInput,
+  locale: "en" | "bn",
+): Promise<PackageState> {
   try {
     const headers = await backendClientHeaders();
     const cartId = await usableCart(headers);
@@ -258,6 +270,7 @@ export async function addBuilderPackage(input: PackageInput): Promise<PackageSta
     refresh();
     return { status: "added", cart: toCartView(cart), at: Date.now() };
   } catch (err) {
+    settlePaymentFirst(err, locale);
     if ((err instanceof FetchError && err.status === 409) || isStockError(err)) {
       return { status: "error", partial: true };
     }
@@ -292,6 +305,7 @@ export async function removePackage(_prev: LineState, form: FormData): Promise<L
 
 async function addLines(
   lines: readonly { variant_id: string; quantity: number }[],
+  locale: "en" | "bn",
 ): Promise<BundleState> {
   try {
     const headers = await backendClientHeaders();
@@ -304,6 +318,7 @@ async function addLines(
         added++;
       } catch (err) {
         console.error("bundle line skipped", err);
+        if (isTryAgain(err)) break; // the next line would wait for the same answer
       }
     }
     if (!cart) return { status: "error" };
@@ -315,6 +330,7 @@ async function addLines(
       ...(skipped ? { skipped } : {}),
     };
   } catch (err) {
+    settlePaymentFirst(err, locale);
     console.error("add bundle failed", err);
     return { status: "error" };
   }

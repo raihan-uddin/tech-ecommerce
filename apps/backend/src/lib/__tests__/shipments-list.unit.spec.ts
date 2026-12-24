@@ -113,6 +113,59 @@ describe("shipment rows (#492)", () => {
     });
   });
 
+  it("own delivery is on the way, and its cash is not the couriers'", () => {
+    const own = (cod_amount: number, more = {}) =>
+      byHand({ metadata: { courier: "own_delivery", cod_amount }, labels: [], ...more });
+    expect(own(5000)).toMatchObject({
+      group: "on_the_way",
+      own_delivery: true,
+      bookable: false,
+      courier: "Own delivery",
+      tracking_number: null,
+      cod_amount: 5000,
+    });
+    expect(own(5000).carried_by).toBeNull();
+    const metadata = { courier: "own_delivery", carried_by: "Test Rider" };
+    expect(byHand({ metadata }).carried_by).toBe("Test Rider");
+    expect(byHand()).toMatchObject({ own_delivery: false, carried_by: null });
+    expect(booked("in_transit").own_delivery).toBe(false);
+    expect(matchesCourier(own(5000), "own_delivery")).toBe(true);
+    expect(matchesCourier(own(5000), "none")).toBe(false);
+    const rows = [byHand(), own(5000), own(4000), own(5000, { delivered_at: LATER })];
+    expect(codToCollect(rows)).toEqual({
+      total: 5000,
+      unsure: 0,
+      tests: 0,
+      own: { total: 5000, unsure: 1 }, // 4,000: the order's money changed on the way
+    });
+  });
+
+  it("own delivery after a booking that was cancelled at the courier: the booking is not used", () => {
+    const courier_booking = {
+      courier: "pathao",
+      consignment_id: "DX1",
+      tracking_number: "DX1",
+      status: "cancelled",
+      raw_status: "Cancelled",
+      booked_at: AT,
+      status_at: LATER,
+    };
+    const row = byHand({
+      metadata: { courier: "own_delivery", cod_amount: 5000, courier_booking },
+      labels: [],
+    });
+    expect(row).toMatchObject({
+      group: "on_the_way",
+      own_delivery: true,
+      courier: "Own delivery",
+      tracking_number: null,
+      raw_status: null,
+      cod_amount: 5000,
+      updated_at: AT,
+    });
+    expect(codToCollect([row])).toMatchObject({ total: 0, own: { total: 5000, unsure: 0 } });
+  });
+
   it("a booking with no clear answer still waits and says so", () => {
     const pending = { courier: "pathao", reference: "7", at: AT };
     expect(parcel({ metadata: { courier_booking_pending: pending } })).toMatchObject({
@@ -142,7 +195,8 @@ describe("shipment rows (#492)", () => {
       returning: 1,
       delivered: 1,
     });
-    expect(codToCollect(rows)).toEqual({ total: 10000, unsure: 1, tests: 1 });
+    const own = { total: 0, unsure: 0 };
+    expect(codToCollect(rows)).toEqual({ total: 10000, unsure: 1, tests: 1, own });
   });
 
   it("filters by courier code or name, and by no courier yet", () => {

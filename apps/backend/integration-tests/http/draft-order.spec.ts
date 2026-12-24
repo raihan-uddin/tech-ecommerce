@@ -279,15 +279,13 @@ medusaIntegrationTestRunner({
         const statuses = (await Promise.all(both.map(convert))).map((r) => r.status);
         expect(statuses.sort()).toEqual([200, 400]);
         expect(await level()).toEqual({ stocked: 5, reserved: 3 });
-        await container
-          .resolve(Modules.INVENTORY)
-          .updateInventoryLevels([
-            {
-              inventory_item_id: inventoryItemId,
-              location_id: seeded.locationIds[0]!,
-              stocked_quantity: 8,
-            },
-          ]);
+        await container.resolve(Modules.INVENTORY).updateInventoryLevels([
+          {
+            inventory_item_id: inventoryItemId,
+            location_id: seeded.locationIds[0]!,
+            stocked_quantity: 8,
+          },
+        ]);
 
         // A line staff let through on backorder does not count.
         const onBackorder = await draftOf([three, { ...three, allow_backorder: true }]);

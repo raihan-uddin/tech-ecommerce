@@ -1,6 +1,6 @@
 # ADR 0004: One installation per client, configured from `clients/<id>/`
 
-- **Status:** Proposed (3 Dec 2026), for owner review. Restates and details HANDOFF decisions 2.1, 2.2, 2.3 and 7.4.
+- **Status:** Proposed (3 Dec 2026), for owner review. Restates and details HANDOFF decisions 2.1, 2.2, 2.3 and 9.
 - **Issues:** #2, #7, #8, #119–#128 (access and isolation), #283 (role presets), #353–#356 (theme, flags, presets), #367 (business settings), #108 (Arvex rollout)
 
 ## Context
@@ -9,7 +9,7 @@ HANDOFF fixes two things: every client is a **separate installation** (own datab
 ## Options
 | Option | Summary | Verdict |
 |---|---|---|
-| A. Multi-tenant (one install, many stores) | One DB with a tenant id | Rejected by the owner (HANDOFF §2.1, §7 decision 4). Listed only for completeness. |
+| A. Multi-tenant (one install, many stores) | One DB with a tenant id | Rejected by the owner (HANDOFF §2, decisions 1 and 9). Listed only for completeness. |
 | **B. One install per client, config in git + admin settings in each install's DB** | `clients/<id>/` holds defaults and assets; each install seeds its DB from them; staff change runtime settings in the admin | **Chosen** |
 | C. One install per client, everything in env vars | No files | Theme presets, logos and role presets do not fit env vars; no validation; hard to review. |
 
@@ -59,7 +59,7 @@ Example: a client that supplies only (no installation) is `flags.installation` (
 - Isolation is strong and simple: a bug or breach in one installation cannot read another's data (#128 tests prove it).
 - Hosts scale per client (one each; free tiers only, owner rule 3 Dec 2026). Arvex may share TMEBD's host as separate Compose projects (Build Plan option, #128); see `environments.md`.
 - Upgrades are a deploy loop, not a single deploy. Schema migrations run per installation; the deploy script runs them before switching traffic.
-- No cross-client reporting or super-admin. That is deliberate (HANDOFF §7 decision 4). If we later sell billing/plans (admin-panel-spec §5.12), it is a separate small service, not a shared DB.
+- No cross-client reporting or super-admin. That is deliberate (HANDOFF §2, decision 9). If we later sell billing/plans (admin-panel-spec §5.12), it is a separate small service, not a shared DB.
 
 ## Left out on purpose
 - Multi-store switcher, super-admin view, cross-client dashboards.
@@ -67,5 +67,5 @@ Example: a client that supplies only (no installation) is `flags.installation` (
 - Runtime upload of arbitrary themes or CSS. Theme & Layout offers curated presets only (HANDOFF §2.3).
 
 ## Sources
-- HANDOFF.md §2 (decisions 1–3, 9), §7 decisions 4 and 7; WORKFLOW.md §2.
+- HANDOFF.md §2 (decisions 1–3, 9, and the table of roles); WORKFLOW.md §2.
 - Next.js environment variables (build-time inlining of `NEXT_PUBLIC_`): https://nextjs.org/docs/app/guides/environment-variables (see version table in `../README.md`).

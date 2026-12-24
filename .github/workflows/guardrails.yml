@@ -22,6 +22,9 @@ jobs:
       # Stand-in df, docker and curl: nothing is measured and nothing is sent (issues 31, 25).
       - name: Server alert scripts (disk-alert.sh, log-alerts.sh)
         run: bash infra/scripts/test-disk-alert.sh && bash infra/scripts/test-log-alerts.sh
+      # Stand-in curl and openssl: nothing is asked over the network (issue 1872).
+      - name: Uptime check script (check.sh)
+        run: bash tools/uptime/test-check.sh
       - name: No test-only E2E_* switches in production code or config
         run: bash tools/guardrails/check-test-switches.sh
       - name: No client id or brand name in app or package source

@@ -9,6 +9,7 @@ import {
   BOOKING_UNDER_WAY,
   MODE_SWITCHED,
   OTHER_MODE,
+  OWN_UNCHECKED,
   PARCEL_MAYBE_THERE,
   syncCourierStatuses,
   TEST_BOOKED,
@@ -562,7 +563,17 @@ medusaIntegrationTestRunner({
         const cancel = (id: string) =>
           api.post(`${url(id)}/cancel`, { reason: "test" }, opts(manager.headers));
         const metadata = async (id: string) => (await all()).find((f) => f.id === id)!.metadata;
-        return { container, order, seeded, manager, a, b, book, cancel, metadata };
+        const shipOwn = (id: string, extra: object = {}) =>
+          api.post(
+            `/admin/orders/${order.id}/fulfillments/${id}/shipments`,
+            {
+              items: [{ id: items[0]!.id, quantity: 1 }],
+              labels: [],
+              additional_data: { courier: "own_delivery", ...extra },
+            },
+            opts(manager.headers),
+          );
+        return { container, order, seeded, manager, a, b, book, cancel, metadata, shipOwn };
       }
 
       it("COD: two parcels booked at the same moment collect the money once", async () => {
@@ -982,6 +993,66 @@ medusaIntegrationTestRunner({
         expect((await book({ checked: true })).status).toBe(422);
         expect(await marker()).toEqual(first);
         expect((await book()).status).toBe(400); // staff must look at the portal again
+      });
+
+      it("own delivery after a booking without an answer: only when staff looked at the courier (#483)", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const headers = opts(o.manager.headers);
+        const pending = {
+          courier: FAKE_COURIER,
+          reference: "R-1",
+          at: new Date(Date.now() - 131_000).toISOString(),
+        };
+        await o.container
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(o.id, { metadata: { courier_booking_pending: pending } });
+        const { data } = await o.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["items.id", "items.quantity"],
+          filters: { id: o.order.id },
+        });
+        const items = (
+          data[0] as unknown as { items: { id: string; quantity: number }[] }
+        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+        const ship = (extra: object = {}) =>
+          api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${o.id}/shipments`,
+            { items, labels: [], additional_data: { courier: "own_delivery", ...extra } },
+            headers,
+          );
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const logged = () => audit.listAuditEntries({ action: "courier.own_delivery_checked" });
+        for (const extra of [{}, { checked: false }]) {
+          const refused = await ship(extra);
+          expect(refused.status).toBe(400);
+          expect(refused.data.message).toBe(OWN_UNCHECKED);
+        }
+        const kept = (await o.fulfilment()).metadata!;
+        expect(kept.courier_booking_pending).toEqual(pending);
+        expect(await logged()).toEqual([]);
+
+        expect((await ship({ checked: true })).status).toBe(200);
+        expect((await o.fulfilment()).metadata).toMatchObject({ courier: "own_delivery" });
+        expect(await logged()).toMatchObject([{ entity_id: o.id, before: pending }]);
+      });
+
+      it("own delivery after an earlier parcel that may be at the courier: the same question (#483)", async () => {
+        const o = await twoParcels();
+        const pending = { courier: FAKE_COURIER, reference: "R-2", at: "2026-12-01T00:00:00Z" };
+        await o.container
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(o.a, { metadata: { courier_booking_pending: pending } });
+        const cancelled = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${o.a}/cancel`,
+          {},
+          opts(o.manager.headers),
+        );
+        expect(cancelled.status).toBe(200);
+        const refused = await o.shipOwn(o.b);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toBe(OWN_UNCHECKED);
+        expect((await o.shipOwn(o.b, { checked: true })).status).toBe(200);
       });
 
       it("a cancel without a clear answer says the outcome is unknown", async () => {

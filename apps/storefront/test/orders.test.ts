@@ -133,7 +133,7 @@ describe("timeline", () => {
   it("delivery: placed, handed to the courier, delivered", () => {
     expect(timeline(tracking({}), PLACED, null)).toEqual([
       { key: "placed", at: PLACED, done: true },
-      { key: "shipped", at: null, done: false },
+      { key: "sent", at: null, done: false },
       { key: "delivered", at: null, done: false },
     ]);
     const two = tracking({
@@ -152,6 +152,13 @@ describe("timeline", () => {
       { key: "shipped", at: "2026-12-02T00:00:00.000Z", done: true },
       { key: "delivered", at: "2026-12-04T00:00:00.000Z", done: true },
     ]);
+  });
+
+  it("own delivery only: sent, not handed to a courier", () => {
+    const own = shipment({ courier: "Own delivery", own_delivery: true });
+    const key = (shipments: Shipment[]) => timeline(tracking({ shipments }), PLACED, null)[1]!.key;
+    expect(key([own])).toBe("sent");
+    expect(key([own, shipment({})])).toBe("shipped");
   });
 
   it("pickup: placed, ready, collected", () => {
@@ -196,7 +203,7 @@ describe("delivery milestones (issue 789)", () => {
     ]) {
       expect(timeline(t, PLACED, null).map((s) => s.key)).toEqual([
         "placed",
-        "shipped",
+        t.shipments.length ? "shipped" : "sent",
         "delivered",
       ]);
       expect(etaDate(t, "en")).toBeNull();
@@ -207,7 +214,7 @@ describe("delivery milestones (issue 789)", () => {
     expect(timeline(tracking({ status: "packed", packed_at: PACKED }), PLACED, null)).toEqual([
       { key: "placed", at: PLACED, done: true },
       { key: "packed", at: PACKED, done: true },
-      { key: "shipped", at: null, done: false },
+      { key: "sent", at: null, done: false },
       { key: "delivered", at: null, done: false },
     ]);
     const out = tracking({

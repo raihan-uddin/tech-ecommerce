@@ -4,6 +4,7 @@ import { CONNECTORS, connectorDef } from "../catalog";
 import {
   encryptField,
   isConfigured,
+  keyRemoval,
   maskSecret,
   prepareValues,
   publicView,
@@ -52,6 +53,7 @@ describe("integration connectors (#432)", () => {
       secret: true,
       required: true,
       value: "••••WXYZ",
+      removal: "in_use",
       options: null,
     });
     expect(view.fields.find((f) => f.key === "mode")!.options).toEqual(["sandbox", "live"]);
@@ -171,6 +173,38 @@ describe("integration connectors (#432)", () => {
     }
     expect(prepareValues("meta", meta, { access_token: "short" }).errors).toHaveLength(1);
     expect(prepareValues("meta", meta, { test_event_code: "<b>" }).errors).toHaveLength(1);
+  });
+
+  it("keyRemoval: a key the connection needs goes only when nothing depends on it", () => {
+    const check = (slug: string, key: string, values: Record<string, string>) => {
+      const def = CONNECTORS[slug]!;
+      return keyRemoval(
+        def,
+        values,
+        def.fields.find((f) => f.key === key)!,
+      );
+    };
+    const full = (slug: string, over: Record<string, string> = {}) => ({
+      ...Object.fromEntries(CONNECTORS[slug]!.fields.map((f) => [f.key, "x"])),
+      ...over,
+    });
+    expect(check("email", "api_key", {})).toBeNull();
+    // An off switch: off first. Payments use `enabled`, couriers `mode`.
+    for (const slug of ["sslcommerz", "bkash"]) {
+      const secret = CONNECTORS[slug]!.fields.find((f) => f.secret)!.key;
+      expect(check(slug, secret, full(slug, { enabled: "on" }))).toBe("switch_off");
+      expect(check(slug, secret, full(slug, { enabled: "off" }))).toBe("ok");
+      expect(check(slug, secret, { [secret]: "x" })).toBe("ok"); // never switched on
+    }
+    expect(check("pathao", "password", full("pathao", { mode: "sandbox" }))).toBe("switch_off");
+    expect(check("steadfast", "api_key", full("steadfast", { mode: "off" }))).toBe("ok");
+    // No switch: only when it is not fully set up.
+    expect(check("email", "api_key", full("email"))).toBe("in_use");
+    expect(check("email", "api_key", full("email", { from_email: "" }))).toBe("ok");
+    expect(check("cloudflare_access", "api_token", full("cloudflare_access"))).toBe("in_use");
+    // Search metrics and optional keys: at once.
+    expect(check("bing_webmaster", "api_key", full("bing_webmaster"))).toBe("ok");
+    expect(check("meta", "access_token", full("meta"))).toBe("ok");
   });
 
   it("knows only catalogued connectors", () => {

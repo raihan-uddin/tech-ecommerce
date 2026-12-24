@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow, createStockLocationsWorkflow } from "@medusajs/medusa/core-flows";
-import { packingGroups } from "../../src/admin/lib/packing";
+import { DELETED_LOCATION, packingGroups } from "../../src/admin/lib/packing";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -294,6 +294,42 @@ medusaIntegrationTestRunner({
         expect(await levels("mount")).toEqual({ main: "1/1", branch: "0/0" });
       });
 
+      it("cash: a service handed over never has it, also while a set's parts are at two locations", async () => {
+        await stock("lens", main, 1);
+        await stock("mount", branch, 1);
+        const o = await order({ kit: 1, service: 1 });
+        const [service] = o.pick("service");
+        await getContainer()
+          .resolve(Modules.ORDER)
+          .updateOrderLineItems(service!.id, { requires_shipping: false });
+        const cash = async () =>
+          (await api.get(`/admin/orders/${o.id}/parcel-cash`, { headers: owner })).data as {
+            parcels: { id: string; cod_amount: number | null }[];
+            uncollected: number | null;
+          };
+        const amount = async (id: string) =>
+          (await cash()).parcels.find((x) => x.id === id)!.cod_amount;
+        const edit = (path: string, body: object) => api.post(path, body, { headers: owner });
+
+        expect((await pack(o.id, { items: o.pick("service") })).status).toBe(200);
+        const [handed] = await parcels(o.id);
+        expect(await amount(handed!.id)).toBe(0);
+        await edit(`/admin/orders/${o.id}/fulfillments/${handed!.id}/mark-as-delivered`, {});
+        expect((await pack(o.id, { items: o.pick("kit") })).data.code).toBe("split_set");
+        expect(await cash()).toMatchObject({ parcels: [{ cod_amount: 0 }], uncollected: 0 });
+
+        const [reservation] = await getContainer()
+          .resolve(Modules.INVENTORY)
+          .listReservationItems({ inventory_item_id: items.mount! });
+        await stock("mount", main, 1);
+        await edit(`/admin/reservations/${reservation!.id}`, { location_id: main });
+        expect((await pack(o.id, { items: o.pick("kit") })).status).toBe(200);
+        const set = (await parcels(o.id)).find((x) => x.id !== handed!.id)!;
+        expect(await amount(handed!.id)).toBe(0);
+        expect(await amount(set.id)).toBeGreaterThan(0);
+        expect((await cash()).uncollected).toBe(0);
+      });
+
       it("the plan leaves out the payment fee, keeps delivery kinds apart and names a deleted location", async () => {
         await stock("camera", branch, 5);
         const o = await order({ camera: 1, service: 1 });
@@ -335,12 +371,36 @@ medusaIntegrationTestRunner({
         expect((await plan(second.id)).locations).toEqual([
           { id: branch, name: null, editable: true },
         ]);
-        const res = await pack(second.id, { location_id: main, items: second.pick("camera") });
-        expect(res.status).toBe(409);
-        expect(res.data.message).toBe(
-          "The stock of this order is reserved at a deleted location. Pack it from there. / " +
-            "এই অর্ডারের স্টক সংরক্ষিত আছে এখানে: মুছে ফেলা একটি লোকেশন। সেখান থেকে প্যাক করুন।",
-        );
+        for (const location_id of [undefined, branch, main]) {
+          const res = await pack(second.id, {
+            items: second.pick("camera"),
+            ...(location_id && { location_id }),
+          });
+          expect([res.status, res.data]).toEqual([
+            409,
+            {
+              type: "not_allowed",
+              code: "deleted_location",
+              message: `${DELETED_LOCATION.en} / ${DELETED_LOCATION.bn}`,
+            },
+          ]);
+        }
+        expect(await parcels(second.id)).toEqual([]);
+
+        // What the text asks for, with the calls of Medusa's Inventory and Reservations pages.
+        const edit = async (path: string, body: object) =>
+          expect((await api.post(path, body, { headers: owner, ...ok })).status).toBe(200);
+        const [reservation] = await getContainer()
+          .resolve(Modules.INVENTORY)
+          .listReservationItems({ inventory_item_id: items.camera! });
+        await edit(`/admin/inventory-items/${items.camera}/location-levels`, {
+          location_id: main,
+          stocked_quantity: 4,
+        });
+        await edit(`/admin/reservations/${reservation!.id}`, { location_id: main });
+        expect((await pack(second.id, { items: second.pick("camera") })).status).toBe(200);
+        expect((await levels("camera")).main).toBe("3/0");
+        expect((await parcels(second.id))[0]!.location_id).toBe(main);
       });
 
       it("two people packing at once: one parcel, the stock is taken once", async () => {

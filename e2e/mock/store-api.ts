@@ -44,6 +44,9 @@ const slowWalkMs = Number(process.env.E2E_SLOW_WALK_MS ?? 0);
  */
 const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }>();
 
+/** Test hook (shop-status.spec.ts): POST /__mock/ready?state=down|up, what `/ready` answers. */
+let readyNow = true;
+
 /**
  * Test hook (theme.spec.ts): Theme & Layout as the shop published it in admin (issue 353).
  * POST /__mock/theme with the theme as JSON; an empty body goes back to "nothing published".
@@ -306,6 +309,12 @@ function handle(req: IncomingMessage, res: ServerResponse) {
       }
       return json(res, 200, { ok: true });
     }
+    // The backend's readiness (shop-status.spec.ts, issue 1872).
+    case "/ready":
+      return json(res, readyNow ? 200 : 503, { status: readyNow ? "ok" : "error" });
+    case "/__mock/ready":
+      readyNow = q.get("state") !== "down";
+      return json(res, 200, { ok: true });
     case "/store/settings/business":
       return json(res, 200, { business: settings });
     // Theme preview (issue 358): the link token is exchanged for the session token, which reads
