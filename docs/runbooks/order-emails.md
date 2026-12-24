@@ -5,7 +5,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 **First: orders are safe.** Sending never blocks checkout. An order without an email is still in the admin. Staff confirm cash-on-delivery orders by phone anyway, so keep doing that while you look.
 
 ## How it works
-- The **worker** (`medusa-worker`) sends order placed, order changed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
+- The **worker** (`medusa-worker`) sends order placed, order changed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day). Email is optional at checkout: an order without one sends only the staff emails.
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email, by the Owner. They are not in the env file.
 - **Order changed**: one email per confirmed order edit, with what that edit changed, the new total and what is still to pay at the moment of sending. None when staff left "notify customer" off for the edit, or when no product, quantity, price or total changed. The amount to pay is left out when our records are not certain (the parcel says "Check") and for an order with an exchange: the email then asks the customer to contact the shop about the payment, and so does the email about such a parcel. "Mark as delivered" and "mark as shipped" follow the same switch.
 - A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed.

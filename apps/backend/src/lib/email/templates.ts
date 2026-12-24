@@ -26,7 +26,8 @@ export type OrderEmailData = {
   order: {
     id: string;
     display_id: number;
-    email: string;
+    /** null: the customer gave none (issue 2135). */
+    email: string | null;
     customer_name: string | null;
     phone: string | null;
     fulfilment: "delivery" | "pickup";
@@ -206,11 +207,13 @@ const T = {
     deletionReceivedNotYou:
       "Changed your mind? Withdraw the request on Profile & Security. Not you? Change your password right away and withdraw the request, or contact us.",
     deletionDoneSubject: "Your account was deleted",
-    deletionDoneHeading: "Your personal data was deleted",
+    deletionDoneHeading: "The personal data of your account was deleted",
     deletionDoneBody:
-      "As you asked, we deleted your name, phone number, email, addresses, sign-in, wishlist, saved packages and quotations. You can no longer sign in to this account.",
+      "As you asked, we deleted the name, phone number, email, addresses, sign-in, wishlist, saved packages and quotations of this account. You can no longer sign in to it.",
     deletionDoneKept:
-      "For our accounts we keep your order and invoice records (products, amounts, payments and returns), but without your name and mobile number. The text of your reviews and questions also stays, without your name. Keep your invoices for warranty.",
+      "For our accounts we keep the order and invoice records of this account (products, amounts, payments and returns), but without your name and mobile number. The text of your reviews and questions also stays, without your name. Keep your invoices for warranty.",
+    deletionDoneOther:
+      "Did you also order or write to us without signing in? Some of that may still be stored. Contact us and we will check it with you.",
     backSubject: (title: string) => `Back in stock: ${title}`,
     backHeading: "It's back in stock",
     backBody: (title: string) => `${title} is available to order again.`,
@@ -362,11 +365,13 @@ const T = {
     deletionReceivedNotYou:
       'মত বদলেছেন? আপনার অ্যাকাউন্টের "প্রোফাইল ও নিরাপত্তা" পেজ থেকে অনুরোধটি ফিরিয়ে নিন। অনুরোধটি আপনি করেননি? তাহলে সেখান থেকে এটি ফিরিয়ে নিন এবং এখনই পাসওয়ার্ড বদলান, অথবা আমাদের সাথে যোগাযোগ করুন।',
     deletionDoneSubject: "আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে",
-    deletionDoneHeading: "আপনার ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে",
+    deletionDoneHeading: "আপনার অ্যাকাউন্টের ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে",
     deletionDoneBody:
-      "আপনার অনুরোধে আমরা আপনার নাম, মোবাইল নম্বর, ইমেইল, ঠিকানা, লগইন, উইশলিস্ট, সেভ করা প্যাকেজ ও কোটেশন মুছে দিয়েছি। এই অ্যাকাউন্টে আর লগইন করা যাবে না।",
+      "আপনার অনুরোধে আমরা এই অ্যাকাউন্টের নাম, মোবাইল নম্বর, ইমেইল, ঠিকানা, লগইন, উইশলিস্ট, সেভ করা প্যাকেজ ও কোটেশন মুছে দিয়েছি। এই অ্যাকাউন্টে আর লগইন করা যাবে না।",
     deletionDoneKept:
-      "হিসাবের জন্য আপনার অর্ডার ও ইনভয়েসের তথ্য (পণ্য, টাকার অঙ্ক, পেমেন্ট ও রিটার্ন) আমরা রাখি, তবে আপনার নাম ও মোবাইল নম্বর ছাড়া। আপনার রিভিউ ও প্রশ্নের লেখাও নাম ছাড়া থাকে। ওয়ারেন্টির জন্য আপনার ইনভয়েসগুলো রেখে দিন।",
+      "হিসাবের জন্য এই অ্যাকাউন্টের অর্ডার ও ইনভয়েসের তথ্য (পণ্য, টাকার অঙ্ক, পেমেন্ট ও রিটার্ন) আমরা রাখি, তবে আপনার নাম ও মোবাইল নম্বর ছাড়া। আপনার রিভিউ ও প্রশ্নের লেখাও নাম ছাড়া থাকে। ওয়ারেন্টির জন্য আপনার ইনভয়েসগুলো রেখে দিন।",
+    deletionDoneOther:
+      "লগইন না করেও কি আপনি কখনো অর্ডার করেছেন বা আমাদের মেসেজ পাঠিয়েছেন? সেসব তথ্যের কিছু এখনো আমাদের কাছে থাকতে পারে। আমাদের সাথে যোগাযোগ করুন, আমরা আপনার সাথে মিলিয়ে দেখব।",
     backSubject: (title: string) => `স্টকে এসেছে: ${title}`,
     backHeading: "পণ্যটি আবার স্টকে এসেছে",
     backBody: (title: string) => `${title} এখন আবার অর্ডার করা যাবে।`,
@@ -446,6 +451,12 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
     html: `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head><body style="line-height:1.6">\n${html}\n</body></html>`,
     text,
   };
+}
+
+/** Staff emails: who ordered, with what the order has; no line when it has nothing (erased). */
+function customerRow(o: OrderEmailData["order"]): [string, string][] {
+  const who = [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ");
+  return who ? [["Customer", who]] : [];
 }
 
 function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
@@ -713,7 +724,7 @@ export function renderEmail(
                 : "Store pickup: prepare the order and tell the customer when it is ready.",
           },
           {
-            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+            rows: customerRow(o),
           },
           ...summary(t, o),
         ],
@@ -738,10 +749,7 @@ export function renderEmail(
               : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
           },
           {
-            rows: [
-              ["Reason", o.customer_cancel?.reason ?? "None given"],
-              ["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")],
-            ],
+            rows: [["Reason", o.customer_cancel?.reason ?? "None given"], ...customerRow(o)],
           },
           ...summary(t, o),
         ],
@@ -758,7 +766,7 @@ export function renderEmail(
             p: 'Nothing was confirmed or refunded. Open the order in the admin: under "Return initiated", choose Continue to see the items, the reason and the customer\'s note. Confirm the return to accept it, or cancel it and tell the customer. Until then no other change can be made to the order.',
           },
           {
-            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+            rows: customerRow(o),
           },
           ...summary(t, o),
         ],
@@ -905,7 +913,10 @@ export function renderDeletionReceived(
   );
 }
 
-/** To the same customer after the Owner erased their data: what is gone and what is kept. */
+/**
+ * To the same customer after the Owner erased their account: what is gone and what is kept. That
+ * something sent without an account may still be stored is always said, whether or not it is so.
+ */
 export function renderDeletionDone(
   locale: Locale,
   data: { store: OrderEmailData["store"] },
@@ -919,6 +930,7 @@ export function renderDeletionDone(
       { h: t.deletionDoneHeading },
       { p: t.deletionDoneBody },
       { p: t.deletionDoneKept },
+      { p: t.deletionDoneOther },
       ...contact(t, data.store, false),
     ],
     data.store,
