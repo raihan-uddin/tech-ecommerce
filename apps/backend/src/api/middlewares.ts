@@ -145,7 +145,7 @@ import {
   tokenFromBody,
   UpdateBody,
 } from "../lib/phonepass";
-import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
+import { normaliseCustomerPhoneBody, normalisePhoneSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
@@ -989,9 +989,13 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
-    // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
-    // same way the store does ("01XXXXXXXXX", #333).
-    { matcher: "/admin/customers", methods: ["GET"], middlewares: [normaliseCustomerSearch] },
+    // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
+    // staff-typed numbers the same way the store does ("01XXXXXXXXX", #333).
+    ...["/admin/customers", "/admin/orders", "/admin/draft-orders"].map((matcher) => ({
+      matcher,
+      methods: ["GET" as const],
+      middlewares: [normalisePhoneSearch],
+    })),
     {
       matcher: "/admin/customers",
       methods: ["POST"],

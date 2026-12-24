@@ -1,4 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
@@ -122,6 +123,46 @@ medusaIntegrationTestRunner({
         expect(await search("babul@example")).toEqual(["babul@example.test"]);
         expect(await search("01999999999")).toEqual([]);
         expect(await search("+8801999999999")).toEqual([]);
+      });
+
+      it("orders and drafts are found by the same forms of the number (#2058)", async () => {
+        const address = (phone: string, first_name: string) => ({ phone, first_name });
+        const orders = await getContainer()
+          .resolve(Modules.ORDER)
+          .createOrders([
+            { currency_code: "bdt", shipping_address: address("01712345001", "Farida") },
+            { currency_code: "bdt", shipping_address: address("01812345002", "Gazi") },
+            {
+              currency_code: "bdt",
+              status: "draft",
+              is_draft_order: true,
+              shipping_address: address("01712345001", "Farida"),
+            },
+          ]);
+        const owner = await staffUser(getContainer(), "owner");
+        const find = async (list: "orders" | "draft-orders", q: string) => {
+          const res = await api.get(`/admin/${list}?q=${encodeURIComponent(q)}`, {
+            headers: owner.headers,
+            ...ok,
+          });
+          expect(res.status).toBe(200);
+          const rows = (res.data.orders ?? res.data.draft_orders) as { id: string }[];
+          return rows.map((o) => orders.findIndex((made) => made.id === o.id));
+        };
+        for (const q of [
+          "01712345001",
+          "+8801712345001",
+          "8801712345001",
+          "01712-345001",
+          "+880 1712 345001",
+          "+88017123",
+          "Farida",
+        ]) {
+          expect([q, await find("orders", q)]).toEqual([q, [0]]);
+          expect([q, await find("draft-orders", q)]).toEqual([q, [2]]);
+        }
+        expect(await find("orders", "+8801999999999")).toEqual([]);
+        expect(await find("orders", String(orders[1]!.display_id))).toContain(1);
       });
 
       it("list and detail show the phone; staff without customers.view are refused", async () => {
