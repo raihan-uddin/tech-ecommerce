@@ -4,7 +4,12 @@ import type {
   ProviderSendNotificationDTO,
   ProviderSendNotificationResultsDTO,
 } from "@medusajs/framework/types";
-import { sendBrevoEmail, type BrevoConfig, type EmailMessage } from "../../lib/email/brevo";
+import {
+  BrevoOutcomeUnknown,
+  sendBrevoEmail,
+  type BrevoConfig,
+  type EmailMessage,
+} from "../../lib/email/brevo";
 import { backInStockData, settleStockAlert } from "../../lib/email/back-in-stock";
 import {
   emailDataFor,
@@ -13,6 +18,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
+import { sendKey, type SendMarks } from "../../lib/email/interrupted";
 import { orderEmailOutdated } from "../../lib/email/outdated";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
@@ -77,7 +83,27 @@ const ALERT_EMAILS: Record<
 class BrevoNotificationProvider extends AbstractNotificationProviderService {
   static identifier = "brevo";
 
+  /**
+   * Keeps `data._sending` right: the module saves `n.data` with the outcome. It stays while
+   * nobody knows whether the email went out (lib/email/interrupted.ts), and goes once it did.
+   */
   async send(n: ProviderSendNotificationDTO): Promise<ProviderSendNotificationResultsDTO> {
+    const started = new Date().toISOString();
+    try {
+      const result = await this.sendOrSkip(n);
+      if ((n.data as SendMarks | null)?._sending) n.data = { ...n.data, _sending: null };
+      return result;
+    } catch (err) {
+      if (err instanceof BrevoOutcomeUnknown) {
+        n.data = { ...n.data, _sending: (n.data as SendMarks | null)?._sending ?? started };
+      }
+      throw err;
+    }
+  }
+
+  private async sendOrSkip(
+    n: ProviderSendNotificationDTO,
+  ): Promise<ProviderSendNotificationResultsDTO> {
     const alert = ALERT_EMAILS[n.template];
     // A stock or price alert (#496, issue 905) follows its email: `notified` when it is out,
     // `failed` when the last retry failed, so it never stays in `sending`. A channel that was
@@ -129,6 +155,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       to: [{ email: n.to }],
       ...message,
       tags: [n.template],
+      idempotency_key: sendKey(n),
     });
     return { id: messageId };
   }

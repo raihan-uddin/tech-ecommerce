@@ -531,6 +531,7 @@ export const ROUTE_TABLE: Rule[] = [
   // accessory pickers list catalogue products, so they need catalogue.view too. "Test a build"
   // runs the engine with the screen's unsaved values and saves nothing: a reader may use it.
   { methods: ["GET"], path: "/admin/builder/status", need: BUILDER_READ },
+  { methods: ["GET"], path: "/admin/system-status", need: key("settings.view") },
   // Builder insights (issue 569): counts only, for whoever reads the rules.
   { methods: ["GET"], path: "/admin/builder/insights", need: BUILDER_READ },
   {

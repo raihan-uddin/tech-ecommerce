@@ -7,8 +7,10 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 ## How it works
 - The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email, by the Owner. They are not in the env file.
-- A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed. If Brevo accepted an email but its answer was lost, the customer can get it twice.
-- One run retries at most 100 emails and stops after 8 minutes: order emails first, then stock and price alerts, then review requests.
+- A failed email is tried again when it is **10 minutes, 30 minutes, 1 hour, 4 hours and 12 hours** old (6 tries in all; the job looks every 10 minutes). After that it stays failed.
+- **Cut off while sending** (the worker stopped, or Brevo gave no clear answer): the job sends the email again 4 minutes later at the earliest, with the same idempotency key. Brevo sends one email per key and [remembers a key for 30 minutes](https://developers.brevo.com/docs/heterogenous-versions-batch-emails), so the customer gets it once. After 25 minutes nobody can tell any more: an **order email** then takes its next step in the table below, so the customer can get it twice; a **stock or price alert or review request** is not sent again.
+- Only one worker runs the retry job at a time. If that worker dies, the lock ends by itself after 60 seconds.
+- One run retries at most 100 emails and stops after 8 minutes: cut off emails first, then order emails, then stock and price alerts, then review requests.
 - An order email that is no longer true when its turn comes is skipped and marked as done (Brevo gets nothing). A back-in-stock email waits while the product is sold out again, and ends as failed after a day.
 - A parcel status email (out for delivery, failed attempt) is lost if the server stops between saving the status and queueing the email. This is accepted.
 - The review request (one per delivered order, some days after delivery) is off until staff switch it on. It is queued by the hourly worker job `review-requests` (09:00 to 21:00 Asia/Dhaka, at most 20 a run and 50 in 24 hours, only orders delivered after it was switched on) and counts towards the same daily limit. Its switch and delay are in admin → Settings → Notifications → Review request.
@@ -35,6 +37,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | Quotation, contact form and builder lead | never | |
 
 ## Checks, in order
+0. **How many?** Admin → Settings → System status shows how many emails wait for their next try, and how many of the last 7 days were not sent and will not be tried again.
 1. **Is it one customer or everyone?** One: ask them to look in spam, and check the address on the order. Everyone: go on.
 2. **Is the worker running?** (helper `dc`: [README.md](README.md))
    ```sh
@@ -64,5 +67,6 @@ Check from any computer: `curl -i -X POST 'https://<DOMAIN>/api/email-opt-out?to
 
 ## Unverified
 - Links in a real order email on staging (the public and internal storefront addresses were split in #814; not yet seen on a host).
-- Where failed emails can be listed in the admin UI. The data is in Medusa's notification records (`/admin/notifications`, needs customer and order view rights).
+- Where failed emails can be listed one by one in the admin UI (System status shows only how many). The data is in Medusa's notification records (`/admin/notifications`, needs customer and order view rights).
 - Brevo's dashboard labels.
+- The idempotency key against the real Brevo. Its document describes it for batch sends, with an example for one recipient; our tests play Brevo's part.

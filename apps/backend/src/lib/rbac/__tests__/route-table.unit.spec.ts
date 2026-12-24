@@ -725,6 +725,7 @@ describe("Notifications (issue 368)", () => {
     expect(await can("warehouse_stock", "GET", "/admin/settings/notifications")).toBe(false);
     expect(await can("order_manager", "GET", "/admin/settings/notifications")).toBe(false);
     const scope = {} as MedusaContainer;
+    expect(await needFor("GET", "/admin/system-status")).toEqual({ all: ["settings.view"] });
     expect(await hiddenMenu(role("manager"), scope)).not.toContain("/settings/notifications");
     expect(await hiddenMenu(role("warehouse_stock"), scope)).toContain("/settings/notifications");
     expect(await hiddenMenu(role("order_manager"), scope)).toContain("/settings/notifications");

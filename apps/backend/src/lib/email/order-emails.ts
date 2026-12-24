@@ -38,6 +38,9 @@ const RETRY_AFTER_MIN = [10, 30, 60, 4 * 60, 12 * 60];
 /** The first try and the retries. */
 export const MAX_EMAIL_ATTEMPTS = RETRY_AFTER_MIN.length + 1;
 
+/** The retry job looks at the emails of the last day. */
+export const EMAIL_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 /** Whether an email that failed `attempts` times is to be tried again now. */
 export function retryDue(createdAt: string | Date, attempts: number, now: Date): boolean {
   const step = RETRY_AFTER_MIN[attempts - 1];
