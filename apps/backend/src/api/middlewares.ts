@@ -60,6 +60,8 @@ import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
+import { NotChargedBody } from "./admin/returns/[id]/not-charged/route";
+import { NotComingBody } from "./admin/returns/[id]/not-coming/route";
 import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
@@ -1365,6 +1367,22 @@ export default defineMiddlewares({
       matcher,
       methods: ["POST" as const],
       middlewares: [holdOrderLock(orderOf), keepCashOpenAfter],
+    })),
+    // The old product of an exchange or claim never comes back (issue 2003).
+    ...(
+      [
+        ["not-coming", NotComingBody],
+        ["not-charged", NotChargedBody],
+      ] as const
+    ).map(([step, body]) => ({
+      matcher: `/admin/returns/:id/${step}`,
+      methods: ["POST" as const],
+      middlewares: [
+        validateAndTransformBody(body),
+        holdOrderLock(orderOfReturn),
+        refuseOpenChange,
+        keepCashOpenAfter,
+      ],
     })),
     {
       matcher: "/admin/orders/:id/transfer",

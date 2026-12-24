@@ -18,6 +18,16 @@ type Return = {
   shown: boolean;
 };
 
+type Replacement = {
+  id: string;
+  kind: string;
+  state: string;
+  owed: number;
+  sent_back: boolean;
+  reason: string | null;
+  not_charged: number;
+};
+
 const row = (over: Partial<Return>): Return => ({
   id: "return_e2e",
   state: "asked",
@@ -40,11 +50,24 @@ test.beforeAll(async () => {
 });
 
 /** Opens the order with these returns; the writes change them, and are listed. */
-async function open(page: Page, returns: Return[], failNotice = 0) {
+async function open(
+  page: Page,
+  returns: Return[],
+  failNotice = 0,
+  replacements: Replacement[] = [],
+) {
   const sent: string[] = [];
   await page.route(`**/admin/orders/${orderId}/return-notices`, (route) =>
-    route.fulfill({ json: { returns } }),
+    route.fulfill({ json: { returns, replacements } }),
   );
+  await page.route(/\/admin\/returns\/replacement\/not-/, (route) => {
+    const req = route.request();
+    sent.push(`${req.url().split("/").pop()} ${req.postData()}`);
+    const [r] = replacements;
+    if (req.url().endsWith("not-coming")) Object.assign(r!, { state: "closed", not_charged: 5000 });
+    else replacements.length = 0;
+    return route.fulfill({ json: {} });
+  });
   await page.route("**/admin/returns/**", async (route) => {
     const req = route.request();
     const [, id, step] = /\/admin\/returns\/([^/?]+)\/([^/?]+)/.exec(req.url()) ?? [];
@@ -149,4 +172,55 @@ test("an order without returns, or with only a return staff began, shows no card
 }) => {
   await open(page, [row({ state: "accepted", by_customer: false })]);
   await expect(title(page)).toHaveCount(0);
+});
+
+test("the old product of an exchange was lost: closed with a note, then not charged", async ({
+  page,
+}) => {
+  const sent = await open(page, [], 0, [
+    {
+      id: "replacement",
+      kind: "exchange",
+      state: "waiting",
+      owed: 5000,
+      sent_back: true,
+      reason: "lost",
+      not_charged: 0,
+    },
+  ]);
+  await expect(
+    page.getByRole("heading", { name: "Exchange: old product not here yet" }),
+  ).toBeVisible();
+  const close = button(page, "The old product will not come back");
+  await expect(close).toBeDisabled();
+  await page.getByLabel("Why does it not come back?").click();
+  await page.getByRole("option", { name: "It was lost on the way" }).click();
+  await expect(close).toBeDisabled();
+  await page.getByLabel(/What did the courier say/).fill("Not found");
+  await close.click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Ask the courier first where it is.");
+  await expect(dialog).toContainText("the customer still has to pay ৳5,000");
+  await dialog.getByRole("button", { name: "Go back" }).click();
+  expect(sent).toEqual([]);
+  await close.click();
+  await dialog.getByRole("button", { name: "Close the return" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Closed: the old product did not come back" }),
+  ).toBeVisible();
+  const free = button(page, "The customer does not pay for it");
+  const box = (await free.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await expect(free).toBeDisabled();
+  await page.getByLabel("Why does the customer not pay?").click();
+  await page.getByRole("option", { name: "It was lost on the way" }).click();
+  await free.click();
+  await dialog.getByRole("button", { name: "Take off ৳5,000" }).click();
+  await expect(page.getByText("৳5,000 was taken off.")).toBeVisible();
+  await expect(free).toHaveCount(0);
+  expect(sent).toEqual([
+    'not-coming {"reason":"lost","owed":5000,"note":"Not found"}',
+    'not-charged {"reason":"lost","amount":5000}',
+  ]);
 });

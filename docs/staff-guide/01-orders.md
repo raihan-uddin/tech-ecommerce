@@ -203,6 +203,17 @@ Customers with an account can ask for a return on their order page. This works o
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.
 
+### The old product of an exchange or claim does not come back
+
+Only the Owner can do this. Be sure that the product will never come: you cannot undo it.
+
+1. Open the order and find the returns card.
+2. Choose the reason and press **The old product will not come back**. The order no longer has the status “Return”. It now says that the customer still has to pay for the old product.
+3. Must the customer pay? Call them and agree how: nothing is collected by itself.
+4. Does the customer not have to pay? Choose the reason and press **The customer does not pay for it**.
+
+Does the product arrive later after all? Make a new return.
+
 ## Online payment orders
 
 Only if the owner has switched on a payment company. Those orders arrive already paid. A customer who failed to pay returns to checkout and **no order is created**. If a customer says they paid but have no order, ask the lead developer: do not create a second order.

@@ -31,6 +31,8 @@ Notes:
   order queue checks that (`overReturns` in `apps/backend/src/lib/order-return.ts`). Launch has no refund button flow; a faulty
   product is replaced after a showroom check and a refund is given only when it cannot be replaced
   (owner policy, 18 Dec), so Returns is rarely used at launch.
+- The return of an exchange or claim whose old product never comes is closed by staff
+  (`/admin/returns/:id/not-coming`, issue 2003): it is then cancelled, never "received".
 - Store pickup orders are never shipped: staff mark them delivered when collected (#796).
 
 ## Who uses it

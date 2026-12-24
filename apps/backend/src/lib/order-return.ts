@@ -306,7 +306,7 @@ export async function orderReturnList(container: MedusaContainer, order: OrderOf
  * received", and the last quantity only, when the units of one line arrive on different days, so
  * this adds up what staff confirmed each time.
  */
-async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
+export async function stillWaiting(container: MedusaContainer, returnIds: string[]) {
   const orders = container.resolve(Modules.ORDER);
   const [returns, changes] = await Promise.all([
     orders.listReturns({ id: returnIds }, { relations: ["items"], take: null }),
