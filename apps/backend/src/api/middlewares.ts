@@ -123,6 +123,7 @@ import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/co
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
+import { plainPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
@@ -786,7 +787,9 @@ export default defineMiddlewares({
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
-    { matcher: "/auth/*", middlewares: [staffSessionRevocation] },
+    // plainPathOnly stays first: auth and webhook paths must be plain.
+    { matcher: "/auth/*", middlewares: [plainPathOnly, staffSessionRevocation] },
+    { matcher: "/hooks/*", middlewares: [plainPathOnly] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
     {
