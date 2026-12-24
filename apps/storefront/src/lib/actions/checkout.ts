@@ -46,7 +46,7 @@ export type PlaceOrderState =
   | { status: "tryAgain" }
   /** The payment provider could not start the payment: nothing was charged. */
   | { status: "gateway" }
-  /** Send the browser to the payment provider's page. */
+  /** Send the browser to the payment provider's page, or to our own return page. */
   | { status: "redirect"; url: string };
 
 /** Medusa's "… does not have the required inventory" (add, update or complete). */
@@ -150,6 +150,13 @@ const hasPendingGatewayPayment = (cart: {
     (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
   );
 
+/**
+ * Not "the gateway has not confirmed": the shopper may have paid and still has no order. Staff
+ * find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
+ */
+const logUnplaced = (cartId: string, problem: string) =>
+  console.error(`[payments] cart ${cartId}: paid at gateway? completion failed: ${problem}`);
+
 export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
   const parsed = parseCheckout(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
@@ -167,6 +174,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
       const completion = await completeGatewayCart(cart.id);
       if ("orderId" in completion) paid = completion;
       busy = "busy" in completion;
+      if ("problem" in completion) logUnplaced(cart.id, completion.problem);
     }
   } catch (err) {
     refused = cartRefusal(err);
@@ -265,7 +273,12 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
           (s) => s.provider_id === method.provider_id && s.status === "pending",
         )?.data?.redirect_url;
       } catch (err) {
-        // Refused before the gateway was asked: nothing was charged (issue 1795).
+        // An earlier payment for this cart was received, but it can't become an order now: the
+        // return page says so, and that nobody should pay again (issue 1795).
+        if (hasPayment(err)) {
+          return { status: "redirect", url: localePath(routes.paymentReturn, v.locale) };
+        }
+        // Too little stock: no new payment was started.
         if (isStockError(err)) return { status: "stock" };
         if (isTryAgain(err)) return { status: "tryAgain" };
         console.error("payment gateway refused", err);
@@ -369,11 +382,7 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   if ("gone" in completion) return { status: "none" };
   if ("received" in completion) return { status: "received" };
   if ("problem" in completion) {
-    // Not "the gateway has not confirmed": the shopper may have paid and still has no order.
-    // Staff find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
-    console.error(
-      `[payments] cart ${cartId}: paid at gateway? completion failed: ${completion.problem}`,
-    );
+    logUnplaced(cartId, completion.problem);
     return { status: "problem", ...(foreign ? { canLeave: true as const } : {}) };
   }
   // Busy = somebody else is completing it: "pending" makes the page ask again in a moment.

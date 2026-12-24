@@ -110,6 +110,7 @@ import {
   collectionOwnerGuard,
   markCartComplete,
   markCartRenew,
+  refuseCart,
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
@@ -168,6 +169,7 @@ import {
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
+import { paidWithoutOrder } from "../lib/payments/paid-without-order";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
@@ -543,18 +545,26 @@ function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: Medu
   });
 }
 
-/** An online payment never starts for a cart there is too little stock for (issue 1795). */
+/**
+ * An online payment never starts for a cart there is too little stock for (issue 1795). Has the
+ * shopper paid for this cart before, they are not told "sold out" but that the payment is safe.
+ */
 async function gatewayStockGuard(
   req: MedusaRequest,
-  _res: MedusaResponse,
+  res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
+  const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+  if (!isGatewayProvider(provider)) return next();
+  const id = req.params.id!;
   try {
-    const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-    if (isGatewayProvider(provider)) await assertStockBeforePayment(req.scope, req.params.id!);
+    await assertStockBeforePayment(req.scope, id);
     next();
   } catch (err) {
-    next(err);
+    const short = (err as { code?: unknown }).code === MedusaError.Codes.INSUFFICIENT_INVENTORY;
+    const paid = short && (await paidWithoutOrder(req.scope, id).catch(() => false));
+    if (paid) refuseCart(res, id, "paying");
+    else next(err);
   }
 }
 

@@ -346,9 +346,10 @@ medusaIntegrationTestRunner({
       const trackStock = async (
         cart: { variantId: string; locationId: string },
         stocked_quantity: number,
+        sku = "TRACKED",
       ) => {
         const inventory = container.resolve(Modules.INVENTORY);
-        const [item] = await inventory.createInventoryItems([{ sku: "TRACKED" }]);
+        const [item] = await inventory.createInventoryItems([{ sku }]);
         await inventory.createInventoryLevels([
           { inventory_item_id: item!.id, location_id: cart.locationId, stocked_quantity },
         ]);
@@ -962,6 +963,71 @@ medusaIntegrationTestRunner({
         // The last one is not one too many.
         await new Promise((r) => setTimeout(r, 1500));
         expect(await paidWithoutStock()).toEqual([]);
+      });
+
+      describe("an open payment, and the last piece is sold meanwhile (issue 1795)", () => {
+        const refundNeeded = () =>
+          container
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "payment.refund_needed" });
+        /** The shopper came back, no order could be made, and they press "Place order" again. */
+        const soldOut = async (slug: string, keys: Record<string, string>, provider: string) => {
+          await switchOn(slug, keys);
+          const cart = await openCart();
+          await cart.startPayment(provider);
+          await trackStock(cart, 0);
+          return { ...cart, again: () => cart.startPayment(provider) };
+        };
+
+        it("paid: told that the payment is safe, one entry for staff, nothing sent back", async () => {
+          const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          const { id, data } = await cart.session();
+          gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
+          expect((await cart.complete()).type).toBe("refused");
+          const starts = () => gw.requests.filter((r) => r.url.endsWith("api.php")).length;
+          const before = starts();
+          for (const res of [
+            ...(await Promise.all([cart.again(), cart.again()])),
+            await cart.again(),
+          ]) {
+            expect([res.status, res.data.code]).toEqual([409, "cart_paying"]);
+          }
+          expect(starts()).toBe(before);
+          expect(await refundNeeded()).toEqual([
+            expect.objectContaining({
+              entity_type: "payment",
+              entity_id: id,
+              after: { gateway: "sslcommerz", reference: data.ref, amount: data.amount },
+            }),
+          ]);
+          expect(logged().filter((l) => l.includes("COULD NOT BE PLACED"))).toHaveLength(1);
+          expect(await cart.session()).toMatchObject({ id, status: "pending" });
+        });
+
+        it("the gateway does not answer: the stock message, and the reference is in the log", async () => {
+          const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          const { ref } = (await cart.session()).data;
+          gw.down = true;
+          const res = await cart.again();
+          expect([res.status, res.data.code]).toEqual([400, "insufficient_inventory"]);
+          expect(logged().find((l) => l.includes("could not be checked"))).toContain(ref);
+          expect(await refundNeeded()).toEqual([]);
+        });
+
+        it("not paid, or approved at bKash but not confirmed: no money is taken, nothing for staff", async () => {
+          const ssl = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
+          expect((await ssl.again()).status).toBe(400);
+          await save("bkash", { enabled: "on", mode: "sandbox", ...BKASH_KEYS });
+          const cart = await openCart();
+          await cart.startPayment(BKASH_PROVIDER);
+          const [payment] = [...gw.bkash.values()];
+          payment!.approved = true;
+          await trackStock(cart, 0, "TRACKED-2");
+          const res = await cart.startPayment(BKASH_PROVIDER);
+          expect([res.status, res.data.code]).toEqual([400, "insufficient_inventory"]);
+          expect(payment!.executed).toBe(0);
+          expect(await refundNeeded()).toEqual([]);
+        });
       });
 
       describe("the customer's session ended while they were paying", () => {

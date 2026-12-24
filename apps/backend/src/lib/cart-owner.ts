@@ -22,6 +22,7 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { packageOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
+import { askGateway, inTime } from "./payments/ask-gateway";
 import { sessionRef } from "./payments/gateway-provider";
 import { paymentFeeOf } from "./settings/schemas";
 import { stopIfRedisLost } from "./redis-outage";
@@ -251,32 +252,6 @@ type Completed = {
   errors?: { error?: { message?: string } }[];
 };
 
-/** `work`'s answer, or null when it takes longer than `SETTLE_MS`. */
-async function inTime<T>(work: Promise<T>): Promise<T | null> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), SETTLE_MS);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
-/** Is this session paid at its gateway? Only a question; null when the gateway does not say. */
-async function paidAtGateway(scope: MedusaContainer, s: Session): Promise<boolean | null> {
-  // The payment module offers no "only look" of its own, but its provider service does.
-  const { paymentProviderService_: providers } = scope.resolve(Modules.PAYMENT) as unknown as {
-    paymentProviderService_: {
-      getStatus(
-        id: string,
-        input: { data?: Session["data"] },
-      ): Promise<{ status: string; data?: Session["data"] }>;
-    };
-  };
-  const res = await inTime(
-    providers.getStatus(s.provider_id, { data: s.data ?? {} }).catch(() => null),
-  );
-  return !res || res.data?.no_answer ? null : TAKEN.has(res.status);
-}
-
 /** Medusa's answer when the gateway was asked and has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
 
@@ -302,6 +277,7 @@ async function settlePayment(
         (result: Completed) => ({ result }),
         () => ({ result: null }),
       ),
+    SETTLE_MS,
   );
   let sessions: (Session | null)[] = [];
   let asked = false;
@@ -320,20 +296,20 @@ async function settlePayment(
   for (const id of refs) {
     const session = sessions.find((s) => s?.id === id);
     // Refused for another reason, usually before the gateway was asked: it is asked here.
-    const paid = !session
-      ? null
+    const said = !session
+      ? "unknown"
       : asked
         ? session.data?.no_answer
-          ? null
-          : false
-        : await paidAtGateway(scope, session);
-    if (paid) {
+          ? "unknown"
+          : "not_paid"
+        : await askGateway(scope, session, SETTLE_MS);
+    if (said === "paid") {
       unplaced = true;
       logger.error(
         `[payments] PAID, BUT THE ORDER COULD NOT BE PLACED, reference ${sessionRef(id)}: ` +
           `call the customer, then place the order or send the money back`,
       );
-    } else if (paid === null) {
+    } else if (said === "unknown") {
       logger.error(
         `[payments] cart renewed while a payment could not be checked, reference ` +
           `${sessionRef(id)}: check the merchant panel`,
