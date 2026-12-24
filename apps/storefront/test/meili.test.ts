@@ -204,6 +204,17 @@ describe("hits and results", () => {
     expect(hitToCard({ id: "p", handle: "h", title: "T" }).stock).toBeNull();
   });
 
+  it("Bangla name: asked for and mapped; none, no field (issue 1714)", () => {
+    const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
+    expect(body.attributesToRetrieve).toContain("title_bn");
+    const hit = { id: "p", handle: "h", title: "Camera" };
+    expect(hitToCard({ ...hit, title_bn: "ক্যামেরা" })).toMatchObject({
+      title: "Camera",
+      titleBn: "ক্যামেরা",
+    });
+    expect(hitToCard(hit)).not.toHaveProperty("titleBn");
+  });
+
   it("discontinued: asked for and mapped, so the card offers no Notify me (issue 1015)", () => {
     const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
     expect(body.attributesToRetrieve).toContain("discontinued");

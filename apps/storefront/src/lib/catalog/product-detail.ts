@@ -209,10 +209,16 @@ export function enumDisplay(value: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * Attributes kept off product pages: what a lock does in a power cut (issue 606) is shown only
+ * once the shop's owner has approved the wording.
+ */
+const NOT_SHOWN = new Set(["lock_fail_mode"]);
+
 function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   return (p.attribute_values ?? []).flatMap((v): SpecRow[] => {
     const a = v.attribute;
-    if (!a) return [];
+    if (!a || NOT_SHOWN.has(a.key)) return [];
     const g = a.spec_group;
     const group = g?.key
       ? { group: { key: g.key, label: localLabel(g.label, locale) || g.key, rank: g.rank } }
