@@ -390,3 +390,25 @@ export function pricesUpdated(days: number, locale: "en" | "bn" = "en"): RegExp 
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^(?:${labels.map(escape).join("|")})$`);
 }
+
+/**
+ * "Expected around 5 January" (issue 319) as the storefront words it for the mock product
+ * `handle`, read from the mock itself: its dates are relative to the day it started.
+ */
+export async function expectedAround(
+  request: APIRequestContext,
+  handle: string,
+  locale: "en" | "bn",
+): Promise<string> {
+  const mock = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+  const res = await request.get(`${mock}/store/products?handle=${handle}`);
+  const { products } = (await res.json()) as { products: { expected_date?: string }[] };
+  const date = products[0]?.expected_date;
+  if (!date) throw new Error(`the mock has no expected_date for ${handle}`);
+  const day = new Intl.DateTimeFormat(locale === "bn" ? "bn-BD-u-nu-latn" : "en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00Z`));
+  return locale === "bn" ? `আনুমানিক ${day} নাগাদ আসবে` : `Expected around ${day}`;
+}

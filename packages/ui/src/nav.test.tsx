@@ -43,6 +43,39 @@ describe("Breadcrumb", () => {
     expect(container.querySelectorAll("svg")).toHaveLength(2);
     expect(await axeViolations(container)).toEqual([]);
   });
+  it("compact: the same trail, with the classes that make it one line of parents on a phone", async () => {
+    const items = [
+      { label: "Home", href: "/" },
+      { label: "CCTV Camera", href: "/cctv-camera" },
+      { label: "IP Camera" },
+    ];
+    const { container, rerender } = render(
+      <Breadcrumb label="Breadcrumb" compact="md" items={items} />,
+    );
+    const nav = screen.getByRole("navigation", { name: "Breadcrumb" });
+    // Nothing is taken out of the markup: links, names and the current page are all there.
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual(["/", "/cctv-camera"]);
+    expect(screen.getByText("IP Camera")).toHaveAttribute("aria-current", "page");
+    expect(nav.querySelector("ol")).toHaveClass("max-md:flex-nowrap");
+    for (const li of within(nav).getAllByRole("listitem")) {
+      expect(li).toHaveClass("max-md:min-w-0", "max-md:last:hidden");
+    }
+    // The ellipsis is inside the link, so the link's own box (and its tap area) is never clipped.
+    const link = screen.getByRole("link", { name: "CCTV Camera" });
+    expect(link).not.toHaveClass("max-md:truncate");
+    expect(link.firstElementChild).toHaveClass("max-md:truncate");
+    expect(await axeViolations(container)).toEqual([]);
+
+    rerender(<Breadcrumb label="Breadcrumb" compact="lg" items={items} />);
+    expect(nav.querySelector("ol")).toHaveClass("max-lg:flex-nowrap");
+    rerender(<Breadcrumb label="Breadcrumb" items={items} />);
+    expect(nav.querySelector("ol")?.className).not.toMatch(/max-(md|lg):/);
+    expect(screen.getByRole("link", { name: "CCTV Camera" }).firstElementChild).toBeNull();
+  });
 });
 
 describe("Pagination", () => {

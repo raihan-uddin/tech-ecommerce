@@ -6,12 +6,15 @@ import type { PackageGroup } from "../../lib/builder/cart-package.ts";
  * One builder package as a single line in the Order Summary (cart sidebar and checkout,
  * P-09 243:13734, issue 1351): "CCTV package · <place> · N cameras (M items)" with the
  * package's live parts total. When `group.install === "phone"`, shows `installationPhone`
- * with no amount (issue 1328).
+ * with no amount (issue 1328). When it is `"band"` and the page has the engine's amount
+ * (`installation`, issue 592), says the amount, that it is paid at installation and not part of
+ * this order, and the "package with installation" figure; the row's own amount stays the parts.
  */
 export function SummaryPackageRow({
   group,
   text,
   installationPhone,
+  installation,
   showBadge = false,
   quotePdf,
 }: {
@@ -20,6 +23,8 @@ export function SummaryPackageRow({
   text: string;
   /** Existing `builder.installationPhone` text, shown only when `group.install === "phone"`. */
   installationPhone?: string;
+  /** The engine's band amount (taka) and the `cart.packageInstallation*` texts; information only. */
+  installation?: { amount: number; label: string; note: string; withLabel: string };
   /** Checkout summary shows the 52 px icon tile + quantity badge like ordinary item rows. */
   showBadge?: boolean;
   /** The package's PDF quotation link (issue 1564); the cart passes it while the builder is on. */
@@ -53,6 +58,22 @@ export function SummaryPackageRow({
             {installationPhone}
           </span>
         ) : null}
+        {group.install === "band" && installation ? (
+          <span
+            data-testid="summary-package-installation"
+            className="flex flex-col gap-0.5 text-caption text-fg-secondary"
+          >
+            <span>
+              {installation.label}{" "}
+              <span className="tabular-nums">{formatPrice(installation.amount)}</span>
+            </span>
+            <span>{installation.note}</span>
+            <span data-testid="summary-package-with-installation">
+              {installation.withLabel}{" "}
+              <span className="tabular-nums">{formatPrice(group.total + installation.amount)}</span>
+            </span>
+          </span>
+        ) : null}
         {quotePdf ? (
           <a
             href={quotePdf.href}
@@ -65,7 +86,10 @@ export function SummaryPackageRow({
           </a>
         ) : null}
       </div>
-      <span className="shrink-0 text-body font-semibold tabular-nums text-fg-primary">
+      <span
+        data-testid="summary-package-amount"
+        className="shrink-0 text-body font-semibold tabular-nums text-fg-primary"
+      >
         {formatPrice(group.total)}
       </span>
     </div>

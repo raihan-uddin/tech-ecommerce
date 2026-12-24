@@ -3,7 +3,15 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import subsetFont from "subset-font";
 import { createRequire } from "node:module";
-import { DISPLAY_FONTS, FONT_FILES, FONT_LICENSES, fallbackFace, fontsCss } from "../src/fonts.ts";
+import {
+  DISPLAY_FONTS,
+  FONT_FILES,
+  FONT_LICENSES,
+  fallbackFace,
+  fontsCss,
+  textOfRange,
+  trimOptions,
+} from "../src/fonts.ts";
 
 const require = createRequire(import.meta.url);
 const metrics = (name: string) => require(`@capsizecss/metrics/${name}`);
@@ -19,7 +27,9 @@ for (const f of FONT_FILES) {
     ? await subsetFont(src, f.subset, { targetFormat: "woff2" })
     : f.unhinted
       ? await subsetFont(src, null, { targetFormat: "woff2", keepAllGlyphs: true, noHinting: true })
-      : src;
+      : f.trim
+        ? await subsetFont(src, textOfRange(f.unicodeRange), trimOptions(f.trim))
+        : src;
   writeFileSync(out + f.file, data);
   sizes[f.file] = data.length;
 }

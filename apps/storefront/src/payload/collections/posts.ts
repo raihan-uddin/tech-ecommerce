@@ -7,6 +7,7 @@ import {
   readPublished,
 } from "../access.ts";
 import { indexNowContent } from "../indexnow.ts";
+import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
 import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
 import { SLUG, readingMinutes, richTextPlain, slugify, validateGuideSlug } from "../text.ts";
 
@@ -34,6 +35,8 @@ export const Posts: CollectionConfig = {
     useAsTitle: "title",
     defaultColumns: ["title", "type", "author", "_status", "updatedAt"],
     group: "Content",
+    // "Preview": the draft on the shop, for this staff member only (issue 580).
+    preview: previewUrl("posts"),
   },
   access: {
     read: readPublished,
@@ -42,6 +45,7 @@ export const Posts: CollectionConfig = {
     update: contentWrite,
     delete: contentPublish,
   },
+  endpoints: [previewLinkEndpoint("posts")],
   versions: { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 50 },
   hooks: {
     beforeOperation: [draftsOnlyWithoutPublish],

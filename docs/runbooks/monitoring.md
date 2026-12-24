@@ -63,6 +63,32 @@ GitHub emails the repo's watchers when an issue opens and when it gets a comment
 - Run it by hand: Actions, Uptime, Run workflow. Locally: `tools/uptime/check.sh <domain>`.
 - A real incident: follow [incident.md](incident.md).
 
+## Server alerts by email: failed background work and a full disk (issues 25, 31)
+
+Two cron scripts on the server email the owner (`ALERT_EMAIL_TO`) over the SMTP account in the env file (`ALERT_SMTP_*`, the same for both). `deploy.sh --first-install` installs both lines; they run from the repo clone on the server, so `git pull` there brings a changed script into use.
+
+```cron
+*/5 * * * * <repo>/infra/scripts/log-alerts.sh /srv/<project> >> /srv/<project>/log-alerts.log 2>&1
+*/15 * * * * <repo>/infra/scripts/disk-alert.sh /srv/<project> >> /srv/<project>/disk-alert.log 2>&1
+```
+
+An installation made before 24 Dec 2026 has only the first line. Add the second once, as the deploy user: `git -C <repo> pull`, then `crontab -e` and paste the `disk-alert.sh` line with the real paths (copy them from the `log-alerts.sh` line already there).
+
+**Failed background work (`log-alerts.sh`).** The worker tries an event again when one of its subscribers throws: 5 attempts in all, 5, 10, 20 and 40 seconds apart, and only the subscribers that failed run again. After the last attempt it logs one line, `[jobs] ALERT subscriber failed after 5 attempt(s): event=… subscribers=… ids=…` (names and record ids only), and the next run of the script emails it. A scheduled job is not tried again by Medusa: it runs at its next scheduled time. Each failed run is logged (`Scheduled job <name> failed with error: …`) and the email lists the job names with a count. Both lines are logged at error level, so they also reach the error tracker when `SENTRY_DSN` is set.
+
+What to do with the email:
+
+- Find the cause in the worker's log around that time: `docker logs --since 30m <project>-medusa-worker-1 2>&1 | grep -B3 -A3 "<event or job name>"` (each failed attempt is a warning with the error).
+- An order email is not lost by this: emails are stored and sent again by the `retry-failed-emails` job ([order-emails.md](order-emails.md)). Search is repaired by [search-reindex.md](search-reindex.md).
+- Failed events stay in Redis for 7 days (the newest 500 at most), finished ones are removed at once. To see them: `docker exec <project>-redis-1 redis-cli zrevrange RedisEventBusService:events-queue:failed 0 20`, then `hgetall RedisEventBusService:events-queue:<id>`.
+- A scheduled job that fails every time emails on every run of the script until it is fixed.
+
+**Full disk (`disk-alert.sh`).** Checks the filesystems of `/`, Docker's data directory (the Postgres, Redis and Meilisearch volumes, images and container logs) and the installation folder. It emails once when one is over `ALERT_DISK_PERCENT` (default 80), once more if another filesystem goes over, and once when all are back under. It is silent in between: the state is in `/srv/<project>/disk-alert.state`. `ALERT_DISK_PATHS` (comma-separated) replaces the list, for a host with a separate data disk. Then follow "Disk full" in [incident.md](incident.md).
+
+The same script keeps the cron logs (`backup.log`, `log-alerts.log`, `disk-alert.log`, `backup-freshness.log`) to 7 days: once a day each is set aside as `<name>.log.<date>`, and dated copies older than 7 days are deleted. `deploy.log` is kept whole. Container logs are bounded by Docker (10 MB × 5 files per container).
+
+**Test on the server (once per installation, not done yet):** add `ALERT_DISK_PERCENT=1` to the env file, run `<repo>/infra/scripts/disk-alert.sh /srv/<project>`, and check the email arrives; run it again (no second email); remove the line, run it again (one "back under" email). Note the date in issue 31.
+
 ## Slow pages: edge, tunnel or origin? (issue 1582)
 
 Caddy writes one JSON line per shop request with `status`, `size` and `duration` (seconds spent at the origin, storefront included). Client address, headers and the query string are dropped. Compare it with the time a browser or `curl -w` saw:

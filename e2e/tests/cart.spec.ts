@@ -466,6 +466,19 @@ test("/bn: the added-to-cart toast is in Bangla (#901)", async ({ page, isMobile
   await expect(toast.getByRole("button", { name: "পূর্বাবস্থায় ফিরুন" })).toBeVisible();
 });
 
+test("pages with product cards carry the drawer's cart texts only, not the cart page's (issue 1098)", async ({
+  request,
+}) => {
+  // The one cart drawer is in the layout, with the texts it reads. The cards take their labels as
+  // props, so a grid sends no texts of its own: the whole "cart" group was 4 KB of every page with
+  // product cards (7 KB in Bangla).
+  for (const path of ["/", "/cctv-camera/ip-camera", "/search?q=camera", "/bn"]) {
+    const html = await (await request.get(path)).text();
+    expect(html, path).toContain("drawerTitle");
+    expect(html, path).not.toContain("stepPayment");
+  }
+});
+
 test("several quick adds: one drawer with the whole cart, Close works, one Added toast", async ({
   page,
   isMobile,
