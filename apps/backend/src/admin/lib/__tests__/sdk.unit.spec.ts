@@ -23,7 +23,7 @@ describe("errorText (server errors in the chosen language)", () => {
     const en =
       'Door button is not marked as "Exit button". Set its "Part of a door" value first, or choose another product.';
     const { bn } = errorText(new FetchError(en, "Bad Request", 400));
-    expect(bn).toMatch(/^Door button-এ "এক্সিট বাটন" দেওয়া নেই/);
+    expect(bn).toMatch(/^Door button-এর "দরজার অংশ" ঘরে "এক্সিট বাটন" দেওয়া নেই/);
   });
 
   it("falls back to the server's English for anything else", () => {
