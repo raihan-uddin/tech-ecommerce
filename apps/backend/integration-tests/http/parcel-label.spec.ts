@@ -166,6 +166,71 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("cash to collect, against the order's real balance: two parcels, an advance, paid, given back", async () => {
+        const container = getContainer();
+        const placed = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          quantity: 2,
+        });
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["total", "items.id", "payment_collections.payments.id"],
+          filters: { id: placed.order.id },
+        });
+        const read = data[0] as unknown as {
+          total: number;
+          items: { id: string }[];
+          payment_collections: { payments: { id: string }[] }[];
+        };
+        const total = Number(read.total);
+        const { headers } = await staffUser(container, "owner");
+        const base = `/admin/orders/${placed.order.id}/fulfillments`;
+        const items = [{ id: read.items[0]!.id, quantity: 1 }];
+        const pack = async () => {
+          const res = await api.post(`${base}?fields=*fulfillments`, { items }, { headers });
+          const all = res.data.order.fulfillments as { id: string; created_at: string }[];
+          return all.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at))[0]!.id;
+        };
+        const text = async () => pdfText((await get(labels([placed.order.id]), headers)).data);
+        const taka = (n: number) => formatPrice(n).replace(/[^\d,.]/g, "");
+        const count = (t: string, part: string) => t.split(part).length - 1;
+
+        await pack();
+        expect(await text()).toContain(taka(total));
+
+        // Two parcels: which one collects is not known, so neither label has a number.
+        const second = await pack();
+        let t = await text();
+        expect(count(t, "Check with the office")).toBe(2);
+        expect(t).not.toContain(taka(total));
+        expect(t).not.toContain("Collect no cash");
+
+        // Parcel 2 cancelled before it left: parcel 1 is the only one again.
+        await api.post(`${base}/${second}/cancel`, {}, { headers });
+        t = await text();
+        expect(t).toContain(taka(total));
+        expect(t).not.toContain("Check with the office");
+
+        // An advance is taken off, the rest is collected; then all of it is paid.
+        const payment = `/admin/payments/${read.payment_collections[0]!.payments[0]!.id}`;
+        await api.post(`${payment}/capture`, { amount: 1000 }, { headers });
+        t = await text();
+        expect(t).toContain(taka(total - 1000));
+        expect(t).not.toContain(taka(total));
+        await api.post(`${payment}/capture`, { amount: total - 1000 }, { headers });
+        expect(await text()).toContain("Collect no cash");
+
+        // A part given back is written off by Medusa: still nothing to collect. When everything
+        // was given back and the parcel still goes out, what is owed is not certain.
+        await api.post(`${payment}/refund`, { amount: 500 }, { headers });
+        expect(await text()).toContain("Collect no cash");
+        await api.post(`${payment}/refund`, { amount: total - 500 }, { headers });
+        t = await text();
+        expect(t).toContain("Check with the office");
+        expect(t).not.toContain("Collect no cash");
+      });
+
       it("prints selected orders together: A4 with four labels a sheet, one label a page at 100 × 150 mm", async () => {
         const first = await order();
         const second = await order();

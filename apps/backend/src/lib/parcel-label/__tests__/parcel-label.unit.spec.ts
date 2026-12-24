@@ -1,6 +1,5 @@
 import type { BusinessSetting } from "../../invoice/data";
 import { newPdf } from "../../invoice/pdf";
-import { parcelFor } from "../../courier-api/booking";
 import { COD_PROVIDER } from "../../seed-store";
 import { labelsUrl, MAX_LABEL_ORDERS as SCREEN_MAX } from "../../../admin/lib/parcel-label";
 import { MAX_LABEL_ORDERS } from "../../../api/admin/parcel-labels/route";
@@ -22,7 +21,15 @@ const parcel = (id: string, at: string, more: object = {}) => ({
   metadata: null,
   ...more,
 });
-const order = (fulfillments: object[], payments: object[] = [cod]): LabelOrder =>
+/** `balance`: what the order still owes; by default it agrees with the open payments. */
+const order = (
+  fulfillments: object[],
+  payments: object[] = [cod],
+  balance = payments.reduce(
+    (sum: number, p) => sum + ((p as typeof cod).captured_at ? 0 : (p as typeof cod).amount),
+    0,
+  ),
+): LabelOrder =>
   ({
     id: "order_1",
     display_id: 42,
@@ -35,6 +42,7 @@ const order = (fulfillments: object[], payments: object[] = [cod]): LabelOrder =
     },
     fulfillments,
     payment_collections: [{ payments }],
+    summary: { pending_difference: balance },
   }) as LabelOrder;
 
 const MM = 72 / 25.4;
@@ -68,31 +76,90 @@ describe("parcel label data (issue 495)", () => {
     );
   });
 
-  it("collects exactly what the courier booking sends: 0 when paid, and on later parcels", () => {
-    const first = parcel("ful_1", "2026-12-04");
-    const second = parcel("ful_2", "2026-12-05");
-    const booked = {
-      ...first,
+  describe("the cash to collect: a number only when it is certain", () => {
+    const one = parcel("ful_1", "2026-12-04");
+    const two = parcel("ful_2", "2026-12-05");
+    const booked = (f: object, status = "in_transit", booked_at = "2026-12-06T10:00:00Z") => ({
+      ...f,
+      shipped_at: booked_at,
       metadata: {
-        courier_booking: { courier: "pathao", consignment_id: "C1", tracking_number: "T1" },
+        courier_booking: {
+          courier: "pathao",
+          consignment_id: "C1",
+          tracking_number: "T1",
+          status,
+          booked_at,
+        },
       },
-    };
-    const cases: [LabelOrder, number[]][] = [
-      [order([first]), [25060]],
-      [order([first], [{ ...cod, captured_at: "2026-12-04" }]), [0]], // cash already in
-      [order([first], [{ ...cod, provider_id: "pp_online" }]), [0]], // paid online
-      [order([second, booked]), [25060, 0]], // the first parcel booked collects it all
-      [order([first, { ...second, canceled_at: "2026-12-05" }]), [25060]],
-    ];
-    for (const [o, amounts] of cases) {
-      const labels = labelsOf(o, business, "en");
-      expect(labels.map((l) => l.cod_amount)).toEqual(amounts);
-      for (const l of labels) {
-        const f = o.fulfillments!.find((x) => x.id === l.fulfillment_id)!;
-        expect(l.cod_amount).toBe(parcelFor(o, f).cod_amount);
-        expect(l.reference).toBe(parcelFor(o, f).reference);
-      }
-    }
+    });
+    const byHand = (f: object) => ({ ...f, shipped_at: "2026-12-06", metadata: null });
+    const delivered = (f: object) => ({ ...f, delivered_at: "2026-12-08" });
+    const pending = (f: object) => ({
+      ...f,
+      metadata: { courier_booking_pending: { courier: "pathao", reference: "42", at: "" } },
+    });
+    const cancelled = (f: object) => ({ ...f, canceled_at: "2026-12-06" });
+    const paid = { ...cod, captured_at: "2026-12-04" };
+    const advance = { ...cod, captures: [{ amount: 5000 }] };
+    const DUE = cod.amount;
+    const check = null; // "Check with the office"
+
+    it.each<[string, LabelOrder, (number | null)[]]>([
+      // One parcel.
+      ["one parcel", order([one]), [DUE]],
+      ["one parcel, reprinted after shipping by hand", order([byHand(one)]), [DUE]],
+      ["one parcel, reprinted after booking", order([booked(one)]), [DUE]],
+      ["one parcel whose booking got no answer", order([pending(one)]), [DUE]],
+      ["one parcel, delivered, cash not recorded", order([delivered(byHand(one))]), [check]],
+      ["one parcel, delivered by API", order([booked(one, "delivered")]), [check]],
+      // Two parcels, none or some of them on their way.
+      ["two packed, none has left", order([one, two]), [check, check]],
+      ["parcel 1 shipped by hand", order([byHand(one), two]), [check, check]],
+      ["both shipped by hand", order([byHand(one), byHand(two)]), [check, check]],
+      ["parcel 1 delivered by hand", order([delivered(byHand(one)), two]), [check, check]],
+      ["parcel 1 booked: it collects it all", order([booked(one), two]), [DUE, 0]],
+      ["parcel 2 booked first", order([one, booked(two)]), [0, DUE]],
+      [
+        "both booked, reprinted: the first booked collects",
+        order([booked(one, "packed", "2026-12-07T10:00:00Z"), booked(two)]),
+        [0, DUE],
+      ],
+      ["parcel 1 delivered by API", order([booked(one, "delivered"), two]), [check, 0]],
+      ["parcel 1 booking without an answer", order([pending(one), two]), [check, check]],
+      // Parcel 1 will not collect after all.
+      ["parcel 1 cancelled at the courier", order([booked(one, "cancelled"), two]), [check, check]],
+      ["parcel 1 on its way back", order([booked(one, "returning"), two]), [check, check]],
+      ["parcel 1 returned", order([booked(one, "returned"), two]), [check, check]],
+      ["parcel 1 cancelled before it left", order([cancelled(one), two]), [DUE]],
+      ["parcel 1 cancelled, courier unclear", order([cancelled(pending(one)), two]), [check]],
+      ["parcel 1 cancelled, still booked", order([cancelled(booked(one)), two]), [check]],
+      // Money.
+      ["cash recorded", order([byHand(one), two], [paid]), [0, 0]],
+      ["paid online", order([one], [{ ...paid, provider_id: "pp_online" }]), [0]],
+      ["an advance recorded", order([one], [advance], DUE - 5000), [DUE - 5000]],
+      ["an advance after booking", order([booked(one)], [advance], DUE - 5000), [check]],
+      ["overpaid", order([one], [paid], -500), [0]],
+      [
+        "paid, a part given back: the balance is even",
+        order([one], [{ ...paid, refunds: [{ amount: 500 }] }], 0),
+        [0],
+      ],
+      [
+        "everything paid was given back",
+        order([one], [{ ...paid, refunds: [{ amount: DUE }] }], 0),
+        [check],
+      ],
+      [
+        "an advance given back",
+        order([one], [{ ...advance, refunds: [{ amount: 1000 }] }], DUE - 5000),
+        [check],
+      ],
+      ["the order was edited or partly returned", order([one], [cod], DUE - 1000), [check]],
+      ["the COD payment was cancelled", order([one], [{ ...cod, canceled_at: "x" }], DUE), [check]],
+      ["the balance was not read", { ...order([one]), summary: null }, [check]],
+    ])("%s", (_name, o, amounts) => {
+      expect(labelsOf(o, business, "en").map((l) => l.cod_amount)).toEqual(amounts);
+    });
   });
 
   it("shows the courier and tracking number when there are any, and puts them in the code", () => {
@@ -190,6 +257,33 @@ describe("parcel label layout (issue 495)", () => {
       }
       doc.end();
     }
+  });
+
+  it.each([
+    ["en", "Check with the office", "Collect no cash"],
+    ["bn", "অফিসে জেনে নিন", "কোনো ক্যাশ নিতে হবে না"],
+  ] as const)("says to check with the office, without a number (%s)", (locale, unsure, nothing) => {
+    const texts = (cod_amount: number | null) => {
+      const { doc } = newPdf(locale, "test");
+      const { page, slots } = sheet("100x150");
+      doc.addPage({ size: page, margin: 0 });
+      const [label] = labelsOf(order([parcel("ful_1", "2026-12-04")]), business, locale);
+      const drawn: string[] = [];
+      const text = doc.text.bind(doc) as (...args: unknown[]) => typeof doc;
+      doc.text = ((...args: unknown[]) => {
+        drawn.push(String(args[0]));
+        return text(...args);
+      }) as typeof doc.text;
+      drawLabel(doc, { ...label!, cod_amount }, slots[0]!, locale);
+      doc.end();
+      return drawn.join("").replace(/\s+/g, " ");
+    };
+    expect(texts(null)).toContain(unsure);
+    expect(texts(null)).not.toContain(nothing);
+    expect(texts(null)).not.toContain("৳");
+    expect(texts(0)).toContain(nothing);
+    expect(texts(25060)).toMatch(/25,060/);
+    expect(texts(25060)).not.toContain(unsure);
   });
 
   it("renders a PDF with the right number of pages in both languages", async () => {

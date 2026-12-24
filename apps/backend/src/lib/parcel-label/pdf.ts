@@ -22,6 +22,7 @@ const T = {
     tracking: "Tracking number",
     cod: "Cash to collect (COD)",
     nothing: "Collect no cash",
+    unsure: "Check with the office",
   },
   bn: {
     labels: "পার্সেল লেবেল",
@@ -34,6 +35,7 @@ const T = {
     tracking: "ট্র্যাকিং নম্বর",
     cod: "ক্যাশ অন ডেলিভারি (COD)",
     nothing: "কোনো ক্যাশ নিতে হবে না",
+    unsure: "অফিসে জেনে নিন",
   },
 } as const;
 
@@ -131,15 +133,21 @@ export function drawLabel(doc: Doc, label: ParcelLabel, box: Box, locale: Locale
   }
 
   doc.lineWidth(1.2).rect(x, codTop, width, COD_H).stroke();
-  write(doc, label.cod_amount > 0 ? t.cod : t.nothing, x + 8, codTop + 6, {
+  write(doc, label.cod_amount === 0 ? t.nothing : t.cod, x + 8, codTop + 6, {
     size: 8,
     width: width - 16,
   });
-  write(doc, formatPrice(label.cod_amount), x + 8, codTop + 17, {
-    size: 18,
-    bold: true,
-    width: width - 16,
-  });
+  write(
+    doc,
+    label.cod_amount === null ? t.unsure : formatPrice(label.cod_amount),
+    x + 8,
+    codTop + 17,
+    {
+      size: 18,
+      bold: true,
+      width: width - 16,
+    },
+  );
   return { textBottom, fixedTop, detailsBottom: dy, codTop };
 }
 

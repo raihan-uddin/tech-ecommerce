@@ -70,6 +70,7 @@ export type FulfilmentRow = {
   id: string;
   created_at: string | Date;
   shipped_at?: unknown;
+  delivered_at?: unknown;
   canceled_at?: unknown;
   metadata?: Record<string, unknown> | null;
   items?: { line_item_id?: string | null; quantity: number; title?: string | null }[];
@@ -85,8 +86,12 @@ export type OrderRow = {
       provider_id?: string;
       captured_at?: unknown;
       canceled_at?: unknown;
+      captures?: { amount: unknown }[] | null;
+      refunds?: { amount: unknown }[] | null;
     }[];
   }[];
+  /** Medusa's own sum: `pending_difference` is the order total less all money in and out. */
+  summary?: { pending_difference?: unknown } | null;
 };
 
 const ORDER_FIELDS = [
@@ -130,7 +135,7 @@ export function pendingOf(f: { metadata?: Record<string, unknown> | null }): Pen
  * Where a fulfilment stands among the order's parcels and what its courier collects: `n` of
  * `count` (cancelled ones left out, oldest first), the reference the courier gets, and the Cash
  * on Delivery amount. Money not yet recorded goes on the first parcel booked; later parcels of
- * the same order collect nothing. The booking and the printed label (issue 495) both read this.
+ * the same order collect nothing. The printed label takes its amount from `parcelCod` instead.
  */
 export function parcelOf(order: OrderRow, f: { id: string }) {
   const parcels = (order.fulfillments ?? [])
@@ -148,6 +153,97 @@ export function parcelOf(order: OrderRow, f: { id: string }) {
     reference: n > 1 ? `${order.display_id}-${n}` : String(order.display_id),
     cod_amount: othersBooked ? 0 : Math.round(due),
   };
+}
+
+/**
+ * The cash one parcel's courier must collect.
+ * - `sure`: exactly `amount` (0 = nothing).
+ * - `open`: `amount` is due and no parcel has left yet: the first one handed over collects it all.
+ * - `unsure`: our records do not say. Never show or send a number, nor "no cash": staff check.
+ */
+export type ParcelCod = { state: "sure" | "open"; amount: number } | { state: "unsure" };
+
+/** What `parcelCod` reads, for query.graph on "order". */
+export const PARCEL_COD_FIELDS = [
+  "id",
+  "summary.*",
+  "fulfillments.id",
+  "fulfillments.created_at",
+  "fulfillments.shipped_at",
+  "fulfillments.delivered_at",
+  "fulfillments.canceled_at",
+  "fulfillments.metadata",
+  "payment_collections.payments.amount",
+  "payment_collections.payments.provider_id",
+  "payment_collections.payments.captured_at",
+  "payment_collections.payments.canceled_at",
+  "payment_collections.payments.captures.amount",
+  "payment_collections.payments.refunds.amount",
+];
+
+/**
+ * The one rule for "what is still to be collected with this parcel" (read `PARCEL_COD_FIELDS`).
+ *
+ * Due is the Cash on Delivery money not recorded yet. It must agree with the order's own balance:
+ * after an order edit or a return the two differ and nobody can tell from here what the customer
+ * owes. Medusa writes a refund off (a credit line), so the balance does not show one: a refund
+ * while cash is due, or of everything paid while a parcel still goes out, is not certain either. A parcel booked by API carries all of it if it was booked first; what a
+ * parcel shipped by hand collects is typed on the courier's website and is not known here.
+ */
+export function parcelCod(
+  order: Pick<OrderRow, "fulfillments" | "payment_collections" | "summary">,
+  f: { id: string },
+): ParcelCod {
+  const unsure: ParcelCod = { state: "unsure" };
+  const total = (rows?: { amount: unknown }[] | null) =>
+    (rows ?? []).reduce((sum, r) => sum + Number(r.amount), 0);
+  const live = (order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .filter((p) => !p.canceled_at);
+  const refunded = live.reduce((sum, p) => sum + total(p.refunds), 0);
+  const received = live.reduce(
+    (sum, p) => sum + (p.captured_at ? Number(p.amount) : total(p.captures)),
+    0,
+  );
+  const payments = live
+    .filter((p) => !p.captured_at)
+    .map((p) => {
+      const got = total(p.captures);
+      return { cod: p.provider_id === COD_PROVIDER, open: Number(p.amount) - got, got };
+    });
+  const sum = (list: typeof payments) => Math.round(list.reduce((s, p) => s + p.open, 0));
+  const due = sum(payments.filter((p) => p.cod));
+  const balance = Math.round(Number(order.summary?.pending_difference ?? NaN));
+  if (refunded > 0 && (due > 0 || refunded >= received)) return unsure;
+  // Everything is paid (or overpaid) and no payment is open: nothing to collect.
+  if (balance <= 0 && sum(payments) === 0) return { state: "sure", amount: 0 };
+  if (balance !== sum(payments)) return unsure; // also when the balance was not read
+  if (due <= 0) return { state: "sure", amount: 0 };
+
+  const own = (order.fulfillments ?? []).find((x) => x.id === f.id);
+  // A cancelled fulfilment counts only while a courier may still hold a parcel booked for it.
+  const others = (order.fulfillments ?? []).filter(
+    (x) => x.id !== f.id && (!x.canceled_at || bookingOf(x) || pendingOf(x)),
+  );
+  if (!own) return unsure;
+  const all = [own, ...others];
+  const status = (x: FulfilmentRow) => bookingOf(x)?.status;
+  const comingBack = (x: FulfilmentRow) =>
+    ["cancelled", "returning", "returned"].includes(status(x) ?? "");
+  // An advance was recorded: a parcel already handed over may have been sent with the old amount.
+  if (payments.some((p) => p.cod && p.got > 0) && all.some((x) => x.shipped_at || bookingOf(x))) {
+    return unsure;
+  }
+  // Delivered but not recorded: the courier or the shop may have the cash already.
+  const ownDue: ParcelCod =
+    own.delivered_at || status(own) === "delivered" ? unsure : { state: "sure", amount: due };
+  if (!others.length) return ownDue;
+  if (all.some(comingBack) || others.some((x) => x.canceled_at || pendingOf(x))) return unsure;
+  const [carrier] = all
+    .filter((x) => bookingOf(x))
+    .sort((x, y) => +new Date(bookingOf(x)!.booked_at) - +new Date(bookingOf(y)!.booked_at));
+  if (carrier) return carrier.id === own.id ? ownDue : { state: "sure", amount: 0 };
+  return all.some((x) => x.shipped_at) ? unsure : { state: "open", amount: due };
 }
 
 /** The parcel for one fulfilment, from the order's delivery address. */
