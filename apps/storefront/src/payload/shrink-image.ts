@@ -14,7 +14,7 @@ import { bilingual, say } from "../lib/cms/admin-text.ts";
 /** A phone photo has 12, or 48 to 50, million pixels. */
 export const MAX_MEGAPIXELS = 52;
 /** sharp unpacks an AVIF image as a whole: 350 MB at 16 megapixels, 950 MB at 50. */
-export const MAX_AVIF_MEGAPIXELS = 16;
+export const MAX_AVIF_MEGAPIXELS = 13;
 /** The largest size the shop asks for is 1600 wide (collections/media.ts). */
 export const MAX_SIDE = 2560;
 
@@ -92,11 +92,11 @@ export const shrinkImage: CollectionBeforeOperationHook = async ({
   const [width, height] =
     (meta.orientation ?? 1) >= 5 ? [meta.height, meta.width] : [meta.width, meta.height];
   scaleCrop(req, info.width / width, (info.pageHeight ?? info.height) / height);
-  req.file = {
-    ...file,
+  // The same object, not a copy: Payload also keeps it in `req.files`, and with it the original.
+  Object.assign(file, {
     data,
     size: data.length,
     mimetype: "image/webp",
     name: `${file.name.replace(/\.[^.]*$/, "")}.webp`,
-  };
+  });
 };

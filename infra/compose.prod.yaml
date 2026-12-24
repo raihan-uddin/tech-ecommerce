@@ -290,6 +290,7 @@ services:
       # row, up to four at once: 212 MB after the first, 899 MB at the highest. Raise the limit before
       # raising the image size (payload/shrink-image.ts, upload-limit.ts) or the number at once.
       MALLOC_MMAP_THRESHOLD_: "131072"
+      MALLOC_ARENA_MAX: "2"
     depends_on:
       postgres: { condition: service_healthy }
     # Only the cms network: it reaches Postgres and is reached by Caddy, never Medusa, Redis,
