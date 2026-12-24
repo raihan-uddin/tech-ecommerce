@@ -2,7 +2,7 @@
 
 **Use it when:** a cancel or refund in the admin ended with an error, and once per shop after the release that fixes it. **Read-only: these queries change nothing.** What to do with an order they list is decided per order; do not edit the tables.
 
-While a change (edit, return, claim, exchange) was open on an order, cancelling or refunding it could fail half way. Such an order kept a refund that its own accounts do not show, or stayed open with its payment already cancelled. The admin, the customer's own cancel and the pickup-hold job now refuse first, so no new ones should appear.
+While a change (edit, return, claim, exchange) was open on an order, cancelling or refunding it could fail half way. Such an order kept a refund that its own accounts do not show, or stayed open with its payment already cancelled. The admin, the customer's own cancel and the pickup-hold job now refuse first, so no new ones should appear. If a cancel is undone and the payment still cannot be opened again, the owner gets an alert email: `[jobs] ALERT order cannot be paid after an undone cancel: ids=<order>`.
 
 Set `P`, `V` and `dc()` as in [README.md](README.md), then paste a query at the `psql` prompt:
 
@@ -60,3 +60,7 @@ select o.display_id, o.created_at, p.provider_id, p.amount, p.canceled_at
 ```
 
 An order can also be listed for a good reason: confirming a return or an edit on an unpaid order cancels its payment and asks for a new one. Look at the order's history in the admin first. If the customer had asked to cancel, call them; staff can cancel the order now that no change is open.
+
+## 3. A cash order whose open payment is not what is owed
+
+An edit, a return or a credit line before the release with #1845 left cash orders without an open payment, or with a wrong amount. Such an order shows "Check", and "Mark as paid" can record too little. The read-only query and what to do with each line: [cod-open-payment.md](../architecture/cod-open-payment.md#orders-that-already-have-the-fault). Also run it for an order named in an alert email line `cash payment not opened after an order change`.

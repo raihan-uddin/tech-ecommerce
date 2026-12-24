@@ -109,6 +109,10 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "order.cod_call", entity_id: o.id });
         expect(entries).toHaveLength(2);
+        // What happened and when; the note's text stays on the order only.
+        for (const e of entries) {
+          expect(e.after).toEqual({ outcome: expect.any(String), at: expect.any(String) });
+        }
         expect(entries[0]!.actor_user_id).toBe(sales.user.id);
       });
 
@@ -185,6 +189,7 @@ medusaIntegrationTestRunner({
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "order.note", entity_id: o.id });
         expect(entries).toHaveLength(2);
+        for (const e of entries) expect(e.after).toEqual({ at: expect.any(String) }); // no text
         expect(entries[0]!.actor_user_id).toBe(sales.user.id);
       });
 

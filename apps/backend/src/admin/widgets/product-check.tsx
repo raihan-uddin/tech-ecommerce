@@ -190,7 +190,12 @@ const ProductCheckWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
               </div>
               {can("catalogue.edit") && (
                 <div className="flex items-center gap-x-2">
-                  <Switch id="check-draft" checked={draft} onCheckedChange={setDraft} />
+                  <Switch
+                    className="shrink-0"
+                    id="check-draft"
+                    checked={draft}
+                    onCheckedChange={setDraft}
+                  />
                   <Label htmlFor="check-draft">
                     {t({
                       en: "Also take it off the website (draft)",

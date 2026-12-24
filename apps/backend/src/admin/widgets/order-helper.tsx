@@ -26,6 +26,8 @@ import {
   bookingDestination,
   callBy,
   cancellableWith,
+  cashChange,
+  type CashChange,
   cashToRecord,
   codCallBody,
   COD_OUTCOMES,
@@ -68,6 +70,7 @@ import {
   type Courier,
   type Fulfillment,
   type Metadata,
+  type OpenCash,
   type Payment,
 } from "../lib/orders";
 import { parcelCashText, uncollectedText, type ParcelCash } from "../lib/parcel-cash";
@@ -97,7 +100,7 @@ type Loaded = {
 };
 
 const FIELDS =
-  "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
+  "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments,*payment_collections.payments.captures,*payment_collections.payments.payment_session";
 
 async function load(id: string): Promise<Loaded> {
   const [{ order }, { payments: refundsByHand, unsettled }, { user }] = await Promise.all([
@@ -802,6 +805,101 @@ const CASH_TEXT = {
   },
 } as const;
 
+type CashDue = ReturnType<typeof cashToRecord>[number];
+
+// The two amounts to choose from are long texts: they wrap on a phone.
+const CASH_BUTTON = "h-auto max-w-full self-start whitespace-normal break-words text-left";
+
+/** The order's total changed after it left the shop (issue 1845): instead of `help` and `askHelp`. */
+type ChangeText = {
+  help: Pair;
+  askHelp?: Pair;
+  /** The total went down: staff choose between two amounts. */
+  choice?: { full: Pair; lower: Pair; ask: Pair; askHelp: Pair };
+};
+const changeText = (c: CashChange): ChangeText => {
+  const [a, b] = [formatTaka(c.amount), formatTaka(c.other)];
+  if (c.kind === "up") {
+    return {
+      help: {
+        en: `Record ${a} once the shop has it: that was the amount to collect when the order left the shop. The total went up later. After you record it, a button for the other ${b} appears.`,
+        bn: `দোকান টাকা পেলে ${a} রেকর্ড করুন: অর্ডার দোকান থেকে যাওয়ার সময় এই টাকাই নেওয়ার কথা ছিল। মোট টাকা পরে বেড়েছে। এটি রেকর্ড করলে বাকি ${b} রেকর্ড করার বাটন আসবে।`,
+      },
+      askHelp: {
+        en: `Confirm only when the shop has ${a}. The other ${b} is recorded separately. This cannot be undone here.`,
+        bn: `দোকান ${a} পেলে তবেই কনফার্ম করুন। বাকি ${b} আলাদা করে রেকর্ড করতে হবে। এখান থেকে আর বদলানো যাবে না।`,
+      },
+    };
+  }
+  if (c.kind === "rest") {
+    return {
+      help: {
+        en: `Collect the other ${a} from the customer, then record it here. It was added after the order left the shop. ${b} is already recorded.`,
+        bn: `গ্রাহকের কাছ থেকে বাকি ${a} নিন, তারপর এখানে রেকর্ড করুন। অর্ডার দোকান থেকে যাওয়ার পর এই টাকা যোগ হয়েছে। ${b} আগেই রেকর্ড হয়েছে।`,
+      },
+    };
+  }
+  const low = formatTaka(c.lower);
+  const none = c.lower === 0;
+  return {
+    help: none
+      ? {
+          en: `Did the customer pay anything? When the order left the shop, ${a} was to be collected. Now nothing is to be paid. Ask the courier or the person who delivered it, then choose.`,
+          bn: `গ্রাহক কি কোনো টাকা দিয়েছেন? অর্ডার দোকান থেকে যাওয়ার সময় ${a} নেওয়ার কথা ছিল, এখন কিছুই দেওয়ার কথা নয়। কুরিয়ার বা যিনি ডেলিভারি দিয়েছেন তাঁর কাছ থেকে জেনে নিন, তারপর বেছে নিন।`,
+        }
+      : {
+          en: `What did the customer pay? When the order left the shop, ${a} was to be collected. Now only ${low} is to be paid. Wait until the shop has the money, then choose.`,
+          bn: `গ্রাহক কত টাকা দিয়েছেন? অর্ডার দোকান থেকে যাওয়ার সময় ${a} নেওয়ার কথা ছিল, এখন দেওয়ার কথা শুধু ${low}। দোকান টাকা পাওয়া পর্যন্ত অপেক্ষা করুন, তারপর বেছে নিন।`,
+        },
+    askHelp: {
+      en: `Confirm only when the shop has ${a}. The Owner must then refund ${b} to the customer: this does not happen by itself. This cannot be undone here.`,
+      bn: `দোকান ${a} পেলে তবেই কনফার্ম করুন। এরপর মালিক গ্রাহককে ${b} রিফান্ড করবেন, এটি নিজে থেকে হয় না। এখান থেকে আর বদলানো যাবে না।`,
+    },
+    choice: {
+      full: {
+        en: `Paid ${a}: the Owner refunds ${b}`,
+        bn: `${a} দিয়েছেন: মালিক ${b} রিফান্ড করবেন`,
+      },
+      lower: none
+        ? { en: "Paid nothing: no refund", bn: "কোনো টাকা দেননি: রিফান্ড নেই" }
+        : { en: `Paid only ${low}: no refund`, bn: `শুধু ${low} দিয়েছেন: রিফান্ড নেই` },
+      ask: none
+        ? { en: "Paid nothing?", bn: "কোনো টাকা দেননি?" }
+        : { en: `Paid only ${low}?`, bn: `শুধু ${low} দিয়েছেন?` },
+      askHelp: none
+        ? {
+            en: "Confirm only when you are sure that the customer paid nothing, not even to the courier. If money may still come, go back. This cannot be undone here.",
+            bn: "গ্রাহক কুরিয়ারকেও কোনো টাকা দেননি, এটা নিশ্চিত হলে তবেই কনফার্ম করুন। টাকা এখনো আসার কথা থাকলে ফিরে যান। এখান থেকে আর বদলানো যাবে না।",
+          }
+        : {
+            en: `Confirm only when the customer paid exactly ${low} and the shop has it. If the customer paid ${a}, go back: otherwise nobody refunds the ${b}. This cannot be undone here.`,
+            bn: `গ্রাহক ঠিক ${low} দিয়ে থাকলে এবং দোকান তা পেলে তবেই কনফার্ম করুন। গ্রাহক ${a} দিয়ে থাকলে ফিরে যান, নইলে ${b} রিফান্ড হবে না। এখান থেকে আর বদলানো যাবে না।`,
+          },
+    },
+  };
+};
+/** The total went down and another parcel with cash is on its way: nobody can say yet what was paid. */
+const STILL_ON_ITS_WAY: Pair = {
+  en: "Another parcel of this order is still on its way with cash to collect. Record the money after that parcel is delivered too.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে, সেটিতেও ক্যাশ নেওয়ার কথা। ওই পার্সেলটিও ডেলিভারি হওয়ার পরে টাকা রেকর্ড করুন।",
+};
+const LOST_ASK_OWNER: Pair = {
+  en: "If that parcel gets lost or comes back to the shop, tell the Owner: only the Owner can then record what the customer paid.",
+  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে মালিককে বলুন: তখন গ্রাহক কত দিয়েছেন তা শুধু মালিক রেকর্ড করতে পারেন।",
+};
+const LOST_CHOOSE: Pair = {
+  en: "If that parcel gets lost or comes back to the shop, choose below what the customer paid.",
+  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে নিচে বেছে নিন গ্রাহক কত দিয়েছেন।",
+};
+const LOST_ASK: Pair = {
+  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash: money that comes later cannot be recorded here.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না: পরে টাকা এলে তা এখানে আর রেকর্ড করা যাবে না।",
+};
+const SAVED_NOTHING: Pair = {
+  en: "Saved: the customer paid nothing",
+  bn: "সেভ হয়েছে: গ্রাহক কোনো টাকা দেননি",
+};
+
 /** `button` is the button's own Bangla text: Cash on Delivery and showroom have different ones. */
 const cashUnsure = (button: string) => ({
   en: "It is not certain that the cash is recorded. Load this page again. If the button is still here, try again. If the button is gone and the order still shows money to pay, tell the developer.",
@@ -826,15 +924,35 @@ function CashSection({
   const { lang, t } = useLang();
   const prompt = usePrompt();
   const qc = useQueryClient();
+  const { can } = usePermissions();
   const { order } = data;
-  const due = cashToRecord(
-    order.fulfillments,
-    (order.payment_collections ?? []).flatMap((c) => c.payments ?? []),
-  );
+  const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  const open = cashToRecord(order.fulfillments, payments);
+  // Only the server knows what the order owes. Under Medusa's own order key, as the parcels' cash.
+  const state = useQuery({
+    queryKey: ["orders", "detail", order.id, "cash-collected"],
+    queryFn: () => apiGet<{ cash: OpenCash | null }>(`/admin/orders/${order.id}/cash-collected`),
+    enabled: open.length === 1,
+  });
+  const paying = open.length === 1 ? payments.find((p) => p.id === open[0]!.id) : undefined;
+  const cash = state.data?.cash;
+  // Only the Owner says that a parcel on its way brings no more cash; the server checks it too.
+  const canChoose = canEdit && (!cash?.waiting || can("refunds.create"));
+  const change = paying && cash ? cashChange(paying, cash) : null;
+  // One payment: how much of it to record, the server knows.
+  const due = change ? [{ id: open[0]!.id, amount: change.amount }] : open;
+  const changed = change && changeText(change);
+  const down = change?.kind === "down";
   const capture = useMutation({
-    mutationFn: (p: Payment) => apiPost(`/admin/payments/${p.id}/capture`, {}),
-    onSuccess: () => {
-      toast.success(t(text.saved));
+    mutationFn: ({ id, amount }: CashDue) =>
+      down
+        ? apiPost(`/admin/orders/${order.id}/cash-collected`, {
+            amount,
+            ...(cash?.waiting && { parcel_lost: true }),
+          })
+        : apiPost(`/admin/payments/${id}/capture`, { amount }),
+    onSuccess: (_answer, { amount }) => {
+      toast.success(t(amount === 0 ? SAVED_NOTHING : text.saved));
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
@@ -842,13 +960,15 @@ function CashSection({
     onError: (e) => toast.error(t(isRefusal(e) ? errorText(e) : cashUnsure(text.confirm.bn))),
   });
   if (!due.length) return null;
-  async function confirm(p: Payment) {
+  async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {
     const amount = formatTaka(p.amount);
+    const help = t(only?.help ?? changed?.askHelp ?? text.askHelp);
     const ok = await prompt({
       variant: "confirmation",
-      title: t(text.ask(amount)),
-      description: t(text.askHelp),
-      confirmText: t(text.confirm),
+      title: t(only?.title ?? text.ask(amount)),
+      description: cash?.waiting ? `${t(LOST_ASK)} ${help}` : help,
+      // Nothing was received, so "Cash received" would say the opposite.
+      confirmText: t(p.amount === 0 ? { en: "Confirm", bn: "কনফার্ম করুন" } : text.confirm),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
     });
     if (ok) capture.mutate(p);
@@ -861,25 +981,53 @@ function CashSection({
           {t({ en: "Not recorded yet", bn: "এখনো রেকর্ড হয়নি" })}
         </Badge>
       </div>
-      <Help en={text.help.en} bn={text.help.bn} />
+      <Help {...(cash?.waiting ? STILL_ON_ITS_WAY : (changed?.help ?? text.help))} />
+      {canEdit && cash?.waiting && <Help {...(canChoose ? LOST_CHOOSE : LOST_ASK_OWNER)} />}
+      {changed?.choice && canChoose && (
+        <Help
+          en="If it was another amount, record nothing and tell the Owner."
+          bn="টাকার অঙ্ক অন্য হলে কিছু রেকর্ড করবেন না, মালিককে বলুন।"
+        />
+      )}
+      {state.isError && <Help {...errorText(state.error)} />}
       {!canEdit && (
         <Help
           en="Your role cannot record payments. Tell the manager or accounts."
           bn="আপনার রোল থেকে পেমেন্ট রেকর্ড করা যায় না। ম্যানেজার বা অ্যাকাউন্টসকে জানান।"
         />
       )}
-      {canEdit &&
+      {canChoose &&
         due.map((p) => (
           <Button
             key={p.id}
             size="small"
-            className="self-start"
-            disabled={capture.isPending}
+            className={CASH_BUTTON}
+            // Which case it is must be known first: a wrong amount cannot be undone.
+            disabled={capture.isPending || (due.length === 1 && !state.isSuccess)}
             onClick={() => confirm(p)}
           >
-            {`${t(text.confirm)} (${formatTaka(p.amount)})`}
+            {changed?.choice
+              ? t(changed.choice.full)
+              : due.length === 1 && !state.isSuccess
+                ? t(text.confirm)
+                : `${t(text.confirm)} (${formatTaka(p.amount)})`}
           </Button>
         ))}
+      {canChoose && change?.kind === "down" && changed?.choice && (
+        <Button
+          size="small"
+          className={CASH_BUTTON}
+          disabled={capture.isPending}
+          onClick={() =>
+            confirm(
+              { id: due[0]!.id, amount: change.lower },
+              { title: changed.choice!.ask, help: changed.choice!.askHelp },
+            )
+          }
+        >
+          {t(changed.choice.lower)}
+        </Button>
+      )}
     </div>
   );
 }
@@ -898,6 +1046,7 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
           {t({ en: "Ready for pickup at the showroom", bn: "শোরুম থেকে নেওয়ার জন্য প্রস্তুত" })}
         </Label>
         <Switch
+          className="shrink-0"
           id="pickup-ready"
           checked={!!ready}
           disabled={!canEdit || save.isPending}
@@ -962,6 +1111,7 @@ function TimelineSection({
       <div className="flex items-center justify-between">
         <Label htmlFor={id}>{t(label)}</Label>
         <Switch
+          className="shrink-0"
           id={id}
           checked={!!at}
           disabled={disabled}
