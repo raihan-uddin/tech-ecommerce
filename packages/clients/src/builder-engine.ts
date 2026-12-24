@@ -1723,7 +1723,7 @@ function placeInstallation(s: State, a: Resolved, cameraCount: number): Installa
     high && settings.installation.above_15ft_per_camera > 0
       ? [
           {
-            label: t(`${high} cameras above 15 ft`, `১৫ ফুটের ওপরে ${high}টি ক্যামেরা`),
+            label: t(`${high} cameras above 15 ft`, `15 ফুটের ওপরে ${high}টি ক্যামেরা`),
             amount: high * settings.installation.above_15ft_per_camera,
           },
         ]
@@ -1952,7 +1952,7 @@ function build(
       s,
       "camera_count",
       "block",
-      t("Choose between 1 and 64 cameras.", "১ থেকে ৬৪টি ক্যামেরা বেছে নিন।"),
+      t("Choose between 1 and 64 cameras.", "1 থেকে 64টি ক্যামেরা বেছে নিন।"),
     );
     s.missing = true;
   }
@@ -2162,7 +2162,7 @@ export function options(
     if (step === "disk" && notForRecorders(p) && ratedDiskFits) {
       return num(p, "storage_tb")! < CARD_TB
         ? t("A memory card: the recorder takes a hard disk", "মেমোরি কার্ড: রেকর্ডারে হার্ড ডিস্ক লাগে")
-        : t("A desktop disk: not made for 24/7 recording", "ডেস্কটপ ডিস্ক: ২৪/৭ রেকর্ডিংয়ের জন্য নয়");
+        : t("A desktop disk: not made for 24/7 recording", "ডেস্কটপ ডিস্ক: 24/7 রেকর্ডিংয়ের জন্য নয়");
     }
     if (step === "poe_switch" && poe?.multi && switchUnits(p, poe.rest, ctx.settings) !== null) {
       return undefined;

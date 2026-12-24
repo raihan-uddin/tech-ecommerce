@@ -35,7 +35,7 @@ Production changes need the **owner's approval** (README rule). Ask for it at th
 Do these at least two days before the go-live day. Tick them in the issue.
 
 - [ ] **UAT signed off:** no open Critical or High bug ([../uat/README.md](../uat/README.md)). Script `03-prelaunch-lock.md` part A passed and part C (put the lock back) was tried once.
-- [ ] **Release chosen and deployed:** the tag was cut **after** the catalogue import fix (#113) and the Compose fixes; `deploy.sh` ran on this server and ended with `✔ vX.Y.Z is live on {PROJECT}` ([deploy.md](deploy.md)). The host clone is up to date (`git -C ~/tech-ecommerce pull`).
+- [ ] **Release chosen and deployed:** the tag was cut **after** the catalogue import fix (#113) and the Compose fixes; `deploy.sh` ran on this server and ended with `✔ vX.Y.Z is live on {PROJECT}` ([deploy.md](deploy.md)). The host clone is on that tag (`git -C ~/tech-ecommerce fetch -q --tags origin && git -C ~/tech-ecommerce checkout -q vX.Y.Z`).
 - [ ] **GHCR images are Private** (GitHub → Packages). The host's `read:packages` token works.
 - [ ] **Backups work and a restore was tried** once ([restore.md](restore.md)): a backup only counts once restored. The `age` private key is in the owner's vault, not on the server.
 - [ ] **Cloudflare:** zone for `{DOMAIN}` active; tunnel running (`dc ps cloudflared` healthy); public hostnames `{DOMAIN}`, `www`, `api`, `admin`, `cms` all point to `http://caddy:8080`; SSL mode Full (strict); the two **media response-header rules** are set (`infra/README.md` §5); the rate-limit rule is set (§5b). HSTS stays off in Cloudflare (Caddy sets it).

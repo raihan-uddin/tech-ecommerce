@@ -1260,7 +1260,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                 ) : (
                   <Help
                     en="At least 2, so a page never says “1 person is waiting”."
-                    bn="কমপক্ষে ২, যাতে কোনো পেজে “১ জন অপেক্ষায় আছেন” লেখা না থাকে।"
+                    bn="কমপক্ষে 2, যাতে কোনো পেজে “1 জন অপেক্ষায় আছেন” লেখা না থাকে।"
                   />
                 )}
               </div>
