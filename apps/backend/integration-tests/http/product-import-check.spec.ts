@@ -485,6 +485,36 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("our template: refused with its example row, imported when filled in (issue 1994)", async () => {
+        const { csv } = (await api.get("/admin/products/import-template", { headers })).data;
+        for (const route of ROUTES) await refused(csv, [{ kind: "example", row: 2 }], route);
+
+        const [columns, example] = csv.split("\r\n");
+        const mine = example
+          .replace("sample-camera", "ptz")
+          .replace("Sample camera 4MP", "PTZ ক্যামেরা")
+          .replace("SAMPLE-1", "PTZ-1")
+          .replace(/[^,]*$/, "5500");
+        const res = await upload(`${columns}\r\n${mine}\r\n`);
+        expect([res.status, res.data.summary]).toEqual([202, { toCreate: 1, toUpdate: 0 }]);
+        expect((await confirm(res.data.transaction_id)).status).toBe(202);
+        await ended(res.data.transaction_id);
+        expect(await find("ptz")).toMatchObject({
+          title: "PTZ ক্যামেরা",
+          description: "Example: describe the product here. / উদাহরণ: পণ্যের বর্ণনা এখানে লিখুন।",
+          status: "draft",
+          sales_channels: [{ id: website.id }],
+          variants: [
+            {
+              sku: "PTZ-1",
+              manage_inventory: true,
+              allow_backorder: false,
+              price_set: { prices: [{ amount: 5500, currency_code: "bdt" }] },
+            },
+          ],
+        });
+      });
+
       it("Medusa's export comes back in: only the changed title changes, also during a sale", async () => {
         const owner = (await staffUser(getContainer(), "owner")).headers;
         const products = getContainer().resolve(Modules.PRODUCT);

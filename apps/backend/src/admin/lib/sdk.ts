@@ -54,6 +54,9 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // src/lib/product-import-template.ts (issue 1994)
+  "The template cannot be made yet: your shop has no default currency or sales channel. Set them in Settings → Store.":
+    "টেমপ্লেটটি এখনো তৈরি করা যাচ্ছে না: আপনার দোকানে ডিফল্ট মুদ্রা বা Sales channel ঠিক করা নেই। Settings → Store পেজে ঠিক করুন।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":

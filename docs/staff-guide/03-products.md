@@ -182,13 +182,13 @@ For products that are already in the shop:
 - Open it as in steps 2 and 3 below, never with a double click. Excel can damage long barcodes and Bangla letters, or turn a SKU such as `3-12` into a date. The shop does not always notice that.
 - Change only what you need. Do not delete rows, columns or cells of these products, unless the shop's window tells you to.
 
-1. New products: ask us for a file to start from. Do not use the template on the import page: it has price columns for euro and dollar, not for taka. Products of the shop: use the file from **Products → Export**. Keep a copy of the file.
+1. New products: open **Products** and press **Download our template** below the list. Do not use the template on the import page: it has price columns for euro and dollar, not for taka. Products of the shop: use the file from **Products → Export**. Keep a copy of the file.
 2. In an empty Excel file, press **Data → From Text/CSV** and choose the file. As **File Origin** choose **65001: Unicode (UTF-8)**, and as **Data Type Detection** choose **Do not detect data types**. Then press **Transform Data**. Do not open the file with a double click: Bangla letters, signs such as "°" and long barcodes can then be damaged.
 3. A second window opens. Does the top row show "Column1" instead of the real column names? Press **Use First Row as Headers**, once. Is there a step **Changed Type** (or **Changed Type1**) in the list on the right? Delete it with the **X** beside it, because it can damage barcodes. Then press **Close & Load**.
 4. Fill in or change the products. Every product needs a **Handle** and a **SKU** that no other product has. Is a SKU only digits, or does it start with 0? Excel can change it: check it again before you save.
-   - New products: leave the columns with **Id** in the name empty.
+   - New products: leave the columns with **Id** in the name empty. Copy the value under **Product Sales Channel 1** from the example row into every row. Then delete the whole example row.
    - Products of the shop: do not change or empty the columns with **Id** in the name.
-5. Type prices only under **Variant Price BDT**.
+5. Type prices only under **Variant Price BDT**, and only the number: 4500, not 4,500 and not ৳4500.
 6. Save as **CSV UTF-8**, not as plain **CSV** and not as `.xlsx`. Do you see strange signs such as `â€“`, or a barcode such as `8.9E+12`? Do not import the file: start again from the copy.
 7. **Products → Import**. Choose the file, but do not press **Import** yet. Wait until you see how many products will be created and how many updated. In a file with new products, **"Updated" must be 0**. In a file with products of the shop, **"Created" must be 0**. Is a number wrong? Press **Cancel**. Is everything right? Press **Import**: the import then starts at once, without another question.
 8. Wait for the message under the bell. Then check a few products and their prices. New products: enter the stock too (see "The first stock of a new product").
@@ -199,6 +199,7 @@ The shop refuses a file that:
 
 - has more than 1,000 rows
 - has new products and products of the shop together
+- still has the example row of the template
 - has a price with a comma, letters or a currency sign
 - would remove a price, a variant or an option of a product
 - uses an option value that the product does not have, for example "a" instead of "A"
@@ -209,6 +210,8 @@ The shop refuses a file that:
 - gives a product a shipping profile that our checkout cannot use
 
 **The shop can't see a price that is only wrong**, for example 450 instead of 4500. Check a few prices after the import.
+
+**Is an option value missing?** The window tells you to add it under **Manage**. Does **Manage** say "No results"? Then several products share this option. Open it under **Products → Options**, press **Edit** and add the value. Then choose the value under **Manage**.
 
 **If it goes wrong:**
 

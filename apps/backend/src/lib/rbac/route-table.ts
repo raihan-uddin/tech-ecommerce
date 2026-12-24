@@ -1007,6 +1007,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/products/batch", need: key("catalogue.edit") },
   { methods: ["POST"], path: "/admin/products/import", need: key("catalogue.edit") },
   { methods: ["POST"], path: "/admin/products/imports", need: key("catalogue.edit") },
+  // The file to start an import from: the same permission as the import above.
+  { methods: ["GET"], path: "/admin/products/import-template", need: key("catalogue.edit") },
   { methods: ["POST"], path: "/admin/products/:id", need: productUpdate },
   {
     methods: ["POST"],
