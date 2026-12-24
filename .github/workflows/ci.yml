@@ -522,12 +522,13 @@ jobs:
           path: e2e/tests/visual-baselines/linux
           retention-days: 7
 
-      - name: e2e with the mock Meilisearch index (facets, cards, Quick view, search tabs)
+      - name: e2e with the mock Meilisearch index (facets, cards, Quick view, search tabs, home)
         env:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_MEILI: "1"
           IMAGE_AVIF: "on"
-        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats
+        # home.spec, not home: the filter matches the whole path, and runners work under /home.
+        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
 
       - name: e2e hybrid Load more (mock with extra products)
         env:
