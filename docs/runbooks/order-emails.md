@@ -12,6 +12,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 - An order email that is no longer true when its turn comes is skipped and marked as done (Brevo gets nothing). A back-in-stock email waits while the product is sold out again, and ends as failed after a day.
 - A parcel status email (out for delivery, failed attempt) is lost if the server stops between saving the status and queueing the email. This is accepted.
 - The review request (one per delivered order, some days after delivery) is off until staff switch it on. It is queued by the hourly worker job `review-requests` (09:00 to 21:00 Asia/Dhaka, at most 20 a run and 50 in 24 hours, only orders delivered after it was switched on) and counts towards the same daily limit. Its switch and delay are in admin → Settings → Notifications → Review request.
+- SMS and push have no sender yet. Before one is added, an email that is queued again must not reach the SMS and push step a second time.
 - Emails with a **link or code that expires** go straight to Brevo, are not stored and are **never** retried by this job: the person asks again, which makes a new link.
 
 | Email | Tried again | Skipped when |
@@ -22,6 +23,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | `order-ready-for-pickup` | up to 12 hours | collected, cancelled, or no longer marked ready |
 | `order-delivered`, `order-canceled` | up to 12 hours | never |
 | `staff-customer-cancel` | up to 12 hours | a request to cancel, once the order is cancelled |
+| `staff-return-request` | up to 12 hours | staff confirmed or cancelled the customer's return request |
 | `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled |
 | `review-request` | up to 12 hours, only 09:00 to 21:00 | nothing is left to review, or reviews are off |
 | Customer password reset (link, 30 minutes) | never | |

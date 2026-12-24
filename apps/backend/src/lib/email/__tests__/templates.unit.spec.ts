@@ -335,6 +335,12 @@ describe("order email templates (#487)", () => {
     expect(asked.text).toContain("Reason: None given");
   });
 
+  it("staff return-request alert (issue 230): English, says nothing is confirmed yet", () => {
+    const m = renderEmail("staff-return-request", bn(base));
+    expect(m.subject).toBe("Order #1042: the customer asks to return items");
+    expect(m.text).toContain("Nothing was confirmed or refunded");
+  });
+
   it("payment sentence follows the payment method, not the delivery type", () => {
     expect(renderEmail("order-placed", base).text).toContain("Pay cash when it is delivered.");
     expect(renderEmail("order-placed", bn(base)).text).toContain("ক্যাশে পেমেন্ট করবেন");

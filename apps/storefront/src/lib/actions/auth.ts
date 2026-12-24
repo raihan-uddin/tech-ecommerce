@@ -128,7 +128,12 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
         // #214: when the terms were accepted.
         metadata: { terms_accepted_at: new Date().toISOString() },
       },
-      { ...ip, authorization: `Bearer ${registration}` },
+      {
+        ...ip,
+        authorization: `Bearer ${registration}`,
+        // The language of the confirm-your-email link (issue 1588).
+        ...(form.get("locale") === "bn" ? { "x-medusa-locale": "bn" } : {}),
+      },
     );
     await startSession(await login(v.phone, v.password, ip), ip);
     await markAuthEvent("sign_up", "password");

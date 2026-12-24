@@ -170,7 +170,7 @@ test("per metre: listing cards and quick view show the unit, EN and BN (issue 83
 
 test("/bn product: Bangla UI, English product text with notice, noindex", async ({ page }) => {
   await page.goto("/bn/uniview-ipc2101-3mp");
-  await expect(page.getByText("এই পণ্যের বিবরণ আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
+  await expect(page.getByText("এই পণ্যের কিছু তথ্য আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Uniview IPC2101-3MP IP Camera");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(

@@ -1,12 +1,16 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { customerCancelOf } from "../order-cancel";
+import { openOrderChange } from "../order-return";
 import { milestonesOf } from "../order-tracking";
 import type { EmailRef } from "./order-emails";
 import type { TemplateId } from "./templates";
 
 type OrderNow = {
   status: string;
+  customer_id?: string | null;
+  /** Read for `staff-return-request` only. */
+  open_change?: { change_type?: string | null; created_by?: string | null } | null;
   metadata?: Record<string, unknown> | null;
   fulfillments?: ({
     id: string;
@@ -66,6 +70,9 @@ const OUTDATED: Record<
   // "The customer asks to cancel": staff did it already.
   "staff-customer-cancel": (o) =>
     cancelled(o) && customerCancelOf(o.metadata)?.outcome === "requested",
+  // "Nothing was confirmed yet": staff confirmed or cancelled the customer's request.
+  "staff-return-request": (o) =>
+    o.open_change?.change_type !== "return_request" || o.open_change.created_by !== o.customer_id,
 };
 
 /** Asked when a parcel email is queued, and just before any order email is sent or retried. */
@@ -80,6 +87,7 @@ export async function orderEmailOutdated(
     entity: "order",
     fields: [
       "status",
+      "customer_id",
       "metadata",
       "fulfillments.id",
       "fulfillments.shipped_at",
@@ -90,5 +98,8 @@ export async function orderEmailOutdated(
     filters: { id: ref.order_id },
   });
   const order = data[0] as unknown as OrderNow | undefined;
+  if (order && template === "staff-return-request") {
+    order.open_change = await openOrderChange(container, ref.order_id);
+  }
   return !!order && outdated(order, ref);
 }

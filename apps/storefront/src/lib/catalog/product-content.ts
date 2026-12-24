@@ -57,6 +57,19 @@ export interface ProductContent {
   view360: string[];
   /** `metadata.documents`: the PDF downloads, in the staff's order (issue 808). */
   downloads: ProductDownload[];
+  /**
+   * The warranty terms in words (issue 303): `metadata.warranty_text`; on `/bn`
+   * `warranty_text_bn`, falling back to `warranty_text` (then `warrantyTextLang` is "en").
+   */
+  warrantyText: string | null;
+  warrantyTextLang: "en" | "bn";
+  /**
+   * `metadata.title_bn` and `metadata.description_bn` (issue 303): the product's name and
+   * description in Bangla, on the Bangla (`bn`) page only. Null = not written: the page keeps
+   * the English text (products are English unless staff wrote these).
+   */
+  titleBn: string | null;
+  descriptionBn: string | null;
 }
 
 /** One PDF under "Downloads": its address (https, `.pdf`), its title in the page's language, its size. */
@@ -133,6 +146,7 @@ export function productContent(
   const meta = metadata ?? {};
   // The English page never shows Bangla note text; /bn falls back to the English note.
   const noteBn = locale === "bn" ? text(meta.take_note_bn) : null;
+  const warrantyBn = locale === "bn" ? text(meta.warranty_text_bn) : null;
   return {
     pros: list(meta.pros),
     cons: list(meta.cons),
@@ -150,7 +164,53 @@ export function productContent(
     video: ownVideo(meta.video_url),
     view360: ownFrames(meta.view_360),
     downloads: productDownloads(meta.documents, locale),
+    warrantyText: warrantyBn ?? text(meta.warranty_text),
+    warrantyTextLang: warrantyBn ? "bn" : "en",
+    titleBn: locale === "bn" ? text(meta.title_bn) : null,
+    descriptionBn: locale === "bn" ? text(meta.description_bn) : null,
   };
+}
+
+/**
+ * The name and description the product page shows (issue 303): the Bangla ones on `/bn` when
+ * staff wrote them, each falling back to English on its own. `titleLang` and `descriptionLang`
+ * say which language was used (the page marks it with `lang`); `titleEn` stays the product's own
+ * name, for analytics. Everything is plain text: the page prints it, never as HTML.
+ */
+export function withPageText<P extends Pick<ProductDetail, "title" | "description" | "content">>(
+  p: P,
+) {
+  const { titleBn, descriptionBn } = p.content;
+  return {
+    ...p,
+    title: titleBn ?? p.title,
+    titleLang: titleBn ? ("bn" as const) : ("en" as const),
+    titleEn: p.title,
+    description: descriptionBn ?? p.description,
+    descriptionLang: descriptionBn ? ("bn" as const) : ("en" as const),
+  };
+}
+
+/**
+ * Whether a product page in another language still shows English product text, so the page says
+ * "some details are in English" (issue 303): the name or the description, or any specification,
+ * feature, pro, con, "best for" or "in the box" line (those lists have no Bangla version, so one
+ * that is written is English), or a shop note or warranty terms that fell back to English.
+ */
+export function showsEnglishText(
+  p: Pick<ProductDetail, "specs" | "features" | "content"> & {
+    titleLang: "en" | "bn";
+    descriptionLang: "en" | "bn";
+  },
+): boolean {
+  const c = p.content;
+  return (
+    p.titleLang === "en" ||
+    p.descriptionLang === "en" ||
+    (c.takeNote !== null && c.takeNoteLang === "en") ||
+    (c.warrantyText !== null && c.warrantyTextLang === "en") ||
+    [p.specs, p.features, c.pros, c.cons, c.bestFor, c.inBox].some((lines) => lines.length > 0)
+  );
 }
 
 /** An uploaded file is shown only from the shop's own media host (its domains or a subdomain). */

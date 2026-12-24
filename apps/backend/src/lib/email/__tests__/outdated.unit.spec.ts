@@ -3,9 +3,12 @@ import { MAX_EMAIL_ATTEMPTS, retryDue } from "../order-emails";
 import { orderEmailOutdated } from "../outdated";
 import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../templates";
 
-const ask = (order: object | null, template: string, ref: object = {}) => {
+const ask = (order: object | null, template: string, ref: object = {}, changes: object[] = []) => {
   const container = {
-    resolve: () => ({ graph: async () => ({ data: order ? [order] : [] }) }),
+    resolve: () => ({
+      graph: async () => ({ data: order ? [order] : [] }),
+      listOrderChanges: async () => changes,
+    }),
   } as unknown as MedusaContainer;
   return orderEmailOutdated(container, template, { order_id: "order_1", ...ref });
 };
@@ -89,6 +92,15 @@ describe("orderEmailOutdated", () => {
     expect(await ask({ ...open, metadata: by("requested") }, t)).toBe(false);
     expect(await ask({ ...cancelled, metadata: by("requested") }, t)).toBe(true);
     expect(await ask({ ...cancelled, metadata: by("cancelled") }, t)).toBe(false);
+  });
+
+  it("customer return alert: only while that request waits for staff", async () => {
+    const order = { ...open, customer_id: "cus_1" };
+    const at = (...changes: object[]) => ask(order, "staff-return-request", {}, changes);
+    expect(await at({ change_type: "return_request", created_by: "cus_1" })).toBe(false);
+    expect(await at()).toBe(true); // confirmed or cancelled
+    expect(await at({ change_type: "return_request", created_by: "user_1" })).toBe(true);
+    expect(await at({ change_type: "edit", created_by: "user_1" })).toBe(true);
   });
 });
 
