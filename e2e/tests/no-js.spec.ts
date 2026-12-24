@@ -56,3 +56,14 @@ test("desktop mega menu: a category's panel links its page with JavaScript off",
   await expect(page).toHaveURL(/\/cctv-camera$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
+
+// Phones have no filter sheet without JavaScript, so the sidebar's form is shown (issue 1827).
+test("a listing can be filtered and sorted with JavaScript off", async ({ page }) => {
+  await page.goto("/cctv-camera/ip-camera");
+  await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeHidden();
+  const filters = page.getByRole("form", { name: "Filters" });
+  await filters.getByRole("checkbox", { name: /^In Stock/ }).check();
+  await filters.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/in_stock=1/);
+  await expect(filters.getByRole("checkbox", { name: /^In Stock/ })).toBeChecked();
+});

@@ -2,6 +2,7 @@
 
 import { Button, Checkbox, cx, Select, type SelectOption } from "@technova/ui";
 import { IconGrid, IconList } from "@technova/ui/icons";
+import { answered } from "../../lib/early-tap.ts";
 import { useListingSubmit } from "../listing/useListingNav.ts";
 
 export interface ListingControlsLabels {
@@ -14,7 +15,7 @@ export interface ListingControlsLabels {
 
 /**
  * Toolbar (T-02 198:2014; M03 27:15015) as one GET form to the app-owned listing path: it works
- * without JS (Apply button) and submits on change with JS. Changing anything goes back to page 1
+ * without JS (Apply button) and submits on change with JS, also before React is ready (issue 1827). Changing anything goes back to page 1
  * (no page field). From lg up: page size and sort in one row. Below lg only the sort shows,
  * next to the Filters button. Availability is in the filter sidebar and sheet (T-02 198:1945);
  * it is kept here as a hidden field, or shown as a checkbox on a page without a sidebar
@@ -64,8 +65,12 @@ export function ListingControls({
     <form
       method="get"
       action={action}
+      data-early="submit"
       onSubmit={(e) => submit(e)}
-      onChange={(e) => e.currentTarget.requestSubmit()}
+      onChange={(e) => {
+        answered();
+        e.currentTarget.requestSubmit();
+      }}
       className="flex min-w-0 flex-1 items-center gap-2 md:flex-none lg:gap-3"
     >
       {hidden.map(([name, value], i) => (

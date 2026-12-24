@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FacetGroup } from "../../lib/catalog/facet-groups.ts";
 import { PRICE_MAX, PRICE_MIN } from "../../lib/catalog/filters.ts";
 import type { PriceBounds } from "../../lib/catalog/meili.ts";
+import { answered } from "../../lib/early-tap.ts";
+import { useEarlyTap } from "../useEarlyTap.ts";
 import { ListingLink } from "./ListingLink.tsx";
 import { useListingSubmit } from "./useListingNav.ts";
 
@@ -365,7 +367,8 @@ function PriceRange({
  * Desktop filter sidebar (T-02 198:1929, F-02b 252:43209): one GET form with a card per group
  * (price range, availability, brand, the category's spec facets), each one collapsible. It keeps
  * the other listing parameters as hidden fields and drops `page`, so a change starts at page 1.
- * Submits when a box is ticked; without JS the Apply button submits.
+ * Submits when a box is ticked, also before React is ready (issue 1827); without JS the Apply
+ * button submits, and phones, which have no filter sheet then, show this sidebar too.
  */
 export function FacetSidebar({
   action,
@@ -393,15 +396,17 @@ export function FacetSidebar({
 }) {
   const submit = useListingSubmit();
   return (
-    <aside className="hidden lg:block">
+    <aside className="hidden lg:block noscript:block">
       <form
         method="get"
         action={action}
         aria-label={labels.title}
+        data-early="submit"
         onSubmit={(e) => submit(e)}
         onChange={(e) => {
           // Text fields (brand search, price) are not choices: only a ticked box submits.
           if (e.target instanceof HTMLInputElement && e.target.type === "checkbox") {
+            answered();
             e.currentTarget.requestSubmit();
           }
         }}
@@ -520,9 +525,13 @@ export function FilterSheet({
   // filter) is never the element under a first Enter press (#977 review).
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [changed, setChanged] = useState(false);
+  const opener = useEarlyTap(() => {
+    setChanged(false);
+    setOpen(true);
+  });
   const heading = "text-body font-semibold text-fg-primary";
   return (
-    <div className="shrink-0 max-md:min-w-0 max-md:flex-1 lg:hidden">
+    <div className="shrink-0 max-md:min-w-0 max-md:flex-1 lg:hidden noscript:hidden">
       <Button
         variant="secondary"
         block
@@ -530,10 +539,7 @@ export function FilterSheet({
         className="tap-target max-lg:py-0! max-md:min-h-9.5! max-md:rounded-sm md:max-lg:min-h-10.25!"
         icon={<IconFilter size={16} />}
         aria-haspopup="dialog"
-        onClick={() => {
-          setChanged(false);
-          setOpen(true);
-        }}
+        {...opener}
       >
         {appliedCount ? `${labels.open} (${appliedCount})` : labels.open}
       </Button>
