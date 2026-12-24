@@ -13,6 +13,7 @@ import common from "./common-passwords.json";
 import {
   accountKey,
   loginUserOf,
+  lookupAddress,
   pgOf,
   removeLocks,
   staffUserOf,
@@ -182,7 +183,8 @@ export function staffResetRequested(
   const body = ResetPasswordRequest.safeParse(req.body);
   // Core refuses it, before it looks at any account.
   if (!body.success) return next();
-  const { identifier, metadata } = body.data;
+  const { metadata } = body.data;
+  const identifier = lookupAddress(body.data.identifier);
   const { scope } = req;
   const agent = req.get("user-agent");
   // Read now: the connection may be closed when the work runs.

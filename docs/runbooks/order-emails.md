@@ -13,6 +13,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 - A parcel status email (out for delivery, failed attempt) is lost if the server stops between saving the status and queueing the email. This is accepted.
 - The review request (one per delivered order, some days after delivery) is off until staff switch it on. It is queued by the hourly worker job `review-requests` (09:00 to 21:00 Asia/Dhaka, at most 20 a run and 50 in 24 hours, only orders delivered after it was switched on) and counts towards the same daily limit. Its switch and delay are in admin → Settings → Notifications → Review request.
 - Price and stock alerts: at most 3 emails per address in 24 hours, the rest wait for the next run after that. Whoever stopped them (the link in the email, or the switch under account → Profile & Security) gets none. If the stop list cannot be read (`Could not read whether these addresses stopped these emails`), no alert is sent and the job tries again; order emails are not affected.
+- A review request always ends with a "Stop review request emails" link, also with the shop's own text. Whoever stopped them is not asked again.
 - SMS and push have no sender yet. Before one is added, an email that is queued again must not reach the SMS and push step a second time.
 - Emails with a **link or code that expires** go straight to Brevo, are not stored and are **never** retried by this job: the person asks again, which makes a new link.
 
@@ -25,7 +26,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | `order-delivered`, `order-canceled` | up to 12 hours | never |
 | `staff-customer-cancel` | up to 12 hours | a request to cancel, once the order is cancelled |
 | `staff-return-request` | up to 12 hours | staff confirmed or cancelled the customer's return request |
-| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one |
+| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one (other alerts for that product and address then go back to waiting) |
 | `review-request` | up to 12 hours, only 09:00 to 21:00 | nothing is left to review, reviews are off, or the address stopped these emails |
 | Customer password reset (link, 30 minutes) | never | |
 | Staff password reset (link, 15 minutes) | never | |
@@ -51,7 +52,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 8. **Links in the email point to the wrong place?** They are built from `STOREFRONT_URL` in the backend's environment, which Compose sets to `https://<DOMAIN>`: check `DOMAIN` in the env file. (`STOREFRONT_INTERNAL_URL` is a different thing: the Docker-network address the backend calls for cache revalidation.)
 
 ## The unsubscribe button of mail apps (issue 1738)
-Review request and alert emails will carry a one-click unsubscribe address: `https://<DOMAIN>/api/email-opt-out?token=…` (RFC 8058). The mail provider's own server POSTs to it, without a browser. In Cloudflare, on the shop's domain:
+Review request and alert emails carry a one-click unsubscribe address: `https://<DOMAIN>/api/email-opt-out?token=…` (RFC 8058). The mail provider's own server POSTs to it, without a browser. In Cloudflare, on the shop's domain:
 - **No challenge on that exact path:** no managed challenge, JavaScript check, Bot Fight Mode block, login (Access) or redirect. If a rule of ours covers the whole site, leave out `/api/email-opt-out` in it. Bot Fight Mode cannot be skipped for one path: if it challenges these requests, it has to be off. A provider that gets a challenge shows the customer that unsubscribing failed, and may mark the next emails as spam.
 - **No query strings in a log export** (Logpush or another copy of the request logs): the token in the address can stop these emails for that person. Caddy's own logs already leave the query string out.
 

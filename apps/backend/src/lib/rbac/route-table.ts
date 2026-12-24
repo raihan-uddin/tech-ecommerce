@@ -635,10 +635,15 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/orders/:id/parcel-cash", need: key("orders.view") },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
+  // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
+  { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.
   { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
+  // Shipments (#492). The route leaves the phone out without customers.view and keeps
+  // location-limited staff to the parcels packed at their own location.
+  { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   {
@@ -659,6 +664,11 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
   {
+    methods: ["DELETE"],
+    path: "/admin/integrations/:slug/secrets/:field",
+    need: key("integrations.keys.edit"),
+  },
+  {
     methods: ["POST"],
     path: "/admin/integrations/:slug/test",
     need: key("integrations.keys.edit"),
@@ -666,6 +676,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
   // A courier's own price and area lookups, for staff who book parcels: nothing of the shop's is
   // read. Not under /admin/integrations, whose courier connectors only the Owner may use.
+  // Names to choose from when the shop's own people bring a parcel (issue 483): names only.
+  { methods: ["GET"], path: "/admin/delivery-people", need: key("orders.fulfil") },
   { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.fulfil") },
   { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.fulfil") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.
@@ -1193,6 +1205,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
   // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
   { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
+  // Someone asked for no more review or alert emails (issues 1738, 1718): as editing a customer.
+  {
+    methods: ["POST"],
+    path: "/admin/email-opt-outs",
+    need: all("customers.view", "orders.create"),
+  },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),

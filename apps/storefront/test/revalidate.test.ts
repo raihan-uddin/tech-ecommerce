@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const revalidateTag = vi.fn();
 // unstable_cache: lib/data/products.ts, through the catalogue in memory (issue 1455).
@@ -6,9 +6,11 @@ vi.mock("next/cache", () => ({ revalidateTag, unstable_cache: (fn: unknown) => f
 
 const SECRET = "x".repeat(32);
 process.env.REVALIDATE_SECRET = SECRET;
+const CMS_SECRET = "c".repeat(32);
+process.env.CMS_REVALIDATE_SECRET = CMS_SECRET;
 process.env.SITE_URL = "https://shop.test";
 
-const { sign, verifySignature, purgeUrls, tagRevalidations } =
+const { cmsSecret, cmsSignalAllowed, sign, verifySignature, purgeUrls, tagRevalidations } =
   await import("../src/lib/revalidate.ts");
 const { POST } = await import("../src/app/api/revalidate/route.ts");
 const { catalogMemoryDue, refreshCatalogMemory, resetCatalogMemory } =
@@ -172,5 +174,66 @@ describe("tagRevalidations (issue 1098)", () => {
       { tag: "listing", stale: false },
       { tag: "catalog", stale: true },
     ]);
+  });
+});
+
+describe("signals from the CMS container (issue 586)", () => {
+  const HOUR = 3_600_000;
+  beforeEach(() => {
+    revalidateTag.mockClear();
+    // A later hour each time: the signals of the test before no longer count.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * HOUR });
+  });
+  afterAll(() => void vi.useRealTimers());
+  const now = () => String(Math.floor(Date.now() / 1000));
+  const fromCms = (body: object, secret = CMS_SECRET) =>
+    POST(signed(JSON.stringify(body), secret, now()));
+
+  it("drops the CMS's own tags, and purges nothing for its paths", async () => {
+    const res = await fromCms({ tags: ["cms:posts", "cms:menus"], paths: ["/cctv-camera"] });
+    expect(res.status).toBe(200);
+    expect(revalidateTag.mock.calls).toEqual([
+      ["cms:posts", { expire: 0 }],
+      ["cms:menus", { expire: 0 }],
+    ]);
+    expect((await res.json()).purge).toEqual([]);
+  });
+
+  it("refuses any other tag, also next to an allowed one", async () => {
+    for (const tags of [["listing"], ["settings"], ["cms:pages", "product:abc"], ["cms:other"]])
+      expect([tags, (await fromCms({ tags })).status]).toEqual([tags, 403]);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("takes 4 a minute; badly signed ones do not count, and the backend is never limited", async () => {
+    const body = { tags: ["cms:pages"] };
+    for (let i = 0; i < 6; i++) expect((await fromCms(body, "z".repeat(32))).status).toBe(401);
+    for (let i = 0; i < 6; i++) expect((await fromCms(body, SECRET)).status).toBe(200);
+    for (let i = 0; i < 4; i++) expect((await fromCms(body)).status).toBe(200);
+    expect((await fromCms(body)).status).toBe(429);
+    expect((await fromCms(body, SECRET)).status).toBe(200);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect((await fromCms(body)).status).toBe(200);
+  });
+
+  it("takes 60 an hour", () => {
+    const start = Date.now() + 2 * HOUR;
+    for (let i = 0; i < 60; i++) expect(cmsSignalAllowed(start + i * 20_000)).toBe(true);
+    expect(cmsSignalAllowed(start + 60 * 20_000)).toBe(false);
+    expect(cmsSignalAllowed(start + HOUR)).toBe(true);
+    vi.setSystemTime(start + HOUR);
+  });
+
+  it("refuses a short secret, the placeholder and the backend's own", () => {
+    const warn = vi.fn();
+    const usable = (value: string) =>
+      cmsSecret({ CMS_REVALIDATE_SECRET: value, REVALIDATE_SECRET: SECRET }, warn);
+    expect(usable(CMS_SECRET)).toBe(CMS_SECRET);
+    expect(usable("")).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+    for (const bad of ["c".repeat(31), "change-me-".padEnd(40, "c"), SECRET])
+      expect(usable(bad)).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.join()).not.toContain(SECRET);
   });
 });

@@ -128,6 +128,18 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", pickup).text).not.toContain("Delivery charge");
   });
 
+  it("own delivery (issue 483): our own team, no courier and no tracking number", () => {
+    const own = { ...base, shipment: undefined, own_delivery: true };
+    for (const template of ["order-shipped", "order-delivery-failed"] as const) {
+      const en = renderEmail(template, own).text;
+      expect(en).toContain("Delivery by: Our own team");
+      expect(en).not.toMatch(/courier|Tracking number:/i);
+      const bn = renderEmail(template, { ...own, locale: "bn" }).text;
+      expect(bn).toContain("আমাদের নিজস্ব টিম");
+      expect(bn).not.toMatch(/কুরিয়ার|ট্র্যাকিং নম্বর:/);
+    }
+  });
+
   it("shipped email has courier, tracking number and link; unsafe links are dropped", () => {
     const m = renderEmail("order-shipped", base);
     expect(m.text).toContain("Courier: Pathao");
@@ -335,7 +347,7 @@ describe("order email templates (#487)", () => {
       order: { ...base.order, customer_cancel: { reason: null, outcome: "requested" } },
     });
     expect(asked.subject).toBe("Order #1042: the customer asks to cancel (paid online)");
-    expect(asked.text).toContain("send the refund by hand");
+    expect(asked.text).toContain("then refund it in admin and cancel it");
     expect(asked.text).toContain("Reason: None given");
   });
 
@@ -487,6 +499,12 @@ describe("the link that stops these emails (issues 1738, 1718)", () => {
     expect(en.html).toContain(
       `<a href="${href}">Stop all price and stock alert emails</a></p>\n</body>`,
     );
+    expect(withStopLink(message, "en", "reviews", href).text).toContain(
+      `Stop review request emails: ${href}`,
+    );
+    expect(withStopLink(message, "bn", "reviews", href).text).toContain(
+      "রিভিউ চেয়ে ইমেইল পাঠানো বন্ধ করুন",
+    );
     expect(withStopLink(message, "bn", "alerts", href).text).toContain(
       "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন",
     );
@@ -524,7 +542,7 @@ describe("back-in-stock email", () => {
     const bnMail = renderBackInStock({ locale: "bn", store: base.store, product });
     expect(bnMail.subject).toBe("স্টকে এসেছে: Hikvision <DS-2CD1023G0E-I>");
     expect(bnMail.text).toContain("দাম: ৳1,25,000");
-    expect(bnMail.text).toContain("আমাদের শপে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল");
+    expect(bnMail.text).toContain("আমাদের ওয়েবসাইটে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল");
     expect(bnMail.html).toContain('lang="bn"');
     expect(`${bnMail.subject}${bnMail.text}`).not.toMatch(/[০-৯]/);
   });

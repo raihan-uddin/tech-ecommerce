@@ -314,7 +314,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     };
 
     const domain = (JSON.parse(process.env.TN_SITE ?? "{}") as { domains: string[] }).domains[0]!;
-    const pings: { to: "indexnow" | "shop"; body: { urlList?: string[]; paths?: string[] } }[] = [];
+    const pings: { to: "indexnow" | "shop"; body: { urlList?: string[]; tags?: string[] } }[] = [];
     vi.stubGlobal("fetch", (url: string | URL, init: { body: string }) => {
       const to = String(url).startsWith("https://api.indexnow.org") ? "indexnow" : "shop";
       pings.push({ to, body: JSON.parse(init.body) });
@@ -323,7 +323,9 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     vi.stubEnv("INDEXNOW_KEY", "indexnow-test-key");
     vi.stubEnv("SITE_URL", `https://${domain}`);
     vi.stubEnv("STOREFRONT_INTERNAL_URL", "http://shop.invalid");
-    vi.stubEnv("REVALIDATE_SECRET", randomBytes(32).toString("hex"));
+    vi.stubEnv("CMS_REVALIDATE_SECRET", randomBytes(32).toString("hex"));
+    const { signalTimes } = await import("../src/payload/shop-signal.ts");
+    Object.assign(signalTimes, { check: 20, pause: 0 });
     const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
     try {
       const slug = `timed-${run}`;
@@ -395,9 +397,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
       expect(pings.filter((p) => p.to === "indexnow").map((p) => p.body.urlList)).toEqual([
         [`https://${domain}${path}`, `https://${domain}/bn${path}`],
       ]);
-      expect(pings.filter((p) => p.to === "shop").map((p) => p.body.paths)).toEqual([
-        ["/guides", path],
-      ]);
+      expect(pings.filter((p) => p.to === "shop").map((p) => p.body.tags)).toEqual([["cms:posts"]]);
       const published = await payload.findVersions({
         collection: "posts",
         where: { parent: { equals: id }, "version._status": { equals: "published" } },
@@ -421,7 +421,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
       await payload.jobs.run({ silent: true });
       await hidden();
       await settle();
-      expect(pings.map((p) => [p.to, p.body.paths])).toEqual([["shop", ["/guides", path]]]);
+      expect(pings.map((p) => [p.to, p.body.tags])).toEqual([["shop", ["cms:posts"]]]);
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();

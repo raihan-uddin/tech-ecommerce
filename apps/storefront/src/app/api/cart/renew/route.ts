@@ -1,9 +1,8 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
 import { localePath } from "../../../../i18n/alternates.ts";
 import { backendClientHeaders } from "../../../../lib/backend-headers.ts";
-import { CART_COOKIE, hasPayment } from "../../../../lib/cart.ts";
+import { cartId as cartInBrowser, hasPayment } from "../../../../lib/cart.ts";
 import { renewCart } from "../../../../lib/cart-session.ts";
 import { routes } from "../../../../lib/routes.ts";
 
@@ -15,7 +14,7 @@ import { routes } from "../../../../lib/routes.ts";
 export async function GET(req: NextRequest) {
   const locale = req.nextUrl.searchParams.get("locale") === "bn" ? "bn" : "en";
   const page = req.nextUrl.searchParams.get("page") === "checkout" ? "checkout" : "cart";
-  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const cartId = await cartInBrowser();
   let to = localePath(routes[page], locale);
   if (cartId) {
     try {
