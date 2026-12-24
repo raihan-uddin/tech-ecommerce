@@ -10,6 +10,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { demandSettings } from "../../lib/demand-settings";
+import { sendableAlerts } from "../../lib/email-confirmation";
 import { revalidateWaitingCount } from "../../lib/waiting-count";
 import { DEMAND_MODULE } from "../../modules/demand";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
@@ -73,15 +74,20 @@ const markStep = createStep(
     if (!(await demandSettings(container)).notify_me) return new StepResponse(none, [] as string[]);
     const alerts = await demand.listStockAlerts(
       { variant_id: variant_ids, status: "active" },
-      { select: ["variant_id"] },
+      { select: ["id", "variant_id", "customer_id", "email"] },
     );
     if (!alerts.length) return new StepResponse(none, [] as string[]);
     const stock = await availableQuantities(container, [
       ...new Set(alerts.map((a) => a.variant_id)),
     ]);
     const stocked = [...stock].filter(([, n]) => n > 0).map(([id]) => id);
-    const waiting = alerts.filter((a) => stocked.includes(a.variant_id)).length;
-    if (!waiting) return new StepResponse(none, [] as string[]);
+    // An account's alert goes only to its confirmed address (issue 1588): until then it stays
+    // `active` and goes out with a later run.
+    const waiting = await sendableAlerts(
+      container,
+      alerts.filter((a) => stocked.includes(a.variant_id)),
+    );
+    if (!waiting.length) return new StepResponse(none, [] as string[]);
     const email = await container
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
@@ -89,12 +95,12 @@ const markStep = createStep(
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
         .warn(
-          `[demand] ${waiting} stock alert(s) wait: the email connector is not configured in admin`,
+          `[demand] ${waiting.length} stock alert(s) wait: the email connector is not configured in admin`,
         );
       return new StepResponse(none, [] as string[]);
     }
     // One atomic claim (issue 857): with several workers, each alert is claimed by one run only.
-    const claimed = await demand.claimStockAlerts(stocked);
+    const claimed = await demand.claimStockAlerts(waiting.map((a) => a.id));
     const ids = claimed.map((a) => a.id);
     // They no longer wait: the product pages' waiting count follows (issue 817).
     await revalidateWaitingCount(container, [...new Set(claimed.map((a) => a.product_id))]);

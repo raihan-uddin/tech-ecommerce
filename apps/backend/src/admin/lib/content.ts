@@ -11,6 +11,9 @@ import {
 } from "@technova/clients/content";
 import {
   charCount,
+  lengthCheck,
+  type LengthCheck,
+  type LengthTone,
   SERP_DESCRIPTION_CHARS,
   SERP_TITLE_CHARS,
   textChars,
@@ -26,7 +29,8 @@ import { issueText, type Issue } from "./settings";
  * `charCount`: how many characters a reader sees (an emoji or a Bangla letter with its signs and
  * joined consonants is one). The counters, the preview and the save check all count with it.
  */
-export { charCount, CONTENT_LIMITS, dhakaToday };
+export { charCount, CONTENT_LIMITS, dhakaToday, lengthCheck };
+export type { LengthTone };
 
 type Meta = Record<string, unknown> | null | undefined;
 export type Pair = { en: string; bn: string };
@@ -56,15 +60,23 @@ export const SEO_LENGTHS = {
   description: { shown: SEO_SHOWN.description, max: CONTENT_LIMITS.seo_description },
 } as const;
 
-export type LengthTone = "ok" | "warn" | "error";
 /**
- * The one rule every length counter follows (issue 304): fine up to the recommended length
- * (`shown`), a warning above it, an error above the hard limit (`max`, which the save refuses).
+ * The few words a counter adds beside its number when the save would refuse the text (issue 1648):
+ * the hard limit when the counter shows the recommended length, or that the text is too much to
+ * save although its count looks fine (the stored-size ceiling). The tone and the reason come from
+ * `lengthCheck`, the rule the save uses.
  */
-export function lengthTone(count: number, limits: { shown?: number; max?: number }): LengthTone {
-  if (limits.max !== undefined && count > limits.max) return "error";
-  if (limits.shown !== undefined && count > limits.shown) return "warn";
-  return "ok";
+export function lengthNote(
+  check: LengthCheck,
+  limits: { shown?: number; max?: number },
+): Text | undefined {
+  if (check.over === "stored") {
+    return { en: "too much to save: shorten it", bn: "সংরক্ষণের জন্য বেশি বড়: ছোট করুন" };
+  }
+  if (check.over === "chars" && limits.shown !== undefined) {
+    return { en: `limit ${limits.max}`, bn: `সীমা ${limits.max}` };
+  }
+  return undefined;
 }
 
 /**
