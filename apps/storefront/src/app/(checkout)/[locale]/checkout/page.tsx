@@ -94,7 +94,7 @@ export default async function CheckoutPage({ params }: Props) {
   // Asked before the shopper is offered to pay it. Paid or over: the return page places the order
   // and shows it, or says what is wrong.
   const asked = paying ? await askOpenPayment(loaded.id) : null;
-  if (asked === "settled") redirect(href(routes.paymentReturn, locale));
+  if (asked === "settled" || asked === "held") redirect(href(routes.paymentReturn, locale));
   // Only placing an order puts a delivery method on the cart, so the shopper filled the form in
   // for this cart before: a payment was refused or cancelled, or something had sold out.
   const typed = failed || !!loaded.shipping_methods?.length;

@@ -320,7 +320,7 @@ export async function removePackage(_prev: LineState, form: FormData): Promise<L
     refresh();
     return { status: "idle", cart: toCartView(cart) };
   } catch (err) {
-    if (cartRefusal(err) === "open") refresh();
+    if (["open", "held"].includes(cartRefusal(err) ?? "")) refresh();
     console.error("remove package failed", err);
     return { status: "error", at: Date.now() };
   }
@@ -378,7 +378,7 @@ async function lineCall(
   } catch (err) {
     if (isStockError(err)) return { status: "stock", at: Date.now() };
     // A payment was opened in another tab: the page now shows it, and what to do.
-    if (cartRefusal(err) === "open") refresh();
+    if (["open", "held"].includes(cartRefusal(err) ?? "")) refresh();
     console.error("cart line update failed", err);
     return { status: "error", at: Date.now() };
   }

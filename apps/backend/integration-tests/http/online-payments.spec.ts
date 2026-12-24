@@ -1174,6 +1174,82 @@ medusaIntegrationTestRunner({
           expect((await cart.complete()).type).toBe("order");
         });
 
+        it.each(["sslcommerz", "bkash"] as const)(
+          "%s took the money and the order could not be saved: no second payment until it is refunded",
+          async (gateway) => {
+            const cart = await paying(gateway);
+            const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+              raw: (sql: string) => Promise<unknown>;
+            };
+            const first = (await cart.session()).id;
+            await cart.pay();
+            await pg.raw(
+              "create or replace function no_tx() returns trigger language plpgsql as " +
+                "$$ begin raise 'stopped by the test'; end $$",
+            );
+            await pg.raw(
+              "create trigger no_tx before insert on order_transaction " +
+                "for each row execute function no_tx()",
+            );
+            try {
+              expect((await cart.complete()).type).toBe("refused");
+            } finally {
+              await pg.raw("drop trigger no_tx on order_transaction");
+              await pg.raw("drop function no_tx()");
+            }
+            // Medusa put an unpaid session in the place of the paid one.
+            expect((await cart.session()).id).not.toBe(first);
+
+            const HELD = {
+              type: "not_allowed",
+              code: "cart_payment_held",
+              message: "The money for this cart was received and is being checked.",
+            };
+            const send = async (path: string, body = {}) => {
+              const opts = { headers: cart.headers, validateStatus: () => true };
+              const res = await api.post(path, body, opts);
+              return [res.status, res.data];
+            };
+            const own = `/store/carts/${cart.cartId}`;
+            const start = `/store/payment-collections/${cart.collectionId}/payment-sessions`;
+            const refused = async () => {
+              for (const provider_id of [...Object.values(PROVIDERS), COD_PROVIDER]) {
+                expect(await send(start, { provider_id })).toEqual([409, HELD]);
+              }
+              expect(await send(`${own}/complete`)).toEqual([409, HELD]);
+              expect(await send(`${own}/prices`)).toEqual([409, HELD]);
+              expect(await cart.ask()).toBe("held");
+              expect(await cart.cancel()).toBe("paid");
+            };
+            await refused();
+            // Staff see it once, with the reference.
+            expect(await audited("payment.refund_needed")).toHaveLength(1);
+
+            const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+              entity: "payment",
+              fields: ["id", "amount"],
+              filters: { payment_collection_id: cart.collectionId },
+            });
+            expect(data).toHaveLength(1);
+            const refund = async (amount: number) =>
+              (
+                await api.post(
+                  `/admin/payments/${data[0]!.id}/refund`,
+                  { amount },
+                  { headers: owner, validateStatus: () => true },
+                )
+              ).status;
+            const total = Number(data[0]!.amount);
+            expect(await refund(10)).toBe(200);
+            await refused();
+            expect(await refund(total - 10)).toBe(200);
+            // All of it went back: the shopper can give up the unpaid session and pay again.
+            expect(await cart.ask()).toBe("open");
+            expect(await cart.cancel()).toBe("cancelled");
+            expect((await cart.startPayment(PROVIDERS[gateway])).status).toBe(200);
+          },
+        );
+
         it("asked before the link to pay: refused, or paid with another amount, is not open", async () => {
           for (const row of [
             { status: "FAILED", amount: "0.00" },

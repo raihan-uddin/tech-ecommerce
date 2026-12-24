@@ -29,21 +29,26 @@ export class CartPaymentOpen extends Error {}
  * (confirmPayment) goes on with it. "paid": that payment arrived and became the customer's order,
  * which is not shown here: the return page says so. "open": the shopper's own cart, which stays as
  * it is while its payment is open (issue 1887): the cart page says so and offers the ways on.
- * "ordered": no payment starts for it, an order was just placed from it (issue 1999). The
- * SDK's error keeps the message, not the `code`.
+ * "ordered": no payment starts for it, an order was just placed from it (issue 1999).
+ * "held": an earlier payment for it was taken and has no order; staff check it, and the return page
+ * says so. The SDK's error keeps the message, not the `code`.
  */
-export function cartRefusal(err: unknown): "other" | "paying" | "paid" | "open" | "ordered" | null {
+export function cartRefusal(
+  err: unknown,
+): "other" | "paying" | "paid" | "open" | "ordered" | "held" | null {
   if (err instanceof CartPaymentOpen) return "open";
   if (!(err instanceof FetchError) || err.status !== 409) return null;
   if (/belongs to another customer/i.test(err.message)) return "other";
   if (/payment for this cart was received/i.test(err.message)) return "paid";
+  if (/money for this cart was received/i.test(err.message)) return "held";
   if (/online payment for this cart is open/i.test(err.message)) return "open";
   if (/order was already placed from this cart/i.test(err.message)) return "ordered";
   return /payment for this cart is in progress/i.test(err.message) ? "paying" : null;
 }
 
 /** Another customer's cart is refused for its payment, open or received: the payment return page takes over. */
-export const hasPayment = (err: unknown) => ["paying", "paid"].includes(cartRefusal(err) ?? "");
+export const hasPayment = (err: unknown) =>
+  ["paying", "paid", "held"].includes(cartRefusal(err) ?? "");
 
 /**
  * The cart for a page. A page cannot set cookies, so a refused cart goes through

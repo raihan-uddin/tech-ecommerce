@@ -11,7 +11,12 @@ import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE, cartId as cartInBrowser, cartRefusal, getCart, hasPayment } from "../cart.ts";
 import { renewCart } from "../cart-session.ts";
 import { toCartView } from "../cart-view.ts";
-import { checkCartPrices, getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
+import {
+  askOpenPayment,
+  checkCartPrices,
+  getPaymentMethods,
+  listShippingChoices,
+} from "../checkout-data.ts";
 import {
   parseSeen,
   priceChanges,
@@ -192,6 +197,7 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     if (!(err instanceof FetchError)) throw err;
     if (err.status === 404) return { gone: true };
     if (cartRefusal(err) === "paid") return { received: true };
+    if (cartRefusal(err) === "held") return { problem: "an earlier payment has no order" };
     // Another customer's cart without an open payment: the gateway said no.
     if (cartRefusal(err)) return { pending: true };
     // Not a problem with the order: it can be completed in a moment.
@@ -445,7 +451,8 @@ async function tryOrder(
         )?.data?.redirect_url;
       } catch (err) {
         if (isTryAgain(err)) return { status: lost ?? "tryAgain" };
-        if (["open", "ordered"].includes(cartRefusal(err) ?? "") || isPriceRefusal(err)) throw err;
+        if (["open", "ordered", "held"].includes(cartRefusal(err) ?? "") || isPriceRefusal(err))
+          throw err;
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -487,6 +494,7 @@ async function tryOrder(
     if (isTryAgain(err)) return { status: lost ?? "tryAgain" };
     // A payment was opened in another tab just now.
     if (cartRefusal(err) === "open") redirect(localePath(routes.checkout, v.locale));
+    if (cartRefusal(err) === "held") redirect(localePath(routes.paymentReturn, v.locale));
     // Refused at the last step: then there certainly is no order.
     if (err instanceof FetchError && PICKUP_OFF.test(err.message))
       return { status: "pickupOff", lost: completing ? undefined : lost };
@@ -566,9 +574,14 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   // checkout, which says so and offers every method again.
   const failed = localePath(routes.checkout, locale === "bn" ? "bn" : "en");
 
+  // No payment waits here, but one that was taken may still have no order.
+  const nothing = async (): Promise<ConfirmPaymentState> => ({
+    status: (await askOpenPayment(cartId)) === "held" ? "problem" : "none",
+  });
+
   // Only a cart that went to a gateway is completed here.
   const before = await waiting();
-  if (!before) return { status: "none" };
+  if (!before) return nothing();
   if (before === "paid") return { status: "received" };
   // "other" may be a payment started long ago that was paid after all: ask before giving up.
   if (before === "failed") redirect(failed);
@@ -578,7 +591,7 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   if ("received" in completion) return { status: "received" };
   if ("problem" in completion) {
     // Cancelled in another tab at this moment: there is no payment any more.
-    if (!(await waiting())) return { status: "none" };
+    if (!(await waiting())) return nothing();
     // Not "the gateway has not confirmed": the shopper may have paid and still has no order.
     // Staff find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
     console.error(

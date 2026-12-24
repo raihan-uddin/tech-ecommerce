@@ -83,12 +83,18 @@ beforeEach(() => {
 describe("Place Order while another tab uses the cart", () => {
   it.each(["bkash", "showroom"])("%s, but the cart was just ordered: shows it", async (method) => {
     start.mockImplementation(refused(ORDERED));
-    const asked = vi.fn(async (_url: string) => Response.json({ order_id: "order_1" }));
+    const asked = vi.fn<typeof fetch>(async () => Response.json({ order_id: "order_1" }));
     vi.stubGlobal("fetch", asked);
     await expect(order(method)).rejects.toMatchObject({ to: "/order-confirmed" });
     expect(asked.mock.calls.map(([url]) => url)).toEqual([
       "http://backend.test/store/orders/placed",
     ]);
+  });
+
+  it.each(["bkash", "showroom"])("%s, but an earlier payment has no order: says so", async (m) => {
+    start.mockImplementation(refused("The money for this cart was received and is being checked."));
+    await expect(order(m)).rejects.toMatchObject({ to: "/checkout/payment/return" });
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it("pay at showroom, but an online payment was just opened: checkout shows it", async () => {

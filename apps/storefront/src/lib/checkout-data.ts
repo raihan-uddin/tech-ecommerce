@@ -97,7 +97,8 @@ export async function checkCartPrices(
     if (body.code === "lines_unavailable") {
       return { status: "unavailable", products: (body.lines ?? []).map((l) => l.title) };
     }
-    if (body.code === "cart_paying") return { status: "paying" };
+    if (body.code === "cart_paying" || body.code === "cart_payment_held")
+      return { status: "paying" };
     if (body.code === "cart_payment_open") return { status: "open" };
     if (res.status === 503) return { status: "tryAgain" };
     // Not every 404: a backend that does not have this route yet says nothing about the cart.
@@ -117,9 +118,11 @@ const OPEN_PAYMENT_TIMEOUT_MS = 10_000;
 /**
  * What the gateway says about the payment that is open for this cart, asked before the shopper is
  * offered to pay it (issue 1887): "open" = not paid, "settled" = paid or over, "unknown" = nobody
- * could say.
+ * could say, "held" = an earlier payment was taken and has no order.
  */
-export async function askOpenPayment(cartId: string): Promise<"open" | "settled" | "unknown"> {
+export async function askOpenPayment(
+  cartId: string,
+): Promise<"open" | "settled" | "unknown" | "held"> {
   try {
     const { status } = await medusa().client.fetch<{ status?: unknown }>(
       `/store/carts/${encodeURIComponent(cartId)}/open-payment`,
@@ -129,7 +132,7 @@ export async function askOpenPayment(cartId: string): Promise<"open" | "settled"
         signal: AbortSignal.timeout(OPEN_PAYMENT_TIMEOUT_MS),
       },
     );
-    return status === "open" || status === "settled" ? status : "unknown";
+    return status === "open" || status === "settled" || status === "held" ? status : "unknown";
   } catch (err) {
     console.error("open payment: could not ask the gateway", err);
     return "unknown";

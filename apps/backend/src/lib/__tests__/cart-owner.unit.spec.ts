@@ -1,4 +1,4 @@
-import { cartAccess, paymentsHeld, RETURN_MS } from "../cart-owner";
+import { cartAccess, moneyHeld, paymentsHeld, RETURN_MS } from "../cart-owner";
 
 const now = Date.parse("2026-12-24T10:00:00Z");
 const session = (provider_id: string, status: string, age = 0) => ({
@@ -17,6 +17,49 @@ const access = (c: Parameters<typeof cartAccess>[0], actor?: string) => {
   const r = cartAccess(c, actor, now);
   return [r.access, r.showOrder];
 };
+
+describe("money of an earlier payment without an order", () => {
+  const paid = { provider_id: "pp_bkash_default", captures: [{ amount: 500 }] };
+  const held = (payment: object, status = "pending", extra = {}) =>
+    moneyHeld({
+      id: "cart_1",
+      payment_collection: {
+        payment_sessions: [session("pp_bkash_default", status)],
+        payments: [{ ...paid, ...payment }],
+      },
+      ...extra,
+    });
+
+  it("is held until all of it is refunded", () => {
+    expect(held({})).toBe(true);
+    expect(held({ refunds: [{ amount: 200, status: "succeeded" }] })).toBe(true);
+    expect(held({ refunds: [{ amount: 500, status: "pending" }] })).toBe(true);
+    expect(
+      held({
+        refunds: [
+          { amount: 200, status: "succeeded" },
+          { amount: 300, status: "succeeded" },
+        ],
+      }),
+    ).toBe(false);
+  });
+
+  it("not with an order, with the paid session still there, or without a gateway", () => {
+    expect(held({}, "pending", { completed_at: "2026-12-24" })).toBe(false);
+    expect(held({}, "authorized")).toBe(false);
+    expect(held({ provider_id: "pp_system_default" })).toBe(false);
+    expect(held({ captures: [] })).toBe(false);
+  });
+
+  it("another shopper gets no new cart with the same products", () => {
+    const old = cart([], { payment_collection: { payments: [paid] } });
+    expect(cartAccess(old, "cus_b", now)).toEqual({
+      access: "paying",
+      mayComplete: true,
+      showOrder: false,
+    });
+  });
+});
 
 describe("whose cart is it", () => {
   it("a registered customer's cart is theirs alone; a guest's belongs to whoever has the id", () => {

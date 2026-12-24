@@ -63,6 +63,12 @@ import { untilAnswered } from "./until-answered";
  * no order. Every change gets 409 `cart_payment_open`. Reading, completing and
  * `POST /store/carts/:id/cancel-payment` (`cancelOpenPayment`) go on.
  *
+ * When an order cannot be saved after the money was taken, Medusa undoes it and puts a new, unpaid
+ * session in the place of the paid one. The payment itself stays, so `moneyHeld` reads that: until
+ * all of it is refunded, nothing starts, changes or completes the cart, and nobody is shown a way to
+ * pay (409 `cart_payment_held`). Staff were told when Medusa undid the order
+ * (`payment.refund_needed`).
+ *
  * Starting a payment, changing the cart, cancelling and placing the order take turns (issue 1999,
  * `inTurn`), so two requests at once cannot open two payments, one for a total the cart no longer
  * has, or one for a cart that was just ordered with cash on delivery (409 `cart_ordered`).
@@ -73,6 +79,7 @@ export const CART_PAYING = "A payment for this cart is in progress.";
 export const CART_PAYMENT_OPEN = "An online payment for this cart is open.";
 export const CART_ORDERED = "An order was already placed from this cart.";
 export const CART_PAID = "The payment for this cart was received.";
+export const CART_HELD = "The money for this cart was received and is being checked.";
 
 /** How long after a payment was started somebody may still be paying it, or coming back from it. */
 export const RETURN_MS = 60 * 60 * 1000;
@@ -92,6 +99,12 @@ type Session = PaymentState & {
   id: string;
   data?: Record<string, unknown> | null;
 };
+/** A payment that was taken, as Medusa keeps it when its session is replaced. */
+type TakenPayment = {
+  provider_id: string;
+  captures?: ({ amount: BigNumberInput } | null)[] | null;
+  refunds?: ({ amount: BigNumberInput; status?: string | null } | null)[] | null;
+};
 type Line = {
   id: string;
   variant_id?: string | null;
@@ -105,7 +118,10 @@ type CartRow = {
   region_id?: string | null;
   sales_channel_id?: string | null;
   customer?: { id: string; has_account?: boolean } | null;
-  payment_collection?: { payment_sessions?: (Session | null)[] | null } | null;
+  payment_collection?: {
+    payment_sessions?: (Session | null)[] | null;
+    payments?: (TakenPayment | null)[] | null;
+  } | null;
   item_total?: BigNumberInput | null;
   items?: Line[] | null;
 };
@@ -119,6 +135,10 @@ const ACCESS_FIELDS = [
   "payment_collection.payment_sessions.provider_id",
   "payment_collection.payment_sessions.status",
   "payment_collection.payment_sessions.created_at",
+  "payment_collection.payments.provider_id",
+  "payment_collection.payments.captures.amount",
+  "payment_collection.payments.refunds.amount",
+  "payment_collection.payments.refunds.status",
 ];
 
 async function readCart(scope: MedusaContainer, id: string, more: string[] = []) {
@@ -137,6 +157,24 @@ const gatewayPayments = (cart: CartRow) =>
   (cart.payment_collection?.payment_sessions ?? []).filter(
     (s): s is Session => !!s && atGateway(s),
   );
+
+const sum = (rows: ({ amount: BigNumberInput } | null)[] | null | undefined) =>
+  (rows ?? []).reduce((total, r) => total + (r ? new BigNumber(r.amount).numeric : 0), 0);
+
+/**
+ * The shop holds money of an earlier payment for a cart that has no order, and the paid session is
+ * gone (while it is there, completing the cart still makes the order). A refund that is still on its
+ * way does not count.
+ */
+export function moneyHeld(cart: CartRow): boolean {
+  if (cart.completed_at || gatewayPayments(cart).some((s) => TAKEN.has(s.status))) return false;
+  return (cart.payment_collection?.payments ?? []).some(
+    (p) =>
+      !!p &&
+      !OFFLINE.has(p.provider_id) &&
+      sum(p.captures) > sum(p.refunds?.filter((r) => r?.status !== "pending")),
+  );
+}
 
 /** `taken`: the money is there. `recent`: started within RETURN_MS, somebody may be paying. */
 export function paymentsHeld(sessions: PaymentState[], now = Date.now()) {
@@ -169,8 +207,12 @@ export function cartAccess(
     const access = showOrder ? "paying" : taken ? "paid" : "gone";
     return { access, mayComplete: showOrder, showOrder };
   }
-  const held = recent || taken;
-  return { access: held ? "paying" : "other", mayComplete: payments.length > 0, showOrder };
+  const money = moneyHeld(cart);
+  return {
+    access: recent || taken || money ? "paying" : "other",
+    mayComplete: payments.length > 0 || money,
+    showOrder,
+  };
 }
 
 /**
@@ -201,12 +243,13 @@ const REFUSED = {
   paid: { code: "cart_paid", message: CART_PAID },
   open: { code: "cart_payment_open", message: CART_PAYMENT_OPEN },
   ordered: { code: "cart_ordered", message: CART_ORDERED },
+  held: { code: "cart_payment_held", message: CART_HELD },
 };
 
 export function refuseCart(
   res: MedusaResponse,
   id: string,
-  access: Exclude<CartAccess, "own"> | "open" | "ordered",
+  access: Exclude<CartAccess, "own"> | "open" | "ordered" | "held",
 ) {
   if (access === "gone") return void res.status(404).json(notFound(id));
   res.status(409).json({ type: "not_allowed", ...REFUSED[access] });
@@ -245,6 +288,7 @@ async function goInTurn(
     if (access !== "own") return refuseCart(res, id, access);
     // Core opens a payment for an ordered cart too. Everything else it answers itself.
     if (cart.completed_at && deed === "pay") return refuseCart(res, id, "ordered");
+    if (moneyHeld(cart)) return refuseCart(res, id, "held");
     if (!cart.completed_at && gatewayPayments(cart).length) return refuseCart(res, id, "open");
   } catch (err) {
     return next(err);
@@ -268,6 +312,7 @@ const guard =
         const deed = route === "complete" ? route : !reads && !route && changes;
         if (!deed || turnOf.get(req) === cart.id) return next();
         if (cart.completed_at) return deed === "pay" ? refuseCart(res, cart.id, "ordered") : next();
+        if (moneyHeld(cart)) return refuseCart(res, cart.id, "held");
         // Already open: the shopper is back from the gateway, and completing asks it. A payment
         // that opened while an order waited for its turn is another matter: `goInTurn` says so.
         if (gatewayPayments(cart).length) {
@@ -281,6 +326,7 @@ const guard =
       }
       if (route === "renew") return next();
       if (route === "complete" && mayComplete) {
+        if (moneyHeld(cart)) return refuseCart(res, cart.id, "held");
         const json = res.json.bind(res);
         res.json = (body: unknown) => {
           const b = body as { type?: unknown } | null;
@@ -603,8 +649,9 @@ async function noteUnanswered(scope: MedusaContainer, cartId: string, session: S
  * - `settled`: paid, refused, paid with another amount, or no longer open: nothing to pay here.
  *   Completing the cart says which.
  * - `unknown`: the gateway did not say. The activity log keeps the reference.
+ * - `held`: an earlier payment was taken and has no order (`moneyHeld`).
  */
-export type OpenPaymentState = "open" | "settled" | "unknown";
+export type OpenPaymentState = "open" | "settled" | "unknown" | "held";
 
 /** Only a question: nothing is confirmed, placed or closed (issue 1887). */
 export async function openPaymentState(
@@ -612,6 +659,7 @@ export async function openPaymentState(
   id: string,
 ): Promise<OpenPaymentState> {
   const cart = await readCart(scope, id, ["payment_collection.payment_sessions.data"]);
+  if (cart && moneyHeld(cart)) return "held";
   const sessions = cart && !cart.completed_at ? gatewayPayments(cart) : [];
   if (!sessions.length || sessions.some((s) => TAKEN.has(s.status))) return "settled";
   for (const session of sessions) {
@@ -642,7 +690,7 @@ async function cancelInTurn(scope: MedusaContainer, id: string): Promise<Cancell
     async () => {
       const cart = await readCart(scope, id, ["payment_collection.payment_sessions.data"]);
       const open = cart ? gatewayPayments(cart) : [];
-      if (open.some((s) => TAKEN.has(s.status))) return "paid";
+      if (open.some((s) => TAKEN.has(s.status)) || (cart && moneyHeld(cart))) return "paid";
       if (cart?.completed_at) return "ordered";
       for (const session of open) {
         const said = await askGateway(scope, session, SETTLE_MS);
