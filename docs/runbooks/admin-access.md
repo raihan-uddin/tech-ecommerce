@@ -57,8 +57,16 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 
 Our own support account has the Developer role and works only while the Owner gives it support access: a reason and 1, 24 or 72 hours. It ends by itself, or earlier when the Owner ends it. **It covers the shop admin only:** `/cms` has its own accounts, so a CMS account for our support is made and removed there by the Owner.
 
-- **Rolling back to a release without support access (#291):** run the down migration of `staff_rbac` first. The support account is then off, and nothing of the access stays stored.
-- **Rolled back without that, and the Owner pressed Disable on the old release:** once the new release is back, end the support access by hand. Otherwise it runs again until its end time.
+- **Rolling back to a release without support access (#291):** the older release keeps the support account off, also while a support access is stored. Once it is live, undo the schema change as well. Use the **newer** version's image: the older one does not have this migration.
+  ```sh
+  # P and dc: see README.md. dc uses the version in V.
+  V=<newer version>                             # the release you rolled back from
+  dc run --rm --no-deps medusa-server medusa db:rollback staff_rbac
+  V=$(cat /srv/$P/current-release)              # back to the live version
+  ```
+  It undoes only the module's newest migration: the output must name `Migration20261224233500`. Take a backup first; the command has not been tried on a server yet.
+- **Rolled back without that:** *Enable* on the support account ends in a database error while a support access is stored. That is on purpose: leave the account off, or run the command above.
+- **The Owner pressed *Disable* on the older release, without the command:** once the new release is back, end the support access by hand. Otherwise it runs again until its end time.
 
 ## Password reset
 
