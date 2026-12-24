@@ -11,6 +11,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 ## Steps
 
 1. **Tag the release.** Pick the number by the rule in [RELEASE.md § Versions](../RELEASE.md#versions) (new feature or migration → MINOR, fixes only → PATCH). On `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag starts `.github/workflows/release.yml`, which builds the images and pushes them to GHCR. Wait until it has finished (`gh run watch`); arm64 images are slow.
+   If a changed release workflow itself fails, no revert is needed: `gh workflow run release.yml --ref v0.35.2 -f tag=<new tag>` builds the new tag with the workflow file of `v0.35.2`, which is known to work (not tried yet).
 2. **Staging.** On the host as the deploy user:
    ```sh
    ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-staging vX.Y.Z
