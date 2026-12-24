@@ -1,0 +1,100 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { Modules } from "@medusajs/framework/utils";
+import {
+  capturePaymentWorkflow,
+  createOrderPaymentCollectionWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { type AuditActor, recordAuditWithRetry } from "./audit/record";
+import {
+  closePayments,
+  keepCashOpen,
+  openByHand,
+  readCash,
+  type Cash,
+  type PaidLess,
+} from "./cash-payment";
+
+// Staff recorded that the customer paid less than was to be collected, and more of it comes in after
+// all (issue 1965). It becomes a payment of its own, whose session says which closed one it belongs
+// to (`late_for`): what came in later is the sum of these, kept nowhere else.
+
+type AnyPayment = {
+  id?: string;
+  captures?: { amount: unknown }[] | null;
+  payment_session?: { metadata?: { late_for?: unknown } | Record<string, unknown> | null } | null;
+};
+
+const isFor = (paymentId: string) => (p: AnyPayment) =>
+  p.payment_session?.metadata?.late_for === paymentId;
+
+/** What came in later for this closed payment, whole taka. */
+export const cameLater = (payments: AnyPayment[], paymentId: string) =>
+  Math.round(
+    payments
+      .filter(isFor(paymentId))
+      .flatMap((p) => p.captures ?? [])
+      .reduce((sum, c) => sum + Number(c.amount), 0),
+  );
+
+const paymentsOf = (cash: Cash) =>
+  (cash.order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+
+/**
+ * Records `amount` of the `missing` money the page showed. False with nothing recorded when that
+ * changed, on a repeat, or for more than is missing. The caller holds the order's lock. Never refunds:
+ * when the customer has now paid more than the order costs, the Owner decides.
+ */
+export async function recordLateCash(
+  container: MedusaContainer,
+  orderId: string,
+  { payment_id, amount, missing }: { payment_id: string; amount: number; missing: number },
+  actor: AuditActor,
+): Promise<boolean> {
+  const payments = container.resolve(Modules.PAYMENT);
+  let before = await readCash(container, orderId);
+  const less = before && paymentsOf(before).find((p) => p.id === payment_id && p.canceled_at);
+  const note = less?.payment_session?.metadata?.paid_less as PaidLess | undefined;
+  if (!before || !less || !note) return false;
+  const later = cameLater(paymentsOf(before), payment_id);
+  if (missing !== note.to_collect - note.paid - later || amount > missing) return false;
+
+  // Left open by a try that stopped before the money was recorded.
+  const unfinished = before.open.filter(isFor(payment_id));
+  if (unfinished.length) {
+    await closePayments(payments, unfinished);
+    before = (await readCash(container, orderId))!;
+  }
+  const { result } = await createOrderPaymentCollectionWorkflow(container).run({
+    input: { order_id: orderId, amount },
+  });
+  await openByHand(payments, result[0]!.id, {
+    provider_id: less.provider_id,
+    amount,
+    currency_code: before.order.currency_code,
+    metadata: { late_for: payment_id },
+  });
+  const opened = (await readCash(container, orderId))!.open.filter(isFor(payment_id));
+  try {
+    await capturePaymentWorkflow(container).run({
+      input: {
+        payment_id: opened[0]!.id,
+        amount,
+        ...(actor.user_id && { captured_by: actor.user_id }),
+      },
+    });
+  } catch (err) {
+    await closePayments(payments, opened);
+    throw err;
+  }
+  await recordAuditWithRetry(container, {
+    actor,
+    action: "payment.late_cash_received",
+    entity_type: "order",
+    entity_id: orderId,
+    before: { to_collect: note.to_collect, received: note.paid + later },
+    after: { late: amount, received: note.paid + later + amount },
+  });
+  // The order may owe money for a later change: its open payment follows what is owed now.
+  await keepCashOpen(container, orderId, before, actor);
+  return true;
+}

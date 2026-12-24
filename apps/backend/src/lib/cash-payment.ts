@@ -187,7 +187,7 @@ export function cashOutBefore(cash: Cash): number | null {
 export type PaidLess = { at: string; by: string | null; to_collect: number; paid: number };
 
 /** Closes open payments; money received on one stays on it. `canceled_at` last: then it is closed. */
-async function closePayments(
+export async function closePayments(
   payments: IPaymentModuleService,
   open: Payment[],
   paid_less?: PaidLess,
@@ -280,7 +280,7 @@ const TRIES = 3;
  * throws: Medusa's change is saved and cannot be undone from here. When it fails the owner gets an
  * email (infra/scripts/log-alerts.sh) and the order shows "Check".
  */
-async function keepCashOpen(
+export async function keepCashOpen(
   container: MedusaContainer,
   orderId: string,
   before: Cash,

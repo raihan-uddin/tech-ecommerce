@@ -238,6 +238,7 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/cod-call",
   "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
   "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
+  "/admin/orders/:id/late-cash", // payment.late_cash_received in recordLateCash (issue 1965)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)

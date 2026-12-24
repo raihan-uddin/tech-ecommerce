@@ -81,6 +81,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { LateCashBody } from "./admin/orders/[id]/late-cash/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { refuseBeforeDelivery } from "../lib/cash-advance";
@@ -1323,6 +1324,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/advance",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AdvanceBody), holdOrderLock(orderInPath)],
+    },
+    {
+      matcher: "/admin/orders/:id/late-cash",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(LateCashBody), holdOrderLock(orderInPath)],
     },
     {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.

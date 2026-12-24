@@ -11,6 +11,7 @@ import {
   type OrderRow,
 } from "./courier-api/booking";
 import { courierName, isOwnDelivery } from "./couriers";
+import { cameLater } from "./late-cash";
 import { withOrderMetadataLock } from "./order-metadata";
 import { COD_PROVIDER } from "./seed-store";
 
@@ -43,6 +44,10 @@ export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
   /** What the customer paid, as staff said; 0 = nothing. */
   paid: number;
+  /** What came in after that (issue 1965). */
+  late: number;
+  /** The closed payment: which row later money belongs to. */
+  payment_id: string;
   recorded_at: string;
   /** Email of the staff member; null when that account is gone. */
   recorded_by: string | null;
@@ -118,13 +123,20 @@ function cashOf(order: OrderRow): { row: CodCashRow; payment?: CodPayment } | nu
 function paidLessOf(order: OrderRow): { row: PaidLessRow; by: string | null }[] {
   const parcel = order.fulfillments?.find((f) => f.delivered_at && !f.canceled_at);
   if (!parcel) return [];
-  return paymentsOf(order)
+  const payments = paymentsOf(order);
+  return payments
     .filter((p) => p.canceled_at)
-    .flatMap((p) => p.payment_session?.metadata?.paid_less ?? [])
-    .map(({ at, by, to_collect, paid }) => ({
-      row: { ...rowOf(order, parcel), to_collect, paid, recorded_at: at, recorded_by: null },
-      by,
-    }));
+    .flatMap((p) => {
+      const note = p.payment_session?.metadata?.paid_less;
+      if (!note) return [];
+      const { at, by, to_collect, paid } = note;
+      const late = cameLater(payments, p.id!);
+      const amounts = { to_collect, paid, late, payment_id: p.id! };
+      return {
+        row: { ...rowOf(order, parcel), ...amounts, recorded_at: at, recorded_by: null },
+        by,
+      };
+    });
 }
 
 /**

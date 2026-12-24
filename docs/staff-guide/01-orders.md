@@ -121,6 +121,15 @@ If nothing is to be paid any more, not even the delivery charge, the second butt
 
 After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
 
+**More of that money comes in later?** Owner, Manager or Accounts:
+
+1. Wait until the shop has the money, and count it.
+2. Open **Orders → Cash on delivery** and find the order in that list.
+3. Press **Record later money** and write the amount. The page shows how much is missing.
+4. Press **Record later money** again. This cannot be undone here.
+
+The list then shows both amounts. Did more come in than is missing? Record nothing and ask the Owner. Nothing is refunded by itself: if the customer has now paid too much, the Owner decides.
+
 **No box after the delivery?** It is probably an older order that was edited. Owner, Manager or Accounts:
 
 1. Count the money.
