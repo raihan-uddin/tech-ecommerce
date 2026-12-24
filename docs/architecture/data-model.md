@@ -24,7 +24,7 @@ The owner moved the TMEBD public launch to **10 Dec 2026** (HANDOFF §2, "Owner 
 | `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, `breakglass_grant` UI, custom-role editor, invite preview |
 | `audit` (§2.10) | **LAUNCH** | all | export screen polish |
 | `theme` (§2.11) | **LAUNCH** | `theme_version` (draft/publish) + flags | logo slots UI, versions list |
-| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log`, `webhook_event` (online gateways) |
+| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log` (`webhook_event` is built: courier callbacks, then online gateways) |
 | `identity` (§2.14) | **LAUNCH** | `customer_phone` (unique) + `phonepass` auth provider | OTP (`verified_at`) |
 | `seo` (§2.4) | POST-LAUNCH | SEO basics at launch come from code templates + product/category fields | overrides, category content, redirects manager |
 | `installation` (§2.7) | POST-LAUNCH | — | bands |
@@ -294,14 +294,14 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | network | text | IPv4 /24 or IPv6 /64 of the client; `*` = all networks. Unique with account_key |
 | | failures | int | wrong passwords in the running window |
 | | window_started_at | timestamptz | the window is `lock_minutes` long |
-| | locked_until | timestamptz, null | set when `failures` reaches the threshold; rows are pruned a day after they end |
+| | locked_until | timestamptz, null | set when `failures` reaches the threshold; a sign-in that works deletes the row of its own network and the `*` row; an Owner unlock deletes all of the account's; the rest is pruned by a daily job once it ended more than a day ago (so within two days) |
 | `staff_password_history` (#288) | account_key | text | as above |
-| | password_hash | text | scrypt hash of an earlier password; the newest `password_history` are kept |
+| | password_hash | text | scrypt hash of an earlier password; the newest `password_history` are kept; rows older than 30 days of a login that is no current staff member's are deleted daily |
 | `staff_session` (#288) | id | text | one row per staff sign-in; the `sid` claim of its tokens and cookie session |
 | | user_id | text | |
 | | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
 | | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
-| | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned two days after the sign-in |
+| | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned by the daily job once the sign-in is more than two days ago (so within three days) |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
 | | reason | text | |
@@ -413,11 +413,13 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | type | enum `request` \| `webhook` \| `test` \| `poll` | |
 | | status_code, summary | | |
 | | payload | json | redacted; 90-day retention |
-| `webhook_event` | provider | text | idempotency (#438) |
-| | external_id | text | unique `(provider, external_id)` |
-| | payload_hash | text | |
-| | status | enum `received` \| `processed` \| `failed` \| `dead` | |
-| | attempts | int | |
+| `webhook_event` | source | text | **built (#438, 24 Dec 2026)**: who sent the event, namespaced: `courier:<id>`, `payment:<id>` |
+| | event_hash | text | sha-256 of source and body; unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
+| | reference | text, null | what it is about on our side (order number); indexed |
+| | payload | json | only the fields the source's code allows (no name, phone or address), text cut to 200 characters |
+| | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
+| | deliveries | int, default 1 | how often the same event arrived |
+| | | | written only through `storeInboundEvent` (one `insert … on conflict … do update` that also counts a repeat); rows not touched for 90 days are deleted daily (`jobs/webhook-events-prune.ts`). No retry queue: the status job re-asks |
 
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |

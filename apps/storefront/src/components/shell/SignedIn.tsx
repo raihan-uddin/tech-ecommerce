@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "../../i18n/navigation.ts";
+import { clearEndedSession } from "../../lib/actions/auth.ts";
 import { SIGNED_IN_COOKIE } from "../../lib/signed-in.ts";
 
 const CHANGED = "tn-signed-in";
@@ -23,9 +24,14 @@ export function SignedIn({ yes, no }: { yes: ReactNode; no: ReactNode }) {
 
 /**
  * On the login page: whoever sees it has no valid session (a signed-in customer is redirected),
- * so a flag left by an ended or rejected session is dropped.
+ * so a flag left by an ended or rejected session is dropped. `ended`: the session cookie is still
+ * there but the backend refused it, so the server drops it with the customer's order and cart.
  */
-export function ClearSignedIn() {
+export function ClearSignedIn({ ended }: { ended: boolean }) {
+  useEffect(() => {
+    // Best effort: the next visit to this page tries again.
+    if (ended) clearEndedSession().catch(() => {});
+  }, [ended]);
   useEffect(() => {
     if (!signedIn()) return;
     document.cookie = `${SIGNED_IN_COOKIE}=; Max-Age=0; Path=/`;

@@ -22,6 +22,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import {
   callBy,
+  cancellableWith,
   cashToRecord,
   codCallBody,
   COD_OUTCOMES,
@@ -430,9 +431,36 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
   const couriersQ = useQuery({
     queryKey: ["couriers"],
     queryFn: () => apiGet<{ couriers: Courier[] }>("/admin/couriers"),
-    enabled: canFulfil && waiting.length > 0,
+    enabled: canFulfil && (waiting.length > 0 || shipped.some((f) => courierStatus(f))),
     staleTime: 5 * 60_000,
   });
+  // Cancelling with the courier, for a parcel booked by API with a courier whose API can.
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: (f: Fulfillment) =>
+      apiPost(`/admin/orders/${data.order.id}/fulfillments/${f.id}/courier-booking/cancel`, {
+        reason: "Cancelled by the shop",
+      }),
+    onSuccess: () => {
+      toast.success(t({ en: "Cancelled with the courier", bn: "কুরিয়ারে বাতিল করা হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  async function confirmCancel(f: Fulfillment, name: string) {
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({ en: `Cancel this parcel with ${name}?`, bn: `${name}-এ এই পার্সেল বাতিল করবেন?` }),
+      description: t({
+        en: "The courier is told not to deliver it. The order itself is not changed.",
+        bn: "কুরিয়ারকে ডেলিভারি না করতে বলা হবে। অর্ডারে কোনো পরিবর্তন হবে না।",
+      }),
+      confirmText: t({ en: "Cancel the parcel", bn: "পার্সেল বাতিল করুন" }),
+      cancelText: t({ en: "Keep it", bn: "রেখে দিন" }),
+    });
+    if (ok) cancel.mutate(f);
+  }
   // The courier's own status of a parcel booked by API, e.g. " · In transit (In_Transit)".
   const statusText = (f: Fulfillment) => {
     const s = courierStatus(f);
@@ -467,6 +495,27 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
           </Text>
         )),
       )}
+      {canFulfil &&
+        shipped.map((f) => {
+          const courier = cancellableWith(f, couriersQ.data?.couriers ?? []);
+          return (
+            courier && (
+              <div key={`cancel-${f.id}`}>
+                <Button
+                  size="small"
+                  variant="secondary"
+                  isLoading={cancel.isPending}
+                  onClick={() => confirmCancel(f, courier.name)}
+                >
+                  {t({
+                    en: `Cancel with ${courier.name}`,
+                    bn: `${courier.name}-এ বাতিল করুন`,
+                  })}
+                </Button>
+              </div>
+            )
+          );
+        })}
       {canFulfil && waiting.length > 0 && couriersQ.isError && (
         <Text size="small" className="text-ui-fg-error">
           {t({ en: "Could not load the courier list:", bn: "কুরিয়ারের তালিকা আনা যায়নি:" })}{" "}
