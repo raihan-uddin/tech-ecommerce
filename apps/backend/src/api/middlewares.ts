@@ -79,6 +79,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { keepCashOpenAfter, refuseMoreThanCollected } from "../lib/cash-payment";
+import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
@@ -269,16 +270,25 @@ export function guardServerOrderMetadata(
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
  * accepts a shipment without labels, so it is refused here with a clear message. At least
  * TRACKING_NUMBER_MIN characters (issue 1619) and nothing the guest lookup refuses (issue 1710):
- * it matches on this number. Spaces at the ends are taken off before it is saved.
+ * it matches on this number. Spaces at the ends are taken off before it is saved. A parcel the
+ * shop's own people bring has no number at all (issue 483): a made-up one would be a dead link.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  if (!(req.body as { labels?: unknown[] } | undefined)?.labels?.length) {
-    return refuseTrackingNumber(res);
+  const body = req.body as
+    { labels?: unknown[]; additional_data?: { courier?: unknown } } | undefined;
+  if (isOwnDelivery(body?.additional_data?.courier)) {
+    if (!body?.labels?.length) return next();
+    res.status(400).json({
+      type: "invalid_data",
+      message: "A parcel your own team brings has no tracking number. Leave it out.",
+    });
+    return;
   }
+  if (!body?.labels?.length) return refuseTrackingNumber(res);
   checkLabels(req, res, next);
 }
 
@@ -2148,7 +2158,13 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      additionalDataValidator: { courier: z.string().trim().max(60).optional() },
+      additionalDataValidator: {
+        courier: z.string().trim().max(60).optional(),
+        // Own delivery only: who carries it. Staff see it, customers never do.
+        carried_by: z.string().trim().max(60).optional(),
+        // Own delivery while a courier may still hold a parcel: staff looked on its portal.
+        checked: z.boolean().optional(),
+      },
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.

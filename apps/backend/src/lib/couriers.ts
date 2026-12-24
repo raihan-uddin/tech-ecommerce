@@ -17,9 +17,18 @@ const NAMES: Record<string, string> = {
   sundarban: "Sundarban Courier",
 };
 
-/** The courier list: slugs from the shared settings package (one source), plus "Other". */
+/**
+ * The shop's own people bring the parcel (issue 483): saved in the courier's place, as this code.
+ * It has no tracking number. Who carries it may be in `fulfillment.metadata.carried_by` (a name):
+ * for staff only, never in a store answer, an email or on the label.
+ */
+export const OWN_DELIVERY = "own_delivery";
+export const isOwnDelivery = (courier: unknown) => courierCode(courier) === OWN_DELIVERY;
+
+/** The courier list: slugs from the shared settings package, own delivery, and "Other". */
 export const COURIERS: readonly { code: string; name: string }[] = [
   ...COURIER_SLUGS.map((code) => ({ code, name: NAMES[code] ?? code })),
+  { code: OWN_DELIVERY, name: "Own delivery" },
   { code: "other", name: "Other" },
 ];
 
