@@ -213,6 +213,7 @@ medusaIntegrationTestRunner({
         expect(list.data.couriers.find((c: { code: string }) => c.code === "redx")).toMatchObject({
           api: true,
           actions: ["check", "cancel", "quote", "areas"],
+          sandbox: true,
         });
 
         // The document's callback. It says "delivered"; RedX's API says it is with the rider.

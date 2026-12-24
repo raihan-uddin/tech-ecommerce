@@ -149,7 +149,8 @@ medusaIntegrationTestRunner({
 
       it("Pathao: one click books and ships; the status job follows the parcel to delivered", async () => {
         const o = await packedOrder();
-        await configure(o.container, "pathao", PATHAO_VALUES);
+        // Live mode against the fake: a sandbox booking shows the customer nothing.
+        await configure(o.container, "pathao", { ...PATHAO_VALUES, mode: "live" });
         expect((await o.couriers()).filter((c) => c.api).map((c) => c.code)).toEqual(["pathao"]);
 
         // Sales / Showroom may not fulfil, so may not book.

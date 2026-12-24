@@ -1,8 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../../../../lib/audit/actor";
-import { cancelBooking } from "../../../../../../../../lib/courier-api/booking";
+import { cancelBooking, withBookingLock } from "../../../../../../../../lib/courier-api/booking";
 import { CourierError } from "../../../../../../../../lib/courier-api/provider";
 
 export const CourierCancelBody = z.object({ reason: z.string().trim().min(1).max(200) }).strict();
@@ -17,18 +16,15 @@ export async function POST(
   req: MedusaRequest<z.infer<typeof CourierCancelBody>>,
   res: MedusaResponse,
 ) {
-  const fulfillmentId = req.params.fulfillment_id!;
+  const ids = { orderId: req.params.id!, fulfillmentId: req.params.fulfillment_id! };
   try {
-    const booking = await req.scope
-      .resolve(Modules.LOCKING)
-      .execute(`courier-booking:${fulfillmentId}`, () =>
-        cancelBooking(req.scope, {
-          orderId: req.params.id!,
-          fulfillmentId,
-          reason: req.validatedBody.reason,
-          actor: auditActor(req),
-        }),
-      );
+    const booking = await withBookingLock(req.scope, ids, () =>
+      cancelBooking(req.scope, {
+        ...ids,
+        reason: req.validatedBody.reason,
+        actor: auditActor(req),
+      }),
+    );
     res.json({ booking });
   } catch (err) {
     if (!(err instanceof CourierError)) throw err;

@@ -28,6 +28,7 @@ import {
   COD_OUTCOMES,
   codCalls,
   codStatus,
+  courierLabel,
   courierName,
   courierStatus,
   courierToSave,
@@ -45,6 +46,7 @@ import {
   pendingBooking,
   pickupReady,
   safeTrackingHref,
+  sandboxNumber,
   shipmentBody,
   STAFF_NOTE_MAX,
   staffNotes,
@@ -292,6 +294,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
   const [tracking, setTracking] = useState("");
   const [url, setUrl] = useState("");
   const courier = couriers.find((c) => c.code === code);
+  const label = courier && courierLabel(courier);
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
   const pending = pendingBooking(f);
@@ -326,7 +329,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
-      {courier?.api && (
+      {courier?.api && label && (
         <div className="flex flex-col gap-y-1">
           <Button
             size="small"
@@ -338,10 +341,10 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
           >
             {pending
               ? t({
-                  en: `I checked the courier portal: book with ${courier.name} again`,
-                  bn: `কুরিয়ার পোর্টালে দেখেছি, ${courier.name}-এ আবার বুক করুন`,
+                  en: `I checked the courier portal: book with ${label.en} again`,
+                  bn: `কুরিয়ার পোর্টালে দেখেছি, ${label.bn}-এ আবার বুক করুন`,
                 })
-              : t({ en: `Book with ${courier.name}`, bn: `${courier.name}-এ বুক করুন` })}
+              : t({ en: `Book with ${label.en}`, bn: `${label.bn}-এ বুক করুন` })}
           </Button>
           {pending && (
             <Text size="small" className="text-ui-fg-error">
@@ -350,6 +353,12 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
                 bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
               })}
             </Text>
+          )}
+          {courier.sandbox && (
+            <Help
+              en="Test mode: no real parcel is booked, and the customer gets no email or tracking number."
+              bn="টেস্ট মোড: আসল কোনো পার্সেল বুক হবে না, গ্রাহক কোনো ইমেইল বা ট্র্যাকিং নম্বর পাবেন না।"
+            />
           )}
           <Help
             en="Books the parcel with the courier and fills in the tracking number. If it fails, book on the courier's website and enter the tracking number below."
@@ -441,10 +450,13 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
-  async function confirmCancel(f: Fulfillment, name: string) {
+  async function confirmCancel(f: Fulfillment, name: Pair) {
     const ok = await prompt({
       variant: "confirmation",
-      title: t({ en: `Cancel this parcel with ${name}?`, bn: `${name}-এ এই পার্সেল বাতিল করবেন?` }),
+      title: t({
+        en: `Cancel this parcel with ${name.en}?`,
+        bn: `${name.bn}-এ এই পার্সেল বাতিল করবেন?`,
+      }),
       description: t({
         en: "The courier is told not to deliver it. The order itself is not changed.",
         bn: "কুরিয়ারকে ডেলিভারি না করতে বলা হবে। অর্ডারে কোনো পরিবর্তন হবে না।",
@@ -488,6 +500,15 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
           </Text>
         )),
       )}
+      {shipped
+        .filter((f) => sandboxNumber(f) !== null)
+        .map((f) => (
+          <Text key={`test-${f.id}`} size="small">
+            {t({ en: "Test booking, no real parcel", bn: "টেস্ট বুকিং, আসল পার্সেল নেই" })} ·{" "}
+            {courierName(f) ?? t({ en: "Courier", bn: "কুরিয়ার" })} · {sandboxNumber(f)}
+            {statusText(f)}
+          </Text>
+        ))}
       {canFulfil &&
         shipped.map((f) => {
           const courier = cancellableWith(f, couriersQ.data?.couriers ?? []);
@@ -498,11 +519,11 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
                   size="small"
                   variant="secondary"
                   isLoading={cancel.isPending}
-                  onClick={() => confirmCancel(f, courier.name)}
+                  onClick={() => confirmCancel(f, courierLabel(courier))}
                 >
                   {t({
-                    en: `Cancel with ${courier.name}`,
-                    bn: `${courier.name}-এ বাতিল করুন`,
+                    en: `Cancel with ${courierLabel(courier).en}`,
+                    bn: `${courierLabel(courier).bn}-এ বাতিল করুন`,
                   })}
                 </Button>
               </div>

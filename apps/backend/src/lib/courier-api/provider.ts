@@ -109,7 +109,7 @@ export type ProviderFactory = (values: Record<string, string>) => CourierProvide
 /** A failure staff can act on. The message never holds keys, only the courier's own wording. */
 export class CourierError extends Error {
   /**
-   * `refused` = the courier clearly said no (a 4xx answer), so nothing was booked. Without it
+   * `refused` = the courier clearly said no (see `isRefusal`), so nothing was booked. Without it
    * (no answer, a 5xx, an answer we cannot read) a booking may exist on the courier's side.
    */
   constructor(
@@ -124,7 +124,9 @@ export class CourierError extends Error {
 /** Text from a courier is capped before it is stored or shown. */
 export const MAX_ID = 64;
 export const MAX_RAW_STATUS = 100;
-export const isRefusal = (status: number) => status >= 400 && status < 500;
+/** A clear "no". Not 408 (timed out) nor 409 (conflict: the parcel may be there already). */
+export const isRefusal = (status: number) =>
+  status >= 400 && status < 500 && status !== 408 && status !== 409;
 
 /** A courier id as text, or null when it is missing or longer than an id can be. */
 export function courierId(value: unknown): string | null {

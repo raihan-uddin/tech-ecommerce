@@ -21,6 +21,11 @@ order page.
 `POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
 on the first parcel of an order. A courier not listed here is booked by hand.
 
+While that money is due, a parcel is **refused** when another parcel of the same order was
+cancelled, is coming back or was returned, got no clear answer, or was booked in the other mode
+(sandbox or live): the store cannot know which parcel collects the money. Book it by hand with
+the right amount to collect.
+
 ## Rules that hold for every courier
 
 - **Who:** keys need `integrations.keys.edit` (Owner, Developer). Booking and cancelling need
@@ -33,6 +38,9 @@ on the first parcel of an order. A courier not listed here is booked by hand.
   again until staff have looked on the courier portal (see courier-api.md).
 - **Customer details** (name, mobile, delivery address, the amount to collect, what is in the
   parcel) are sent only to the courier chosen for that parcel, only when it is booked.
+- **Sandbox mode:** the buttons say "(test)" ("(টেস্ট)" in Bangla). A test booking marks the
+  parcel shipped like a real one, so use a test order, but the customer gets no shipped email and
+  no tracking number; staff see the number on the order page.
 - **Status** comes from the courier's API: the store asks every 15 minutes about parcels that
   are not yet delivered, returned or cancelled.
 - **Callbacks** (where a courier has them) only make the store ask sooner. The store never takes
@@ -46,15 +54,16 @@ on the first parcel of an order. A courier not listed here is booked by hand.
 
 1. Enter the keys with the Mode on the courier's test server if it has one.
 2. Press **Test connection** (where the table says yes): "the keys work".
-3. On a test order: Fulfill items → **Book with …**. The tracking number appears, the parcel shows
+3. On a test order: Fulfill items → **Book with …** ("(test)" in sandbox mode). The tracking number appears, the parcel shows
    on the courier's portal with the right name, mobile, address and amount to collect.
 4. Click the button again: refused, and still one parcel on the portal.
 5. Move the parcel on the courier's side (or wait): within 15 minutes the status shows beside the
-   tracking number, and on the customer's Track order page.
+   tracking number, and on the customer's Track order page (without a number in sandbox mode).
 6. Delivered on the courier's side → the parcel is marked delivered and the Cash on Delivery
    reminder starts.
 7. Cancel the test parcel (from the order page where the table says yes, else on the portal).
-8. Only then set Mode to `Live` with the live keys, and repeat steps 2 to 4 on one real order.
+8. Only then set Mode to `Live` with the live keys, and repeat steps 2 to 4 on one real order. The
+   customer now gets the shipped email with the tracking number.
 9. Book one parcel by hand as before, to see that the manual form is unchanged.
 
 ## Steadfast
@@ -121,6 +130,19 @@ on the first parcel of an order. A courier not listed here is booked by hand.
   (optional `cash_collection_amount` in taka and `weight` in grams).
 - **Not in RedX's document:** what its error answers look like. A refused parcel shows RedX's
   own words when it gives some, else the HTTP status.
+- **Check in the sandbox before `Live`**, and send the lead the answers (HTTP status and text,
+  never the token):
+  1. _A bad request:_ book a test order whose address is only one or two letters. Note what
+     RedX answers. The order page must show a reason and the parcel must not be on RedX's portal.
+     If RedX accepts it, note that too: it does not check addresses.
+  2. _The same invoice sent twice:_ with the sandbox token, send `POST /parcel` two times by hand
+     (for example with curl) with the same `merchant_invoice_id`. Note whether the second is
+     refused, and with which status, or makes a second parcel. If it makes a second one, RedX does
+     not protect against double booking: after "no clear answer" always look on the portal first.
+  3. _Without `delivery_area_id`:_ the store does not send RedX's area number, because the shop's
+     address does not hold it. Book a normal test order and check that RedX accepts it and puts
+     the parcel in the right area. If it refuses, or the area is empty or wrong, keep RedX `Off`
+     and tell the lead: the area must then be asked for on the order page.
 
 ## Couriers without an API connector
 

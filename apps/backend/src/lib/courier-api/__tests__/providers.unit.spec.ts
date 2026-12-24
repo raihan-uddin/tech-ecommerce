@@ -1,4 +1,12 @@
-import { bookingOf, COURIER_PROVIDERS, COURIER_WEBHOOKS, parcelFor } from "../booking";
+import { errorText } from "../../../admin/lib/sdk";
+import {
+  bookingOf,
+  CANCEL_UNKNOWN,
+  COD_UNSURE,
+  COURIER_PROVIDERS,
+  COURIER_WEBHOOKS,
+  parcelFor,
+} from "../booking";
 import { clearPathaoTokens, PATHAO_BASE, pathaoStatus } from "../pathao";
 import { COURIER_STATUSES, CourierError, MAX_RAW_STATUS, retry, type Parcel } from "../provider";
 import { STEADFAST_BASE, steadfastStatus } from "../steadfast";
@@ -504,7 +512,10 @@ describe("Steadfast (API document v1)", () => {
 
 describe("parcelFor: the parcel sent to a courier", () => {
   const cod = { amount: 5060, provider_id: "pp_system_default", captured_at: null };
-  const f = (id: string, extra: { metadata?: Record<string, unknown> } = {}) => ({
+  const f = (
+    id: string,
+    extra: { metadata?: Record<string, unknown>; canceled_at?: string } = {},
+  ) => ({
     id,
     created_at: `2026-12-0${id.slice(-1)}T00:00:00Z`,
     items: [{ line_item_id: "li_1", quantity: 2, title: "Test camera" }],
@@ -561,10 +572,52 @@ describe("parcelFor: the parcel sent to a courier", () => {
     expect(bookingOf(second)).toBeNull();
   });
 
+  describe("when it is not certain which parcel collects the cash", () => {
+    const booking = (extra: object = {}) => ({
+      courier_booking: { courier: "redx", consignment_id: "C1", status: "in_transit", ...extra },
+    });
+    const pending = { courier_booking_pending: { courier: "redx", reference: "1042", at: "" } };
+    const second = f("ful_2");
+    const book = (first: ReturnType<typeof f>, payments = [cod], sandbox = false) =>
+      parcelFor(order([first, second], payments), second, sandbox).cod_amount;
+
+    it.each([
+      ["cancelled", { metadata: booking({ status: "cancelled" }) }],
+      ["returning", { metadata: booking({ status: "returning" }) }],
+      ["returned", { metadata: booking({ status: "returned" }) }],
+      ["without a clear answer", { metadata: pending }],
+      ["booked in test mode", { metadata: booking({ sandbox: true }) }],
+      [
+        "still at the courier for a cancelled fulfilment",
+        { metadata: booking(), canceled_at: "2026-12-02" },
+      ],
+    ])("another parcel %s: refused while cash is due, booked with 0 when none is", (_n, extra) => {
+      const first = f("ful_1", extra);
+      expect(() => book(first)).toThrow(COD_UNSURE);
+      expect(book(first, [{ ...cod, captured_at: "2026-12-04" as never }])).toBe(0);
+    });
+
+    it("two normal parcels, or two test parcels, are booked as before", () => {
+      expect(book(f("ful_1", { metadata: booking() }))).toBe(0);
+      expect(book(f("ful_1", { metadata: booking({ status: "delivered" }) }))).toBe(0);
+      expect(book(f("ful_1", { metadata: booking({ sandbox: true }) }), [cod], true)).toBe(0);
+      expect(book(f("ful_1"))).toBe(5060); // not booked yet: this one is the first
+      expect(book(f("ful_1", { canceled_at: "2026-12-02" }))).toBe(5060); // never sent anywhere
+    });
+  });
+
   it("refuses an address without a valid mobile number", () => {
     const one = f("ful_1");
     const o = order([one]);
     o.shipping_address.phone = "12345";
     expect(() => parcelFor(o, one)).toThrow(/no valid mobile number/);
+  });
+});
+
+describe("the shared messages on the order page", () => {
+  it.each([COD_UNSURE, CANCEL_UNKNOWN])("has a Bangla text: %s", (message) => {
+    const text = errorText(new Error(message));
+    expect(text.en).toBe(message);
+    expect(text.bn).toMatch(/[\u0980-\u09ff]/);
   });
 });

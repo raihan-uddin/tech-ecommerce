@@ -44,6 +44,11 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // The courier messages of lib/courier-api/booking.ts (COD_UNSURE, CANCEL_UNKNOWN).
+  "Another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, so the Cash on Delivery amount for this one is not certain. Book this parcel by hand with the right amount to collect.":
+    "এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা তার বুকিংয়ের স্পষ্ট উত্তর পাওয়া যায়নি। তাই এই পার্সেলে ক্যাশ অন ডেলিভারির কত টাকা নিতে হবে তা নিশ্চিত নয়। সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি হাতে বুক করুন।",
+  "The courier gave no clear answer. The parcel may or may not be cancelled: check it on the courier's website.":
+    "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",

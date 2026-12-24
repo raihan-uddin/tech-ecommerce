@@ -50,6 +50,8 @@ export type CourierBooking = {
   raw_status: string | null;
   booked_at: string;
   status_at: string;
+  /** Booked on the courier's test server: no parcel exists, and the customer is told nothing. */
+  sandbox?: true;
 };
 
 /**
@@ -59,13 +61,15 @@ export type CourierBooking = {
 export async function activeProvider(
   container: MedusaContainer,
   courier: string,
-): Promise<CourierProvider | null> {
+): Promise<(CourierProvider & { sandbox: boolean }) | null> {
   const factory = Object.hasOwn(COURIER_PROVIDERS, courier) ? COURIER_PROVIDERS[courier]! : null;
   if (!factory) return null;
   const config = await container
     .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
     .getConfig(courier);
-  return config && config.values.mode !== "off" ? factory(config.values) : null;
+  return config && config.values.mode !== "off"
+    ? { ...factory(config.values), sandbox: config.values.mode === "sandbox" }
+    : null;
 }
 
 /** Codes of the couriers that can be booked by API right now. */
@@ -77,12 +81,24 @@ export async function activeCouriers(container: MedusaContainer): Promise<string
 export async function courierActions(
   container: MedusaContainer,
 ): Promise<Record<string, CourierAction[]>> {
-  const actions: Record<string, CourierAction[]> = {};
+  const info = await courierInfo(container);
+  return Object.fromEntries(Object.entries(info).map(([code, i]) => [code, i.actions]));
+}
+
+/** The same, with `sandbox` for a courier whose bookings go to its test server. */
+export async function courierInfo(
+  container: MedusaContainer,
+): Promise<Record<string, { actions: CourierAction[]; sandbox?: true }>> {
+  const info: Awaited<ReturnType<typeof courierInfo>> = {};
   for (const code of Object.keys(COURIER_PROVIDERS)) {
     const provider = await activeProvider(container, code);
-    if (provider) actions[code] = COURIER_ACTIONS.filter((a) => typeof provider[a] === "function");
+    if (!provider) continue;
+    info[code] = {
+      actions: COURIER_ACTIONS.filter((a) => typeof provider[a] === "function"),
+      ...(provider.sandbox && { sandbox: true }),
+    };
   }
-  return actions;
+  return info;
 }
 
 type FulfilmentRow = {
@@ -148,11 +164,39 @@ export function pendingOf(f: { metadata?: Record<string, unknown> | null }): Pen
   return p && typeof p === "object" && typeof p.reference === "string" ? p : null;
 }
 
+/** How long a booking or cancel waits for another one of the same order (a courier may be slow). */
+const ORDER_LOCK_WAIT_S = 60;
+
+/**
+ * Every booking and cancel runs in here. The order's lock comes first (which parcel collects the
+ * Cash on Delivery money depends on the order's other parcels), then the parcel's own, then in
+ * `cancelBooking` the status lock. Always in that order, so they cannot deadlock.
+ */
+export function withBookingLock<T>(
+  container: MedusaContainer,
+  ids: { orderId: string; fulfillmentId: string },
+  job: () => Promise<T>,
+): Promise<T> {
+  const locking = container.resolve(Modules.LOCKING);
+  const wait = { timeout: ORDER_LOCK_WAIT_S };
+  return locking.execute(
+    `courier-order:${ids.orderId}`,
+    () => locking.execute(`courier-booking:${ids.fulfillmentId}`, job, wait),
+    wait,
+  );
+}
+
+/** Shown in Bangla too: admin/lib/sdk.ts has the same sentence as a key. */
+export const COD_UNSURE =
+  "Another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, so the Cash on Delivery amount for this one is not certain. Book this parcel by hand with the right amount to collect.";
+
 /**
  * The parcel for one fulfilment, from the order's delivery address. Cash on Delivery money not
  * yet recorded goes on the first parcel booked; later parcels of the same order collect nothing.
+ * When it cannot be known whether another parcel collects that money, this one is refused: a
+ * wrong amount would be collected twice or not at all.
  */
-export function parcelFor(order: OrderRow, f: FulfilmentRow): Parcel {
+export function parcelFor(order: OrderRow, f: FulfilmentRow, sandbox = false): Parcel {
   const a = order.shipping_address ?? {};
   const phone = normalizeBdMobile(a.phone ?? "");
   if (!phone) {
@@ -166,6 +210,19 @@ export function parcelFor(order: OrderRow, f: FulfilmentRow): Parcel {
     .flatMap((c) => c.payments ?? [])
     .filter((p) => p.provider_id === COD_PROVIDER && !p.captured_at && !p.canceled_at)
     .reduce((sum, p) => sum + Number(p.amount), 0);
+  // Cancelled fulfilments count here: the courier may still hold a parcel booked for one.
+  const unsure = (order.fulfillments ?? []).some((x) => {
+    if (x.id === f.id) return false;
+    const b = bookingOf(x);
+    return (
+      !!pendingOf(x) ||
+      (!!b &&
+        (!!x.canceled_at ||
+          ["cancelled", "returning", "returned"].includes(b.status) ||
+          !!b.sandbox !== sandbox))
+    );
+  });
+  if (Math.round(due) > 0 && unsure) throw invalid(COD_UNSURE);
   const othersBooked = parcels.some((x) => x.id !== f.id && bookingOf(x));
   const items = f.items ?? [];
   return {
@@ -185,7 +242,7 @@ export function parcelFor(order: OrderRow, f: FulfilmentRow): Parcel {
  * Books one packed fulfilment with a courier and marks it shipped with the courier's tracking
  * number: the same result as the manual form (#624), so the shipped email and tracking follow.
  * The booking is saved on the fulfilment before the shipment step, so a second click after a
- * failure there reuses it and never books the parcel twice. Call it under a lock per fulfilment.
+ * failure there reuses it and never books the parcel twice. Call it inside `withBookingLock`.
  */
 export async function bookFulfilment(
   container: MedusaContainer,
@@ -228,7 +285,10 @@ export async function bookFulfilment(
         `An earlier booking got no clear answer. Check the courier portal for reference ${pending.reference} before booking again.`,
       );
     }
-    const parcel = { ...parcelFor(order, f), declared_value: declaredValue(order, f) };
+    const parcel = {
+      ...parcelFor(order, f, provider.sandbox),
+      declared_value: declaredValue(order, f),
+    };
     if (pending) {
       await recordAudit(container, {
         actor: input.actor,
@@ -252,10 +312,13 @@ export async function bookFulfilment(
     try {
       booked = await provider.book(parcel);
     } catch (err) {
-      // A clear "no" booked nothing, so the marker goes; anything else keeps it.
+      // A clear "no" booked nothing, so the marker goes; anything else keeps it. It says nothing
+      // about an earlier attempt without an answer, so that attempt's marker is put back.
       if (!(err instanceof CourierError)) throw err;
       if (err.refused) {
-        await fulfillments.updateFulfillment(f.id, { metadata });
+        await fulfillments.updateFulfillment(f.id, {
+          metadata: { ...metadata, courier_booking_pending: pending },
+        });
         throw err;
       }
       throw new CourierError(
@@ -269,11 +332,15 @@ export async function bookFulfilment(
       status: "packed",
       booked_at: now,
       status_at: now,
+      ...(provider.sandbox && { sandbox: true }),
     };
     await fulfillments.updateFulfillment(f.id, {
       metadata: { ...metadata, courier_booking: booking },
     });
   }
+  // A test booking moves the order like a real one, but its number never goes on the shipment:
+  // the customer gets no shipped email and no tracking number. Staff see it on the order page.
+  const real = !booking.sandbox;
   // Names and the courier's ids only: no address, phone or keys.
   await recordAudit(container, {
     actor: input.actor,
@@ -294,7 +361,10 @@ export async function bookFulfilment(
       items: (f.items ?? [])
         .filter((i) => !!i.line_item_id)
         .map((i) => ({ id: i.line_item_id!, quantity: Number(i.quantity) })),
-      labels: [{ tracking_number: booking.tracking_number, tracking_url: "", label_url: "" }],
+      labels: real
+        ? [{ tracking_number: booking.tracking_number, tracking_url: "", label_url: "" }]
+        : [],
+      no_notification: !real,
       additional_data: {
         courier: COURIERS.find((c) => c.code === booking.courier)?.name ?? booking.courier,
       },
@@ -439,19 +509,23 @@ export async function bookedParcel(
   return found?.id ?? null;
 }
 
+/** Shown in Bangla too: admin/lib/sdk.ts has the same sentence as a key. */
+export const CANCEL_UNKNOWN =
+  "The courier gave no clear answer. The parcel may or may not be cancelled: check it on the courier's website.";
+
 /** How long a cancel waits for a status check of the same parcel (it may retry the courier). */
 const STATUS_LOCK_WAIT_S = 60;
 
 /**
  * Cancels a parcel booked by API on the courier's side, for the couriers whose API can. The
  * parcel's courier status becomes "cancelled" (final: the status job stops asking). The Medusa
- * shipment itself stays: staff decide what happens to the order. Call it under the booking lock.
+ * shipment itself stays: staff decide what happens to the order. Call it inside `withBookingLock`.
  */
 export async function cancelBooking(
   container: MedusaContainer,
   input: { orderId: string; fulfillmentId: string; reason: string; actor: AuditActor },
 ): Promise<CourierBooking> {
-  // The status lock too (always after the booking lock the route holds, so the two cannot
+  // The status lock too (always after the locks of `withBookingLock`, so they cannot
   // deadlock): a status check that is under way finishes first, and none can start and write
   // an older status over "cancelled". The parcel is read inside the lock.
   return container.resolve(Modules.LOCKING).execute(
@@ -476,7 +550,13 @@ export async function cancelBooking(
       if (!provider?.cancel) {
         throw invalid("This courier cannot cancel a parcel from here. Cancel it on its website.");
       }
-      await provider.cancel(booking.consignment_id, input.reason);
+      try {
+        await provider.cancel(booking.consignment_id, input.reason);
+      } catch (err) {
+        // Without a clear "no" (no answer, a 5xx) the courier may have cancelled it all the same.
+        if (err instanceof CourierError && !err.refused) throw new CourierError(CANCEL_UNKNOWN);
+        throw err;
+      }
       const cancelled: CourierBooking = {
         ...booking,
         status: "cancelled",
@@ -510,7 +590,7 @@ export type BulkResult =
 
 /**
  * Books several packed parcels with one courier, one after the other, each exactly as the single
- * booking does (same lock, same lost-answer guard), so one failure never stops or doubles the
+ * booking does (same locks, same lost-answer guard), so one failure never stops or doubles the
  * others. The couriers' own bulk calls are not used: they do not say which parcel got which id.
  */
 export async function bookMany(
@@ -524,16 +604,14 @@ export async function bookMany(
   const results: BulkResult[] = [];
   for (const p of input.parcels) {
     try {
-      const booking = await container
-        .resolve(Modules.LOCKING)
-        .execute(`courier-booking:${p.fulfillment_id}`, () =>
-          bookFulfilment(container, {
-            orderId: p.order_id,
-            fulfillmentId: p.fulfillment_id,
-            courier: input.courier,
-            actor: input.actor,
-          }),
-        );
+      const ids = { orderId: p.order_id, fulfillmentId: p.fulfillment_id };
+      const booking = await withBookingLock(container, ids, () =>
+        bookFulfilment(container, {
+          ...ids,
+          courier: input.courier,
+          actor: input.actor,
+        }),
+      );
       results.push({ fulfillment_id: p.fulfillment_id, ok: true, booking });
     } catch (err) {
       if (!(err instanceof CourierError) && !(err instanceof MedusaError)) throw err;
