@@ -94,6 +94,7 @@ import {
   refuseOpenChange,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
+  requireSessionOfOrder,
 } from "../lib/order-route-guards";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
@@ -1276,6 +1277,12 @@ export default defineMiddlewares({
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfPayment)],
+    },
+    {
+      // Can record a capture too, so the same lock; and only for a session of this order.
+      matcher: "/admin/orders/:id/payment-sessions/authorize",
+      methods: ["POST"],
+      middlewares: [requireSessionOfOrder, holdOrderLock(orderInPath)],
     },
     // Whatever begins an order change runs alone per order (security review of PR 1680).
     ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(

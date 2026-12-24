@@ -318,15 +318,12 @@ medusaIntegrationTestRunner({
         expect(await reserved()).toBe(0);
       });
 
-      it("an order staff have a change open on is skipped and logged, then cancelled by the next run", async () => {
+      it("an order staff have a change open on is skipped, also when it opens during the run, then cancelled by a later run", async () => {
         const { container, owner, place, setHold, switchedOn, reserved, statusOf, audits } =
           await setup();
         const editing = await place(true, 30);
         expect((await setHold(24)).status).toBe(200);
         await switchedOn(100);
-        expect(
-          (await api.post("/admin/order-edits", { order_id: editing }, opts(owner.headers))).status,
-        ).toBe(200);
         const payments = async () =>
           (
             await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -337,9 +334,23 @@ medusaIntegrationTestRunner({
           ).data[0];
         const before = await payments();
         const warn = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "warn");
+        // Staff begin an edit after the job has listed the order, before it takes the lock.
+        const locking = container.resolve(Modules.LOCKING);
+        const execute = locking.execute.bind(locking);
+        const lock = jest.spyOn(locking, "execute").mockImplementationOnce(async (...args) => {
+          const body = { order_id: editing };
+          const res = await api.post("/admin/order-edits", body, opts(owner.headers));
+          expect(res.status).toBe(200);
+          return execute(...args);
+        });
         expect(await expirePickupHolds(container)).toBe(0);
         expect(warn).toHaveBeenCalledWith(expect.stringContaining(`order ${editing} skipped`));
         warn.mockRestore();
+        // The next run does not even read it.
+        lock.mockClear();
+        expect(await expirePickupHolds(container)).toBe(0);
+        expect(lock).not.toHaveBeenCalled();
+        lock.mockRestore();
         expect(await statusOf(editing)).toBe("pending");
         expect(await payments()).toEqual(before);
         expect(JSON.stringify(before)).toContain('"canceled_at":null');
