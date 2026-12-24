@@ -16,8 +16,8 @@ dc exec -T postgres psql -U postgres -d medusa -Atc "select (select count(*) fro
 `0`: go back as in [rollback.md](rollback.md), nothing else to do. Otherwise, **before** the older release starts:
 1. Switch `security_builder` off and publish the theme.
 2. Take a backup ([backups.md](backups.md)).
-3. While the newer release still runs, run the `down` of `Migration20261225030000` (module `builder_account`): `npx medusa db:rollback builder_account`. It undoes the newest migration of the module, one per call, so check first that this is the newest one: a second call would undo an older one. **Unverified** in the production image: try it on a copy of the database.
-4. Go back to the older release.
+3. While the newer release still runs, run the `down` of `Migration20261225030000` (module `builder_account`): `npx medusa db:rollback builder_account`. It undoes the newest migration of the module, one per call, so check first that this is the newest one: a second call would undo an older one. Checked on a test database; **unverified** in the production image: try it on a copy of the database.
+4. Go back to the older release **directly after step 3**. In between, every quotation fails, CCTV and staff ones too, because the running release still uses the columns that are gone. If the two steps cannot follow each other at once, close the shop for that time.
 
 What the down does:
 - It hides every security package, link and quotation (`deleted_at` is set). Nothing is destroyed. CCTV and staff quotations stay as they are.
@@ -32,8 +32,9 @@ update saved_package set deleted_at = null where builder = 'security' and delete
 update quotation set deleted_at = null where builder = 'security' and deleted_at is not null;
 update shared_package s set deleted_at = null
  where s.builder = 'security' and s.deleted_at is not null
+   and s.fingerprint not like 'withdrawn:%'
    and not exists (select 1 from shared_package n
                     where n.fingerprint = s.fingerprint and n.deleted_at is null);
 commit;
 ```
-Nothing else hides security rows (customers and the cleanup job delete theirs for real), so this brings back exactly what the down hid. A link stays hidden when the same package was shared again since.
+One other thing hides security rows: a share link that staff withdrew (issue 1786). Its fingerprint starts with `withdrawn:`, and the line above leaves it withdrawn. Customers and the cleanup job delete theirs for real, so the rest is exactly what the down hid. A link also stays hidden when the same package was shared again since.
