@@ -126,7 +126,7 @@ import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/co
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
-import { plainPathOnly } from "../lib/plain-path";
+import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
@@ -688,7 +688,10 @@ const leadDayLimit = rateLimit({
 });
 
 export default defineMiddlewares({
+  errorHandler: handleError,
   routes: [
+    // Stays first: request paths must be valid, on every route.
+    { matcher: "/", middlewares: [validPathOnly] },
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
     { matcher: "/store/*", middlewares: [rejectRevokedCustomerSession] },
