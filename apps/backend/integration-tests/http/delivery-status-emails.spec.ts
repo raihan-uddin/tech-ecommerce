@@ -36,6 +36,8 @@ jest.setTimeout(180 * 1000);
 // Parcel status emails (issue 508). Brevo and the couriers are fakes on `fetch`: no email and no
 // courier request leaves the test. Test data only (example.test addresses).
 const realFetch = global.fetch;
+// Live mode against the fake (made-up keys): a test-mode parcel sends the customer nothing.
+const PATHAO_LIVE = { ...PATHAO_VALUES, mode: "live" };
 let sent: { to: string; subject: string; text: string }[] = [];
 let brevoDown = false;
 
@@ -163,7 +165,7 @@ medusaIntegrationTestRunner({
       it("courier statuses on a Bangla order: one email per parcel and status, also on a re-run and with two workers", async () => {
         const o = await placed({ locale: "bn" });
         const parcel = await o.pack();
-        await configure(o.container, "pathao", PATHAO_VALUES);
+        await configure(o.container, "pathao", PATHAO_LIVE);
         const booked = await api.post(
           `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
           { courier: "pathao" },
@@ -305,7 +307,7 @@ medusaIntegrationTestRunner({
       it("a hold is not a failed attempt; old news is not sent, also by the retry job", async () => {
         const o = await placed({});
         const parcel = await o.pack();
-        await configure(o.container, "pathao", PATHAO_VALUES);
+        await configure(o.container, "pathao", PATHAO_LIVE);
         const booked = await api.post(
           `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
           { courier: "pathao" },
@@ -373,7 +375,7 @@ medusaIntegrationTestRunner({
           return o.container;
         };
         const container = getContainer();
-        await configure(container, "pathao", PATHAO_VALUES);
+        await configure(container, "pathao", PATHAO_LIVE);
         const report = async (status: string) => {
           courier.state.pathaoStatus = status;
           expect(await syncCourierStatuses(container)).toBe(1);
