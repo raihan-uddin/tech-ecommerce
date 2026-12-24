@@ -5,6 +5,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { AuthShell } from "../../../components/auth/AuthShell.tsx";
 import { StopEmailsForm } from "../../../components/email/StopEmailsForm.tsx";
 import { href } from "../../../lib/catalog/categories.ts";
+import { linkablePages } from "../../../lib/data/cms-pages.ts";
 import { routes } from "../../../lib/routes.ts";
 
 // /email-preferences (issues 1738, 1718): the "stop these emails" link of review request and alert
@@ -32,6 +33,7 @@ export default async function EmailPreferencesPage({ params }: Props) {
     getMessages({ locale }),
   ]);
 
+  const linkable = await linkablePages(locale);
   return (
     <AuthShell
       locale={locale}
@@ -50,7 +52,7 @@ export default async function EmailPreferencesPage({ params }: Props) {
       <NextIntlClientProvider messages={{ emailStop: messages.emailStop }}>
         <StopEmailsForm
           accountHref={href(routes.accountProfile, locale)}
-          contactHref={href(routes.contact, locale)}
+          contactHref={linkable("contact") ? href(routes.contact, locale) : undefined}
         />
       </NextIntlClientProvider>
     </AuthShell>

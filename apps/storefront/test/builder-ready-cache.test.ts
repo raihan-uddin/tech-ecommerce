@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 
 // Ready-made packages (issue 563): the hub's prices are shared for 60 s and re-read when a price
@@ -73,5 +74,15 @@ describe("ready-made packages in an admin's draft preview (issue 1423)", () => {
     for (const [, init] of backendFetch.mock.calls) {
       expect(init.headers).toEqual({ "x-theme-preview-token": "t.k" });
     }
+  });
+});
+
+describe("a shared package that cannot be read (issue 1967)", () => {
+  it("names the route in the error, never the code", async () => {
+    const { sharedPackage } = await import("../src/lib/builder/server.ts");
+    backendFetch.mockReset().mockRejectedValue(new TypeError("fetch failed"));
+    const error = (await sharedPackage("Share-Code_1").catch((err: unknown) => err)) as Error;
+    expect(error.message).toBe("Medusa /store/builder/cctv/share/…: fetch failed");
+    expect(inspect(error)).not.toContain("Share-Code_1");
   });
 });

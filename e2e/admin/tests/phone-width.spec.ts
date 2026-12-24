@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { extensionScreens, loaded, openScreen, staffState } from "../staff.ts";
 
 // On a phone (390 px) no admin extension screen scrolls sideways, on any of its tabs, in English
-// and Bangla. A wide table scrolls inside its own box (components/scroll-table.tsx).
+// and Bangla. A wide table scrolls inside its own box (components/scroll-table.tsx). No switch is
+// squeezed by the text beside it (issue 2026).
 
 test.use({ storageState: staffState("owner"), viewport: { width: 390, height: 844 } });
 
@@ -37,8 +38,18 @@ const tooWide = (page: Page) =>
     return `<${which}> ${frame.scrollWidth} px: ${names.join(", ") || "no element found"}`;
   });
 
+/** The names of the switches narrower than Medusa's smallest one (28 px): the knob sticks out. */
+const squeezed = (page: Page) =>
+  page
+    .locator("main [role=switch]:visible")
+    .evaluateAll((all) =>
+      all
+        .filter((el) => el.getBoundingClientRect().width < 28)
+        .map((el) => (el as HTMLButtonElement).labels?.[0]?.textContent ?? el.id),
+    );
+
 for (const lang of ["en", "bn"]) {
-  test(`no admin extension screen scrolls sideways on a phone (${lang})`, async ({ page }) => {
+  test(`every admin extension screen fits a phone (${lang})`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
     const { user } = (await (await page.request.get("/admin/users/me")).json()) as {
@@ -63,6 +74,7 @@ for (const lang of ["en", "bn"]) {
         }
         const wide = await tooWide(page);
         if (wide) found.push(`${where}: ${wide}`);
+        for (const name of await squeezed(page)) found.push(`${where}: squeezed switch "${name}"`);
       }
     }
     expect(found).toEqual([]);

@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../lib/audit/actor";
+import { unequalDeliveryPrices } from "../../../../lib/delivery-prices";
 import { readFreeDelivery } from "../../../../lib/free-delivery";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { validateDelivery } from "../../../../lib/settings/schemas";
@@ -10,9 +11,16 @@ import { updateFreeDeliveryWorkflow } from "../../../../workflows/settings/updat
 // in `shop_settings`: the amount is read from and written to the home-delivery shipping options'
 // prices (lib/free-delivery.ts), the same data Medusa's shipping-option screen edits.
 
-/** GET /admin/settings/delivery → {key, value: {free_over}} (`settings.view`). */
+/**
+ * GET /admin/settings/delivery → {key, value: {free_over}, unequal_prices} (`settings.view`).
+ * `unequal_prices`: the options whose "Price BDT" and "Price Bangladesh" differ.
+ */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  res.json({ key: "delivery", value: { free_over: await readFreeDelivery(req.scope) } });
+  res.json({
+    key: "delivery",
+    value: { free_over: await readFreeDelivery(req.scope) },
+    unequal_prices: await unequalDeliveryPrices(req.scope),
+  });
 }
 
 /**

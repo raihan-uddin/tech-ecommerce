@@ -1,3 +1,4 @@
+import { openAmount } from "../../lib/open-amount";
 import type { Text } from "./i18n";
 
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
@@ -280,19 +281,52 @@ export type Payment = {
   amount: number;
   captured_at?: string | null;
   canceled_at?: string | null;
+  captures?: { amount: number }[] | null;
+  payment_session?: { metadata?: Record<string, unknown> | null } | null;
 };
 
 /**
  * Cash on Delivery or pay-at-showroom payments nobody has recorded as received, once a parcel
  * was delivered or collected: until then the courier or the customer still holds the cash
- * (#801, #823).
+ * (#801, #823). `amount` = all that is open; the server knows when only a part of it was collected
+ * (`OpenCash`).
  */
 export function cashToRecord(
   fulfillments: Fulfillment[] | undefined,
   payments: Payment[] | undefined,
-): Payment[] {
+): { id: string; amount: number }[] {
   const delivered = (fulfillments ?? []).some((f) => f.delivered_at && !f.canceled_at);
-  return delivered ? (payments ?? []).filter((p) => !p.captured_at && !p.canceled_at) : [];
+  return (delivered ? (payments ?? []) : [])
+    .filter((p) => !p.captured_at && !p.canceled_at)
+    .map((p) => ({ id: p.id, amount: openAmount(p) }));
+}
+
+/** `GET /admin/orders/:id/cash-collected`: whole taka (`openCash` in src/lib/cash-payment.ts). */
+export type OpenCash = {
+  open: number;
+  owed: number;
+  record: { kind: "first" | "rest" | "all"; amount: number };
+  waiting: boolean;
+};
+
+/**
+ * How the order's total changed after its parcel left (issue 1845), or null when it did not:
+ * - `up`: first `amount`, what was to be collected then; `other` comes after.
+ * - `rest`: `other` was recorded; `amount` was added later and nobody has collected it.
+ * - `down`: staff say what came in: `amount` (then the Owner refunds `other`), or only `lower`.
+ */
+export type CashChange =
+  | { kind: "up"; amount: number; other: number }
+  | { kind: "rest"; amount: number; other: number }
+  | { kind: "down"; amount: number; other: number; lower: number };
+
+export function cashChange(p: Payment, { open, owed, record }: OpenCash): CashChange | null {
+  if (open > owed) return { kind: "down", amount: open, other: open - owed, lower: owed };
+  const { kind, amount } = record;
+  if (kind === "first" && open > amount) return { kind: "up", amount, other: open - amount };
+  return kind === "rest"
+    ? { kind: "rest", amount, other: Math.round(p.amount - openAmount(p)) }
+    : null;
 }
 
 const FULL_LINK: Text = {

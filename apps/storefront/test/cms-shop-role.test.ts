@@ -135,6 +135,9 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
           throw new Error("PAYLOAD_ROLE_DATABASE_URL is a server with a medusa database");
         await client.query(`CREATE ROLE ${cms} LOGIN PASSWORD '${words[cms]}'`);
         await client.query(`CREATE DATABASE ${cms} OWNER ${cms}`);
+        // Closed as the setup wants it; one test opens it.
+        await client.query(`CREATE DATABASE ${other}`);
+        await client.query(`REVOKE ALL ON DATABASE ${other} FROM PUBLIC`);
         await client.query(`REVOKE ALL ON DATABASE ${cms} FROM PUBLIC`);
       },
       "postgres",
@@ -162,6 +165,7 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
       null,
       async (client) => {
         await client.query(`DROP DATABASE IF EXISTS ${cms} WITH (FORCE)`);
+        await client.query(`DROP DATABASE IF EXISTS ${other} WITH (FORCE)`);
         for (const role of [shop, cms, other]) await client.query(`DROP ROLE IF EXISTS ${role}`);
       },
       "postgres",
@@ -240,7 +244,7 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
     await payload.findGlobal({ slug: "menus", depth: 0, ...read });
   }, 60_000);
 
-  it("answers the two questions deploy.sh asks (infra/scripts/cms-shop.sh)", async () => {
+  it("answers the questions deploy.sh asks (infra/scripts/cms-shop.sh)", async () => {
     const script = readFileSync(
       new URL("../../../infra/scripts/cms-shop.sh", import.meta.url),
       "utf8",
@@ -249,14 +253,20 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
     await as(shop, (client) =>
       client.query(/-c "(select 1 from public\.[^"]+)"/.exec(script)![1]!),
     );
-    // Which pages differ from the release while it cannot?
-    const pages = /-Atqc "(select coalesce\([^"]+)"/.exec(script)![1]!;
+    // Which pages are not shown, and which must stay 404, while it cannot?
+    const ask = async (after: string) => {
+      const query = new RegExp(`${after} "(select coalesce\\([^"]+)"`).exec(script)![1]!;
+      return Object.values((await root(query)).rows[0]!)[0];
+    };
+    const states = async () => [
+      await ask('pages=\\$\\(cms_list "\\$1"'),
+      await ask('list=\\$\\(cms_list "\\$1"'),
+    ];
     const { slug, id } = (await root("SELECT id, slug FROM pages WHERE _status = 'published'"))
       .rows[0]!;
-    const list = async () => Object.values((await root(pages)).rows[0]!)[0];
-    expect(await list()).toBe(`/${slug}`);
+    expect(await states()).toEqual([`/${slug}`, ""]);
     await root(`UPDATE pages SET _status = 'draft' WHERE id = ${id}`);
-    expect(await list()).toBe(`/${slug} (UNPUBLISHED in the CMS, now visible again)`);
+    expect(await states()).toEqual(["none", slug]);
     await root(`UPDATE pages SET _status = 'published' WHERE id = ${id}`);
   });
 
@@ -320,20 +330,21 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
   });
 
   it("stops for a way into the shop's database, only warns for any other one", async () => {
-    for (const [database, stops] of [
-      ["medusa", true],
-      [other, false],
-    ] as const) {
-      await root(`CREATE DATABASE ${database}`, "postgres");
-      try {
-        if (stops) await expect(runSetup()).rejects.toThrow(/TEMPORARY on database medusa/);
-        else {
-          await runSetup();
-          expect(notices.join()).toContain(`can also connect to database ${database}`);
-        }
-      } finally {
-        await root(`DROP DATABASE ${database}`, "postgres");
-      }
+    // The database itself is made and dropped outside the tests: a drop waits for a checkpoint.
+    let name = other;
+    const rename = async (to: string) => {
+      await root(`ALTER DATABASE ${name} RENAME TO ${to}`, "postgres");
+      name = to;
+    };
+    await root(`GRANT CONNECT, TEMPORARY ON DATABASE ${other} TO PUBLIC`, "postgres");
+    try {
+      await runSetup();
+      expect(notices.join()).toContain(`can also connect to database ${other}`);
+      await rename("medusa");
+      await expect(runSetup()).rejects.toThrow(/TEMPORARY on database medusa/);
+    } finally {
+      if (name !== other) await rename(other);
+      await root(`REVOKE ALL ON DATABASE ${other} FROM PUBLIC`, "postgres");
     }
   });
 

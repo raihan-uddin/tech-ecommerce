@@ -13,8 +13,10 @@ The Owner or a Manager sends you an invite by email.
 
 Most shops have two doors in front of the admin. Some shops use only the second one.
 
-1. **Door one: Cloudflare Access.** Open `{ADMIN}`. Type your own email address. A code arrives by email. Type the code. `[screenshot]`
-2. **Door two: your admin login.** Type your admin email and password. `[screenshot]`
+1. **Door one: Cloudflare Access.** Open `{ADMIN}`. Type your own email address. A code arrives by email. Type the code.
+2. **Door two: your admin login.** Type your admin email and password.
+
+   ![The admin sign-in page with the fields Email and Password](img/00-login.webp)
 
 If door one says "not allowed", your email is not on the list: ask the Owner. If the code does not arrive, look in spam, and check you typed the address the same way the Owner did.
 
@@ -55,7 +57,7 @@ The ten roles are Owner, Manager, Order manager, Sales / Showroom, Warehouse / S
 
 You see only the ones for your role. Many of our own pages have a switch at the top: **EN** or **বাংলা**.
 
-`[screenshot: the left menu of the Owner]`
+![The left menu of the Owner](img/00-menu.webp)
 
 ## Three rules to remember
 

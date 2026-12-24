@@ -12,14 +12,12 @@ export const CANCEL_FIELDS = [
   "metadata",
   "fulfillments.canceled_at",
   "payment_collections.payments.captured_at",
-  "payment_collections.payments.canceled_at",
   // A partial capture leaves `captured_at` empty (security review M1).
   "payment_collections.payments.captures.id",
 ];
 
 type CancelPayment = {
   captured_at?: unknown;
-  canceled_at?: unknown;
   captures?: unknown[] | null;
 };
 
@@ -55,7 +53,7 @@ export function cancelBlock(order: CancelRow): CancelBlock | null {
   }
   const captured = (order.payment_collections ?? [])
     .flatMap((c) => c?.payments ?? [])
-    .some((p) => p && !p.canceled_at && (p.captured_at || (p.captures?.length ?? 0) > 0));
+    .some((p) => p && (p.captured_at || (p.captures?.length ?? 0) > 0));
   return captured ? "paid_online" : null;
 }
 

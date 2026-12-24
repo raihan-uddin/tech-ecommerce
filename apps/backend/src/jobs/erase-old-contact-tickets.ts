@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { deletePrivateFiles, listPrivateFiles } from "../lib/private-files";
 
 /**
  * Contact tickets are kept for this long after they are closed (#851 security review L3), then
@@ -9,9 +10,10 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
  */
 export const CONTACT_TICKET_RETENTION_MONTHS = 24;
 
-type Pg = {
+type Raw = {
   raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 };
+type Pg = Raw & { transaction: <T>(job: (trx: Raw) => Promise<T>) => Promise<T> };
 
 /** Erases closed tickets past the retention. Returns how many rows were erased. */
 export async function eraseOldContactTickets(container: MedusaContainer, now = new Date()) {
@@ -19,8 +21,9 @@ export async function eraseOldContactTickets(container: MedusaContainer, now = n
   const cutoff = new Date(now);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - CONTACT_TICKET_RETENTION_MONTHS);
   // `message <> ''` skips rows already erased (an erase blanks the message).
-  const { rows } = await pg.raw(
-    `with due as (
+  const { count, files } = await pg.transaction(async (trx) => {
+    const { rows } = await trx.raw(
+      `with due as (
        select id, attachment_key from contact_ticket
         where status = 'closed' and updated_at < ? and message <> '' and deleted_at is null
         for update
@@ -32,19 +35,13 @@ export async function eraseOldContactTickets(container: MedusaContainer, now = n
        from due
       where t.id = due.id
      returning due.attachment_key`,
-    [cutoff.toISOString()],
-  );
-  const files = container.resolve(Modules.FILE);
-  for (const row of rows) {
-    const key = row.attachment_key;
-    if (typeof key !== "string" || !key) continue;
-    try {
-      await files.deleteFiles(key);
-    } catch {
-      // The ticket no longer points at the file. A leftover private object is not public.
-    }
-  }
-  return rows.length;
+      [cutoff.toISOString()],
+    );
+    const keys = rows.map((r) => r.attachment_key);
+    return { count: rows.length, files: await listPrivateFiles(trx, keys) };
+  });
+  await deletePrivateFiles(container, files);
+  return count;
 }
 
 /**

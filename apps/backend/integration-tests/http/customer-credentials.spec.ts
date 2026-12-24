@@ -536,6 +536,39 @@ medusaIntegrationTestRunner({
           expect(me.data.customer.email).toBe("first@example.test");
         });
 
+        it("a link waits for the customer's row before it takes its own, as an erase does", async () => {
+          await configureEmail(getContainer());
+          const c = await signUp("01722224455", "first@example.test");
+          const token = (await login("01722224455")).data.token as string;
+          await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "second@example.test" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          const link = tokenIn(sent.filter((m) => m.to === "second@example.test").at(-1)!.text);
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const erase = await pg.transaction();
+          let confirmed;
+          try {
+            await erase.raw(`select 1 from customer where id = ? for update`, [c.id]);
+            confirmed = api.post(
+              "/store/customers/email-confirm",
+              { token: link },
+              { headers: store, ...ok },
+            );
+            await new Promise((r) => setTimeout(r, 1000));
+            // Fails when the waiting request holds the link already.
+            const free = await erase.raw(
+              `select 1 from email_change_token where customer_id = ? for update nowait`,
+              [c.id],
+            );
+            expect(free.rows).toHaveLength(1);
+          } finally {
+            await erase.rollback();
+          }
+          expect((await confirmed).status).toBe(200);
+        });
+
         it("an older link is refused after a later request for a taken address (issue 1595)", async () => {
           await configureEmail(getContainer());
           await signUp("01722225555", "taken@example.test");
