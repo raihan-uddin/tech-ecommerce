@@ -135,8 +135,8 @@ export const redxProvider: ProviderFactory = (v) => {
       if (res.status < 200 || res.status > 299 || res.body.success !== true) {
         throw new CourierError(
           `RedX did not cancel the parcel. ${courierReasons(res.body) || `(HTTP ${res.status})`}`,
-          // "success: false" on a 2xx is a clear no too.
-          isRefusal(res.status) || res.body.success === false,
+          // "success: false" on a 2xx is a clear no too; a 5xx never is, whatever its body says.
+          isRefusal(res.status) || (res.status < 300 && res.body.success === false),
         );
       }
     },

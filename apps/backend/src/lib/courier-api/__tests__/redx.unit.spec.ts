@@ -210,6 +210,11 @@ describe("RedX (OpenAPI v1.0.0-beta)", () => {
       message: "RedX did not cancel the parcel. Parcel already picked",
       refused: true,
     });
+    // A server error says nothing about the parcel, even with "success: false".
+    courier.state.next = [courier.json(502, { success: false })];
+    expect(
+      await provider().cancel!(REDX_TRACKING, "x").catch((e: CourierError) => e),
+    ).toMatchObject({ refused: false });
   });
 
   it("areas: all, by post code or by district; an id that is not a number never reaches RedX", async () => {
