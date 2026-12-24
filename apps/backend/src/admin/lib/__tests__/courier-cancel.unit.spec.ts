@@ -1,4 +1,4 @@
-import { cancellableWith, type Courier } from "../orders";
+import { cancellableWith, courierLabel, sandboxNumber, type Courier } from "../orders";
 
 // "Cancel with <courier>" on the order page: only for a parcel booked by API, with a courier
 // whose API can cancel, and only until the parcel is delivered, returned or cancelled.
@@ -11,6 +11,22 @@ const parcel = (courier_booking?: object) =>
   ({ id: "ful_1", metadata: courier_booking ? { courier_booking } : {} }) as Parameters<
     typeof cancellableWith
   >[0];
+
+describe("test mode", () => {
+  it('says "(test)" on the buttons only while the courier is in sandbox mode', () => {
+    expect(courierLabel({ ...couriers[0]!, sandbox: true })).toEqual({
+      en: "RedX (test)",
+      bn: "RedX (টেস্ট)",
+    });
+    expect(courierLabel(couriers[0]!)).toEqual({ en: "RedX", bn: "RedX" });
+  });
+  it("gives the number of a test booking only", () => {
+    const booking = { courier: "redx", tracking_number: "T1" };
+    expect(sandboxNumber(parcel({ ...booking, sandbox: true }))).toBe("T1");
+    expect(sandboxNumber(parcel(booking))).toBeNull();
+    expect(sandboxNumber(parcel())).toBeNull();
+  });
+});
 
 describe("cancellableWith", () => {
   it("offers the courier when its API can cancel and the parcel is still moving", () => {

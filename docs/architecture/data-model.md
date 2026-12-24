@@ -80,6 +80,8 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 - **Readers.** The storefront product page (`productContent`, `withPageText`), the search document (`title_bn` only, ADR 0007) and the admin's products overview.
 - **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
 
+Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left.
+
 ## 2. Custom modules
 
 Thirteen small modules. Each one has a single owner (see `modules-and-apis.md`). Names match the issues.
