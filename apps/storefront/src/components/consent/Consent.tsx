@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Script from "next/script";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  clearHeroSignals,
   CONSENT_ACCEPTED,
   CONSENT_REJECTED,
   CONSENT_EVENT,
@@ -153,6 +154,8 @@ export function Consent({
     // GoogleAnalytics turns the choice into a consent update (Reject: cookieless again).
     if (next === "denied") {
       document.cookie = clearRecentCookie(window.location.protocol === "https:");
+      // The hero rules' signals (issue 139) go with it.
+      clearHeroSignals(storage());
     }
     setReopened(false);
     window.dispatchEvent(new Event(CONSENT_EVENT));

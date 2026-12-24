@@ -5,7 +5,7 @@ import {
   withReorderPoints,
   type Point,
 } from "../reorder-points";
-import type { StockRow } from "../stock-by-location";
+import { queryStock, stockRow, type StockRow } from "../stock-by-location";
 
 const row = (
   variant_id: string,
@@ -36,24 +36,48 @@ describe("reorder points on the stock rows (issue 316)", () => {
 
   it("a row without a point keeps the shop's stock state", () => {
     const [r] = withReorderPoints([row("v1", { [A]: [2, 0] }, "low")], [], [A, B]);
-    expect(r).toMatchObject({ status: "low", reorder_at: null, reorder_at_by_location: {} });
+    expect(r).toMatchObject({
+      status: "low",
+      reorder_at: null,
+      reorder_at_by_location: {},
+      reorder_reached: [],
+    });
   });
 
-  it("an all-locations point: low at or below it, in above it, whatever the shop's level says", () => {
+  it("an all-locations point: reached at or below it; the status stays the shop's (issue 1676)", () => {
     const rows = [
       row("at", { [A]: [3, 0], [B]: [2, 0] }, "in"), // 5 can be sold
       row("below", { [A]: [10, 6] }, "in"), // 4 can be sold (6 reserved)
-      row("above", { [A]: [2, 0] }, "low"), // 2: low for the shop, fine for its point of 1
+      row("above", { [A]: [2, 0] }, "low"), // 2: low for the shop, above its point of 1
       row("none", {}, "out"),
     ];
     const points = ["at", "below", "none"].map((v) => point(v, null, 5));
     const out = withReorderPoints(rows, [...points, point("above", null, 1)], [A, B]);
-    expect(out.map((r) => [r.variant_id, r.status, r.reorder_at])).toEqual([
-      ["at", "low", 5],
-      ["below", "low", 5],
-      ["above", "in", 1],
-      ["none", "out", 5],
+    expect(out.map((r) => [r.variant_id, r.status, r.reorder_reached])).toEqual([
+      ["at", "in", [null]],
+      ["below", "in", [null]],
+      ["above", "low", []],
+      ["none", "out", [null]],
     ]);
+  });
+
+  // The page's badge and the daily list both come from reorderHits.
+  it("a set with its parts at different locations: the all-locations point counts what the shop sells", () => {
+    const part = (id: string, location_id: string) => ({
+      inventory_item_id: id,
+      inventory: { location_levels: [{ location_id, stocked_quantity: 6 }] },
+    });
+    const set = stockRow(
+      { id: "set", product_id: "set", inventory_items: [part("cam", A), part("dvr", B)] },
+      [A, B],
+      4,
+      null,
+    );
+    const hits = (reorderAt: number) =>
+      reorderHits(withReorderPoints([set], [point("set", null, reorderAt)], [A, B])[0]!);
+    expect(set).toMatchObject({ status: "in", available: 6 });
+    expect(hits(5)).toEqual([]);
+    expect(hits(6)).toEqual([{ location_id: null, available: 6, reorder_at: 6 }]);
   });
 
   it("a location's point looks at that location alone; a location without a level has 0", () => {
@@ -63,14 +87,15 @@ describe("reorder points on the stock rows (issue 316)", () => {
     ];
     const out = withReorderPoints(rows, [point("v1", B, 2), point("v2", B, 0)], [A, B]);
     expect(out[0]).toMatchObject({
-      status: "low",
+      status: "in",
+      reorder_reached: [B],
       reorder_at: null,
       reorder_at_by_location: { [B]: 2 },
     });
     expect(reorderHits(out[0]!)).toEqual([{ location_id: B, available: 2, reorder_at: 2 }]);
     // Nothing at B and a point of 0 there: reached, though A has plenty.
-    expect(out[1]).toMatchObject({ status: "low" });
-    expect(withReorderPoints(rows, [point("v1", B, 1)], [A, B])[0]!.status).toBe("in");
+    expect(out[1]).toMatchObject({ status: "in", reorder_reached: [B] });
+    expect(withReorderPoints(rows, [point("v1", B, 1)], [A, B])[0]!.reorder_reached).toEqual([]);
   });
 
   it("both kinds of point on one row: each is reported when reached", () => {
@@ -96,7 +121,44 @@ describe("reorder points on the stock rows (issue 316)", () => {
 
   it("a point of a location that is not shown is left out", () => {
     const [r] = withReorderPoints([row("v1", { [A]: [9, 0] }, "in")], [point("v1", B, 99)], [A]);
-    expect(r).toMatchObject({ status: "in", reorder_at_by_location: {} });
+    expect(r).toMatchObject({ status: "in", reorder_at_by_location: {}, reorder_reached: [] });
+  });
+
+  // Issue 1676: shop level 4. "Low" is the shop's word; a reorder point only adds its own flag.
+  it("shop level 4, reorder point 2: 3 is low, 2 is low and to reorder, 5 in stock with a point of 5 is only to reorder", () => {
+    const at = (variant_id: string, stocked: number, reorderAt: number) => ({
+      row: stockRow(
+        {
+          id: variant_id,
+          product_id: variant_id,
+          inventory_items: [
+            {
+              inventory_item_id: "i",
+              inventory: { location_levels: [{ location_id: A, stocked_quantity: stocked }] },
+            },
+          ],
+        },
+        [A],
+        4,
+        null,
+      ),
+      point: point(variant_id, null, reorderAt),
+    });
+    const cases = [at("three", 3, 2), at("two", 2, 2), at("five", 5, 5), at("fine", 5, 2)];
+    const out = withReorderPoints(
+      cases.map((c) => c.row),
+      cases.map((c) => c.point),
+      [A],
+    );
+    expect(out.map((r) => [r.variant_id, r.status, r.reorder_reached])).toEqual([
+      ["three", "low", []],
+      ["two", "low", [null]],
+      ["five", "in", [null]],
+      ["fine", "in", []],
+    ]);
+    // The filter keeps both kinds.
+    const kept = queryStock(out, { q: "", low: true, limit: 50, offset: 0 });
+    expect(kept.rows.map((r) => r.variant_id)).toEqual(["three", "two", "five"]);
   });
 });
 

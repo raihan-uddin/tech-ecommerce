@@ -13,6 +13,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
+import { parcelEmailOutdated } from "../../lib/email/delivery-status-emails";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import { NothingToReview, reviewRequestData } from "../../lib/email/review-request";
 import {
@@ -105,6 +106,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     if (!alert && !review && !(TEMPLATES as readonly string[]).includes(n.template)) {
       throw new Error(`Unknown email template: ${n.template}`);
     }
+    // "Out for delivery" for a parcel that was delivered meanwhile (issue 508): done, not failed.
+    if (await parcelEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
+      return { id: "skipped" };
+    }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
@@ -117,7 +122,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
         ? renderReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
         : renderEmail(
             n.template as TemplateId,
-            await emailDataFor(appContainer, n.data as Partial<EmailRef>),
+            await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),
           );
     message = await applyTemplate(n, message);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
@@ -152,7 +157,7 @@ async function applyTemplate(
         ? varsForPriceDrop(await priceDropData(appContainer, n.data))
         : n.template === REVIEW_REQUEST
           ? varsForReviewRequest(await reviewRequestData(appContainer, n.data as Partial<EmailRef>))
-          : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>));
+          : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template));
   return resolveEmail(saved, event, locale, vars, message) ?? message;
 }
 

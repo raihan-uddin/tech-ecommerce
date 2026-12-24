@@ -3,12 +3,12 @@ import { createProduct, firstLocation, ok, setStock, staffApi } from "../../api.
 import { openScreen, staffState } from "../../staff.ts";
 
 // Reorder points (issue 316), as the Owner: the product page's widget saves a point per variant
-// and location, and Stock by location (issue 315) shows it in "Reorder at" and calls the product
-// low at or below it.
+// and location, and Stock by location (issue 315) shows it in "Reorder at" and marks the row
+// "Reorder" at or below it; its status stays the shop's (issue 1676).
 
 test.use({ storageState: staffState("owner") });
 
-test("sets a reorder point on the product page; Stock by location shows it and the product as low", async ({
+test("sets a reorder point on the product page; Stock by location shows it and marks the product to reorder", async ({
   page,
 }) => {
   const owner = await staffApi("owner");
@@ -43,10 +43,12 @@ test("sets a reorder point on the product page; Stock by location shows it and t
   await openScreen(page, "/stock-by-location");
   await expect(page.getByRole("columnheader", { name: "Reorder at" })).toBeVisible();
   await page.getByPlaceholder("Search product name or SKU").fill(sku);
-  await page.getByLabel("Low stock only").click();
+  await page.getByLabel("Low, out or to reorder").click();
   const row = page.getByRole("row").filter({ hasText: sku });
   await expect(row).toHaveCount(1);
-  await expect(row.getByText("Low", { exact: true })).toBeVisible();
+  await expect(row.getByText("OK", { exact: true })).toBeVisible();
+  await expect(row.getByText("Reorder", { exact: true })).toBeVisible();
+  await expect(row.getByText("All locations", { exact: true })).toBeVisible();
   await expect(row.getByText(`${location.name}: 2`)).toBeVisible();
 
   // An emptied box clears the point: 9 units are then fine for the shop's own level.

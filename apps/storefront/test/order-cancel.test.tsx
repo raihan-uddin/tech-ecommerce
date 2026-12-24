@@ -25,7 +25,7 @@ describe("cancelResultOf", () => {
       status: "cancelled",
     });
     expect(await cancelResultOf(res(404))).toEqual({ status: "notFound" });
-    for (const reason of ["packed", "canceled", "paid_online"] as const) {
+    for (const reason of ["packed", "canceled", "paid_online", "change_open"] as const) {
       expect(await cancelResultOf(res(409, { code: "order_not_cancellable", reason }))).toEqual({
         status: "refused",
         reason,

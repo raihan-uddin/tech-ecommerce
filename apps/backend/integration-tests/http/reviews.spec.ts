@@ -622,7 +622,9 @@ medusaIntegrationTestRunner({
         const content = await staffUser(container, "content_seo"); // no customers.view
         const sales = await staffUser(container, "sales_showroom"); // has it
         type Row = { id: string; author_name: string | null; author_hidden: boolean };
+        // The digits are looked for in the names only: a timestamp or id can hold them by chance.
         const secrets = /@|0171|880|০১৭|cus_/;
+        const elsewhere = /@|০১৭|cus_/;
 
         for (const kind of ["reviews", "questions"] as const) {
           const list = async (headers: Record<string, string>, q = "") => {
@@ -645,7 +647,8 @@ medusaIntegrationTestRunner({
               author_hidden: false,
             });
           }
-          expect(JSON.stringify(hidden.json)).not.toMatch(secrets);
+          expect(hidden.rows.map((r) => r.author_name).join()).not.toMatch(secrets);
+          expect(JSON.stringify(hidden.json)).not.toMatch(elsewhere);
 
           // Searching for the hidden text finds nothing, so a count cannot confirm it.
           for (const name of ["buyer@example", "01711000130", "880", "০১৭১১০০০১৩১", "cus_01J"]) {
@@ -660,7 +663,7 @@ medusaIntegrationTestRunner({
             const field = kind === "reviews" ? "review" : "question";
             const asContent = await api.post(url, change, { headers: content.headers });
             expect(asContent.data[field].author_name).toBe(name === "Rahim U." ? name : null);
-            expect(JSON.stringify(asContent.data)).not.toMatch(secrets);
+            expect(JSON.stringify(asContent.data)).not.toMatch(elsewhere);
             const asSales = await api.post(url, change, { headers: sales.headers });
             expect(asSales.data[field].author_name).toBe(name);
           }

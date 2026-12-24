@@ -14,12 +14,11 @@ import { loadStockByLocation, type StockRow } from "./stock-by-location";
  * Reorder points (issue 316) on the Stock by location rows (issue 315).
  *
  * A point says "reorder when no more than this many can be sold". `location_id` null compares
- * the units that can be sold over all the locations of the row; a location id compares the units
+ * the units that can be sold, the same quantity as the row's status; a location id compares the units
  * at that location (stocked − reserved; no level there = 0).
  *
- * The status of a row that has a point: `out` when nothing can be sold, `low` when any of its
- * points is reached (stock at or below it), else `in`. A row without a point keeps the shop's
- * stock state (the product's own low-stock level, else Settings → Stock: low below that level).
+ * A point never changes the row's status, which is the shop's stock state (issue 1676). A reached
+ * point is a flag of its own: `reorder_reached`, shown as the "Reorder" badge.
  */
 export type Point = { variant_id: string; location_id: string | null; quantity: number };
 
@@ -28,13 +27,15 @@ export type RowReorder = {
   reorder_at: number | null;
   /** The points of single locations, by location id. */
   reorder_at_by_location: Record<string, number>;
+  /** Where a point is reached: null = over all locations, else the location's id. */
+  reorder_reached: (string | null)[];
 };
 
 /** A point that is reached: `location_id` null = over all locations. */
 export type ReorderHit = { location_id: string | null; available: number; reorder_at: number };
 
 /** The row's points that are reached, the all-locations one first. */
-export function reorderHits(row: StockRow & RowReorder): ReorderHit[] {
+export function reorderHits(row: StockRow & Omit<RowReorder, "reorder_reached">): ReorderHit[] {
   const hits: ReorderHit[] = [];
   if (row.reorder_at !== null && row.available <= row.reorder_at) {
     hits.push({ location_id: null, available: row.available, reorder_at: row.reorder_at });
@@ -47,7 +48,7 @@ export function reorderHits(row: StockRow & RowReorder): ReorderHit[] {
   return hits;
 }
 
-/** The rows with their points (of the locations shown only) and the status that follows. */
+/** The rows with their points (of the locations shown only) and which are reached. */
 export function withReorderPoints<T extends StockRow>(
   rows: T[],
   points: Point[],
@@ -68,9 +69,7 @@ export function withReorderPoints<T extends StockRow>(
         own.flatMap((p) => (p.location_id === null ? [] : [[p.location_id, p.quantity]])),
       ),
     };
-    if (!own.length) return row;
-    const status = row.available <= 0 ? "out" : reorderHits(row).length ? "low" : "in";
-    return { ...row, status };
+    return { ...row, reorder_reached: reorderHits(row).map((h) => h.location_id) };
   });
 }
 
