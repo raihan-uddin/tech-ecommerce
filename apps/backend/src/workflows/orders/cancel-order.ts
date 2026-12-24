@@ -1,7 +1,9 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
 import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
 import {
   ContainerRegistrationKeys,
   Modules,
+  PaymentCollectionStatus,
   PaymentSessionStatus,
 } from "@medusajs/framework/utils";
 import {
@@ -22,64 +24,108 @@ type OpenPayment = {
   canceled_at: string | null;
 };
 
+type Undo = { order_id: string; display_id: number; open: OpenPayment[]; not_paid: string[] };
+
 /** Paid by hand: opening a payment again calls no gateway. */
 const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
+
+const TRIES = 3;
+
+async function makePayable(container: MedusaContainer, undo: Undo) {
+  const order = await container.resolve(Modules.ORDER).retrieveOrder(undo.order_id);
+  if (order.status === "canceled") return;
+  const module = container.resolve(Modules.PAYMENT);
+  for (const p of undo.open) {
+    const { amount, currency_code } = p;
+    const { payments = [], payment_sessions = [] } = await module.retrievePaymentCollection(
+      p.payment_collection_id,
+      { relations: ["payments", "payment_sessions"] },
+    );
+    if (!payments.find((x) => x.id === p.id)?.canceled_at) continue; // never closed
+    // The closed session would still count in the collection's authorised amount.
+    await module.updatePaymentSession({
+      id: p.payment_session_id,
+      data: {},
+      amount,
+      currency_code,
+      status: PaymentSessionStatus.CANCELED,
+    });
+    // On a second try, carry on with the session the first one opened.
+    const session =
+      payment_sessions.find((s) => s.metadata?.replaces === p.id) ??
+      (await module.createPaymentSession(p.payment_collection_id, {
+        provider_id: p.provider_id,
+        amount,
+        currency_code,
+        data: {},
+        metadata: { replaces: p.id },
+      }));
+    await module.authorizePaymentSession(session.id, {});
+  }
+  if (undo.not_paid.length) {
+    await module.updatePaymentCollections(
+      { id: undo.not_paid },
+      { status: PaymentCollectionStatus.NOT_PAID },
+    );
+  }
+}
 
 /**
  * Changes nothing itself. Medusa's cancel has no undo for the payment: when a later step fails, the
  * order is open again with its stock reserved, but its payment stays cancelled and nobody can take
  * the money (issue 1708). As this step comes before the cancel, its undo runs after all of Medusa's
- * own: it replaces each payment that cancel closed with a new uncaptured one, same provider and
- * amount. Cash on delivery and showroom payments only. Medusa's cancel never closes a captured
- * payment, so those are left alone, and this never captures or refunds.
+ * own. It replaces each payment that cancel closed with a new uncaptured one, same provider and
+ * amount, and sets the collections still to be paid (an order staff edited) back to "not paid".
+ * Cash on delivery and showroom payments only. Medusa's cancel never closes a captured payment, so
+ * those are left alone, and this never captures or refunds.
  */
 const keepPayableStep = createStep(
-  { name: "keep-order-payable", maxRetries: 2 },
+  "keep-order-payable",
   async ({ order_id }: { order_id: string }, { container }) => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "order",
-      fields: ["payment_collections.payments.*"],
+      fields: [
+        "display_id",
+        "payment_collections.id",
+        "payment_collections.status",
+        "payment_collections.payments.*",
+      ],
       filters: { id: order_id },
     });
-    const collections = (data[0]?.payment_collections ?? []) as unknown as {
-      payments?: OpenPayment[];
-    }[];
-    const open = collections
-      .flatMap((c) => c.payments ?? [])
-      .filter((p) => !p.canceled_at && BY_HAND.includes(p.provider_id));
-    return new StepResponse(undefined, { order_id, open });
+    const row = data[0] as unknown as
+      | {
+          display_id: number;
+          payment_collections?: { id: string; status: string; payments?: OpenPayment[] }[];
+        }
+      | undefined;
+    const collections = row?.payment_collections ?? [];
+    return new StepResponse(undefined, {
+      order_id,
+      display_id: row?.display_id ?? 0,
+      open: collections
+        .flatMap((c) => c.payments ?? [])
+        .filter((p) => !p.canceled_at && BY_HAND.includes(p.provider_id)),
+      not_paid: collections
+        .filter((c) => c.status === PaymentCollectionStatus.NOT_PAID)
+        .map((c) => c.id),
+    } satisfies Undo);
   },
   async (undo, { container }) => {
-    if (!undo?.open.length) return;
-    const order = await container.resolve(Modules.ORDER).retrieveOrder(undo.order_id);
-    if (order.status === "canceled") return;
-    const module = container.resolve(Modules.PAYMENT);
-    for (const p of undo.open) {
-      const { amount, currency_code } = p;
-      const { payments = [], payment_sessions = [] } = await module.retrievePaymentCollection(
-        p.payment_collection_id,
-        { relations: ["payments", "payment_sessions"] },
-      );
-      if (!payments.find((x) => x.id === p.id)?.canceled_at) continue; // never closed
-      // The closed session would still count in the collection's authorised amount.
-      await module.updatePaymentSession({
-        id: p.payment_session_id,
-        data: {},
-        amount,
-        currency_code,
-        status: PaymentSessionStatus.CANCELED,
-      });
-      // This undo is retried when it fails: carry on with the session it already opened.
-      const session =
-        payment_sessions.find((s) => s.metadata?.replaces === p.id) ??
-        (await module.createPaymentSession(p.payment_collection_id, {
-          provider_id: p.provider_id,
-          amount,
-          currency_code,
-          data: {},
-          metadata: { replaces: p.id },
-        }));
-      await module.authorizePaymentSession(session.id, {});
+    if (!undo) return;
+    // Never throws: the undo of the calling workflow's earlier steps still has to run.
+    for (let tried = 1; ; tried++) {
+      try {
+        return await makePayable(container, undo);
+      } catch (err) {
+        if (tried < TRIES) continue;
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(
+            `[order cancel] ORDER #${undo.display_id} CANNOT BE PAID: its cancel failed and was undone, ` +
+              `but its payment could not be opened again (${undo.order_id}): ${(err as Error).message}`,
+          );
+        return;
+      }
     }
   },
 );

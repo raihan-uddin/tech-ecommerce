@@ -13,6 +13,7 @@ import {
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { orderCancelToken } from "../../src/lib/order-access";
+import { withOrderMetadataLock } from "../../src/lib/order-metadata";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -458,6 +459,118 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("an edited order whose cancel is undone can still be marked as paid", async () => {
+        const container = getContainer();
+        const staff = (await staffUser(container, "owner")).headers;
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff));
+        const { order, reserved } = await setup();
+        const [item] = await sql(`select item_id from order_item where order_id = ?`, [order.id]);
+        const edit = `/admin/order-edits/${order.id}`;
+        for (const [path, body] of [
+          ["/admin/order-edits", { order_id: order.id }],
+          [`${edit}/items/item/${item!.item_id}`, { quantity: 1 }],
+          [`${edit}/request`, {}],
+          [`${edit}/confirm`, {}],
+        ] as const) {
+          expect((await post(path, body)).status).toBe(200);
+        }
+        const collections = () =>
+          sql(
+            `select pc.id, pc.status, pc.amount::float8 as amount
+               from order_payment_collection opc
+               join payment_collection pc on pc.id = opc.payment_collection_id
+              where opc.order_id = ? order by pc.id`,
+            [order.id],
+          );
+        const before = await collections();
+        const due = before.filter((c) => c.status === "not_paid");
+        expect(due).toHaveLength(1);
+        const { payments } = await trace(order.id);
+        expect(payments.every((p) => p.canceled_at)).toBe(true); // nothing to capture
+
+        const failing = jest
+          .spyOn(container.resolve(Modules.ORDER), "cancel")
+          .mockRejectedValueOnce(new Error("database is away"));
+        expect((await post(`/admin/orders/${order.id}/cancel`)).status).toBe(500);
+        failing.mockRestore();
+        expect(await collections()).toEqual(before);
+        expect(await reserved()).toBe(1);
+
+        const paid = await post(`/admin/payment-collections/${due[0]!.id}/mark-as-paid`, {
+          order_id: order.id,
+        });
+        expect(paid.status).toBe(200);
+        const now = await trace(order.id);
+        expect(now.order[0]).toMatchObject({ status: "pending" });
+        expect(now.payments.filter((p) => p.captured_at)).toHaveLength(1);
+        expect(now.payments.every((p) => !p.refunds)).toBe(true);
+      });
+
+      it("a repair that keeps failing is logged with the order number, and the rest is still undone", async () => {
+        const container = getContainer();
+        const { order, owner, cancel, reserved, saved } = await setup();
+        const down = () => Promise.reject(new Error("database is away"));
+        const failing = jest.spyOn(container.resolve(Modules.ORDER), "cancel");
+        failing.mockImplementationOnce(down);
+        const authorize = jest.spyOn(container.resolve(Modules.PAYMENT), "authorizePaymentSession");
+        authorize.mockImplementation(down);
+        const error = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "error");
+        expect((await cancel(owner.headers)).status).toBe(500);
+        expect(authorize).toHaveBeenCalledTimes(3);
+        const logged = error.mock.calls.map(([m]) => String(m));
+        for (const spy of [failing, authorize, error]) spy.mockRestore();
+        expect(
+          logged.filter((m) => m.includes(`ORDER #${order.display_id} CANNOT BE PAID`)),
+        ).toEqual([expect.stringContaining(order.id)]);
+        const undone = await saved();
+        expect(undone.status).toBe("pending");
+        expect(undone.metadata).not.toHaveProperty("customer_cancel");
+        expect(await reserved()).toBe(2);
+        // The runbook's second query lists it.
+        expect(await halfDone()).toEqual({ refunds: [], payments: [order.display_id] });
+      });
+
+      it("authorising a payment session: only for a session of that order, and under its lock", async () => {
+        const container = getContainer();
+        const staff = (await staffUser(container, "owner")).headers;
+        const [mine, other] = [(await setup()).order, (await setup()).order];
+        const module = container.resolve(Modules.PAYMENT);
+        const waiting = async (id: string) => {
+          const session = await module.createPaymentSession((await collectionOf(id)).id as string, {
+            provider_id: COD_PROVIDER,
+            amount: 100,
+            currency_code: "bdt",
+            data: {},
+          });
+          await sql(`update payment_session set status = 'pending_authorization' where id = ?`, [
+            session.id,
+          ]);
+          return session.id;
+        };
+        const authorise = (id: string, payment_session_id?: string) =>
+          api.post(
+            `/admin/orders/${id}/payment-sessions/authorize`,
+            { payment_session_id },
+            opts(staff),
+          );
+        const [own, foreign] = [await waiting(mine.id), await waiting(other.id)];
+        const before = [await trace(mine.id), await trace(other.id)];
+        expect((await authorise(mine.id, foreign)).status).toBe(404);
+        expect((await authorise(mine.id, "payses_none")).status).toBe(404);
+        expect((await authorise(mine.id)).status).toBe(400);
+        expect([await trace(mine.id), await trace(other.id)]).toEqual(before);
+
+        // While the order's lock is held, nothing is authorised.
+        let request!: ReturnType<typeof authorise>;
+        await withOrderMetadataLock(container, mine.id, async () => {
+          request = authorise(mine.id, own);
+          await new Promise((r) => setTimeout(r, 1500));
+          expect(await trace(mine.id)).toEqual(before[0]);
+        });
+        expect((await request).status).toBe(200);
+        expect((await trace(mine.id)).payments).toHaveLength(2);
+      });
+
       it("the repair never touches a gateway payment, captured or not", async () => {
         const container = getContainer();
         const staff = (await staffUser(container, "owner")).headers;
@@ -470,14 +583,30 @@ medusaIntegrationTestRunner({
             expect(res.status).toBe(200);
           }
           // As an online payment, with 100 more due in cash.
-          await sql(`update payment set provider_id = 'pp_gateway_test' where id = ?`, [gateway]);
+          await sql(`update payment set provider_id = 'pp_sslcommerz_default' where id = ?`, [
+            gateway,
+          ]);
+          await sql(
+            `update payment_session set provider_id = 'pp_sslcommerz_default'
+              where id = (select payment_session_id from payment where id = ?)`,
+            [gateway],
+          );
           const session = await module.createPaymentSession(
             (await collectionOf(order.id)).id as string,
             { provider_id: COD_PROVIDER, amount: 100, currency_code: "bdt", data: {} },
           );
           const cash = (await module.authorizePaymentSession(session.id, {}))!;
-          const row = () => sql(`select * from payment where id = ?`, [gateway]);
+          const row = async () => ({
+            session: await sql(
+              `select * from payment_session where id = (select payment_session_id from payment where id = ?)`,
+              [gateway],
+            ),
+            // Medusa's own cancel closes an uncaptured payment; a captured one stays as it is.
+            payment: captured && (await sql(`select * from payment where id = ?`, [gateway])),
+          });
           const before = await row();
+          expect(before.session).toHaveLength(1);
+          const opened = jest.spyOn(module, "createPaymentSession");
           const failing = jest
             .spyOn(container.resolve(Modules.ORDER), "cancel")
             .mockRejectedValue(new Error("database is away"));
@@ -486,6 +615,8 @@ medusaIntegrationTestRunner({
           expect(res.status).toBeGreaterThanOrEqual(400);
 
           expect(await row()).toEqual(before);
+          expect(opened.mock.calls.map(([, input]) => input.provider_id)).toEqual([COD_PROVIDER]);
+          opened.mockRestore();
           const { order: now, payments } = await trace(order.id);
           expect(now[0]).toMatchObject({ status: "pending" });
           expect(payments).toHaveLength(3); // the gateway's, the closed cash one and its successor

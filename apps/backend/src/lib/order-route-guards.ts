@@ -100,6 +100,29 @@ export async function refuseOpenChange(
 }
 
 /**
+ * POST /admin/orders/:id/payment-sessions/authorize {payment_session_id}: 404 unless the session
+ * belongs to the order in the path. Core never compares them, so the order's lock, and a location
+ * manager's scope, would be checked on one order while another one's payment is written.
+ */
+export async function requireSessionOfOrder(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const id = (req.body as { payment_session_id?: unknown } | undefined)?.payment_session_id;
+  if (typeof id !== "string" || !id) return next(); // core's body check answers
+  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "payment_session",
+    fields: ["payment_collection.order.id"],
+    filters: { id },
+  });
+  const session = data[0] as unknown as
+    { payment_collection?: { order?: { id: string } | null } | null } | undefined;
+  if (session?.payment_collection?.order?.id === req.params.id) return next();
+  res.status(404).json({ type: "not_found", message: "This order has no such payment session" });
+}
+
+/**
  * Core store routes our storefront never uses that act on an order by id alone (security review
  * H1): order transfer (`POST /store/orders/:id/transfer/*` needs only some signed-in customer and
  * answers with the whole order) and returns (`POST /store/returns`, no sign-in at all). An order
