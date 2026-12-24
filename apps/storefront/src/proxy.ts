@@ -13,6 +13,10 @@ import { gonePageHtml } from "./lib/gone-page.ts";
 import {
   catalogueRoutePath,
   contentRoutePath,
+  EDGE_STALE,
+  EDGE_STALE_HEADER,
+  edgePage,
+  edgeStalePages,
   hasPageQuery,
   isInternalPath,
   missingRoute,
@@ -23,7 +27,11 @@ import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/
 import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
-import { categoryHandles, getTopCategoryHandles } from "./lib/top-categories.ts";
+import {
+  categoryHandles,
+  getTopCategoryHandles,
+  knownTopCategories,
+} from "./lib/top-categories.ts";
 import { productExists } from "./lib/product-exists.ts";
 import { productHandles } from "./lib/product-handles.ts";
 import { CMS_PREVIEW_COOKIE, isCmsPreviewPath } from "./lib/cms/preview-core.ts";
@@ -188,6 +196,33 @@ async function catalogueRoute(
   return response;
 }
 
+/**
+ * Lets Cloudflare answer with the old copy while it fetches a new one (issue 1098), on the page
+ * types of `EDGE_STALE_PAGES` only. Only for a page load that may be shared: not a redirect, a
+ * `no-store` answer (a preview, a session's own page) or a request of the App Router, which the
+ * proxy tells by its fetch headers (see notFoundRoute). And only without any query, ad tags
+ * included: Cloudflare keeps each query as a copy of its own, which a purge by URL never reaches.
+ */
+function allowStaleAtEdge(request: NextRequest, response: NextResponse): void {
+  if (request.method !== "GET" && request.method !== "HEAD") return;
+  if (response.headers.has("location") || response.headers.has("cache-control")) return;
+  if (request.nextUrl.search) return;
+  const dest = request.headers.get("sec-fetch-dest");
+  if (dest && dest !== "document") return;
+  if (!request.headers.get("accept")?.includes("text/html")) return;
+  const page = edgePage(
+    request.nextUrl.pathname,
+    routing.locales,
+    routing.defaultLocale,
+    knownTopCategories(),
+    categoryHandles(),
+    productHandles(),
+  );
+  if (page && edgeStalePages(process.env.EDGE_STALE_PAGES).has(page)) {
+    response.headers.set(EDGE_STALE_HEADER, EDGE_STALE);
+  }
+}
+
 export default async function proxy(request: NextRequest) {
   // The CMS container serves the CMS only (issue 1303, payload/enabled.ts), and runs Payload's own
   // server actions only: Next would run a shop action posted to /cms too (payload/action-ids.ts).
@@ -248,6 +283,8 @@ export default async function proxy(request: NextRequest) {
       });
     }
   }
+  // Last: every `Cache-Control` above has been set by now.
+  if (!plain) allowStaleAtEdge(request, response);
   return response;
 }
 
