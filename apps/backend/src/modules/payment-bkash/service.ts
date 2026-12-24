@@ -8,7 +8,7 @@ import {
   type StartInput,
   type Verdict,
 } from "../../lib/payments/gateway-provider";
-import { storefrontUrl, text } from "../../lib/payments/gateways";
+import { storefrontUrl, whole } from "../../lib/payments/gateways";
 
 const bkashConfig = (cfg: GatewayConfig): BkashConfig => ({
   mode: cfg.mode,
@@ -28,12 +28,17 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
   protected readonly slug = "bkash";
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
+    const { phone } = input.shopper;
     return createPayment(bkashConfig(cfg), {
       ref: input.ref,
       amount: input.amount,
       callback_url: storefrontUrl(input.locale, "return"),
       // bKash allows anything but < > & here.
-      payer: text(input.shopper.phone, 20, input.ref).replace(/[<>&]/g, ""),
+      payer: whole(
+        typeof phone === "string" ? phone.replace(/[<>&]/g, "") : "",
+        20,
+        input.ref.slice(0, 20),
+      ),
     });
   }
 
