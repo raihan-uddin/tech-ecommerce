@@ -35,7 +35,8 @@ import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts"
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
-import { builderOn, packageInstallations } from "../../../lib/builder/server.ts";
+import { decodeSecurity, hasDoors } from "../../../lib/builder/security-state.ts";
+import { builderOn, packageInstallations, securityOn } from "../../../lib/builder/server.ts";
 import { themeFlags } from "../../../lib/theme-preview.ts";
 import { vatNote } from "../../../lib/vat.ts";
 
@@ -71,7 +72,12 @@ export default async function CartPage({ params, searchParams }: Props) {
   // Theme & Layout switch (issue 1427): off means no wishlist action and no link (issue 1547).
   const wishlistOn = (await themeFlags()).wishlist && accountsLive;
   // The package PDF link needs the builder on (issue 1564); the route answers 404 when it is off.
-  const pdfOn = await builderOn();
+  const [pdfOn, securityPdfOn] = await Promise.all([builderOn(), securityOn()]);
+  // A door package has no PDF here: its fire and escape door question is asked in the builder.
+  const hasPdf = (edit: string) => {
+    const security = decodeSecurity(edit);
+    return security ? securityPdfOn && !hasDoors(security.answers) : pdfOn && !!edit;
+  };
   const vat = vatNote(storefront?.tax);
   const cart = raw ? toCartView(raw) : null;
 
@@ -414,7 +420,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                         : undefined
                     }
                     quotePdf={
-                      pdfOn && g.edit
+                      hasPdf(g.edit)
                         ? {
                             href: `/api/builder/quote?locale=${locale}&p=${g.edit}`,
                             label: t("packageQuotePdf"),

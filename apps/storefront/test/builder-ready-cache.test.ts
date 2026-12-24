@@ -82,7 +82,7 @@ describe("a shared package that cannot be read (issue 1967)", () => {
     const { sharedPackage } = await import("../src/lib/builder/server.ts");
     backendFetch.mockReset().mockRejectedValue(new TypeError("fetch failed"));
     const error = (await sharedPackage("Share-Code_1").catch((err: unknown) => err)) as Error;
-    expect(error.message).toBe("Medusa /store/builder/cctv/share/…: fetch failed");
+    expect(error.message).toBe("Medusa /store/builder/share/…: fetch failed");
     expect(inspect(error)).not.toContain("Share-Code_1");
   });
 });

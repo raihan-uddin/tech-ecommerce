@@ -3,6 +3,7 @@
 import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import type { CctvAnswers, Picks } from "@technova/clients/builder";
+import type { SecurityEvaluateRequest } from "@technova/clients/builder-security";
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
@@ -23,6 +24,7 @@ import { medusa } from "../medusa.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 import { previewTokenHeaders } from "../theme-preview.ts";
+import { TURNSTILE_FIELD, turnstileHeader } from "../turnstile.ts";
 import { wishlistCartPlan } from "../wishlist.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -228,12 +230,22 @@ export type PackageState = BundleState & {
   partial?: boolean;
 };
 
-/** What the builder sends to add a package (contract: backend `AddPackageBody`). */
+/** What the CCTV builder sends to add a package (contract: backend `AddPackageBody`). */
 export interface PackageInput {
   answers: CctvAnswers;
   picks: Picks;
   /** The cart package this one replaces ("Edit in builder"). */
   replace?: string;
+}
+
+/** The same for the Security builder (issue 609). */
+export interface SecurityPackageInput {
+  request: SecurityEvaluateRequest;
+  replace?: string;
+  /** Who to call about a lock that is out of stock; needed only when the package asks for one. */
+  contact?: { name: string; phone: string; locale: "en" | "bn" };
+  /** The bot check's token that goes with `contact`. */
+  turnstile?: string;
 }
 
 /**
@@ -246,17 +258,39 @@ export async function addBuilderPackage(
   input: PackageInput,
   locale: "en" | "bn",
 ): Promise<PackageState> {
+  const { answers, picks, replace } = input;
+  return postPackage({ kind: "evaluate", request: { answers, picks } }, replace, locale);
+}
+
+/** As `addBuilderPackage`, for a Security package. */
+export async function addSecurityPackage(
+  { request, contact, replace, turnstile }: SecurityPackageInput,
+  locale: "en" | "bn",
+): Promise<PackageState> {
+  const form = new FormData();
+  if (turnstile) form.set(TURNSTILE_FIELD, turnstile);
+  return postPackage(
+    { kind: "security", request, ...(contact ? { contact } : {}) },
+    replace,
+    locale,
+    turnstileHeader(form),
+  );
+}
+
+async function postPackage(
+  source: object,
+  replace: string | undefined,
+  locale: "en" | "bn",
+  extra: Record<string, string> = {},
+): Promise<PackageState> {
   try {
     const headers = await backendClientHeaders();
     const cartId = await usableCart(headers);
     await medusa().client.fetch(`/store/carts/${cartId}/packages`, {
       method: "POST",
       // In an admin's draft preview the builder may be on for them only (issue 1423).
-      headers: { ...headers, ...(await previewTokenHeaders()) },
-      body: {
-        source: { kind: "evaluate", request: { answers: input.answers, picks: input.picks } },
-        ...(input.replace ? { replace: input.replace } : {}),
-      },
+      headers: { ...headers, ...(await previewTokenHeaders()), ...extra },
+      body: { source, ...(replace ? { replace } : {}) },
     });
     const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
     refresh();
