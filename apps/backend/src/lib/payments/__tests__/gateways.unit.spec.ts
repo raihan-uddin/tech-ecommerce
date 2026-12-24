@@ -2,8 +2,8 @@ import { container } from "@medusajs/framework";
 import { PAYMENT_MARKS } from "../../settings/schemas";
 import {
   createPayment,
-  expiredUnpaid,
   madeWith,
+  pastLife,
   resetBkashTokens,
   settlePayment,
   type BkashConfig,
@@ -320,13 +320,13 @@ describe("bKash", () => {
   it("an id bKash no longer knows is unpaid only when it can have expired", async () => {
     const unknown = { externalCode: "2002", errorMessageEn: "Invalid Payment ID" };
     bkash(unknown, unknown);
-    expect((await settlePayment(BKASH, ID, "5060.00", true, true)).state).toBe("failed");
-    expect((await settlePayment(BKASH, ID, "5060.00", false, true)).state).toBe("failed");
+    expect((await settlePayment(BKASH, ID, "5060.00", true, { past: true })).state).toBe("failed");
+    expect((await settlePayment(BKASH, ID, "5060.00", false, { past: true })).state).toBe("failed");
     // Not known to have expired: it stays open.
     await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toMatchObject({ keep: undefined });
     await expect(settlePayment(BKASH, ID, "5060.00", false)).rejects.toThrow(GatewayError);
     // Execute may have taken the money: that is kept with the payment.
-    for (const execute of ["down" as const, { externalCode: "2062" }]) {
+    for (const execute of ["down" as const, { externalCode: "2117" }]) {
       jest.restoreAllMocks();
       bkash(execute, unknown);
       await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toMatchObject({
@@ -335,18 +335,48 @@ describe("bKash", () => {
     }
     jest.restoreAllMocks();
     bkash("down", unknown);
-    await expect(settlePayment(BKASH, ID, "5060.00", true, true)).rejects.toThrow(GatewayError);
+    await expect(settlePayment(BKASH, ID, "5060.00", true, { past: true })).rejects.toThrow(
+      GatewayError,
+    );
   });
 
-  it("only an old payment of the same account, never executed, can have expired unpaid", () => {
+  it.each(["down" as const, { externalCode: "2062" }, { externalCode: "2117" }])(
+    "execute did not answer or was done before (%j), and bKash still says Initiated: open",
+    async (execute) => {
+      bkash(execute, initiated);
+      await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toMatchObject({
+        keep: { executed: true },
+      });
+      // Every later check, also one that only asks, knows about it.
+      const kept = { executed: true };
+      await expect(settlePayment(BKASH, ID, "5060.00", false, kept)).rejects.toThrow(GatewayError);
+      jest.restoreAllMocks();
+      bkash({ externalCode: "2056" }, initiated);
+      await expect(settlePayment(BKASH, ID, "5060.00", true, kept)).rejects.toThrow(GatewayError);
+      // It ends when bKash says Completed, or when nobody can pay with the id any more.
+      const past = { ...kept, past: true };
+      expect((await settlePayment(BKASH, ID, "5060.00", false, past)).state).toBe("failed");
+      jest.restoreAllMocks();
+      bkash(execute, completed);
+      expect((await settlePayment(BKASH, ID, "5060.00", false, kept)).state).toBe("paid");
+    },
+  );
+
+  it("an executed payment bKash does not know stays open, however old", async () => {
+    const unknown = { externalCode: "2002" };
+    bkash(unknown, unknown);
+    const old = { executed: true, past: true };
+    await expect(settlePayment(BKASH, ID, "5060.00", false, old)).rejects.toThrow(GatewayError);
+  });
+
+  it("an id is past its life after 24 hours, and only for the account that made it", () => {
     const made = madeWith(BKASH);
     const later = (hours: number) => Date.now() + hours * 3600_000;
-    expect(expiredUnpaid(BKASH, made, later(25))).toBe(true);
-    expect(expiredUnpaid(BKASH, made, later(23))).toBe(false);
-    expect(expiredUnpaid({ ...BKASH, app_key: "another" }, made, later(25))).toBe(false);
-    expect(expiredUnpaid({ ...BKASH, mode: "live" }, made, later(25))).toBe(false);
-    expect(expiredUnpaid(BKASH, { ...made, executed: true }, later(25))).toBe(false);
-    expect(expiredUnpaid(BKASH, {}, later(25))).toBe(false);
+    expect(pastLife(BKASH, made, later(25))).toBe(true);
+    expect(pastLife(BKASH, made, later(23))).toBe(false);
+    expect(pastLife({ ...BKASH, app_key: "another" }, made, later(25))).toBe(false);
+    expect(pastLife({ ...BKASH, mode: "live" }, made, later(25))).toBe(false);
+    expect(pastLife(BKASH, {}, later(25))).toBe(false);
     expect(JSON.stringify(made)).not.toContain(BKASH.app_key);
   });
 

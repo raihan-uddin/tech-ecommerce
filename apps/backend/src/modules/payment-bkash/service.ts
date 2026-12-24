@@ -2,9 +2,9 @@ import { PaymentActions } from "@medusajs/framework/utils";
 import type { WebhookActionResult } from "@medusajs/framework/types";
 import {
   createPayment,
-  expiredUnpaid,
   findRefund,
   madeWith,
+  pastLife,
   refundPayment,
   settlePayment,
   type BkashConfig,
@@ -57,13 +57,10 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
   /** Settling executes the payment (takes the money); looking only queries it. */
   protected async check(cfg: GatewayConfig, data: SessionData, settle: boolean): Promise<Verdict> {
     const bkash = bkashConfig(cfg);
-    return settlePayment(
-      bkash,
-      String(data.payment_id),
-      String(data.amount),
-      settle,
-      expiredUnpaid(bkash, data),
-    );
+    return settlePayment(bkash, String(data.payment_id), String(data.amount), settle, {
+      executed: data.executed === true,
+      past: pastLife(bkash, data),
+    });
   }
 
   /** The payment and transaction ids are the ones kept when it was paid. */

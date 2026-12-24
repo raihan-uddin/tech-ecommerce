@@ -1,7 +1,7 @@
 "use server";
 
 import { FetchError } from "@medusajs/js-sdk";
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { currentCustomer } from "../account.ts";
@@ -290,7 +290,12 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
 
   // Not left to the form: saving the cookie renders checkout again, which now shows the open payment
   // in the form's place.
-  if (typeof done === "string") redirect(done);
+  if (typeof done === "string") {
+    // Pressed before the scripts were ready, it is a plain form post, and our own `form-action`
+    // policy stops one that leads to another site: checkout has the link to the payment page.
+    const byScript = (await requestHeaders()).has("next-action");
+    redirect(byScript ? done : localePath(routes.checkout, v.locale));
+  }
   return finish(done.order, done.pickup, v.locale);
 }
 
