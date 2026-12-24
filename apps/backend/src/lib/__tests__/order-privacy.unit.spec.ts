@@ -1,3 +1,4 @@
+import { BigNumber } from "@medusajs/framework/utils";
 import { courierName } from "../../workflows/hooks/shipment-courier";
 import { customerFacing, customerFacingAnswers, publicOrderMetadata } from "../order-privacy";
 
@@ -138,7 +139,7 @@ describe("store answers carry only customer-facing order fields", () => {
   });
 
   it("changes nothing else: products, carts, customers, reviews, lists and settings", () => {
-    const big = { numeric_: 5000, raw_: { value: "5000" }, toJSON: () => 5000 };
+    const big = new BigNumber(5000);
     const answers = [
       {
         products: [
@@ -174,9 +175,59 @@ describe("store answers carry only customer-facing order fields", () => {
       0,
     ];
     for (const body of answers) {
-      expect(customerFacing(body)).toEqual(body);
       expect(JSON.stringify(customerFacing(body))).toBe(JSON.stringify(body));
     }
+  });
+
+  it.each([
+    ["customerFacing", customerFacing],
+    ["publicOrderMetadata", publicOrderMetadata],
+  ])("%s keeps numbers as numbers and dates as dates", (_name, filter) => {
+    const answer = filter({
+      order: {
+        total: new BigNumber(4580),
+        created_at: new Date(0),
+        items: [{ quantity: new BigNumber("2.5"), detail: { quantity: new BigNumber(2) } }],
+        payment_collections: [
+          {
+            payment_sessions: [{ amount: new BigNumber(4580) }],
+            payments: [{ refunds: [{ amount: new BigNumber("99.5") }] }],
+          },
+        ],
+      },
+    });
+    expect(JSON.parse(JSON.stringify(answer))).toEqual({
+      order: {
+        total: 4580,
+        created_at: "1970-01-01T00:00:00.000Z",
+        items: [{ quantity: 2.5, detail: { quantity: 2 } }],
+        payment_collections: [
+          { payment_sessions: [{ amount: 4580 }], payments: [{ refunds: [{ amount: 99.5 }] }] },
+        ],
+      },
+    });
+  });
+
+  it("filters what an object with its own JSON form writes", () => {
+    class Entity {
+      constructor(private readonly row: object) {}
+      toJSON() {
+        return this.row;
+      }
+    }
+    const session = new Entity({ id: "s1", amount: new BigNumber(5), context: { any: 1 } });
+    const body = {
+      order: new Entity({ ...order, payment_sessions: [session] }),
+      fulfillments: [new Entity({ id: "f1", created_by: "x" })],
+      payment_sessions: [session],
+    };
+    const sessions = [{ id: "s1", amount: 5 }];
+    expect(customerFacing(body)).toEqual({
+      order: { ...publicOrder, payment_sessions: sessions },
+      fulfillments: [{ id: "f1" }],
+      payment_sessions: sessions,
+    });
+    expect(publicOrderMetadata({ order: new Entity(order) })).toEqual({ order: publicOrder });
   });
 
   it("filters the JSON answer only: a file or an empty answer is not touched", () => {
