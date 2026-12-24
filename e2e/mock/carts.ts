@@ -81,11 +81,12 @@ type Cart = {
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
 const COUPONS: Record<
   string,
-  { percent?: number; fixed?: number; minimum?: number; expired?: true }
+  { percent?: number; fixed?: number; minimum?: number; expired?: true; perCustomer?: true }
 > = {
   SAVE10: { percent: 10 },
   BIG500: { fixed: 500, minimum: 5000 },
   OLD10: { percent: 10, expired: true },
+  ONCE10: { percent: 10, perCustomer: true },
 };
 const couponProblem = (code: string, message: string, minimum?: number) => ({
   type: "invalid_data",
@@ -116,9 +117,11 @@ type Order = Json & {
   /** Mock-only: the customer's return request is waiting for staff (issue 230). */
   _return_requested?: boolean;
   /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
-  _returns?: { state: string; begun_at: string }[];
+  _returns?: { state: string; begun_at: string; message?: string }[];
   /** Mock-only: staff have a change open on the order (issue 230). */
   _change_open?: boolean;
+  /** Mock-only: staff declined two requests, so the next one is by phone (issue 230). */
+  _return_limit?: boolean;
 };
 
 const carts = new Map<string, Cart>();
@@ -382,9 +385,11 @@ function returnRequest(o: Order) {
         ? "request_pending"
         : Date.now() > end!
           ? "window_closed"
-          : o._change_open
-            ? "change_open"
-            : null;
+          : o._return_limit
+            ? "request_limit"
+            : o._change_open
+              ? "change_open"
+              : null;
   return {
     eligible: block === null,
     block,
@@ -747,6 +752,7 @@ export function handleCarts(
   // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at,
   // courier_status?, courier_status_at?}],
   // return_state?: "accepted" | "received" | "declined" | "closed" (issue 230),
+  // return_message? (issue 1835), return_limit? (two requests declined),
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
@@ -755,12 +761,15 @@ export function handleCarts(
       if (!o) return json(res, 404, { type: "not_found", message: "order" });
       if (body.canceled) o.status = "canceled";
       if (typeof body.change_open === "boolean") o._change_open = body.change_open;
+      if (typeof body.return_limit === "boolean") o._return_limit = body.return_limit;
       if (typeof body.return_state === "string") {
         // Staff decided on the newest return (or began one): no request waits any more.
         o._return_requested = false;
         const [newest, ...older] = o._returns ?? [];
         const begun_at = newest?.begun_at ?? new Date().toISOString();
-        o._returns = [{ state: body.return_state, begun_at }, ...older];
+        const message =
+          typeof body.return_message === "string" ? { message: body.return_message } : {};
+        o._returns = [{ state: body.return_state, begun_at, ...message }, ...older];
       }
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
@@ -1182,6 +1191,9 @@ export function handleCarts(
       const coupon = COUPONS[code];
       if (!coupon) return json(res, 400, couponProblem("coupon_invalid", "Not valid."));
       if (coupon.expired) return json(res, 400, couponProblem("coupon_expired", "Expired."));
+      if (coupon.perCustomer && !c.customer_id) {
+        return json(res, 400, couponProblem("coupon_login", "Log in to use it."));
+      }
       if (c.coupon && c.coupon !== code) {
         return json(res, 400, couponProblem("coupon_already_applied", "Remove it first."));
       }
