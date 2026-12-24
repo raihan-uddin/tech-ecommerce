@@ -51,6 +51,8 @@ own_failures() {
     s/.*\[stock\] reorder point cleanup failed:.*/reorder-report: points of deleted variants/p
     s/.*\[stock\] reorder list failed.*/reorder-report: the list/p
     s/.*\[search\] nightly reindex failed.*/search-reindex/p
+    s/.*\[search\] settings rebuild failed.*/search-settings: the rebuild after an update/p
+    s/.*\[search\] the index settings still differ after a rebuild.*/search-settings: the settings still differ after a rebuild/p
     s/.*\[seo\] issues report failed.*/seo-issues/p
     s/.*\[seo\] metrics refresh failed.*/seo-metrics/p
   '

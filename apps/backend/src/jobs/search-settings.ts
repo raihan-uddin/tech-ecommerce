@@ -9,6 +9,8 @@ import { revalidateStorefront } from "../lib/settings/revalidate";
  * it: a rebuild does not remove that difference, so it is not repeated every five minutes.
  */
 let rebuiltFor: string | undefined;
+/** The warning about it is logged once (it becomes an alert email, infra/scripts/log-alerts.sh). */
+let warned = false;
 
 /**
  * After an update that changes what search reads (issues 2103, 2104: the SKU, Bangla spellings),
@@ -27,11 +29,14 @@ export default async function searchSettingsJob(container: MedusaContainer) {
     const want = await wantedSearchSettings(container);
     if (await searchSettingsApplied(cfg, want)) {
       rebuiltFor = undefined;
+      warned = false;
       return;
     }
     const key = JSON.stringify(want);
     if (rebuiltFor === key) {
-      logger.warn("[search] the index settings still differ after a rebuild: not repeated");
+      if (!warned)
+        logger.warn("[search] the index settings still differ after a rebuild: not repeated");
+      warned = true;
       return;
     }
     const r = await reindexSearch(container, cfg, { settingsLast: true });
