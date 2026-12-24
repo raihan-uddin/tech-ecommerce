@@ -56,11 +56,16 @@ export function usageKey(url: string): string {
  * `usageKey` in SQL for an address that is not percent-encoded. The regular expression runs only
  * for the few addresses that can hold a generated name.
  */
-export const usageKeySql = (url: string) => `case when position('media-' in lower(${url})) > 0
+export const usageKeySql = (url: string) => {
+  const address = `split_part(split_part(btrim(${url}, ${WHITESPACE}), chr(63), 1), '#', 1)`;
+  return `case when position('media-' in lower(${url})) > 0
   then coalesce(
     substring(lower(${url}) from 'media-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'),
-    split_part(split_part(${url}, chr(63), 1), '#', 1))
-  else split_part(split_part(${url}, chr(63), 1), '#', 1) end`;
+    ${address})
+  else ${address} end`;
+};
+/** What `trim()` takes off, for `btrim`. */
+const WHITESPACE = String.raw`E' \t\n\r\f\u000B\u00A0\uFEFF'`;
 
 /** Only allow public URLs (never private bucket, r2-private://, javascript:, or data:). */
 export function isPublicMediaUrl(url: string): boolean {
@@ -317,9 +322,11 @@ export async function readProductMedia(
   let bindings: Record<string, string | string[]>;
   if ("names" in wanted) {
     if (!wanted.names.length) return [];
-    // An encoded address does not have to show the name: those are always read.
-    const uses = (url: string) =>
-      `(${usageKeySql(url)} = any(:names) or position('%' in ${url}) > 0)`;
+    // An address with an encoded character ("%", or a backslash inside JSON) does not have to show
+    // the name: those are always read.
+    const encoded = (text: string) =>
+      `(position('%' in ${text}) > 0 or position(chr(92) in ${text}) > 0)`;
+    const uses = (url: string) => `(${usageKeySql(url)} = any(:names) or ${encoded(url)})`;
     where = `p.id in (
       select product_id from image where deleted_at is null and ${uses("url")}
       union select product_id from product_variant
@@ -328,7 +335,7 @@ export async function readProductMedia(
       union select p.id from product p, ${typed},
           concat_ws(' ', ${PRODUCT_ADDRESS_KEYS.map((k) => `m.${k}`).join(", ")}) as addresses,
           string_to_table(addresses, '"') as address
-        where position('/' in addresses) > 0 and ${uses("address")})`;
+        where (position('/' in addresses) > 0 or ${encoded("addresses")}) and ${uses("address")})`;
     bindings = { names: wanted.names };
   } else {
     where = "(p.title ilike :like or p.handle ilike :like)";

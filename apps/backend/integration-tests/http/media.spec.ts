@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { readProductMedia } from "../../src/lib/media-places";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
@@ -354,6 +355,11 @@ medusaIntegrationTestRunner({
           ],
           ["product sharing image", asProduct, (url) => productMetadata({ og_image: url })],
           [
+            "product sharing image, with every slash encoded",
+            asProduct,
+            (url) => productMetadata({ og_image: encodeURIComponent(url) }),
+          ],
+          [
             "product sharing image, through the shop's picture resizer",
             asProduct,
             (url) =>
@@ -416,6 +422,26 @@ medusaIntegrationTestRunner({
           });
           await free();
           expect({ place, status: (await remove()).status }).toEqual({ place, status: 200 });
+        }
+      });
+
+      it("finds the products that use a file when spaces stand around its address (issue 1970)", async () => {
+        const container = getContainer();
+        const products = container.resolve(Modules.PRODUCT);
+        const product = await makeProduct("Dome Camera", "dome-camera");
+        const [variant] = await products.listProductVariants({ product_id: product.id });
+        // Not a library upload: known by its whole address.
+        const url = "https://photos.example.test/dome.jpg";
+        const uses = async () =>
+          (await readProductMedia(container, { names: [url] })).map((h) => h.url.trim());
+        expect(await uses()).not.toContain(url);
+        for (const typed of [` ${url} `, `\n${url}\t`, `\u00a0${url}`]) {
+          await products.updateProductVariants(variant!.id, { thumbnail: typed });
+          expect([typed, await uses()]).toEqual([typed, expect.arrayContaining([url])]);
+          await products.updateProductVariants(variant!.id, { thumbnail: null });
+          await products.updateProducts(product.id, { metadata: { og_image: typed } });
+          expect([typed, await uses()]).toEqual([typed, expect.arrayContaining([url])]);
+          await products.updateProducts(product.id, { metadata: {} });
         }
       });
 
