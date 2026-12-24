@@ -1,17 +1,20 @@
 import "server-only";
+import { banglaQuery } from "@technova/clients/bangla-search";
 import { unstable_cache } from "next/cache";
 import { applyFacetedListing, applyListing, type ListingState } from "./catalog/listing.ts";
+import type { HeroPick } from "./catalog/hero.ts";
 import {
   CATEGORY_FACET,
   facetQueries,
-  lowestPrice,
-  lowestPriceQueries,
+  heroPickQueries,
+  indexHeroPick,
   NO_FILTERS,
   PRICE_FACET,
   priceBounds,
   searchBody,
   STOCK_FACET,
   toIndexResult,
+  type IndexDoc,
   type IndexQuery,
   type IndexResult,
   type ListingFilters,
@@ -54,10 +57,10 @@ export interface SearchResult extends ListingResult {
   categoryIds?: string[];
 }
 
-/** The trimmed query from `?q=`, or "" (no search yet). */
+/** The trimmed query from `?q=` in composed Unicode, as the index holds text; "" = no search yet. */
 export function parseQuery(raw: string | string[] | undefined): string {
   const q = Array.isArray(raw) ? raw[0] : raw;
-  return (q ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
+  return (q ?? "").normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
 }
 
 let warnedNoIndex = false;
@@ -65,8 +68,25 @@ let warnedNoIndex = false;
 /**
  * One index query, or null when Meilisearch is not configured or fails (logged). `cached`: the
  * clean URL of a cached page (one entry per page, tag `listing`, issue 1274).
+ *
+ * Bangla words are asked as they are indexed (issue 1714); only here, because the fallback and
+ * the page need the typed text. If that finds nothing, the typed text is asked once: an index
+ * from before the number synonyms (between a deploy and its re-index) still answers it. Both
+ * requests share one time limit.
  */
-async function queryIndex(query: IndexQuery, cached = false): Promise<IndexResult | null> {
+async function queryIndex(asked: IndexQuery, cached = false): Promise<IndexResult | null> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const q = asked.q && banglaQuery(asked.q);
+  if (q === asked.q) return askIndex(asked, cached, signal);
+  const result = await askIndex({ ...asked, q }, cached, signal);
+  return result?.total === 0 ? askIndex(asked, cached, signal) : result;
+}
+
+async function askIndex(
+  query: IndexQuery,
+  cached: boolean,
+  signal: AbortSignal,
+): Promise<IndexResult | null> {
   const {
     MEILISEARCH_HOST: host,
     MEILISEARCH_SEARCH_KEY: key,
@@ -101,7 +121,7 @@ async function queryIndex(query: IndexQuery, cached = false): Promise<IndexResul
             next: { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
           }
         : { cache: "no-store" as const }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const { results } = (await res.json()) as { results: Parameters<typeof toIndexResult>[0][] };
@@ -124,14 +144,15 @@ async function queryIndex(query: IndexQuery, cached = false): Promise<IndexResul
 }
 
 /**
- * The exact lowest price a shopper can pay now in each category (home hero "Starting ৳X"), by
- * handle: one /multi-search for all of them. null when Meilisearch is not configured or fails;
- * a category without a buyable product maps to null. Cached like listings (tag `listing`), so
- * the home page stays static.
+ * The home page's pick for each category, by handle: the lowest price a shopper can pay now
+ * ("Starting ৳X") and a product photo. One /multi-search for all of them; before, each category
+ * was a Store API product list of its own (up to 300 full products), read again after every stock
+ * or price change (issue 1582). A category the index has no product of is left out. null when Meilisearch is not configured or fails: the page then
+ * scans the Store API. Cached like listings (tag `listing`), so the home page stays static.
  */
-export async function lowestPrices(
+export async function indexHeroPicks(
   handles: readonly string[],
-): Promise<Map<string, number | null> | null> {
+): Promise<Map<string, HeroPick> | null> {
   const {
     MEILISEARCH_HOST: host,
     MEILISEARCH_SEARCH_KEY: key,
@@ -142,18 +163,21 @@ export async function lowestPrices(
     const res = await fetch(`${host.replace(/\/$/, "")}/multi-search`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify({ queries: lowestPriceQueries(handles, indexUid) }),
+      body: JSON.stringify({ queries: heroPickQueries(handles, indexUid) }),
       cache: "force-cache",
       next: { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
-    const { results } = (await res.json()) as {
-      results: { hits: { price?: number | null; per_metre?: boolean }[] }[];
-    };
-    return new Map(handles.map((h, i) => [h, lowestPrice(results[i]?.hits ?? [])]));
+    const { results } = (await res.json()) as { results: { hits: IndexDoc[] }[] };
+    return new Map(
+      handles.flatMap((h, i): [string, HeroPick][] => {
+        const any = results[2 * i + 1]?.hits ?? [];
+        return any.length ? [[h, indexHeroPick(results[2 * i]?.hits ?? [], any)]] : [];
+      }),
+    );
   } catch (err) {
-    console.error("meilisearch lowest-price query failed, using the Store API scan", err);
+    console.error("meilisearch home picks query failed, using the Store API scan", err);
     return null;
   }
 }

@@ -1,6 +1,6 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, Text, toast } from "@medusajs/ui";
+import { Button, Container, Label, Select, Text, toast } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { TextField } from "../components/content-fields";
@@ -20,6 +20,20 @@ import { apiPost, errorText } from "../lib/sdk";
 
 const L = CONTENT_LIMITS;
 
+/** Radix Select has no empty value: this stands for "nobody marked it". */
+const NOT_MARKED = "none";
+const STATUSES: { value: string; label: Copy }[] = [
+  {
+    value: NOT_MARKED,
+    label: {
+      en: "Not marked (counts as distributor's copy)",
+      bn: "চিহ্নিত নয় (ডিস্ট্রিবিউটরের লেখা হিসেবে গণ্য)",
+    },
+  },
+  { value: "unique", label: { en: "Our own text", bn: "আমাদের নিজস্ব লেখা" } },
+  { value: "distributor_copy", label: { en: "Distributor's copy", bn: "ডিস্ট্রিবিউটরের লেখা" } },
+];
+
 const LISTS: { key: "pros" | "cons" | "best_for" | "in_box"; label: Copy }[] = [
   { key: "pros", label: { en: "What is good", bn: "ভালো দিক" } },
   { key: "cons", label: { en: "What to know before buying", bn: "কেনার আগে যা জানা দরকার" } },
@@ -31,7 +45,9 @@ const LISTS: { key: "pros" | "cons" | "best_for" | "in_box"; label: Copy }[] = [
  * The shop's own notes on the product page (issue 303): good points, things to know, who it suits,
  * what is in the box, a Bangla summary, products to compare with, products bought together, a
  * video (YouTube, Vimeo or an uploaded MP4), the 360° view's photos (issue 733) and the spec
- * sheet (issue 907 added the bought-together list and the video). Saved through
+ * sheet (issue 907 added the bought-together list and the video). Issue 303: whose text the
+ * description is, the name and description in Bangla and the warranty terms in words (these
+ * need `catalogue.edit`). Saved through
  * `POST /admin/products/:id/content`, which checks every value with the storefront's own read
  * rules and records who changed what. Needs `catalogue.edit_content` or `catalogue.edit`.
  */
@@ -44,6 +60,8 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
   useEffect(() => setForm(productContentFormFrom(product.metadata)), [product.metadata]);
 
   const canEdit = canAny("catalogue.edit_content", "catalogue.edit");
+  // The warranty is a promise to the customer: the server takes it only with `catalogue.edit`.
+  const canEditWarranty = canAny("catalogue.edit");
   const patch = productContentPatch(saved, form);
   const errors = patch ? contentErrors("product_content", patch) : {};
   const invalid = Object.keys(errors).length > 0;
@@ -58,6 +76,8 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
       toast.success(t({ en: "Product notes saved", bn: "পণ্যের নোট সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["product", product.id] });
       qc.invalidateQueries({ queryKey: ["products"] });
+      // The overview's content status filter and counts follow the mark (issue 303).
+      qc.invalidateQueries({ queryKey: ["products-overview"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -149,6 +169,83 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
           disabled={!canEdit}
           error={errors.summary_bn}
           onChange={(summary_bn) => set({ summary_bn })}
+        />
+      </div>
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        <div className="flex flex-col gap-y-1">
+          <Label htmlFor="product_content_status">
+            {t({ en: "Whose text is the description?", bn: "বিবরণের লেখাটি কার?" })}
+          </Label>
+          <Select
+            value={form.content_status || NOT_MARKED}
+            disabled={!canEdit}
+            onValueChange={(v) => set({ content_status: v === NOT_MARKED ? "" : v })}
+          >
+            <Select.Trigger id="product_content_status">
+              <Select.Value />
+            </Select.Trigger>
+            <Select.Content>
+              {STATUSES.map((s) => (
+                <Select.Item key={s.value} value={s.value}>
+                  {t(s.label)}
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select>
+        </div>
+        <Help
+          en="Choose “Our own text” once you have rewritten the description. The same distributor text is on many shops' sites, so Google rarely shows our page for it. Products overview lists every product still on distributor's copy. If the description changes, this mark is removed: choose it again."
+          bn="বিবরণ নিজে নতুন করে লেখার পর “আমাদের নিজস্ব লেখা” বেছে নিন। ডিস্ট্রিবিউটরের একই লেখা অনেক দোকানের সাইটে থাকে, তাই Google সাধারণত আমাদের পেজ দেখায় না। পণ্যের সারসংক্ষেপে ডিস্ট্রিবিউটরের লেখায় থাকা সব পণ্যের তালিকা আছে। বিবরণ বদলালে এই চিহ্নটি মুছে যায়: আবার বেছে নিন।"
+        />
+        <TextField
+          id="product_content_title_bn"
+          label={{ en: "Product name in Bangla", bn: "বাংলায় পণ্যের নাম" }}
+          value={form.title_bn}
+          max={L.product_title}
+          lang="bn"
+          disabled={!canEdit}
+          error={errors.title_bn}
+          onChange={(title_bn) => set({ title_bn })}
+        />
+        <TextField
+          id="product_content_description_bn"
+          label={{ en: "Description in Bangla", bn: "বাংলায় বিবরণ" }}
+          value={form.description_bn}
+          max={L.product_description}
+          rows={6}
+          lang="bn"
+          disabled={!canEdit}
+          error={errors.description_bn}
+          onChange={(description_bn) => set({ description_bn })}
+        />
+        <Help
+          en="Shown on the Bangla page in place of the English name and description. Leave one empty and the Bangla page keeps the English text for it."
+          bn="বাংলা পেজে ইংরেজি নাম ও বিবরণের জায়গায় দেখায়। কোনোটি ফাঁকা রাখলে বাংলা পেজে সেটির ইংরেজি লেখাই থাকবে।"
+        />
+        <TextField
+          id="product_content_warranty_text"
+          label={{ en: "Warranty terms (English)", bn: "ওয়ারেন্টির শর্ত (ইংরেজি)" }}
+          value={form.warranty_text}
+          max={L.warranty_text}
+          rows={3}
+          disabled={!canEditWarranty}
+          error={errors.warranty_text}
+          onChange={(warranty_text) => set({ warranty_text })}
+        />
+        <TextField
+          id="product_content_warranty_text_bn"
+          label={{ en: "Warranty terms (Bangla)", bn: "ওয়ারেন্টির শর্ত (বাংলা)" }}
+          value={form.warranty_text_bn}
+          max={L.warranty_text}
+          rows={3}
+          lang="bn"
+          disabled={!canEditWarranty}
+          error={errors.warranty_text_bn}
+          onChange={(warranty_text_bn) => set({ warranty_text_bn })}
+        />
+        <Help
+          en="Shown under Warranty on the product page: who gives the warranty, what it covers and where to claim it. This is the wording only: the length is “Warranty (months)” under “Model, warranty and key specs”, and the two must agree. Only staff who may edit the catalogue can change it."
+          bn="পণ্যের পেজে ওয়ারেন্টি অংশে দেখায়: কে ওয়ারেন্টি দেয়, কী কী এর আওতায় এবং কোথায় দাবি করতে হবে। এটি শুধু ওয়ারেন্টির বিবরণ: মেয়াদ দেওয়া হয় “মডেল, ওয়ারেন্টি ও মূল স্পেক” অংশের “ওয়ারেন্টি (মাস)” ঘরে, এবং দুটি মিলতে হবে। শুধু ক্যাটালগ সম্পাদনার অনুমতি থাকা স্টাফ এটি বদলাতে পারেন।"
         />
       </div>
       <div className="flex flex-col gap-y-3 px-6 py-4">

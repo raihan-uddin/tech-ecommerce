@@ -1,6 +1,9 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductsWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -23,7 +26,13 @@ type Row = {
   status: string;
 };
 type Body = {
-  locations: { id: string; name: string; skus_in_stock: number; editable: boolean }[];
+  locations: {
+    id: string;
+    name: string;
+    skus_in_stock: number;
+    sells: boolean;
+    editable: boolean;
+  }[];
   rows: Row[];
   count: number;
   offset: number;
@@ -41,6 +50,7 @@ medusaIntegrationTestRunner({
       let own: string;
       let other: string;
       let items: Record<string, string>;
+      let channel: string;
       let owner: Record<string, string>;
       let writer: Record<string, string>;
       let scoped: Record<string, string>;
@@ -51,11 +61,16 @@ medusaIntegrationTestRunner({
         const seeded = await seedStore(container, client!);
         await seedRoles(container);
         own = seeded.locationIds[0]!;
+        channel = seeded.salesChannelId;
         other = (
           await container
             .resolve(Modules.STOCK_LOCATION)
             .createStockLocations({ name: "Second warehouse" })
         ).id;
+        // The shop sells from it too (issue 1761).
+        await linkSalesChannelsToStockLocationWorkflow(container).run({
+          input: { id: other, add: [seeded.salesChannelId] },
+        });
 
         const [profile] = await container
           .resolve(Modules.FULFILLMENT)
@@ -155,9 +170,51 @@ medusaIntegrationTestRunner({
           id: other,
           name: "Second warehouse",
           skus_in_stock: 2,
+          sells: true,
           editable: true,
         });
         expect(JSON.stringify(res.data)).not.toMatch(/price|cost|amount|2500/i);
+      });
+
+      it("a location unlinked from the shop keeps its column but no longer counts (issue 1761)", async () => {
+        expect((await get("?q=SBL-B")).data.rows[0]).toMatchObject({ available: 6, status: "in" });
+        await linkSalesChannelsToStockLocationWorkflow(getContainer()).run({
+          input: { id: other, remove: [channel] },
+        });
+        const { rows, locations } = (await get("")).data;
+        expect(Object.fromEntries(locations.map((l) => [l.id, l.sells]))).toEqual({
+          [own]: true,
+          [other]: false,
+        });
+        expect(rows.map((r) => [r.sku, r.available, r.status])).toEqual([
+          ["SBL-A", 10, "in"],
+          ["SBL-B", 0, "out"],
+          ["SBL-C", 2, "low"],
+          ["SBL-E", 0, "out"],
+        ]);
+        expect(rows[1]!.levels[other]).toEqual({ stocked: 6, reserved: 0 });
+      });
+
+      it("a reservation (an order waiting to be packed) shows at once, and so does its release", async () => {
+        const row = async () => (await get("?q=SBL-C")).data.rows[0]!;
+        expect(await row()).toMatchObject({ available: 2, status: "low" });
+        const inventory = getContainer().resolve(Modules.INVENTORY);
+        const reservation = await inventory.createReservationItems({
+          inventory_item_id: items["SBL-C"]!,
+          location_id: own,
+          quantity: 2,
+        });
+        expect(await row()).toMatchObject({
+          levels: { [own]: { stocked: 2, reserved: 2 } },
+          available: 0,
+          status: "out",
+        });
+        await inventory.deleteReservationItems(reservation.id);
+        expect(await row()).toMatchObject({
+          levels: { [own]: { stocked: 2, reserved: 0 } },
+          available: 2,
+          status: "low",
+        });
       });
 
       it("low stock only, search and pages are worked out on the server", async () => {

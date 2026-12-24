@@ -1,5 +1,6 @@
 "use client";
 
+import { publicStaffName } from "@technova/clients/staff-name";
 import { Alert, Button, ButtonLink, cx, formatDate, Input, Rating } from "@technova/ui";
 import { IconStar } from "@technova/ui/icons";
 import { useLocale, useTranslations, type Locale } from "next-intl";
@@ -404,7 +405,7 @@ export function ReviewList(props: {
   );
 }
 
-function QuestionItem({ question: q }: { question: Question }) {
+function QuestionItem({ question: q, store }: { question: Question; store: string }) {
   const t = useTranslations("reviews");
   return (
     <li
@@ -417,12 +418,22 @@ function QuestionItem({ question: q }: { question: Question }) {
       <p className={userText}>
         {t("a")} {q.answer}
       </p>
+      {/* The staff member's name, or the shop's when the shop answered (issue 327). */}
+      <p className="text-caption text-fg-secondary" data-testid="answered-by">
+        {t("answeredBy", { name: publicStaffName(q.answered_by) ?? store })}
+      </p>
     </li>
   );
 }
 
 /** The answered questions, with "Show more". */
-export function QuestionList(props: { productId: string; initial: Question[]; total: number }) {
+export function QuestionList(props: {
+  productId: string;
+  initial: Question[];
+  total: number;
+  /** The shop's name. */
+  store: string;
+}) {
   const t = useTranslations("reviews");
   const [items, setItems] = useState(props.initial);
   const [total, setTotal] = useState(props.total);
@@ -438,7 +449,7 @@ export function QuestionList(props: { productId: string; initial: Question[]; to
     <>
       <ul className="flex flex-col gap-4">
         {items.map((q) => (
-          <QuestionItem key={q.id} question={q} />
+          <QuestionItem key={q.id} question={q} store={props.store} />
         ))}
       </ul>
       <More

@@ -1,3 +1,4 @@
+import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -105,6 +106,124 @@ medusaIntegrationTestRunner({
         expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
       });
 
+      it("clears an emptied field, keeps an omitted one and replaces a changed one", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "owner");
+        const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const save = (slug: string, values: object) =>
+          call("post", `/admin/integrations/${slug}`, headers, { values });
+
+        await save("email", { ...VALUES, reply_to: "help@example.test" });
+        const res = await save("email", { reply_to: "", from_name: "Shop 2" });
+        expect(res.status).toBe(200);
+        expect(field(res.data, "reply_to")).toBeNull();
+        const { settings, credentials } = (await service.getRow("email"))!;
+        expect(settings).toEqual({
+          provider: "brevo",
+          mode: "sandbox",
+          from_email: "orders@example.test",
+          from_name: "Shop 2",
+        });
+        expect(Object.keys(credentials!)).toEqual(["api_key"]);
+        expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
+
+        // The only field of a connector: emptied, it is off.
+        expect((await save("ga4", { measurement_id: "G-ABC123XYZ9" })).status).toBe(200);
+        const off = await save("ga4", { measurement_id: "" });
+        expect(off.data.integration.configured).toBe(false);
+        expect((await service.getRow("ga4"))!.settings).toEqual({});
+        expect(await service.getConfig("ga4")).toBeNull();
+      });
+
+      it("a save that is undone leaves no new setting or key behind", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "owner");
+        const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const path = "/admin/integrations/pathao";
+        const first = { mode: "off", client_secret: "test-secret-one" };
+        expect((await call("post", path, headers, { values: first })).status).toBe(200);
+        const before = (await service.getRow("pathao"))!;
+
+        const spy = jest
+          .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+          .mockRejectedValueOnce(new Error("down"));
+        const failed = await call("post", path, headers, {
+          values: { store_id: "123", password: "test-password-two" },
+        });
+        spy.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        const after = (await service.getRow("pathao"))!;
+        expect(after.settings).toEqual(before.settings);
+        expect(after.credentials).toEqual(before.credentials);
+      });
+
+      describe("two saves at the same moment", () => {
+        const PATH = "/admin/integrations/email";
+        const store = () => getContainer().resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+
+        it("both are kept: a new key and a changed field", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", PATH, headers, { values: VALUES });
+          for (let i = 1; i <= 8; i++) {
+            const key = `${API_KEY}-${i}`;
+            const res = await Promise.all([
+              call("post", PATH, headers, { values: { api_key: key } }),
+              call("post", PATH, headers, { values: { from_name: `Shop ${i}` } }),
+            ]);
+            expect(res.map((r) => r.status)).toEqual([200, 200]);
+            expect((await store().getConfig("email"))!.values).toMatchObject({
+              api_key: key,
+              from_name: `Shop ${i}`,
+            });
+          }
+        });
+
+        it("both are kept when neither was saved before", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const { api_key, ...plain } = VALUES;
+          const res = await Promise.all([
+            call("post", PATH, headers, { values: { api_key } }),
+            call("post", PATH, headers, { values: plain }),
+          ]);
+          expect(res.map((r) => r.status)).toEqual([200, 200]);
+          expect(await store().listIntegrationConnectors({ slug: "email" })).toHaveLength(1);
+          expect((await store().getConfig("email"))!.values).toEqual(VALUES);
+        });
+
+        it("one that is undone does not undo the other", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", PATH, headers, { values: VALUES });
+          const spy = jest
+            .spyOn(
+              getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE),
+              "createAuditEntries",
+            )
+            .mockRejectedValueOnce(new Error("down"));
+          const [key, name] = await Promise.all([
+            call("post", PATH, headers, { values: { api_key: `${API_KEY}-2` } }),
+            call("post", PATH, headers, { values: { from_name: "Shop 2" } }),
+          ]);
+          spy.mockRestore();
+          expect([key.status, name.status].filter((s) => s === 200)).toHaveLength(1);
+          expect((await store().getConfig("email"))!.values).toMatchObject({
+            api_key: key.status === 200 ? `${API_KEY}-2` : API_KEY,
+            from_name: name.status === 200 ? "Shop 2" : "Shop",
+          });
+        });
+
+        it("409 try again, nothing saved, while the connector stays busy", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", PATH, headers, { values: VALUES });
+          const locking = getContainer().resolve(Modules.LOCKING);
+          await locking.acquire("integration:email", { ownerId: "test" });
+          const res = await call("post", PATH, headers, { values: { from_name: "Late" } });
+          await locking.release("integration:email", { ownerId: "test" });
+          expect(res.status).toBe(409);
+          expect(res.data.message).toMatch(/Try again in a moment/);
+          expect((await store().getConfig("email"))!.values.from_name).toBe("Shop");
+        });
+      });
+
       it("refuses bad input without saving anything", async () => {
         const { headers } = await staffUser(getContainer(), "owner");
         const post = (body: object) => call("post", "/admin/integrations/email", headers, body);
@@ -131,6 +250,121 @@ medusaIntegrationTestRunner({
         ).toBe(403);
         expect((await call("get", "/admin/integrations", sales.headers)).status).toBe(403);
         expect((await call("get", "/admin/integrations/email", sales.headers)).status).toBe(403);
+      });
+
+      describe("the admin access, email, payment and courier connectors are Owner only", () => {
+        const PATH = "/admin/integrations/cloudflare_access";
+        const ACCOUNT = "a".repeat(32);
+        const denials = () =>
+          getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "integration.denied" });
+        const row = () =>
+          getContainer()
+            .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+            .getRow("cloudflare_access");
+
+        it("refuses the Developer on every write, saves nothing and audits it", async () => {
+          const { headers, user } = await staffUser(getContainer(), "developer");
+          const attempts: [string, object][] = [
+            [PATH, { values: { account_id: ACCOUNT } }], // save
+            [PATH, { values: { account_id: "" } }], // clear
+            [PATH, { surprise: 1 }], // refused before the body is checked
+            [PATH.replace("_", "%5F"), { values: { account_id: ACCOUNT } }],
+            [PATH.replace("integrations", "Integrations"), { values: { account_id: ACCOUNT } }],
+          ];
+          for (const [path, body] of attempts) {
+            const res = await call("post", path, headers, body);
+            expect(res.status).toBe(403);
+            expect(res.data.required).toEqual(["staff.manage"]);
+          }
+          expect(await row()).toBeNull();
+
+          const entries = await denials();
+          expect(entries).toHaveLength(attempts.length);
+          for (const e of entries) {
+            expect(e).toMatchObject({
+              actor_user_id: user.id,
+              actor_role: "developer",
+              entity_type: "integration_connector",
+              entity_id: "cloudflare_access",
+              after: { method: "POST", required: "staff.manage" },
+            });
+          }
+          expect(JSON.stringify(entries)).not.toContain(ACCOUNT);
+          // Any route below the connector (for example a connection test) is refused as well.
+          expect((await call("post", `${PATH}/test`, headers, {})).status).toBe(403);
+
+          // It stays readable, and says which permission a change needs.
+          const seen = await call("get", PATH, headers);
+          expect(seen.status).toBe(200);
+          expect(seen.data.integration.edit_requires).toBe("staff.manage");
+        });
+
+        it("refuses the Developer on the email connector and audits it; the Owner may change it", async () => {
+          const container = getContainer();
+          const { headers } = await staffUser(container, "developer");
+          const owner = await staffUser(container, "owner");
+          const path = "/admin/integrations/email";
+          expect((await call("post", path, owner.headers, { values: VALUES })).status).toBe(200);
+          for (const values of [{ api_key: `${API_KEY}-2` }, { reply_to: "" }]) {
+            const res = await call("post", path, headers, { values });
+            expect(res.status).toBe(403);
+            expect(res.data.required).toEqual(["staff.manage"]);
+          }
+          const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+          expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
+          const entries = await denials();
+          expect(entries).toHaveLength(2);
+          for (const e of entries) {
+            expect(e).toMatchObject({ actor_role: "developer", entity_id: "email" });
+          }
+          expect(JSON.stringify(entries)).not.toContain(API_KEY);
+        });
+
+        it.each(["sslcommerz", "bkash", "pathao", "steadfast"])(
+          "refuses the Developer on %s and audits it; the Owner may change it",
+          async (slug) => {
+            const container = getContainer();
+            const developer = await staffUser(container, "developer");
+            const owner = await staffUser(container, "owner");
+            const path = `/admin/integrations/${slug}`;
+            const values: Record<string, string> = ["pathao", "steadfast"].includes(slug)
+              ? { mode: "off" }
+              : { enabled: "off", mode: "sandbox" };
+            const refused = await call("post", path, developer.headers, { values });
+            expect(refused.status).toBe(403);
+            expect(refused.data.required).toEqual(["staff.manage"]);
+            const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+            expect(await service.getRow(slug)).toBeNull();
+            const entries = await denials();
+            expect(entries).toHaveLength(1);
+            expect(entries[0]).toMatchObject({ actor_role: "developer", entity_id: slug });
+            expect((await call("post", path, owner.headers, { values })).status).toBe(200);
+          },
+        );
+
+        it("accepts a save and a clear from the Owner", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          // Not fully configured, so nothing is sent to Cloudflare.
+          const saved = await call("post", PATH, headers, { values: { account_id: ACCOUNT } });
+          expect(saved.status).toBe(200);
+          expect(saved.data.access_sync).toBe("not_configured");
+          expect(field(saved.data, "account_id")).toBe(ACCOUNT);
+          const cleared = await call("post", PATH, headers, { values: { account_id: "" } });
+          expect(cleared.status).toBe(200);
+          expect(await denials()).toHaveLength(0);
+        });
+
+        it("leaves the other connectors open to the Developer", async () => {
+          const { headers } = await staffUser(getContainer(), "developer");
+          const ga4 = await call("post", "/admin/integrations/ga4", headers, {
+            values: { measurement_id: "G-ABC123XYZ9" },
+          });
+          expect(ga4.status).toBe(200);
+          expect(ga4.data.integration.edit_requires).toBeNull();
+          expect(await denials()).toHaveLength(0);
+        });
       });
     });
   },

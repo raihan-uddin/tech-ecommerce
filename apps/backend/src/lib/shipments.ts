@@ -69,7 +69,7 @@ export function shipmentView(f: FulfillmentRow, templates: Record<string, string
   };
 }
 
-/** One fulfilment with its order id, for the shipped email. */
+/** One fulfilment with its order id, for the shipped and parcel status emails. */
 export async function readShipment(container: MedusaContainer, fulfillmentId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "fulfillment",
@@ -78,5 +78,9 @@ export async function readShipment(container: MedusaContainer, fulfillmentId: st
   });
   const f = data[0] as (FulfillmentRow & { order?: { id: string } | null }) | undefined;
   if (!f?.order?.id) return null;
-  return { orderId: f.order.id, shipment: shipmentView(f, await trackingTemplates(container)) };
+  return {
+    orderId: f.order.id,
+    canceled: !!f.canceled_at,
+    shipment: shipmentView(f, await trackingTemplates(container)),
+  };
 }

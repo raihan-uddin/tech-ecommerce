@@ -153,7 +153,7 @@ export function SeoMetricsSection() {
         title={{ en: "Search metrics", bn: "সার্চ মেট্রিক্স" }}
         help={{
           en: "The last 28 days in Search Console, ending yesterday. The shop refreshes this at 04:00. Bing is not called. Merchant Center stays the badge above.",
-          bn: "Search Console-এ গত ২৮ দিন, গতকাল পর্যন্ত। শপ এটি ০৪:০০-এ রিফ্রেশ করে। Bing-কে কল করা হয় না। Merchant Center উপরের ব্যাজ-ই থাকে।",
+          bn: "Search Console-এ গত 28 দিন, গতকাল পর্যন্ত। শপ এটি 04:00-এ রিফ্রেশ করে। Bing-কে কল করা হয় না। Merchant Center উপরের ব্যাজ-ই থাকে।",
         }}
         actions={
           canPublish ? (
@@ -238,7 +238,7 @@ export function SeoMetricsSection() {
             <Label htmlFor="seo-keywords" size="small">
               {t({
                 en: "Keywords, one per line, up to 50",
-                bn: "কীওয়ার্ড, প্রতি লাইনে একটি, সর্বোচ্চ ৫০টি",
+                bn: "কীওয়ার্ড, প্রতি লাইনে একটি, সর্বোচ্চ 50টি",
               })}
             </Label>
             <Textarea

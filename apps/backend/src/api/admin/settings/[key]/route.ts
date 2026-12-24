@@ -2,9 +2,14 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../lib/audit/actor";
 import { loadPalettes } from "../../../../lib/client";
-import { builderVariantProblem } from "../../../../lib/builder-settings";
+import { builderSettingsProblem, savedSecurity } from "../../../../lib/builder-settings";
 import { campaignPagesProblem } from "../../../../lib/campaign-pages";
 import { bannerImageProblem, bannerProductProblem } from "../../../../lib/home-banners";
+import {
+  loadNotifications,
+  nextReviewRequestSince,
+  type NotificationsSettings,
+} from "../../../../lib/notifications/gate";
 import { nextHoldSince } from "../../../../lib/pickup-hold";
 import { needTileCategoryProblem } from "../../../../lib/shop-by-need";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
@@ -63,7 +68,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * slide's linked product (issue 330) must be a published product.
  * `payments` (issue 1115): method logos likewise.
  * `shop_by_need` (issue 1271): every tile's category must exist.
- * `builder` (issue 566): the Builder rules; every accessory must be an existing product variant.
+ * `builder` (issues 566, 606): the Builder rules; every chosen product must exist and glass doors
+ * take a U-bracket. A value without `security` leaves the saved one as it is.
  * `campaign_pages` (issue 244): photos as home banners; categories and products must exist.
  */
 export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaResponse) {
@@ -103,6 +109,13 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
     if (since) check.value.pickup_hold_since = since;
     else delete check.value.pickup_hold_since;
   }
+  // Review request (issue 559): the server stamps when the email was switched on.
+  if (key === "notifications") {
+    const previous = await loadNotifications(req.scope);
+    const since = nextReviewRequestSince(previous, check.value as NotificationsSettings);
+    if (since) check.value.review_request_since = since;
+    else delete check.value.review_request_since;
+  }
   if (key === "home_banners") {
     const problem =
       (await bannerProductProblem(req.scope, check.value)) ??
@@ -130,9 +143,15 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
     }
   }
   if (key === "builder") {
-    const problem = await builderVariantProblem(
+    // A form from before the Security builder (issue 606) sends no `security`: the saved one stays.
+    const saved = await savedSecurity(req.scope);
+    if (saved && !Object.hasOwn(req.body!.value as object, "security")) {
+      check.value.security = saved;
+    }
+    const problem = await builderSettingsProblem(
       req.scope,
-      (check.value as { accessories: Record<string, string | null> }).accessories,
+      check.value as unknown as Parameters<typeof builderSettingsProblem>[1],
+      saved,
     );
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });

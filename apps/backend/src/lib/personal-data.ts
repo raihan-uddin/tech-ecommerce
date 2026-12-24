@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "./bd-mobile";
+import { emailHash } from "./email-opt-out";
 
 // A customer's personal data, for an access request ("send me what you hold") and an erasure
 // request ("delete my data"), security review M2. Staff side, Owner only, every run audited
@@ -54,6 +55,9 @@ const PRICE_MATCH = `(customer_id = :id or lower(email) = lower(:email))`;
  * only, never `customer_id`, so another person's ticket is not included.
  */
 const CONTACT_MATCH = `(lower(email) = lower(:email) or (cast(:phone as text) is not null and phone = :phone))`;
+/** The return-item actions of the customer's orders: `internal_note` holds the return's note. */
+const RETURN_NOTE_ACTIONS = `action = 'RETURN_ITEM' and internal_note is not null
+  and order_id in (select id from "order" where customer_id = :id)`;
 /**
  * Builder leads (issue 610) are a guest form with a mobile and no email or customer id: matched by
  * the customer's phone only.
@@ -176,11 +180,40 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from customer_email_confirmation where customer_id = ? and deleted_at is null`,
     [customerId],
   );
+  // By address, not by account (issue 1738). The erase keeps these rows on purpose: they hold a
+  // hash and say "do not write to this address", which must outlive the account.
+  const emailOptOuts = who.email
+    ? await q(
+        `select topic, created_at from email_opt_out
+          where email_hash = ? and deleted_at is null order by created_at`,
+        [emailHash(who.email)],
+      )
+    : [];
   const quotations = await q(
     `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
             accepted_at
        from quotation where customer_id = ? and deleted_at is null order by quoted_at`,
     [customerId],
+  );
+  // What the customer wrote when asking for a return (issue 230): on the open change's action, and
+  // copied to the return item once staff confirm. Requests staff cancelled are soft-deleted but
+  // still held, so they are listed too. Returns begun by staff hold staff notes: left out.
+  const returnNotes = await q(
+    `select order_number, note, min(created_at) as created_at from (
+       select o.display_id as order_number, a.internal_note as note, a.created_at
+         from order_change_action a
+         join order_change c on c.id = a.order_change_id
+         join "order" o on o.id = c.order_id
+        where o.customer_id = :id and c.created_by = :id and a.action = 'RETURN_ITEM'
+       union all
+       select o.display_id, ri.note, ri.created_at
+         from return_item ri
+         join "return" r on r.id = ri.return_id
+         join "order" o on o.id = r.order_id
+        where o.customer_id = :id and r.created_by = :id
+     ) notes
+      where note is not null group by order_number, note order by created_at`,
+    { id: customerId },
   );
 
   const { id, email, phone, first_name, last_name, company_name, has_account, created_at } =
@@ -204,6 +237,8 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     quotations,
     email_changes: emailChanges,
     email_confirmation: emailConfirmation,
+    return_notes: returnNotes,
+    email_opt_outs: emailOptOuts,
   };
 }
 
@@ -292,6 +327,19 @@ export async function erasePersonalData(
       `update cart set email = null, updated_at = now() where customer_id = :id`,
       { id: customerId },
     );
+    out.return_notes =
+      (await run(
+        `update order_change_action set internal_note = null, updated_at = now()
+          where ${RETURN_NOTE_ACTIONS}`,
+        { id: customerId },
+      )) +
+      (await run(
+        `update return_item set note = null, updated_at = now()
+          where note is not null and return_id in
+                (select r.id from "return" r join "order" o on o.id = r.order_id
+                  where o.customer_id = :id)`,
+        { id: customerId },
+      ));
     out.notifications = await run(
       `update notification set "to" = 'erased', updated_at = now()
         where receiver_id = :id or "to" = :email or (cast(:phone as text) is not null and "to" = :phone)`,

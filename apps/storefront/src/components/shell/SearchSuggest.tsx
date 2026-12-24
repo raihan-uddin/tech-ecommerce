@@ -546,7 +546,7 @@ export function SearchSuggest({
                         <span className="flex min-w-0 flex-col">
                           {/* Two lines: similar models differ at the end of the name. */}
                           <span
-                            lang="en"
+                            lang={p.lang}
                             className={`line-clamp-2 text-fg-primary ${overlay ? "text-caption font-semibold" : "text-body font-medium"}`}
                           >
                             {p.title}

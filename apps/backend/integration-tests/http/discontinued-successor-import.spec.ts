@@ -313,6 +313,8 @@ medusaIntegrationTestRunner({
           // One entry for the file, with exactly the products that lost their mark.
           const [entry] = await markEntries(1);
           expect(entry).toMatchObject({
+            actor_user_id: manager.user.id,
+            actor_role: "manager",
             entity_type: "product",
             entity_id: null,
             after: { content_status: null, count: 3 },

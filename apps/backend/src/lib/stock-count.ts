@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { sellableLocations } from "./stock-state";
 
 /**
  * Stock count upload (#318): a `sku,location,quantity` CSV sets the stocked quantity of many
@@ -28,6 +29,10 @@ const pkg = require(specifier) as CountPackage;
 export const TEMPLATE_COLUMNS = ["sku", "location", "quantity", "name"] as const;
 export const MAX_ROWS = 5000;
 
+/** Shown to staff (বাংলা in src/admin/lib/sdk.ts). */
+export const STOCK_MOVED_MESSAGE =
+  "Stock has changed since the preview. Count the products that were sold or received again, then upload.";
+
 export type CountChange = {
   line: number;
   sku: string;
@@ -43,10 +48,14 @@ export type CountChange = {
 
 export type CountPreview = {
   locations: string[];
+  /** The names of the locations the shop does not sell from (issue 1761). */
+  not_sold: string[];
   /** Rows with a SKU and a quantity. */
   counted: number;
   changes: CountChange[];
+  /** Rows whose stock already is the counted number. */
   unchanged: number;
+  correct: { sku: string; location: string }[];
   /** Rejected rows: never applied. `stock_not_tracked` = the product's stock is not managed. */
   issues: Issue[];
   /** Ties an apply to this exact diff: stock that moved in between is noticed (409). */
@@ -83,9 +92,10 @@ export async function previewStockCount(
       `Too many rows: ${rows.length}. Upload at most ${MAX_ROWS} at a time.`,
     );
   }
-  const locations = await container
-    .resolve(Modules.STOCK_LOCATION)
-    .listStockLocations({}, { select: ["id", "name"] });
+  const [locations, sellable] = await Promise.all([
+    container.resolve(Modules.STOCK_LOCATION).listStockLocations({}, { select: ["id", "name"] }),
+    sellableLocations(container),
+  ]);
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
     fields: [
@@ -107,7 +117,7 @@ export async function previewStockCount(
   );
   const issues = [...checked.issues];
   const changes: CountChange[] = [];
-  let unchanged = 0;
+  const correct: CountPreview["correct"] = [];
   for (const c of checked.counted) {
     const v = bySku.get(c.sku)!;
     const items = v.inventory_items ?? [];
@@ -125,7 +135,7 @@ export async function previewStockCount(
     const level = items[0]!.inventory?.location_levels?.find((l) => l.location_id === location.id);
     const from = Number(level?.stocked_quantity ?? 0);
     if (from === c.quantity) {
-      unchanged++;
+      correct.push({ sku: c.sku, location: location.name });
       continue;
     }
     changes.push({
@@ -146,9 +156,11 @@ export async function previewStockCount(
     .digest("hex");
   return {
     locations: locations.map((l) => l.name),
+    not_sold: locations.filter((l) => sellable && !sellable.has(l.id)).map((l) => l.name),
     counted: checked.counted.length,
     changes,
-    unchanged,
+    unchanged: correct.length,
+    correct,
     issues,
     token,
   };

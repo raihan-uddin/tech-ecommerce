@@ -5,7 +5,7 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
-import { CartDrawerHost } from "../../components/cart/CartDrawer.tsx";
+import { CartDrawerLazy } from "../../components/cart/CartDrawerLazy.tsx";
 import { FontPreload } from "../../lib/font-preload.tsx";
 import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
@@ -15,6 +15,7 @@ import { LocaleSwitch } from "../../components/shell/LocaleSwitch.tsx";
 import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
 import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx";
 import { routing } from "../../i18n/routing.ts";
+import { CART_DRAWER_KEYS } from "../../lib/cart-drawer-keys.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import {
@@ -41,32 +42,6 @@ import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
-
-/** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
-const CART_DRAWER_KEYS = [
-  "added",
-  "addedToast",
-  "checkoutShort",
-  "close",
-  "continue",
-  "decrease",
-  "drawerNote",
-  "drawerTitle",
-  "emptyTitle",
-  "error",
-  "freeDeliveryProgress",
-  "freeDeliveryRemaining",
-  "freeDeliveryUnlocked",
-  "increase",
-  "metreUnit",
-  "quantity",
-  "quantityOf",
-  "removeItem",
-  "stock",
-  "subtotal",
-  "undo",
-  "viewCart",
-] as const;
 
 function pickMessages<T extends Record<string, unknown>>(all: T, keys: readonly string[]) {
   return Object.fromEntries(keys.filter((k) => k in all).map((k) => [k, all[k]]));
@@ -259,7 +234,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                   reject: tConsent("reject"),
                 }}
               />
-              <CartDrawerHost freeOver={storefront?.delivery?.free_over ?? null} />
+              <CartDrawerLazy freeOver={storefront?.delivery?.free_over ?? null} />
               {saleBar}
               <Header
                 locale={locale}

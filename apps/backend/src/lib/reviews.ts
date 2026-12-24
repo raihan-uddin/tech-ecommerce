@@ -8,6 +8,8 @@ import {
 import { z } from "@medusajs/framework/zod";
 import { REVIEWS_MODULE } from "../modules/reviews";
 import type ReviewsModuleService from "../modules/reviews/service";
+import { publicCustomerName } from "./customer-name";
+import { publicStaffName } from "./staff-name";
 
 // Product reviews and questions, store side (issue 903). What leaves a store route is built here:
 // the public name and the text, never a customer id, email, phone or full name.
@@ -50,6 +52,7 @@ export function pageParams(query: unknown) {
     .object({
       limit: z.coerce.number().int().min(1).max(50).default(10),
       offset: z.coerce.number().int().min(0).default(0),
+      faq: z.enum(["1"]).optional(), // questions only (issue 327)
     })
     .safeParse(query);
   if (!parsed.success) {
@@ -145,14 +148,14 @@ type ReviewRow = {
   updated_at: Date | string;
 };
 
-/** A review as the product page shows it. */
+/** A review as the product page shows it. `author` null = a neutral "Customer" (lib/customer-name). */
 export function reviewView(r: ReviewRow) {
   return {
     id: r.id,
     rating: r.rating,
     title: r.title,
     text: r.text,
-    author: r.author_name,
+    author: publicCustomerName(r.author_name),
     verified_purchase: true, // only buyers can write one
     created_at: r.created_at,
     updated_at: r.updated_at,
@@ -166,18 +169,23 @@ type QuestionRow = {
   author_name: string | null;
   answer: string | null;
   answered_at: Date | string | null;
+  answered_by?: string | null;
   created_at: Date | string;
 };
 
-/** An answered question as the product page shows it. */
+/**
+ * An answered question as the product page shows it. `answered_by` is the staff member's display
+ * name, or null when the shop answered (issue 327) or the saved name is an email or an id (issue 1736).
+ */
 export function questionView(q: QuestionRow) {
   return {
     id: q.id,
     question: q.question,
-    author: q.author_name,
+    author: publicCustomerName(q.author_name),
     created_at: q.created_at,
     answer: q.answer,
     answered_at: q.answered_at,
+    answered_by: publicStaffName(q.answered_by),
   };
 }
 

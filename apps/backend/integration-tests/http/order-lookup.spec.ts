@@ -234,12 +234,12 @@ medusaIntegrationTestRunner({
         expect((await lookup(body)).status).toBe(200);
 
         // A number staff typed before the 6-character rule: never matched by the lookup, still
-        // shown on the order found by its number.
+        // shown on the order found by its number. A number with other characters: the same miss.
         await pg.raw(
           `update fulfillment_label set tracking_number = 'NA' where fulfillment_id = ?`,
           [fulfillmentId],
         );
-        for (const tracking_number of ["NA", "-", "PA123", " PA123 "]) {
+        for (const tracking_number of ["NA", " PA123 ", "PA12\u000034", "PA12 34"]) {
           await miss({ tracking_number, phone: PHONE });
         }
         // The rule is only for a new label: the old parcel can still be marked delivered.

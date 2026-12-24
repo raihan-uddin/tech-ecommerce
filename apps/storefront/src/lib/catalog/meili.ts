@@ -1,3 +1,4 @@
+import type { HeroPick } from "./hero.ts";
 import type { ListingState, OutOfStockMode } from "./listing.ts";
 import { productStock, type ApiStockState, type CardProduct } from "./products.ts";
 
@@ -21,6 +22,8 @@ export interface IndexDoc {
   id: string;
   handle: string;
   title: string;
+  /** The Bangla name (issue 1714). Missing: none written, or indexed before the field existed. */
+  title_bn?: string;
   thumbnail?: string | null;
   price?: number | null;
   call_for_price?: boolean;
@@ -54,6 +57,7 @@ const FIELDS = [
   "id",
   "handle",
   "title",
+  "title_bn",
   "thumbnail",
   "price",
   "compare_at",
@@ -218,6 +222,10 @@ export function facetQueries(query: IndexQuery) {
   return out;
 }
 
+/** The photo a card shows, or null (`needs_photo`, or no thumbnail). */
+const hitPhoto = (d: Pick<IndexDoc, "thumbnail" | "needs_photo">): string | null =>
+  d.needs_photo === true || !d.thumbnail ? null : d.thumbnail;
+
 export function hitToCard(d: IndexDoc): CardProduct {
   const { stock, quantity, expectedDate } = productStock(d);
   const price = d.call_for_price || typeof d.price !== "number" ? null : d.price;
@@ -227,7 +235,8 @@ export function hitToCard(d: IndexDoc): CardProduct {
     ...(d.has_options === true ? { hasOptions: true } : {}),
     path: `/${d.handle}`,
     title: d.title,
-    image: d.needs_photo === true || !d.thumbnail ? null : d.thumbnail,
+    ...(d.title_bn ? { titleBn: d.title_bn } : {}),
+    image: hitPhoto(d),
     price,
     ...(price !== null && typeof d.compare_at === "number" && d.compare_at > price
       ? { compareAt: d.compare_at }
@@ -282,28 +291,43 @@ export function toIndexResult(
   };
 }
 
-/** Hits read per category: products sold by the metre are not filterable, so they are skipped. */
-export const LOWEST_PRICE_HITS = 10;
+/** Hits read per query: neither per-metre products nor missing photos are filterable. */
+export const HERO_PICK_HITS = 10;
 
 /**
- * Home hero "Starting ৳X" (issue 879): one query per category, the cheapest products a shopper
- * can buy now (in stock, with a price) first. Index fields: modules-and-apis §2.1.
+ * Home page category picks (issues 879, 1582), two queries per category, in this order: the
+ * cheapest products a shopper can buy now (in stock, with a price), for the price and the photo;
+ * then the category in the index's own order, for a photo when none of those has one. That order
+ * is by stock before photo, so both can miss a photo the category has: the page then scans that
+ * category (`pickOrScan`). Index fields: modules-and-apis §2.1.
  */
-export function lowestPriceQueries(handles: readonly string[], indexUid: string) {
-  return handles.map((h) => ({
-    indexUid,
-    q: "",
-    filter: `category_handles = ${quote(h)} AND in_stock = true AND call_for_price = false`,
-    sort: ["price:asc"],
-    hitsPerPage: LOWEST_PRICE_HITS,
-    attributesToRetrieve: ["price", "per_metre"],
-  }));
+export function heroPickQueries(handles: readonly string[], indexUid: string) {
+  return handles.flatMap((h) => {
+    const category = `category_handles = ${quote(h)}`;
+    const base = { indexUid, q: "", hitsPerPage: HERO_PICK_HITS };
+    return [
+      {
+        ...base,
+        filter: [category, "in_stock = true", "call_for_price = false"],
+        sort: ["price:asc"],
+        attributesToRetrieve: ["price", "per_metre", "thumbnail", "needs_photo"],
+      },
+      { ...base, filter: [category], attributesToRetrieve: ["thumbnail", "needs_photo"] },
+    ];
+  });
 }
 
+type PickHit = Pick<IndexDoc, "price" | "per_metre" | "thumbnail" | "needs_photo">;
+
 /**
- * The lowest price among a category's hits (cheapest first), skipping products sold by the metre
- * (a per-metre price would understate every other product); null when none qualifies.
+ * One category's pick from its two queries' hits, by the same rule as `heroPick`. Products sold by
+ * the metre are skipped (a per-metre price would understate every other product); no price when no
+ * other product qualifies.
  */
-export function lowestPrice(hits: readonly Pick<IndexDoc, "price" | "per_metre">[]): number | null {
-  return hits.find((h) => !h.per_metre && typeof h.price === "number")?.price ?? null;
+export function indexHeroPick(cheapest: readonly PickHit[], any: readonly PickHit[]): HeroPick {
+  const buyable = cheapest.filter((h) => !h.per_metre && typeof h.price === "number");
+  return {
+    from: buyable[0]?.price ?? null,
+    photo: [...buyable, ...any].find((h) => hitPhoto(h))?.thumbnail ?? null,
+  };
 }

@@ -14,6 +14,14 @@ import type { CancelResult } from "../../lib/order-cancel.ts";
 
 const REASON_MAX = 500;
 
+/** The message key of each refusal. */
+const MESSAGE = {
+  canceled: "canceled",
+  packed: "packed",
+  paid_online: "paidOnline",
+  change_open: "changeOpen",
+} as const;
+
 export function CancelOrder({
   number,
   cancel,
@@ -53,7 +61,7 @@ export function CancelOrder({
     !result || result.status === "cancelled"
       ? null
       : result.status === "refused"
-        ? t(result.reason === "paid_online" ? "paidOnline" : result.reason)
+        ? t(MESSAGE[result.reason])
         : result.status === "rate"
           ? t("rate", { minutes: String(result.minutes) })
           : t(result.status);

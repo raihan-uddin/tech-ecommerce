@@ -19,6 +19,8 @@ const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8,
 // mobile run side by side), so each sees only its own rows.
 const NONE = "prod_21";
 const SEEDED = "prod_23";
+const FAQ = "prod_28";
+const HIDDEN_NAMES = "prod_22";
 const flowProduct = (info: TestInfo, desktop: string, mobile: string) =>
   info.project.name === "mobile" ? mobile : desktop;
 
@@ -170,6 +172,35 @@ test("approved reviews: rating row, summary, distribution, list with Show more, 
   expect(ld.review[1]!.reviewBody).toBe(MARKUP);
 
   expect(await axeViolations(page)).toEqual([]);
+});
+
+test("a reviewer's name that is an email or a phone is shown as Customer / ক্রেতা, nowhere as typed", async ({
+  page,
+  request,
+}) => {
+  const handle = await handleOf(request, HIDDEN_NAMES);
+  const names = ["buyer@example.test", "+880 1711 000100", "০১৭১১০০০১০০"];
+  await hook(request, "reviews/seed", {
+    product_id: HIDDEN_NAMES,
+    reviews: names.map((author) => ({ rating: 5, author, text: "Works well at the shop." })),
+    questions: names.map((author) => ({ author, question: "Does it work?", answer: "Yes." })),
+  });
+  await revalidate(request, handle);
+  for (const [path, tab, customer] of [
+    [`/${handle}`, /^Reviews/, "Customer"],
+    [`/bn/${handle}`, /^রিভিউ/, "ক্রেতা"],
+  ] as const) {
+    await page.goto(path);
+    const items = (await openTab(page, tab)).getByTestId("review");
+    await expect(items).toHaveCount(3);
+    for (const item of await items.all())
+      await expect(item.getByText(customer, { exact: true })).toBeVisible();
+    const ld = (await productLd(page)) as { review: { author: { name: string } }[] };
+    expect(ld.review.map((r) => r.author.name)).toEqual([customer, customer, customer]);
+    // Not in the page's source either (the data sent with it).
+    const html = await (await request.get(path)).text();
+    for (const name of names) expect(html).not.toContain(name);
+  }
 });
 
 test("answered questions: the count link opens the tab, questions show with their answers", async ({
@@ -331,4 +362,113 @@ test("a customer asks a question: it shows once staff answered it", async ({
   panel = await openTab(page, /Questions \(1\)/);
   await expect(panel.getByTestId("question")).toContainText("Q: Is the power adapter in the box?");
   await expect(panel.getByTestId("question")).toContainText("A: Yes, a 12V adapter.");
+});
+
+// Product FAQ (issue 327): the answered questions staff marked "Show in product FAQ", and the
+// FAQPage JSON-LD built from the same rows.
+const ATTACK = "</script><script>window.__faq_attack = 1</script><b>bold</b>";
+const FAQ_ROWS = [
+  {
+    question: "Does it work with a Dahua NVR?",
+    answer: "Yes, over ONVIF.\nAsk us before mixing brands.",
+    answered_by: "Tania Rahman",
+    faq: true,
+  },
+  { question: `Is it ${ATTACK} safe?`, answer: `Yes. ${ATTACK}`, faq: true },
+  { question: "Can it record without an NVR?", answer: "Yes, on a microSD card." },
+];
+
+for (const prefix of ["", "/bn"]) {
+  test(`product FAQ ${prefix || "/"}: the block shows the marked questions, and FAQPage says exactly what it shows`, async ({
+    page,
+    request,
+  }) => {
+    const handle = await handleOf(request, FAQ);
+    await hook(request, "reviews/seed", { product_id: FAQ, questions: FAQ_ROWS });
+    await revalidate(request, handle);
+    const response = await page.goto(`${prefix}/${handle}`);
+
+    const block = page.getByTestId("product-faq");
+    await expect(
+      block.getByRole("heading", {
+        name: prefix ? "সাধারণ জিজ্ঞাসা" : "Frequently asked questions",
+      }),
+    ).toBeVisible();
+    // Only the two marked questions, newest first; the third stays in the Questions tab only.
+    const items = block.getByTestId("product-faq-item");
+    await expect(items).toHaveCount(2);
+    await expect(block).not.toContainText("Can it record without an NVR?");
+    await expect(
+      page.getByRole("tab", { name: prefix ? /প্রশ্ন \(/ : "Questions (3)" }),
+    ).toBeVisible();
+
+    // Markup in a question or answer is text: nothing ran, no element came from it.
+    await expect(block.locator("b, script")).toHaveCount(0);
+    expect(await page.evaluate(() => "__faq_attack" in window)).toBe(false);
+
+    // What the block shows, opened: question, answer, who answered.
+    const shown: { question: string; answer: string; by: string }[] = [];
+    for (const item of await items.all()) {
+      await item.locator("summary").click();
+      shown.push({
+        question: (await item.getByTestId("product-faq-question").textContent())!,
+        answer: (await item.getByTestId("product-faq-answer").textContent())!,
+        by: (await item.locator("p").last().textContent())!,
+      });
+    }
+    expect(shown.map((s) => s.question).sort()).toEqual(
+      [FAQ_ROWS[0]!.question, FAQ_ROWS[1]!.question].sort(),
+    );
+    const staff = shown.find((s) => s.question === FAQ_ROWS[0]!.question)!;
+    expect(staff.answer).toBe(FAQ_ROWS[0]!.answer);
+    expect(staff.by).toContain("Tania Rahman");
+
+    // One FAQPage block, with exactly those questions and answers and nothing else.
+    const blocks = await page.locator('main script[type="application/ld+json"]').allTextContents();
+    const pages = blocks
+      .map((b) => JSON.parse(b) as Record<string, unknown>)
+      .filter((b) => b["@type"] === "FAQPage");
+    expect(pages).toHaveLength(1);
+    const entities = pages[0]!.mainEntity as {
+      name: string;
+      acceptedAnswer: { text: string; author: { "@type": string; name: string } };
+    }[];
+    expect(
+      entities
+        .map((e) => ({ question: e.name, answer: e.acceptedAnswer.text }))
+        .sort((a, b) => a.question.localeCompare(b.question)),
+    ).toEqual(
+      shown
+        .map(({ question, answer }) => ({ question, answer }))
+        .sort((a, b) => a.question.localeCompare(b.question)),
+    );
+    for (const e of entities) {
+      const row = shown.find((s) => s.question === e.name)!;
+      expect(row.by).toContain(e.acceptedAnswer.author.name);
+    }
+    expect(entities.find((e) => e.name === FAQ_ROWS[0]!.question)!.acceptedAnswer.author).toEqual({
+      "@type": "Person",
+      name: "Tania Rahman",
+    });
+    expect(JSON.stringify(pages[0])).not.toContain("Can it record without an NVR?");
+
+    // In the HTML the server sent, the attack text never closes a script element.
+    const html = await response!.text();
+    expect(html).not.toContain("</script><script>window.__faq_attack");
+    expect(html).toContain("\\u003c/script>\\u003cscript>window.__faq_attack");
+
+    expect(await axeViolations(page)).toEqual([]);
+  });
+}
+
+test("a product with no marked question has no FAQ block and no FAQPage markup", async ({
+  page,
+  request,
+}) => {
+  const handle = await seed(request);
+  await page.goto(`/${handle}`);
+  await expect(page.getByRole("tab", { name: "Questions (2)" })).toBeVisible();
+  await expect(page.getByTestId("product-faq")).toHaveCount(0);
+  const blocks = await page.locator('main script[type="application/ld+json"]').allTextContents();
+  expect(blocks.some((b) => b.includes("FAQPage"))).toBe(false);
 });

@@ -20,6 +20,8 @@ export type Courier = {
   tracking_url_template: string | null;
   /** The courier can be booked from the order page (its API connector is switched on). */
   api?: boolean;
+  /** What else the courier's API can do from here, e.g. "cancel". */
+  actions?: string[];
 };
 export const OTHER_COURIER = "other";
 
@@ -34,7 +36,7 @@ export const COURIER_STATUS: Record<string, Text> = {
   handed_to_courier: { en: "Handed to courier", bn: "কুরিয়ারে দেওয়া হয়েছে" },
   in_transit: { en: "In transit", bn: "পথে আছে" },
   at_hub: { en: "At the courier hub", bn: "কুরিয়ারের হাবে আছে" },
-  out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারির জন্য বের হয়েছে" },
+  out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
   delivered: { en: "Delivered", bn: "ডেলিভারি হয়েছে" },
   failed_attempt: { en: "Delivery attempt failed", bn: "ডেলিভারির চেষ্টা ব্যর্থ হয়েছে" },
   returning: { en: "Coming back to the shop", bn: "দোকানে ফেরত আসছে" },
@@ -59,6 +61,16 @@ export function courierStatus(f: Fulfillment): { label: Text; raw: string | null
   const b = f.metadata?.courier_booking as { status?: string; raw_status?: string } | undefined;
   const label = b?.status ? COURIER_STATUS[b.status] : undefined;
   return label ? { label, raw: b?.raw_status ?? null } : null;
+}
+
+/**
+ * The courier of a parcel booked by API that can still be cancelled from here: the courier's API
+ * can cancel and the parcel is not delivered, returned or cancelled yet. Null otherwise.
+ */
+export function cancellableWith(f: Fulfillment, couriers: Courier[]): Courier | null {
+  const b = f.metadata?.courier_booking as { courier?: string; status?: string } | undefined;
+  if (!b?.courier || ["delivered", "returned", "cancelled"].includes(b.status ?? "")) return null;
+  return couriers.find((c) => c.code === b.courier && c.actions?.includes("cancel")) ?? null;
 }
 
 /** The name saved on the shipment: the listed name, or what staff typed for "Other". */
@@ -240,16 +252,24 @@ export function trackingUrlError(url: string): Text | null {
   }
 }
 
-/** The server refuses a shorter tracking number (issue 1619, lib/order-tracking.ts). */
+/** The server refuses other tracking numbers (issues 1619, 1710; lib/order-tracking.ts). */
 const TRACKING_NUMBER_MIN = 6;
+const TRACKING_NUMBER = /^[\x21-\x7e]{1,64}$/;
 
-/** Null while the field is empty (the button is off) or the number is long enough. */
+/** Null while the field is empty (the button is off) or the number can be saved. */
 export function trackingNumberError(tracking: string): Text | null {
-  const n = tracking.trim().length;
-  return n > 0 && n < TRACKING_NUMBER_MIN
+  const number = tracking.trim();
+  if (!number) return null;
+  if (!TRACKING_NUMBER.test(number)) {
+    return {
+      en: "Use only English letters, digits and signs, no spaces, and at most 64 characters",
+      bn: "শুধু ইংরেজি অক্ষর, সংখ্যা ও চিহ্ন দিন; মাঝে ফাঁকা জায়গা রাখবেন না, সর্বোচ্চ 64 অক্ষর",
+    };
+  }
+  return number.length < TRACKING_NUMBER_MIN
     ? {
         en: `Enter the full tracking number (at least ${TRACKING_NUMBER_MIN} characters)`,
-        bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে ৬ অক্ষর)",
+        bn: "পুরো ট্র্যাকিং নম্বর দিন (কমপক্ষে 6 অক্ষর)",
       }
     : null;
 }

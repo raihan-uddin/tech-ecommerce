@@ -184,7 +184,7 @@ export const CMS_EDGE_CACHE = "public, s-maxage=600";
  */
 export function edgeCacheRules(locales: readonly string[], defaultLocale: string) {
   const handle = "[a-z0-9][a-z0-9-]*";
-  const reserved = [...OWN_ROUTES, ...locales, "api", "feeds", "sitemaps", "brand-icon"];
+  const reserved = [...OWN_ROUTES, ...locales, "api", "cms", "feeds", "sitemaps", "brand-icon"];
   const first = `(?!(?:${reserved.join("|")})(?![a-z0-9-]))${handle}`;
   const prefixes = ["", ...locales.filter((l) => l !== defaultLocale).map((l) => `/${l}`)];
   return prefixes

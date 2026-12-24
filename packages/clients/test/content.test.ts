@@ -575,6 +575,8 @@ describe("product shop note and reviewed by (issue 1501)", () => {
     expect(bad("product_content", { take_note_bn: "x".repeat(1001) })).toContain("take_note_bn");
     expect(bad("product_content", { reviewed_by: "x".repeat(121) })).toContain("reviewed_by");
     expect(bad("product_content", { reviewed_by: "<i>Sales</i>" })).toContain("plain text");
+    // Issue 1736: the product page prints it, so the public name rule applies.
+    expect(bad("product_content", { reviewed_by: "staff@example.test" })).toContain("email");
     for (const reviewed_at of ["2026-02-31", "2026-13-01", "20 Dec 2026", "২০২৬-১২-২০"]) {
       expect(bad("product_content", { reviewed_at })).toContain("real date");
     }

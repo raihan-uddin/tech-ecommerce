@@ -240,6 +240,11 @@ describe("shop note and reviewed by (issue 1501)", () => {
     });
   });
 
+  it("never shows an email or a user id saved as the reviewer (issue 1736)", () => {
+    for (const reviewed_by of ["staff@example.test", "user_01JABCDEFGHJKMNPQRSTVWXYZ0"])
+      expect(productContent({ ...meta, reviewed_by }, "en").reviewedBy).toBeNull();
+  });
+
   it("reads the Bangla note on /bn", () => {
     expect(productContent(meta, "bn")).toMatchObject({
       takeNote: "আমাদের শোরুমে পরীক্ষা করা।",

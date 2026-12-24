@@ -70,11 +70,14 @@ function clean<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 }
 
-/** A product card in a list. Call-for-price cards (price null) have no price. */
+/**
+ * A product card in a list. Call-for-price cards (price null) have no price. Always the English
+ * name, so one product is one item in the reports of both languages.
+ */
 export function itemFromCard(p: CardProduct, list?: GaList, index?: number): GaItem {
   return clean({
     item_id: p.id,
-    item_name: text(p.title, 150) ?? p.id,
+    item_name: text(p.titleEn ?? p.title, 150) ?? p.id,
     item_list_id: list?.id,
     item_list_name: list ? text(list.name) : undefined,
     index,
@@ -141,9 +144,13 @@ export function itemFromOrderLine(i: OrderLineLike): GaItem {
 const sumValue = (items: readonly GaItem[]) =>
   Math.round(items.reduce((s, i) => s + (i.price ?? 0) * (i.quantity ?? 1), 0) * 100) / 100;
 
-/** `view_item_list`: the first LIST_MAX cards, each with its list and position. */
+/**
+ * `view_item_list`: the first LIST_MAX cards, each with its list and position. `currency`: the
+ * cards carry a price, and GA4 reads item prices in the event's currency.
+ */
 export function viewItemListParams(products: readonly CardProduct[], list: GaList) {
   return {
+    currency: CURRENCY,
     item_list_id: list.id,
     item_list_name: text(list.name) ?? list.id,
     items: products.slice(0, LIST_MAX).map((p, i) => itemFromCard(p, list, i)),
@@ -152,7 +159,12 @@ export function viewItemListParams(products: readonly CardProduct[], list: GaLis
 
 /** `select_item`: one card of a list. */
 export function selectItemParams(item: GaItem, list: GaList) {
-  return { item_list_id: list.id, item_list_name: text(list.name) ?? list.id, items: [item] };
+  return {
+    currency: CURRENCY,
+    item_list_id: list.id,
+    item_list_name: text(list.name) ?? list.id,
+    items: [item],
+  };
 }
 
 /** `view_item`, `add_to_cart`, `remove_from_cart`: the items and their value. */

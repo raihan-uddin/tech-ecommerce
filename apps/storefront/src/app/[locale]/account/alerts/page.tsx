@@ -6,6 +6,7 @@ import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { AlertCancelButton } from "../../../../components/account/AlertCancelButton.tsx";
+import { ConfirmEmailNotice } from "../../../../components/account/ConfirmEmailNotice.tsx";
 import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx";
 import { CartThumb } from "../../../../components/cart/CartThumb.tsx";
 import { CardAdd } from "../../../../components/listing/CardAdd.tsx";
@@ -46,9 +47,10 @@ export default async function AlertsPage({ params, searchParams }: Props) {
   if (!demandFlags((await getStorefrontSettings())?.demand).notify) notFound();
   const here = withQuery(routes.accountAlerts, sp);
   const customer = await requireCustomer(locale, here);
-  const [t, tProduct, messages, alerts] = await Promise.all([
+  const [t, tProduct, tCart, messages, alerts] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "product" }),
+    getTranslations({ locale, namespace: "cart" }),
     getMessages({ locale }),
     listAlerts(locale, here),
   ]);
@@ -71,6 +73,8 @@ export default async function AlertsPage({ params, searchParams }: Props) {
           {t("alertsIntro")}
         </p>
       </header>
+
+      <ConfirmEmailNotice locale={locale} path={routes.accountAlerts} />
 
       {removed ? (
         <FocusedStatus
@@ -189,6 +193,7 @@ export default async function AlertsPage({ params, searchParams }: Props) {
                             shortLabel={tProduct("add")}
                             ariaLabel={tProduct("addToCartFor", { title: name })}
                             errorLabel={tProduct("addError")}
+                            stockLabel={tCart("stock")}
                           />
                         ) : (
                           <ButtonLink

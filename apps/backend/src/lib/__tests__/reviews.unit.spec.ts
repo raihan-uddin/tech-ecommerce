@@ -11,6 +11,22 @@ describe("reviews: public name and plain text (issue 903)", () => {
     expect(publicName("", "")).toBeNull();
   });
 
+  it.each([
+    "buyer@example.test",
+    "01711000100 U.",
+    "+880",
+    "০১৭১১০০০১০০",
+    "cus_01JABCDEFGHJKMNPQRSTVWXYZ0",
+  ])("a saved name like %s is not shown with the review or question", (author_name) => {
+    const at = new Date(0);
+    const base = { id: "x", author_name, created_at: at, updated_at: at };
+    const review = { ...base, rating: 5, title: null, text: "Fine", reply: null, replied_at: null };
+    const question = { ...base, question: "Is it?", answer: "Yes", answered_at: at };
+    expect(reviewView(review).author).toBeNull();
+    expect(questionView(question).author).toBeNull();
+    expect(reviewView({ ...review, author_name: "Rahim U." }).author).toBe("Rahim U.");
+  });
+
   it("cleans typed text and enforces the length after cleaning", () => {
     const text = plainText(3, 10);
     expect(text.parse("  hello \u0007\u0000 ")).toBe("hello");
@@ -66,7 +82,19 @@ describe("reviews: public name and plain text (issue 903)", () => {
       created_at: at,
     };
     expect(Object.keys(questionView(question)).sort()).toEqual(
-      ["answer", "answered_at", "author", "created_at", "id", "question"].sort(),
+      ["answer", "answered_at", "answered_by", "author", "created_at", "id", "question"].sort(),
     );
+    expect(questionView(question).answered_by).toBeNull(); // the shop answered
+    // Issue 327: the name shown with the answer is all that leaves; no staff identifier does.
+    const signed = {
+      ...question,
+      answered_by: "Tania Rahman",
+      answered_by_id: "user_01STAFF",
+      actor_user_id: "user_01STAFF",
+      staff_email: "staff@example.test",
+      user: { id: "user_01STAFF", email: "staff@example.test" },
+    };
+    expect(questionView(signed).answered_by).toBe("Tania Rahman");
+    expect(JSON.stringify(questionView(signed))).not.toMatch(/user_|@/);
   });
 });

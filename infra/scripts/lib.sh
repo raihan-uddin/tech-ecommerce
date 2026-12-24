@@ -29,7 +29,8 @@ load_env() {
 # send_alert_mail <subject> <body file> <work dir>: emails ALERT_EMAIL_TO over SMTP with curl, the
 # one delivery path of every server-side alert (log-alerts.sh, backup-freshness.sh). The SMTP
 # password reaches curl through a mode-600 config file in <work dir> (the caller removes that
-# directory), never the command line. A failed send returns non-zero.
+# directory), never the command line. A failed send, or one that takes over a minute, returns
+# non-zero.
 send_alert_mail() {
   local subject=$1 body=$2 work=$3 rcpts=() to r
   : "${ALERT_EMAIL_TO:?}" "${ALERT_EMAIL_FROM:?}" "${ALERT_SMTP_URL:?}" "${ALERT_SMTP_USER:?}" "${ALERT_SMTP_PASSWORD:?}"
@@ -43,7 +44,7 @@ send_alert_mail() {
   # Each recipient is one --mail-rcpt (comma-separated list in ALERT_EMAIL_TO).
   IFS=',' read -ra to <<< "$ALERT_EMAIL_TO"
   for r in "${to[@]}"; do rcpts+=(--mail-rcpt "$r"); done
-  curl -fsS --ssl-reqd -K "$work/curl.conf" --mail-from "$ALERT_EMAIL_FROM" "${rcpts[@]}" \
+  curl -fsS --max-time 60 --ssl-reqd -K "$work/curl.conf" --mail-from "$ALERT_EMAIL_FROM" "${rcpts[@]}" \
     --upload-file "$work/mail.txt"
 }
 
@@ -103,6 +104,14 @@ admin_off_problem() { # <cms users> <no mfa>
     echo "⚠⚠⚠ ADMIN_ACCESS_ALLOW_NO_MFA=yes: admin. is open to the internet while $n staff account(s) have no two-factor sign-in"
   fi
   return 0
+}
+
+# Reminder after deploy.sh started the previous release again (docs/runbooks/rollback.md, issue 1741):
+# a release from before the CMS account switch does not know it. Prints nothing for "0", or when
+# there is no count (no CMS, or its database has no such column yet).
+cms_switched_off_note() { # <switched-off CMS accounts> <previous release>
+  [[ ${1:-} =~ ^[1-9][0-9]*$ ]] || return 0
+  echo "⚠ $1 CMS account(s) are switched off. If $2 is older than that switch, follow \"Switched-off CMS accounts\" in docs/runbooks/rollback.md now"
 }
 
 # db_app_role: the Medusa login role, the user part of DATABASE_URL (postgres://medusa:…@…), e.g.

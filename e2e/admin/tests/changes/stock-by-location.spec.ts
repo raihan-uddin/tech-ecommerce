@@ -1,13 +1,28 @@
 import { expect, test } from "@playwright/test";
-import { createProduct, firstLocation, ok, setStock, staffApi, stockAt } from "../../api.ts";
+import {
+  createProduct,
+  firstLocation,
+  ok,
+  setStock,
+  shopChannel,
+  staffApi,
+  stockAt,
+} from "../../api.ts";
 import { openScreen, staffState } from "../../staff.ts";
 
 // Stock by location (issue 315), as the Warehouse / Stock role (limited to the first stock
-// location): the matrix shows the level, "Low stock only" keeps a low product, and a quantity
+// location): the matrix shows the level, "Low, out or to reorder" keeps a low product, and a quantity
 // changed in place is saved. Issue 1615: other locations are shown read-only, the search waits
 // for a pause in the typing, and a save the server refuses shows its reason and changes nothing.
 
 test.use({ storageState: staffState("warehouse_stock") });
+
+// The locations a test makes are taken away again: every location is a column on this screen.
+const made: string[] = [];
+test.afterEach(async () => {
+  const owner = await staffApi("owner");
+  for (const id of made.splice(0)) await ok(await owner.delete(`/admin/stock-locations/${id}`));
+});
 
 test("finds a product, filters to low stock and changes a quantity in place", async ({ page }) => {
   const owner = await staffApi("owner");
@@ -20,7 +35,7 @@ test("finds a product, filters to low stock and changes a quantity in place", as
   await openScreen(page, "/stock-by-location");
   await expect(page.getByRole("columnheader", { name: location.name })).toBeVisible();
   await page.getByPlaceholder("Search product name or SKU").fill(sku);
-  await page.getByLabel("Low stock only").click();
+  await page.getByLabel("Low, out or to reorder").click();
   const row = page.getByRole("row").filter({ hasText: sku });
   await expect(row).toHaveCount(1);
   await expect(row.getByText("Low", { exact: true })).toBeVisible();
@@ -45,6 +60,13 @@ test("sees another location read-only; a refused save shows the server's reason 
   const { stock_location: other } = await ok<{ stock_location: { id: string; name: string } }>(
     await owner.post("/admin/stock-locations", { data: { name: `E2E second branch ${stamp}` } }),
   );
+  made.push(other.id);
+  // The shop sells from it too, so its 7 count (issue 1761).
+  await ok(
+    await owner.post(`/admin/stock-locations/${other.id}/sales-channels`, {
+      data: { add: [await shopChannel(owner)] },
+    }),
+  );
   const item = await setStock(owner, sku, own.id, 2);
   await setStock(owner, sku, other.id, 7);
 
@@ -63,7 +85,9 @@ test("sees another location read-only; a refused save shows the server's reason 
   await asked;
   const row = page.getByRole("row").filter({ hasText: sku });
   await expect(row).toHaveCount(1);
-  expect([...new Set(searches)]).toEqual([sku]);
+  // Longer than the pause it waits for: a second request would have gone out by now.
+  await page.waitForTimeout(1000);
+  expect(searches).toEqual([sku]);
 
   // The other branch's 7 is there to read (2 + 7 is not low), with nothing to click.
   await expect(row.getByRole("cell", { name: "7", exact: true })).toBeVisible();

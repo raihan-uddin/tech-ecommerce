@@ -1,7 +1,10 @@
 import { Breadcrumb, cx, formatNumber, formatPrice } from "@technova/ui";
 import { CompareTrayHost } from "../../../components/compare/CompareTrayHost.tsx";
 import { IconGift } from "@technova/ui/icons";
+import { heroRulesInUse } from "@technova/clients/home-banners";
 import { CategorySupplement } from "../../../components/category/CategorySupplement.tsx";
+import { TrackHeroSignals } from "../../../components/home/TrackHeroSignals.tsx";
+import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { PageLinks } from "../../../components/category/PageLinks.tsx";
 import { ListingBusy, ListingLoadMore } from "../../../components/category/LoadMore.tsx";
 import { ReadMore } from "../../../components/category/ReadMore.tsx";
@@ -559,6 +562,12 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       </nav>
     ) : null;
 
+  // The home hero's rules (issue 139) may ask who viewed this category: recorded in the visitor's
+  // browser, after consent, only while a slide has such a rule.
+  const heroRulesOn = heroRulesInUse(
+    (await getStorefrontSettings().catch(() => null))?.home_banners,
+  );
+
   const itemList = itemListJsonLd(listing.items, listing.from, listing.total, locale, origin);
   return (
     <main
@@ -566,6 +575,9 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       data-page-type="category"
       className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6"
     >
+      {heroRulesOn ? (
+        <TrackHeroSignals categories={[...(parent ? [parent.handle] : []), node.handle]} />
+      ) : null}
       {jsonLd(
         breadcrumbListJsonLd(
           crumbs.map((c) => ({ name: c.label, path: c.path })),

@@ -14,17 +14,24 @@ export type CountChange = {
 export type CountIssue = { line: number; sku: string; problem: string; value: string };
 export type CountPreview = {
   locations: string[];
+  /** The names of the locations the shop does not sell from. */
+  not_sold: string[];
   counted: number;
   changes: CountChange[];
   unchanged: number;
+  /** The rows behind `unchanged`: the stock already is the counted number. */
+  correct: { sku: string; location: string }[];
   issues: CountIssue[];
   token: string;
 };
+export type NotApplied = { line: number; sku: string; location: string; problem: string };
 export type CountResult = {
   batch_id: string | null;
   updated: number;
   unchanged: number;
   issues: CountIssue[];
+  /** Previewed changes that were not written, or may not have been (issue 1726). */
+  not_applied: NotApplied[];
 };
 
 /** Rows shown per table; the totals above the tables always count every row. */
@@ -59,6 +66,23 @@ const PROBLEMS: Record<string, Text> = {
     en: "Stock is not tracked for this product",
     bn: "এই পণ্যের স্টক হিসাব রাখা হয় না",
   },
+  // Not written by an apply (issue 1726)
+  stock_changed: {
+    en: "The stock changed after the preview: count it again",
+    bn: "প্রিভিউ দেখার পর এই স্টক বদলে গেছে: আবার গুনুন",
+  },
+  stock_busy: {
+    en: "Someone else was changing this stock",
+    bn: "তখন অন্য কেউ এই স্টক পরিবর্তন করছিলেন",
+  },
+  write_failed: {
+    en: "The update stopped before this row was saved",
+    bn: "এই সারি সেভ হওয়ার আগেই আপডেট থেমে গেছে",
+  },
+  maybe_applied: {
+    en: "This row may have been updated: check its stock and count it again",
+    bn: "এই সারিটি হয়তো আপডেট হয়েছে: এর স্টক দেখুন এবং আবার গুনুন",
+  },
 };
 
 /** Why a row was rejected, in staff words; an unknown code still shows in both languages. */
@@ -75,4 +99,100 @@ export function difference(c: Pick<CountChange, "from" | "to">): string {
 /** Only CSV is read. Staff who filled the Excel sheet save it as CSV first. */
 export function isCsvFile(name: string): boolean {
   return /\.csv$/i.test(name.trim());
+}
+
+const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/** On every preview and in the confirm box (issue 1726): a count sets the stock, it does not add. */
+export const COUNT_WARNING: Text = {
+  en: "Stock is set to the counted number. If a product was sold or received after you counted it, count it again or remove its row.",
+  bn: "স্টক হবে গোনা সংখ্যাটাই। গোনার পর কোনো পণ্য বিক্রি হলে বা এলে সেটি আবার গুনুন, অথবা তার সারিটি বাদ দিন।",
+};
+
+/** An apply that failed or timed out, or a second click: the server may have saved some rows. */
+export const APPLY_FAILED: Text = {
+  en: "Some rows may already be saved. Check the Activity log before you upload again.",
+  bn: "কিছু সারি হয়তো আগেই সেভ হয়ে গেছে। আবার আপলোড করার আগে অ্যাক্টিভিটি লগ দেখুন।",
+};
+
+/** The change would put more in stock than the system has now. */
+export const raisesStock = (c: Pick<CountChange, "from" | "to">) => c.to > c.from;
+
+/** When customers see the counted stock: never at a location the shop does not sell from. */
+export function websiteText(p: Pick<CountPreview, "changes" | "not_sold">): Text {
+  const hidden = p.changes.filter((c) => p.not_sold.includes(c.location)).length;
+  if (!hidden) {
+    return {
+      en: "The website shows the new stock right away.",
+      bn: "ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে।",
+    };
+  }
+  if (hidden === p.changes.length) {
+    return {
+      en: "The website does not change: the shop does not sell from this stock.",
+      bn: "ওয়েবসাইটে কিছু বদলাবে না: দোকান এই স্টক থেকে বিক্রি করে না।",
+    };
+  }
+  return {
+    en: "The website shows the new stock right away, except at locations marked “Not sold in the shop”.",
+    bn: "ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে, তবে “দোকানে বিক্রি হয় না” লেখা লোকেশনের স্টক দেখাবে না।",
+  };
+}
+
+/** The stock moved, or may have been written: the counted number cannot be used again. */
+export const countAgain = (r: NotApplied) =>
+  r.problem === "stock_changed" || r.problem === "maybe_applied";
+
+/**
+ * The previewed changes to preview again after an apply (issue 1726). Rows already applied stay
+ * out: applying them again would set stock sold since then back to the counted number. So do the
+ * rows to count again (`countAgain`), for the same reason.
+ */
+export function remaining(changes: CountChange[], notApplied: NotApplied[]): CountChange[] {
+  const left = new Set(notApplied.filter((r) => !countAgain(r)).map((r) => r.line));
+  return changes.filter((c) => left.has(c.line));
+}
+
+/** These changes as a count sheet of their own. */
+export function countCsv(changes: Pick<CountChange, "sku" | "location" | "to">[]): string {
+  const rows = changes.map((c) => [c.sku, c.location, String(c.to)].map(csvCell).join(","));
+  return ["sku,location,quantity", ...rows].join("\n") + "\n";
+}
+
+const rowKey = (r: { sku: string; location: string }) => JSON.stringify([r.sku, r.location]);
+
+/**
+ * The rows whose stock moved between their first preview and a new one: the counted number is too
+ * old. Stock that now equals the counted number may be this count, saved by an apply that timed
+ * out: `maybe_applied`.
+ */
+export function movedSince(
+  first: CountChange[],
+  now: Pick<CountPreview, "changes" | "correct">,
+): NotApplied[] {
+  const from = new Map(now.changes.map((c) => [rowKey(c), c.from]));
+  const correct = new Set(now.correct.map(rowKey));
+  return first
+    .filter((c) => from.get(rowKey(c)) !== c.from)
+    .map(({ line, sku, location }) => ({
+      line,
+      sku,
+      location,
+      problem: correct.has(rowKey({ sku, location })) ? "maybe_applied" : "stock_changed",
+    }));
+}
+
+/**
+ * The "count again" list after a new count: products it settled (written, or found already correct)
+ * leave the list, and rows it could not use join it once each.
+ */
+export function recountAfter(
+  list: NotApplied[],
+  settled: { sku: string; location: string }[],
+  notApplied: NotApplied[],
+): NotApplied[] {
+  const again = notApplied.filter(countAgain);
+  const left = new Set(notApplied.map(rowKey));
+  const gone = new Set([...settled.map(rowKey).filter((k) => !left.has(k)), ...again.map(rowKey)]);
+  return [...list.filter((r) => !gone.has(rowKey(r))), ...again];
 }

@@ -264,6 +264,53 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("store: a first name that is an email or a phone is never shown; staff still see it (issue 1736 follow-up)", async () => {
+        const names = ["buyer@example.test", "01711000120", "+880 1711 000121", "০১৭১১০০০১২২"];
+        for (const [i, first] of names.entries()) {
+          const buyer = await signUp(`0171100012${i}`, first, "Uddin");
+          await buy(buyer);
+          // Never a reason to refuse what they wrote.
+          expect((await api.post(reviewsUrl(), good, { headers: buyer, ...ok })).status).toBe(201);
+          const ask = { question: `Does it work outdoors, number ${i}?` };
+          expect((await api.post(questionsUrl(), ask, { headers: buyer, ...ok })).status).toBe(201);
+          const mine = await api.get(`${reviewsUrl()}/mine`, { headers: buyer });
+          expect(mine.data.review.author).toBeNull();
+        }
+        const as = { headers: owner.headers };
+        const waiting = {
+          reviews: (await api.get("/admin/reviews", as)).data.reviews,
+          questions: (await api.get("/admin/questions", as)).data.questions,
+        };
+        const saved = [
+          "buyer@example.test U.",
+          "01711000120 U.",
+          "+880 U.",
+          "০১৭১১০০০১২২ U.",
+        ].sort();
+        const authors = (rows: { author_name: string | null }[]) =>
+          rows.map((r) => r.author_name).sort();
+        expect(authors(waiting.reviews)).toEqual(saved);
+        expect(authors(waiting.questions)).toEqual(saved);
+        for (const r of waiting.reviews) {
+          await api.post(`/admin/reviews/${r.id}`, { status: "approved" }, as);
+        }
+        for (const q of waiting.questions) {
+          await api.post(
+            `/admin/questions/${q.id}`,
+            { status: "published", answer: "Yes.", show_in_faq: true },
+            as,
+          );
+        }
+        for (const url of [reviewsUrl(), questionsUrl(), `${questionsUrl()}?faq=1`]) {
+          const { data } = await api.get(url, { headers: store });
+          const rows = (data.reviews ?? data.questions) as { author: unknown }[];
+          expect(rows.map((r) => r.author)).toEqual([null, null, null, null]);
+          expect(JSON.stringify(data)).not.toMatch(/@|0171|880|০১৭/);
+        }
+        // The rows keep what was saved.
+        expect(authors(await reviews.listProductReviews({}))).toEqual(saved);
+      });
+
       it("store: reviews are paged, newest first, and the summary counts every approved one", async () => {
         const ratings = [5, 4, 4, 1];
         for (const [i, rating] of ratings.entries()) {
@@ -551,6 +598,78 @@ medusaIntegrationTestRunner({
           ),
         );
 
+      it("admin: a name that is an email, phone or id needs customers.view; other names show to all (issue 1736 follow-up)", async () => {
+        const container = getContainer();
+        const saved = [
+          "buyer@example.test U.",
+          "01711000130",
+          "+880 U.",
+          "০১৭১১০০০১৩১",
+          "cus_01JABCDEFGHJKMNPQRSTVWXYZ0",
+          "Rahim U.",
+        ];
+        const ids: Record<"reviews" | "questions", Map<string, string>> = {
+          reviews: new Map(),
+          questions: new Map(),
+        };
+        for (const [i, author_name] of saved.entries()) {
+          const base = { product_id: productId, customer_id: `cus_test_${i}`, author_name };
+          const r = await reviews.createProductReviews({ ...base, rating: 5, text: "Works well." });
+          const q = await reviews.createProductQuestions({ ...base, question: "Is it in stock?" });
+          ids.reviews.set(author_name, r.id);
+          ids.questions.set(author_name, q.id);
+        }
+        const content = await staffUser(container, "content_seo"); // no customers.view
+        const sales = await staffUser(container, "sales_showroom"); // has it
+        type Row = { id: string; author_name: string | null; author_hidden: boolean };
+        // The digits are looked for in the names only: a timestamp or id can hold them by chance.
+        const secrets = /@|0171|880|০১৭|cus_/;
+        const elsewhere = /@|০১৭|cus_/;
+
+        for (const kind of ["reviews", "questions"] as const) {
+          const list = async (headers: Record<string, string>, q = "") => {
+            const res = await api.get(`/admin/${kind}${q}`, { headers });
+            return { rows: res.data[kind] as Row[], count: res.data.count, json: res.data };
+          };
+          const row = (rows: Row[], name: string) =>
+            rows.find((r) => r.id === ids[kind].get(name))!;
+          const seen = await list(sales.headers);
+          const hidden = await list(content.headers);
+          expect(hidden.count).toBe(saved.length); // the rows stay in the list
+          for (const name of saved) {
+            const ordinary = name === "Rahim U.";
+            expect(row(seen.rows, name)).toMatchObject({
+              author_name: name,
+              author_hidden: !ordinary,
+            });
+            expect(row(hidden.rows, name)).toMatchObject({
+              author_name: ordinary ? name : null,
+              author_hidden: false,
+            });
+          }
+          expect(hidden.rows.map((r) => r.author_name).join()).not.toMatch(secrets);
+          expect(JSON.stringify(hidden.json)).not.toMatch(elsewhere);
+
+          // Searching for the hidden text finds nothing, so a count cannot confirm it.
+          for (const name of ["buyer@example", "01711000130", "880", "০১৭১১০০০১৩১", "cus_01J"]) {
+            const found = await list(content.headers, `?q=${encodeURIComponent(name)}`);
+            expect([found.count, found.rows]).toEqual([0, []]);
+          }
+
+          // The answer to a moderation follows the same rule.
+          const change = kind === "reviews" ? { reply: "Thanks." } : { answer: "Yes." };
+          for (const name of saved) {
+            const url = `/admin/${kind}/${ids[kind].get(name)}`;
+            const field = kind === "reviews" ? "review" : "question";
+            const asContent = await api.post(url, change, { headers: content.headers });
+            expect(asContent.data[field].author_name).toBe(name === "Rahim U." ? name : null);
+            expect(JSON.stringify(asContent.data)).not.toMatch(elsewhere);
+            const asSales = await api.post(url, change, { headers: sales.headers });
+            expect(asSales.data[field].author_name).toBe(name);
+          }
+        }
+      });
+
       it("admin (issue 326): bulk approve takes 10 at once, audits each and reports a failure per id", async () => {
         const container = getContainer();
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
@@ -606,6 +725,8 @@ medusaIntegrationTestRunner({
         const failed = await api.post(url, { ids: [late!.id] }, yes);
         jest.restoreAllMocks();
         expect(failed.data).toMatchObject({ approved: 0, results: [{ id: late!.id, ok: false }] });
+        // An error that is not one of our own refusals reaches the screen as a fixed text.
+        expect(failed.data.results[0].message).toBe("Not approved");
         expect((await reviews.retrieveProductReview(late!.id)).status).toBe("pending");
       });
 
@@ -882,6 +1003,305 @@ medusaIntegrationTestRunner({
           actor_role: "sales_showroom",
           after: { customer_id: review!.customer_id },
         });
+
+        // Two staff block the same customer at the same moment: one block, the other is told
+        // "already blocked" (never a 500).
+        const both = await Promise.all([
+          api.post(blocksUrl, { review_id: review!.id }, yes),
+          api.post(blocksUrl, { question_id: question!.id }, yes),
+        ]);
+        expect(both.map((r) => r.status).sort()).toEqual([201, 400]);
+        expect(both.find((r) => r.status === 400)!.data.message).toBe(
+          "This customer is already blocked.",
+        );
+        expect(await reviews.listReviewBlocks({ customer_id: review!.customer_id })).toHaveLength(
+          1,
+        );
+      });
+
+      it("admin + store (issue 327): Answer as, Show in product FAQ and the unanswered count", async () => {
+        const container = getContainer();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const [question, other] = await reviews.createProductQuestions([
+          {
+            product_id: productId,
+            customer_id: "cus_test_faq_a",
+            author_name: "Salma K.",
+            question: "Does it work with a Dahua NVR?",
+          },
+          {
+            product_id: productId,
+            customer_id: "cus_test_faq_b",
+            author_name: "Nadia I.",
+            question: "Is the power adapter in the box?",
+          },
+        ]);
+        const sales = await staffUser(container, "sales_showroom");
+        const yes = { headers: sales.headers, ...ok };
+        const post = (body: object, id = question!.id) =>
+          api.post(`/admin/questions/${id}`, body, yes);
+        const unanswered = async () =>
+          (await api.get("/admin/questions?status=pending&limit=1", yes)).data.count as number;
+        const faq = async () => (await api.get(`${questionsUrl()}?faq=1`, { headers: store })).data;
+        const all = async () => (await api.get(questionsUrl(), { headers: store })).data;
+        expect(await unanswered()).toBe(2);
+
+        // No permission, bad values.
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const denied = await api.post(
+          `/admin/questions/${question!.id}`,
+          { show_in_faq: true },
+          { headers: warehouse.headers, ...ok },
+        );
+        expect(denied.status).toBe(403);
+        for (const bad of [
+          { answer_as: "someone" },
+          { show_in_faq: "yes" },
+          { answered_by: "X" },
+        ]) {
+          expect((await post(bad)).status).toBe(400);
+        }
+        // The table itself refuses a FAQ mark on a question that is not published with an answer,
+        // whatever writes the row (check product_question_faq_published_check).
+        for (const bad of [
+          { show_in_faq: true },
+          { show_in_faq: true, status: "rejected" as const, answer: "No." },
+          { show_in_faq: true, status: "hidden" as const, answer: "No." },
+          { show_in_faq: true, status: "published" as const },
+        ]) {
+          await expect(
+            reviews.updateProductQuestions({ id: question!.id, ...bad }),
+          ).rejects.toThrow();
+          await expect(
+            reviews.createProductQuestions({
+              product_id: productId,
+              customer_id: "cus_test_faq_c",
+              question: "Is there a wall bracket?",
+              ...bad,
+            }),
+          ).rejects.toThrow();
+        }
+        expect(await reviews.retrieveProductQuestion(question!.id)).toMatchObject({
+          status: "pending",
+          show_in_faq: false,
+        });
+        expect(await reviews.listProductQuestions({})).toHaveLength(2);
+        // Only an answered, published question can be in the FAQ.
+        expect((await post({ show_in_faq: true })).status).toBe(400);
+        expect((await post({ status: "rejected", show_in_faq: true })).status).toBe(400);
+        // "Answer as me" needs a name in the profile: the email never stands in for it.
+        const nameless = await post({
+          status: "published",
+          answer: "Yes, over ONVIF.",
+          answer_as: "staff",
+        });
+        expect(nameless.status).toBe(400);
+        expect((await reviews.retrieveProductQuestion(question!.id)).status).toBe("pending");
+
+        await container
+          .resolve("user")
+          // Cleaned as public text is: the control character and the extra spaces go.
+          .updateUsers({ id: sales.user.id, first_name: "\u0007Tania ", last_name: " Rahman" });
+        const answered = await post({
+          status: "published",
+          answer: "Yes, over ONVIF.",
+          answer_as: "staff",
+        });
+        expect(answered.status).toBe(200);
+        expect(answered.data.question).toMatchObject({
+          status: "published",
+          answered_by: "Tania Rahman",
+          show_in_faq: false,
+        });
+        expect(await unanswered()).toBe(1);
+
+        // On the product page with the staff name; not in the FAQ until staff say so.
+        expect((await all()).questions[0]).toMatchObject({
+          answer: "Yes, over ONVIF.",
+          answered_by: "Tania Rahman",
+        });
+        expect(await faq()).toMatchObject({ questions: [], count: 0 });
+        expect((await post({ show_in_faq: true })).status).toBe(200);
+        const shown = await faq();
+        expect(shown.count).toBe(1);
+        expect(shown.questions[0]).toEqual({
+          id: question!.id,
+          question: "Does it work with a Dahua NVR?",
+          author: "Salma K.",
+          created_at: expect.any(String),
+          answer: "Yes, over ONVIF.",
+          answered_at: expect.any(String),
+          answered_by: "Tania Rahman",
+        });
+        // Nothing about the staff account, and no internal field, in any store answer.
+        const publicJson = JSON.stringify([shown, await all()]);
+        expect(publicJson).not.toContain(sales.user.id);
+        expect(publicJson).not.toContain(sales.user.email);
+        expect(publicJson).not.toMatch(/example\.test|show_in_faq|customer_id|status|user_/);
+        expect((await audit.listAuditEntries({ entity_id: question!.id })).at(-1)).toMatchObject({
+          action: "question.answer",
+          actor_user_id: sales.user.id,
+          before: { show_in_faq: false },
+          after: { show_in_faq: true, answered_by: "Tania Rahman" },
+        });
+
+        // A name goes on with the answer its owner sends, never onto an answer as it stands:
+        // "staff" alone is refused, for the answerer and for a colleague alike.
+        const ownerYes = { headers: owner.headers, ...ok };
+        await container
+          .resolve("user")
+          .updateUsers({ id: owner.user.id, first_name: "Karim", last_name: "Owner" });
+        for (const who of [yes, ownerYes]) {
+          const alone = await api.post(
+            `/admin/questions/${question!.id}`,
+            { answer_as: "staff" },
+            who,
+          );
+          expect(alone.status).toBe(400);
+        }
+        expect((await faq()).questions[0].answered_by).toBe("Tania Rahman");
+        // A colleague who changes the text without a name: it goes out as the shop, not as Tania.
+        const edited = await api.post(
+          `/admin/questions/${question!.id}`,
+          { answer: "Yes, over ONVIF (checked)." },
+          ownerYes,
+        );
+        expect(edited.data.question).toMatchObject({
+          answer: "Yes, over ONVIF (checked).",
+          answered_by: null,
+        });
+        // With the text they send, their own name.
+        const signed = await api.post(
+          `/admin/questions/${question!.id}`,
+          { answer: "Yes, over ONVIF.", answer_as: "staff" },
+          ownerYes,
+        );
+        expect(signed.data.question.answered_by).toBe("Karim Owner");
+        expect((await faq()).questions[0]).toMatchObject({
+          answer: "Yes, over ONVIF.",
+          answered_by: "Karim Owner",
+        });
+        // Staff find the answers shown under a name (to take it off when someone leaves).
+        const byName = (await api.get("/admin/questions?q=karim%20owner", yes)).data;
+        expect(byName.questions.map((q: { id: string }) => q.id)).toEqual([question!.id]);
+
+        // Answered as the shop: no name in the store answer.
+        expect((await post({ answer_as: "shop" })).status).toBe(200);
+        expect((await faq()).questions[0].answered_by).toBeNull();
+
+        // A waiting or answered-but-unmarked question is never in the FAQ.
+        expect(
+          (await post({ status: "published", answer: "Yes, a 12 V adapter." }, other!.id)).status,
+        ).toBe(200);
+        expect((await all()).count).toBe(2);
+        expect((await faq()).count).toBe(1);
+        expect(await unanswered()).toBe(0);
+
+        // Hidden: off the page and out of the FAQ; shown again, it is not back in the FAQ by itself.
+        expect((await post({ status: "hidden" })).status).toBe(200);
+        expect(await faq()).toMatchObject({ questions: [], count: 0 });
+        expect((await reviews.retrieveProductQuestion(question!.id)).show_in_faq).toBe(false);
+        expect((await post({ status: "published" })).status).toBe(200);
+        expect((await faq()).count).toBe(0);
+        expect((await post({ show_in_faq: true })).status).toBe(200);
+        expect((await faq()).count).toBe(1);
+        // Deleted: gone from both.
+        const owner2 = { headers: owner.headers, ...ok };
+        expect((await api.delete(`/admin/questions/${question!.id}`, owner2)).status).toBe(200);
+        expect((await faq()).count).toBe(0);
+        expect((await all()).count).toBe(1);
+      });
+
+      it("a staff email or id is never the public name: refused when saved, hidden in old rows (issue 1736)", async () => {
+        const container = getContainer();
+        const sales = await staffUser(container, "sales_showroom");
+        const yes = { headers: sales.headers, ...ok };
+        const word = "staff.member";
+        const email = `${word}@example.test`;
+        const ask = (over: object) =>
+          reviews.createProductQuestions({
+            product_id: productId,
+            customer_id: "cus_test_public_name",
+            author_name: "Salma K.",
+            question: "Does it work with a Dahua NVR?",
+            ...over,
+          });
+        const waiting = await ask({});
+        const setName = (first_name: string | null, last_name: string | null) =>
+          container
+            .resolve("user")
+            .updateUsers({ id: sales.user.id, first_name, last_name } as { id: string });
+        const names = async () =>
+          (await api.get("/admin/questions?limit=1", yes)).data.answer_names as {
+            shop: { en: string; bn: string };
+            staff: string | null;
+          };
+        const answer = () =>
+          api.post(
+            `/admin/questions/${waiting.id}`,
+            { status: "published", answer: "Yes, over ONVIF.", answer_as: "staff" },
+            yes,
+          );
+
+        // The names staff see before they save: the shop's from Settings, and their own or none.
+        await container
+          .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+          .createShopSettings({
+            key: "business",
+            value: { trading_name: { en: "Example Shop", bn: "উদাহরণ শপ" } },
+          });
+        expect((await names()).shop).toEqual({ en: "Example Shop", bn: "উদাহরণ শপ" });
+        const refused: [string | null, string | null, RegExp][] = [
+          [null, null, /Add your name/],
+          ["  ", "", /Add your name/],
+          [email, null, /cannot be an email/],
+          ["Tania", `(${email})`, /cannot be an email/],
+          [word, "@example.test", /cannot be an email/],
+          [sales.user.id, null, /cannot be an email/],
+        ];
+        for (const [first, last, reason] of refused) {
+          await setName(first, last);
+          expect([first, last, (await names()).staff]).toEqual([first, last, null]);
+          const res = await answer();
+          expect([first, last, res.status]).toEqual([first, last, 400]);
+          expect(res.data.message).toMatch(reason);
+        }
+        expect((await reviews.retrieveProductQuestion(waiting.id)).status).toBe("pending");
+        await setName("Tania", "Rahman");
+        expect((await names()).staff).toBe("Tania Rahman");
+
+        // Rows saved before the rule: read as the shop on the page, in the FAQ and in admin.
+        const old: string[] = [];
+        for (const answered_by of [email, `Tania (${email})`, "", sales.user.id]) {
+          const row = await ask({
+            status: "published",
+            answer: "Yes.",
+            answered_at: new Date(),
+            answered_by,
+            show_in_faq: true,
+          });
+          old.push(row.id);
+        }
+        for (const query of ["", "?faq=1"]) {
+          const { data } = await api.get(`${questionsUrl()}${query}`, { headers: store });
+          expect(data.count).toBe(4);
+          expect(data.questions.map((q: { answered_by: string | null }) => q.answered_by)).toEqual([
+            null,
+            null,
+            null,
+            null,
+          ]);
+          expect(JSON.stringify(data)).not.toMatch(/@|staff\.member|user_/);
+        }
+        const listed = (await api.get("/admin/questions?status=published", yes)).data;
+        expect(listed.questions.map((q: { answered_by: string | null }) => q.answered_by)).toEqual([
+          null,
+          null,
+          null,
+          null,
+        ]);
+        // The stored data is not changed by reading it.
+        expect((await reviews.retrieveProductQuestion(old[0]!)).answered_by).toBe(email);
       });
 
       it("admin: when the audit entry cannot be written, the moderation is undone", async () => {

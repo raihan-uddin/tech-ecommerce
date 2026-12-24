@@ -4,6 +4,7 @@ import { startCatalogMemory } from "./lib/data/catalog-memory.ts";
 import { walkProductsForSitemap } from "./lib/data/products.ts";
 import { assertSiteUrl } from "./lib/hosts.ts";
 import { site, siteUrl } from "./lib/site.ts";
+import { cmsAdminEnabled } from "./payload/enabled.ts";
 
 // Production start-up check: SITE_URL must be a client domain or a subdomain of one.
 if (process.env.NODE_ENV === "production") {
@@ -77,4 +78,15 @@ setInterval(() => {
 // lib/data/catalog-memory.ts). Not while `next build` prerenders: the release build has no backend.
 if (process.env.NEXT_PHASE !== "phase-production-build") {
   startCatalogMemory(walkProductsForSitemap);
+}
+
+// The CMS container runs scheduled publishes (issue 580): start Payload and its once-a-minute
+// queue check now, not at the first visit to the admin, so a restart at night does not hold a
+// morning publish back. A failure here is retried by the first admin request.
+if (process.env.NEXT_PHASE !== "phase-production-build" && cmsAdminEnabled()) {
+  void (async () => {
+    const { getPayload } = await import("payload");
+    const { default: config } = await import("@payload-config");
+    await getPayload({ config, cron: true });
+  })().catch((err: unknown) => console.error("CMS: scheduled publishing not started", err));
 }

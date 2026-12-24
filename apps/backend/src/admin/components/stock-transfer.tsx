@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
-import { transferQuantity, type StockRow } from "../lib/stock-by-location";
+import { NOT_SOLD, transferQuantity, type StockRow } from "../lib/stock-by-location";
 
-type Place = { id: string; name: string; editable?: boolean };
+type Place = { id: string; name: string; editable?: boolean; sells?: boolean };
 
 /**
  * "Transfer" on a row of Stock by location (issue 317): moves units of the product from one
@@ -44,6 +44,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const sources = locations.filter((l) => l.editable !== false && free(l.id) > 0);
   const source = sources.find((l) => l.id === from) ?? sources[0];
   const targets = (all.data?.stock_locations ?? []).filter((l) => l.id !== source?.id);
+  const notSold = (id: string) => locations.find((l) => l.id === id)?.sells === false;
   const quantity = source ? transferQuantity(text, free(source.id)) : null;
   const name = row.sku || row.product_title;
 
@@ -64,7 +65,11 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
       setNote("");
       return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e) => {
+      toast.error(t(errorText(e)));
+      // A refusal usually means the figures shown are out of date (sold or moved meanwhile).
+      return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
+    },
   });
 
   if (!can("stock.edit") || !row.inventory_item_id || !source) return null;
@@ -129,6 +134,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
                 {targets.map((l) => (
                   <Select.Item key={l.id} value={l.id}>
                     {l.name}
+                    {notSold(l.id) && ` (${t(NOT_SOLD)})`}
                   </Select.Item>
                 ))}
               </Select.Content>
