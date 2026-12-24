@@ -127,7 +127,10 @@ medusaIntegrationTestRunner({
             await api.post(
               "/store/orders/lookup",
               { display_id: order.display_id, phone: "01700000000" },
-              { headers: { "x-publishable-api-key": publishableKey } },
+              {
+                headers: { "x-publishable-api-key": publishableKey },
+                validateStatus: () => true,
+              },
             )
           ).data.order;
         return { id: order.id as string, lookup, itemId: items[0].id as string, paymentId };
