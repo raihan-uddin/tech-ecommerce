@@ -43,11 +43,17 @@ longer asked about until the courier is switched on again.
   anyway. The order page then shows the reference to look for on the courier portal and refuses
   to book again. If the parcel is there, enter its tracking number in the manual form. If it is
   not, click "I checked the courier portal: book again" (recorded in the activity log).
+- "This parcel is already booked with a courier" when marking it shipped by hand: the booking went
+  through but the server stopped before it marked the parcel shipped. Enter the number in the
+  message as the tracking number, or click **Book** again (it does not book twice).
 - Every 15 minutes the store asks the courier for the status of parcels booked by API. The status
   shows beside the tracking number. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.
 - Cash on Delivery: the unpaid amount goes on the first parcel of an order; later parcels of the
-  same order collect nothing.
+  same order collect nothing. If the parcel that collects it was cancelled, returned or got no
+  clear answer while money is due, the store refuses and asks you to book by hand with the right
+  amount.
+- In sandbox mode the buttons say "(test)" and the customer gets no email or tracking number.
 
 ## Limits (for now)
 
@@ -58,6 +64,26 @@ longer asked about until the courier is switched on again.
   courier reports them; staff handle them by hand.
 - Booking several parcels at once and the price and area lookups have no screen yet: they are
   admin API routes only.
+
+## Tracking numbers a customer cannot look up
+
+Track order finds a parcel by a number of 6 to 64 English letters, digits and signs, without
+spaces, on an order of the last 60 days. The admin refuses any other number. This read-only query
+lists parcels saved before that rule (`dc`: [README.md](README.md)):
+
+```sh
+dc exec -T postgres psql -U postgres -d medusa -c "
+  select o.display_id as order_no, l.tracking_number, l.created_at::date as saved
+    from fulfillment_label l
+    join fulfillment f on f.id = l.fulfillment_id and f.canceled_at is null
+    join order_fulfillment k on k.fulfillment_id = f.id and k.deleted_at is null
+    join \"order\" o on o.id = k.order_id
+   where l.deleted_at is null and o.created_at > now() - interval '60 days'
+     and not (l.tracking_number collate \"C\" ~ '^[\x21-\x7e]{6,64}\$')
+   order by o.display_id"
+```
+
+An empty list is good. A listed customer can still use the order number and the mobile number.
 
 ## API documents used
 

@@ -72,8 +72,8 @@ export default async function orderPaidWithoutStock({
     after: {
       // Named and written as in `payment.refund_needed` (issue 500): one list shows them all.
       gateway: gatewayOf(payment),
-      // What the merchant panel shows: bKash its own payment id, SSLCOMMERZ our reference.
-      reference: String(payment.data?.payment_id ?? payment.data?.ref),
+      // Our order id at the gateway: what both merchant panels show.
+      reference: String(payment.data?.ref),
       amount: String(payment.data?.amount),
       order: order.display_id,
       products: [...short].map(([title, n]) => ({ title, short: n })),

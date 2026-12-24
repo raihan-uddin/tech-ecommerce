@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // deploy.sh and ADMIN_ACCESS (infra/scripts/lib.sh):
@@ -8,6 +11,7 @@ import { describe, expect, it } from "vitest";
 //   expect() and log() are stubbed: each expectation is printed instead of being requested.
 // - admin_off_problem: refuses ADMIN_ACCESS=off without the MFA key, while the CMS has no account
 //   (review L3), or while a staff account has no two-factor unless ADMIN_ACCESS_ALLOW_NO_MFA=yes.
+// - cms_switched_off_note: the reminder when deploy.sh rolls back by itself (issue 1741).
 
 const lib = new URL("../../../infra/scripts/lib.sh", import.meta.url).pathname;
 
@@ -125,5 +129,70 @@ describe("admin_off_problem (deploy.sh, before ADMIN_ACCESS=off goes out)", () =
   it("goes ahead with the key, a CMS account and every staff account on two-factor", () => {
     expect(check({ ...off, COMPOSE_PROFILES: "storefront,cms" }, "1", "0")).toEqual(["GO"]);
     expect(check({ ...off, COMPOSE_PROFILES: "storefront" }, "", "0")).toEqual(["GO"]);
+  });
+});
+
+describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
+  const note = (count: string) => bash(`cms_switched_off_note "${count}" v1.2.3; echo END`, {});
+
+  it("names how many accounts are switched off, the release and the runbook", () => {
+    const [line, end] = note("2");
+    expect(line).toMatch(/^⚠ 2 CMS account\(s\) are switched off\. If v1\.2\.3 is older/);
+    expect(line).toContain("docs/runbooks/rollback.md");
+    expect(end).toBe("END");
+  });
+
+  it("says nothing with none switched off, no CMS, or a database without the column", () => {
+    for (const count of ["0", "", "ERROR: column"]) expect(note(count)).toEqual(["END"]);
+  });
+
+  // The whole rollback() of deploy.sh, with a `docker` on the PATH that writes down each call.
+  const rollback = (count: string) => {
+    const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
+    const dir = mkdtempSync(join(tmpdir(), "rollback-"));
+    const trace = join(dir, "trace");
+    writeFileSync(
+      join(dir, "docker"),
+      `#!/usr/bin/env bash\necho "DOCKER $RELEASE \${*: 8}" >> "$TRACE"\ncase "$*" in *psql*) ${count} ;; esac\n`,
+      { mode: 0o755 },
+    );
+    try {
+      bash(
+        `log() { echo "LOG $*" >> "$TRACE"; }
+        eval "$(sed -n -e '/^release_dir() {/p' -e '/^compose() {$/,/^}$/p' -e '/^rollback() {$/,/^}$/p' "${deploy}")"
+        VERSION=v2 PREVIOUS=v1 ENV_DIR=/srv/shop ENV_FILE=/srv/shop/.env COMPOSE_PROJECT_NAME=shop
+        (rollback "smoke test failed") || echo "EXIT $?" >> "$TRACE"`,
+        { PATH: `${dir}:${process.env.PATH}`, TRACE: trace, CMS_COUNT_TIMEOUT: "1" },
+      );
+      return readFileSync(trace, "utf8").trim().split("\n");
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  };
+
+  const started = [
+    "LOG ✖ v2 failed: smoke test failed",
+    "LOG starting previous release v1 again",
+    "DOCKER v1 up -d --wait --remove-orphans",
+  ];
+
+  it("starts the previous release first, then counts and reminds", () => {
+    const [failed, starting, up, count, reminder, end, ...rest] = rollback("echo 1");
+    expect([failed, starting, up]).toEqual(started);
+    expect(count).toMatch(
+      /^DOCKER v1 .*statement_timeout=5000.* from public\.users where disabled$/,
+    );
+    expect(reminder).toMatch(/^LOG ⚠ 1 CMS account/);
+    expect([end, rest]).toEqual(["EXIT 1", []]);
+  });
+
+  it("ends normally without a reminder when the count is 0, fails or hangs", () => {
+    for (const count of ["echo 0", "exit 1", "sleep 60"]) {
+      const from = Date.now();
+      const lines = rollback(count);
+      expect([count, lines.slice(0, 3)]).toEqual([count, started]);
+      expect([count, lines.slice(4)]).toEqual([count, ["EXIT 1"]]);
+      expect(Date.now() - from).toBeLessThan(4000);
+    }
   });
 });

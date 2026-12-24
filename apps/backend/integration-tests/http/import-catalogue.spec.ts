@@ -731,6 +731,8 @@ medusaIntegrationTestRunner({
         // A corrected approval reaches 1 again; a re-run with the same file changes nothing.
         await importCatalogue(container, { categories, products: [own(1, "Fixed text.")] }, rule);
         expect((await read("1")).description).toBe("Fixed text.");
+        // The page was already marked: the approval of the new words keeps the mark (issue 1739).
+        expect((await read("1")).metadata.content_status).toBe("unique");
         const again = await importCatalogue(
           container,
           { categories, products: [own(1, "Fixed text.")] },
@@ -760,8 +762,6 @@ medusaIntegrationTestRunner({
         expect(Object.keys(res.data.product.metadata).sort()).toEqual(
           [
             "features",
-            "import_copy",
-            "import_status",
             "key_specs",
             "model_number",
             "mpn",
@@ -993,19 +993,31 @@ medusaIntegrationTestRunner({
         ).toHaveLength(2);
       });
 
-      it("#759: attributes created before their Bangla label get it; staff labels are kept", async () => {
+      it("#759: attributes created before their Bangla label get it; staff labels, and labels staff removed, are kept", async () => {
         const container = getContainer();
-        await importCatalogue(container, { categories, products: [] });
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
-        const [lens] = await attrs.listAttributes({ key: "lens" });
+        await attrs.createAttributes({ key: "lens", label: { en: "Lens" }, type: "enum" });
+        await importCatalogue(container, { categories, products: [] });
         const [channels] = await attrs.listAttributes({ key: "channels" });
+        const [resolution] = await attrs.listAttributes({ key: "resolution_mp" });
+        expect(resolution!.label.bn).toBeTruthy();
         await attrs.updateAttributes([
-          { id: lens!.id, label: { en: "Lens", bn: "" } },
           { id: channels!.id, label: { en: "Channels", bn: "স্টাফের লেবেল" } },
         ]);
+        await updateAttributeWorkflow(container).run({
+          input: {
+            id: resolution!.id,
+            label: { en: "Resolution" },
+            actor: { user_id: "user_1", role: "manager", ip: null },
+          },
+        });
         expect(
           (await importCatalogue(container, { categories, products: [] })).counts.attributes_bn,
-        ).toBe(1);
+        ).toBe(0);
+        expect((await attrs.listAttributes({ key: "resolution_mp" }))[0]!.label).toEqual({
+          en: "Resolution",
+          bn: "",
+        });
         expect((await attrs.listAttributes({ key: "lens" }))[0]!.label).toEqual({
           en: "Lens",
           bn: "লেন্স",

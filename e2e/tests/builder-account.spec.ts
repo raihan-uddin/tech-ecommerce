@@ -234,7 +234,9 @@ test.describe("builder on", () => {
     await page.locator("main").getByRole("button", { name: "Add to Cart: Garage kit" }).dblclick();
     await page.waitForURL((u) => u.pathname === "/cart");
     const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")?.value;
-    const { cart } = (await (await request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+    const { cart } = (await (
+      await request.get(`${MOCK}/store/carts/${cartId}`, { headers: as(token) })
+    ).json()) as {
       cart: { items: { metadata?: { package?: { id?: string } } | null }[] };
     };
     const ids = new Set(cart.items.map((i) => i.metadata?.package?.id).filter(Boolean));

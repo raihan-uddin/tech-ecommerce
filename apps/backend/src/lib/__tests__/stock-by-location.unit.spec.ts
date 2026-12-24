@@ -419,4 +419,37 @@ describe("stock by location: every location for everyone, rows kept between requ
     await get();
     expect(read).toHaveBeenCalledTimes(5);
   });
+
+  it("requests at the same time share one read; a change meanwhile is read on its own; a failed read is tried again", async () => {
+    let stamp = "a";
+    const waiting: (() => void)[] = [];
+    const read = jest.fn(async (_c: unknown, ids: string[]) => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return rows(ids);
+    });
+    const container = containerWith(() => stamp);
+    const get = () => loadStockByLocation(container, owner, read);
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+    const same = [get(), get(), get()];
+    await tick();
+    expect(read).toHaveBeenCalledTimes(1);
+    stamp = "b";
+    const newer = get();
+    await tick();
+    expect(read).toHaveBeenCalledTimes(2);
+    waiting.forEach((go) => go());
+    const [first, second, third] = await Promise.all(same);
+    expect(second!.rows).toBe(first!.rows);
+    expect(third!.rows).toBe(first!.rows);
+    expect((await newer).rows).not.toBe(first!.rows);
+
+    stamp = "c";
+    read.mockRejectedValueOnce(new Error("database"));
+    await expect(get()).rejects.toThrow("database");
+    const again = get();
+    await tick();
+    waiting.at(-1)!();
+    expect((await again).rows).toHaveLength(1);
+  });
 });
