@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { backendClientHeaders } from "../../../../lib/backend-headers.ts";
-import { CART_COOKIE, cartRefusal, getCart, hasPayment } from "../../../../lib/cart.ts";
+import { cartId, cartRefusal, getCart, hasPayment } from "../../../../lib/cart.ts";
 import { renewCart } from "../../../../lib/cart-session.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 
@@ -17,7 +16,7 @@ async function ownCart() {
   try {
     return await getCart().catch(async (err: unknown) => {
       if (cartRefusal(err) !== "other") throw err;
-      await renewCart((await cookies()).get(CART_COOKIE)!.value, await backendClientHeaders());
+      await renewCart((await cartId())!, await backendClientHeaders());
       return getCart();
     });
   } catch (err) {
