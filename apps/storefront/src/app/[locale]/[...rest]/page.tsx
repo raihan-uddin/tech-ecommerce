@@ -588,8 +588,9 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       {itemList ? jsonLd(itemList) : null}
 
       <Breadcrumb
-        // Phones (TM-02): no breadcrumb; the header's back and menu do that job there.
-        className="max-md:hidden"
+        // Phones: one line of the parent pages (issue 1640), so the BreadcrumbList above is
+        // never markup for something the visitor cannot see. The name is the heading below.
+        compact="md"
         label={t("breadcrumb")}
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />

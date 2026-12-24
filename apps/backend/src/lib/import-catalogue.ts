@@ -22,6 +22,7 @@ import { CATALOGUE_ATTRIBUTES } from "./catalogue-attributes";
 import type { CategoryFacet } from "./category-facets";
 import type { ClientFilterPage } from "./client";
 import { CURRENCY } from "./seed-store";
+import { withStockLock } from "./stock-lock";
 
 /** Price and cost refreshes by the loader are audited as the system (#294, #67). */
 const SYSTEM_IMPORT = {
@@ -788,22 +789,25 @@ export async function importCatalogue(
     const itemIds = (data as unknown as { inventory_items?: { inventory_item_id: string }[] }[])
       .flatMap((v) => v.inventory_items ?? [])
       .map((i) => i.inventory_item_id);
-    const levels = await inventory.listInventoryLevels(
-      { inventory_item_id: itemIds, location_id: locationId },
-      { take: null },
-    );
-    const missing = itemIds.filter((id) => !levels.some((l) => l.inventory_item_id === id));
-    if (missing.length) {
-      await createInventoryLevelsWorkflow(container).run({
-        input: {
-          inventory_levels: missing.map((inventory_item_id) => ({
-            inventory_item_id,
-            location_id: locationId,
-            stocked_quantity: 0,
-          })),
-        },
-      });
-    }
+    // Under the stock lock (issue 1622), as every write of a stock level.
+    await withStockLock(container, itemIds, async () => {
+      const levels = await inventory.listInventoryLevels(
+        { inventory_item_id: itemIds, location_id: locationId },
+        { take: null },
+      );
+      const missing = itemIds.filter((id) => !levels.some((l) => l.inventory_item_id === id));
+      if (missing.length) {
+        await createInventoryLevelsWorkflow(container).run({
+          input: {
+            inventory_levels: missing.map((inventory_item_id) => ({
+              inventory_item_id,
+              location_id: locationId,
+              stocked_quantity: 0,
+            })),
+          },
+        });
+      }
+    });
   }
 
   // 7. Brand links (only where the product has none: a brand changed in the admin is kept).
