@@ -63,6 +63,7 @@ medusaIntegrationTestRunner({
           expect.objectContaining({ slug: "pathao", configured: false }),
           expect.objectContaining({ slug: "steadfast", configured: false }),
           expect.objectContaining({ slug: "redx", category: "couriers", configured: false }),
+          expect.objectContaining({ slug: "ecourier", category: "couriers", configured: false }),
         ]);
         const one = await call("get", "/admin/integrations/email", headers);
         for (const res of [saved, list, one]) {
