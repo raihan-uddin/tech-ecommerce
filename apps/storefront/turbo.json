@@ -12,9 +12,15 @@
       "outputs": [".next/**", "!.next/cache/**", "public/brand/**"]
     },
     // The message override check reads clients/<id>/messages (test/message-overrides.test.ts); the
-    // Caddy and deploy tests read infra/.
+    // Caddy and deploy tests read infra/, checkout and track-order one backend file each.
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/**", "$TURBO_ROOT$/infra/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/clients/**",
+        "$TURBO_ROOT$/infra/**",
+        "$TURBO_ROOT$/apps/backend/src/lib/store-pickup.ts",
+        "$TURBO_ROOT$/apps/backend/src/lib/courier-api/provider.ts"
+      ]
     },
     "lint": {
       "dependsOn": ["^build"]
