@@ -10,12 +10,12 @@ Where: **Promotions**. Only the Owner can open it. Customers type the code in th
 
 1. **Promotions → Create**.
 2. Choose **Percentage off order** (for example 10%) or **Amount off order** (for example ৳300). Press **Continue**.
-3. **Method**: leave it on **Promotion code**. With **Automatic**, every customer gets the discount without a code.
+3. **Method**: leave it on **Promotion code**. With **Automatic**, every customer gets the discount without a code. It also comes on top of a coupon.
 4. **Status**: leave it on **Draft** until everything is ready.
 5. **Code**: short and easy to read aloud on the phone, for example `WELCOME10`.
 6. Only for **Amount off order**: next to **Currency Code**, choose **Bangladeshi Taka**. The form shows dollars until you do.
 7. Type the discount under **Promotion Value**. Leave **Usage Limit** empty. Press **Continue**. `[screenshot]`
-8. Choose **New Campaign**. Fill in **Name** and **Identifier** (a short name such as `eid-2027`), and the **Start date** and **End date**. The month comes first: 12/31/2026 is 31 December. Leave **Limit** empty.
+8. Choose **New Campaign**. Fill in **Name** and **Identifier** (a short name such as `eid-2027`), and the **Start date** and **End date**. The month comes first: 12/31/2026 is 31 December. Check the time beside the end date too: the coupon stops at that minute. Leave **Limit** empty.
 9. Press **Save**. The page of the coupon opens.
 
 No end date? Then choose **Without Campaign** in step 8. The coupon works until you stop it.
@@ -23,6 +23,8 @@ No end date? Then choose **Without Campaign** in step 8. The coupon works until 
 ## Minimum order
 
 On the page of the coupon, find the card **Minimum order**. Type the smallest total of the items in whole taka, without delivery, and press **Save**. Empty = no minimum. If the cart is too small, the customer sees which amount is needed.
+
+Did you choose **Amount off order**? Then always set a minimum order, well above the discount. Without it, a coupon of ৳300 makes a cart of ৳250 free.
 
 ## Test it, then start it
 
@@ -47,7 +49,7 @@ This is how a limit works, for when we tell you that you can use it:
 
 - **Usage Limit** counts all customers together. `100` means: after 100 orders the code stops. `1` means one single order in the whole shop, **not** one per customer.
 - For a limit per customer, choose **Usage** under **Campaign Budget**, type the **Limit**, and choose **Customer** under **Limit usage per**.
-- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in. A guest who already typed an email address at checkout can use the code too, once per email address.
+- A limit per customer counts per account, not per phone number. A customer who is not logged in is asked to log in. A guest who already typed an email address at checkout can use the code too, once per email address. So somebody with several email addresses can use it several times.
 - A use counts when the order is placed. A cancelled order still counts as a use.
 
 ## Good habits
