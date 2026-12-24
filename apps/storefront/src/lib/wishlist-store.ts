@@ -4,6 +4,7 @@
 import { addToWishlist, removeFromWishlist, type WishlistResult } from "./actions/wishlist.ts";
 import { SIGNED_IN_COOKIE } from "./signed-in.ts";
 import { batches, GUEST_KEY, parseGuestList, toggleGuest } from "./wishlist.ts";
+import { settle } from "./safe-action.ts";
 
 export const WISHLIST_CHANGED = "tn-wishlist";
 
@@ -119,12 +120,10 @@ export async function toggleWishlist(
     apply(next);
     return saved ? "removed" : "added";
   }
-  let res: WishlistResult;
-  try {
-    res = saved ? await removeFromWishlist(variantId) : await addToWishlist([variantId]);
-  } catch {
-    return "error";
-  }
+  const res = await settle<WishlistResult>(
+    () => (saved ? removeFromWishlist(variantId) : addToWishlist([variantId])),
+    () => ({ error: "failed" }),
+  );
   if ("error" in res) {
     // Signed out meanwhile: the flag cookie was stale; keep it as a guest item instead.
     if (res.error === "signin") {

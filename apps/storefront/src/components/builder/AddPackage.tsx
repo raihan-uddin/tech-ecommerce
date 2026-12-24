@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { addPackageToCart } from "../../lib/actions/builder.ts";
 import type { PackageState } from "../../lib/actions/cart.ts";
+import { settle } from "../../lib/safe-action.ts";
 import { trackBuilderAddToCart } from "../analytics/builder-events.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
@@ -40,7 +41,10 @@ export function AddPackage({
         loading={pending}
         onClick={() =>
           start(async () => {
-            const next = await addPackageToCart(source);
+            const next = await settle<PackageState>(
+              () => addPackageToCart(source),
+              () => ({ status: "error" }),
+            );
             setState(next);
             if (next.status === "added" && totals)
               trackBuilderAddToCart(totals.value, totals.lines);

@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useActionState } from "react";
 import { sendEmailConfirmation, type SendConfirmState } from "../../lib/actions/account.ts";
+import { safeAction } from "../../lib/safe-action.ts";
 import { PendingSubmit } from "./PendingSubmit.tsx";
 
 /**
@@ -20,9 +21,12 @@ export function SendConfirmLink({
 }) {
   const t = useTranslations("confirmEmail");
   const locale = useLocale();
-  const [state, action] = useActionState<SendConfirmState, FormData>(sendEmailConfirmation, {
-    status: "idle",
-  });
+  const [state, action] = useActionState<SendConfirmState, FormData>(
+    safeAction(sendEmailConfirmation, () => ({ status: "error" })),
+    {
+      status: "idle",
+    },
+  );
   return (
     <form
       action={action}

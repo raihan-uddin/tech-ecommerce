@@ -4,6 +4,7 @@ import { Button, QuantityStepper } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { safeAction } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 import { StickyBuyBar, type StickyProduct } from "./StickyBuyBar.tsx";
 import { useReportAdding } from "./Variants.tsx";
@@ -57,9 +58,12 @@ export function AddToCart({
 }) {
   const formId = useId();
   const form = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(
+    safeAction(addToCart, () => ({ status: "error" })),
+    {
+      status: "idle",
+    },
+  );
   // While this submit is in flight the option chips ignore input, so this form stays mounted
   // and the finished add can open the drawer (issue 1049). Outside a variant page this is a no-op.
   const reportAdding = useReportAdding();

@@ -3,6 +3,7 @@
 import { Button } from "@technova/ui";
 import { useActionState, useState } from "react";
 import { addWishlistToCart, type WishlistCartState } from "../../lib/actions/cart.ts";
+import { safeAction } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 export interface WishlistActionsLabels {
@@ -42,9 +43,12 @@ export function WishlistActions({
   items: readonly { title: string; url: string }[];
   labels: WishlistActionsLabels;
 }) {
-  const [state, action, pending] = useActionState<WishlistCartState, FormData>(addWishlistToCart, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<WishlistCartState, FormData>(
+    safeAction(addWishlistToCart, () => ({ status: "error" })),
+    {
+      status: "idle",
+    },
+  );
   const [shareNote, setShareNote] = useState("");
 
   async function share() {

@@ -5,6 +5,7 @@ import { IconTruck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { cancelGuestOrder, lookupOrder, type LookupState } from "../../lib/actions/track.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import {
   etaDate,
   parseLookup,
@@ -29,9 +30,12 @@ export function TrackOrderForm() {
   const tAccount = useTranslations("account");
   const tBot = useTranslations("turnstile");
   const locale = useLocale();
-  const [state, dispatch, pending] = useActionState<LookupState, FormData>(lookupOrder, {
-    status: "idle",
-  });
+  const [state, dispatch, pending] = useActionState<LookupState, FormData>(
+    safeAction(lookupOrder, () => ({ status: "error" }), keepTyped),
+    {
+      status: "idle",
+    },
+  );
   const [local, setLocal] = useState<LookupErrors | null>(null);
   const [by, setBy] = useState<LookupBy>("order");
   const choose = (next: LookupBy) => {

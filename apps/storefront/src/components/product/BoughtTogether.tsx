@@ -4,6 +4,7 @@ import { Button, Checkbox, cx, formatPrice, StockBadge } from "@technova/ui";
 import Image from "next/image";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addBundleToCart, type BundleState } from "../../lib/actions/cart.ts";
+import { safeAction } from "../../lib/safe-action.ts";
 import { bundleTotal, type BundleItem } from "../../lib/catalog/bought-together.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 import { itemFromLine, itemsParams } from "../../lib/analytics.ts";
@@ -46,9 +47,12 @@ export function BoughtTogether({
     () => new Set(items.filter((i) => !i.outOfStock).map((i) => i.id)),
   );
   const outId = useId();
-  const [state, action, pending] = useActionState<BundleState, FormData>(addBundleToCart, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<BundleState, FormData>(
+    safeAction(addBundleToCart, () => ({ status: "error" })),
+    {
+      status: "idle",
+    },
+  );
   const chosen = items.filter((i) => ticked.has(i.id));
   // GA4 add_to_cart (issue 552): the variants this submit sent, one of each. Only when the backend
   // took them all: with a skipped line it is unknown which one, so nothing is reported.

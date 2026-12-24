@@ -3,6 +3,7 @@
 import { Button } from "@technova/ui";
 import { useActionState } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { safeAction } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /**
@@ -44,9 +45,12 @@ export function CardAdd({
    */
   tall?: boolean;
 }) {
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(
+    safeAction(addToCart, () => ({ status: "error" })),
+    {
+      status: "idle",
+    },
+  );
   return (
     // `relative` keeps the hidden status text inside the card: in a row that scrolls sideways it
     // would widen the page.

@@ -39,6 +39,7 @@ import {
 } from "react";
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
+import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
 import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
@@ -162,17 +163,68 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   );
 }
 
+/** The details of an order that an old page could not send, for the moment of a reload. */
+const UNSENT = "tn-checkout-unsent";
+
+/**
+ * The server does not know this page's action any more: the tab is older than the last deploy, and
+ * no order was placed. The page loads again with what was filled in (issue 1847).
+ */
+function reloadWithDetails(form: FormData): boolean {
+  const text = (name: string) => String(form.get(name) ?? "");
+  const address = {
+    division: text("address.division"),
+    district: text("address.district"),
+    area: text("address.area"),
+    line: text("address.line"),
+  };
+  const details: CheckoutDefaults = {
+    name: text("name"),
+    phone: text("phone"),
+    email: text("email"),
+    note: text("note"),
+    method: text("method"),
+    ...(form.has("payment") ? { payment: text("payment") as PaymentCode } : {}),
+    ...(Object.values(address).every(Boolean) ? { address } : {}),
+  };
+  try {
+    sessionStorage.setItem(UNSENT, JSON.stringify(details));
+    if (reloadOnce()) return true;
+    sessionStorage.removeItem(UNSENT);
+  } catch {
+    // Without storage a reload would lose what was typed: the page stays, with the error text.
+  }
+  return false;
+}
+
+export function CheckoutForm(p: CheckoutFormProps) {
+  const [unsent, setUnsent] = useState<CheckoutDefaults | null>(null);
+  useEffect(() => {
+    try {
+      const kept = sessionStorage.getItem(UNSENT);
+      sessionStorage.removeItem(UNSENT);
+      if (wasReloaded() && kept) setUnsent(JSON.parse(kept) as CheckoutDefaults);
+    } catch {
+      // The form as the server made it.
+    }
+  }, []);
+  return unsent ? <Form key="unsent" {...p} defaults={unsent} reloaded /> : <Form {...p} />;
+}
+
 /**
  * One-page checkout (T-07 198:7688, M08 30:15107; #205-#209): contact, delivery method, address
  * (home delivery only), the payment method the choice allows, note, summary and Place order.
  * Validated in the browser for instant messages and again by the server action.
  */
-export function CheckoutForm(p: CheckoutFormProps) {
+function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   const t = useTranslations("checkout");
   const tCart = useTranslations("cart");
-  const [state, action, pending] = useActionState<PlaceOrderState, FormData>(placeOrder, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<PlaceOrderState, FormData>(
+    safeAction(placeOrder, () => ({ status: "error" }), reloadWithDetails),
+    {
+      status: "idle",
+    },
+  );
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   // Home delivery is chosen from the start when the shop offers it (issue 1283), so its address
   // fields are on screen and nothing opens above the control the shopper uses.
@@ -248,7 +300,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const ga = useRef({ shipping: "", payment: "" });
   const gaCart = () => cartParams({ items: p.items, subtotal: p.subtotal, coupon: p.coupon });
   useEffect(() => {
-    track("begin_checkout", gaCart());
+    if (!p.reloaded) track("begin_checkout", gaCart());
     // Once, on arrival.
   }, []);
   const reportShipping = (m: string) => {
@@ -767,6 +819,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
         >
           <Checkbox
             name="terms"
+            defaultChecked={!!p.reloaded}
             aria-invalid={errors.terms ? true : undefined}
             label={termsLabel}
           />
@@ -776,6 +829,10 @@ export function CheckoutForm(p: CheckoutFormProps) {
           {failure ? (
             <Alert variant="error" live>
               {failure}
+            </Alert>
+          ) : p.reloaded ? (
+            <Alert variant="info" live>
+              {t("reloaded")}
             </Alert>
           ) : null}
           {/* Desktop and tablet (TT-04 full-width bottom CTA); phones use the 84 px sticky bar. */}

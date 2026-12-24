@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useActionState } from "react";
 import { setEmailPreference, type EmailSwitchState } from "../../lib/actions/account.ts";
+import { safeAction } from "../../lib/safe-action.ts";
 import { PendingSubmit } from "./PendingSubmit.tsx";
 
 /**
@@ -13,10 +14,13 @@ import { PendingSubmit } from "./PendingSubmit.tsx";
 export function EmailSwitch({ receive }: { receive: boolean }) {
   const t = useTranslations("account");
   const locale = useLocale();
-  const [state, action] = useActionState<EmailSwitchState, FormData>(setEmailPreference, {
-    status: "idle",
-    receive,
-  });
+  const [state, action] = useActionState<EmailSwitchState, FormData>(
+    safeAction(setEmailPreference, (prev) => ({ status: "error", receive: prev.receive })),
+    {
+      status: "idle",
+      receive,
+    },
+  );
   return (
     <form action={action} data-testid="alert-emails" className="flex flex-col gap-2">
       <input type="hidden" name="locale" value={locale} />

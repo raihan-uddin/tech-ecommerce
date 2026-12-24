@@ -465,7 +465,11 @@
   "error": {
     "title": "Something went wrong",
     "body": "We could not load this page. Please try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "updated": "The shop was just updated. Please tap again.",
+    "noAnswer": "No answer. Check your connection, then try again.",
+    "stale": "The shop was just updated. Please reload this page.",
+    "reload": "Reload"
   },
   "pdp": {
     "title": "{name} Price in Bangladesh",
@@ -920,6 +924,7 @@
     "googleInUse": "An account with this email already exists — sign in with your mobile number and password, then connect Google from your Profile."
   },
   "checkout": {
+    "reloaded": "The shop was just updated. What you filled in is still here: please check it and place the order again.",
     "title": "Checkout",
     "description": "Delivery and payment details for your order.",
     "secure": "Secure checkout",

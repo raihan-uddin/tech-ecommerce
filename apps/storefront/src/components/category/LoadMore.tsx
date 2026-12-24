@@ -3,6 +3,7 @@
 import { formatNumber, ProductCardSkeleton } from "@technova/ui";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { loadMoreGrid } from "../../lib/actions/load-more.tsx";
+import { keepTyped, settle } from "../../lib/safe-action.ts";
 import {
   loadMoreHref,
   nextLoadMore,
@@ -68,10 +69,15 @@ export function ListingLoadMore({
     setPending(true);
     setFailed(false);
     try {
-      const result = await loadMoreGrid({
-        ...request,
-        state: { ...request.state, page: next.page, upto: 1 },
-      });
+      const result = await settle(
+        () =>
+          loadMoreGrid({
+            ...request,
+            state: { ...request.state, page: next.page, upto: 1 },
+          }),
+        () => null,
+        keepTyped,
+      );
       if (!result) {
         setFailed(true);
         return;

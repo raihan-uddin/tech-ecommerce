@@ -19,6 +19,7 @@ import { googleSignInOn } from "../../../../lib/google-sign-in.ts";
 import { safeNext, withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { ActionForm } from "../../../../components/ActionForm.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -126,7 +127,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
                   </p>
                 </div>
                 {logins?.google ? (
-                  <form action={disconnectGoogle}>
+                  <ActionForm action={disconnectGoogle}>
                     <input type="hidden" name="locale" value={locale} />
                     <Button
                       type="submit"
@@ -135,7 +136,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
                     >
                       {t("disconnect")}
                     </Button>
-                  </form>
+                  </ActionForm>
                 ) : null}
               </div>
               {/* Connecting needs the password first (issue 1557). */}

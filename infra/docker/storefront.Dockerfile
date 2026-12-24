@@ -21,7 +21,12 @@ RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
 COPY . .
 ENV CLIENT=${CLIENT} IMAGE_AVIF=${IMAGE_AVIF} NEXT_TELEMETRY_DISABLED=1
-RUN pnpm install --frozen-lockfile --filter "@technova/storefront..." \
+# next_actions_key (optional build secret): keeps the server actions' ids from release to release
+# (issue 1847). Without it Next makes a random key. next.config.ts checks its length.
+RUN --mount=type=secret,id=next_actions_key \
+    pnpm install --frozen-lockfile --filter "@technova/storefront..." \
+ && key="$(cat /run/secrets/next_actions_key 2>/dev/null || true)" \
+ && if [ -n "$key" ]; then export NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$key"; fi \
  && pnpm exec turbo run build --filter "@technova/storefront"
 
 FROM ${NODE_IMAGE} AS runtime

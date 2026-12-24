@@ -4,6 +4,7 @@ import { Alert, Button, ButtonLink, Checkbox, Select } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useActionState, useId } from "react";
 import type { ReturnRequestState } from "../../lib/actions/account.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 
 // Return request form (issue 230). Its Figma frame (M23 136:846) was not available when this was
 // built, so it is a plain form made of existing packages/ui fields: tick the items (with a
@@ -35,7 +36,10 @@ export function ReturnRequestForm({
   request: (prev: ReturnRequestState, form: FormData) => Promise<ReturnRequestState>;
 }) {
   const t = useTranslations("returnRequest");
-  const [state, action, pending] = useActionState(request, { status: "idle" });
+  const [state, action, pending] = useActionState(
+    safeAction<ReturnRequestState>(request, () => ({ status: "error" }), keepTyped),
+    { status: "idle" },
+  );
   const noteId = useId();
   const errorId = useId();
   const one = items.length === 1;

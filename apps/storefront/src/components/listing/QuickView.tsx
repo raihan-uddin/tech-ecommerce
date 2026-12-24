@@ -19,6 +19,7 @@ import Image from "next/image";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
 import { productPhotos, type QuickViewFacts } from "../../lib/actions/product.ts";
+import { safeAction } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 export interface QuickViewLabels {
@@ -92,9 +93,12 @@ export function QuickView({
   labels: QuickViewLabels;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(
+    safeAction(addToCart, () => ({ status: "error" })),
+    {
+      status: "idle",
+    },
+  );
   const [buying, setBuying] = useState(false);
   // Every photo of the product, once the dialog has opened; the card's own photo until then.
   const [photos, setPhotos] = useState<string[] | null>(null);
