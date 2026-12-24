@@ -13,6 +13,7 @@ import {
   NEW_GUEST_ALERTS_PER_DAY,
 } from "../../src/lib/alert-emails";
 import { stoppedEmails, stopToken } from "../../src/lib/email-opt-out";
+import { erasePersonalData } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { recordPricePoints } from "../../src/lib/price-history";
@@ -464,25 +465,44 @@ medusaIntegrationTestRunner({
         const { customer_id } = await movedInOutage("01711171815", "moved@example.test");
         const [stock] = await demand.listStockAlerts({});
         const [price] = await demand.listPriceAlerts({});
-        const db = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+        const container = getContainer();
+        const { rows: address } = await pg().raw(
+          `insert into customer_address (id, customer_id) values ('cuaddr_1852', ?) returning id`,
+          [customer_id],
+        );
+        const db = pg() as unknown as {
           transaction(fn: (trx: Pg) => Promise<void>): Promise<void>;
         };
-        // An erase holds the customer while the move starts, and takes the address away.
+        /** Waits until `n` statements wait for a row that another transaction holds. */
+        const waiting = async (n: number) => {
+          for (let i = 0; i < 100; i++) {
+            const { rows } = await pg().raw(
+              `select 1 from pg_stat_activity
+                where datname = current_database() and wait_event_type = 'Lock'`,
+            );
+            if (rows.length >= n) return;
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          throw new Error(`no ${n} waiting statements`);
+        };
+        // The erase comes to a stop at the address, after it ended the alerts; the moves start then.
+        let erase: Promise<unknown> = Promise.resolve();
         let moves: Promise<unknown> = Promise.resolve();
         await db.transaction(async (trx) => {
-          await trx.raw(`select 1 from customer where id = ? for update`, [customer_id]);
+          await trx.raw(`select 1 from customer_address where id = ? for update`, [address[0]!.id]);
+          erase = erasePersonalData(container, customer_id, {
+            actor: { user_id: null, role: null },
+          });
+          erase.catch(() => undefined); // awaited below
+          await waiting(1);
           moves = Promise.all([
-            moveAlert(getContainer(), "stock", stock!.id),
-            moveAlert(getContainer(), "price", price!.id),
+            moveAlert(container, "stock", stock!.id),
+            moveAlert(container, "price", price!.id),
           ]);
-          await new Promise((r) => setTimeout(r, 500));
-          for (const table of ["stock_alert", "price_alert"])
-            await trx.raw(
-              `update ${table} set status = 'cancelled', customer_id = null where customer_id = ?`,
-              [customer_id],
-            );
-          await trx.raw(`update customer set email = null where id = ?`, [customer_id]);
+          moves.catch(() => undefined);
+          await waiting(3);
         });
+        await erase;
         await moves;
         expect(await statuses()).toEqual(["guest cancelled", "guest cancelled"]);
       });
