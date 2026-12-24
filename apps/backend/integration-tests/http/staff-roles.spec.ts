@@ -2,6 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MATRIX } from "../../src/lib/rbac/matrix";
+import { missingRights } from "../../src/lib/rbac/product-write";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -253,65 +254,272 @@ medusaIntegrationTestRunner({
         ).toBe(400);
       });
 
-      it("without prices.edit: no price in any product write and no import, but a title can change", async () => {
-        const container = getContainer();
-        const { result } = await createProductsWorkflow(container).run({
-          input: {
-            products: [
+      describe("prices and stock settings need their own right, on every way to save a product", () => {
+        const options = { Default: "Default" };
+        const taka = (amount: number) => [{ currency_code: "bdt", amount }];
+        type Who = ReturnType<typeof as>;
+
+        /** A stored product with one variant, and an own role with the given extra permissions. */
+        const shop = async (...extra: string[]) => {
+          const container = getContainer();
+          const { result } = await createProductsWorkflow(container).run({
+            input: {
+              products: [
+                {
+                  title: "Camera",
+                  options: [{ title: "Default", values: ["Default"] }],
+                  variants: [
+                    { title: "Default", options, manage_inventory: true, prices: taka(5000) },
+                  ],
+                },
+              ],
+            },
+          });
+          const product = result[0]!;
+          const { role } = await copy("manager");
+          const permissions = ["catalogue.view", "prices.view", "stock.view", "catalogue.edit"];
+          const path = `/admin/roles/${role.key}/permissions`;
+          const saved = await boss().post(path, { permissions: [...permissions, ...extra] });
+          expect(saved.status).toBe(200);
+          const { headers } = await staffUser(container, role.key);
+          const item = await container
+            .resolve(Modules.INVENTORY)
+            .createInventoryItems({ sku: "OTHER-ITEM" });
+          return {
+            who: as(headers),
+            headers,
+            product,
+            base: `/admin/products/${product.id}`,
+            variant: product.variants[0]!.id,
+            item: item.id,
+          };
+        };
+
+        /** Every JSON way to change one field of the stored variant. */
+        const edits = (base: string, product: string, id: string, change: object) =>
+          [
+            [base, { variants: [{ id, ...change }] }],
+            [`${base}/variants/${id}`, change],
+            [`${base}/variants/batch`, { update: [{ id, ...change }] }],
+            ["/admin/products/batch", { update: [{ id: product, variants: [{ id, ...change }] }] }],
+          ] as [string, object][];
+
+        const variantOf = async (base: string) => {
+          const { data } = await boss().get(`${base}?fields=title,*variants,*variants.prices`);
+          return data.product as {
+            title: string;
+            variants: { id: string; title: string; prices: { id: string; amount: number }[] }[];
+          };
+        };
+
+        const refused = async (who: Who, url: string, body: object, missing: string[]) => {
+          const res = await who.post(url, body);
+          expect([url, body, res.status]).toEqual([url, body, 403]);
+          expect(res.data.message).toBe(missingRights(missing));
+        };
+
+        it("a change is refused, with the missing right; the same value is not a change", async () => {
+          const { who, base, product, variant, item } = await shop();
+          const price = (await variantOf(base)).variants[0]!.prices[0]!;
+          for (const [change, right] of [
+            [{ prices: taka(1) }, "prices.edit"],
+            [{ prices: [{ id: price.id, amount: 1 }] }, "prices.edit"],
+            [{ prices: [] }, "prices.edit"],
+            [{ prices: [...taka(5000), { ...taka(4000)[0], min_quantity: 10 }] }, "prices.edit"],
+            [{ manage_inventory: false }, "stock.edit"],
+            [{ manage_inventory: "FALSE" }, "stock.edit"],
+            [{ allow_backorder: true }, "stock.edit"],
+          ] as const) {
+            for (const [url, body] of edits(base, product.id, variant, change)) {
+              await refused(who, url, body, [right]);
+            }
+          }
+          await refused(
+            who,
+            `${base}/variants/${variant}`,
+            { prices: taka(1), allow_backorder: true },
+            ["prices.edit", "stock.edit"],
+          );
+          const link = { inventory_item_id: item, required_quantity: 1 };
+          for (const url of [
+            `${base}/variants/${variant}/inventory-items`,
+            `${base}/variants/${variant}/inventory-items/${item}`,
+          ]) {
+            await refused(who, url, link, ["stock.edit"]);
+          }
+          await refused(
+            who,
+            `${base}/variants/inventory-items/batch`,
+            { create: [{ ...link, variant_id: variant }] },
+            ["stock.edit"],
+          );
+          expect(
+            (await who.del(`${base}/variants/${variant}/inventory-items/${item}`)).status,
+          ).toBe(403);
+
+          // What Medusa's edit forms send: the changed title, and the rest as it is.
+          for (const same of [
+            { prices: [{ id: price.id, currency_code: "bdt", amount: 5000 }] },
+            { prices: taka(5000), manage_inventory: true, allow_backorder: false },
+            {},
+          ]) {
+            for (const [url, body] of edits(base, product.id, variant, {
+              title: "Black",
+              options,
+              ...same,
+            })) {
+              expect([url, body, (await who.post(url, body)).status]).toEqual([url, body, 200]);
+            }
+          }
+          expect((await who.post(base, { title: "Camera 2", status: "published" })).status).toBe(
+            200,
+          );
+          expect(await variantOf(base)).toMatchObject({
+            title: "Camera 2",
+            variants: [
               {
-                title: "Camera",
-                options: [{ title: "Default", values: ["Default"] }],
-                variants: [
-                  {
-                    title: "Default",
-                    options: { Default: "Default" },
-                    prices: [{ currency_code: "bdt", amount: 5000 }],
-                  },
-                ],
+                title: "Black",
+                manage_inventory: true,
+                allow_backorder: false,
+                prices: [{ amount: 5000 }],
               },
             ],
-          },
+          });
         });
-        const product = result[0]!;
-        const variant = product.variants[0]!;
-        const { role } = await copy("manager");
-        const path = `/admin/roles/${role.key}/permissions`;
-        const without = role.permissions.filter((k) => k !== "prices.edit");
-        expect((await boss().post(path, { permissions: without })).status).toBe(200);
-        const who = as((await staffUser(container, role.key)).headers);
 
-        const prices = [{ currency_code: "bdt", amount: 1 }];
-        const base = `/admin/products/${product.id}`;
-        const added = { title: "B", options: { Default: "Default" }, prices };
-        for (const [url, body] of [
-          [base, { variants: [{ id: variant.id, prices }] }],
-          [`${base}/variants/${variant.id}`, { prices }],
-          [`${base}/variants/${variant.id}`, { prices: [] }],
-          [`${base}/variants`, added],
-          [`${base}/variants/batch`, { update: [{ id: variant.id, prices }] }],
-          ["/admin/products", { title: "New", variants: [added] }],
-          ["/admin/products/batch", { update: [{ id: product.id, variants: [{ prices }] }] }],
-          ["/admin/products/import", {}],
-          ["/admin/products/import/tx/confirm", {}],
-          ["/admin/products/imports", {}],
-          ["/admin/products/imports/tx/confirm", {}],
-        ] as const) {
-          expect([url, (await who.post(url, body)).status]).toEqual([url, 403]);
-        }
-        for (const [url, body] of [
-          [base, { title: "Camera 2", status: "published" }],
-          [`${base}/variants/${variant.id}`, { title: "Black" }],
-        ] as const) {
-          expect([url, (await who.post(url, body)).status]).toEqual([url, 200]);
-        }
-        const read = await boss().get(`${base}?fields=title,*variants.prices`);
-        expect(read.data.product).toMatchObject({
-          title: "Camera 2",
-          variants: [{ prices: [{ amount: 5000 }] }],
+        it("something new: a price, backorders or a stock item need the right; the rest does not", async () => {
+          const { who, base, product, item } = await shop();
+          let n = 0;
+          const news = (fields: object) => {
+            const title = `V${++n}`;
+            const variant = { title, options: { Default: title }, prices: [], ...fields };
+            const fresh = {
+              title: `New ${n}`,
+              options: [{ title: "Default", values: [title] }],
+              variants: [variant],
+            };
+            return [
+              ["/admin/products", fresh],
+              ["/admin/products/batch", { create: [{ ...fresh, title: `Batch ${n}` }] }],
+              [`${base}/variants`, variant],
+              [`${base}/variants/batch`, { create: [variant] }],
+            ] as [string, object][];
+          };
+          for (const [fields, right] of [
+            [{ prices: taka(1) }, "prices.edit"],
+            [{ allow_backorder: true }, "stock.edit"],
+            [
+              { inventory_items: [{ inventory_item_id: item, required_quantity: 1 }] },
+              "stock.edit",
+            ],
+          ] as const) {
+            for (const [url, body] of news(fields)) await refused(who, url, body, [right]);
+          }
+          // A variant without an id inside a product update is a new one.
+          const added = { title: "New", options, prices: taka(1) };
+          await refused(who, base, { variants: [added] }, ["prices.edit"]);
+          await refused(
+            who,
+            "/admin/products/batch",
+            { update: [{ id: product.id, variants: [added] }] },
+            ["prices.edit"],
+          );
+          // The create form's own values, and the ones Medusa fills in.
+          for (const fields of [{ manage_inventory: false, allow_backorder: false }, {}]) {
+            for (const [url, body] of news(fields).slice(0, 2)) {
+              expect([url, body, (await who.post(url, body)).status]).toEqual([url, body, 200]);
+            }
+          }
         });
-        // With the permission the same write goes through.
-        await boss().post(path, { permissions: role.permissions });
-        expect((await who.post(`${base}/variants/${variant.id}`, { prices })).status).toBe(200);
+
+        it("each right opens its own fields only; a default role notices nothing", async () => {
+          const prices = await shop("prices.edit");
+          const path = `${prices.base}/variants/${prices.variant}`;
+          expect((await prices.who.post(path, { prices: taka(1) })).status).toBe(200);
+          await refused(prices.who, path, { allow_backorder: true }, ["stock.edit"]);
+          const { headers } = await staffUser(getContainer(), "manager");
+          const change = { prices: taka(2), allow_backorder: true, manage_inventory: false };
+          for (const [url, body] of edits(prices.base, prices.product.id, prices.variant, change)) {
+            expect([url, (await as(headers).post(url, body)).status]).toEqual([url, 200]);
+          }
+        });
+
+        const upload = async (route: string, headers: object, content: string) => {
+          const opts = { headers, validateStatus: () => true };
+          if (route.endsWith("import")) {
+            const body = new FormData();
+            body.append("file", new Blob([content], { type: "text/csv" }), "products.csv");
+            return api.post(route, body, opts);
+          }
+          const file = await getContainer().resolve(Modules.FILE).createFiles({
+            filename: "products.csv",
+            mimeType: "text/csv",
+            content,
+            access: "private",
+          });
+          return api.post(
+            route,
+            {
+              file_key: file.id,
+              originalname: "products.csv",
+              extension: "csv",
+              size: content.length,
+              mime_type: "text/csv",
+            },
+            opts,
+          );
+        };
+
+        it.each(["/admin/products/import", "/admin/products/imports"])(
+          "%s: checked at the upload and again at the confirm",
+          async (route) => {
+            const { who, headers, base, product, variant } = await shop();
+            const csv = (title: string, amount: string, backorder = "FALSE") =>
+              [
+                "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Manage Inventory,Variant Allow Backorder,Variant Price BDT,Variant Option 1 Name,Variant Option 1 Value",
+                `${product.id},${product.handle},${title},${variant},Default,TRUE,${backorder},${amount},Default,Default`,
+              ].join("\n");
+            for (const [content, missing] of [
+              [csv("A", "1"), ["prices.edit"]],
+              // An empty price in the file takes the price away.
+              [csv("A", ""), ["prices.edit"]],
+              [csv("A", "5000", "TRUE"), ["stock.edit"]],
+            ] as const) {
+              const res = await upload(route, headers, content);
+              expect([res.status, res.data.message]).toEqual([403, missingRights([...missing])]);
+            }
+
+            const same = await upload(route, headers, csv("From a file", "5000"));
+            expect(same.status).toBe(202);
+            const confirm = (id: string) => who.post(`${route}/${id}/confirm`);
+
+            // A file someone else uploaded, and one that was fine until the price changed.
+            const other = await upload(route, owner.headers, csv("A", "1"));
+            expect(other.status).toBe(202);
+            const theirs = await confirm(other.data.transaction_id);
+            expect([theirs.status, theirs.data.message]).toEqual([
+              403,
+              missingRights(["prices.edit"]),
+            ]);
+            const path = `${base}/variants/${variant}`;
+            expect((await boss().post(path, { prices: taka(6000) })).status).toBe(200);
+            expect((await confirm(same.data.transaction_id)).status).toBe(403);
+            expect((await confirm("nope")).status).toBe(403);
+            expect((await boss().post(path, { prices: taka(5000) })).status).toBe(200);
+
+            expect((await confirm(same.data.transaction_id)).status).toBe(202);
+            for (let i = 0; i < 50 && (await variantOf(base)).title !== "From a file"; i++) {
+              await new Promise((r) => setTimeout(r, 200));
+            }
+            expect(await variantOf(base)).toMatchObject({
+              title: "From a file",
+              variants: [{ id: variant, prices: [{ amount: 5000 }] }],
+            });
+            // The Owner's own import is not held up (and must not be left waiting).
+            const confirmed = await boss().post(`${route}/${other.data.transaction_id}/confirm`);
+            expect(confirmed.status).toBe(202);
+          },
+        );
       });
 
       it("whoever may change something may view it: refused otherwise", async () => {

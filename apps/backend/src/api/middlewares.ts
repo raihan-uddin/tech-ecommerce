@@ -188,6 +188,7 @@ import { addStoreStock } from "../lib/store-stock";
 import { MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
+import { productImportRights } from "../lib/rbac/product-import";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
 /**
@@ -1015,8 +1016,18 @@ export default defineMiddlewares({
       middlewares: [staffOwnsNoindex, guardSuccessorMetadata, guardProductText],
     },
     // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
-    { matcher: "/admin/products/import", methods: ["POST"], middlewares: [auditImportStrips] },
-    { matcher: "/admin/products/imports", methods: ["POST"], middlewares: [auditImportStrips] },
+    ...["/admin/products/import", "/admin/products/imports"].flatMap((matcher) => [
+      {
+        matcher,
+        methods: ["POST" as const],
+        middlewares: [productImportRights, auditImportStrips],
+      },
+      {
+        matcher: `${matcher}/:transaction_id/confirm`,
+        methods: ["POST" as const],
+        middlewares: [productImportRights],
+      },
+    ]),
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],

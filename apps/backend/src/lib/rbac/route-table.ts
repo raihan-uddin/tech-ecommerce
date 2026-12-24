@@ -12,6 +12,16 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { validateSetting } from "../settings/schemas";
 import { AmbiguousLocationError, previewStockCount } from "../stock-count";
+import {
+  extraRights,
+  newProduct,
+  newVariant,
+  productBatch,
+  productEdit,
+  variantBatch,
+  variantEdit,
+  type Variants,
+} from "./product-write";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -83,16 +93,13 @@ const orderWrite = (base: string): Need => ({
 });
 
 /**
- * Product and variant writes: `catalogue.edit`, plus `prices.edit` when the body names `prices` at
- * any depth (#287: an own role can have the one without the other). An empty list counts too: it
- * takes the prices away.
+ * Product and variant writes: `catalogue.edit`, plus the rights of the prices and stock settings
+ * they change (product-write.ts, #287: an own role can have the one without the other). A product
+ * import's file is not in the request: `productImportRights` reads it.
  */
-const catalogueWrite: Need = {
-  check: ({ body }) =>
-    hasKeyDeep(body, ["prices"]) ? all("catalogue.edit", "prices.edit") : key("catalogue.edit"),
-};
-/** A product import's file can carry prices, and the request does not show it. */
-const PRODUCT_IMPORT: Need = all("catalogue.edit", "prices.edit");
+const productWrite = (variants: (ctx: CheckContext) => Variants): Need => ({
+  check: async (ctx) => all("catalogue.edit", ...(await extraRights(ctx.scope, variants(ctx)))),
+});
 
 /** Cancelling an order whose payment was captured means a refund: `refunds.create` too. */
 const orderCancel: Need = {
@@ -377,7 +384,7 @@ export const productUpdate: Need = {
       fields.length > 0 &&
       fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f) || f === "metadata") &&
       (!("metadata" in b) || (metaKeys !== null && metaKeys.every((k) => k === "seo_noindex")));
-    if (!contentOnly) return catalogueWrite;
+    if (!contentOnly) return productWrite((ctx) => productEdit(ctx.body));
     return metaKeys?.includes("seo_noindex")
       ? { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] }
       : any("catalogue.edit_content", "catalogue.edit");
@@ -1001,9 +1008,15 @@ export const ROUTE_TABLE: Rule[] = [
   // --- Catalogue ---
   // Literal paths before /admin/products/:id (which would also match "export").
   { methods: ["POST"], path: "/admin/products/export", need: key("catalogue.view") },
-  { methods: ["POST"], path: "/admin/products/batch", need: catalogueWrite },
-  { methods: ["POST"], path: "/admin/products/import/*", need: PRODUCT_IMPORT },
-  { methods: ["POST"], path: "/admin/products/imports/*", need: PRODUCT_IMPORT },
+  {
+    methods: ["POST"],
+    path: "/admin/products/batch",
+    need: productWrite(({ body }) => productBatch(body as object)),
+  },
+  // Prices and stock settings in the file: productImportRights (product-import.ts).
+  { methods: ["POST"], path: "/admin/products/import/*", need: key("catalogue.edit") },
+  { methods: ["POST"], path: "/admin/products/imports/*", need: key("catalogue.edit") },
+  { methods: ["POST"], path: "/admin/products", need: productWrite((c) => newProduct(c.body)) },
   { methods: ["POST"], path: "/admin/products/:id", need: productUpdate },
   {
     methods: ["POST"],
@@ -1015,8 +1028,34 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/products/:id/variants/:variant_id/images/*",
     need: any("catalogue.edit_content", "catalogue.edit"),
   },
-  ...resource("/admin/products", key("catalogue.view"), catalogueWrite),
-  ...resource("/admin/product-variants", key("catalogue.view"), catalogueWrite),
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/variants",
+    need: productWrite((c) => newVariant(c.body)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/variants/batch",
+    need: productWrite((c) => variantBatch(c.body)),
+  },
+  // Which stock items a variant is made of.
+  {
+    methods: WRITE,
+    path: "/admin/products/:id/variants/inventory-items/*",
+    need: all("catalogue.edit", "stock.edit"),
+  },
+  {
+    methods: WRITE,
+    path: "/admin/products/:id/variants/:variant_id/inventory-items/*",
+    need: all("catalogue.edit", "stock.edit"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/variants/:variant_id",
+    need: productWrite((c) => variantEdit(c.body, c.params.variant_id ?? "")),
+  },
+  ...resource("/admin/products", key("catalogue.view"), key("catalogue.edit")),
+  ...resource("/admin/product-variants", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/product-categories", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/product-options", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/product-tags", key("catalogue.view"), key("catalogue.edit")),
