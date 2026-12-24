@@ -99,7 +99,7 @@ type Order = Json & {
   /** Mock-only: the customer's return request is waiting for staff (issue 230). */
   _return_requested?: boolean;
   /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
-  _returns?: { state: string; begun_at: string }[];
+  _returns?: { state: string; begun_at: string; message?: string }[];
   /** Mock-only: staff have a change open on the order (issue 230). */
   _change_open?: boolean;
 };
@@ -684,7 +684,9 @@ export function handleCarts(
         o._return_requested = false;
         const [newest, ...older] = o._returns ?? [];
         const begun_at = newest?.begun_at ?? new Date().toISOString();
-        o._returns = [{ state: body.return_state, begun_at }, ...older];
+        const message =
+          typeof body.return_message === "string" ? { message: body.return_message } : {};
+        o._returns = [{ state: body.return_state, begun_at, ...message }, ...older];
       }
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };

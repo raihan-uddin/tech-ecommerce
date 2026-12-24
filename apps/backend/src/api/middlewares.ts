@@ -60,6 +60,7 @@ import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
+import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
@@ -2086,6 +2087,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/notes",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(StaffNoteBody)],
+    },
+    {
+      matcher: "/admin/returns/:id/notice",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ReturnNoticeBody)],
     },
     {
       matcher: "/admin/orders/:id/tracking",

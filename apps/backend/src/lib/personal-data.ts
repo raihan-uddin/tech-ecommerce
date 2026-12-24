@@ -215,6 +215,16 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
       where note is not null group by order_number, note order by created_at`,
     { id: customerId },
   );
+  // What staff told the customer about a return (issue 1835), also one core soft-deleted.
+  const returnMessages = await q(
+    `select o.display_id as order_number, n.message, n.finished_at, n.updated_at
+       from return_notice n
+       join "return" r on r.id = n.return_id
+       join "order" o on o.id = r.order_id
+      where o.customer_id = ? and (n.message is not null or n.finished_at is not null)
+      order by n.created_at`,
+    [customerId],
+  );
 
   const { id, email, phone, first_name, last_name, company_name, has_account, created_at } =
     customer;
@@ -238,6 +248,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     email_changes: emailChanges,
     email_confirmation: emailConfirmation,
     return_notes: returnNotes,
+    return_messages: returnMessages,
     email_opt_outs: emailOptOuts,
   };
 }
@@ -340,6 +351,14 @@ export async function erasePersonalData(
                   where o.customer_id = :id)`,
         { id: customerId },
       ));
+    // Declined requests too, which core soft-deleted: no filter on the return's `deleted_at`.
+    out.return_messages = await run(
+      `update return_notice set message = null, updated_at = now()
+        where message is not null and return_id in
+              (select r.id from "return" r join "order" o on o.id = r.order_id
+                where o.customer_id = :id)`,
+      { id: customerId },
+    );
     out.notifications = await run(
       `update notification set "to" = 'erased', updated_at = now()
         where receiver_id = :id or "to" = :email or (cast(:phone as text) is not null and "to" = :phone)`,

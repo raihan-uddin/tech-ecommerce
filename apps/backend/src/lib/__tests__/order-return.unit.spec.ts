@@ -147,6 +147,7 @@ describe("returnView", () => {
 
 describe("returnStates", () => {
   const row = (over: Partial<ReturnRow> = {}): ReturnRow => ({
+    id: "return_1",
     status: "open",
     created_by: "cus_1",
     created_at: DELIVERED,
@@ -196,5 +197,19 @@ describe("returnStates", () => {
       { state: "accepted", begun_at: "2026-12-12T06:00:00.000Z" },
     ]);
     expect(returnStates([old], "cus_1")).toHaveLength(1);
+  });
+
+  it("what staff said (issue 1835): a message only with a refusal, finished only when received", () => {
+    const said = [{ return_id: "return_1", message: "Why", finished_at: DELIVERED }];
+    const read = (over: Partial<ReturnRow>) => returnStates([row(over)], "cus_1", said)[0];
+    expect(read({ deleted_at: DELIVERED })).toMatchObject({ state: "declined", message: "Why" });
+    expect(read({ canceled_at: DELIVERED })).toMatchObject({ state: "closed", message: "Why" });
+    for (const status of ["received", "partially_received"]) {
+      const r = read({ status });
+      expect(r).toMatchObject({ state: "finished" });
+      expect(r).not.toHaveProperty("message");
+    }
+    expect(read({ status: "requested" })).toMatchObject({ state: "accepted" });
+    expect(read({})).toMatchObject({ state: "asked" });
   });
 });
