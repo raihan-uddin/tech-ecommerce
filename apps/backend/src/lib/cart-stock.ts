@@ -313,12 +313,12 @@ export async function assertDraftOrderStock(container: MedusaContainer, orderId:
   for (const { line, wanted, available } of shortages) {
     short.set(name(line), (short.get(name(line)) ?? 0) + wanted - available);
   }
-  const list = (unit: string) => [...short].map(([product, n]) => `${product}: ${n} ${unit}`);
+  const list = (unit: string) => [...short].map(([product, n]) => `${product}: ${n}${unit}`);
   throw new MedusaError(
     MedusaError.Types.NOT_ALLOWED,
-    `Not enough stock. ${list("short").join("; ")}. ` +
+    `Not enough stock. ${list(" short").join("; ")}. ` +
       `Lower the quantity or add stock first. / ` +
-      `যথেষ্ট স্টক নেই। ${list("কম").join("; ")}। ` +
+      `যথেষ্ট স্টক নেই। ${list("টি কম").join("; ")}। ` +
       `পরিমাণ কমান অথবা আগে স্টক যোগ করুন।`,
     MedusaError.Codes.INSUFFICIENT_INVENTORY,
   );

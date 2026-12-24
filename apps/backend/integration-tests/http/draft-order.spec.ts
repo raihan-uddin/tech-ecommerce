@@ -259,7 +259,7 @@ medusaIntegrationTestRunner({
         const res = await convert(id);
         expect(res.status).toBe(400);
         expect(res.data.message).toMatch(
-          /^Not enough stock\. Showroom camera: 1 short\. .* \/ যথেষ্ট স্টক নেই। Showroom camera: 1 কম। /,
+          /^Not enough stock\. Showroom camera: 1 short\. .* \/ যথেষ্ট স্টক নেই। Showroom camera: 1টি কম। /,
         );
         expect((await get(`/admin/draft-orders/${id}?fields=id,status`)).data.draft_order).toEqual(
           expect.objectContaining({ status: "draft" }),
