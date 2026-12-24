@@ -467,6 +467,7 @@ function BusinessForm(props: {
                 {t(DAY_NAMES[h.day]!)}
               </Text>
               <Switch
+                className="shrink-0"
                 checked={!h.closed}
                 disabled={!canEdit}
                 onCheckedChange={(open) => set({ closed: !open })}
@@ -788,6 +789,7 @@ function TaxSection() {
           </div>
           <div className="flex items-center gap-x-2">
             <Switch
+              className="shrink-0"
               id="incl"
               checked={tax.prices_include_tax}
               onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
@@ -1205,6 +1207,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                   <Help {...x.help} />
                 </div>
                 <Switch
+                  className="shrink-0"
                   id={x.key}
                   checked={demand[x.key]}
                   disabled={!canEdit}
@@ -1226,6 +1229,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                 />
               </div>
               <Switch
+                className="shrink-0"
                 id="waiting_count"
                 checked={demand.waiting_count === true}
                 disabled={!canEdit || !demand.notify_me}
