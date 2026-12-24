@@ -693,7 +693,7 @@ const ReviewsPage = () => {
         }}
       />
       <Tabs defaultValue="reviews">
-        <Tabs.List className="px-6 pt-3">
+        <Tabs.List className="flex-wrap px-6 pt-3">
           <Tabs.Trigger value="reviews">{t({ en: "Reviews", bn: "রিভিউ" })}</Tabs.Trigger>
           <Tabs.Trigger value="questions" className="gap-2">
             {t({ en: "Questions", bn: "প্রশ্ন" })}
