@@ -329,6 +329,47 @@ medusaIntegrationTestRunner({
         logo: null,
       };
 
+      it("a payment session cannot be updated from the store; starting one works", async () => {
+        const cart = await openCart();
+        const long = "x".repeat(50_000);
+        const started = await cart.startPayment(COD_PROVIDER, {
+          locale: "bn",
+          shopper: { name: long },
+          other: long,
+        });
+        expect(started.status).toBe(200);
+        // Only an online gateway's session starts with data.
+        expect(JSON.stringify((await cart.session()).data)).not.toMatch(/xxx|locale|shopper|other/);
+        const headers = {
+          "x-publishable-api-key": started.config.headers["x-publishable-api-key"],
+        };
+        const before = await cart.session();
+        const start = started.config.url!;
+        const path = `${start}/${before.id}`;
+        const upper = path.replace("/store/", "/STORE/").replace("sessions", "SESSIONS");
+        for (const url of [
+          path,
+          `${path}/`,
+          `${path}?fields=id`,
+          upper,
+          `${upper}/`,
+          path.replace("payses_", "%70ayses_"),
+          path.replace("payment-sessions", "%70ayment-sessions"),
+          path.replace("/store/", "/%73tore/"),
+        ]) {
+          for (const body of [{ client_data: { any: 1 } }, {}]) {
+            const res = await api.post(url, body, { headers, validateStatus: () => true });
+            expect([url, body, res.status]).toEqual([url, body, 404]);
+          }
+        }
+        expect((await cart.session()).data).toEqual(before.data);
+        for (const url of [start, `${start}/`]) {
+          const res = await api.post(url, { provider_id: COD_PROVIDER }, { headers });
+          expect([url, res.status]).toEqual([url, 200]);
+        }
+        expect((await cart.complete()).type).toBe("order");
+      });
+
       describe("switched off (the default)", () => {
         it.each(clients.map((c) => [c.id, c] as const))(
           "%s: checkout offers COD and pay at showroom only, and a gateway cannot be started",
