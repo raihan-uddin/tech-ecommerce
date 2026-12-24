@@ -403,6 +403,50 @@ test("the order cannot be placed after paying: the shopper is told and given the
   expect(await orders()).toBe(0);
 });
 
+// The two answers the shopper can get besides "failed" (its own test above), in বাংলা (issue 515).
+test.describe("/bn: the payment is not settled yet", () => {
+  test("waiting: no order, check again, and a warning before going back", async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await page.goto("/bn/checkout/payment/return?status=success");
+    await expect(page.getByRole("heading", { name: "পেমেন্ট নিশ্চিত করা হচ্ছে" })).toBeVisible();
+    await expect(page.getByText(/আমরা এখনো আপনার পেমেন্ট পাইনি।/)).toBeVisible({ timeout: 20_000 });
+    expect(await orders()).toBe(0);
+    await page.getByRole("button", { name: "চেকআউটে ফিরে যান" }).click();
+    await expect(page.getByText(/নইলে দুইবার টাকা কাটা হবে।/)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "আমি পেমেন্ট করিনি, চেকআউটে ফিরে যান" }),
+    ).toHaveAttribute("href", "/bn/checkout");
+    expect(await axeViolations(page)).toEqual([]);
+
+    await gateway("paid");
+    await page.getByRole("button", { name: "আবার যাচাই করুন" }).click();
+    await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
+    expect(await orders()).toBe(1);
+  });
+
+  test("paid, but the order could not be placed: the money is safe, with the phone number", async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile);
+    await gateway("problem");
+    await page.goto("/bn/checkout/payment/return");
+    await expect(
+      page.getByText(/আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি।/),
+    ).toBeVisible();
+    await expect(page.getByText(/চাইলে আমাদের কল করুন: 01700-000000/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "আবার যাচাই করুন" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /চেকআউটে ফিরে যান/ })).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await orders()).toBe(0);
+  });
+});
+
 test("the session ended after paying: the shopper is told, and goes on with an empty cart", async ({
   page,
   request,
