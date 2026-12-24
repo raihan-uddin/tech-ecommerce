@@ -16,6 +16,7 @@
     "./bangla-search": "./src/bangla-search.ts",
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
+    "./private-paths": "./src/private-paths.ts",
     "./robots": "./src/robots.ts",
     "./home-banners": "./src/home-banners.ts",
     "./hero-rules": "./src/hero-rules.ts",

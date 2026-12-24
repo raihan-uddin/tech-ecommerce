@@ -19,7 +19,7 @@
 	# is written unchanged.
 	log {
 		format filter {
-			request>uri regexp (\?|^/_staff/|^(/bn)?/b/).*$ ${1}…
+			request>uri regexp (\?|^/_staff/|^(/bn)?/b/|^/store/(builder/cctv/share|carts)/).*$ ${1}…
 			request>headers>Referer delete
 			request>headers>X-Revalidate-Signature delete
 		}
@@ -165,7 +165,7 @@ http://{$DOMAIN}:8080 {
 			request>remote_port delete
 			request>client_ip delete
 			request>headers delete
-			request>uri regexp (\?|^/_staff/|^(/bn)?/b/).*$ ${1}…
+			request>uri regexp (\?|^/_staff/|^(/bn)?/b/|^/store/(builder/cctv/share|carts)/).*$ ${1}…
 			resp_headers delete
 		}
 	}

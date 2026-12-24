@@ -1,3 +1,4 @@
+import { isPrivatePage } from "@technova/clients/private-paths";
 import { isProductionHost } from "./hosts.ts";
 
 // Cookie consent and GA4 (#549, #269). Pure helpers shared by the banner (components/consent) and
@@ -62,15 +63,30 @@ export function shouldLoadGa(
   return !!id && GA4_ID.test(id) && isProductionHost(host, domains);
 }
 
+/** Pages that never get the banner or a tag: their address is private (the shared list). */
+export const isTagFreePath = isPrivatePage;
+
+type TagWindow = Pick<Window, "history" | "location" | "addEventListener">;
+
 /**
- * Pages that never get the banner or a tag: the password reset page, the email-change
- * confirmation page and the stop-these-emails page (issue 1738) carry a secret token in their URL (#736 security review L3, issue 789), so no
- * third-party script may run there. Any locale prefix.
+ * gtag.js records page changes inside the site by itself, so it is switched off (Google's
+ * `ga-disable-<id>` flag) before the address becomes a private page's, and on again before it
+ * becomes another page's. Call it before gtag.js loads: then this runs ahead of its listeners.
  */
-export function isTagFreePath(pathname: string | null | undefined): boolean {
-  return /^(?:\/[a-z]{2})?\/(?:account\/(?:reset-password|confirm-email)|email-preferences)\/?$/.test(
-    pathname ?? "",
-  );
+export function pauseGaOnPrivatePages(w: TagWindow, id: string): void {
+  const flags = w as unknown as Record<string, unknown>;
+  const next = (url?: string | URL | null) => {
+    const { pathname } = new URL(url ?? w.location.href, w.location.href);
+    flags[`ga-disable-${id}`] = isTagFreePath(pathname);
+  };
+  for (const method of ["pushState", "replaceState"] as const) {
+    const original = w.history[method];
+    w.history[method] = function (state, unused, url) {
+      next(url);
+      original.call(this, state, unused, url);
+    };
+  }
+  w.addEventListener("popstate", () => next());
 }
 
 /**

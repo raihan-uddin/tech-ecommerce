@@ -404,7 +404,11 @@ describe("maintenance bypass in the repo files", () => {
   it("masks the uri the same way on the access log and on every other line", () => {
     const caddyfile = readFileSync(join(root, "infra/caddy/Caddyfile"), "utf8");
     const masks = caddyfile.match(/^\s*request>uri regexp .*$/gm)?.map((l) => l.trim());
-    expect(masks).toEqual(Array(2).fill("request>uri regexp (\\?|^/_staff/|^(/bn)?/b/).*$ ${1}…"));
+    expect(masks).toEqual(
+      Array(2).fill(
+        "request>uri regexp (\\?|^/_staff/|^(/bn)?/b/|^/store/(builder/cctv/share|carts)/).*$ ${1}…",
+      ),
+    );
     const global = /^\{\n[\s\S]*?\n\}\n/.exec(caddyfile.replace(/^(#.*\n)+/, ""))?.[0] ?? "";
     expect(global).toMatch(/\tlog \{\n\t\tformat filter \{\n\t\t\trequest>uri regexp /);
     expect(global).toContain("request>headers>Referer delete");

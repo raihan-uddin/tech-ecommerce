@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isTagFreePath,
+  pauseGaOnPrivatePages,
   CONSENT_KEY,
   gtagQueue,
   readConsent,
@@ -109,6 +110,8 @@ describe("tag-free pages (PR 736 review, L3)", () => {
       "/bn/account/confirm-email",
       "/email-preferences",
       "/bn/email-preferences",
+      `/b/${"C".repeat(22)}`,
+      `/bn/b/${"C".repeat(22)}`,
     ])
       expect(isTagFreePath(p)).toBe(true);
     for (const p of [
@@ -118,8 +121,40 @@ describe("tag-free pages (PR 736 review, L3)", () => {
       "/bn/account/reset-password-x",
       "/account/confirm-email-x",
       "/email-preferences-x",
+      "/b",
+      "/brand/x",
       null,
     ])
       expect(isTagFreePath(p)).toBe(false);
+  });
+
+  it("moves inside the site: GA4 is off before the address is a private page's, on after it", () => {
+    const seen: string[] = [];
+    const off = () => (w as unknown as Record<string, unknown>)[`ga-disable-${ID}`];
+    let onPopstate = () => {};
+    const go = (_state: unknown, _unused: string, url?: string | URL | null) => {
+      if (url) w.location.href = new URL(url, w.location.href).href;
+      seen.push(`${new URL(w.location.href).pathname} ${off() ? "off" : "on"}`);
+    };
+    const w = {
+      location: { href: "https://shop.test/account/packages" },
+      history: { pushState: go, replaceState: go },
+      addEventListener: (_type: string, listener: () => void) => (onPopstate = listener),
+    } as unknown as Parameters<typeof pauseGaOnPrivatePages>[0];
+    pauseGaOnPrivatePages(w, ID);
+
+    w.history.pushState(null, "", "/bn/b/CODE");
+    w.history.replaceState(null, "", undefined);
+    w.history.pushState(null, "", "/cart?x=1");
+    w.history.replaceState(null, "", "https://shop.test/b/CODE");
+    expect(seen).toEqual(["/bn/b/CODE off", "/bn/b/CODE off", "/cart on", "/b/CODE off"]);
+
+    // Back and forward: the address has changed already.
+    w.location.href = "https://shop.test/";
+    onPopstate();
+    expect(off()).toBe(false);
+    w.location.href = "https://shop.test/b/CODE";
+    onPopstate();
+    expect(off()).toBe(true);
   });
 });
