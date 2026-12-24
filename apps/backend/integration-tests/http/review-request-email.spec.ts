@@ -76,6 +76,7 @@ medusaIntegrationTestRunner({
       afterEach(() => {
         jest.restoreAllMocks();
         reviewRequestJob.maxPerRun = 20;
+        reviewRequestJob.maxPerDay = 50;
       });
 
       // The job sends only in the daytime: the tests run it at the last noon in Dhaka (06:00 UTC).
@@ -84,9 +85,10 @@ medusaIntegrationTestRunner({
       if (NOON > new Date()) NOON.setTime(NOON.getTime() - DAY_MS);
       const run = () => queueReviewRequests(getContainer(), NOON);
       const blank = { en: "", bn: "" };
-      /** The email is off until staff switch it on. */
+      /** The email is off until staff switch it on; here that was long before the orders. */
       const switchedOn = (extra: object = {}) => ({
         templates: { review_request: { email: { enabled: true, subject: blank, body: blank } } },
+        review_request_since: "2000-01-01T00:00:00.000Z",
         ...extra,
       });
 
@@ -222,7 +224,7 @@ medusaIntegrationTestRunner({
         });
         expect(requests()[0]!.text).toContain("রিভিউ লিখুন: Test camera");
         expect(requests()[0]!.text).toMatch(
-          new RegExp(`http://localhost:3000(/bn)?/${old.handle}#write-review`),
+          new RegExp(`http://localhost:3000(/bn)?/${old.handle}#product-specs`),
         );
         // Ids only in the notification table.
         expect(await rows()).toEqual([
@@ -257,6 +259,19 @@ medusaIntegrationTestRunner({
         await container.resolve(Modules.FULFILLMENT).updateFulfillment(back.parcel!, {
           metadata: { courier_booking: { status: "returned" } },
         });
+        // Refunded, here in part, without a return.
+        const refunded = await order({ customer: buyer, deliveredDaysAgo: 4 });
+        const { data: paid } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["payment_collections.payments.id"],
+          filters: { id: refunded.id },
+        });
+        const payment = (
+          paid[0] as unknown as { payment_collections: { payments: { id: string }[] }[] }
+        ).payment_collections[0]!.payments[0]!;
+        const payments = container.resolve(Modules.PAYMENT);
+        await payments.capturePayment({ payment_id: payment.id });
+        await payments.refundPayment({ payment_id: payment.id, amount: 100 });
         // Already reviewed by this customer (any status).
         const reviewed = await order({ customer: buyer, deliveredDaysAgo: 4 });
         await container.resolve<ReviewsModuleService>(REVIEWS_MODULE).createProductReviews({
@@ -321,6 +336,73 @@ medusaIntegrationTestRunner({
         expect(requests()[1]!.subject).toBe(`How was your order #${newer.display_id}?`);
         expect(await run()).toBe(0);
         expect(requests()).toHaveLength(2);
+      });
+
+      it("stops at the limit for 24 hours", async () => {
+        const { pk } = await order({});
+        const buyer = await account(pk, "buyer@example.test");
+        await order({ customer: buyer, deliveredDaysAgo: 4 });
+        await order({ customer: buyer, deliveredDaysAgo: 5 });
+        await saveSetting("notifications", switchedOn());
+        expect(reviewRequestJob.maxPerDay).toBe(50);
+        reviewRequestJob.maxPerDay = 1;
+        expect(await run()).toBe(1);
+        expect(await run()).toBe(0);
+        // The next day there is room again.
+        expect(
+          await queueReviewRequests(getContainer(), new Date(NOON.getTime() + 2 * DAY_MS)),
+        ).toBe(1);
+      });
+
+      it("asks only for orders delivered after the email was switched on; the server sets the moment", async () => {
+        const container = getContainer();
+        const { pk } = await order({});
+        const buyer = await account(pk, "buyer@example.test");
+        const before = await order({ customer: buyer, deliveredDaysAgo: 4 });
+        const owner = await staffUser(container, "owner");
+        const save = async (enabled: boolean, extra: object = {}) => {
+          const res = await api.post(
+            "/admin/settings/notifications",
+            {
+              value: {
+                templates: { review_request: { email: { enabled, subject: blank, body: blank } } },
+                ...extra,
+              },
+            },
+            opts(owner.headers),
+          );
+          expect(res.status).toBe(200);
+          return res.data.value.review_request_since as string | undefined;
+        };
+
+        // A moment sent by the caller is ignored.
+        const start = Date.now();
+        const since = await save(true, { review_request_since: "2000-01-01T00:00:00.000Z" });
+        expect(Date.parse(since!)).toBeGreaterThanOrEqual(start);
+        expect(await run()).toBe(0); // delivered 4 days ago, before it was switched on
+        await expect(reviewRequestData(container, { order_id: before.id })).rejects.toThrow(
+          NothingToReview,
+        );
+
+        // Saving something else keeps the moment; off clears it; on again is a new one.
+        expect(await save(true, { review_request_days: 1 })).toBe(since);
+        expect(await save(false)).toBeUndefined();
+        const again = await save(true);
+        expect(Date.parse(again!)).toBeGreaterThan(Date.parse(since!));
+
+        // Delivered between the two moments: not asked. After the last one: asked.
+        const deliver = (id: string, at: number) =>
+          container
+            .resolve(Modules.FULFILLMENT)
+            .updateFulfillment(id, { delivered_at: new Date(at) });
+        await deliver(before.parcel!, Date.parse(since!));
+        const after = await order({ customer: buyer, deliveredDaysAgo: 4 });
+        await deliver(after.parcel!, Date.parse(again!) + 1000);
+        const later = new Date(NOON.getTime() + 5 * DAY_MS);
+        expect(await queueReviewRequests(container, later)).toBe(1);
+        expect(requests().map((r) => r.subject)).toEqual([
+          `How was your order #${after.display_id}?`,
+        ]);
       });
     });
   },

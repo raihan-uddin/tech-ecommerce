@@ -18,13 +18,15 @@ export const emailOverrideNeeded = templates.emailOverrideNeeded;
 export const resolveTextChannel = templates.resolveTextChannel;
 export const textChannelActive = templates.textChannelActive;
 export const reviewRequestDays = templates.reviewRequestDays;
+export const reviewRequestSince = templates.reviewRequestSince;
+export const nextReviewRequestSince = templates.nextReviewRequestSince;
 type Locale = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
 }).Locale;
 type NotificationEvent = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
 }).NotificationEvent;
-type NotificationsSettings = import("@technova/clients/notifications", {
+export type NotificationsSettings = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
 }).NotificationsSettings;
 type BuiltinEmail = import("@technova/clients/notifications", {

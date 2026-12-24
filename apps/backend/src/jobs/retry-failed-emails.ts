@@ -15,6 +15,8 @@ import { priceDropWorkflow } from "../workflows/demand/price-alerts";
 /** Failed emails are retried every 10 minutes, at most MAX_EMAIL_ATTEMPTS times, for one day. */
 export { MAX_EMAIL_ATTEMPTS };
 const WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Failed emails read per query, and retried per run. */
+const PAGE = 100;
 /** Emails that follow the shop's Notify me switch (back in stock, price drop). */
 const NOTIFY_ME_TEMPLATES: string[] = [BACK_IN_STOCK, PRICE_DROP];
 
@@ -25,32 +27,48 @@ const NOTIFY_ME_TEMPLATES: string[] = [BACK_IN_STOCK, PRICE_DROP];
  */
 export async function retryFailedEmails(container: MedusaContainer, now = new Date()) {
   const notifications = container.resolve(Modules.NOTIFICATION);
-  const failed = await notifications.listNotifications(
-    // `status` is a real column but missing from FilterableNotificationProps.
-    {
-      channel: "email",
-      status: NotificationStatus.FAILURE,
-      created_at: { $gte: new Date(now.getTime() - WINDOW_MS).toISOString() },
-    } as Parameters<typeof notifications.listNotifications>[0],
-    { take: 100, order: { created_at: "ASC" } },
-  );
-  let retried = 0;
+  // Every failed email of the day, page by page: rows that used all their tries must not crowd
+  // out the ones that can still be sent.
+  type Row = Awaited<ReturnType<typeof notifications.listNotifications>>[number] & {
+    idempotency_key?: string | null; // returned by the module, missing from its type
+  };
+  const attemptsOf = (n: Row) => Number((n.data as { _attempts?: number } | null)?._attempts ?? 1);
+  const failed: Row[] = [];
+  for (let skip = 0; ; skip += PAGE) {
+    const page = await notifications.listNotifications(
+      // `status` is a real column but missing from FilterableNotificationProps.
+      {
+        channel: "email",
+        status: NotificationStatus.FAILURE,
+        created_at: { $gte: new Date(now.getTime() - WINDOW_MS).toISOString() },
+      } as Parameters<typeof notifications.listNotifications>[0],
+      { take: PAGE, skip, order: { created_at: "ASC", id: "ASC" } },
+    );
+    failed.push(...page);
+    if (page.length < PAGE) break;
+  }
   // Notify me off (Business & legal → Stock, #1430): its emails wait, retried once it is on again.
   const notifyOn = (await demandSettings(container)).notify_me;
-  // The DTO type omits idempotency_key, but the module returns it.
-  for (const n of failed as ((typeof failed)[number] & { idempotency_key?: string | null })[]) {
-    const attempts = Number((n.data as { _attempts?: number } | null)?._attempts ?? 1);
-    if (!n.idempotency_key || attempts >= MAX_EMAIL_ATTEMPTS) continue;
-    if (!notifyOn && NOTIFY_ME_TEMPLATES.includes(n.template ?? "")) continue;
-    // A review request (issue 559) is not sent at night: it waits for the morning.
-    if (n.template === REVIEW_REQUEST && !reviewRequestHour(now)) continue;
+  const isReview = (n: Row) => n.template === REVIEW_REQUEST;
+  const due = failed.filter(
+    (n) =>
+      n.idempotency_key &&
+      attemptsOf(n) < MAX_EMAIL_ATTEMPTS &&
+      (notifyOn || !NOTIFY_ME_TEMPLATES.includes(n.template ?? "")) &&
+      // A review request (issue 559) is not sent at night: it waits for the morning.
+      (!isReview(n) || reviewRequestHour(now)),
+  );
+  // Oldest first, at most PAGE a run; review requests only after every other email.
+  const batch = [...due.filter((n) => !isReview(n)), ...due.filter(isReview)].slice(0, PAGE);
+  let retried = 0;
+  for (const n of batch) {
     retried++;
     await notifications
       .createNotifications({
         to: n.to,
         channel: n.channel,
         template: n.template ?? "",
-        data: { ...(n.data ?? {}), _attempts: attempts + 1 },
+        data: { ...(n.data ?? {}), _attempts: attemptsOf(n) + 1 },
         idempotency_key: n.idempotency_key,
         trigger_type: n.trigger_type,
         resource_id: n.resource_id,

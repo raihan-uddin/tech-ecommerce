@@ -50,6 +50,11 @@ describe("orderDeliveredAt (issue 559)", () => {
     const delivered = [parcel("2026-12-01T10:00:00Z")];
     expect(orderDeliveredAt(order({ status: "canceled", fulfillments: delivered }))).toBeNull();
     expect(orderDeliveredAt(order({ fulfillments: delivered, returns: [{}] }))).toBeNull();
+    // Refunded, in full or in part, without a return.
+    const refunded = [{ payments: [{ refunds: [{ id: "ref_1" }] }] }];
+    expect(
+      orderDeliveredAt(order({ fulfillments: delivered, payment_collections: refunded })),
+    ).toBeNull();
     // A cancelled return request does not count.
     expect(
       orderDeliveredAt(

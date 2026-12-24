@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   emailOff,
   emailOverrideNeeded,
+  nextReviewRequestSince,
+  reviewRequestSince,
   escapeHtml,
   previewNotification,
   renderHtmlTemplate,
@@ -248,6 +250,24 @@ describe("notification templates (issue 368)", () => {
     expect(resolveEmail(on, "review_request", "en", {}, builtin)).toBe(builtin);
   });
 
+  it("the review request's switch-on moment: kept while on, new after off and on (issue 559)", () => {
+    const blank = { en: "", bn: "" };
+    const value = (enabled: boolean, since?: string): NotificationsSettings => ({
+      templates: { review_request: { email: { enabled, subject: blank, body: blank } } },
+      ...(since && { review_request_since: since }),
+    });
+    const now = new Date("2026-12-24T06:00:00.000Z");
+    const old = "2026-12-01T06:00:00.000Z";
+    expect(nextReviewRequestSince(null, value(true, old), now)).toBe(now.toISOString());
+    expect(nextReviewRequestSince(value(false), value(true), now)).toBe(now.toISOString());
+    expect(nextReviewRequestSince(value(true, old), value(true), now)).toBe(old);
+    expect(nextReviewRequestSince(value(true, old), value(false), now)).toBeUndefined();
+    expect(nextReviewRequestSince(value(true, old), { templates: {} }, now)).toBeUndefined();
+    expect(reviewRequestSince(value(true, old))).toEqual(new Date(old));
+    expect(reviewRequestSince(value(false, old))).toBeNull();
+    expect(reviewRequestSince(value(true))).toBeNull();
+  });
+
   it("review request (issue 559): the delay is 1 to 30 whole days, 3 when not set, and the link stays", () => {
     const days = (review_request_days: unknown) =>
       validateSetting("notifications", { templates: {}, review_request_days });
@@ -270,9 +290,9 @@ describe("notification templates (issue 368)", () => {
     if (!bad.ok) expect(bad.error).toMatch(/must include \{review_url\}/);
     expect(body("Review {product_name}: {review_url}").ok).toBe(true);
     const html = renderHtmlTemplate("{review_url}", {
-      review_url: "https://shop.example.test/cam#write-review",
+      review_url: "https://shop.example.test/cam#product-specs",
     });
-    expect(html).toContain('<a href="https://shop.example.test/cam#write-review">');
+    expect(html).toContain('<a href="https://shop.example.test/cam#product-specs">');
   });
 
   it("renders https URL variables as escaped links and anything else as text", () => {

@@ -71,4 +71,4 @@ Phone: {{contact.hotline}}
 
 This policy may be revised from time to time. The date below the title tells you when it last changed.
 
-Last updated: 12 December 2026
+Last updated: 24 December 2026

@@ -3,7 +3,12 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { REVIEWS_MODULE } from "../../modules/reviews";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import { linkLocale } from "../bangla-site";
-import { emailChannelOff, loadNotifications, reviewRequestDays } from "../notifications/gate";
+import {
+  emailChannelOff,
+  loadNotifications,
+  reviewRequestDays,
+  reviewRequestSince,
+} from "../notifications/gate";
 import { themeFlagOn } from "../theme-flags";
 import { queueEmail, storeInfo, type EmailRef } from "./order-emails";
 import { REVIEW_REQUEST, type Locale, type ReviewRequestData } from "./templates";
@@ -17,10 +22,7 @@ import { REVIEW_REQUEST, type Locale, type ReviewRequestData } from "./templates
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/**
- * An order delivered longer ago than the delay plus this many days is left alone, so a shop
- * that switches the email on (or reviews back on) does not write to its old customers.
- */
+/** An order delivered longer ago than the delay plus this many days is left alone. */
 export const REVIEW_REQUEST_WINDOW_DAYS = 7;
 /** Sent only in these hours of the shop's day (Asia/Dhaka, UTC+6, no DST): 09:00 to 21:00. */
 export const REVIEW_REQUEST_HOURS = { from: 9, to: 21 };
@@ -30,8 +32,8 @@ export function reviewRequestHour(now: Date): boolean {
 }
 /** Products linked in one email. */
 export const REVIEW_REQUEST_MAX_PRODUCTS = 5;
-/** Where the product page opens its review form. */
-export const REVIEW_FORM_ANCHOR = "#write-review";
+/** The product page's details section, which has the Reviews tab (its rating row links here too). */
+export const REVIEW_FORM_ANCHOR = "#product-specs";
 
 export const reviewRequestKey = (orderId: string) => `${REVIEW_REQUEST}:${orderId}`;
 
@@ -58,6 +60,7 @@ const ORDER_FIELDS = [
   "fulfillments.canceled_at",
   "fulfillments.metadata",
   "returns.canceled_at",
+  "payment_collections.payments.refunds.id",
 ];
 
 export type ReviewOrder = {
@@ -79,18 +82,23 @@ export type ReviewOrder = {
     metadata?: Record<string, unknown> | null;
   } | null)[];
   returns?: ({ canceled_at?: unknown } | null)[];
+  payment_collections?: ({
+    payments?: ({ refunds?: ({ id: string } | null)[] | null } | null)[] | null;
+  } | null)[];
 };
 
 const RETURN_STATUSES = ["returning", "returned"];
 
 /**
  * When the whole order was delivered: the latest parcel's time, once every parcel that is not
- * cancelled is delivered. null for a cancelled order, an order with a return, a parcel the
- * courier is bringing back, and an order still on its way.
+ * cancelled is delivered. null for a cancelled order, an order with a return or a refund (in full
+ * or in part), a parcel the courier is bringing back, and an order still on its way.
  */
 export function orderDeliveredAt(order: ReviewOrder): Date | null {
   if (order.status === "canceled") return null;
   if ((order.returns ?? []).some((r) => r && !r.canceled_at)) return null;
+  const payments = (order.payment_collections ?? []).flatMap((c) => c?.payments ?? []);
+  if (payments.some((p) => p?.refunds?.length)) return null;
   const parcels = (order.fulfillments ?? []).filter((f) => f && !f.canceled_at);
   if (!parcels.length) return null;
   let latest = 0;
@@ -162,7 +170,10 @@ export async function reviewRequestData(
   // Reviews switched off since the email was queued: there is no review form to link to.
   if (!(await themeFlagOn(container, "reviews"))) throw new NothingToReview(ref.order_id);
   const order = await readOrder(container, ref.order_id);
-  if (!order || !canBeAsked(order) || !orderDeliveredAt(order)) {
+  const delivered = order && canBeAsked(order) ? orderDeliveredAt(order) : null;
+  // Switched off and on again since it was queued: the new moment counts.
+  const since = reviewRequestSince(await loadNotifications(container));
+  if (!order || !delivered || !since || delivered < since) {
     throw new NothingToReview(ref.order_id);
   }
   const locale: Locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : localeOf(order);
@@ -182,25 +193,30 @@ export async function reviewRequestData(
 
 /**
  * `pageSize`: fulfilments read per query. `maxPerRun`: emails queued by one run of the job
- * (hourly). A shop that switches the email on has up to a week of orders waiting: they go out
- * over the next runs, oldest first, and never use up the email service's daily allowance that
- * order confirmations need. Tests make both small.
+ * (hourly). `maxPerDay`: queued in any 24 hours, which leaves most of the email service's daily
+ * allowance (300 on Brevo's free plan) to order emails. The rest waits for the next runs, oldest
+ * first. Tests make all three small.
  */
-export const reviewRequestJob = { pageSize: 200, maxPerRun: 20 };
+export const reviewRequestJob = { pageSize: 200, maxPerRun: 20, maxPerDay: 50 };
 
 /**
  * Queues the review request of every order delivered at least the set number of days ago (and
  * inside the window) that was not asked yet, oldest first, at most `maxPerRun` a
- * run. Does nothing while reviews or this email are switched off (the email is off until staff
+ * run and `maxPerDay` in 24 hours. Orders delivered before the email was switched on are never
+ * asked. Does nothing while reviews or this email are switched off (the email is off until staff
  * switch it on) and outside REVIEW_REQUEST_HOURS. Returns how many emails were queued.
  */
 export async function queueReviewRequests(container: MedusaContainer, now = new Date()) {
   if (!reviewRequestHour(now)) return 0;
   if (!(await themeFlagOn(container, "reviews"))) return 0;
   if (await emailChannelOff(container, "review_request")) return 0;
-  const days = reviewRequestDays(await loadNotifications(container));
-  const until = new Date(now.getTime() - days * DAY_MS);
-  const since = new Date(until.getTime() - REVIEW_REQUEST_WINDOW_DAYS * DAY_MS);
+  const settings = await loadNotifications(container);
+  const switchedOn = reviewRequestSince(settings);
+  if (!switchedOn) return 0;
+  const until = new Date(now.getTime() - reviewRequestDays(settings) * DAY_MS);
+  const windowStart = new Date(until.getTime() - REVIEW_REQUEST_WINDOW_DAYS * DAY_MS);
+  const since = switchedOn > windowStart ? switchedOn : windowStart;
+  if (since > until) return 0;
 
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const orderIds = new Set<string>();
@@ -235,9 +251,19 @@ export async function queueReviewRequests(container: MedusaContainer, now = new 
     (asked as { idempotency_key?: string | null }[]).map((n) => n.idempotency_key),
   );
 
+  const today = await notifications.listNotifications(
+    // `template` is a real column but missing from FilterableNotificationProps.
+    {
+      template: REVIEW_REQUEST,
+      created_at: { $gte: new Date(now.getTime() - DAY_MS).toISOString() },
+    } as Parameters<typeof notifications.listNotifications>[0],
+    { select: ["id"], take: reviewRequestJob.maxPerDay },
+  );
+  const allowed = Math.min(reviewRequestJob.maxPerRun, reviewRequestJob.maxPerDay - today.length);
+
   let queued = 0;
   for (const id of orderIds) {
-    if (queued >= reviewRequestJob.maxPerRun) break;
+    if (queued >= allowed) break;
     if (has.has(reviewRequestKey(id))) continue;
     const order = await readOrder(container, id);
     if (!order || !canBeAsked(order)) continue;

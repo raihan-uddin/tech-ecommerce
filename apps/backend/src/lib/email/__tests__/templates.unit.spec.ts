@@ -269,8 +269,11 @@ describe("review request email (issue 559)", () => {
     store: base.store,
     order: { display_id: 1042, customer_name: "Test Shopper" },
     products: [
-      { title: "Hikvision <DS-2CD1023G0E-I>", url: "https://shop.example.test/cam-1#write-review" },
-      { title: "Dahua NVR", url: "https://shop.example.test/bn/nvr-2#write-review" },
+      {
+        title: "Hikvision <DS-2CD1023G0E-I>",
+        url: "https://shop.example.test/cam-1#product-specs",
+      },
+      { title: "Dahua NVR", url: "https://shop.example.test/bn/nvr-2#product-specs" },
       { title: "Bad link", url: "javascript:alert(1)" },
     ],
   };
@@ -280,12 +283,12 @@ describe("review request email (issue 559)", () => {
     expect(en.subject).toBe("How was your order #1042?");
     expect(en.text).toContain("Order number: #1042");
     expect(en.text).toContain(
-      "Write a review: Hikvision <DS-2CD1023G0E-I>: https://shop.example.test/cam-1#write-review",
+      "Write a review: Hikvision <DS-2CD1023G0E-I>: https://shop.example.test/cam-1#product-specs",
     );
     expect(en.text).toContain("Write a review: Dahua NVR");
     expect(en.text).toContain("We will not ask again for a review of this order.");
     expect(en.text).toContain("Hotline: 01900000000");
-    expect(en.html).toContain('href="https://shop.example.test/cam-1#write-review"');
+    expect(en.html).toContain('href="https://shop.example.test/cam-1#product-specs"');
     expect(en.html).toContain("Hikvision &#60;DS-2CD1023G0E-I&#62;"); // escaped
     expect(`${en.html}${en.text}`).not.toContain("javascript:");
 

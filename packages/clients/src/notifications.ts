@@ -102,6 +102,11 @@ export type NotificationsSettings = {
   templates: Partial<Record<NotificationEvent, EventChannels>>;
   /** Days between delivery and the review request (issue 559); absent = the default. */
   review_request_days?: number;
+  /**
+   * When the review request email was last switched on (ISO time). Set by the server on save,
+   * never by the caller: only orders delivered after it are asked.
+   */
+  review_request_since?: string;
 };
 
 export const REVIEW_REQUEST_DAYS = { default: 3, min: 1, max: 30 } as const;
@@ -197,6 +202,7 @@ export const notificationsSettingsSchema = z.strictObject({
     .min(REVIEW_REQUEST_DAYS.min)
     .max(REVIEW_REQUEST_DAYS.max)
     .optional(),
+  review_request_since: z.string().max(40).optional(),
 });
 
 export function emptyNotifications(): NotificationsSettings {
@@ -264,6 +270,26 @@ export function emailOff(
 ): boolean {
   const channel = saved?.templates?.[event]?.email;
   return channel ? !channel.enabled : EMAIL_OFF_BY_DEFAULT.includes(event);
+}
+
+/** When the review request email was switched on; null while it is off or the time is unknown. */
+export function reviewRequestSince(saved: NotificationsSettings | null | undefined): Date | null {
+  if (emailOff(saved, "review_request") || !saved?.review_request_since) return null;
+  const since = new Date(saved.review_request_since);
+  return Number.isNaN(since.getTime()) ? null : since;
+}
+
+/**
+ * `review_request_since` for a value being saved: kept while the email stays on, `now` when it
+ * goes from off to on, absent while it is off. Whatever the request sent is ignored.
+ */
+export function nextReviewRequestSince(
+  previous: NotificationsSettings | null | undefined,
+  next: NotificationsSettings,
+  now = new Date(),
+): string | undefined {
+  if (emailOff(next, "review_request")) return undefined;
+  return (reviewRequestSince(previous) ?? now).toISOString();
 }
 
 /**
@@ -472,8 +498,8 @@ export const SAMPLE_VARS: Record<NotificationEvent, Sample> = {
     order_no: { en: "1042", bn: "1042" },
     product_name: { en: "Dome Camera 2MP", bn: "ডোম ক্যামেরা 2MP" },
     review_url: {
-      en: "https://example.com/dome-camera#write-review",
-      bn: "https://example.com/dome-camera#write-review",
+      en: "https://example.com/dome-camera#product-specs",
+      bn: "https://example.com/dome-camera#product-specs",
     },
     store_name: { en: "The Shop", bn: "দোকান" },
   },

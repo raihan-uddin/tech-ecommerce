@@ -66,4 +66,4 @@ You can ask us to see, correct or delete your personal information. Contact {{co
 
 We may update this policy. The date under the title shows the latest version.
 
-Last updated: 4 December 2026
+Last updated: 24 December 2026
