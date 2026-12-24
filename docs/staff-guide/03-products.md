@@ -211,7 +211,7 @@ The shop refuses a file that:
 
 **The shop can't see a price that is only wrong**, for example 450 instead of 4500. Check a few prices after the import.
 
-**Is an option value missing?** The window tells you to add it under **Manage**. Does **Manage** say "No results"? Then several products share this option. Open it under **Products → Options**, press **Edit** and add the value. Then choose the value under **Manage**.
+**Is a value from your file missing in the option?** The window tells you to add it under **Manage**. Type it there. Does it say "No results"? Then several products share this option. Go to **Products → Options**, open the option, press **Edit**, add the value and save. Then go back to the product, choose the value under **Manage** and save. Now choose the file again.
 
 **If it goes wrong:**
 
