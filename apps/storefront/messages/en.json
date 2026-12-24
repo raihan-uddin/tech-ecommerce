@@ -989,6 +989,8 @@
     "gateway": "We could not reach the payment provider, and you have not been charged. Please try again or choose another payment method.",
     "openTitle": "Your online payment is not confirmed yet",
     "openText": "You started an online payment for this cart. Until it is confirmed or cancelled, the cart cannot be changed. If money was taken, do not pay again: check your payment. Cancelling takes no money, and it is not a refund: if you have already paid, your order is placed instead.",
+    "openReturnedTitle": "No order will be placed with this payment",
+    "openReturned": "Our team has already dealt with this payment. To use your cart again, cancel the payment here; no money is taken. Then you can order and pay as usual. If you have a question about your money, please contact us.",
     "openContinue": "I have not paid yet: continue to payment",
     "openCancel": "Cancel payment and change the cart",
     "openCheck": "I have paid: check my payment",
