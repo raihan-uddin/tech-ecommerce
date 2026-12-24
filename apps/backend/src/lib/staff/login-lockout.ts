@@ -3,11 +3,10 @@ import { promisify } from "node:util";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId } from "@medusajs/framework/utils";
-import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
-import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import { digest, networkKey } from "../rate-limit";
 import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
 import { recordSignIn, type SignInAction } from "./sign-in-log";
+import { isSwitchedOff } from "./switched-off";
 
 /**
  * Staff sign-in lockout (issue 288; owner decision 24 Dec 2026).
@@ -373,14 +372,6 @@ export async function storedLoginOf(scope: MedusaContainer, typed: string) {
  * such an address is an unknown one.
  */
 export const lookupAddress = (typed: string) => typed.replaceAll("\0", "\uFFFD");
-
-/** A switched-off account still passes the password check; every admin route then refuses it. */
-async function isSwitchedOff(scope: MedusaContainer, userId: string): Promise<boolean> {
-  const [security] = await scope
-    .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
-    .listStaffSecurities({ user_id: userId }, { select: ["disabled"] });
-  return !!security?.disabled;
-}
 
 /**
  * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: the

@@ -725,6 +725,46 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("a two-factor account that gets the Developer role is switched off: neither step is logged as a sign-in", async () => {
+        const email = "log-dev@shop.test";
+        const user = await staffLogin(email);
+        const post = (path: string, body: object, headers: object) =>
+          api.post(path, body, {
+            headers: { "x-forwarded-for": from("192.0.2"), ...headers },
+            ...ok,
+          }) as Promise<Answer>;
+        const first = bearerOf(await login(email, RIGHT));
+        const started = await post("/auth/mfa/factors", { provider: "totp" }, first);
+        const code = () => totp(String(started.data.secret));
+        const { id } = started.data.mfa_factor as { id: string };
+        const verified = await post(`/auth/mfa/factors/${id}/verify`, { code: code() }, first);
+        expect(verified.status).toBe(200);
+
+        const owner = await staffUser(getContainer(), "owner");
+        const given = await post(
+          `/admin/users/${user.id}/role`,
+          { role: "developer" },
+          owner.headers,
+        );
+        expect(given.status).toBe(200);
+
+        // The two-factor setup is kept, so the second step still comes.
+        const pending = await login(email, RIGHT);
+        expect(pending.data).toMatchObject({ mfa_required: true });
+        const { id: challenge } = pending.data.mfa_challenge as { id: string };
+        const answer = await post(
+          `/auth/mfa/challenges/${challenge}/verify`,
+          { method: "totp", code: code() },
+          bearerOf(pending),
+        );
+        expect(answer.status).toBe(200);
+        expect((await signIns("auth.login")).map((e) => e.detail)).toEqual([
+          null,
+          "switched_off",
+          "switched_off",
+        ]);
+      });
+
       it("a flood of failed sign-ins and reset requests is capped by the hour, and leaves a trace", async () => {
         const errors: string[] = [];
         const container = getContainer();
