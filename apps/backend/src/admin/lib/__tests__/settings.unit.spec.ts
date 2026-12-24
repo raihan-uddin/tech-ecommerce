@@ -16,8 +16,8 @@ import {
   couriersValue,
   fullWeek,
   integrationBody,
-  keyRemovalText,
   issueText,
+  keyRemovalText,
   orderAlertErrors,
   parseEmails,
   setPath,
@@ -255,38 +255,6 @@ describe("settingsAccess", () => {
   });
 });
 
-describe("keyRemovalText", () => {
-  const key: IntegrationField = {
-    key: "api_key",
-    label: "API key",
-    label_bn: "API কী",
-    secret: true,
-    required: true,
-    value: "••••1234",
-  };
-  it("names the key, says what stops and to cancel it at the provider, in both languages", () => {
-    const seen = new Set<string>();
-    for (const category of ["payments", "couriers", "messaging", "security", "analytics", "new"]) {
-      const { title, description } = keyRemovalText({ name: "Shop X", category }, key);
-      expect(title).toEqual({
-        en: 'Shop X: remove "API key"?',
-        bn: 'Shop X: "API কী" মুছবেন?',
-      });
-      expect(description.en).toContain("Cancel the key at the provider too");
-      expect(description.bn).toContain("প্রোভাইডারের কাছেও");
-      seen.add(description.en).add(description.bn);
-    }
-    expect(seen.size).toBe(12); // each kind says its own thing
-  });
-  it("an optional key: the connection keeps working", () => {
-    const text = keyRemovalText(
-      { name: "Meta", category: "analytics" },
-      { ...key, required: false },
-    );
-    expect(text.description.en).toContain("keeps working without it");
-  });
-});
-
 describe("integrationBody", () => {
   const fields: IntegrationField[] = [
     { key: "api_key", label: "API key", secret: true, required: true, value: "••••1234" },
@@ -441,5 +409,37 @@ describe("optionName", () => {
     expect(optionName("payments", "enabled", "off")!.en).toBe("Off (hidden at checkout)");
     expect(optionName("payments", "mode", "live")!.en).toBe("Live");
     expect(optionName("payments", "mode", "nope")).toBeUndefined();
+  });
+});
+
+describe("keyRemovalText", () => {
+  const key: IntegrationField = {
+    key: "api_key",
+    label: "API key",
+    label_bn: "API কী",
+    secret: true,
+    required: true,
+    value: "••••1234",
+  };
+  it("names the key, says what stops and to cancel it at the provider, in both languages", () => {
+    const seen = new Set<string>();
+    for (const category of ["payments", "couriers", "messaging", "security", "analytics", "new"]) {
+      const { title, description } = keyRemovalText({ name: "Shop X", category }, key);
+      expect(title).toEqual({
+        en: 'Shop X: remove "API key"?',
+        bn: 'Shop X: "API কী" মুছবেন?',
+      });
+      expect(description.en).toContain("Cancel the key at the provider too");
+      expect(description.bn).toContain("প্রোভাইডারের কাছেও");
+      seen.add(description.en).add(description.bn);
+    }
+    expect(seen.size).toBe(12); // each kind says its own thing
+  });
+  it("an optional key: the connection keeps working", () => {
+    const text = keyRemovalText(
+      { name: "Meta", category: "analytics" },
+      { ...key, required: false },
+    );
+    expect(text.description.en).toContain("keeps working without it");
   });
 });
