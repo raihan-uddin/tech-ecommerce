@@ -1,13 +1,25 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
-import { varsForBackInStock, varsForOrder, varsForPriceDrop } from "../notifications/vars";
+import {
+  varsForBackInStock,
+  varsForOrder,
+  varsForPriceDrop,
+  varsForReviewRequest,
+} from "../notifications/vars";
 import { parcelOf, type OrderRow as BookingOrder } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { readShipment } from "../shipments";
-import type { BACK_IN_STOCK, Locale, OrderEmailData, PRICE_DROP, TemplateId } from "./templates";
+import type {
+  BACK_IN_STOCK,
+  Locale,
+  OrderEmailData,
+  PRICE_DROP,
+  REVIEW_REQUEST,
+  TemplateId,
+} from "./templates";
 
 /**
  * Order emails (#487): builds the template data from an order and queues the email through
@@ -282,7 +294,7 @@ export type QueuedEmail = {
   idempotency_key: string;
   trigger: string;
 } & (
-  | { template: TemplateId; ref: EmailRef }
+  | { template: TemplateId | typeof REVIEW_REQUEST; ref: EmailRef }
   | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
   | { template: typeof PRICE_DROP; ref: PriceAlertRef }
 );
@@ -334,6 +346,14 @@ async function sideChannels(
   email: QueuedEmail,
   event: NonNullable<ReturnType<typeof eventForQueuedTemplate>>,
 ) {
+  if (email.template === "review-request") {
+    // Required inside the call: review-request.ts imports this file.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { reviewRequestData } = require("./review-request") as typeof import("./review-request");
+    const data = await reviewRequestData(container, email.ref);
+    await dispatchSides(container, event, data.locale, varsForReviewRequest(data), null);
+    return;
+  }
   if ("order_id" in email.ref) {
     const data = await emailDataFor(container, email.ref, email.template);
     await dispatchSides(

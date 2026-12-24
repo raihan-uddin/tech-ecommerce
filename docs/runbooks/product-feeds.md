@@ -21,7 +21,7 @@ A product is listed only when the shop can describe it honestly. It needs all of
 
 Each item carries: id (the product id, never changes), title, description, link to the product page, main photo plus up to 10 more, price in BDT, sale price (only while the product page shows a previous price), availability, condition `new`, brand, MPN (the model number), GTIN (only when a real barcode number is stored as product metadata `gtin`), Google product category, product type (the shop's breadcrumb, e.g. `CCTV Camera > IP Camera`) and the key specs.
 
-**Availability is the real stock state:** in stock or low stock = `in stock`, out of stock = `out of stock`. Until the stock count is loaded every product is out of stock, and that is correct. Google rarely shows out-of-stock products, so expect few listings until the stock count is in.
+**Availability is the real stock state:** in stock or low stock = `in stock`, out of stock = `out of stock`. Until the stock count is loaded the availability in the feed is wrong: a shop with stock tracking off shows every product in stock, one with it on shows every product out of stock. Do not submit the feed before the count.
 
 **Freshness:** the feeds use the same cache as the category pages and sitemaps. A price or stock change in the admin refreshes them, and they rebuild at least every 10 minutes. Google and Meta only see the change at their next fetch (set it to daily below).
 
