@@ -172,7 +172,7 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
       const back = shop(KEYS);
       writeFileSync(join(back.dir, "current-release"), "v1.2\n");
       expect(back.run(old)).toMatchObject({ code: 0 });
-      expect(log(back)).toMatch(/⚠⚠⚠ this server has Docker .* Going on/);
+      expect(log(back)).toMatch(/⚠⚠⚠ this server has Docker .* Going on.*may then say "failed"/);
     }
   });
 

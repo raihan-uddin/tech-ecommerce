@@ -298,7 +298,7 @@ check_tunnel() { # <version>
 problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)" \
   "$(docker version --format '{{.Server.Version}}' 2>/dev/null)") || {
   if [ -n "$PREVIOUS" ] && [ "$(printf '%s\n' "$PREVIOUS" "$VERSION" | sort -V | tail -n 1)" = "$PREVIOUS" ]; then
-    log "  ⚠⚠⚠ $problem. Going on: this is not a newer release"
+    log "  ⚠⚠⚠ $problem. Going on: this is not a newer release. The end may then say \"failed\" although the shop runs: open it and look"
   else
     die "$problem. Nothing was changed"
   fi
