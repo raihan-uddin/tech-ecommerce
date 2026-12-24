@@ -67,6 +67,7 @@ describe("applyCoupon", () => {
     ["coupon_invalid", "invalid"],
     ["coupon_expired", "expired"],
     ["coupon_not_applicable", "notApplicable"],
+    ["coupon_buy_get", "buyGet"],
     ["coupon_login", "login"],
     ["coupon_already_applied", "notApplicable"],
   ])("a refused code (%s) gives the reason %s and no re-render", async (code, reason) => {

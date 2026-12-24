@@ -404,24 +404,24 @@ export async function clearCart(): Promise<LineState> {
   }
 }
 
+type CouponReason = "invalid" | "expired" | "minimum" | "notApplicable" | "buyGet" | "login";
+
 /** Why a coupon was not applied; `minimum` (taka) only with "minimum". */
 export type CouponState =
   | { status: "idle" }
   | {
       status: "error";
-      reason: "invalid" | "expired" | "minimum" | "notApplicable" | "login" | "rate" | "failed";
+      reason: CouponReason | "rate" | "failed";
       minimum?: number;
       at: number;
     };
 
-const COUPON_REASONS: Record<
-  string,
-  "invalid" | "expired" | "minimum" | "notApplicable" | "login"
-> = {
+const COUPON_REASONS: Record<string, CouponReason> = {
   coupon_invalid: "invalid",
   coupon_expired: "expired",
   coupon_min_spend: "minimum",
   coupon_not_applicable: "notApplicable",
+  coupon_buy_get: "buyGet",
   coupon_login: "login",
   coupon_already_applied: "notApplicable",
 };

@@ -117,6 +117,7 @@ import {
   markCartRenew,
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
@@ -989,6 +990,9 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // Settings Medusa saves but that never work in the shop (issue 2051).
+    { matcher: "/admin/promotions", methods: ["POST"], middlewares: [refuseDeadPromotion] },
+    { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [refuseDeadPromotion] },
     // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
     // same way the store does ("01XXXXXXXXX", #333).
     { matcher: "/admin/customers", methods: ["GET"], middlewares: [normaliseCustomerSearch] },
