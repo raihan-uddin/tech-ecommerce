@@ -317,7 +317,7 @@ export function SecurityTestDrawer({
   });
   const toggle = (id: string, label: Pair, checked: boolean, onCheck: (v: boolean) => void) => (
     <div className="flex items-center gap-x-2">
-      <Switch id={id} checked={checked} onCheckedChange={onCheck} />
+      <Switch className="shrink-0" id={id} checked={checked} onCheckedChange={onCheck} />
       <Label htmlFor={id} size="small">
         {t(label)}
       </Label>
