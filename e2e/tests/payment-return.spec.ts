@@ -394,10 +394,12 @@ test("the order cannot be placed after paying: the shopper is told and given the
   const { gateway, orders } = await toGateway(page, isMobile);
   await gateway("problem");
   await page.goto("/checkout/payment/return");
+  // Word for word: the money is safe, staff will call, do not pay again, and the shop's phone.
   await expect(
-    page.getByText(/Your payment is safe, but we could not place your order/),
+    page.getByText(
+      "Your payment is safe, but we could not place your order automatically. Our team will check it and contact you. Please do not pay again. You can also call us on 01700-000000.",
+    ),
   ).toBeVisible();
-  await expect(page.getByText(/You can also call us on 01700-000000\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
   expect(await orders()).toBe(0);
@@ -442,9 +444,10 @@ test.describe("/bn: the payment is not settled yet", () => {
     await gateway("problem");
     await page.goto("/bn/checkout/payment/return");
     await expect(
-      page.getByText(/আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি।/),
+      page.getByText(
+        "আপনার টাকা নিরাপদ আছে, তবে অর্ডারটি নিজে থেকে করা যায়নি। আমাদের টিম বিষয়টি দেখে আপনার সাথে যোগাযোগ করবে। আবার পেমেন্ট করবেন না। চাইলে আমাদের কল করুন: 01700-000000",
+      ),
     ).toBeVisible();
-    await expect(page.getByText(/চাইলে আমাদের কল করুন: 01700-000000/)).toBeVisible();
     await expect(page.getByRole("button", { name: "আবার যাচাই করুন" })).toBeVisible();
     await expect(page.getByRole("link", { name: /চেকআউটে ফিরে যান/ })).toHaveCount(0);
     expect(await axeViolations(page)).toEqual([]);
