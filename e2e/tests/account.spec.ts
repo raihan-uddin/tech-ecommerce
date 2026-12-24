@@ -992,8 +992,10 @@ test("profile: change the name; mobile and email are read-only; password by emai
   // sends it only on the button's POST (issue 789).
   await page.goto(`/account/confirm-email#token=${encodeURIComponent(ec.token!)}`);
   await expect(page).toHaveURL((u) => u.pathname === "/account/confirm-email" && !u.hash);
-  await page.getByRole("button", { name: "Confirm new email" }).click();
+  await page.getByRole("button", { name: "Confirm email" }).click();
   await expect(page.getByText("Your email address has been updated.")).toBeVisible();
+  // The new session cookie refreshes the router, which must not write the token back (issue 1588).
+  await expect(page).toHaveURL((u) => u.pathname === "/account/confirm-email" && !u.hash);
 
   await page.goto("/account/profile");
   await expect(main.getByLabel("Email", { exact: true })).toHaveValue(newEmail);
