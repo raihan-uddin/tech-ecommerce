@@ -3,6 +3,7 @@ import {
   renderBackInStock,
   renderEmail,
   renderPasswordReset,
+  renderReviewRequest,
   TEMPLATES,
   type OrderEmailData,
 } from "../templates";
@@ -172,6 +173,12 @@ describe("order email templates (#487)", () => {
     expect(asked.text).toContain("Reason: None given");
   });
 
+  it("staff return-request alert (issue 230): English, says nothing is confirmed yet", () => {
+    const m = renderEmail("staff-return-request", bn(base));
+    expect(m.subject).toBe("Order #1042: the customer asks to return items");
+    expect(m.text).toContain("Nothing was confirmed or refunded");
+  });
+
   it("payment sentence follows the payment method, not the delivery type", () => {
     expect(renderEmail("order-placed", base).text).toContain("Pay cash when it is delivered.");
     expect(renderEmail("order-placed", bn(base)).text).toContain("ক্যাশে পেমেন্ট করবেন");
@@ -260,6 +267,46 @@ describe("password reset email (#213, #216)", () => {
     });
     expect(bnMail.subject).toBe("আপনার পাসওয়ার্ড রিসেট করুন");
     expect(bnMail.text).toContain("কিছু করতে হবে না");
+  });
+});
+
+describe("review request email (issue 559)", () => {
+  const data = {
+    store: base.store,
+    order: { display_id: 1042, customer_name: "Test Shopper" },
+    products: [
+      {
+        title: "Hikvision <DS-2CD1023G0E-I>",
+        url: "https://shop.example.test/cam-1#product-specs",
+      },
+      { title: "Dahua NVR", url: "https://shop.example.test/bn/nvr-2#product-specs" },
+      { title: "Bad link", url: "javascript:alert(1)" },
+    ],
+  };
+
+  it("links every product's review form and says it is not asked again, in EN and বাংলা", () => {
+    const en = renderReviewRequest({ ...data, locale: "en" });
+    expect(en.subject).toBe("How was your order #1042?");
+    expect(en.text).toContain("Order number: #1042");
+    expect(en.text).toContain(
+      "Write a review: Hikvision <DS-2CD1023G0E-I>: https://shop.example.test/cam-1#product-specs",
+    );
+    expect(en.text).toContain("Write a review: Dahua NVR");
+    expect(en.text).toContain("We will not ask again for a review of this order.");
+    expect(en.text).toContain("Hotline: 01900000000");
+    expect(en.html).toContain('href="https://shop.example.test/cam-1#product-specs"');
+    expect(en.html).toContain("Hikvision &#60;DS-2CD1023G0E-I&#62;"); // escaped
+    expect(`${en.html}${en.text}`).not.toContain("javascript:");
+
+    const bnMail = renderReviewRequest({ ...data, locale: "bn" });
+    expect(bnMail.subject).toBe("অর্ডার #1042 কেমন লাগল?");
+    expect(bnMail.text).toContain("আপনার অর্ডারটি কেমন লাগল?");
+    expect(bnMail.text).toContain("অন্য গ্রাহকদের");
+    expect(bnMail.text).toContain("রিভিউ লিখুন: Dahua NVR");
+    expect(bnMail.text).toContain("এই অর্ডারের রিভিউ চেয়ে আর ইমেইল পাঠাব না।");
+    expect(bnMail.text).toContain("অর্ডার নম্বর: #1042");
+    expect(bnMail.html).toContain('lang="bn"');
+    expect(`${bnMail.subject}${bnMail.text}`).not.toMatch(/[০-৯]/);
   });
 });
 

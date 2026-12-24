@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
+import { ConfirmEmailNotice } from "../../../../components/account/ConfirmEmailNotice.tsx";
 import { ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { WishlistActions } from "../../../../components/wishlist/WishlistActions.tsx";
 import { GuestWishlist } from "../../../../components/wishlist/GuestWishlist.tsx";
@@ -101,6 +102,8 @@ export default async function WishlistPage({ params, searchParams }: Props) {
           />
         ) : null}
       </header>
+      {/* The price-drop switches email the account's address, once it is confirmed. */}
+      {notify ? <ConfirmEmailNotice locale={locale} path={routes.accountWishlist} /> : null}
       {products.length ? (
         <ProductGrid
           products={products}

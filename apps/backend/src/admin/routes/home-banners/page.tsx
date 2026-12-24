@@ -10,7 +10,9 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { missingBangla } from "../../lib/home-banners";
 import { useLang, type Text as Pair } from "../../lib/i18n";
+import { formatBytes } from "../../lib/media";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
 
@@ -23,7 +25,8 @@ import { apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
 type L10n = { en: string; bn?: string };
 type Item = Record<string, unknown> & { category: string; title: L10n; cta: L10n };
 type ListKey = "heroSlides" | "heroBanners" | "promoBanners";
-type Defaults = Record<ListKey, Item[]> & { site_url: string | null };
+type Defaults = Record<ListKey, Item[]> & { site_url: string | null; bangla_site?: boolean };
+type ImageSize = { bytes: number | null; warn_bytes: number; heavy: boolean };
 
 const MAX_UPLOAD = 2 * 1024 * 1024;
 const ACCEPT = "image/webp,image/avif,image/jpeg,image/png";
@@ -132,6 +135,13 @@ function ImageField({
     onError: (e) => toast.error(t(errorText(e))),
   });
   const url = typeof value === "string" ? value : undefined;
+  // A warning only (issue 329): the server reads the file's size with a HEAD request.
+  const size = useQuery({
+    queryKey: ["home-banners-image-size", url],
+    queryFn: () => apiGet<ImageSize>("/admin/home-banners/image-size", { url }),
+    enabled: !!url,
+    staleTime: Infinity,
+  });
   const preview = url?.startsWith("/") ? (siteUrl ? siteUrl + url : undefined) : url;
   return (
     <div className="flex flex-col gap-y-1">
@@ -140,6 +150,17 @@ function ImageField({
       </Label>
       {preview && (
         <img src={preview} alt="" className="h-20 w-auto max-w-full rounded object-contain" />
+      )}
+      {size.data?.heavy && (
+        <Text size="xsmall" role="status" data-testid={`${id}-heavy`}>
+          <Badge size="2xsmall" color="orange">
+            {t({ en: "Heavy photo", bn: "ভারী ছবি" })}
+          </Badge>{" "}
+          {t({
+            en: `This photo is ${formatBytes(size.data.bytes)}. Over ${formatBytes(size.data.warn_bytes)} the home page opens slowly on phones: save it smaller, as WebP. You can still save.`,
+            bn: `এই ছবিটি ${formatBytes(size.data.bytes)}। ${formatBytes(size.data.warn_bytes)}-এর বেশি হলে ফোনে হোম পেজ ধীরে খোলে: ছবিটি WebP করে ছোট করুন। তবুও সেভ করা যাবে।`,
+          })}
+        </Text>
       )}
       <div className="flex items-center gap-x-2">
         <input
@@ -187,6 +208,7 @@ function ItemCard({
   count,
   canEdit,
   siteUrl,
+  bangla,
   categories,
   onChange,
   onMove,
@@ -198,6 +220,8 @@ function ItemCard({
   count: number;
   canEdit: boolean;
   siteUrl: string | null;
+  /** The Bangla site is on: a text with no Bangla gets a warning (issue 329). */
+  bangla: boolean;
   categories: string[];
   onChange: (item: Item) => void;
   onMove: (to: number) => void;
@@ -208,6 +232,7 @@ function ItemCard({
   const set = (k: string, v: unknown) => onChange({ ...item, [k]: v });
   const text = (k: string) => (item[k] as L10n | undefined) ?? { en: "" };
   const on = item.enabled !== false;
+  const noBangla = bangla ? missingBangla(item, TEXTS[list]) : [];
   return (
     <fieldset className="border-ui-border-base flex flex-col gap-y-3 rounded-lg border p-4">
       <legend className="flex flex-wrap items-center gap-2 px-1">
@@ -306,6 +331,17 @@ function ItemCard({
           )),
         )}
       </div>
+      {noBangla.length > 0 && (
+        <Text size="small" role="status" data-testid={`${id}-no-bangla`}>
+          <Badge size="2xsmall" color="orange">
+            {t({ en: "No Bangla", bn: "বাংলা নেই" })}
+          </Badge>{" "}
+          {t({
+            en: `No Bangla text for: ${noBangla.map((l) => l.en).join(", ")}. The Bangla site (/bn) shows the English text there. You can still save.`,
+            bn: `বাংলা লেখা নেই: ${noBangla.map((l) => l.bn).join(", ")}। বাংলা সাইটে (/bn) সেখানে ইংরেজি লেখা দেখাবে। তবুও সেভ করা যাবে।`,
+          })}
+        </Text>
+      )}
       <div className="grid gap-3 md:grid-cols-2">
         <ImageField
           id={`${id}-image`}
@@ -594,6 +630,7 @@ const HomeBannersPage = () => {
                     count={own.length}
                     canEdit={canEdit}
                     siteUrl={siteUrl}
+                    bangla={defaults.data?.bangla_site === true}
                     categories={handles}
                     onChange={(next) =>
                       setList(
