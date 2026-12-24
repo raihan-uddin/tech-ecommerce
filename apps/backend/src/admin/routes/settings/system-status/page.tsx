@@ -1,14 +1,44 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
-import { Container, StatusBadge, Text } from "@medusajs/ui";
+import { Container, Heading, StatusBadge, Text } from "@medusajs/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Help, NoAccess, PageHeader } from "../../../components/notices";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
-import { apiGet, errorText } from "../../../lib/sdk";
+import { apiGet } from "../../../lib/sdk";
+import {
+  checkedLine,
+  noticeLines,
+  partBadge,
+  partLines,
+  PARTS,
+  type SystemStatus,
+} from "../../../lib/system-status";
 
-type Status = { emails: { waiting: number; failed: number; failed_days: number } };
+/** While Redis is away the server cannot read a sign-in and never answers: do not wait for it. */
+const ANSWER_MS = 10_000;
 
 const TITLE: Pair = { en: "System status", bn: "সিস্টেম স্ট্যাটাস" };
+
+function PartRow({ part, label, help, status }: (typeof PARTS)[number] & { status: SystemStatus }) {
+  const { t } = useLang();
+  const badge = partBadge(part, status);
+  return (
+    <li className="flex items-start justify-between gap-x-4 px-6 py-4">
+      <div className="flex flex-col gap-y-1">
+        <Text size="small" weight="plus">
+          {t(label)}
+        </Text>
+        <Help {...help} />
+        {partLines(part, status).map((line) => (
+          <Help key={line.en} {...line} />
+        ))}
+      </div>
+      <StatusBadge className="shrink-0" color={badge.color}>
+        {t(badge.label)}
+      </StatusBadge>
+    </li>
+  );
+}
 
 function Count(props: { label: Pair; help: Pair; n: number; bad: "orange" | "red" }) {
   const { t } = useLang();
@@ -29,29 +59,59 @@ function Count(props: { label: Pair; help: Pair; n: number; bad: "orange" | "red
 
 export default function SystemStatusPage() {
   const { t } = useLang();
-  const { can, isLoading } = usePermissions();
+  const { me, can, isLoading } = usePermissions();
   const allowed = can("settings.view");
   const status = useQuery({
     queryKey: ["system-status"],
-    queryFn: () => apiGet<Status>("/admin/system-status"),
+    queryFn: () =>
+      apiGet<SystemStatus>("/admin/system-status", undefined, AbortSignal.timeout(ANSWER_MS)),
     enabled: allowed,
+    retry: false,
     refetchInterval: 60_000,
   });
-  if (!isLoading && !allowed) return <NoAccess />;
-  const emails = status.data?.emails;
+  if (me && !allowed) return <NoAccess />;
+  const { data, error } = status;
+  const notices = noticeLines(error, { unknownStaff: !isLoading && !me, hasStates: !!data });
+  const emails = data?.emails;
   return (
     <Container className="divide-y p-0">
       <PageHeader
         title={TITLE}
         help={{
-          en: "Emails about orders, stock and price alerts, and reviews.",
-          bn: "অর্ডার, স্টক ও দামের অ্যালার্ট এবং রিভিউয়ের ইমেইল।",
+          en: "Whether the parts of the shop are working, and which emails could not be sent.",
+          bn: "শপের অংশগুলো ঠিকমতো চলছে কি না, আর কোন ইমেইল পাঠানো যায়নি।",
         }}
       />
-      {status.error && (
-        <Text role="alert" size="small" className="text-ui-fg-error px-6 py-4">
-          {t(errorText(status.error))}
-        </Text>
+      {notices.length > 0 && (
+        <div role="alert" className="flex flex-col gap-y-1 px-6 py-4">
+          {notices.map((line) => (
+            <Text key={line.en} size="small" className="text-ui-fg-error">
+              {t(line)}
+            </Text>
+          ))}
+        </div>
+      )}
+      {data && (
+        <>
+          <div className="flex flex-col gap-y-1 px-6 py-4">
+            <Heading level="h2">{t({ en: "Parts of the shop", bn: "শপের অংশগুলো" })}</Heading>
+            <Help {...checkedLine(data)} />
+          </div>
+          <ul className="divide-y">
+            {PARTS.map((p) => (
+              <PartRow key={p.part} {...p} status={data} />
+            ))}
+          </ul>
+          <div className="px-6 py-4">
+            <Heading level="h2">{t({ en: "Emails", bn: "ইমেইল" })}</Heading>
+            {!emails && (
+              <Help
+                en="The email numbers could not be read just now."
+                bn="ইমেইলের সংখ্যাগুলো এখন পাওয়া যায়নি।"
+              />
+            )}
+          </div>
+        </>
       )}
       {emails && (
         <>
@@ -60,7 +120,7 @@ export default function SystemStatusPage() {
             bad="orange"
             label={{ en: "Emails waiting", bn: "অপেক্ষায় থাকা ইমেইল" }}
             help={{
-              en: "The shop sends these again by itself, for up to 12 hours. If the number keeps growing, check Business & legal → Integrations → Transactional email.",
+              en: "The shop sends these again by itself, for up to 12 hours. If the number keeps growing, check Settings → Business & legal → Integrations → Transactional email (Brevo).",
               bn: "এই ইমেইলগুলো নিজে থেকেই আবার পাঠানো হবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo) দেখুন।",
             }}
           />
@@ -72,8 +132,8 @@ export default function SystemStatusPage() {
               bn: `যে ইমেইল পাঠানো যায়নি, গত ${emails.failed_days} দিনে`,
             }}
             help={{
-              en: "These are not tried again. Look at the orders of those days and call the customers who need to know something.",
-              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার দেখুন এবং যে গ্রাহকদের কিছু জানানো দরকার, তাঁদের কল করুন।",
+              en: "These are not tried again. Look at the orders of those days and at the Demand page, and call the customers who need to know something or who are waiting for an answer.",
+              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার ও “চাহিদা” (Demand) পেজ দেখুন। যে গ্রাহকদের কিছু জানানো দরকার বা যাঁরা উত্তরের অপেক্ষায় আছেন, তাঁদের কল করুন।",
             }}
           />
         </>
