@@ -64,6 +64,7 @@ import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { refuseUnusedOrderRoute } from "../lib/order-route-guards";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -920,6 +921,13 @@ export default defineMiddlewares({
         ownOrderOnly,
       ],
     },
+    // The storefront uses neither core order transfer nor core returns: closed.
+    {
+      matcher: "/store/orders/:id/transfer/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    { matcher: "/store/returns", methods: ["POST"], middlewares: [refuseUnusedOrderRoute] },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
     // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
