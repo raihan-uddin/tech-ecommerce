@@ -325,7 +325,7 @@ export function BuilderInsights() {
                   value: `${d.notify_me.purchased} (${percent(share(d.notify_me.purchased, d.notify_me.notified_with_account))})`,
                   note: {
                     en: `of ${d.notify_me.notified_with_account} alerts sent to signed-in customers; ${d.notify_me.notified - d.notify_me.notified_with_account} sent to guests cannot be followed`,
-                    bn: `সাইন-ইন করা গ্রাহকদের পাঠানো ${d.notify_me.notified_with_account}টি অ্যালার্টের মধ্যে; অতিথিদের পাঠানো ${d.notify_me.notified - d.notify_me.notified_with_account}টি অনুসরণ করা যায় না`,
+                    bn: `লগইন করা গ্রাহকদের পাঠানো ${d.notify_me.notified_with_account}টি অ্যালার্টের মধ্যে; অতিথিদের পাঠানো ${d.notify_me.notified - d.notify_me.notified_with_account}টি অনুসরণ করা যায় না`,
                   },
                 },
                 {
