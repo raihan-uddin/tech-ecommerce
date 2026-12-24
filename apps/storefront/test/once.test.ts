@@ -62,6 +62,23 @@ describe("addOnce with the form's id", () => {
     }
   });
 
+  it("signed in as somebody else, or not at all, never gets the first one's cart", async () => {
+    for (const id of [newId(), null]) {
+      const { add, answer } = backend("cart_theirs");
+      const first = addOnce({ id, cart: "cart_theirs", session: "Bearer a", what }, add);
+      for (const session of ["Bearer b", undefined]) {
+        // The backend's own check of whose cart it is.
+        const own = vi.fn(async () => Promise.reject(new Error("not your cart")));
+        await expect(addOnce({ id, cart: "cart_theirs", session, what }, own)).rejects.toThrow(
+          "not your cart",
+        );
+        expect(own).toHaveBeenCalledTimes(1);
+      }
+      answer();
+      await first;
+    }
+  });
+
   it("another page view, product or quantity is another add", async () => {
     const id = newId();
     const add = vi.fn(async () => ({ id: "cart_1" }));

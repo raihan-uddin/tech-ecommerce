@@ -103,6 +103,7 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
       {
         id: onceId(form.get(ONCE_FIELD)),
         cart: existing,
+        session: headers.authorization,
         what: `${variantId} ${quantity} ${form.get("intent") === "buy" ? "buy" : "add"}`,
       },
       add,

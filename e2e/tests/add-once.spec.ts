@@ -52,6 +52,45 @@ for (const [place, path, name] of PLACES) {
   });
 }
 
+// The browser still waits for the first answer when the page becomes ready, so React takes the
+// second tap. The first answer is held back until the second tap has been answered by the server.
+for (const [place, path, name] of PLACES) {
+  test(`${place}: a second tap when the page has just become ready adds once`, async ({ page }) => {
+    const release = await holdScripts(page);
+    const sends: string[] = [];
+    let second!: () => void;
+    const answered = new Promise<void>((resolve) => (second = resolve));
+    await page.route(`**${path}`, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const by = route.request().headers()["next-action"] ? "React" : "browser";
+      const response = await route.fetch();
+      sends.push(by);
+      if (by === "browser") await answered;
+      else second();
+      // The page may be gone by now.
+      await route.fulfill({ response }).catch(() => {});
+    });
+    await page.goto(path, { waitUntil: "commit" });
+    const button = page
+      .getByRole("button", { name, exact: typeof name === "string" })
+      .filter({ visible: true })
+      .first();
+    await button.click({ noWaitAfter: true });
+    await expect.poll(() => sends).toEqual(["browser"]);
+    release();
+    await expect
+      .poll(() =>
+        button.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
+      )
+      .toBe(true);
+    await button.click({ noWaitAfter: true });
+    await expect.poll(() => sends).toEqual(["browser", "React"]);
+    await expect(count(page)).toHaveAttribute("data-count", "1");
+    await page.goto("/cart");
+    await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
+  });
+}
+
 test("two visitors of the same cached page get a cart each, with one item", async ({
   page,
   browser,

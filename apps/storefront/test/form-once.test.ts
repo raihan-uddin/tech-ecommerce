@@ -11,7 +11,7 @@ function page() {
   });
   const target = { hasAttribute: () => true };
   return {
-    show: () => listeners.pageshow!({}),
+    show: (persisted: boolean) => listeners.pageshow!({ persisted }),
     /** The id that is sent, or null. React: it takes the submit, then reads the form. */
     send: ({ react = false, form = target } = {}) => {
       const submit = { target: form, defaultPrevented: false };
@@ -41,10 +41,22 @@ describe("the id of a form the browser sends itself", () => {
     const { send, show } = page();
     const first = send();
     expect(page().send()).not.toBe(first);
-    show(); // back or forward, the page kept by the browser
+    show(false); // the end of the first load, which can come between two taps
+    expect(send()).toBe(first);
+    show(true); // back or forward, the page kept by the browser
+    expect(send({ react: true })).toBeNull();
     const again = send();
     expect(onceId(again)).toBe(again);
     expect(again).not.toBe(first);
+  });
+
+  it("is also given to a send that React answers once the browser has sent one", () => {
+    const { send, read } = page();
+    expect(send({ react: true })).toBeNull();
+    const id = send();
+    expect(send({ react: true })).toBe(id);
+    expect(send({ react: true, form: { hasAttribute: () => false } })).toBeNull();
+    expect(read()).toBeNull();
   });
 
   it("is left out when React answers, for other forms, and when a script only reads the form", () => {

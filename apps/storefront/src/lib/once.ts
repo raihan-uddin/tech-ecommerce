@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 
 // The same add sent twice adds once (issue 1832). Kept in the memory of this process, for seconds:
 // it relies on a shop running ONE storefront process (infra/compose.prod.yaml). With several, or
@@ -27,15 +28,24 @@ export const onceId = (value: unknown): string | null =>
  *
  * With the form's id: for 30 seconds, and for the same browser only, which has the cart cookie
  * that the first one had or got (or still none). Without an id (no JavaScript): only on the same
- * cart and while the first is still running. A failed add is forgotten at once; who waited for it
- * gets the same error. Never log the id.
+ * cart and while the first is still running. Always for the same `session` (the customer's token)
+ * only: the backend checks whose cart it is, and a repeat does not get there. A failed add is
+ * forgotten at once; who waited for it gets the same error. Never log the id or the session.
  */
 export async function addOnce<T extends { id: string }>(
-  { id, cart, what }: { id: string | null; cart: string | undefined; what: string },
+  {
+    id,
+    cart,
+    session,
+    what,
+  }: { id: string | null; cart: string | undefined; session?: string; what: string },
   add: () => Promise<T>,
 ): Promise<T> {
   if (!id && !cart) return add();
-  const key = JSON.stringify(id ? [id, what] : [null, cart, what]);
+  // Hashed: no session stays in memory.
+  const key = createHash("sha256")
+    .update(JSON.stringify([id, id ? null : cart, session, what]))
+    .digest("base64");
   const first = runs.get(key) as Run<T> | undefined;
   if (first && Date.now() - first.at < KEEP_MS) {
     let timer: ReturnType<typeof setTimeout> | undefined;
