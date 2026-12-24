@@ -62,6 +62,8 @@ export type StockLocationCard = {
   id: string;
   name: string;
   skus_in_stock: number;
+  /** The shop sells from here (issue 1761): only this stock makes a product in stock. */
+  sells: boolean;
   /** This staff member may change stock here: `stock.edit`, and their own location if limited. */
   editable: boolean;
 };
@@ -161,9 +163,11 @@ export function mayEditAt(access: StaffAccess, locationId: string): boolean {
 }
 
 type Place = { id: string; name: string };
+/** The rows, and the locations their `available` and `status` were counted from. */
+type Stocked = { rows: StockRow[]; sellable: SellableLocations };
 
 /** Every row (by product name, then SKU), with a quantity for each of these locations. */
-async function loadRows(container: MedusaContainer, ids: string[]): Promise<StockRow[]> {
+async function loadRows(container: MedusaContainer, ids: string[]): Promise<Stocked> {
   const [shopMin, sellable, { data }] = await Promise.all([
     inStockMin(container),
     sellableLocations(container),
@@ -190,13 +194,12 @@ async function loadRows(container: MedusaContainer, ids: string[]): Promise<Stoc
   const variants = data as StockVariant[];
   const perProduct = new Map<string, number>();
   for (const v of variants) perProduct.set(v.product_id, (perProduct.get(v.product_id) ?? 0) + 1);
-  return (
-    variants
-      .map((v) => stockRow(v, ids, shopMin, sellable))
-      // The variant's name only tells rows of one product apart ("Default" says nothing).
-      .map((r) => (perProduct.get(r.product_id) === 1 ? { ...r, variant_title: null } : r))
-      .sort((a, b) => by(a.product_title, b.product_title) || by(a.sku, b.sku))
-  );
+  const rows = variants
+    .map((v) => stockRow(v, ids, shopMin, sellable))
+    // The variant's name only tells rows of one product apart ("Default" says nothing).
+    .map((r) => (perProduct.get(r.product_id) === 1 ? { ...r, variant_title: null } : r))
+    .sort((a, b) => by(a.product_title, b.product_title) || by(a.sku, b.sku));
+  return { rows, sellable };
 }
 
 /**
@@ -205,8 +208,8 @@ async function loadRows(container: MedusaContainer, ids: string[]): Promise<Stoc
  * settings, locations) and the set of locations are unchanged, and for ten minutes at most.
  */
 const memo = ((
-  globalThis as { __tnStockByLocation?: { key?: string; at: number; rows: StockRow[] } }
-).__tnStockByLocation ??= { at: 0, rows: [] });
+  globalThis as { __tnStockByLocation?: { key?: string; at: number } & Stocked }
+).__tnStockByLocation ??= { at: 0, rows: [], sellable: null });
 
 /** Drops the kept rows (tests). */
 export function forgetStockByLocation(): void {
@@ -220,7 +223,7 @@ export function forgetStockByLocation(): void {
 export async function loadStockByLocation(
   container: MedusaContainer,
   access: StaffAccess,
-  read: (c: MedusaContainer, ids: string[]) => Promise<StockRow[]> = loadRows,
+  read: (c: MedusaContainer, ids: string[]) => Promise<Stocked> = loadRows,
 ): Promise<{ locations: StockLocationCard[]; rows: StockRow[] }> {
   const [stamp, places] = await Promise.all([
     overviewStamp(container),
@@ -232,16 +235,18 @@ export async function loadStockByLocation(
   ]);
   const ids = places.map((l) => l.id);
   const key = stamp === null ? undefined : `${stamp}|${ids.join(",")}`;
-  let rows = memo.rows;
+  let stock: Stocked = memo;
   if (!key || memo.key !== key || Date.now() - memo.at >= OVERVIEW_MAX_AGE_MS) {
-    rows = await read(container, ids);
-    Object.assign(memo, { key, at: Date.now(), rows });
+    stock = await read(container, ids);
+    Object.assign(memo, { key, at: Date.now(), ...stock });
   }
+  const { rows, sellable } = stock;
   return {
     locations: places.map((l) => ({
       id: l.id,
       name: l.name,
       skus_in_stock: rows.filter((r) => (r.levels[l.id]?.stocked ?? 0) > 0).length,
+      sells: !sellable || sellable.has(l.id),
       editable: mayEditAt(access, l.id),
     })),
     rows,

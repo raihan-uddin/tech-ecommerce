@@ -346,7 +346,10 @@ describe("stock by location: every location for everyone, rows kept between requ
         throw new Error(`unexpected ${key}`);
       },
     }) as never;
-  const rows = (ids: string[]) => [stockRow(variant(), ids, 4, null)];
+  const rows = (ids: string[], sellable: ReadonlySet<string> | null = null) => ({
+    rows: [stockRow(variant(), ids, 4, sellable)],
+    sellable,
+  });
   const limited: StaffAccess = {
     role: "warehouse_stock",
     permissions: ["stock.view", "stock.edit"],
@@ -362,8 +365,8 @@ describe("stock by location: every location for everyone, rows kept between requ
     const container = containerWith(() => "a");
     const mine = await loadStockByLocation(container, limited, read);
     expect(mine.locations).toEqual([
-      { id: "A", name: "Showroom", skus_in_stock: 1, editable: false },
-      { id: "B", name: "Warehouse", skus_in_stock: 1, editable: true },
+      { id: "A", name: "Showroom", skus_in_stock: 1, sells: true, editable: false },
+      { id: "B", name: "Warehouse", skus_in_stock: 1, sells: true, editable: true },
     ]);
     expect(mine.rows[0]).toMatchObject({
       levels: { A: { stocked: 10, reserved: 2 }, B: { stocked: 3, reserved: 0 } },
@@ -375,6 +378,21 @@ describe("stock by location: every location for everyone, rows kept between requ
     expect(all.locations.map((l) => l.editable)).toEqual([true, true]);
     expect(all.rows).toBe(mine.rows);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("says which locations the shop sells from, also from the kept rows; every one when none is linked (issue 1761)", async () => {
+    const sells = async (sellable: ReadonlySet<string> | null) => {
+      forgetStockByLocation();
+      const read = jest.fn(async (_c: unknown, ids: string[]) => rows(ids, sellable));
+      const container = containerWith(() => "a");
+      const first = await loadStockByLocation(container, owner, read);
+      const kept = await loadStockByLocation(container, owner, read);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(kept.locations).toEqual(first.locations);
+      return kept.locations.map((l) => l.sells);
+    };
+    expect(await sells(new Set(["A"]))).toEqual([true, false]);
+    expect(await sells(null)).toEqual([true, true]);
   });
 
   it("reads again when the fingerprint or the locations change, and always without a fingerprint", async () => {

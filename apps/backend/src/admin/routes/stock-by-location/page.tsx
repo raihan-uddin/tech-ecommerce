@@ -10,6 +10,7 @@ import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import {
+  NOT_SOLD,
   quantityText,
   type LocationQty,
   type StockByLocation,
@@ -167,8 +168,8 @@ const StockByLocationPage = () => {
       <PageHeader
         title={{ en: "Stock by location", bn: "লোকেশন অনুযায়ী স্টক" }}
         help={{
-          en: "How many of each product are at each showroom or warehouse. “Low” and “Out” are what customers see in the shop: the stock of all the locations the shop sells from, together, against the low-stock level. A location with little stock does not make a product low. To be warned about one location, set a reorder point for it on the product page. “Reorder” means a reorder point is reached; it names the location, or all locations. Turn on “Low, out or to reorder” to see only these products.",
-          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। “কম” ও “নেই” মানে গ্রাহক দোকানে যা দেখেন: দোকান যেসব লোকেশন থেকে বিক্রি করে সেগুলোর স্টক একসাথে ধরে, স্টক সীমিতের সীমার সঙ্গে মিলিয়ে। একটি লোকেশনে স্টক কম হলেই পণ্যটি “কম” হয় না। কোনো একটি লোকেশনের জন্য সতর্কতা পেতে পণ্যের পাতায় সেই লোকেশনের রিঅর্ডার সীমা দিন। “রিঅর্ডার” মানে স্টক রিঅর্ডার সীমায় নেমেছে; কোন লোকেশনে, নাকি সব লোকেশন মিলিয়ে, তা পাশে লেখা থাকে। শুধু এসব পণ্য দেখতে “কম, নেই বা রিঅর্ডার দরকার” চালু করুন।",
+          en: "How many of each product are at each showroom or warehouse. “Low” and “Out” are what customers see in the shop: the stock of all the locations the shop sells from, together, against the low-stock level. Each variant has its own status here; Products overview adds the variants of a product together. Stock at a location marked “Not sold in the shop” does not count. To sell from it, link it to the shop in Settings → Locations & Shipping → the location → Sales channels. A location with little stock does not make a product low. To be warned about one location, set a reorder point for it on the product page. “Reorder” means a reorder point is reached; it names the location, or all locations. Turn on “Low, out or to reorder” to see only these products.",
+          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। “কম” ও “নেই” মানে গ্রাহক দোকানে যা দেখেন: দোকান যেসব লোকেশন থেকে বিক্রি করে সেগুলোর স্টক একসাথে ধরে, স্টক সীমিতের সীমার সঙ্গে মিলিয়ে। এখানে প্রতিটি ভ্যারিয়েন্টের আলাদা স্ট্যাটাস; পণ্যের সারসংক্ষেপে একটি পণ্যের সব ভ্যারিয়েন্ট একসাথে ধরা হয়। যে লোকেশনে “দোকানে বিক্রি হয় না” লেখা, সেখানকার স্টক এতে ধরা হয় না। সেখান থেকে বিক্রি করতে Settings → Locations & Shipping → লোকেশনটি → Sales channels থেকে সেটিকে দোকানের সঙ্গে যুক্ত করুন। একটি লোকেশনে স্টক কম হলেই পণ্যটি “কম” হয় না। কোনো একটি লোকেশনের জন্য সতর্কতা পেতে পণ্যের পাতায় সেই লোকেশনের রিঅর্ডার সীমা দিন। “রিঅর্ডার” মানে স্টক রিঅর্ডার সীমায় নেমেছে; কোন লোকেশনে, নাকি সব লোকেশন মিলিয়ে, তা পাশে লেখা থাকে। শুধু এসব পণ্য দেখতে “কম, নেই বা রিঅর্ডার দরকার” চালু করুন।",
         }}
       />
       {locations.length > 0 && (
@@ -182,6 +183,11 @@ const StockByLocationPage = () => {
                 {l.skus_in_stock}
                 {t({ en: " products in stock", bn: "টি পণ্য স্টকে আছে" })}
               </Text>
+              {!l.sells && (
+                <Badge size="2xsmall" color="orange">
+                  {t(NOT_SOLD)}
+                </Badge>
+              )}
             </div>
           ))}
         </div>
@@ -227,7 +233,14 @@ const StockByLocationPage = () => {
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
                 <Table.HeaderCell>SKU</Table.HeaderCell>
                 {locations.map((l) => (
-                  <Table.HeaderCell key={l.id}>{l.name}</Table.HeaderCell>
+                  <Table.HeaderCell key={l.id}>
+                    {l.name}
+                    {!l.sells && (
+                      <Text size="xsmall" className="text-ui-fg-subtle" lang={lang}>
+                        {t(NOT_SOLD)}
+                      </Text>
+                    )}
+                  </Table.HeaderCell>
                 ))}
                 <Table.HeaderCell>{t({ en: "Reorder at", bn: "রিঅর্ডার সীমা" })}</Table.HeaderCell>
                 <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>

@@ -1,4 +1,5 @@
 // Stock by location (issue 315): what GET /admin/stock-by-location returns, and the quantity box.
+import type { Text } from "./i18n";
 
 export type LocationQty = { stocked: number; reserved: number };
 export type StockRow = {
@@ -24,11 +25,23 @@ export type StockRow = {
   reorder_reached: (string | null)[];
 };
 export type StockByLocation = {
-  /** `editable`: this staff member may change stock at this location (the server decides). */
-  locations: { id: string; name: string; skus_in_stock: number; editable: boolean }[];
+  /**
+   * `sells`: the shop sells from this location; the stock of one it does not is not in `status`.
+   * `editable`: this staff member may change stock at this location (the server decides).
+   */
+  locations: {
+    id: string;
+    name: string;
+    skus_in_stock: number;
+    sells: boolean;
+    editable: boolean;
+  }[];
   rows: StockRow[];
   count: number;
 };
+
+/** Said of a location with `sells: false`. */
+export const NOT_SOLD: Text = { en: "Not sold in the shop", bn: "দোকানে বিক্রি হয় না" };
 
 /** The quantity box: a whole number from 0 to 1,000,000, or null when it is not one. */
 export function quantityText(text: string): number | null {

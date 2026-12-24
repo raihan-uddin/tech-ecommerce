@@ -26,7 +26,13 @@ type Row = {
   status: string;
 };
 type Body = {
-  locations: { id: string; name: string; skus_in_stock: number; editable: boolean }[];
+  locations: {
+    id: string;
+    name: string;
+    skus_in_stock: number;
+    sells: boolean;
+    editable: boolean;
+  }[];
   rows: Row[];
   count: number;
   offset: number;
@@ -164,6 +170,7 @@ medusaIntegrationTestRunner({
           id: other,
           name: "Second warehouse",
           skus_in_stock: 2,
+          sells: true,
           editable: true,
         });
         expect(JSON.stringify(res.data)).not.toMatch(/price|cost|amount|2500/i);
@@ -174,7 +181,11 @@ medusaIntegrationTestRunner({
         await linkSalesChannelsToStockLocationWorkflow(getContainer()).run({
           input: { id: other, remove: [channel] },
         });
-        const { rows } = (await get("")).data;
+        const { rows, locations } = (await get("")).data;
+        expect(Object.fromEntries(locations.map((l) => [l.id, l.sells]))).toEqual({
+          [own]: true,
+          [other]: false,
+        });
         expect(rows.map((r) => [r.sku, r.available, r.status])).toEqual([
           ["SBL-A", 10, "in"],
           ["SBL-B", 0, "out"],

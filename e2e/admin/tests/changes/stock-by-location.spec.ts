@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { createProduct, firstLocation, ok, setStock, staffApi, stockAt } from "../../api.ts";
+import {
+  createProduct,
+  firstLocation,
+  ok,
+  setStock,
+  shopChannel,
+  staffApi,
+  stockAt,
+} from "../../api.ts";
 import { openScreen, staffState } from "../../staff.ts";
 
 // Stock by location (issue 315), as the Warehouse / Stock role (limited to the first stock
@@ -44,6 +52,12 @@ test("sees another location read-only; a refused save shows the server's reason 
   const own = await firstLocation(owner);
   const { stock_location: other } = await ok<{ stock_location: { id: string; name: string } }>(
     await owner.post("/admin/stock-locations", { data: { name: `E2E second branch ${stamp}` } }),
+  );
+  // The shop sells from it too, so its 7 count (issue 1761).
+  await ok(
+    await owner.post(`/admin/stock-locations/${other.id}/sales-channels`, {
+      data: { add: [await shopChannel(owner)] },
+    }),
   );
   const item = await setStock(owner, sku, own.id, 2);
   await setStock(owner, sku, other.id, 7);
