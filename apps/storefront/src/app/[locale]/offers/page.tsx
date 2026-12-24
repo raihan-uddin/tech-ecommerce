@@ -2,7 +2,7 @@ import { Breadcrumb, ButtonLink, SectionTitle, Tabs } from "@technova/ui";
 import { CompareTrayHost } from "../../../components/compare/CompareTrayHost.tsx";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { FlashDealGate } from "../../../components/home/FlashCountdown.tsx";
 import { CampaignCountdown } from "../../../components/offers/CampaignCountdown.tsx";
 import { OfferCard, type Offer } from "../../../components/offers/OfferCard.tsx";
@@ -93,16 +93,14 @@ function jsonLd(data: unknown) {
 export default async function OffersPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tHome, tCommon, tCategory, tProduct, messages, { live, deal, coupons, any }] =
-    await Promise.all([
-      getTranslations({ locale, namespace: "offers" }),
-      getTranslations({ locale, namespace: "home" }),
-      getTranslations({ locale, namespace: "common" }),
-      getTranslations({ locale, namespace: "category" }),
-      getTranslations({ locale, namespace: "product" }),
-      getMessages({ locale }),
-      load(),
-    ]);
+  const [t, tHome, tCommon, tCategory, tProduct, { live, deal, coupons, any }] = await Promise.all([
+    getTranslations({ locale, namespace: "offers" }),
+    getTranslations({ locale, namespace: "home" }),
+    getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "category" }),
+    getTranslations({ locale, namespace: "product" }),
+    load(),
+  ]);
   const origin = siteUrl();
   const crumbs = [
     { name: tCommon("home"), path: "/" },
@@ -295,7 +293,7 @@ export default async function OffersPage({ params }: Props) {
                   t={tProduct}
                   headingLevel={3}
                   columns={5}
-                  quickView={{ cart: messages.cart }}
+                  quickView
                   gaList={{ id: "offers", name: "Offers hot deals" }}
                 />
               </section>

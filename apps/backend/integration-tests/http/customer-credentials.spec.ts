@@ -31,7 +31,11 @@ let sent: { to: string; subject: string; text: string; tags?: string[] }[] = [];
 // Brevo answers 500 while true (an email outage).
 let brevoDown = false;
 
+// Whether this test has set up the email connector (registration then sends a link, issue 1588).
+let emailConfigured = false;
+
 async function configureEmail(container: MedusaContainer) {
+  emailConfigured = true;
   const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
     provider: "brevo",
     mode: "sandbox",
@@ -59,6 +63,7 @@ medusaIntegrationTestRunner({
         resetRateLimits();
         sent = [];
         brevoDown = false;
+        emailConfigured = false;
         const seeded = await seedStore(getContainer(), client!);
         store = { "x-publishable-api-key": seeded.publishableKey };
         regionId = seeded.regionId;
@@ -99,6 +104,16 @@ medusaIntegrationTestRunner({
           { headers: { ...store, ...bearer(reg.data.token) }, ...ok },
         );
         expect(created.status).toBe(200);
+        if (email && emailConfigured) {
+          // Registration sends the confirm-your-email link (issue 1588) after it answers; it is
+          // tested in email-confirmation.spec.ts and left out of the emails counted here.
+          const isLink = (m: (typeof sent)[number]) =>
+            m.to === email && m.subject === "Confirm your email address";
+          for (let i = 0; i < 100 && !sent.some(isLink); i++) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          sent = sent.filter((m) => !isLink(m));
+        }
         return created.data.customer as { id: string; phone: string; email: string | null };
       }
 

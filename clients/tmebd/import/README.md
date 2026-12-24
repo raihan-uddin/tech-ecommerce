@@ -13,6 +13,7 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 | `attribute-fixes.csv` | Reviewed corrections to the attribute sheet: `erp_id,attribute,value,source` (see Attributes below)                                                                                                                                                                                                      | #775       |
 | `overrides.csv`       | Product-owner decisions per ERP id: exclude, discontinued, call for price, no photo, category, name, model number (no prices)                                                                                                                                                                            | #73        |
 | `REPORT.md`           | Generated data-quality report (counts and ERP ids only)                                                                                                                                                                                                                                                  | #60–#63    |
+| `copy-drafts.csv`     | Draft product descriptions and Bangla summaries waiting for staff approval (see "Draft copy" below). **Not read by the import or the loader**: nothing in it reaches a shop                                                                                                                              | #76, #77   |
 
 ## Shared catalogue (#113)
 
@@ -136,6 +137,40 @@ The import stops on a row it cannot apply exactly: an unknown field, a category 
 Applied on 12 Dec 2026 (owner, #113): exclude six ERP rows that are service or labour lines and placeholders, not products: 67 (PABX machine with service charge), 677 (rack dismantling), 678 (cabling and installation labour for 98 nodes), 1426 ("Software and centralization"), 676 (a bundle of installation sundries from a quotation) and 70 (placeholder "CAMERA"). Published at launch goes from 1,168 to 1,162.
 
 Applied on 3 Dec 2026 (lead): exclude 71 (ERP placeholder "ACCESSORIES"); discontinued 24 and 1497 (research); categories 658 and 1497 → NVR, 962 → HD analog camera, 1651 → UPS & power; model codes 1503 (`IPC` prefix), 1317 (`CAB-LC3100B-CCA-IN`), 986 (`KX-T7786MX`) and 16 of the 18 letter-O-for-zero typos. Left for TMEBD to check on the box: **1140** (`DS-2CE76DOT` has no suffix; research reads it as `DS-2CE76D0T-EXLPF`) and **1513** (`DS-2CE10FOT-LFS` is probably `DS-2CE10DF0T-LFS`, the same camera as 1686).
+
+## Draft copy (#76, #77, owner 24 Dec 2026)
+
+`copy-drafts.csv` is a **review sheet, not an input**. No import command, loader or page reads it, so a row here publishes nothing, changes no product and makes nothing indexable. Staff approve or correct each row; only then is the text loaded, by a step that is not built yet (see the end of this section).
+
+Batch 1 (24 Dec 2026): 40 products. Order: first the products in the committed top-seller research batches (`data/tmebd/enriched/top100_*.json`, file order) whose maker has a page for the exact model; then IP cameras, HD analog cameras, DVR/XVRs and NVRs of the brands with the most products in those categories (Dahua, then Uniview; Hikvision is on a never-fetch host), lowest ERP id first, at most four per brand and category.
+
+Rules the drafts follow:
+
+- Facts only from the maker's own product or datasheet page for that exact model (`source_url`, read on `retrieved_on` with plain requests, robots.txt respected, never a never-fetch host, never a retailer). Where the page covers several lens or channel versions, only the values of this model's column are used.
+- Original wording: no sentence copied from the maker, and none shared with another shop's text for the same product.
+- No prices, no warranty promises, no superlatives or claims that cannot be checked. A product with no maker page for its exact model is skipped, not guessed.
+- Bangla follows `docs/l10n/glossary.md`: shop Bangla, Latin digits, brand, model and technical terms in English.
+
+| Column              | What                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `erp_id`            | The product (ERP id, as in `overrides.csv`)                                                 |
+| `brand`             | For the reviewer; taken from the research file                                              |
+| `model_number`      | For the reviewer; taken from the research file                                              |
+| `short_description` | English description, two to four sentences, written for a shop that installs CCTV           |
+| `key_specs`         | `Label: value; Label: value` (the `copy.csv` format)                                        |
+| `features`          | `a; b; c` (the `copy.csv` format)                                                           |
+| `best_for`          | `a; b`: where the product fits (the product page's "Best for" note)                         |
+| `cons`              | `a; b`: limits the maker's page states, such as no microphone; empty when it states none    |
+| `in_box`            | `a; b`: only where the maker's page lists the box contents; otherwise empty                 |
+| `summary_bn`        | Short Bangla summary for the `/bn` product page (at most 600 characters)                    |
+| `source_url`        | The maker's page the facts were read from                                                   |
+| `retrieved_on`      | The day it was read (YYYY-MM-DD)                                                            |
+| `status`            | Always `draft` in this file                                                                 |
+| `approved`          | Always empty in this file. Staff approval is recorded where approved text lives, never here |
+
+Checks (`pnpm --filter @technova/catalogue-import test`, `test/copy-drafts.test.ts`): the columns above; a known ERP id, once; `status` is `draft` and `approved` is empty; an https source that is not on a never-fetch host; key specs that parse; Bangla text in NFC with Latin digits and inside the length limit; no internal wording (#112); no price, warranty word or superlative. **Own wording:** against every other shop's `copy.csv` row for the same ERP id, a description may share no whole sentence (four words or more, case and punctuation ignored) and at most 30% of its distinct five-word sequences. Batch 1 measured: 0 shared sentences; five-word overlap 16.4% at most, 1.6% median, 0% for 20 of 40.
+
+**Not built yet (needs its own issue):** a way to take approved rows into the shop. The pieces that exist: `copy.csv` + `"ownCopy": true` (name, description, key specs and features; each row needs the approval date, and switching `ownCopy` on makes every product without an approved row noindex), and `import-page-content` (`best_for`, `cons`, `in_box`, `summary_bn` through the admin's own validation). What is missing is the approve step between this file and those two, and a decision on `ownCopy` for this shop.
 
 ## Handles (#63)
 

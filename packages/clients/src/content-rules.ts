@@ -15,16 +15,69 @@ const BN_CONSONANT =
   /^[\u0995-\u09A8\u09AA-\u09B0\u09B2\u09B6-\u09B9\u09DC\u09DD\u09DF\u09F0\u09F1]/;
 /** Ends in a hasanta that joins the next consonant (a nukta or ZWJ may follow it). */
 const BN_JOINS_NEXT = /\u09CD(?:\u200D|\u09BC)*$/;
-let segmenter: Intl.Segmenter | undefined;
+/** `null`: this runtime has none (Firefox before 125), see `codePointChars`. */
+let segmenter: Intl.Segmenter | null | undefined;
+
+/** A pattern this runtime may not know (`\p{…}`): one that matches nothing then, never an error. */
+function pattern(source: string): RegExp {
+  try {
+    return new RegExp(source, "u");
+  } catch {
+    return /(?!)/;
+  }
+}
+/** Marks, vowel signs, joiners and skin tones: they belong to the letter or emoji before them. */
+let joinsPrevious: RegExp | undefined;
+/** An emoji: after a zero-width joiner it is part of the same picture ("👨‍👩‍👧"). */
+let picture: RegExp | undefined;
+
+/**
+ * Without `Intl.Segmenter`: the text's code points, each mark, joiner and joined emoji kept on the
+ * character before it. The same count as the segmenter for ordinary English, Bangla and emoji
+ * text; a few rare cases (a flag) count one more, so the admin is then stricter than the server.
+ */
+function codePointChars(text: string): string[] {
+  joinsPrevious ??= pattern("^[\\p{M}\\p{Emoji_Modifier}\\u200C\\u200D]");
+  picture ??= pattern("^\\p{Extended_Pictographic}");
+  const out: string[] = [];
+  for (const point of Array.from(text)) {
+    const last = out.length - 1;
+    if (
+      last >= 0 &&
+      (joinsPrevious.test(point) || (out[last]!.endsWith("\u200D") && picture.test(point)))
+    ) {
+      out[last] += point;
+    } else out.push(point);
+  }
+  return out;
+}
+
+/** Grapheme clusters from the runtime's segmenter, or from `codePointChars`: never throws. */
+function graphemes(text: string): string[] {
+  if (segmenter === undefined) {
+    try {
+      segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    } catch {
+      segmenter = null;
+    }
+  }
+  if (segmenter) {
+    try {
+      return Array.from(segmenter.segment(text), (s) => s.segment);
+    } catch {
+      // a segmenter that fails on this text: count without it
+    }
+  }
+  return codePointChars(text);
+}
 
 /**
  * The text as its characters (grapheme clusters). A Bangla conjunct ("ক্ষ", "ন্ত্র") is kept in
  * one piece here too, so the result does not depend on how new the browser's Unicode data is.
  */
 export function textChars(text: string): string[] {
-  segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const out: string[] = [];
-  for (const { segment } of segmenter.segment(text)) {
+  for (const segment of graphemes(text)) {
     const last = out.length - 1;
     if (last >= 0 && BN_JOINS_NEXT.test(out[last]!) && BN_CONSONANT.test(segment)) {
       out[last] += segment;
@@ -45,6 +98,27 @@ export const STORED_UNITS_PER_CHAR = 4;
 /** At most `max` characters, and no more stored than `max` real characters could need. */
 export const fitsChars = (text: string, max: number): boolean =>
   text.length <= max || (text.length <= max * STORED_UNITS_PER_CHAR && charCount(text) <= max);
+
+export type LengthTone = "ok" | "warn" | "error";
+/**
+ * `over` says why a text is refused: more characters than the limit ("chars"), or within the
+ * count but more stored than that many characters may need ("stored", `STORED_UNITS_PER_CHAR`).
+ */
+export type LengthCheck = { count: number; tone: LengthTone; over?: "chars" | "stored" };
+
+/**
+ * The one rule every length counter follows (issues 304, 1648): fine up to the recommended length
+ * (`shown`), a warning above it, an error exactly when the save refuses the text (`fitsChars`
+ * against the hard limit `max`). The counters draw this, so they cannot disagree with the save.
+ */
+export function lengthCheck(text: string, limits: { shown?: number; max?: number }): LengthCheck {
+  const count = charCount(text);
+  const { shown, max } = limits;
+  if (max !== undefined && !fitsChars(text, max)) {
+    return { count, tone: "error", over: count > max ? "chars" : "stored" };
+  }
+  return { count, tone: shown !== undefined && count > shown ? "warn" : "ok" };
+}
 
 /** A longer SEO override is ignored by the storefront, not cut: a broken title is worse. */
 export const SEO_TITLE_MAX = 120;

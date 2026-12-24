@@ -1,5 +1,6 @@
 import { mockSslcommerz, SSL_KEYS } from "../../../../integration-tests/helpers/sslcommerz-mock";
-import { GatewayError } from "../gateways";
+import { createHash, randomBytes } from "node:crypto";
+import { GatewayError, GatewayNoAnswer } from "../gateways";
 import {
   initiateRefund,
   ipnIsGenuine,
@@ -14,7 +15,13 @@ const CFG: SslConfig = { mode: "sandbox", ...SSL_KEYS };
 const REF = "01JABCDEFGHJKMNPQRSTVWXYZ0";
 
 describe("SSLCOMMERZ IPN signature", () => {
-  // The sample IPN of the documents, with the documents' sandbox store "testbox" / "qwerty".
+  // A store made for this run: no real or documented credential is in the test.
+  const store: SslConfig = {
+    mode: "sandbox",
+    store_id: `store${randomBytes(4).toString("hex")}`,
+    store_password: randomBytes(12).toString("hex"),
+  };
+  // The fields of the sample IPN in SSLCOMMERZ's documents.
   const sample: Record<string, string> = {
     tran_id: "5a16c68b23783",
     val_id: "1711231900331kHP17lnrr9T8Gt",
@@ -30,7 +37,7 @@ describe("SSLCOMMERZ IPN signature", () => {
     card_brand: "VISA",
     card_issuer_country: "Bangladesh",
     card_issuer_country_code: "BD",
-    store_id: "testbox",
+    store_id: store.store_id,
     verify_key:
       "amount,bank_tran_id,base_fair,card_brand,card_issuer,card_issuer_country,card_issuer_country_code,card_no,card_type,currency,currency_amount,currency_rate,currency_type,risk_level,risk_title,status,store_amount,store_id,tran_date,tran_id,val_id,value_a,value_b,value_c,value_d",
     cus_fax: "01711111111",
@@ -45,16 +52,53 @@ describe("SSLCOMMERZ IPN signature", () => {
     risk_level: "0",
     risk_title: "Safe",
   };
-  const store: SslConfig = { mode: "sandbox", store_id: "testbox", store_password: "qwerty" };
-  // What SSLCOMMERZ's own PHP library (SSLCOMMERZ_hash_verify) computes for these fields.
-  const VENDOR_SIGNATURE = "5d85439a798f2adabc7163bbdb5df1b9";
+  const md5 = (v: string) => createHash("md5").update(v).digest("hex");
+  /**
+   * SSLCOMMERZ's own library (SSLCOMMERZ_hash_verify), written out again step by step: take
+   * the verify_key fields, add store_passwd = md5(password), ksort, join "k=v&", md5. With the
+   * documents' sandbox store this gives 5d85439a798f2adabc7163bbdb5df1b9, as the PHP does.
+   */
+  const vendorSignature = (fields: Record<string, string>, password: string) => {
+    const pairs: [string, string][] = fields
+      .verify_key!.split(",")
+      .map((k) => [k, fields[k] ?? ""] as [string, string]);
+    pairs.push(["store_passwd", md5(password)]);
+    pairs.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return md5(pairs.map(([k, v]) => `${k}=${v}`).join("&"));
+  };
+  const VENDOR_SIGNATURE = vendorSignature(sample, store.store_password);
 
   it("is the signature SSLCOMMERZ's own library computes", () => {
-    expect(ipnSignature(sample, "qwerty")).toBe(VENDOR_SIGNATURE);
+    expect(ipnSignature(sample, store.store_password)).toBe(VENDOR_SIGNATURE);
     expect(ipnIsGenuine(store, { ...sample, verify_sign: VENDOR_SIGNATURE })).toBe(true);
     expect(ipnIsGenuine(store, { ...sample, verify_sign: VENDOR_SIGNATURE.toUpperCase() })).toBe(
       true,
     );
+  });
+
+  it("cannot be forged by naming store_passwd among the signed fields", () => {
+    // The attack of the security review: the IPN brings its own store_passwd and lists it in
+    // verify_key, then signs with that value. No knowledge of the real password is needed.
+    const forged: Record<string, string> = {
+      status: "VALID",
+      store_id: store.store_id,
+      tran_id: sample.tran_id!,
+      store_passwd: "x",
+      verify_key: "status,store_id,store_passwd,tran_id",
+    };
+    forged.verify_sign = md5(
+      `status=VALID&store_id=${store.store_id}&store_passwd=x&tran_id=${sample.tran_id}`,
+    );
+    expect(ipnIsGenuine(store, forged)).toBe(false);
+    // Our own password hash always wins over a field of that name, whatever verify_key says.
+    expect(ipnSignature(forged, store.store_password)).not.toBe(forged.verify_sign);
+    expect(ipnSignature(forged, store.store_password)).toBe(
+      ipnSignature({ ...forged, store_passwd: "y" }, store.store_password),
+    );
+    // Even correctly signed, an IPN that names store_passwd in verify_key is refused.
+    const named = { ...sample, verify_key: sample.verify_key + ",store_passwd" };
+    const signed = { ...named, verify_sign: ipnSignature(named, store.store_password) };
+    expect(ipnIsGenuine(store, signed)).toBe(false);
   });
 
   it.each([
@@ -62,6 +106,10 @@ describe("SSLCOMMERZ IPN signature", () => {
     ["a changed status", { status: "FAILED" }],
     ["another transaction", { tran_id: "5a16c68b23784" }],
     ["another store", { store_id: "otherbox" }],
+    [
+      "a verify_key that names store_passwd",
+      { verify_key: "status,store_id,store_passwd,tran_id" },
+    ],
     ["no signature", { verify_sign: undefined }],
     ["an empty signature", { verify_sign: "" }],
     // Signed, but the fields we act on are left out of what was signed.
@@ -86,10 +134,12 @@ describe("SSLCOMMERZ refunds", () => {
   let ssl: Awaited<ReturnType<typeof mockSslcommerz>>;
   const refund = {
     bank_tran_id: `bank-${REF}`,
-    refund_trans_id: `${REF}R1`,
+    tran_id: REF,
+    refund_trans_id: "R0123456789ABCDEF01234567",
     amount: "150.00",
     remarks: "Order refund",
-    refe_id: REF,
+    retry: false,
+    known: [] as string[],
   };
 
   beforeEach(async () => {
@@ -98,14 +148,14 @@ describe("SSLCOMMERZ refunds", () => {
   });
   afterEach(() => ssl.close());
 
-  it("asks with the documented parameters and returns SSLCOMMERZ's reference", async () => {
+  it("asks with the documented parameters, checks the refund is this payment's, returns its reference", async () => {
     const sent = await initiateRefund(CFG, refund);
     expect(sent).toEqual({ refund_ref_id: ssl.state.refunds[0]!.refund_ref_id });
-    const [req] = ssl.requests;
+    const [req, query] = ssl.requests;
     expect(req!.method).toBe("GET");
     expect(Object.fromEntries(req!.query)).toEqual({
       bank_tran_id: `bank-${REF}`,
-      refund_trans_id: `${REF}R1`,
+      refund_trans_id: refund.refund_trans_id,
       refund_amount: "150.00",
       refund_remarks: "Order refund",
       refe_id: REF,
@@ -113,22 +163,59 @@ describe("SSLCOMMERZ refunds", () => {
       store_passwd: SSL_KEYS.store_password,
       format: "json",
     });
+    // "Query refund status" for the returned reference, before anything is recorded.
+    expect(query!.query.get("refund_ref_id")).toBe(sent.refund_ref_id);
     expect(await refundState(CFG, sent.refund_ref_id)).toMatchObject({ status: "processing" });
     ssl.state.refunds[0]!.status = "refunded";
     expect(await refundState(CFG, sent.refund_ref_id)).toMatchObject({ status: "refunded" });
   });
 
-  it("the same refund sent again is the same refund, not a second one", async () => {
+  it("no answer is unknown; the retry sends the same id and SSLCOMMERZ's 'already initiated' settles it", async () => {
     ssl.state.failNext.set("merchantTransIDvalidationAPI.php", "lost");
-    await expect(initiateRefund(CFG, refund)).rejects.toThrow("SSLCOMMERZ did not answer");
-    const again = await initiateRefund(CFG, refund);
+    const lost = await initiateRefund(CFG, refund).catch((e) => e);
+    expect(lost).toBeInstanceOf(GatewayNoAnswer);
+    const again = await initiateRefund(CFG, { ...refund, retry: true });
     expect(ssl.state.refunds).toHaveLength(1);
     expect(again.refund_ref_id).toBe(ssl.state.refunds[0]!.refund_ref_id);
+  });
+
+  it("'already initiated' for a first request, or for a refund we hold, is never recorded as this one", async () => {
+    const first = await initiateRefund(CFG, refund);
+    ssl.state.refundInProgress = true;
+    const other = { ...refund, refund_trans_id: "R999999999999999999999999", amount: "20.00" };
+    await expect(initiateRefund(CFG, other)).rejects.toBeInstanceOf(GatewayNoAnswer);
+    await expect(
+      initiateRefund(CFG, { ...other, retry: true, known: [first.refund_ref_id] }),
+    ).rejects.toBeInstanceOf(GatewayNoAnswer);
+    expect(ssl.state.refunds).toHaveLength(1);
+  });
+
+  it("a refusal of a retry does not say what became of the first request: still unknown", async () => {
+    ssl.state.refundsRefused = true;
+    const err = await initiateRefund(CFG, { ...refund, retry: true }).catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayNoAnswer);
+    expect(err.message).toContain("Refund is not enabled for this store");
+  });
+
+  it.each([
+    ["names another bank transaction", { refundAnswer: { bank_tran_id: "bank-OTHER" } }],
+    ["names another transaction", { refundAnswer: { trans_id: "OTHER" } }],
+    ["is for another amount", { refundAnswer: { refund_amount: "1.00" } }],
+    ["has no reference", { refundAnswer: { refund_ref_id: "" } }],
+    ["has an unknown status", { refundAnswer: { status: "queued" } }],
+    ["comes without APIConnect", { refundAnswer: { APIConnect: "" } }],
+    ["is for another transaction when asked again", { refundQueryAnswer: { tran_id: "OTHER" } }],
+    ["is cancelled when asked again", { refundQueryAnswer: { status: "cancelled" } }],
+    ["cannot be confirmed (no answer to the status query)", { refundQueryDown: true }],
+  ])("an accepted refund that %s is not recorded as sent: unknown", async (_name, change) => {
+    Object.assign(ssl.state, change);
+    await expect(initiateRefund(CFG, refund)).rejects.toBeInstanceOf(GatewayNoAnswer);
   });
 
   it("a refusal carries SSLCOMMERZ's reason and never the store password", async () => {
     const err = await initiateRefund(CFG, { ...refund, amount: "2000.01" }).catch((e) => e);
     expect(err).toBeInstanceOf(GatewayError);
+    expect(err).not.toBeInstanceOf(GatewayNoAnswer);
     expect(err.message).toBe("SSLCOMMERZ refused the refund: Invalid refund amount");
     const wrong = await initiateRefund({ ...CFG, store_password: "wrong-pw" }, refund).catch(
       (e) => e,
@@ -136,7 +223,7 @@ describe("SSLCOMMERZ refunds", () => {
     expect(wrong.message).toBe("SSLCOMMERZ refused the request (FAILED)");
     ssl.state.down = true;
     const down = await initiateRefund(CFG, refund).catch((e) => e);
-    expect(down).toBeInstanceOf(GatewayError);
+    expect(down).toBeInstanceOf(GatewayNoAnswer);
     for (const e of [err, wrong, down]) expect(e.message).not.toContain(SSL_KEYS.store_password);
     await expect(refundState(CFG, "unknown")).rejects.toThrow(GatewayError);
   });

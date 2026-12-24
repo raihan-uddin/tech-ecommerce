@@ -65,6 +65,63 @@ medusaIntegrationTestRunner({
         expect(updated!.metadata).toEqual({ note: "y" });
       });
 
+      // Issue 1627: an update with a key merges, one without (`{}`, `null`) must not replace.
+      describe("an empty or null metadata leaves the stored metadata alone (issue 1627)", () => {
+        const stored = (old: string) => ({
+          manufacturer_discontinued: true,
+          successor_id: old,
+          redirect_to_successor: false,
+          in_stock_min: 3,
+          note: "before",
+        });
+        const read = async (id: string) =>
+          (await getContainer().resolve(Modules.PRODUCT).listProducts({ id }))[0]!.metadata;
+
+        const writes: Record<string, (id: string, metadata: unknown) => [string, unknown]> = {
+          "/admin/products/:id": (id, metadata) => [
+            `/admin/products/${id}`,
+            { title: "Renamed", metadata },
+          ],
+          "/admin/products/batch": (id, metadata) => [
+            "/admin/products/batch",
+            { update: [{ id, title: "Renamed", metadata }] },
+          ],
+        };
+
+        it.each(
+          Object.keys(writes).flatMap((path) => [
+            [path, "{}", {}],
+            [path, "null", null],
+          ]),
+        )("POST %s with metadata %s", async (path, _name, metadata) => {
+          const owner = await staffUser(getContainer(), "owner");
+          const old = await make("old");
+          const p = await make("p", stored(old.id));
+
+          const [url, body] = writes[path as string]!(p.id, metadata);
+          const res = await api.post(url, body, { headers: owner.headers, ...ok });
+          expect(res.status).toBe(200);
+
+          expect(await read(p.id)).toEqual(stored(old.id));
+        });
+
+        it("still clears an unrelated key sent as an empty string", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const old = await make("old");
+          const p = await make("p", stored(old.id));
+
+          const res = await api.post(
+            `/admin/products/${p.id}`,
+            { metadata: { note: "" } },
+            { headers: owner.headers, ...ok },
+          );
+          expect(res.status).toBe(200);
+          const kept: Record<string, unknown> = stored(old.id);
+          delete kept.note;
+          expect(await read(p.id)).toEqual(kept);
+        });
+      });
+
       it("denies the batch route without catalogue.edit", async () => {
         const nobody = await staffUser(getContainer());
         const res = await api.post(

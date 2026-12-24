@@ -35,7 +35,51 @@ To stop taking a method at once: set "Show at checkout" to Off and save. A shopp
 
 ## bKash
 
-_Not written yet: this section comes with the bKash pull request._
+Tokenised checkout without agreement, API v2 (`/v2/tokenized-checkout`, [developer.bka.sh/docs](https://developer.bka.sh/docs)). The shopper pays on bKash's page with wallet number, OTP and PIN.
+
+**Get from bKash** (merchant onboarding, in the client's name; bKash sends a sandbox set first and a live set after its own test):
+
+| Admin field | What it is |
+|---|---|
+| Username | Merchant API username |
+| Password | Merchant API password |
+| App key | Application key |
+| App secret | Application secret |
+
+bKash also sends a **test wallet number, OTP and PIN** for the sandbox, and asks for the site address: give `https://<domain>`. Ask bKash to confirm the **live address** in the go-live email: the code uses `https://tokenized.pay.bka.sh/v2/tokenized-checkout` (bKash's documents print only the sandbox address).
+
+**Enter them:** Admin → Settings → Business & legal → Integrations → **bKash (tokenised checkout)**. Leave "Send refunds through bKash" Off until the refund lines of the checklist are done.
+
+**Sandbox checklist** (Mode = Sandbox):
+
+- [ ] bKash shows at checkout, with the name and fee set under Payments.
+- [ ] Pay with the test wallet: back on the shop the order is placed and shows as paid in admin, for exactly the checkout total; the bKash transaction id (`trx_id`) is in the payment's data.
+- [ ] Press Back or reload the return page after paying: still one order, one payment.
+- [ ] Cancel on bKash's page: back at checkout with "Payment failed", cart kept; cash on delivery still works.
+- [ ] Wrong PIN or OTP until bKash gives up: same as cancel.
+- [ ] Pay, then close the browser before coming back: **no money is taken** (bKash takes it only when the shop confirms). The test wallet's balance is unchanged.
+- [ ] Open `/checkout/payment/return?paymentID=x&status=success` by hand without paying: no order.
+- [ ] Wait more than an hour between two payments: the second still works (the login to bKash is renewed).
+- [ ] Backend log has no `[payments] bkash` error line, and none of the four keys appears anywhere in the log.
+- [ ] **Refund by hand (default):** refund part of a test order in admin. The log says `REFUND NEEDED BY HAND`; send it from the merchant panel.
+- [ ] **Refund through bKash:** set "Send refunds through bKash" to On. Refund part of a test order, then the rest: both reach the test wallet, and the payment's data lists bKash's refund ids. A third refund is refused in admin.
+- [ ] **Unverified, confirm before switching refunds on:** ask bKash (or try in sandbox) what Refund Status answers for a payment that has no refund yet. The shop expects an empty list; if bKash answers with an error instead, no refund can be sent through bKash (the shop asks before every refund and sends nothing without an answer), and we must change the code. Also refund the same amount twice within 10 minutes: bKash should refuse the second (its duplicate window), and admin must say so.
+- [ ] bKash's own acceptance test (it asks for a payment and a refund in sandbox before giving live keys) is passed.
+
+**Refunds through bKash**, once On: a refund in admin is sent by bKash's Refund API at once (full or partial, up to 10 per payment, within 60 days, never above what bKash calls the maximum refundable amount; the money comes out of the merchant wallet's collection balance). Refunds of one payment are sent one at a time. The same applies when a paid cart could not become an order: the money goes back by itself, and the audit log has a `payment.refund_auto` entry. With the switch Off everything is as before: recorded only, sent from the merchant panel.
+
+What admin says when it does not go through, and what to do:
+
+| Admin says | Log line | What it means | What to do |
+|---|---|---|---|
+| "The refund was not sent and is not recorded: bKash refused the refund (code …)" | `REFUND NOT SENT` | bKash answered no. Nothing was sent | Fix the cause (the code is in bKash's refund error table) and refund again |
+| "The refund was not sent…: bKash already sent a refund of X BDT that the shop has no record of" | `REFUND NOT SENT` | Somebody sent a refund from the merchant panel without recording it here | Refund exactly X in admin first: that records the panel's refund and sends nothing. Then do the new one |
+| "…it is not known whether the refund of X BDT was sent…" | `REFUND OUTCOME UNKNOWN` | bKash did not answer, and could not say afterwards either. **The money may have gone** | **Look in the merchant panel first.** Then refund exactly X again in admin: the shop asks bKash what happened before sending anything. If bKash already sent it, admin records that refund and sends nothing; if not, it sends it once |
+| "An earlier refund of X BDT on this payment has an unknown outcome…" | (audit `payment.refund_blocked`) | No other refund of this payment is sent until the unknown one is settled | Refund exactly X first, as above |
+
+Each of these is in the audit log (`payment.refund_failed`, `payment.refund_unknown`, `payment.refund_blocked`). If an unknown refund cannot be settled (bKash's Refund Status keeps failing), switch "Send refunds through bKash" Off, look in the merchant panel (send the money there if bKash did not), and refund exactly the same amount in admin: that records it by hand and settles it.
+
+**Needs the real keys:** every line above. Nothing here has run against bKash's own sandbox.
 
 ## SSLCOMMERZ
 
@@ -67,9 +111,20 @@ Hosted checkout, API v4.00 ([developer.sslcommerz.com/docs](https://developer.ss
 - [ ] Open `/checkout/payment/return` by hand without paying: no order.
 - [ ] Backend log has no `[payments] sslcommerz` error line and the store password appears nowhere in the log.
 - [ ] **Refund by hand (default):** refund part of a test order in admin: the log says `REFUND NEEDED BY HAND`.
-- [ ] **Refund through SSLCOMMERZ:** set "Send refunds through SSLCOMMERZ" to On; refund part of a test order, then the rest. Both show in the merchant panel's refund list with ids ending `R1` and `R2`; the payment's data lists SSLCOMMERZ's refund references. A third refund is refused in admin.
+- [ ] **Refund through SSLCOMMERZ:** set "Send refunds through SSLCOMMERZ" to On; refund part of a test order, then the rest. Both show in the merchant panel's refund list **with the right amounts**, each with its own id (`R` and 24 characters); the payment's data lists SSLCOMMERZ's refund references. A third refund is refused in admin.
+- [ ] **Unverified: confirm in the sandbox before switching refunds on.** That sending the same refund id twice does not pay twice. With SSLCOMMERZ's help, send one refund request twice with the same `refund_trans_id` (the documents say the second answer is "processing: the refund has been initiated already" but do not say the id is what decides it). The merchant panel must show **one** refund. If it shows two, leave refunds by hand and tell us.
 
-**Refunds through SSLCOMMERZ**, once On: a refund in admin asks SSLCOMMERZ to send it; SSLCOMMERZ pays it out later (cards take working days), so "refunded" in admin means **requested and accepted**, not yet in the customer's account. Check the merchant panel's refund list for the final state. If SSLCOMMERZ refuses or does not answer, the refund is **not recorded** and admin shows why (`REFUND NOT SENT` in the log); trying again sends the same refund id, so it cannot pay twice.
+**Refunds through SSLCOMMERZ**, once On: a refund in admin asks SSLCOMMERZ to send it; SSLCOMMERZ pays it out later (cards take working days), so "refunded" in admin means **requested and accepted**, not yet in the customer's account. Check the merchant panel's refund list for the final state. Refunds of one payment are sent one at a time, each with its own id. Before a refund is recorded the shop asks SSLCOMMERZ about it again and checks that it belongs to this payment; SSLCOMMERZ's answers do not carry the amount, so **the amount is not checked by the shop: check it in the merchant panel for the first refunds**.
+
+What admin says when it does not go through, and what to do:
+
+| Admin says | Log line | What it means | What to do |
+|---|---|---|---|
+| "The refund was not sent and is not recorded: SSLCOMMERZ refused the refund: …" | `REFUND NOT SENT` | SSLCOMMERZ answered no. Nothing was sent | Fix the cause and refund again |
+| "…it is not known whether the refund of X BDT was sent…" | `REFUND OUTCOME UNKNOWN` | SSLCOMMERZ did not answer, or its answer could not be tied to this payment. **The request may have been taken** | **Look in the merchant panel first.** Then refund exactly X again in admin: the shop sends the same refund id, which SSLCOMMERZ is expected to recognise as the same request |
+| "An earlier refund of X BDT on this payment has an unknown outcome…" | (audit `payment.refund_blocked`) | No other refund of this payment is sent until the unknown one is settled | Refund exactly X first, as above |
+
+Each of these is in the audit log (`payment.refund_failed`, `payment.refund_unknown`, `payment.refund_blocked`). If SSLCOMMERZ refuses the second try as well, the first one still counts as unknown. If an unknown refund cannot be settled, switch "Send refunds through SSLCOMMERZ" Off, look in the merchant panel (send the money there if SSLCOMMERZ did not), and refund exactly the same amount in admin: that records it by hand and settles it.
 
 **Needs the real keys:** every line above. In particular the IPN signature rule is taken from SSLCOMMERZ's own PHP library (its documents list the fields but not the rule), so the "close the browser" line is the one to watch.
 
@@ -84,12 +139,12 @@ Only SSLCOMMERZ sends the server a notification (its IPN). bKash and Nagad do no
 What the server does with a notification, in this order:
 
 1. **Rate limit** (60 per address and 5 per transaction in 15 minutes).
-2. **Signature.** No valid signature for our store: dropped, one warning in the log, nothing kept, the gateway is not asked.
-3. **Kept once.** A signed notification is stored in the table `payment_event` as sent, without the card or wallet number and the signature. The same notification again does not make a second row: `deliveries` counts up and `updated_at` is the last time. Rows are deleted after 90 days.
+2. **Signature.** No valid signature for our store: dropped, at most one warning a minute in the log (with a count), nothing kept, the gateway is not asked.
+3. **Kept once.** A signed notification is stored in the table `webhook_event` (source `payment:sslcommerz`): only the transaction ids, amount, currency, status, time and risk level, never a card, wallet, bank or name. The same notification again does not make a second row: `deliveries` counts up and `updated_at` is the last time. Rows are deleted 90 days after the last time.
 4. **Already paid, or not ours: stop.** If the payment is already confirmed (the shopper came back first, or this is a repeat), nothing more happens: the gateway is not asked again and the order is not touched. If the shop has no payment with that reference any more, the log says `for a payment the shop no longer has`: look it up in the merchant panel, it may be money without an order.
 5. **Otherwise ask the gateway.** The notification's own status and amount are never used. The server asks the gateway about that transaction and accepts it only for the exact amount, as on the shopper's return. If the gateway cannot be reached, nothing changes; the same notification arriving again, or the shopper coming back, is tried again.
 
-**To see what a gateway sent** for a payment (by us, read-only, on the server): `select created_at, updated_at, deliveries, payload from payment_event where reference = '<reference>';` The reference is the payment's `ref` in admin (the gateway's transaction id on its side).
+**To see what a gateway sent** for a payment (by us, read-only, on the server): `select created_at, updated_at, deliveries, outcome, payload from webhook_event where source = 'payment:sslcommerz' and reference = '<reference>';` The reference is the payment's `ref` in admin (the gateway's transaction id on its side). `outcome`: `updated` = it led to a confirmed payment; `unchanged` = already paid, or the gateway said not paid; `ignored` = a failed, cancelled or expired attempt; `unmatched` = the shop has no such payment; `failed` = the gateway could not confirm it then; empty = the order could not be tried yet.
 
 **Checklist** (part of the SSLCOMMERZ sandbox test): after the "close the browser" payment there is one row for that reference; if SSLCOMMERZ's panel can send an IPN again, do it: the row's `deliveries` goes up while the order and its one payment stay as they are.
 

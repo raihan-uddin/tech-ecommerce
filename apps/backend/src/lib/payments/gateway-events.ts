@@ -1,68 +1,95 @@
 import { createHash } from "node:crypto";
 import { container as appContainer } from "@medusajs/framework";
-import { ContainerRegistrationKeys, generateEntityId } from "@medusajs/framework/utils";
-import type { MedusaContainer } from "@medusajs/framework/types";
+import type { Logger } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { INTEGRATIONS_MODULE } from "../../modules/integrations";
+import type { WebhookOutcome } from "../../modules/integrations/models/webhook-event";
+import type IntegrationsModuleService from "../../modules/integrations/service";
 import { sessionIdOf } from "./gateway-provider";
 import type { GatewaySlug } from "./gateways";
 
-/** Notifications are deleted after this many days. */
-export const PAYMENT_EVENT_RETENTION_DAYS = 90;
+// What a gateway's server told us, kept in the shared `webhook_event` table (#438). The row is
+// evidence for staff ("did the gateway tell us?"); nothing reads it to decide a payment, so a
+// failure to write it is only logged.
 
-type Pg = {
-  raw: (sql: string, bindings?: unknown[]) => Promise<{ rows?: unknown[]; rowCount?: number }>;
-};
-const pg = (container: MedusaContainer = appContainer) =>
-  container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+const store = () => appContainer.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+const source = (slug: GatewaySlug) => `payment:${slug}`;
 
-const sorted = (fields: Record<string, unknown>) =>
-  Object.keys(fields)
-    .sort()
-    .map((k) => [k, String(fields[k])] as const);
+async function quietly<T>(what: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await what();
+  } catch (err) {
+    appContainer
+      .resolve<Logger>(ContainerRegistrationKeys.LOGGER)
+      .error(`[payments] a payment notification could not be kept: ${(err as Error).message}`);
+    return undefined;
+  }
+}
 
 /** The identity of a notification: the same fields with the same values, in any order. */
 export const eventHash = (fields: Record<string, unknown>) =>
   createHash("sha256")
-    .update(JSON.stringify(sorted(fields)))
+    .update(
+      JSON.stringify(
+        Object.keys(fields)
+          .sort()
+          .map((k) => [k, String(fields[k])]),
+      ),
+    )
     .digest("hex");
 
-/**
- * What is kept of a notification: its fields as text, without the ones in `drop` (card and
- * wallet numbers, the signature), capped so a notification can never grow the table much.
- */
-export const keptPayload = (fields: Record<string, unknown>, drop: readonly string[]) =>
+/** Only the fields named in `keep`, as text, long ones cut. */
+export const keptPayload = (fields: Record<string, unknown>, keep: readonly string[]) =>
   Object.fromEntries(
-    sorted(fields)
-      .filter(([k]) => !drop.includes(k))
-      .slice(0, 80)
-      .map(([k, v]) => [k.slice(0, 60), v.slice(0, 300)]),
+    keep.filter((k) => typeof fields[k] === "string").map((k) => [k, String(fields[k]).slice(0, 200)]),
   );
 
-/**
- * Keeps a notification whose signature was already checked, once: the same notification again
- * only counts up `deliveries`, in one statement, so two deliveries at the same moment cannot
- * make two rows. Returns how often it has arrived.
- */
-export async function keepGatewayEvent(
-  provider: GatewaySlug,
+export type KeptEvent = { id: string; created: boolean } | undefined;
+
+/** Keeps a notification whose signature was already checked, once however often it is sent. */
+export const keepGatewayEvent = (
+  slug: GatewaySlug,
   reference: string,
   fields: Record<string, unknown>,
-  drop: readonly string[],
-): Promise<number> {
-  const { rows } = await pg().raw(
-    `insert into payment_event (id, provider, event_hash, reference, payload)
-     values (?, ?, ?, ?, ?::jsonb)
-     on conflict (provider, event_hash) where deleted_at is null
-     do update set deliveries = payment_event.deliveries + 1, updated_at = now()
-     returning deliveries`,
-    [
-      generateEntityId("", "pev"),
-      provider,
-      eventHash(fields),
+  keep: readonly string[],
+): Promise<KeptEvent> =>
+  quietly(() =>
+    store().storeInboundEvent({
+      source: source(slug),
+      eventHash: eventHash(fields),
       reference,
-      JSON.stringify(keptPayload(fields, drop)),
-    ],
+      payload: keptPayload(fields, keep),
+    }),
   );
-  return Number((rows?.[0] as { deliveries?: number } | undefined)?.deliveries ?? 1);
+
+/** What the notification ended in. A repeat keeps the outcome of the first one. */
+export async function eventOutcome(event: KeptEvent, outcome: WebhookOutcome) {
+  if (event?.created) await quietly(() => store().updateWebhookEvents({ id: event.id, outcome }));
+}
+
+/** The notification makes the shop ask the gateway: no outcome until `closeHandedOver`. */
+export async function handOver(event: KeptEvent) {
+  if (event && !event.created) {
+    await quietly(() => store().updateWebhookEvents({ id: event.id, outcome: null }));
+  }
+}
+
+/** The gateway was asked about this payment: the outcome of the notifications waiting for it. */
+export async function closeHandedOver(
+  slug: GatewaySlug,
+  reference: string,
+  outcome: WebhookOutcome,
+) {
+  await quietly(async () => {
+    const waiting = await store().listWebhookEvents({
+      source: source(slug),
+      reference,
+      outcome: null,
+    });
+    if (waiting.length) {
+      await store().updateWebhookEvents(waiting.map(({ id }) => ({ id, outcome })));
+    }
+  });
 }
 
 /** Where the payment session of a reference stands; undefined when we have no such session. */
@@ -73,11 +100,4 @@ export async function sessionStatus(reference: string): Promise<string | undefin
     filters: { id: sessionIdOf(reference) },
   });
   return (data[0] as { status?: string } | undefined)?.status;
-}
-
-/** Deletes notifications older than the retention. Returns how many. */
-export async function prunePaymentEvents(container: MedusaContainer, now = new Date()) {
-  const cutoff = new Date(now.getTime() - PAYMENT_EVENT_RETENTION_DAYS * 86_400_000);
-  const r = await pg(container).raw(`delete from payment_event where updated_at < ?`, [cutoff]);
-  return r.rowCount ?? 0;
 }

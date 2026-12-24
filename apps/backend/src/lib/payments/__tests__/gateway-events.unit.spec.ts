@@ -13,17 +13,13 @@ describe("payment notifications kept (#438)", () => {
     expect(eventHash({ a: 'x","b":"y' })).not.toBe(eventHash({ a: "x", b: "y" }));
   });
 
-  it("keeps the fields without the dropped ones, as capped text", () => {
-    expect(keptPayload({ ...ipn, verify_sign: "abc" }, ["card_no", "verify_sign"])).toEqual({
-      amount: "5060.00",
-      status: "VALID",
+  it("keeps only the allowed fields, as capped text", () => {
+    const fields = { ...ipn, cus_phone: "x", verify_sign: "abc", tran_date: "d".repeat(900) };
+    expect(keptPayload(fields, ["tran_id", "status", "tran_date", "val_id"])).toEqual({
       tran_id: "REF",
+      status: "VALID",
+      tran_date: "d".repeat(200),
     });
-    const big = Object.fromEntries(
-      Array.from({ length: 200 }, (_, i) => [`k${i}`, "v".repeat(900)]),
-    );
-    const kept = keptPayload({ ...big, n: 5, list: ["a", "b"] }, []);
-    expect(Object.keys(kept)).toHaveLength(80);
-    expect(Object.values(kept).every((v) => typeof v === "string" && v.length <= 300)).toBe(true);
+    expect(keptPayload({ tran_id: { a: 1 } }, ["tran_id"])).toEqual({});
   });
 });

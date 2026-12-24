@@ -92,6 +92,8 @@ export interface CheckoutFormProps {
   vatNote?: string;
   /** Existing `builder.installationPhone` text for phone-priced package lines (issue 1351). */
   installationPhone?: string;
+  /** Band installation amount by package id (issue 592): shown in the summary, never charged. */
+  packageInstallations?: Record<string, number>;
   /**
    * Starting values only: a signed-in customer's details and default saved address (#222), or
    * what the cart holds after a refused gateway payment (issue 1115).
@@ -697,6 +699,16 @@ export function CheckoutForm(p: CheckoutFormProps) {
                     n: String(entry.count),
                   })}
                   installationPhone={p.installationPhone}
+                  installation={
+                    p.packageInstallations?.[entry.id]
+                      ? {
+                          amount: p.packageInstallations[entry.id]!,
+                          label: tCart("packageInstallation"),
+                          note: tCart("packageInstallationNote"),
+                          withLabel: tCart("packageWithInstallation"),
+                        }
+                      : undefined
+                  }
                   showBadge
                 />
               );

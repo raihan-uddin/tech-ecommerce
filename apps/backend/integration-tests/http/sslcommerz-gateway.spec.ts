@@ -1,11 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import {
-  PAYMENT_EVENT_RETENTION_DAYS,
-  prunePaymentEvents,
-} from "../../src/lib/payments/gateway-events";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { resetUnsignedIpnWarning } from "../../src/modules/payment-sslcommerz/service";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
@@ -42,6 +39,7 @@ medusaIntegrationTestRunner({
         container = getContainer();
         ssl = await mockSslcommerz();
         resetRateLimits();
+        resetUnsignedIpnWarning();
         const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
         const spies = (["error", "warn", "info"] as const).map((l) => jest.spyOn(logger, l));
         logged = () => spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join("\n");
@@ -108,7 +106,7 @@ medusaIntegrationTestRunner({
           raw: (sql: string, bindings: unknown[]) => Promise<{ rows: any[] }>;
         };
         const { rows } = await pg.raw(
-          `select provider, reference, deliveries, payload from payment_event where reference = ?`,
+          `select source, reference, deliveries, outcome, payload from webhook_event where reference = ? order by created_at`,
           [ref],
         );
         return rows;
@@ -226,7 +224,7 @@ medusaIntegrationTestRunner({
           expect(payments[0].captures).toHaveLength(1);
         });
 
-        it("a signed IPN is kept once; for a paid session it asks nothing; old ones are pruned", async () => {
+        it("a signed IPN is kept once; for a paid session it asks nothing", async () => {
           await switchOn();
           // The usual order of things: the shopper comes back first, the IPN arrives after.
           const { ref, orderId } = await paidOrder();
@@ -237,14 +235,23 @@ medusaIntegrationTestRunner({
 
           const kept = await events(ref);
           expect(kept).toHaveLength(1);
-          expect(kept[0]).toMatchObject({ provider: "sslcommerz", reference: ref, deliveries: 3 });
-          expect(kept[0].payload).toMatchObject({
-            tran_id: ref,
-            status: "VALID",
-            val_id: `val-${ref}`,
+          expect(kept[0]).toMatchObject({
+            source: "payment:sslcommerz",
+            reference: ref,
+            deliveries: 3,
+            outcome: "unchanged",
           });
-          expect(Object.keys(kept[0].payload)).not.toContain("card_no");
-          expect(Object.keys(kept[0].payload)).not.toContain("verify_sign");
+          // The allowed fields and nothing else: no card, bank or signature.
+          expect(Object.keys(kept[0].payload).sort()).toEqual([
+            "amount",
+            "bank_tran_id",
+            "currency",
+            "risk_level",
+            "status",
+            "tran_date",
+            "tran_id",
+            "val_id",
+          ]);
           expect(JSON.stringify(kept)).not.toContain(CARD_NO);
           expect(JSON.stringify(kept)).not.toContain(SSL_KEYS.store_password);
           // Already paid: SSLCOMMERZ is not asked again, and the order has its one capture.
@@ -252,11 +259,6 @@ medusaIntegrationTestRunner({
           const payments = await orderPayments(container, orderId);
           expect(payments).toHaveLength(1);
           expect(payments[0].captures).toHaveLength(1);
-
-          expect(await prunePaymentEvents(container)).toBe(0);
-          const later = new Date(Date.now() + (PAYMENT_EVENT_RETENTION_DAYS + 1) * 86_400_000);
-          expect(await prunePaymentEvents(container, later)).toBe(1);
-          expect(await events(ref)).toHaveLength(0);
         });
 
         it("the same IPN again still places the order when the first try could not reach SSLCOMMERZ", async () => {
@@ -268,11 +270,12 @@ medusaIntegrationTestRunner({
           expect((await postIpn(body)).status).toBe(200);
           await sleep(9_000);
           expect(await orderOf(cart.cartId)).toBeUndefined();
+          expect(await events(ref)).toMatchObject([{ deliveries: 1, outcome: "failed" }]);
           ssl.state.down = false;
           // SSLCOMMERZ sends it again: a replay of an unsettled payment is not thrown away.
           expect((await postIpn(body)).status).toBe(200);
           expect(await orderFromIpn(cart.cartId)).toBeTruthy();
-          expect(await events(ref)).toMatchObject([{ deliveries: 2 }]);
+          expect(await events(ref)).toMatchObject([{ deliveries: 2, outcome: "updated" }]);
         });
 
         it("a signed IPN for a payment the shop no longer has is kept and staff are told", async () => {
@@ -280,8 +283,8 @@ medusaIntegrationTestRunner({
           const ref = "0".repeat(26);
           expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
           for (let i = 0; i < 40 && !(await events(ref)).length; i++) await sleep(500);
-          expect(await events(ref)).toHaveLength(1);
           await sleep(1_000);
+          expect(await events(ref)).toMatchObject([{ outcome: "unmatched" }]);
           expect(queries()).toBe(0);
           expect(logged()).toContain(`for a payment the shop no longer has, reference ${ref}`);
         });
@@ -305,6 +308,8 @@ medusaIntegrationTestRunner({
           expect(queries()).toBe(before);
           expect(await events(ref)).toHaveLength(0);
           expect(logged()).toContain("without a valid signature was dropped");
+          // Five forged notifications, one line: the log cannot be flooded.
+          expect(logged().match(/without a valid signature was dropped/g)).toHaveLength(1);
           expect((await cart.session()).status).toBe("pending");
         });
 
@@ -314,6 +319,10 @@ medusaIntegrationTestRunner({
           for (const status of ["FAILED", "CANCELLED", "EXPIRED", "UNATTEMPTED"]) {
             expect((await postIpn(ssl.ipn(ref, status))).status).toBe(200);
           }
+          const outcomes = async () => (await events(ref)).map((e) => e.outcome);
+          for (let i = 0; i < 40 && (await outcomes()).filter(Boolean).length < 4; i++)
+            await sleep(500);
+          expect(await outcomes()).toEqual(Array(4).fill("ignored"));
           // Signed VALID (a replay of somebody's old notification), but the gateway says unpaid.
           expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
           await sleep(8_000);
@@ -337,10 +346,14 @@ medusaIntegrationTestRunner({
           const { cart, ref, orderId, payment } = await paidOrder();
           expect((await refund(payment.id, 500)).status).toBe(200);
           expect((await refund(payment.id, Number(cart.total) - 500)).status).toBe(200);
-          expect(ssl.state.refunds.map((r) => [r.refund_trans_id, r.amount])).toEqual([
-            [`${ref}R1`, "500.00"],
-            [`${ref}R2`, (Number(cart.total) - 500).toFixed(2)],
+          expect(ssl.state.refunds.map((r) => [r.tran_id, r.amount])).toEqual([
+            [ref, "500.00"],
+            [ref, (Number(cart.total) - 500).toFixed(2)],
           ]);
+          // Each refund has its own id, letters and digits, never reused.
+          const ids = ssl.state.refunds.map((r) => r.refund_trans_id);
+          expect(ids.every((id) => /^R[0-9A-F]{24}$/.test(id))).toBe(true);
+          expect(new Set(ids).size).toBe(2);
           const [after] = await orderPayments(container, orderId);
           expect(after.refunds).toHaveLength(2);
           expect(after.data.refunds.map((r: { refund_ref_id: string }) => r.refund_ref_id)).toEqual(
@@ -362,19 +375,61 @@ medusaIntegrationTestRunner({
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
         });
 
-        it("no answer: not recorded; trying again sends the same refund, once", async () => {
+        it("no answer: outcome unknown, other refunds blocked; the same refund again sends the same id, once", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           // SSLCOMMERZ took the request, and its answer never arrived.
           ssl.state.failNext.set("merchantTransIDvalidationAPI.php", "lost");
-          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          const first = await refund(payment.id, 500);
+          expect(first.status).toBeGreaterThanOrEqual(400);
+          const told = JSON.stringify(first.data);
+          expect(told).toContain("it is not known whether the refund of 500.00 BDT was sent");
+          expect(told).toContain("আগে মার্চেন্ট প্যানেল দেখুন");
+          expect(logged()).toContain("REFUND OUTCOME UNKNOWN");
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+
+          // Another amount cannot be the same request: refused, SSLCOMMERZ is not asked.
+          const asked = ssl.requests.length;
+          const other = await refund(payment.id, 300);
+          expect(other.status).toBeGreaterThanOrEqual(400);
+          expect(JSON.stringify(other.data)).toContain("An earlier refund of 500.00 BDT");
+          expect(ssl.requests).toHaveLength(asked);
 
           expect((await refund(payment.id, 500)).status).toBe(200);
           expect(ssl.state.refunds).toHaveLength(1);
           const [after] = await orderPayments(container, orderId);
           expect(after.refunds).toHaveLength(1);
           expect(after.data.refunds[0].refund_ref_id).toBe(ssl.state.refunds[0]!.refund_ref_id);
+          // Settled: the next refund has a new id.
+          expect((await refund(payment.id, 300)).status).toBe(200);
+          expect(new Set(ssl.state.refunds.map((r) => r.refund_trans_id)).size).toBe(2);
+        });
+
+        it("two refunds of one payment at the same moment: one after the other, each with its own id", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          const both = await Promise.all([refund(payment.id, 300), refund(payment.id, 300)]);
+          expect(both.map((r) => r.status)).toEqual([200, 200]);
+          expect(ssl.state.refunds).toHaveLength(2);
+          expect(new Set(ssl.state.refunds.map((r) => r.refund_trans_id)).size).toBe(2);
+          const [after] = await orderPayments(container, orderId);
+          expect(
+            after.refunds
+              .map(
+                (r: { metadata: { gateway: { refund_ref_id: string } } }) =>
+                  r.metadata.gateway.refund_ref_id,
+              )
+              .sort(),
+          ).toEqual(ssl.state.refunds.map((r) => r.refund_ref_id).sort());
+        });
+
+        it("an accepted refund that SSLCOMMERZ's answers do not tie to this payment is not recorded", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          ssl.state.refundQueryAnswer = { tran_id: "SOMEONE-ELSES" };
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+          expect(logged()).toContain("REFUND OUTCOME UNKNOWN");
         });
       });
     });

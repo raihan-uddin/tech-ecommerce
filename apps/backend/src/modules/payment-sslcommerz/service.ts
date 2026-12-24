@@ -1,16 +1,28 @@
-import { PaymentActions } from "@medusajs/framework/utils";
-import type { ProviderWebhookPayload, WebhookActionResult } from "@medusajs/framework/types";
+import { PaymentActions, PaymentSessionStatus } from "@medusajs/framework/utils";
+import type {
+  AuthorizePaymentInput,
+  AuthorizePaymentOutput,
+  ProviderWebhookPayload,
+  WebhookActionResult,
+} from "@medusajs/framework/types";
 import type { GatewayConfig } from "../../lib/payments/gateway-config";
 import {
   GatewayPaymentProvider,
   sessionIdOf,
+  type RefundAttempt,
   type SessionData,
   type StartInput,
   type Verdict,
 } from "../../lib/payments/gateway-provider";
 import { GatewayError, storefrontUrl, text, webhookUrl } from "../../lib/payments/gateways";
 import { gatewayConfig } from "../../lib/payments/gateway-config";
-import { keepGatewayEvent, sessionStatus } from "../../lib/payments/gateway-events";
+import {
+  closeHandedOver,
+  eventOutcome,
+  handOver,
+  keepGatewayEvent,
+  sessionStatus,
+} from "../../lib/payments/gateway-events";
 import {
   checkPayment,
   createSession,
@@ -25,10 +37,26 @@ const sslConfig = (cfg: GatewayConfig): SslConfig => ({
   store_password: cfg.values.store_password!,
 });
 
-/** Never kept from an IPN: the (masked) card or wallet number and the signature. */
-const IPN_NOT_KEPT = ["card_no", "verify_sign"];
+/** All that is kept of an IPN: ids, amount, status, time. No card, wallet, bank or name. */
+const IPN_KEPT = [
+  "tran_id",
+  "val_id",
+  "bank_tran_id",
+  "status",
+  "amount",
+  "currency",
+  "tran_date",
+  "risk_level",
+];
 /** Session states in which a payment notification has nothing left to do. */
 const SETTLED = new Set(["authorized", "captured"]);
+
+/** Unsigned notifications dropped since the last warning line (see `warnUnsigned`). */
+let unsigned = { warnedAt: 0, dropped: 0 };
+/** For tests: the next unsigned notification is logged again. */
+export const resetUnsignedIpnWarning = () => {
+  unsigned = { warnedAt: 0, dropped: 0 };
+};
 
 /**
  * SSLCOMMERZ hosted checkout (#506), registered as `pp_sslcommerz_default`. The transaction id
@@ -65,25 +93,40 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
 
   /**
    * SSLCOMMERZ's refund API. It sends the money later (cards take days); what is kept is its
-   * reference for the request. Our id for the refund is the payment's reference and the
-   * refund's number on this payment, so sending the same refund again cannot pay twice.
+   * reference for the request. Each refund has its own id, made from Medusa's id for it; an
+   * unknown one is retried with the same id, so SSLCOMMERZ can tell it is the same request.
    */
   protected async refund(
     cfg: GatewayConfig,
     data: SessionData,
-    refund: { amount: string },
+    attempt: RefundAttempt,
   ): Promise<SessionData> {
     if (typeof data.bank_tran_id !== "string" || !data.bank_tran_id) {
       throw new GatewayError("this payment has no bank transaction id");
     }
-    const earlier = Array.isArray(data.refunds) ? data.refunds.length : 0;
     return initiateRefund(sslConfig(cfg), {
       bank_tran_id: data.bank_tran_id,
-      refund_trans_id: `${String(data.ref)}R${earlier + 1}`,
-      amount: refund.amount,
+      tran_id: String(data.ref),
+      refund_trans_id: attempt.request_id,
+      amount: attempt.amount,
       remarks: "Order refund",
-      refe_id: String(data.ref),
+      retry: attempt.retry,
+      known: attempt.known.map((r) => String(r.refund_ref_id)),
     });
+  }
+
+  /**
+   * Anyone can post unsigned notifications, so they must not flood the log: at most one line a
+   * minute, with how many were dropped since the last line.
+   */
+  private warnUnsigned(ref: string) {
+    unsigned.dropped += 1;
+    if (Date.now() - unsigned.warnedAt < 60_000) return;
+    this.logger.warn(
+      `[payments] sslcommerz: a payment notification without a valid signature was dropped, ` +
+        `reference ${ref} (${unsigned.dropped} dropped since the last such line)`,
+    );
+    unsigned = { warnedAt: Date.now(), dropped: 0 };
   }
 
   /**
@@ -101,38 +144,50 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
   ): Promise<WebhookActionResult> {
     const fields = (payload.data ?? {}) as Record<string, unknown>;
     const { status, tran_id: ref } = fields;
-    if (status !== "VALID" || typeof ref !== "string" || !/^[0-9A-Z]{26}$/.test(ref)) {
-      return { action: PaymentActions.NOT_SUPPORTED };
-    }
+    const nothing = { action: PaymentActions.NOT_SUPPORTED };
+    if (typeof ref !== "string" || !/^[0-9A-Z]{26}$/.test(ref)) return nothing;
     const cfg = await gatewayConfig(this.slug);
     if (!cfg || !ipnIsGenuine(sslConfig(cfg), fields)) {
-      this.logger.warn(
-        `[payments] sslcommerz: a payment notification without a valid signature was dropped, ` +
-          `reference ${ref}`,
-      );
-      return { action: PaymentActions.NOT_SUPPORTED };
+      this.warnUnsigned(ref);
+      return nothing;
     }
-    try {
-      await keepGatewayEvent(this.slug, ref, fields, IPN_NOT_KEPT);
-    } catch (err) {
-      // Keeping the notification is a record only: a payment never waits for it.
-      this.logger.error(
-        `[payments] sslcommerz: a payment notification could not be kept, reference ${ref}: ` +
-          (err as Error).message,
-      );
+    const event = await keepGatewayEvent(this.slug, ref, fields, IPN_KEPT);
+    if (status !== "VALID") {
+      await eventOutcome(event, "ignored");
+      return nothing;
     }
     const session = await sessionStatus(ref);
     if (!session) {
+      await eventOutcome(event, "unmatched");
       // Signed by SSLCOMMERZ, but the shopper's cart no longer has this payment (they started
       // another one): if money was taken, only staff can match it.
       this.logger.warn(
         `[payments] sslcommerz: a signed payment notification for a payment the shop no longer ` +
           `has, reference ${ref}: check the merchant panel`,
       );
-      return { action: PaymentActions.NOT_SUPPORTED };
+      return nothing;
     }
-    if (SETTLED.has(session)) return { action: PaymentActions.NOT_SUPPORTED };
+    if (SETTLED.has(session)) {
+      await eventOutcome(event, "unchanged");
+      return nothing;
+    }
+    await handOver(event);
     return { action: PaymentActions.AUTHORIZED, data: { session_id: sessionIdOf(ref), amount: 0 } };
+  }
+
+  /** The check a notification led to: what SSLCOMMERZ said is that notification's outcome. */
+  async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
+    const result = await super.authorizePayment(input);
+    await closeHandedOver(
+      this.slug,
+      String(input.data?.ref),
+      result.status === PaymentSessionStatus.CAPTURED
+        ? "updated"
+        : result.status === PaymentSessionStatus.PENDING
+          ? "failed" // not confirmed (yet): the next notification or the shopper's return asks again
+          : "unchanged",
+    );
+    return result;
   }
 }
 

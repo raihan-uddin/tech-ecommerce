@@ -12,7 +12,14 @@ export const CARD_NO = "432155******3964";
 
 /** One payment attempt in a session, as "transaction query by tran_id" lists it. */
 type Attempt = { status: string; amount: string; currency?: string; risk?: string };
-type Refund = { refund_ref_id: string; refund_trans_id: string; amount: string; status: string };
+type Refund = {
+  refund_ref_id: string;
+  refund_trans_id: string;
+  bank_tran_id: string;
+  tran_id: string;
+  amount: string;
+  status: string;
+};
 
 /** The fields SSLCOMMERZ signs in an IPN, from the sample in its documents. */
 const VERIFY_KEY =
@@ -38,6 +45,14 @@ export async function mockSslcommerz() {
     down: false,
     /** SSLCOMMERZ refuses refunds (refund API not enabled for the store, or IP not registered). */
     refundsRefused: false,
+    /** Another refund of the payment is in progress: a new request is answered "processing". */
+    refundInProgress: false,
+    /** Fields changed in the answer to a refund request (an answer not about our payment). */
+    refundAnswer: {} as Record<string, string>,
+    /** Fields changed in the answer to "Query refund status". */
+    refundQueryAnswer: {} as Record<string, string>,
+    /** "Query refund status" gets no answer. */
+    refundQueryDown: false,
   };
   const bankTranId = (tranId: string) => `bank-${tranId}`;
 
@@ -110,18 +125,20 @@ export async function mockSslcommerz() {
       }
       // Query refund status
       if (q.get("refund_ref_id")) {
+        if (state.refundQueryDown) return "drop";
         const refund = state.refunds.find((r) => r.refund_ref_id === q.get("refund_ref_id"));
         if (!refund)
           return { json: { APIConnect: "DONE", status: "", errorReason: "Invalid refund_ref_id" } };
         return {
           json: {
             APIConnect: "DONE",
-            bank_tran_id: "bank",
-            tran_id: refund.refund_trans_id,
+            bank_tran_id: refund.bank_tran_id,
+            tran_id: refund.tran_id,
             initiated_on: "2026-12-24 10:00:00",
             refunded_on: refund.status === "refunded" ? "2026-12-24 18:00:00" : "",
             status: refund.status,
             refund_ref_id: refund.refund_ref_id,
+            ...state.refundQueryAnswer,
           },
         };
       }
@@ -143,7 +160,9 @@ export async function mockSslcommerz() {
           tranId && state.attempts.get(tranId)!.find((a) => a.status.startsWith("VALID"));
         if (!paid || !q.get("refund_trans_id") || !q.get("refund_remarks"))
           return fail("Invalid request");
-        const again = state.refunds.find((r) => r.refund_trans_id === q.get("refund_trans_id"));
+        const again =
+          state.refunds.find((r) => r.refund_trans_id === q.get("refund_trans_id")) ??
+          (state.refundInProgress ? state.refunds[0] : undefined);
         if (again) {
           return {
             json: {
@@ -163,6 +182,8 @@ export async function mockSslcommerz() {
         const refund = {
           refund_ref_id: `ref${state.refunds.length}${Date.now()}`,
           refund_trans_id: q.get("refund_trans_id")!,
+          bank_tran_id: q.get("bank_tran_id")!,
+          tran_id: tranId!,
           amount: q.get("refund_amount")!,
           status: "processing",
         };
@@ -175,6 +196,7 @@ export async function mockSslcommerz() {
             refund_ref_id: refund.refund_ref_id,
             status: "success",
             errorReason: "",
+            ...state.refundAnswer,
           },
         };
       }

@@ -18,7 +18,9 @@ One Docker Compose stack per client installation and environment, on any Ubuntu 
 | `scripts/deploy.sh`                | Deploy a release: backup → pull → migrate → up → smoke test → rollback on failure                                                                                                                                                                                                         |
 | `scripts/backup.sh` / `restore.sh` | Encrypted `pg_dump` to R2, env file backed up separately / restore one DB                                                                                                                                                                                                                 |
 | `scripts/log-alerts.sh`            | Every 5 min (cron): emails the owner on `[audit] ALERT` log lines and on bulk RBAC denies from medusa-server/worker (any free SMTP account)                                                                                                                                               |
+| `scripts/backup-freshness.sh`      | Every hour (cron): emails the owner when the last successful nightly backup is older than 26 hours (`docs/runbooks/backups.md`) |
 | `scripts/lib.sh`                   | Shared env-file loader: refuses a file that is not mode 600 and never executes it                                                                                                                                                                                                         |
+| `scripts/disk-alert.sh`            | Every 15 min (cron): emails the owner when a disk is over 80% full and when it is back under; keeps the cron logs to 7 days (`docs/runbooks/monitoring.md`)                                                                                                                               |
 
 Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` and `/srv/tmebd-staging`: own env file, Compose project, volumes, tunnel, R2 buckets and keys. Nothing is shared between them but the host.
 
@@ -58,7 +60,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 
 ## 4. Backups and restore
 
-- Nightly (cron) and before every deploy: `pg_dump -Fc` of `medusa` and `payload`, streamed through `age` (owner's public key) to R2 `<project>/db/<kind>/<timestamp>/`; the env file goes to `<project>/env/` separately. Optional `HEARTBEAT_URL` ping on success.
+- Nightly (cron) and before every deploy: `pg_dump -Fc` of `medusa` and `payload`, streamed through `age` (owner's public key) to R2 `<project>/db/<kind>/<timestamp>/`; the env file goes to `<project>/env/` separately. Optional `HEARTBEAT_URL` ping on success. A nightly run that uploaded also writes `backup.last-success` in the env dir; `backup-freshness.sh` (hourly cron) emails `ALERT_EMAIL_TO` when it is older than 26 hours ([runbook](../docs/runbooks/backups.md)).
 - The same run exports new `audit_entry` rows (JSON lines, age-encrypted) to `<project>/audit/<yyyy>/<mm>/`; the watermark is `audit-export.since` in the env dir and only advances after a successful upload.
 - Manual run: `infra/scripts/backup.sh /srv/tmebd-prod manual`.
 - **Restore** (drill #28 on staging before launch; a backup only counts once restored):
@@ -203,7 +205,7 @@ Rotate the token like the other secrets (`docs/runbooks/rotate-secrets.md`); a l
 
 ## IndexNow (issue 523)
 
-When an indexable product changes (price, stock, text, photo, SEO) or a category's text is saved, the backend tells the IndexNow engines (Bing, Yandex, Seznam, Naver; **not Google**, which reads the sitemaps) to re-crawl the page: `apps/backend/src/lib/indexnow.ts`, one `POST https://api.indexnow.org/indexnow` per burst (10 s quiet, at most 60 s), at most 10,000 URLs per request, the same URL at most once an hour. Only pages the shop lets search engines index are sent: the English product page (published, with a photo, not "hidden from Google") and its category pages in English and `/bn`. **Off until `INDEXNOW_KEY` is set**, and only ever sent when `STOREFRONT_URL` is one of the client's production domains (bare or `www.`), so a staging installation never pings even with the key. "Submit all" runs at most once an hour.
+When an indexable product changes (price, stock, text, photo, SEO) or a category's text is saved, the backend tells the IndexNow engines (Bing, Yandex, Seznam, Naver; **not Google**, which reads the sitemaps) to re-crawl the page: `apps/backend/src/lib/indexnow.ts`, one `POST https://api.indexnow.org/indexnow` per burst (10 s quiet, at most 60 s), at most 10,000 URLs per request, the same URL at most once an hour. Only pages the shop lets search engines index are sent: the English product page (published, with a photo, not "hidden from Google") and its category pages in English and `/bn`. **Off until `INDEXNOW_KEY` is set**, and only ever sent when `STOREFRONT_URL` is one of the client's production domains (bare or `www.`), so a staging installation never pings even with the key. "Submit all" runs at most once an hour. With the CMS on, publishing an article or an info page sends its address too (English, and `/bn` when Bangla is written; `apps/storefront/src/payload/indexnow.ts`, issue 586): one request per publish, no batching, not counted in the SEO Center.
 
 **Set it up (once per production installation):**
 
