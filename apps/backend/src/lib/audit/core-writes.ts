@@ -243,6 +243,7 @@ export const SELF_AUDITED = [
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel", // courier.cancel
   "/admin/orders/:id/fulfillments/:fulfillment_id/events", // parcel.event_add
   "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id", // parcel.event_withdraw
+  "/admin/returns/:id/notice", // order.return_notice in lib/return-notice, never the text (#1835)
   "/admin/courier-bookings", // courier.book per parcel
   "/admin/integrations/:slug/test", // integration.test, slug and result only
   "/admin/staff/invites",

@@ -60,6 +60,7 @@ import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
+import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
@@ -175,6 +176,7 @@ import { rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
+import { addReservationOrders } from "../lib/reservation-orders";
 import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
@@ -1271,6 +1273,8 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
     },
+    // The order of each reservation, for Medusa's "Order ID" column (issue 1779).
+    { matcher: "/admin/reservations", methods: ["GET"], middlewares: [addReservationOrders] },
     // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
     // after the order lock above (same path, registered first).
     {
@@ -2109,6 +2113,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/notes",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(StaffNoteBody)],
+    },
+    {
+      matcher: "/admin/returns/:id/notice",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ReturnNoticeBody)],
     },
     {
       matcher: "/admin/orders/:id/tracking",

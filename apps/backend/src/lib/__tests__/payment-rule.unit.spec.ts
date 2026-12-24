@@ -107,7 +107,7 @@ describe("admin payment rules (#494)", () => {
 
   it("gives every method its built-in name and no limits when nothing is saved", () => {
     const rules = paymentRules(null);
-    expect(rules.map((r) => r.code)).toEqual(["cod", "showroom", "sslcommerz", "bkash"]);
+    expect(rules.map((r) => r.code)).toEqual(["cod", "showroom", "sslcommerz", "bkash", "nagad"]);
     expect(
       rules.every((r) => r.min_order === null && r.max_order === null && !r.districts.length),
     ).toBe(true);
@@ -119,7 +119,7 @@ describe("admin payment rules (#494)", () => {
 
   it("keeps a saved order and appends methods the saved list lacks", () => {
     const rules = paymentRules({ methods: [rule("bkash"), rule("cod")] });
-    expect(rules.map((r) => r.code)).toEqual(["bkash", "cod", "showroom", "sslcommerz"]);
+    expect(rules.map((r) => r.code)).toEqual(["bkash", "cod", "showroom", "sslcommerz", "nagad"]);
   });
 
   it("passes each method's fee percent to the page (issue 494)", () => {
