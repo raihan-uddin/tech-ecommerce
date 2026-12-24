@@ -1,19 +1,23 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { stockShortages } from "../lib/cart-stock";
-import { isGatewayProvider } from "../lib/payments/gateways";
+import { GATEWAYS } from "../lib/payments/gateways";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
 import { recordAudit } from "../lib/audit/record";
 
 const ACTION = "order.paid_without_stock";
 
+type Payment = { provider_id: string; data?: Record<string, unknown> | null };
 type OrderRow = {
   display_id?: number;
   sales_channel_id?: string | null;
   items?: ({ variant_id?: string | null; quantity: unknown; title?: string } | null)[];
-  payment_collections?: ({ payments?: ({ provider_id: string } | null)[] | null } | null)[];
+  payment_collections?: ({ payments?: (Payment | null)[] | null } | null)[];
 };
+
+const gatewayOf = (p: Payment | null) =>
+  GATEWAYS.find((g) => g.provider_id === p?.provider_id)?.slug;
 
 /**
  * An order paid online is never refused for stock, because the money is already taken (issues
@@ -35,14 +39,15 @@ export default async function orderPaidWithoutStock({
       "items.quantity",
       "items.title",
       "payment_collections.payments.provider_id",
+      "payment_collections.payments.data",
     ],
     filters: { id: data.id },
   });
   const order = orders[0] as unknown as OrderRow | undefined;
-  const online = (order?.payment_collections ?? []).some((c) =>
-    (c?.payments ?? []).some((p) => isGatewayProvider(p?.provider_id)),
-  );
-  if (!order || !online) return;
+  const payment = (order?.payment_collections ?? [])
+    .flatMap((c) => c?.payments ?? [])
+    .find((p) => gatewayOf(p));
+  if (!order || !payment) return;
   const lines = (order.items ?? []).filter((i) => !!i);
   const shortages = await stockShortages(container, order.sales_channel_id, lines, {
     reserved: true,
@@ -60,6 +65,11 @@ export default async function orderPaidWithoutStock({
     entity_type: "order",
     entity_id: data.id,
     after: {
+      // Named and written as in `payment.refund_needed` (issue 500): one list shows them all.
+      gateway: gatewayOf(payment),
+      // What the merchant panel shows: bKash its own payment id, SSLCOMMERZ our reference.
+      reference: String(payment.data?.payment_id ?? payment.data?.ref),
+      amount: String(payment.data?.amount),
       order: order.display_id,
       products: shortages.map((s) => ({
         title: [

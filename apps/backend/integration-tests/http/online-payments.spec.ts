@@ -633,6 +633,9 @@ medusaIntegrationTestRunner({
               entity_id: order!.id,
               actor_user_id: null,
               after: {
+                gateway: "sslcommerz",
+                reference: ref,
+                amount,
                 order: display_id,
                 products: [{ title: expect.stringMatching(/^Test camera/), short: 1 }],
               },
