@@ -112,6 +112,15 @@ export const quotationLine = (attempt: string) => ({
   metadata: { quotation_accept: attempt },
 });
 
+/** The accept attempt that added a quotation's line (`quotationLine`); null for any other line. */
+export const quotationOf = (line: {
+  is_discountable?: boolean | null;
+  metadata?: Record<string, unknown> | null;
+}) => {
+  const attempt = line.metadata?.quotation_accept;
+  return line.is_discountable === false && typeof attempt === "string" ? attempt : null;
+};
+
 /**
  * Prices the package and adds it to the cart; returns its id. Not ready (status ≠ ok): throws.
  * With `replace`, that package's lines (in this cart) are removed once the new one is in: on a

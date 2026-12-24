@@ -277,6 +277,38 @@ medusaIntegrationTestRunner({
         expect(cart.item_total).toBe(total + 2 * CAM * 0.9);
       });
 
+      it("a cart renewed after the session ended keeps the price, also beside the same product", async () => {
+        await promotion("ALL10", {});
+        const cartId = await newCart();
+        await add(cartId, variant.cam!, 3);
+        const total = await acceptStaffQuotation(cartId);
+        const old = await read(cartId);
+        expect(old.item_total).toBe(total + 3 * CAM * 0.9);
+
+        const { status, data } = await api.post(
+          `/store/carts/${cartId}/renew`,
+          {},
+          { headers: store, ...ok },
+        );
+        expect(status).toBe(200);
+        expect(data).toMatchObject({ skipped: 0, total_changed: false });
+        const { cart } = (
+          await api.get(`/store/carts/${data.cart_id}?fields=+item_total,+items.discount_total`, {
+            headers: store,
+            ...ok,
+          })
+        ).data;
+        expect(cart.item_total).toBe(old.item_total);
+        // An open page changes the line it showed: quoted stays quoted, the shopper's own its own.
+        const discounts = (items: Line[]) =>
+          Object.fromEntries(items.map((i) => [i.id, Number(i.discount_total)]));
+        const [before, after] = [discounts(old.items), discounts(cart.items)];
+        for (const [oldId, newId] of Object.entries(data.lines as Record<string, string>)) {
+          expect(after[newId]).toBe(before[oldId]);
+        }
+        expect(Object.keys(data.lines)).toHaveLength(3);
+      });
+
       it("a coupon: refused with its reason on a quotation alone; on other products it works", async () => {
         await promotion("SAVE10", {}, { is_automatic: false });
         const cartId = await newCart();
