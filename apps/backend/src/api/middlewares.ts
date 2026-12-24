@@ -151,6 +151,8 @@ import {
   refuseCancelWithCapturedMoney,
   refuseRefundOfCancelledOrder,
 } from "../lib/payments/gateway-refunds";
+import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
+import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
@@ -878,9 +880,15 @@ export default defineMiddlewares({
         holdOrderLock(orderOfPayment),
         refuseOpenChange,
         refuseRefundOfCancelledOrder,
+        refuseRefundOfUnsettled,
         // Last: the handler, and nothing else, runs with this staff member's approval.
         approveRefund,
       ],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/refund-sent",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(RefundSentBody)],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",

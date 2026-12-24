@@ -59,8 +59,10 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
       "payment_collection.payment_sessions.amount",
+      "payment_collection.payment_sessions.payment.refunds.id",
       "total",
       "item_total",
+      "completed_at",
       "shipping_address.city",
     ],
     filters: { id: cart.id },
@@ -77,10 +79,16 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
         }[];
         shipping_methods?: { shipping_option_id?: string | null }[];
         payment_collection?: {
-          payment_sessions?: { provider_id: string; status: string; amount?: BigNumberInput }[];
+          payment_sessions?: {
+            provider_id: string;
+            status: string;
+            amount?: BigNumberInput;
+            payment?: { refunds?: { id: string }[] } | null;
+          }[];
         };
         total?: BigNumberInput;
         item_total?: BigNumberInput;
+        completed_at?: unknown;
         shipping_address?: { city?: string | null } | null;
       }
     | undefined;
@@ -161,6 +169,20 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
       "This order has an online payment fee. Please choose the payment method again.",
+    );
+  }
+
+  // Staff already sent this money back (issue 518): it cannot pay for an order any more. They
+  // record that under the cart's lock, which this workflow holds too.
+  if (
+    !row?.completed_at && // an order placed before is only read again
+    row?.payment_collection?.payment_sessions?.some(
+      (s) => isGatewayProvider(s.provider_id) && s.payment?.refunds?.length,
+    )
+  ) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This payment was refunded. Please start the payment again.",
     );
   }
 

@@ -2,6 +2,7 @@ import { drawQr } from "../builder/quote";
 import { formatPrice } from "../email/format";
 import type { Locale } from "../email/templates";
 import { newPdf, write, type Doc } from "../invoice/pdf";
+import { settleFirst } from "../payments/unsettled-payments";
 import type { ParcelLabel } from "./data";
 
 /**
@@ -133,6 +134,11 @@ export function drawLabel(doc: Doc, label: ParcelLabel, box: Box, locale: Locale
   }
 
   doc.lineWidth(1.2).rect(x, codTop, width, COD_H).stroke();
+  if (label.unsettled) {
+    const warning = settleFirst(label.unsettled)[locale];
+    write(doc, warning, x + 8, codTop + 6, { size: 10, bold: true, width: width - 16 });
+    return { textBottom, fixedTop, detailsBottom: dy, codTop };
+  }
   write(doc, label.cod_amount === 0 ? t.nothing : t.cod, x + 8, codTop + 6, {
     size: 8,
     width: width - 16,

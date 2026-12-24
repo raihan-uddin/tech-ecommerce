@@ -639,6 +639,19 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
+  // Online money that no order counts (issue 518): seen by whoever sees orders; staff count it
+  // for the order (the same as marking it paid) or record the refund they sent.
+  { methods: ["GET"], path: "/admin/unsettled-payments", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/count",
+    need: key("payments.mark_paid"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/refund-sent",
+    need: key("refunds.create"),
+  },
   {
     methods: ["GET"],
     path: "/admin/order-queue/export",

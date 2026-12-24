@@ -47,6 +47,7 @@ import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { FilterTabs } from "../../components/filter-tabs";
 import { PrintLabels } from "../../components/print-labels";
 import { ScrollTable } from "../../components/scroll-table";
+import { UnsettledPayments } from "../../components/unsettled-payments";
 
 const PAGE = 50;
 const ALL = "all";
@@ -512,4 +513,12 @@ const OrderQueuePage = () => {
 
 export const config = defineRouteConfig({ label: "Order queue", nested: "/orders" });
 
-export default OrderQueuePage;
+/** Online money that no order counts comes first: a parcel must not leave before it is settled. */
+const Page = () => (
+  <>
+    <UnsettledPayments />
+    <OrderQueuePage />
+  </>
+);
+
+export default Page;
