@@ -284,7 +284,9 @@ test("a reload half way: what is booked, being booked and not started shows, and
     );
     await route.fulfill({
       json: {
-        results: [{ fulfillment_id: parcel.id, ok: true, booking: { tracking_number: "E2E-TC-9" } }],
+        results: [
+          { fulfillment_id: parcel.id, ok: true, booking: { tracking_number: "E2E-TC-9" } },
+        ],
       },
     });
   });
