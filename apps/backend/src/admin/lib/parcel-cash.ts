@@ -34,7 +34,7 @@ function amountText(p: Pick<ParcelCash["parcels"][number], "cod_amount" | "sent"
     const amount = formatTaka(p.sent);
     return {
       en: `Paid. This parcel was sent out with ${amount}: if it is not delivered yet, tell the courier to collect nothing.`,
-      bn: `টাকা পরিশোধ হয়েছে। এই পার্সেলটি ${amount} নেওয়ার নির্দেশসহ পাঠানো হয়েছিল: এখনো ডেলিভারি না হলে কুরিয়ারকে কোনো টাকা না নিতে বলুন।`,
+      bn: `পেমেন্ট হয়ে গেছে। কিন্তু এই পার্সেলে কুরিয়ারকে ${amount} নিতে বলা ছিল: এখনো ডেলিভারি না হলে কুরিয়ারকে কোনো টাকা না নিতে বলুন।`,
     };
   }
   if (p.cod_amount === 0) return { en: "Collect no cash", bn: "কোনো ক্যাশ নিতে হবে না" };
@@ -45,7 +45,7 @@ function amountText(p: Pick<ParcelCash["parcels"][number], "cod_amount" | "sent"
   return p.sent
     ? {
         en: `Cash to collect: check with the office (it was sent out with ${formatTaka(p.sent)})`,
-        bn: `ক্যাশ: অফিসে জেনে নিন (পাঠানোর সময় ছিল ${formatTaka(p.sent)})`,
+        bn: `ক্যাশ: অফিসে জেনে নিন (পাঠানোর সময় ${formatTaka(p.sent)} নিতে বলা ছিল)`,
       }
     : { en: "Cash to collect: check with the office", bn: "ক্যাশ: অফিসে জেনে নিন" };
 }
@@ -56,6 +56,6 @@ export function uncollectedText(cash: ParcelCash | undefined): Text | null {
   const amount = formatTaka(cash.uncollected);
   return {
     en: `${amount} is still to be collected and no parcel on its way collects it: the parcel that was to do so was cancelled or is coming back. Arrange with the customer how to pay it, then record the payment.`,
-    bn: `${amount} এখনো নেওয়া বাকি, কিন্তু পথে থাকা কোনো পার্সেল এই টাকা নেবে না: যে পার্সেলের নেওয়ার কথা ছিল সেটি বাতিল হয়েছে বা ফেরত আসছে। কীভাবে টাকা দেবেন গ্রাহকের সঙ্গে ঠিক করুন, তারপর পেমেন্ট রেকর্ড করুন।`,
+    bn: `${amount} এখনো নেওয়া বাকি, কিন্তু পথে থাকা কোনো পার্সেল এই টাকা নেবে না: যে পার্সেলের নেওয়ার কথা ছিল সেটি বাতিল হয়েছে বা ফেরত আসছে। গ্রাহক কীভাবে এই টাকা দেবেন, তা তাঁর সাথে কথা বলে ঠিক করুন, তারপর পেমেন্ট রেকর্ড করুন।`,
   };
 }
