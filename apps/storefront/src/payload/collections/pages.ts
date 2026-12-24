@@ -7,6 +7,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { banglaStatusField } from "../bangla-status.ts";
 import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
 import { noteDraftSave, revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
@@ -38,7 +39,7 @@ export const Pages: CollectionConfig = {
   labels: { singular: "Page", plural: "Pages" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "slug", "pageType", "_status", "updatedAt"],
+    defaultColumns: ["title", "slug", "pageType", "_status", "bangla", "updatedAt"],
     group: "Content",
     // "Preview": the draft on the shop, for this staff member only (issue 580).
     preview: previewUrl("pages"),
@@ -97,6 +98,8 @@ export const Pages: CollectionConfig = {
       })),
       admin: { position: "sidebar" },
     },
+    // Column and filter "Bangla: not translated" (issue 580).
+    banglaStatusField("title", ["body", "layout"]),
     {
       name: "updatedLine",
       type: "text",

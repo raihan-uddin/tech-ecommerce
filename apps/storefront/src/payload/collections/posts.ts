@@ -6,6 +6,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { banglaStatusField } from "../bangla-status.ts";
 import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
 import {
@@ -38,7 +39,7 @@ export const Posts: CollectionConfig = {
   labels: { singular: "Article", plural: "Articles" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "type", "author", "_status", "updatedAt"],
+    defaultColumns: ["title", "type", "author", "_status", "bangla", "updatedAt"],
     group: "Content",
     // "Preview": the draft on the shop, for this staff member only (issue 580).
     preview: previewUrl("posts"),
@@ -104,6 +105,8 @@ export const Posts: CollectionConfig = {
       options: POST_TYPES.map((t) => ({ ...t })),
       admin: { position: "sidebar" },
     },
+    // Column and filter "Bangla: not translated" (issue 580).
+    banglaStatusField("title", ["body"]),
     {
       name: "featured",
       type: "checkbox",

@@ -189,9 +189,10 @@ export async function scheduleNotes(
   ]);
   const publishedAt = Date.parse(live.docs[0]?.updatedAt ?? "") || 0;
   const bn = language === "bn-BD";
-  const when = new Intl.DateTimeFormat(bn ? "bn-BD" : "en-GB", {
+  const when = new Intl.DateTimeFormat(bn ? "bn-BD-u-nu-latn" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
+    hourCycle: "h23",
     timeZone: "Asia/Dhaka",
   });
   return jobs.flatMap((job): ScheduleNote[] => {
@@ -202,18 +203,20 @@ export async function scheduleNotes(
       // Published since: the failure is settled.
       if (publishedAt > due) return [];
       const text = bn
-        ? `নির্ধারিত ${publish ? "প্রকাশ" : "প্রকাশ বাতিল"} ব্যর্থ হয়েছে (${time})। লেখা দেখে আবার সময় ঠিক করুন।`
+        ? `নির্ধারিত সময়ে ${publish ? "প্রকাশ করা" : "সাইট থেকে সরানো"} যায়নি (${time})। লেখা দেখে আবার সময় ঠিক করুন।`
         : `Scheduled ${publish ? "publish" : "unpublish"} failed (${time}). Check the document and schedule it again.`;
       return [{ state: "failed", text }];
     }
     if (due < now - OVERDUE_MS) {
       const text = bn
-        ? `নির্ধারিত ${publish ? "প্রকাশ" : "প্রকাশ বাতিল"} এখনও হয়নি (${time})।`
+        ? publish
+          ? `নির্ধারিত প্রকাশ এখনও হয়নি (${time})।`
+          : `নির্ধারিত সময় পার হলেও সাইট থেকে সরানো হয়নি (${time})।`
         : `Scheduled ${publish ? "publish" : "unpublish"} is overdue (${time}).`;
       return [{ state: "overdue", text }];
     }
     const text = bn
-      ? `${publish ? "প্রকাশ হবে" : "প্রকাশ বাতিল হবে"}: ${time}।`
+      ? `${publish ? "প্রকাশ হবে" : "সাইট থেকে সরানো হবে"}: ${time}।`
       : `${publish ? "Publishes" : "Unpublishes"} on ${time}.`;
     return [{ state: "waiting", text }];
   });

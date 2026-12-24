@@ -86,4 +86,32 @@ export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
     is_filter: false,
     ...bn("Surveillance disk", "সার্ভেইল্যান্স ডিস্ক"),
   }),
+  // Door access (issue 606): the Security builder's facts about terminals, locks and brackets,
+  // from the maker's datasheet (issue 1773). Not storefront filters. The same values as
+  // `SECURITY_ATTRIBUTE_VALUES` in @technova/clients/builder-security (a test compares them).
+  a("door_relay", "Drives a door lock", "boolean", {
+    is_filter: false,
+    ...bn("Drives a door lock", "দরজার লক চালায়"),
+  }),
+  a("lock_fail_mode", "Lock in a power cut", "enum", {
+    is_filter: false,
+    options: [
+      { value: "fail_safe", label: { en: "Opens (fail-safe)", bn: "খুলে যায়" } },
+      { value: "fail_secure", label: { en: "Stays locked (fail-secure)", bn: "বন্ধ থাকে" } },
+    ],
+    ...bn("Lock in a power cut", "বিদ্যুৎ গেলে লক"),
+  }),
+  a("bracket_type", "Bracket type", "enum", {
+    is_filter: false,
+    options: [opt("u", "U"), opt("l", "L"), opt("z", "Z"), opt("zl", "ZL")],
+    ...bn("Bracket type", "ব্র্যাকেটের ধরন"),
+  }),
+  a("terminal_functions", "Terminal functions", "enum_multi", {
+    is_filter: false,
+    options: [
+      { value: "access", label: { en: "Access control", bn: "অ্যাক্সেস কন্ট্রোল" } },
+      { value: "attendance", label: { en: "Time attendance", bn: "হাজিরা" } },
+    ],
+    ...bn("Terminal functions", "টার্মিনালের কাজ"),
+  }),
 ];
