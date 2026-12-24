@@ -51,13 +51,13 @@ longer asked about until the courier is switched on again.
 
 ## Limits (for now)
 
-- Status is polled, not pushed. Neither courier offers a signed webhook: Pathao's webhook header
-  carries the shared secret itself, and Steadfast's API document has no webhook. No public
-  webhook route exists.
+- What each courier's API can do from the admin (cancel, price, areas, callback, test
+  connection) is in the table in [couriers-go-live.md](couriers-go-live.md). Where a courier has
+  no callback, status is asked every 15 minutes.
 - Partial deliveries, returns and Steadfast's "approval pending" statuses are shown as the
   courier reports them; staff handle them by hand.
-- No price quote, bulk booking, cancelling from admin or "test connection" button yet. Wrong keys
-  show up on the first booking ("did not accept the saved keys").
+- Booking several parcels at once and the price and area lookups have no screen yet: they are
+  admin API routes only.
 
 ## API documents used
 

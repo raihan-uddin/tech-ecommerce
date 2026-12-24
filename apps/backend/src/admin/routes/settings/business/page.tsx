@@ -1429,6 +1429,9 @@ type Integration = {
   /** Permission needed to change this one; missing from a server older than this screen. */
   edit_requires?: string | null;
   fields: IntegrationField[];
+  last_test_at?: string | null;
+  last_test_ok?: boolean | null;
+  last_test_message?: string | null;
 };
 
 function IntegrationCard({
@@ -1470,6 +1473,27 @@ function IntegrationCard({
         );
       }
       setEdits({});
+      qc.invalidateQueries({ queryKey: ["integrations"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  // "Test connection" (couriers): one harmless call with the saved keys; nothing is booked.
+  const test = useMutation({
+    mutationFn: () =>
+      apiPost<{ integration: Integration }>(`/admin/integrations/${item.slug}/test`, {}),
+    onSuccess: (res) => {
+      if (res?.integration.last_test_ok) {
+        toast.success(
+          t({
+            en: `${item.name} answered: the keys work`,
+            bn: `${item.name} সাড়া দিয়েছে: কী ঠিক আছে`,
+          }),
+        );
+      } else {
+        toast.error(
+          res?.integration.last_test_message ?? t({ en: "The test failed", bn: "টেস্ট ব্যর্থ হয়েছে" }),
+        );
+      }
       qc.invalidateQueries({ queryKey: ["integrations"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -1548,8 +1572,26 @@ function IntegrationCard({
           </div>
         ))}
       </div>
+      {item.last_test_at && (
+        <Text size="small" className={item.last_test_ok ? "" : "text-ui-fg-error"}>
+          {item.last_test_ok
+            ? t({ en: "Last test: the keys work", bn: "শেষ টেস্ট: কী ঠিক আছে" })
+            : `${t({ en: "Last test failed:", bn: "শেষ টেস্ট ব্যর্থ:" })} ${item.last_test_message ?? ""}`}
+        </Text>
+      )}
       {canEdit && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-x-2">
+          {item.category === "couriers" && item.configured && (
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={!!body}
+              isLoading={test.isPending}
+              onClick={() => test.mutate()}
+            >
+              {t({ en: "Test connection", bn: "সংযোগ টেস্ট করুন" })}
+            </Button>
+          )}
           <Button
             size="small"
             disabled={!body}
