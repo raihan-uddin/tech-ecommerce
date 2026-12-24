@@ -147,7 +147,7 @@ describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
   });
 
   // The whole rollback() of deploy.sh, with a `docker` on the PATH that writes down each call.
-  const rollback = (count: string) => {
+  const rollback = (count: string, keepLogs = "") => {
     const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
     const dir = mkdtempSync(join(tmpdir(), "rollback-"));
     const trace = join(dir, "trace");
@@ -159,7 +159,7 @@ describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
     try {
       bash(
         `log() { echo "LOG $*" >> "$TRACE"; }
-        keep_logs() { :; }
+        ${keepLogs}
         eval "$(sed -n -e '/^release_dir() {/p' -e '/^compose() {$/,/^}$/p' -e '/^rollback() {$/,/^}$/p' "${deploy}")"
         VERSION=v2 PREVIOUS=v1 ENV_DIR=/srv/shop ENV_FILE=/srv/shop/.env COMPOSE_PROJECT_NAME=shop
         (rollback "smoke test failed") || echo "EXIT $?" >> "$TRACE"`,
@@ -185,6 +185,45 @@ describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
     );
     expect(reminder).toMatch(/^LOG ⚠ 1 CMS account/);
     expect([end, rest]).toEqual(["EXIT 1", []]);
+  });
+
+  // keep_logs (#31) runs first in rollback(); the two tests around this one have no keep_logs at all.
+  it("goes back to the previous release when saving the logs fails", () => {
+    for (const keepLogs of ["keep_logs() { return 1; }", "keep_logs() { no_such_command; }"]) {
+      const lines = rollback("echo 0", `set -euo pipefail; ${keepLogs}`);
+      expect([keepLogs, lines.slice(0, 3), lines.at(-1)]).toEqual([keepLogs, started, "EXIT 1"]);
+    }
+  });
+
+  it("keep_logs itself: a script that is missing, fails or hangs is one line in the log", () => {
+    const dir = mkdtempSync(join(tmpdir(), "keep-logs-"));
+    const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
+    try {
+      for (const script of ["", "exit 1", "sleep 60"]) {
+        if (script) {
+          writeFileSync(join(dir, "keep-logs.sh"), `#!/usr/bin/env bash\n${script}\n`, {
+            mode: 0o755,
+          });
+        }
+        const from = Date.now();
+        const out = bash(
+          `set -euo pipefail
+          log() { echo "LOG $*"; }
+          eval "$(sed -n '/^keep_logs() {/,/^}$/p' "${deploy}")"
+          SCRIPTS=${dir} ENV_DIR=${dir} LOG=${dir}/deploy.log
+          keep_logs 1; echo GOES ON`,
+          {},
+        );
+        expect([script, out[0], out[1]]).toEqual([
+          script,
+          expect.stringContaining("the container logs were not saved"),
+          "GOES ON",
+        ]);
+        expect(Date.now() - from).toBeLessThan(5000);
+      }
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it("ends normally without a reminder when the count is 0, fails or hangs", () => {

@@ -284,13 +284,14 @@ fi
 
 # Container logs are gone with the container: save them first (#31). Never stops a deploy.
 keep_logs() { # <seconds it may take>
-  timeout "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
+  timeout -k 5 "$1" "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
     || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
 }
 
 rollback() {
   log "✖ $VERSION failed: $1"
-  keep_logs 20 # the shop may be down: back to the previous release soon
+  # The shop may be down: nothing about the logs may stop or hold up the way back.
+  keep_logs 20 2>/dev/null || true
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
