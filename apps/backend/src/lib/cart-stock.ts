@@ -3,15 +3,20 @@ import {
   ChangeActionType,
   ContainerRegistrationKeys,
   MedusaError,
+  Modules,
 } from "@medusajs/framework/utils";
+import { placeLines, type Free } from "./place-lines";
+import { withStockLock } from "./stock-lock";
 
 /**
  * Medusa checks stock one cart line at a time, in the cart and again when it reserves at
  * checkout. One product on two lines (in a builder package and on its own), or in a set and on
- * its own, passed with too few in stock and was oversold. Here the lines are added up (issue
- * 1775), per inventory item: a set counts its parts, each with its required quantity.
+ * its own, passed with too few in stock and was oversold; and a line passed when only two
+ * locations together had enough for it. Here all lines are judged together (issue 1775), per
+ * inventory item: a set counts its parts, each with its required quantity, and each line has to
+ * come from one location.
  */
-export type StockLine = { variant_id?: string | null; quantity: unknown };
+export type StockLine = { id?: string; variant_id?: string | null; quantity: unknown };
 
 type Level = { location_id: string; stocked_quantity: unknown; reserved_quantity: unknown };
 type VariantRow = {
@@ -34,43 +39,10 @@ export type Shortage<L extends StockLine = StockLine> = {
   available: number;
 };
 
-type SoldAt = { id: string; sales_channels?: { id: string } | ({ id: string } | null)[] | null };
-type CartLine = StockLine & {
-  variant?:
-    | (Omit<VariantRow, "inventory_items"> & {
-        inventory_items?:
-          | {
-              inventory_item_id: string;
-              required_quantity?: number | null;
-              inventory?: {
-                location_levels?:
-                  (Level & { stock_locations?: SoldAt | (SoldAt | null)[] | null })[] | null;
-              } | null;
-            }[]
-          | null;
-      })
-    | null;
-};
+type Options<L> = { changed?: StockLine[]; reserved?: boolean; first?: (line: L) => boolean };
 
-type Options = { changed?: StockLine[]; reserved?: boolean };
-
-/**
- * The lines of a cart or order (`lines`: all of them) that its sales channel has too little stock
- * for, once the lines before them have theirs. Empty when everything fits. Reads only. Only the
- * parts of `changed` are judged: a line that no longer fits must not stop the customer from adding
- * something else. Stock that is not tracked, or that may be sold on backorder, is never limited.
- *
- * `reserved`: the lines' own reservations already exist, and do not count against them.
- */
-export async function stockShortages<L extends StockLine>(
-  container: MedusaContainer,
-  salesChannelId: string | null | undefined,
-  lines: L[],
-  { changed = lines, reserved = false }: Options = {},
-): Promise<Shortage<L>[]> {
-  const products = lines.filter((l) => l.variant_id);
-  // Without a channel Medusa counts no location either.
-  if (!salesChannelId || !products.length || !changed.some((l) => l.variant_id)) return [];
+/** What the lines' variants need, and what is free at each location the channel sells from. */
+async function readStock(container: MedusaContainer, salesChannelId: string, variantIds: string[]) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const [{ data: variants }, { data: channels }] = await Promise.all([
     query.graph({
@@ -85,7 +57,7 @@ export async function stockShortages<L extends StockLine>(
         "inventory_items.inventory.location_levels.stocked_quantity",
         "inventory_items.inventory.location_levels.reserved_quantity",
       ],
-      filters: { id: [...new Set(products.map((l) => l.variant_id!))] },
+      filters: { id: [...new Set(variantIds)] },
     }),
     query.graph({
       entity: "sales_channel",
@@ -93,158 +65,206 @@ export async function stockShortages<L extends StockLine>(
       filters: { id: salesChannelId },
     }),
   ]);
-  const locations = new Set(
+  const free = new Map(
     (
       (channels[0] as { stock_locations?: ({ id: string } | null)[] | null } | undefined)
         ?.stock_locations ?? []
-    ).map((l) => l?.id),
+    ).flatMap((l) => (l ? [[l.id, new Map<string, number>()] as const] : [])),
   );
   const byId = new Map((variants as VariantRow[]).map((v) => [v.id, v]));
-  const variantOf = (l: StockLine) => byId.get(l.variant_id ?? "");
-  const limited = (v?: VariantRow) => !!v?.manage_inventory && !v.allow_backorder;
-  const judged = new Set(
-    changed
-      .map(variantOf)
-      .filter(limited)
-      .flatMap((v) => (v!.inventory_items ?? []).map((p) => p.inventory_item_id)),
-  );
-  const left = new Map<string, number>();
-  for (const variant of byId.values()) {
-    for (const part of variant.inventory_items ?? []) {
-      left.set(
-        part.inventory_item_id,
-        (part.inventory?.location_levels ?? [])
-          .filter((l) => locations.has(l.location_id))
-          .reduce((n, l) => n + Number(l.stocked_quantity) - Number(l.reserved_quantity), 0),
-      );
+  for (const v of byId.values()) {
+    for (const part of v.inventory_items ?? []) {
+      for (const l of part.inventory?.location_levels ?? []) {
+        free
+          .get(l.location_id)
+          ?.set(part.inventory_item_id, Number(l.stocked_quantity) - Number(l.reserved_quantity));
+      }
     }
   }
-  const take = (line: StockLine, units: number) => {
-    for (const p of variantOf(line)?.inventory_items ?? []) {
-      const n = units * (p.required_quantity ?? 1);
-      left.set(p.inventory_item_id, left.get(p.inventory_item_id)! - n);
-    }
+  /** The parts of one unit; none when its stock is not tracked or may be sold on backorder. */
+  const unitOf = (l: StockLine) => {
+    const v = byId.get(l.variant_id ?? "");
+    return new Map(
+      v?.manage_inventory && !v.allow_backorder
+        ? (v.inventory_items ?? []).map((p) => [p.inventory_item_id, p.required_quantity ?? 1])
+        : [],
+    );
   };
-  // Given back first, those of backorder lines too: they take nothing from the others.
-  if (reserved) {
-    for (const l of products) if (variantOf(l)?.manage_inventory) take(l, -Number(l.quantity));
-  }
-  const shortages: Shortage<L>[] = [];
-  for (const line of products) {
-    if (!limited(variantOf(line))) continue;
-    const parts = (variantOf(line)!.inventory_items ?? []).filter((p) =>
-      judged.has(p.inventory_item_id),
-    );
-    if (!parts.length) continue;
+  return { free, unitOf };
+}
+
+type Reserved = {
+  id: string;
+  line_item_id?: string | null;
+  inventory_item_id: string;
+  location_id: string;
+  quantity: unknown;
+};
+
+const reservationsOf = async (container: MedusaContainer, lines: StockLine[]) =>
+  (await container
+    .resolve(Modules.INVENTORY)
+    .listReservationItems(
+      { line_item_id: lines.flatMap((l) => l.id ?? []) },
+      { take: null },
+    )) as unknown as Reserved[];
+
+/** Puts the lines at their locations; the ones that fit nowhere come back as shortages. */
+function place<L extends StockLine>(
+  lines: L[],
+  units: Map<string, number>[],
+  free: Free,
+  options: Parameters<typeof placeLines>[2],
+) {
+  const needs = lines.map(
+    (l, i) => new Map([...units[i]!].map(([part, n]) => [part, n * Number(l.quantity)])),
+  );
+  const { placed, left } = placeLines(needs, free, options);
+  const shortages = lines.flatMap((line, i): Shortage<L>[] => {
+    if (placed[i]) return [];
     const wanted = Number(line.quantity);
-    const fits = parts.map((p) =>
-      Math.floor(left.get(p.inventory_item_id)! / (p.required_quantity ?? 1)),
-    );
-    const available = Math.max(0, Math.min(wanted, ...fits));
-    if (available < wanted) shortages.push({ line, wanted, available });
-    take(line, available);
-  }
-  return shortages;
+    let best: { parts?: Map<string, number>; fits: number } = { fits: 0 };
+    for (const parts of left.values()) {
+      const fits = Math.min(
+        wanted,
+        ...[...units[i]!].map(([part, n]) => Math.floor((parts.get(part) ?? 0) / n)),
+      );
+      if (fits > best.fits) best = { parts, fits };
+    }
+    // So the next short line of the same product is not promised the same units.
+    for (const [part, n] of units[i]!) {
+      best.parts?.set(part, best.parts.get(part)! - n * best.fits);
+    }
+    return [{ line, wanted, available: best.fits }];
+  });
+  return { placed, shortages };
 }
 
 /**
- * Refuses (400, Medusa's own message and code) a cart with a shortage. A cart with one line is
- * Medusa's own check, except where Medusa does not look: `single`.
+ * The lines of a cart or order (`lines`: all of them) that its sales channel has too little stock
+ * for beside the other lines. Empty when everything fits. Reads only. A line comes from one
+ * location, a set from a location with all its parts; two lines may come from two locations
+ * (lib/place-lines.ts). Only the parts of `changed` are judged: a line that no longer fits must
+ * not stop the customer from adding something else. Stock that is not tracked, or that may be
+ * sold on backorder, is never limited.
+ *
+ * `reserved`: the lines' own reservations (by line id) already exist, and do not count against
+ * them. `first`: lines that get theirs before the others when not everything fits.
  */
-export async function assertCartStock(
+export async function stockShortages<L extends StockLine>(
   container: MedusaContainer,
   salesChannelId: string | null | undefined,
-  lines: StockLine[],
-  { single = false, ...options }: Options & { single?: boolean } = {},
-) {
-  if (!single && lines.filter((l) => l.variant_id).length < 2) return;
-  if ((await stockShortages(container, salesChannelId, lines, options)).length) {
-    throw notEnoughStock();
+  lines: L[],
+  { changed = lines, reserved = false, first = () => false }: Options<L> = {},
+): Promise<Shortage<L>[]> {
+  // Without a channel Medusa counts no location either.
+  if (!salesChannelId || !changed.some((l) => l.variant_id)) return [];
+  const ids = [...lines, ...changed].flatMap((l) => l.variant_id ?? []);
+  const [{ free, unitOf }, own] = await Promise.all([
+    readStock(container, salesChannelId, ids),
+    reserved ? reservationsOf(container, lines) : [],
+  ]);
+  giveBack(free, own);
+  const judged = new Set(changed.flatMap((l) => [...unitOf(l).keys()]));
+  const units = lines.map((l) => new Map([...unitOf(l)].filter(([part]) => judged.has(part))));
+  const rows = lines.map((line, i) => ({ line, unit: units[i]! })).filter((r) => r.unit.size);
+  return place(
+    rows.map((r) => r.line),
+    rows.map((r) => r.unit),
+    free,
+    { first: rows.map((r) => first(r.line)) },
+  ).shortages;
+}
+
+function giveBack(free: Map<string, Map<string, number>>, own: Reserved[]) {
+  for (const r of own) {
+    const parts = free.get(r.location_id);
+    if (parts) {
+      parts.set(r.inventory_item_id, (parts.get(r.inventory_item_id) ?? 0) + Number(r.quantity));
+    }
   }
 }
 
-const notEnoughStock = () =>
+/**
+ * Medusa reserves every part of every line on its own, from the first location that has enough
+ * for that part alone: two lines can take the same units, and a set's parts can end up at two
+ * locations. This moves the reservations of an order's lines so that each line comes from one
+ * location and nothing is taken twice; run it right after Medusa's reservation. Returns the
+ * lines there is no place for: those stay where Medusa put them.
+ */
+export async function settleReservations<L extends StockLine>(
+  container: MedusaContainer,
+  salesChannelId: string | null | undefined,
+  lines: L[],
+): Promise<Shortage<L>[]> {
+  if (!salesChannelId) return [];
+  const items = (await reservationsOf(container, lines)).map((r) => r.inventory_item_id);
+  if (!items.length) return [];
+  // Alone on these products, so of two orders that together took too much the later one sees it.
+  return withStockLock(container, items, async () => {
+    const [{ free, unitOf }, own] = await Promise.all([
+      readStock(
+        container,
+        salesChannelId,
+        lines.flatMap((l) => l.variant_id ?? []),
+      ),
+      reservationsOf(container, lines),
+    ]);
+    giveBack(free, own);
+    const rows = lines
+      .map((line) => ({
+        line,
+        unit: unitOf(line),
+        at: own.filter((r) => r.line_item_id === line.id),
+      }))
+      .filter((r) => r.unit.size);
+    const { placed, shortages } = place(
+      rows.map((r) => r.line),
+      rows.map((r) => r.unit),
+      free,
+      { prefer: rows.map((r) => r.at[0]?.location_id) },
+    );
+    const moves = rows.flatMap((r, i) =>
+      r.at
+        .filter((x) => placed[i] && x.location_id !== placed[i])
+        .map((x) => ({ id: x.id, location_id: placed[i]! })),
+    );
+    if (moves.length) {
+      await container.resolve(Modules.INVENTORY).updateReservationItems(moves);
+    }
+    return shortages;
+  });
+}
+
+/** Medusa's own error for this, which the storefront knows. */
+export const notEnoughStock = () =>
   new MedusaError(
     MedusaError.Types.NOT_ALLOWED,
     "Some variant does not have the required inventory",
     MedusaError.Codes.INSUFFICIENT_INVENTORY,
   );
 
-const list = <T>(x: T | (T | null)[] | null | undefined) =>
-  (Array.isArray(x) ? x : [x]).filter((v): v is T => !!v);
-
-/**
- * Whether Medusa can reserve every line (its `prepareConfirmInventoryInput` and
- * `reserveInventoryStep`): each part of each line at ONE location, the first of the channel that
- * has enough for that line alone, never spread over two. Lines that would get the same location
- * must fit there together. `lines` in the cart's own order, with Medusa's own fields: the order
- * of the locations follows from them.
- */
-function fitsOneLocationEach(salesChannelId: string, lines: CartLine[]) {
-  const locations = new Set<string>();
-  const free = new Map<string, number>();
-  const at = (location: string, part: string) => `${location} ${part}`;
-  for (const { variant } of lines) {
-    for (const part of variant?.inventory_items ?? []) {
-      for (const level of part.inventory?.location_levels ?? []) {
-        const sellsHere = list(level.stock_locations).some((l) =>
-          list(l.sales_channels).some((c) => c.id === salesChannelId),
-        );
-        if (sellsHere) locations.add(level.location_id);
-        free.set(
-          at(level.location_id, part.inventory_item_id),
-          Number(level.stocked_quantity) - Number(level.reserved_quantity),
-        );
-      }
-    }
-  }
-  const taken = new Map<string, number>();
-  return lines.every(({ variant, quantity }) => {
-    if (!variant?.manage_inventory || variant.allow_backorder) return true;
-    return (variant.inventory_items ?? []).every((part) => {
-      const need = Number(quantity) * (part.required_quantity ?? 1);
-      const places = [...locations].map((l) => at(l, part.inventory_item_id));
-      const place = places.find((p) => (free.get(p) ?? 0) >= need);
-      if (!place) return false;
-      taken.set(place, (taken.get(place) ?? 0) + need);
-      return taken.get(place)! <= free.get(place)!;
-    });
-  });
+/** Refuses (400, Medusa's own message and code) a cart with a shortage. */
+export async function assertCartStock(...args: Parameters<typeof stockShortages>) {
+  if ((await stockShortages(...args)).length) throw notEnoughStock();
 }
 
 /**
  * Before the shopper is sent to an online gateway (issue 1795): the whole cart, also a single
- * line, and where Medusa will reserve it. Medusa looks at the stock only when the order is made,
- * and then the money is taken.
+ * line. Medusa looks at the stock only when the order is made, and then the money is taken.
  */
 export async function assertStockBeforePayment(container: MedusaContainer, collectionId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "payment_collection",
-    fields: [
-      "cart.sales_channel_id",
-      "cart.items.variant_id",
-      "cart.items.quantity",
-      "cart.items.variant.manage_inventory",
-      "cart.items.variant.allow_backorder",
-      "cart.items.variant.inventory_items.inventory_item_id",
-      "cart.items.variant.inventory_items.required_quantity",
-      "cart.items.variant.inventory_items.inventory.location_levels.stocked_quantity",
-      "cart.items.variant.inventory_items.inventory.location_levels.reserved_quantity",
-      "cart.items.variant.inventory_items.inventory.location_levels.location_id",
-      "cart.items.variant.inventory_items.inventory.location_levels.stock_locations.id",
-      "cart.items.variant.inventory_items.inventory.location_levels.stock_locations.sales_channels.id",
-    ],
+    fields: ["cart.sales_channel_id", "cart.items.variant_id", "cart.items.quantity"],
     filters: { id: collectionId },
   });
   const cart = (
     data[0] as
-      { cart?: { sales_channel_id?: string | null; items?: CartLine[] | null } | null } | undefined
+      { cart?: { sales_channel_id?: string | null; items?: StockLine[] | null } | null } | undefined
   )?.cart;
   // Not a cart's collection (or none): core answers as it always does.
-  if (!cart?.sales_channel_id) return;
-  const lines = cart.items ?? [];
-  await assertCartStock(container, cart.sales_channel_id, lines, { single: true });
-  if (!fitsOneLocationEach(cart.sales_channel_id, lines)) throw notEnoughStock();
+  await assertCartStock(container, cart?.sales_channel_id, cart?.items ?? []);
 }
 
 type OrderLine = {

@@ -3,9 +3,12 @@ import type { AddressInfo } from "node:net";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
+  createApiKeysWorkflow,
   createProductsWorkflow,
   createSalesChannelsWorkflow,
   createStockLocationsWorkflow,
+  linkSalesChannelsToApiKeyWorkflow,
+  revokeApiKeysWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { forgetOverview, getOverviewRows } from "../../src/lib/products-overview";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -13,6 +16,7 @@ import { meili, meiliConfig } from "../../src/lib/search/meili";
 import { reindexSearch } from "../../src/lib/search/sync";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
+import { sellableLocations } from "../../src/lib/stock-state";
 import { availableQuantities } from "../../src/workflows/demand/back-in-stock";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
@@ -221,11 +225,11 @@ medusaIntegrationTestRunner({
         expect(await shownUnits(camera)).toBe(1);
       });
 
-      it("two linked locations add up; a deleted one stops counting", async () => {
+      it("two linked locations: one line comes from one of them (issue 1775); a deleted one stops counting", async () => {
         await stock(camera.item, main, 1);
         await stock(camera.item, branch, 2);
         await channels(branch, { add: [seeded.salesChannelId] });
-        expect(await shownUnits(camera)).toBe(3);
+        expect(await shownUnits(camera)).toBe(2);
         const res = await api.delete(`/admin/stock-locations/${branch}`, { headers: admin, ...ok });
         expect(res.status).toBe(200);
         // Medusa leaves the stock level behind.
@@ -236,12 +240,14 @@ medusaIntegrationTestRunner({
         expect(await shownUnits(camera)).toBe(1);
       });
 
-      it("a set split over two linked locations: each part is counted over both", async () => {
+      it("a set counts only at a location that has all its parts (issue 1775)", async () => {
         await stock(set.parts[0]!, main, 2);
         await stock(set.parts[1]!, branch, 3);
         expect(await shownUnits(set)).toBe(0);
         await channels(branch, { add: [seeded.salesChannelId] });
-        expect(await shownUnits(set)).toBe(2);
+        expect(await shownUnits(set)).toBe(0);
+        await stock(set.parts[0]!, branch, 1);
+        expect(await shownUnits(set)).toBe(1);
       });
 
       it("no linked location at all: not shown as sold out, the owner is alerted, no emails", async () => {
@@ -261,12 +267,18 @@ medusaIntegrationTestRunner({
         expect((await availableQuantities(getContainer(), [camera.variant])).size).toBe(0);
       });
 
-      it("checkout: a set split over two linked locations can be ordered", async () => {
+      it("checkout: a set is ordered from the one location that has all its parts", async () => {
         await stock(set.parts[0]!, main, 2);
+        await stock(set.parts[0]!, branch, 2);
         await stock(set.parts[1]!, branch, 3);
         await channels(branch, { add: [seeded.salesChannelId] });
         const res = await checkout(set.variant, 1);
         expect([res.status, res.data.type]).toEqual([200, "order"]);
+        // Medusa alone would take part 1 from the main shop.
+        const taken = await getContainer()
+          .resolve(Modules.INVENTORY)
+          .listReservationItems({ inventory_item_id: set.parts });
+        expect(taken.map((r) => r.location_id)).toEqual([branch, branch]);
         expect(await shownUnits(set)).toBe(1);
       });
 
@@ -292,6 +304,62 @@ medusaIntegrationTestRunner({
         );
         return api.post(`/store/carts/${cartId}/complete`, {}, { headers, ...ok });
       }
+
+      it("the shop's channel is the one of its publishable key, not the store's default (issue 1775)", async () => {
+        const container = getContainer();
+        const { result } = await createSalesChannelsWorkflow(container).run({
+          input: { salesChannelsData: [{ name: "Wholesale" }] },
+        });
+        const wholesale = result[0]!.id;
+        await channels(branch, { add: [wholesale] });
+        // Another key of the same installation, with the other channel.
+        const { result: keys } = await createApiKeysWorkflow(container).run({
+          input: {
+            api_keys: [{ title: "Other site", type: "publishable", created_by: "test" }],
+          },
+        });
+        const other = keys[0]!;
+        const link = (change: { add?: string[]; remove?: string[] }) =>
+          linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: other.id, ...change } });
+        await link({ add: [wholesale] });
+        const places = async () => [...((await sellableLocations(container)) ?? [])].sort();
+        const shop = [...seeded.locationIds].sort();
+        const error = jest.spyOn(container.resolve("logger"), "error");
+        const alerts = () =>
+          error.mock.calls.filter((c) => String(c[0]).includes("publishable key")).length;
+        try {
+          // No key set: the store's default channel.
+          expect(await places()).toEqual(shop);
+          process.env.MEDUSA_PUBLISHABLE_KEY = seeded.publishableKey;
+          expect(await places()).toEqual(shop);
+          process.env.MEDUSA_PUBLISHABLE_KEY = other.token;
+          expect(await places()).toEqual([branch]);
+          expect(alerts()).toBe(0);
+
+          // A key that gets a second channel refreshes the pages; it cannot say which one is the
+          // shop's, and Medusa refuses its carts: the default channel, and an alert.
+          await flushRevalidation();
+          received.length = 0;
+          await link({ add: [seeded.salesChannelId] });
+          await until(() => received.includes("listing"), "listings refreshed");
+          expect(await places()).toEqual(shop);
+          expect(alerts()).toBe(1);
+
+          await link({ remove: [seeded.salesChannelId] });
+          expect(await places()).toEqual([branch]);
+          await revokeApiKeysWorkflow(container).run({
+            input: { selector: { id: other.id }, revoke: { revoked_by: "test" } },
+          });
+          expect(await places()).toEqual(shop);
+          process.env.MEDUSA_PUBLISHABLE_KEY = "pk_unknown";
+          expect(await places()).toEqual(shop);
+        } finally {
+          error.mockRestore();
+          if (savedEnv.MEDUSA_PUBLISHABLE_KEY === undefined)
+            delete process.env.MEDUSA_PUBLISHABLE_KEY;
+          else process.env.MEDUSA_PUBLISHABLE_KEY = savedEnv.MEDUSA_PUBLISHABLE_KEY;
+        }
+      });
 
       it("linking, unlinking and deleting a location refresh the index and the product page", async () => {
         const cfg = meiliConfig()!;

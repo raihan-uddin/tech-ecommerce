@@ -1,7 +1,12 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
-import { assertCartStock, type StockLine } from "../../lib/cart-stock";
+import {
+  assertCartStock,
+  notEnoughStock,
+  settleReservations,
+  type StockLine,
+} from "../../lib/cart-stock";
 import { assertSaleQuantities } from "../../lib/sale-unit";
 import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
@@ -190,17 +195,19 @@ const hooks = completeCartWorkflow.hooks as unknown as {
   orderCreated: Hook<{ order_id: string }>;
 };
 
-// Two checkouts at the same moment can both pass the check above and then reserve one after the
-// other, each line judged alone (issue 1775). This runs right after the reservation: of two that
-// together took too much, the later one always sees it, and Medusa takes its order and
-// reservations back. Same exception for a paid online gateway.
+// Right after Medusa's reservation, which goes line by line and part by part (issue 1775): each line
+// is moved to one location that has all of it. Two checkouts at the same moment can both pass the
+// check above; of two that together took too much, the later one always sees it here, and Medusa
+// takes its order and reservations back. A cart paid at an online gateway is arranged as well as
+// it goes and never refused.
 hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "cart",
     fields: [
       "sales_channel_id",
-      "items.variant_id",
-      "items.quantity",
+      "order.items.id",
+      "order.items.variant_id",
+      "order.items.quantity",
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
     ],
@@ -208,14 +215,26 @@ hooks.beforePaymentAuthorization(async ({ input }, { container }) => {
   });
   const cart = data[0] as unknown as {
     sales_channel_id?: string | null;
-    items?: StockLine[];
+    order?: { items?: StockLine[] | null } | null;
     payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] };
   };
   const online = (cart.payment_collection?.payment_sessions ?? []).some(
     (s) => s.status !== "canceled" && s.status !== "error" && isGatewayProvider(s.provider_id),
   );
-  if (!online) {
-    await assertCartStock(container, cart.sales_channel_id, cart.items ?? [], { reserved: true });
+  try {
+    const short = await settleReservations(
+      container,
+      cart.sales_channel_id,
+      cart.order?.items ?? [],
+    );
+    if (short.length && !online) throw notEnoughStock();
+  } catch (err) {
+    if (!online) throw err;
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(
+        `[stock] the lines of cart ${input.id} stay where Medusa put them: ${(err as Error).message}`,
+      );
   }
 });
 

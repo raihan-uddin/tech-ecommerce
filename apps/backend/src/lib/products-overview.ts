@@ -240,6 +240,9 @@ const STAMP_TABLES = [
   "store",
   "stock_location",
   "sales_channel_stock_location",
+  // The shop's sales channel is its publishable key's (issue 1775).
+  "api_key",
+  "publishable_api_key_sales_channel",
 ] as const;
 
 export async function overviewStamp(container: MedusaContainer): Promise<string | null> {

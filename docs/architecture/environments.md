@@ -59,7 +59,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `PAYLOAD_SECRET` | storefront | Payload session signing |
 | `REVALIDATE_SECRET` | worker, storefront | HMAC for `/api/revalidate` |
 | `STOREFRONT_URL` (public, `https://<DOMAIN>`), `STOREFRONT_INTERNAL_URL` (`http://storefront:3000`) | medusa | set by Compose, not in the env file: the public one goes into email and reset links, the internal one is where the backend calls `/api/revalidate` |
-| `MEDUSA_PUBLISHABLE_KEY` | storefront | created by the seed; not secret, but environment-specific |
+| `MEDUSA_PUBLISHABLE_KEY` | storefront, medusa | created by the seed; not secret, but environment-specific. The backend counts the stock of this key's sales channel (issue 1775) |
 | `MEDUSA_BACKEND_URL` (internal `http://medusa-server:9000`), `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_MEDIA_URL` | storefront | `NEXT_PUBLIC_*` are baked at build time per client (ADR 0004) |
 | `ADMIN_CORS`, `STORE_CORS`, `AUTH_CORS` | medusa | exact hostnames |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FILE_URL` | medusa, storefront | R2 token scoped to `tmebd-media` only |

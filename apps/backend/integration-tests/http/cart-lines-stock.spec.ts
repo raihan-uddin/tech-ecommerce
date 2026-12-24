@@ -316,7 +316,7 @@ medusaIntegrationTestRunner({
         ["one line, no location with enough", [["cam", 2]], [1, 50], [1, 50], false],
         ["one line, enough at the second location", [["cam", 2]], [1, 50], [2, 50], true],
         ["a set of 2 cameras, no location with 2", [["set", 1]], [1, 50], [1, 50], false],
-        ["a set, each part at a location of its own", [["set", 1]], [0, 1], [2, 0], true],
+        ["a set, each part at a location of its own", [["set", 1]], [0, 1], [2, 0], false],
         [
           "two lines, enough for both at one location",
           [
@@ -350,16 +350,81 @@ medusaIntegrationTestRunner({
         },
       );
 
-      it("before an online payment: two lines Medusa would take from one location that has too few", async () => {
+      it("before an online payment: two lines, each from a location of its own", async () => {
         await twoLocations([2, 0], [2, 0]);
         const cart = await cartOf([
           { variant_id: cam, quantity: 2 },
           { variant_id: cam, quantity: 2, metadata: gift },
         ]);
-        const { collection } = await checkout(cart);
-        await expect(assertStockBeforePayment(getContainer(), collection)).rejects.toThrow(
-          "required inventory",
+        const complete = await checkout(cart);
+        await assertStockBeforePayment(getContainer(), complete.collection);
+        expect((await complete()).data.type).toBe("order");
+        expect(await reserved()).toEqual(["main: 2", "second: 2"]);
+      });
+
+      /** Every reservation as "location: quantity". */
+      const reserved = async () =>
+        (await inventory().listReservationItems({}))
+          .map((r) => `${r.location_id === second ? "second" : "main"}: ${Number(r.quantity)}`)
+          .sort();
+
+      it("2 at one location and 1 at another: lines of 2 and 1, each from one of them, never one of 3", async () => {
+        await twoLocations([2, 0], [1, 0]);
+        refused(await newCart([{ variant_id: cam, quantity: 3 }]));
+        const cart = await cartOf([
+          { variant_id: cam, quantity: 2 },
+          { variant_id: cam, quantity: 1, metadata: gift },
+        ]);
+        refused(await add(cart, cam, 1, { gift: "y" }));
+        const complete = await checkout(cart);
+        expect((await complete()).data.type).toBe("order");
+        // Medusa alone reserves both at the main shop, which has 2.
+        expect(await reserved()).toEqual(["main: 2", "second: 1"]);
+      });
+
+      it("a set only from a location with all its parts, and reserved there", async () => {
+        await twoLocations([1, 50], [3, 0]);
+        refused(await newCart([{ variant_id: set, quantity: 1 }]));
+        await stockAt([1, 50], [3, 1]);
+        const cart = await cartOf([{ variant_id: set, quantity: 1 }]);
+        const complete = await checkout(cart);
+        expect((await complete()).data.type).toBe("order");
+        expect(await reserved()).toEqual(["second: 1", "second: 2"]);
+      });
+
+      it("GET /store/carts/:id/stock names the lines to change, with a count only for low stock", async () => {
+        const short = async (cart: string) => {
+          const res = await api.get(`/store/carts/${cart}/stock`, { headers, ...ok });
+          expect(res.status).toBe(200);
+          return res.data.lines as object[];
+        };
+        await setStock(10);
+        const cart = await cartOf([
+          { variant_id: cam, quantity: 8 },
+          { variant_id: set, quantity: 1 },
+        ]);
+        const [own, pack] = [cam, set].map(
+          async (v) => (await lines(cart)).find((l) => l.variant_id === v)!.id,
         );
+        expect(await short(cart)).toEqual([]);
+        // Plenty for the product page, so no number is given.
+        await setStock(9);
+        expect(await short(cart)).toEqual([{ id: await pack, state: "short", shared: "cart" }]);
+        await setStock(3);
+        expect(await short(cart)).toEqual([
+          { id: await own, state: "short", left: 3, max: 1, shared: "cart" },
+        ]);
+        await setStock(0);
+        expect(await short(cart)).toEqual(
+          expect.arrayContaining([
+            { id: await own, state: "out" },
+            { id: await pack, state: "out" },
+          ]),
+        );
+        const unknown = await api.get("/store/carts/cart_none/stock", { headers, ...ok });
+        expect(unknown.status).toBe(404);
+        const noKey = await api.get(`/store/carts/${cart}/stock`, ok);
+        expect(noKey.status).toBe(400);
       });
 
       it("a checkout sent twice answers with the same order, though its stock is gone", async () => {

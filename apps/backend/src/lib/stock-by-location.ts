@@ -8,6 +8,7 @@ import {
   productInStockMin,
   sellableLocations,
   stockOf,
+  totalQty,
   variantQty,
   type SellableLocations,
   type StockState,
@@ -16,9 +17,10 @@ import {
 /**
  * Stock by location (issue 315): one row per variant with tracked stock, one quantity per stock
  * location, and the variant's stock state in the shop (lib/stock-state, the one rule for "low" in
- * the admin, issue 1676): what a customer can buy over all the locations the shop
- * sells from together (issue 1761), against the product's own low-stock level, else the shop's. One location that is nearly empty does not make
- * a row low; that location's own reorder point flags it (lib/reorder-points.ts).
+ * the admin, issue 1676): what a customer can put on one order line, from the location with the
+ * most (issue 1775), against the product's own low-stock level, else the shop's. Another location
+ * that is nearly empty does not make a row low; that location's own reorder point flags it
+ * (lib/reorder-points.ts).
  *
  * Everyone with `stock.view` sees every location (issue 1615), as on Medusa's own inventory
  * pages: a branch can tell a customer that another branch has the item. Each location says
@@ -49,12 +51,12 @@ export type StockRow = {
   /** By location id; a location without a level for this variant is absent. */
   levels: Record<string, LocationQty>;
   /**
-   * Units that can be sold now, all locations the shop sells from together: the quantity behind `status`, and what an
-   * all-locations reorder point compares. Not the sum of `levels`: a set whose parts lie at
-   * different locations can be sold, though no location holds a whole one.
+   * Units at all locations the shop sells from together: what an all-locations reorder point
+   * compares. Not the sum of `levels`: a set's parts can lie at different locations, and after a
+   * transfer they make whole ones.
    */
   available: number;
-  /** The variant's stock state in the shop: all locations together, never one location's. */
+  /** The variant's stock state in the shop: what one order line can have (issue 1775). */
   status: StockState;
 };
 
@@ -115,7 +117,6 @@ export function stockRow(
     const free = Math.min(...perItem.map((q) => q!.free));
     levels[id] = { stocked, reserved: Math.max(0, stocked - free) };
   }
-  const available = variantQty(v, sellable) ?? 0;
   return {
     variant_id: v.id,
     product_id: v.product_id,
@@ -127,8 +128,9 @@ export function stockRow(
         ? items[0]!.inventory_item_id
         : null,
     levels,
-    available,
-    status: stockOf(available, productInStockMin(v.product?.metadata) ?? shopMin).stock_state,
+    available: totalQty(v, sellable),
+    status: stockOf(variantQty(v, sellable), productInStockMin(v.product?.metadata) ?? shopMin)
+      .stock_state,
   };
 }
 

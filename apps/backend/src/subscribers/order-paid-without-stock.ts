@@ -35,6 +35,7 @@ export default async function orderPaidWithoutStock({
     fields: [
       "display_id",
       "sales_channel_id",
+      "items.id",
       "items.variant_id",
       "items.quantity",
       "items.title",
