@@ -77,11 +77,17 @@ async function waitingFiles(req: PayloadRequest, id: number): Promise<string[]> 
   return (rows as { input: { files: string[] } }[]).flatMap((job) => job.input.files);
 }
 
-/** Give back the jobs of a CMS process that stopped in the middle of one. They may run twice. */
-export async function releaseStuckImageJobs(payload: Payload): Promise<void> {
+/**
+ * Before each check of the queue: give back the jobs of a CMS process that stopped in the middle
+ * of one (they may run twice), and try those that gave up once more every day.
+ */
+export async function releaseImageJobs(payload: Payload): Promise<void> {
   await (payload.db as unknown as PostgresAdapter).drizzle.execute(
-    sql`UPDATE payload_jobs SET processing = false, updated_at = now()
-        WHERE task_slug = ${JOB} AND processing AND updated_at < now() - interval '10 minutes'`,
+    sql`UPDATE payload_jobs SET processing = false, has_error = false, updated_at = now()
+        WHERE task_slug = ${JOB} AND (
+          (processing AND updated_at < now() - interval '10 minutes') OR
+          (has_error AND updated_at < now() - interval '1 day')
+        )`,
   );
 }
 
@@ -133,8 +139,8 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
       { name: "image", type: "number", required: true },
       { name: "files", type: "text", hasMany: true, required: true },
     ],
-    // Tried again after 5, 10, 20, 40 and 80 minutes. Each failure logs the names; after the last
-    // one the job stays in the table, and deleting the image tries its files once more.
+    // Tried again after 5, 10, 20, 40 and 80 minutes. Each failure logs the names. Then
+    // once a day (releaseImageJobs), and when the image is deleted.
     retries: { attempts: 5, backoff: { type: "exponential", delay: 5 * 60_000 } },
     handler: async ({ input, req: { payload } }) => {
       const { files } = input;
