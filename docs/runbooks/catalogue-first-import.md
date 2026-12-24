@@ -60,7 +60,7 @@ imp() { dc run --rm --no-deps -v /srv/$P/import:/import medusa-server \
 imp dry-run        # writes nothing in the database
 ```
 
-Read `/srv/arvex-prod/import/import-report-<date>-dry-run.csv`: one row per product (create / skip, notes). The log line must match step 1: `1232 products: 1221 create, 0 update, 0 unchanged, 11 skip; 33 new categories, … 100 new brands`. Arvex has no `filter-pages.json`, so `0 new filter landing pages` is right.
+Read `/srv/arvex-prod/import/import-report-<date>T<time>-dry-run.csv`: one row per product (create / skip, notes). The log line must match step 1: `1232 products: 1221 create, 0 update, 0 unchanged, 11 skip; 33 new categories, … 100 new brands`. Arvex has no `filter-pages.json`, so `0 new filter landing pages` is right.
 
 ```sh
 ~/tech-ecommerce/infra/scripts/backup.sh /srv/arvex-prod manual

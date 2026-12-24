@@ -7,6 +7,7 @@ set -u
 domain=${1:?usage: check.sh <domain>}
 max=${UPTIME_MAX_SECONDS:-8}      # slower than this counts as a failure
 ua="technova-uptime-check (+github-actions)"
+fallback_until=20270131          # last day of the fallback for older releases (issue 1886)
 failed=0
 
 check() { # name url [name and url to check instead when the first one answers 404]
@@ -14,7 +15,7 @@ check() { # name url [name and url to check instead when the first one answers 4
   out=$(curl -sS -o /dev/null -A "$ua" --connect-timeout 5 --max-time 15 \
     -w '%{http_code} %{time_total}' "$2" 2>/dev/null) || out="000 15"
   code=${out%% *}; secs=${out##* }
-  if [ "$code" = 404 ] && [ $# = 4 ]; then check "$3" "$4"; return; fi
+  if [ "$code" = 404 ] && [ $# = 4 ] && [ "$(date -u +%Y%m%d)" -le "$fallback_until" ]; then check "$3" "$4"; return; fi
   if [ "$code" != 200 ] || ! awk -v s="$secs" -v m="$max" 'BEGIN{exit !(s<=m)}'; then ok=fail; failed=1; fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$ok" "$code" "$secs" "$2"
 }
@@ -32,6 +33,7 @@ cert() { # name host
 
 check home "https://$domain/"
 # A release from before issue 1872 has no /api/status: its cart summary is checked, as before.
+# After `fallback_until` every shop has it, and a 404 is a failure.
 check shop-status "https://$domain/api/status" cart-summary "https://$domain/api/cart/summary"
 check api-health "https://api.$domain/health"
 check sitemap "https://$domain/sitemap.xml"
