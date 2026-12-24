@@ -1,3 +1,4 @@
+import { publicStaffName } from "@technova/clients/staff-name";
 import { localeUrl } from "../../i18n/alternates.ts";
 import { slugify } from "../../payload/text.ts";
 import { authorPath, guidePath } from "./paths.ts";
@@ -40,7 +41,10 @@ export function safePublicHref(value: unknown): string | null {
   }
 }
 
-/** An internal CMS link, only when the related post or author was populated with a slug. */
+/**
+ * An internal CMS link, only when the related post or author was populated with a slug. An author
+ * whose name cannot be shown has no page (issue 1736), so the text stays without a link.
+ */
 export function internalGuideHref(node: unknown): string | null {
   if (!isRecord(node) || !isRecord(node.fields) || node.fields.linkType !== "internal") return null;
   const doc = isRecord(node.fields.doc) ? node.fields.doc : null;
@@ -48,7 +52,7 @@ export function internalGuideHref(node: unknown): string | null {
   const slug = value && typeof value.slug === "string" ? value.slug : "";
   if (!slug) return null;
   if (doc?.relationTo === "posts") return guidePath(slug);
-  if (doc?.relationTo === "authors") return authorPath(slug);
+  if (doc?.relationTo === "authors") return publicStaffName(value?.name) ? authorPath(slug) : null;
   return null;
 }
 

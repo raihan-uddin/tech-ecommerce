@@ -1,4 +1,4 @@
-import { publicStaffName } from "./staff-name.ts";
+import { checkedName, publicStaffName } from "./staff-name.ts";
 
 /**
  * The name customers see for another customer (follow-up of issue 1736): on reviews, questions and
@@ -13,8 +13,9 @@ import { publicStaffName } from "./staff-name.ts";
 export function publicCustomerName(name: unknown): string | null {
   const shown = publicStaffName(name);
   if (!shown) return null;
-  const plain = shown.normalize("NFKC");
-  if (!/\p{L}/u.test(plain.split(" ")[0]!)) return null;
+  // Checked without invisible characters (`checkedName`); the shown name keeps them.
+  const plain = checkedName(String(name)).trim();
+  if (!/\p{L}/u.test(plain.split(/\s+/)[0]!)) return null;
   if ((plain.match(/\p{N}/gu)?.length ?? 0) >= 3) return null;
   // An account id: cus_…, cusacc_…, user_….
   return /(^|[^a-z])[a-z]+_[0-9a-z]{20,}/i.test(plain) ? null : shown;

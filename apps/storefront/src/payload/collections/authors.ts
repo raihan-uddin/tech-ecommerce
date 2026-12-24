@@ -16,7 +16,12 @@ export const Authors: CollectionConfig = {
       type: "text",
       required: true,
       validate: validatePublicName,
-      admin: { description: "Customers see this name. An email address is never shown." },
+      admin: {
+        description: {
+          en: "Customers see this name. An email address is never shown.",
+          "bn-BD": "গ্রাহকরা এই নামটি দেখেন। ইমেইল ঠিকানা কখনো দেখানো হয় না।",
+        },
+      },
     },
     {
       name: "slug",

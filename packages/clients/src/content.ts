@@ -18,6 +18,7 @@ import {
   VIEW_360_MAX,
   VIEW_360_MIN,
 } from "./content-rules.ts";
+import { publicStaffName } from "./staff-name.ts";
 
 /**
  * What the admin content routes accept (issues 309, 304, 303): the metadata keys the storefront
@@ -90,6 +91,7 @@ export const CONTENT_MESSAGES = {
   series_label: "write the English label",
   date: "a real date such as 2026-12-22",
   future: "a date that is not in the future",
+  public_name: "a name customers may read, not an email address or a user id",
 } as const;
 const M = CONTENT_MESSAGES;
 
@@ -205,7 +207,9 @@ export const productContentSchema = z
     // The "Our take" shop note and the "Reviewed by" line (issue 1501).
     take_note: text(L.intro).optional(),
     take_note_bn: text(L.intro).optional(),
-    reviewed_by: line(L.name).optional(),
+    reviewed_by: line(L.name)
+      .refine((s) => s === "" || publicStaffName(s) !== null, M.public_name)
+      .optional(),
     reviewed_at: pastDate.optional(),
     compare_with: handles(L.compare_with).optional(),
     bought_with: handles(L.bought_with).optional(),

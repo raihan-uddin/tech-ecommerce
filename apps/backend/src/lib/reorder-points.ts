@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { REORDER_POINT_MODULE } from "../modules/reorder-point";
 import type ReorderPointModuleService from "../modules/reorder-point/service";
 import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
@@ -97,19 +97,37 @@ export async function listPoints(container: MedusaContainer): Promise<Point[]> {
 /**
  * Soft-deletes the points of variants that no longer exist. A variant left out of a product update
  * is removed without a `product-variant.deleted` event (issue 1736), so the subscriber
- * `reorder-point-cleanup` does not hear of it; the daily job calls this.
+ * `reorder-point-cleanup` does not hear of it; the daily job calls this. Such a variant leaves no
+ * row to prove it is gone, so an answer with holes must not count as one: nothing is deleted when
+ * no variant comes back, or when a second read of the missing ones finds any of them.
  */
 export async function removeOrphanPoints(container: MedusaContainer): Promise<number> {
   const service = container.resolve<ReorderPointModuleService>(REORDER_POINT_MODULE);
   const points = await service.listReorderPoints({}, { select: ["id", "variant_id"] });
   const ids = [...new Set(points.map((p) => p.variant_id))];
   if (!ids.length) return 0;
-  const variants = await container
-    .resolve(Modules.PRODUCT)
-    .listProductVariants({ id: ids }, { select: ["id"], take: null });
-  const known = new Set(variants.map((v) => v.id));
-  const orphans = points.filter((p) => !known.has(p.variant_id)).map((p) => p.id);
-  if (orphans.length) await service.softDeleteReorderPoints(orphans);
+  const existing = async (id: string[]) => {
+    const rows = await container
+      .resolve(Modules.PRODUCT)
+      .listProductVariants({ id }, { select: ["id"], take: null });
+    return new Set(rows.map((v) => v.id));
+  };
+  const known = await existing(ids);
+  const missing = ids.filter((id) => !known.has(id));
+  if (!missing.length) return 0;
+  const again = known.size ? await existing(missing) : null;
+  if (!again || again.size) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(
+        `[stock] reorder points not cleaned: the catalogue returned ${known.size} of ${ids.length} variants with a point` +
+          (again ? `, then ${again.size} of the missing ones` : ""),
+      );
+    return 0;
+  }
+  const gone = new Set(missing);
+  const orphans = points.filter((p) => gone.has(p.variant_id)).map((p) => p.id);
+  await service.softDeleteReorderPoints(orphans);
   return orphans.length;
 }
 

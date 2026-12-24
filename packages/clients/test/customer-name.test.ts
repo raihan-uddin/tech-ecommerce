@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { publicCustomerName } from "../src/customer-name.ts";
 
 describe("publicCustomerName (follow-up of issue 1736)", () => {
-  it.each(["Rahim U.", "Md U.", "রহিম উ.", "Rahim", "Mary-Ann O.", "Buyer 12"])(
+  it.each(["Rahim U.", "Md U.", "রহিম উ.", "Rahim", "Mary-Ann O.", "Buyer 12", "র\u200D্যাকি উ."])(
     "keeps %s",
     (name) => {
       expect(publicCustomerName(name)).toBe(name);
@@ -35,6 +35,8 @@ describe("publicCustomerName (follow-up of issue 1736)", () => {
     ["the first part in Bangla digits", "+৮৮০ উ."],
     ["a customer id", "cus_01JABCDEFGHJKMNPQRSTVWXYZ0"],
     ["an id without digits", "cus_ABCDEFGHJKMNPQRSTVWXYZAB"],
+    ["an id split by a zero-width space", "cus_\u200BABCDEFGHJKMNPQRSTVWXYZAB"],
+    ["an id split by a byte order mark", "cus_\uFEFFABCDEFGHJKMNPQRSTVWXYZAB"],
     ["a user id", "user_01JABCDEFGHJKMNPQRSTVWXYZ0"],
   ])("refuses %s", (_what, name) => {
     expect(publicCustomerName(name)).toBeNull();
