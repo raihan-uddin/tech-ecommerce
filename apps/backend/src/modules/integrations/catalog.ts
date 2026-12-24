@@ -331,6 +331,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   redx: {
     name: "RedX",
     category: "couriers",
+    edit_requires: "staff.manage", // the account decides where collected cash is paid out
     fields: [
       {
         key: "mode",
