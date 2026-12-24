@@ -114,7 +114,8 @@ export type ImportReportRow = {
  * Product `metadata` is returned by the Store API, so it holds storefront keys only (lead
  * decision on #654). ERP name, review flags and research confidence go to the import report;
  * the ERP id is `external_id`. `import_status` is the status the loader last set, so a re-import
- * can tell whether staff changed it.
+ * can tell whether staff changed it; the store filter hides it and `import_copy` from shoppers
+ * (product-privacy.ts).
  */
 export const PUBLIC_METADATA_KEYS = [
   "model_number",
