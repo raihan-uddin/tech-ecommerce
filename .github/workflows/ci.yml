@@ -46,12 +46,14 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           code=true backend=true storefront=true visual=true
-          if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename'); then
+          if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)'); then
             echo "$files"
             code=false backend=false storefront=false visual=false
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
+                # Before *.md: clients/<id>/content/*.md is the text of the shop's own pages.
+                clients/*) code=true backend=true storefront=true visual=true ;;
                 docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
@@ -340,8 +342,18 @@ jobs:
           for i in $(seq 90); do curl -fsS -o /dev/null http://localhost:9000/health && exit 0; sleep 1; done
           echo "backend did not start"; tail -80 "$GITHUB_WORKSPACE/backend.log"; exit 1
 
-      - name: Admin suite (sign-in per role, role smoke, axe)
-        run: pnpm --filter @technova/e2e test:admin
+      # Two commands, in this order: the first checks the shop as seeded, the second changes it. In
+      # one command a failure in the first would skip the second (Playwright project dependency).
+      - name: Admin suite, read only (sign-in per role, role smoke, axe)
+        id: read-only
+        run: pnpm --filter @technova/e2e test:admin --project=admin
+
+      # Uses the sessions the first command saved; its own folders keep both reports.
+      - name: Admin suite, cases that change the shop
+        if: ${{ !cancelled() && steps.read-only.outcome != 'skipped' }}
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/e2e/playwright-report/changes
+        run: pnpm --filter @technova/e2e test:admin --project=changes --no-deps --output=test-results/changes
 
       - name: Report on failure
         if: failure()
@@ -693,8 +705,9 @@ jobs:
   e2e-gate:
     # The main branch ruleset requires a check named "e2e (storefront + mock API)". The e2e job is a
     # matrix per client (issue 818), so this job keeps that name and passes only when every client's
-    # run passed, or when e2e was skipped (no storefront-side change, or a push).
-    needs: e2e
+    # run passed, or when e2e was rightly skipped: a push, or a PR whose change detection found no
+    # storefront-side change.
+    needs: [changes, e2e]
     if: ${{ always() }}
     name: e2e (storefront + mock API)
     runs-on: ubuntu-latest
@@ -707,7 +720,10 @@ jobs:
           echo "::error title=draft%3A heavy tests not run::Mark the pull request ready for review to run them."
           exit 1
 
-      - name: Every client's e2e run passed or was skipped
+      - name: Every client's e2e run passed or was rightly skipped
+        env:
+          RESULT: ${{ needs.e2e.result }}
+          SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
         run: |
-          echo "e2e result: ${{ needs.e2e.result }}"
-          [ "${{ needs.e2e.result }}" = "success" ] || [ "${{ needs.e2e.result }}" = "skipped" ]
+          echo "e2e: $RESULT, skipping allowed: $SKIP_OK"
+          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; }
