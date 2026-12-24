@@ -13,6 +13,10 @@ name: CI
 # A draft pull request runs only the lint/typecheck/test/build job (and the guardrails workflow).
 # Its heavy jobs are skipped and both gate jobs fail, so a draft never looks tested. "Ready for
 # review" starts a full run on the same commit.
+#
+# The heavy jobs wait for lint/typecheck/test/build and do not start when it fails (issue 1676: they
+# took 2,200 machine minutes a day for commits that failed it or were replaced meanwhile). A gate
+# job is then red: only the change detection can make a skipped heavy job right.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -21,8 +25,10 @@ on:
     paths-ignore: ["docs/**", "**/*.md"]
 
 concurrency:
+  # A new push to a pull request replaces its run. On main the run finishes and the newest merge
+  # waits for it (GitHub keeps one waiting run), so a broken main shows before a release.
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -62,6 +68,10 @@ jobs:
                 e2e/admin/*) code=true backend=true ;;
                 e2e/tests/visual* | e2e/mock/* | e2e/playwright.config.ts) code=true storefront=true visual=true ;;
                 e2e/*) code=true storefront=true ;;
+                # Unit tests run in the lint/build job. The browser specs read nothing of them but the
+                # helpers beside them; the cms-* tests need the CMS job's database.
+                apps/storefront/test/cms-*) code=true storefront=true ;;
+                apps/storefront/test/*.test.ts | apps/storefront/test/*.test.tsx) code=true ;;
                 apps/storefront/* | packages/ui/* | packages/tokens/*) code=true storefront=true visual=true ;;
                 # Run by cms-shop-role.test.ts in the CMS smoke job (issue 586).
                 infra/postgres/payload-shop.sql) code=true storefront=true ;;
@@ -156,8 +166,8 @@ jobs:
   backend-integration:
     # Medusa integration tests against real Postgres 17 + Redis 7 + Meilisearch (#9, #12, #161).
     # Pull requests only, to keep inside the free Actions minutes.
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    needs: [changes, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     # The whole suite took about 49 min of tests on 24 Dec: 8 to 9 min in each of six shards, plus
@@ -250,7 +260,7 @@ jobs:
     # The main branch ruleset requires a check named "backend integration tests". The job above is
     # a matrix of shards, so this job keeps that name. It passes when every shard passed, or when
     # the shards were rightly skipped: a push, or a PR whose change detection found no backend change.
-    needs: [changes, backend-integration]
+    needs: [changes, check, backend-integration]
     if: ${{ always() }}
     name: backend integration tests
     runs-on: ubuntu-latest
@@ -265,11 +275,15 @@ jobs:
 
       - name: Every shard passed or was rightly skipped
         env:
+          CHECK: ${{ needs.check.result }}
           RESULT: ${{ needs.backend-integration.result }}
           SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
         run: |
-          echo "shards: $RESULT, skipping allowed: $SKIP_OK"
-          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; }
+          echo "shards: $RESULT, skipping allowed: $SKIP_OK, lint/build: $CHECK"
+          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || {
+            [ "$CHECK" = "success" ] || echo "::error::Not tested: these tests start only after lint · typecheck · test · build has passed."
+            exit 1
+          }
 
   admin-e2e:
     # Playwright on the Medusa admin (issue 853): the BUILT backend (`medusa start`, as in
@@ -277,8 +291,8 @@ jobs:
     # e2e/admin/seed-staff.cjs. Role smoke per role and axe on every extension screen. Same area
     # as backend integration (backend, shared packages, client config, e2e/admin, anything
     # unrecognised); pull requests only. Not a required check yet: the lead decides.
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    needs: [changes, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: admin e2e (built backend + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -396,8 +410,8 @@ jobs:
   cms-smoke:
     # Payload CMS against a real, empty Postgres 17 (issue 1303): migrations, first owner, roles,
     # writers draft-only, last owner kept, password length, image limits. Pull requests only.
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+    needs: [changes, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: CMS smoke (Payload + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -464,8 +478,8 @@ jobs:
     # client's own build. The tests read the client's pages, home sections and landing pages from
     # clients/<CLIENT>/, and a spec for something the client does not have skips. A new client
     # folder needs a line here.
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+    needs: [changes, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     # Two jobs per client: the parts named in the matrix (E2E_PART, e2e/playwright.config.ts).
     name: e2e (${{ matrix.client }}, ${{ matrix.parts }})
     runs-on: ubuntu-latest
@@ -799,7 +813,7 @@ jobs:
     # matrix per client (issue 818), so this job keeps that name and passes only when every client's
     # run passed, or when e2e was rightly skipped: a push, or a PR whose change detection found no
     # storefront-side change.
-    needs: [changes, e2e]
+    needs: [changes, check, e2e]
     if: ${{ always() }}
     name: e2e (storefront + mock API)
     runs-on: ubuntu-latest
@@ -814,8 +828,12 @@ jobs:
 
       - name: Every client's e2e run passed or was rightly skipped
         env:
+          CHECK: ${{ needs.check.result }}
           RESULT: ${{ needs.e2e.result }}
           SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
         run: |
-          echo "e2e: $RESULT, skipping allowed: $SKIP_OK"
-          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; }
+          echo "e2e: $RESULT, skipping allowed: $SKIP_OK, lint/build: $CHECK"
+          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || {
+            [ "$CHECK" = "success" ] || echo "::error::Not tested: these tests start only after lint · typecheck · test · build has passed."
+            exit 1
+          }
