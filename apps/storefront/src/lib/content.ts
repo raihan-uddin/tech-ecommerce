@@ -18,6 +18,7 @@ import {
   type Weekday,
 } from "./data/settings.ts";
 import { pageMarked } from "./markdown.ts";
+import { formatHours } from "./opening-hours.ts";
 import { shopReadsCms } from "../payload/enabled.ts";
 import { routes } from "./routes.ts";
 import { site, siteUrl } from "./site.ts";
@@ -110,7 +111,7 @@ export async function contentValues(
       hours: s?.opening_hours
         ?.map(
           (h) =>
-            `${days(h.day as Weekday)} ${h.closed ? t("closed") : `${h.open ?? ""}–${h.close ?? ""}`}`,
+            `${days(h.day as Weekday)} ${h.closed ? t("closed") : formatHours(h.open ?? "", h.close ?? "", locale)}`,
         )
         .join(", "),
       "legal.tradeLicence": s?.legal?.trade_licence,

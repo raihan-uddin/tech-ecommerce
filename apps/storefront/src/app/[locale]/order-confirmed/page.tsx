@@ -11,6 +11,7 @@ import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
 import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
+import { formatHours } from "../../../lib/opening-hours.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
@@ -187,7 +188,9 @@ export default async function OrderConfirmedPage({ params }: Props) {
 
         <p className="max-w-prose text-body text-fg-secondary">
           {pickup ? t("pickupCall", { phone }) : t("codCall", { phone })}
-          {order.email ? <> {t("emailSent", { email: order.email })}</> : null}
+          {order.email ? (
+            <> {t(pickup ? "emailSentPickup" : "emailSent", { email: order.email })}</>
+          ) : null}
         </p>
 
         <div className="mt-2 flex w-full flex-col items-center justify-center gap-3 md:w-auto md:flex-row">
@@ -289,7 +292,7 @@ export default async function OrderConfirmedPage({ params }: Props) {
                   <div key={h.day} className="contents">
                     <dt>{tDays(h.day as Weekday)}</dt>
                     <dd className="tabular-nums">
-                      {h.closed ? t("closed") : `${h.open ?? ""}–${h.close ?? ""}`}
+                      {h.closed ? t("closed") : formatHours(h.open ?? "", h.close ?? "", locale)}
                     </dd>
                   </div>
                 ))}

@@ -213,6 +213,20 @@ test("Add All to Cart names what it skipped; Share List copies the list; বা�
   );
   await expect(page.getByRole("button", { name: "সব কার্টে যোগ করুন" })).toBeVisible();
   await expect(page.getByRole("button", { name: "তালিকা শেয়ার করুন" })).toBeVisible();
+  // Every button of a card stays inside it, the heart beside a long Bangla label too (issue 2141).
+  const outside = await page
+    .getByTestId("product-grid")
+    .locator(":scope > li")
+    .evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const edge = card.getBoundingClientRect().right + 0.5;
+        return [...card.querySelectorAll("a, button")]
+          .filter((el) => el.getBoundingClientRect().width > 0)
+          .filter((el) => el.getBoundingClientRect().right > edge)
+          .map((el) => el.getAttribute("aria-label") ?? el.textContent);
+      }),
+    );
+  expect(outside).toEqual([]);
   expect(await axeViolations(page)).toEqual([]);
 });
 

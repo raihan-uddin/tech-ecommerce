@@ -59,6 +59,9 @@ import {
   thresholdHelp,
   TIME_ERROR,
   timeInputValue,
+  addressPreview,
+  blankDay,
+  repeatedInStreet,
   courierErrors,
   couriersValue,
   trackableCouriers,
@@ -230,6 +233,37 @@ function AddressField({ ctx, part, label }: { ctx: FormCtx; part: string; label:
       <Field ctx={ctx} path={`address.en.${part}`} label={inLang(label, "en")} />
       <Field ctx={ctx} path={`address.bn.${part}`} label={inLang(label, "bn")} lang="bn" />
     </>
+  );
+}
+
+/** The address as the shop will write it, and a warning when a box repeats what Street says. */
+function AddressPreview({ address }: { address: BusinessSettings["address"] }) {
+  const { t } = useLang();
+  const lines = [
+    { lang: "en", line: addressPreview(address.en), label: { en: "English", bn: "ইংরেজি" } },
+    { lang: "bn", line: addressPreview(address.bn), label: { en: "Bangla", bn: "বাংলা" } },
+  ].filter((l) => l.line);
+  const repeated = [...repeatedInStreet(address.en), ...repeatedInStreet(address.bn)];
+  if (!lines.length) return null;
+  return (
+    <div className="flex flex-col gap-y-2 md:col-span-2" data-testid="address-preview">
+      <Text size="small" weight="plus">
+        {t({ en: "How the shop shows the address", bn: "দোকানে ঠিকানা যেভাবে দেখাবে" })}
+      </Text>
+      {lines.map((l) => (
+        <Text key={l.lang} size="small" className="text-ui-fg-subtle">
+          {t(l.label)}: <span lang={l.lang}>{l.line}</span>
+        </Text>
+      ))}
+      {repeated.length > 0 && (
+        <InlineTip variant="warning" label={t({ en: "Written twice", bn: "দুইবার লেখা হয়েছে" })}>
+          {t({
+            en: `Street already says ${repeated.map((r) => `“${r}”`).join(", ")}. Take it out of Street, or empty the other box.`,
+            bn: `রোডের ঘরে ${repeated.map((r) => `“${r}”`).join(", ")} আগে থেকেই লেখা আছে। রোডের ঘর থেকে তা মুছুন, অথবা অন্য ঘরটি ফাঁকা রাখুন।`,
+          })}
+        </InlineTip>
+      )}
+    </div>
   );
 }
 
@@ -414,6 +448,7 @@ function BusinessForm(props: {
         {ADDRESS_PARTS.map((p) => (
           <AddressField key={p.key} ctx={ctx} part={p.key} label={p.label} />
         ))}
+        <AddressPreview address={value.address} />
         <Field
           ctx={ctx}
           path="address.country"
@@ -518,6 +553,14 @@ function BusinessForm(props: {
               {errors[`opening_hours.${i}`] && (
                 <Text size="xsmall" className="text-ui-fg-error">
                   {t(errors[`opening_hours.${i}`]!)}
+                </Text>
+              )}
+              {blankDay(h) && (
+                <Text size="xsmall" className="text-ui-tag-orange-text" data-testid="day-no-times">
+                  {t({
+                    en: "No times yet: the shop does not show this day. Add both times, or switch the day off.",
+                    bn: "সময় দেওয়া হয়নি: দোকানে এই দিনটি দেখাবে না। দুটি সময়ই দিন, অথবা দিনটি বন্ধ করুন।",
+                  })}
                 </Text>
               )}
             </div>
@@ -1414,7 +1457,10 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
                   <Input
                     id={`courier-${c.code}`}
                     type="url"
-                    placeholder="https://…{tracking_number}"
+                    placeholder={t({
+                      en: "e.g. https://courier.example/track/{tracking_number}",
+                      bn: "যেমন: https://courier.example/track/{tracking_number}",
+                    })}
                     value={edits[c.code] ?? ""}
                     aria-invalid={!!errors[c.code]}
                     onChange={(e) => setEdits({ ...edits, [c.code]: e.target.value })}

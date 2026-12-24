@@ -99,6 +99,9 @@ function ProductItem({
     : {};
   // The heart (issue 196): the product's one variant, or on the wishlist page the saved one.
   const heartVariant = saved?.variant_id ?? p.variantId;
+  // On the wishlist page a phone card has the heart beside its button: a long label ("স্টকে এলে
+  // জানান") takes two lines there, so the heart stays inside the card (issue 2141).
+  const beside = saved ? "max-md:whitespace-normal max-md:text-center" : undefined;
   const dropped = saved && !p.hasOptions ? priceDropAmount(saved.added_amount, p.price) : 0;
   return (
     <ProductCard
@@ -231,7 +234,7 @@ function ProductItem({
                   aria-label={t("cardSeeNewerFor", { title: p.title })}
                   data-testid="card-see-newer"
                   // 40 px with its border, as Notify me.
-                  className="tap-target py-2.25! max-md:min-h-10!"
+                  className={cx("tap-target py-2.25! max-md:min-h-10!", beside)}
                 >
                   {t("cardSeeNewer")}
                 </ButtonLink>
@@ -260,7 +263,7 @@ function ProductItem({
                     href={href(p.path, locale)}
                     block
                     aria-label={t("chooseOptionsFor", { title: p.title })}
-                    className="tap-target max-md:min-h-10!"
+                    className={cx("tap-target max-md:min-h-10!", beside)}
                   >
                     {t("chooseOptions")}
                   </ButtonLink>
@@ -275,7 +278,7 @@ function ProductItem({
                       block
                       aria-label={t("notifyMeFor", { title: p.title })}
                       // 40 px with its border, as Add to Cart (Figma draws the border inside).
-                      className="tap-target py-2.25! max-md:min-h-10!"
+                      className={cx("tap-target py-2.25! max-md:min-h-10!", beside)}
                     >
                       {t("notifyMe")}
                     </ButtonLink>
@@ -290,7 +293,7 @@ function ProductItem({
                         block
                         icon={<IconPhone size={16} />}
                         aria-label={t("callNowFor", { title: p.title })}
-                        className="tap-target py-2.25! max-md:min-h-10!"
+                        className={cx("tap-target py-2.25! max-md:min-h-10!", beside)}
                       >
                         {t("callNow")}
                       </ButtonLink>

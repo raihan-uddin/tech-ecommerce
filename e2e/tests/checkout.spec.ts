@@ -189,7 +189,7 @@ test("issue 1283: Contact, then Delivery with Home delivery chosen and its addre
   expect(Math.abs((await top(page, /Store Pickup/)) - pickupBefore)).toBeLessThan(2);
   const pickup = page.getByRole("radio", { name: /Store Pickup/ });
   await expect(pickup).toHaveAccessibleName(/Shop 1, 1st floor, Sample Tower, Dhaka/);
-  await expect(pickup).toHaveAccessibleName(/Open Sat.*10:00–20:00/);
+  await expect(pickup).toHaveAccessibleName(/Open Sat.*10:00 AM – 8:00 PM/);
   await expect(summary.getByText("FREE", { exact: true })).toBeVisible();
 
   // Back to Home delivery: what was typed is still there, and so is its fee.
@@ -545,6 +545,7 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   const phone = newPhone();
   await toCheckout(page, isMobile);
   await contact(page, phone);
+  await page.getByLabel("Email (optional)").fill("rahim@example.com");
   await page.getByRole("radio", { name: /Store Pickup/ }).check();
   await expect(page.getByLabel("Division")).toBeHidden();
   await expect(page.getByRole("radio", { name: /Pay at showroom/ })).toBeChecked();
@@ -560,6 +561,11 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   await expect(
     page.getByText(`We'll call ${phone} when your order is ready to collect.`),
   ).toBeVisible();
+  // The email sentence speaks of collecting too: a pickup order is never sent (issue 2141).
+  await expect(
+    page.getByText("We will email you when your order is ready to collect."),
+  ).toBeVisible();
+  await expect(page.getByText(/when your order is sent/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Our showroom" })).toBeVisible();
   // A pickup order is never shipped or delivered: its own three steps.
   await expect(page.getByRole("list", { name: "Order progress" }).getByRole("listitem")).toHaveText(
