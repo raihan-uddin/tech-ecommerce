@@ -52,7 +52,7 @@ export function SpecImportCard({ onDone }: { onDone: () => void }) {
       <Text size="small" className="text-ui-fg-subtle">
         {t({
           en: "First column handle (or sku), then one column per attribute key, e.g. handle,resolution_mp,lens. One product per line. An empty cell keeps the value, - clears it, several values are written a|b, yes/no for on/off. At most 2000 lines.",
-          bn: "প্রথম কলাম handle (অথবা sku), তারপর প্রতিটি অ্যাট্রিবিউট কী-এর জন্য একটি কলাম, যেমন handle,resolution_mp,lens। প্রতি লাইনে একটি পণ্য। ফাঁকা ঘর আগের মান রাখে, - মান মুছে দেয়, একাধিক মান a|b লিখুন, চালু/বন্ধের জন্য yes/no। সর্বোচ্চ ২০০০ লাইন।",
+          bn: "প্রথম কলাম handle (অথবা sku), তারপর প্রতিটি অ্যাট্রিবিউট কী-এর জন্য একটি কলাম, যেমন handle,resolution_mp,lens। প্রতি লাইনে একটি পণ্য। ফাঁকা ঘর আগের মান রাখে, - মান মুছে দেয়, একাধিক মান a|b লিখুন, চালু/বন্ধের জন্য yes/no। সর্বোচ্চ 2000 লাইন।",
         })}
       </Text>
       <input

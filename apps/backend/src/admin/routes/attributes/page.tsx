@@ -253,7 +253,7 @@ function AttributeDrawer({
                     <Label htmlFor="a-group-key">
                       {t({
                         en: "Group key (a-z, 0-9, - or _; up to 40)",
-                        bn: "গ্রুপ কী (a-z, 0-9, - বা _; সর্বোচ্চ ৪০)",
+                        bn: "গ্রুপ কী (a-z, 0-9, - বা _; সর্বোচ্চ 40)",
                       })}
                     </Label>
                     <Input
@@ -297,7 +297,7 @@ function AttributeDrawer({
                   </div>
                   <div className="flex flex-col gap-y-1">
                     <Label htmlFor="a-group-rank">
-                      {t({ en: "Position (0-999)", bn: "অবস্থান (০-৯৯৯)" })}
+                      {t({ en: "Position (0-999)", bn: "অবস্থান (0-999)" })}
                     </Label>
                     <Input
                       id="a-group-rank"
