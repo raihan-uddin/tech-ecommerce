@@ -268,6 +268,22 @@ describe("admin route table (#284)", () => {
     expect(satisfies(role("writer"), n)).toBe(false);
   });
 
+  it("courier price and area look-ups: every default role that packs orders, nobody else", () => {
+    for (const path of ["/admin/couriers/pathao/quote", "/admin/couriers/pathao/areas"]) {
+      expect(findRule("GET", path)?.need).toEqual({ all: ["orders.fulfil"] });
+    }
+    const roles = Object.entries(MATRIX.roles)
+      .filter(([, r]) => r.permissions.includes("orders.fulfil"))
+      .map(([name]) => name);
+    expect(roles.sort()).toEqual([
+      "developer",
+      "manager",
+      "order_manager",
+      "owner",
+      "warehouse_stock",
+    ]);
+  });
+
   it("order money: a price in a draft order or order edit also needs prices.edit (B3)", async () => {
     expect(await need("POST", "/admin/draft-orders", { email: "a@b.c" })).toEqual({
       all: ["orders.create"],

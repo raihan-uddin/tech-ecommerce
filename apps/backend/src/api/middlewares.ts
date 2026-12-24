@@ -60,7 +60,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
-import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
+import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { ReturnRequestBody } from "./store/orders/[id]/return-request/route";
@@ -80,6 +80,7 @@ import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-p
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import {
+  dropServerParcelKeys,
   holdOrderLock,
   orderInBody,
   orderInPath,
@@ -87,6 +88,7 @@ import {
   orderOfReturn,
   refuseOpenChange,
   refuseUnusedOrderRoute,
+  refuseWhileBooking,
 } from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -685,31 +687,6 @@ export async function clearOutdatedContentStatus(
   }
 }
 
-/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
-export function hideLoaderMetadata(
-  _req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const strip = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(strip);
-    if (!v || typeof v !== "object" || v instanceof Date) return v;
-    return Object.fromEntries(
-      Object.entries(v).map(([k, x]) => {
-        if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
-          const rest = { ...(x as Record<string, unknown>) };
-          delete rest.seo_noindex_auto;
-          return [k, rest];
-        }
-        return [k, strip(x)];
-      }),
-    );
-  };
-  const json = res.json.bind(res);
-  res.json = (body: unknown) => json(strip(body));
-  next();
-}
-
 /** Invoice PDFs: 30 per staff member and 120 per IP in 15 minutes. */
 const invoiceLimit = (name: string) =>
   rateLimit({
@@ -784,7 +761,8 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    // customerFacingAnswers: store answers carry only customer-facing order fields and product
+    // metadata.
     {
       matcher: "/store/*",
       middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
@@ -1155,7 +1133,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      middlewares: [requireTrackingNumber],
+      middlewares: [requireTrackingNumber, holdOrderLock(orderInPath), refuseWhileBooking],
     },
     {
       // Own orders only (#624): the route also checks the order's customer.
@@ -1213,6 +1191,17 @@ export default defineMiddlewares({
     {
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [dropServerParcelKeys, holdOrderLock(orderInPath)],
+    },
+    { matcher: "/admin/fulfillments", methods: ["POST"], middlewares: [dropServerParcelKeys] },
+    {
+      matcher: "/admin/fulfillments/:id/shipment",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath)],
     },
@@ -2061,7 +2050,7 @@ export default defineMiddlewares({
       matcher: "/hooks/couriers/:courier",
       methods: ["POST"],
       bodyParser: { sizeLimit: "16kb" },
-      middlewares: CALLBACK_RATE_LIMITS.map(rateLimit),
+      middlewares: [hideCallbackQuery, ...CALLBACK_RATE_LIMITS.map(rateLimit)],
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },
@@ -2163,17 +2152,16 @@ export default defineMiddlewares({
     // How each cart line is sold (issue 840): `sale_unit` on every line.
     { matcher: "/store/carts", middlewares: [addStoreSaleUnits] },
     { matcher: "/store/carts/*", middlewares: [addStoreSaleUnits] },
-    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65); how
-    // each variant is sold (issue 840).
+    // Stock state instead of the exact quantity (#182); how each variant is sold (issue 840).
     {
       matcher: "/store/products",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
     {
       matcher: "/store/products/:id",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock],
     },
   ],
 });

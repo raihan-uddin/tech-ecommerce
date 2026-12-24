@@ -270,6 +270,30 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
           .regex(/^\d{1,2}(\.\d)?$/, "a weight looks like 0.5 or 2")
           .refine((v) => Number(v) >= 0.5 && Number(v) <= 10, "between 0.5 and 10 kg"),
       },
+      // Webhook (optional): Pathao then tells the store at once that a parcel moved. The three
+      // values are typed or shown on Pathao's Developer API page, under Webhook Integration.
+      {
+        key: "webhook_secret",
+        label: "Webhook secret (the one typed on Pathao's Webhook Integration page)",
+        label_bn: "ওয়েবহুক সিক্রেট (Pathao-এর Webhook Integration পেজে যেটি লেখা হয়েছে)",
+        secret: true,
+        schema: z.string().min(16).max(200),
+      },
+      {
+        key: "webhook_header_name",
+        label: "Webhook answer header name (shown by Pathao)",
+        label_bn: "ওয়েবহুকের উত্তরের হেডারের নাম (Pathao দেখায়)",
+        schema: z
+          .string()
+          .regex(/^[A-Za-z0-9-]{1,100}$/, "a header name: letters, digits, hyphens"),
+      },
+      {
+        key: "webhook_header_value",
+        label: "Webhook answer header value (shown by Pathao)",
+        label_bn: "ওয়েবহুকের উত্তরের হেডারের মান (Pathao দেখায়)",
+        secret: true,
+        schema: z.string().regex(/^[\x21-\x7e]{1,200}$/, "a header value without spaces"),
+      },
     ],
   },
   steadfast: {
@@ -300,6 +324,98 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         secret: true,
         required: true,
         schema: z.string().min(8).max(500),
+      },
+    ],
+  },
+  // RedX (#474). The sandbox has its own host and token (RedX's developer page shows both).
+  redx: {
+    name: "RedX",
+    category: "couriers",
+    edit_requires: "staff.manage", // the account decides where collected cash is paid out
+    fields: [
+      {
+        key: "mode",
+        label: "Mode (off, sandbox or live)",
+        label_bn: "মোড (বন্ধ, স্যান্ডবক্স বা লাইভ)",
+        required: true,
+        schema: z.enum(["off", "sandbox", "live"]),
+      },
+      {
+        key: "api_token",
+        label: "API token (from RedX's developer page, for the chosen mode)",
+        label_bn: "API টোকেন (RedX-এর ডেভেলপার পেজ থেকে, নির্বাচিত মোডের জন্য)",
+        secret: true,
+        required: true,
+        schema: z.string().regex(/^[\x21-\x7e]{20,2000}$/, "the token, without spaces"),
+      },
+      {
+        key: "pickup_store_id",
+        label: "Pickup store ID (empty: RedX's default pickup store)",
+        label_bn: "পিকআপ স্টোর আইডি (ফাঁকা থাকলে RedX-এর ডিফল্ট পিকআপ স্টোর)",
+        schema: z.string().regex(/^\d{1,12}$/, "the pickup store ID is a number"),
+      },
+      {
+        key: "default_weight_g",
+        label: "Parcel weight in grams (500 when empty)",
+        label_bn: "পার্সেলের ওজন, গ্রামে (ফাঁকা থাকলে 500)",
+        schema: z
+          .string()
+          .regex(/^\d{2,5}$/, "a weight in grams looks like 500")
+          .refine((v) => Number(v) >= 50 && Number(v) <= 50000, "between 50 and 50000 grams"),
+      },
+      // Webhook (optional): RedX then tells the store at once that a parcel moved. The token is
+      // made up here and goes at the end of the callback address saved on RedX's page.
+      {
+        key: "webhook_token",
+        label: "Webhook token (your own; goes in the callback address as ?token=…)",
+        label_bn: "ওয়েবহুক টোকেন (নিজের তৈরি; কলব্যাক ঠিকানায় ?token=… হিসেবে বসে)",
+        secret: true,
+        schema: z.string().regex(/^[A-Za-z0-9_-]{24,200}$/, "24+ letters, digits, - or _"),
+      },
+    ],
+  },
+  // eCourier (#480). Staging and live each have their own keys (eCourier gives them on request).
+  ecourier: {
+    name: "eCourier",
+    category: "couriers",
+    edit_requires: "staff.manage", // the account decides where collected cash is paid out
+    fields: [
+      {
+        key: "mode",
+        label: "Mode (off, sandbox or live)",
+        label_bn: "মোড (বন্ধ, স্যান্ডবক্স বা লাইভ)",
+        required: true,
+        schema: z.enum(["off", "sandbox", "live"]),
+      },
+      {
+        key: "api_key",
+        label: "API key",
+        label_bn: "API কী",
+        secret: true,
+        required: true,
+        schema: z.string().regex(/^[\x21-\x7e]{4,200}$/, "the key, without spaces"),
+      },
+      {
+        key: "api_secret",
+        label: "API secret",
+        label_bn: "API সিক্রেট",
+        secret: true,
+        required: true,
+        schema: z.string().regex(/^[\x21-\x7e]{4,200}$/, "the secret, without spaces"),
+      },
+      {
+        key: "user_id",
+        label: "User ID (the eCourier login ID)",
+        label_bn: "ইউজার আইডি (eCourier-এর লগইন আইডি)",
+        required: true,
+        schema: z.string().regex(/^[\x21-\x7e]{2,60}$/, "the login ID, without spaces"),
+      },
+      {
+        key: "package_code",
+        label: "Package code (from eCourier's package list, like #2505)",
+        label_bn: "প্যাকেজ কোড (eCourier-এর প্যাকেজ তালিকা থেকে, যেমন #2505)",
+        required: true,
+        schema: z.string().regex(/^#?[A-Za-z0-9_-]{1,20}$/, "a package code looks like #2505"),
       },
     ],
   },

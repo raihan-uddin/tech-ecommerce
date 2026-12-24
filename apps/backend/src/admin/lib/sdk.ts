@@ -48,6 +48,29 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).
+  "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
+    "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি কুরিয়ারের ওয়েবসাইটে বুক করুন।",
+  "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.":
+    "এই অর্ডারের আগের একটি পার্সেল এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। আবার বুক করার আগে কুরিয়ার পোর্টালে দেখে নিন।",
+  "This parcel has a test booking that was not finished. Click the courier's Book button to finish it, or cancel this parcel here and pack it again.":
+    "এই পার্সেলের একটি টেস্ট বুকিং শেষ হয়নি। শেষ করতে কুরিয়ারের বুক করার বাটনে ক্লিক করুন, অথবা এখানে এই পার্সেলটি বাতিল করে আবার প্যাক করুন।",
+  "The courier was switched between test and live mode since this page was opened. Nothing was booked: check the button and click it again.":
+    "এই পেজ খোলার পর কুরিয়ারটি টেস্ট ও লাইভ মোডের মধ্যে বদলানো হয়েছে। কিছুই বুক হয়নি: বাটনটি দেখে নিয়ে আবার ক্লিক করুন।",
+  "This parcel was booked while the courier was in the other mode (test or live). Switch the mode back to go on with it, or handle it by hand on the courier's website.":
+    "কুরিয়ার অন্য মোডে (টেস্ট বা লাইভ) থাকার সময় এই পার্সেলটি বুক হয়েছিল। কাজ চালিয়ে যেতে কুরিয়ারটি আগের মোডে ফিরিয়ে নিন, অথবা কুরিয়ারের ওয়েবসাইটে গিয়ে কাজটি করুন।",
+  "The courier gave no clear answer. The parcel may or may not be cancelled: check it on the courier's website.":
+    "কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বাতিল হয়েও থাকতে পারে, নাও হতে পারে: কুরিয়ারের ওয়েবসাইটে দেখে নিন।",
+  "This parcel is being booked with a courier right now. Wait two minutes, open the order again, and mark it shipped by hand only if it was not booked.":
+    "এই পার্সেলটি এখনই কুরিয়ারে বুক হচ্ছে। দুই মিনিট অপেক্ষা করে অর্ডারটি আবার খুলুন। বুক না হয়ে থাকলে তবেই ট্র্যাকিং নম্বর লিখে “কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন” বাটনে ক্লিক করুন।",
+  "This parcel is already shipped or cancelled.":
+    "এই পার্সেলটি আগেই কুরিয়ারে দেওয়া হয়েছে বা বাতিল হয়েছে।",
+  "The delivery address has no valid mobile number. Book this parcel by hand.":
+    "ডেলিভারির ঠিকানায় সঠিক মোবাইল নম্বর নেই। পার্সেলটি কুরিয়ারের ওয়েবসাইটে বুক করুন।",
+  "This courier is not set up for booking from here. Book by hand.":
+    "এই কুরিয়ার এখান থেকে বুক করার জন্য সেট করা হয়নি। কুরিয়ারের ওয়েবসাইটে বুক করুন।",
+  "This courier cannot cancel a parcel from here. Cancel it on its website.":
+    "এই কুরিয়ারের পার্সেল এখান থেকে বাতিল করা যায় না। কুরিয়ারের ওয়েবসাইটে বাতিল করুন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
@@ -76,14 +99,21 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // The public staff name (issue 1736): api/admin/reviews/helpers.ts, lib/comparisons.ts
+  "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.":
+    "আগে আপনার প্রোফাইলে নাম দিন (সর্বোচ্চ 80 অক্ষর): পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
+  "The name in your profile cannot be an email address or a user id: the product page shows it with the answer.":
+    "আপনার প্রোফাইলের নাম ইমেইল ঠিকানা বা ইউজার আইডি হতে পারবে না: পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
+  "The author name cannot be an email address or a user id: customers see it.":
+    "লেখকের নাম ইমেইল ঠিকানা বা ইউজার আইডি হতে পারবে না: গ্রাহকরা এটি দেখেন।",
   // src/lib/connector-lock.ts
   "Someone else is changing this integration right now. Nothing was saved. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই ইন্টিগ্রেশন পরিবর্তন করছেন। কিছু সেভ হয়নি। একটু পরে আবার চেষ্টা করুন।",
   "This integration was changed while the test ran. Test it again.":
     "টেস্ট চলার সময় এই ইন্টিগ্রেশনটি পরিবর্তন করা হয়েছে। আবার টেস্ট করুন।",
   // src/lib/builder-settings.ts (issue 606)
-  "A glass door needs a U-bracket, and this product's Bracket type is not U.":
-    "কাচের দরজায় U-ব্র্যাকেট লাগে, কিন্তু এই পণ্যের ব্র্যাকেটের ধরন U নয়।",
+  "A glass door needs a U-bracket, and this product's Bracket type is not set to U.":
+    "কাচের দরজায় U-ব্র্যাকেট লাগে, কিন্তু এই পণ্যের ব্র্যাকেটের ধরন U দেওয়া নেই।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -102,8 +132,25 @@ const KNOWN_BN: Record<string, string> = {
     "আপনার রোলে শুধু নিজের লোকেশনের স্টক বদলানো যায়।",
 };
 
-/** Known server messages with a number in them (written as the server sends it). */
-const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
+/** Known server messages with a number or name in them (written as the server sends it). */
+const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
+  // The courier's own error comes first, then what to do about it (lib/courier-api/booking.ts).
+  [
+    /^[\s\S]*The parcel may still have been booked: check the courier portal for reference (.+) before booking again\.$/,
+    (n) =>
+      `কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বুক হয়েও থাকতে পারে: আবার বুক করার আগে কুরিয়ার পোর্টালে ${n} রেফারেন্সটি খুঁজুন।`,
+  ],
+  [
+    /^An earlier booking got no clear answer\. Check the courier portal for reference (.+) before booking again\.$/,
+    (n) =>
+      `আগের বুকিংয়ের স্পষ্ট উত্তর পাওয়া যায়নি। আবার বুক করার আগে কুরিয়ার পোর্টালে ${n} রেফারেন্সটি খুঁজুন।`,
+  ],
+  // `alreadyBooked` in lib/courier-api/booking.ts.
+  [
+    /^This parcel is already booked with a courier \((.+)\)\. Mark it shipped with exactly that tracking number\. To send it another way, cancel it on the courier's website, cancel this parcel here and pack it again\.$/,
+    (n) =>
+      `এই পার্সেলটি আগেই কুরিয়ারে বুক করা হয়েছে (${n})। ঠিক এই ট্র্যাকিং নম্বর দিয়েই কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন। অন্যভাবে পাঠাতে চাইলে কুরিয়ারের ওয়েবসাইটে বাতিল করুন, এখানে এই পার্সেলটি বাতিল করুন, তারপর আবার প্যাক করুন।`,
+  ],
   [
     /^Only (\d+) can be moved from this location \(stocked minus reserved\)\.$/,
     (n) => `এই লোকেশন থেকে সর্বোচ্চ ${n}টি স্থানান্তর করা যাবে (মোট স্টক থেকে সংরক্ষিত বাদে)।`,
@@ -116,13 +163,27 @@ const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
     /^You can stop emails for (\d+) addresses an hour\. Try again later\.$/,
     (n) => `এক ঘণ্টায় সর্বোচ্চ ${n}টি ঠিকানার ইমেইল বন্ধ করা যায়। পরে আবার চেষ্টা করুন।`,
   ],
+  // src/lib/builder-settings.ts (issue 606): the labels of the `door_part` attribute
+  [
+    /^(.+) is not marked as "(.+)"\. Set its "Part of a door" value first, or choose another product\.$/,
+    (title, part) =>
+      `${title}-এর "দরজার অংশ" ঘরে "${DOOR_PART_BN[part!] ?? part}" দেওয়া নেই। আগে সেটি ঠিক করুন, অথবা অন্য পণ্য বেছে নিন।`,
+  ],
 ];
+
+const DOOR_PART_BN: Record<string, string> = {
+  "Exit button": "এক্সিট বাটন",
+  Lock: "লক",
+  "Lock bracket": "লকের ব্র্যাকেট",
+  "Power supply": "পাওয়ার সাপ্লাই",
+  "Backup battery": "ব্যাকআপ ব্যাটারি",
+};
 
 function knownBn(en: string): string | undefined {
   if (KNOWN_BN[en]) return KNOWN_BN[en];
-  for (const [pattern, bn] of KNOWN_BN_WITH_NUMBER) {
-    const n = pattern.exec(en)?.[1];
-    if (n !== undefined) return bn(n);
+  for (const [pattern, bn] of KNOWN_BN_WITH_VALUES) {
+    const found = pattern.exec(en);
+    if (found) return bn(...found.slice(1));
   }
   return undefined;
 }

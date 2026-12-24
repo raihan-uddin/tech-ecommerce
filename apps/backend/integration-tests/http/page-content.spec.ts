@@ -8,6 +8,7 @@ import {
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { setProductionDomains } from "../../src/lib/indexnow";
+import { orderToken } from "../../src/lib/order-access";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
@@ -447,6 +448,14 @@ medusaIntegrationTestRunner({
         const storeProduct = async () =>
           (await store("/store/products?handle=bullet-4mp&fields=id,handle,metadata")).data
             .products[0];
+        /** What staff read: with the content mark, which the Store API leaves out (issue 1739). */
+        const staffMetadata = async () =>
+          (
+            await api.get(`/admin/products/${productId}?fields=id,metadata`, {
+              headers: staff.owner,
+              ...ok,
+            })
+          ).data.product.metadata;
         const untouched = { features: ["Night vision"], seo_title: "Old title" };
 
         it("saves the keys the product page reads; the Store API returns them; audited; cache dropped", async () => {
@@ -516,6 +525,86 @@ medusaIntegrationTestRunner({
           expect((await storeProduct()).metadata).toEqual(untouched);
         });
 
+        it("a reviewed-by email saved before the rule does not reach the Store API (issue 1736)", async () => {
+          const products = getContainer().resolve(Modules.PRODUCT);
+          const { metadata } = await products.retrieveProduct(productId);
+          const save = (reviewed_by: string) =>
+            products.updateProducts(productId, { metadata: { ...metadata, reviewed_by } });
+          await save("staff@example.test");
+          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect((await products.retrieveProduct(productId)).metadata).toMatchObject({
+            reviewed_by: "staff@example.test", // the stored value stays
+          });
+          await save("Sales team");
+          expect((await storeProduct()).metadata).toMatchObject({ reviewed_by: "Sales team" });
+        });
+
+        it("nor from any other store answer a product is nested in (issue 1736)", async () => {
+          const container = getContainer();
+          const products = container.resolve(Modules.PRODUCT);
+          const email = "staff@example.test";
+          const [collection] = await products.createProductCollections([{ title: "Outdoor" }]);
+          const { metadata } = await products.retrieveProduct(productId);
+          await products.updateProducts(productId, {
+            collection_id: collection!.id,
+            metadata: {
+              ...metadata,
+              reviewed_by: email,
+              seo_noindex_auto: ["no_photo"],
+              content_status: "unique",
+            },
+          });
+          const [variant] = await products.listProductVariants({ product_id: productId });
+          const headers = { "x-publishable-api-key": seeded.publishableKey };
+          const cart = (await post("/store/carts", { region_id: seeded.regionId }, headers)).data
+            .cart;
+          const added = await post(
+            `/store/carts/${cart.id}/line-items?fields=*items.product`,
+            { variant_id: variant!.id, quantity: 2 },
+            headers,
+          );
+          const order = await container.resolve(Modules.ORDER).createOrders({
+            currency_code: "bdt",
+            email: "buyer@example.test",
+            region_id: seeded.regionId,
+            items: [
+              {
+                title: "Bullet 4MP",
+                quantity: 1,
+                unit_price: 3000,
+                product_id: productId,
+                variant_id: variant!.id,
+              },
+            ],
+          });
+
+          const answers = {
+            collections: await store("/store/collections?fields=*products"),
+            collection: await store(`/store/collections/${collection!.id}?fields=*products`),
+            categories: await store("/store/product-categories?fields=*products"),
+            "cart after a POST": added,
+            cart: await store(`/store/carts/${cart.id}?fields=*items.product`),
+            order: await api.get(`/store/orders/${order.id}?fields=*items.product`, {
+              headers: { ...headers, "x-order-token": orderToken(order.id) },
+              ...ok,
+            }),
+          };
+          for (const [name, res] of Object.entries(answers)) {
+            const text = JSON.stringify(res.data);
+            expect([name, res.status]).toEqual([name, 200]);
+            expect([name, text.includes(productId)]).toEqual([name, true]); // the product is there
+            expect([name, text.includes(email)]).toEqual([name, false]);
+            expect([name, text.includes("seo_noindex_auto")]).toEqual([name, false]);
+            expect([name, text.includes("content_status")]).toEqual([name, false]);
+          }
+          // What shoppers may see stays, and so do the numbers and dates.
+          const shown = answers.cart.data.cart;
+          expect(shown.items[0].product.metadata).toEqual(untouched);
+          expect(shown.items[0]).toMatchObject({ quantity: 2, unit_price: 3000 });
+          expect(shown.item_total).toBe(6000);
+          expect(new Date(shown.items[0].product.created_at).getTime()).not.toBeNaN();
+        });
+
         it("refuses HTML, a made-up date and a date in the future in the note fields (issue 1501)", async () => {
           const tomorrow = new Date(Date.now() + 6 * 3_600_000 + 86_400_000)
             .toISOString()
@@ -524,6 +613,7 @@ medusaIntegrationTestRunner({
             ["plain text", { take_note: "<b>Great</b>" }],
             ["plain text", { take_note_bn: "<script>x</script>" }],
             ["plain text", { reviewed_by: "<i>Sales</i>" }],
+            ["not an email", { reviewed_by: "staff@example.test" }],
             ["take_note", { take_note: "x".repeat(1001) }],
             ["reviewed_by", { reviewed_by: "x".repeat(121) }],
             ["real date", { reviewed_at: "2026-02-31" }],
@@ -551,7 +641,10 @@ medusaIntegrationTestRunner({
             warranty_text_bn: "২ বছরের ব্র্যান্ড ওয়ারেন্টি।",
           };
           expect((await post(path(), warranty, staff.manager)).status).toBe(200);
-          expect((await storeProduct()).metadata).toEqual({ ...untouched, ...text, ...warranty });
+          const { content_status, ...names } = text;
+          const shown = { ...untouched, ...names, ...warranty };
+          expect(await staffMetadata()).toEqual({ ...shown, content_status });
+          expect((await storeProduct()).metadata).toEqual(shown);
 
           const log = await entries("product.content.update");
           expect(log.find((e) => e.actor_role === "writer")).toMatchObject({
@@ -576,7 +669,7 @@ medusaIntegrationTestRunner({
             Object.keys({ ...text, ...warranty }).map((k) => [k, ""]),
           );
           expect((await post(path(), clear, staff.owner)).status).toBe(200);
-          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect(await staffMetadata()).toEqual(untouched);
         });
 
         it("refuses HTML, text that is too long and an unknown content mark (issue 303)", async () => {
@@ -597,7 +690,7 @@ medusaIntegrationTestRunner({
             expect([word, res.status]).toEqual([word, 400]);
             expect(res.data.message).toContain(word);
           }
-          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect(await staffMetadata()).toEqual(untouched);
           expect(await entries("product.content.update")).toHaveLength(0);
         });
 
@@ -694,7 +787,7 @@ medusaIntegrationTestRunner({
             staff.owner,
           );
           expect(batch.status).toBe(400);
-          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect((await product()).metadata).toEqual(untouched);
 
           // A valid write is cleaned like the content route's: one line, composed Unicode.
           const saved = await post(
@@ -703,17 +796,20 @@ medusaIntegrationTestRunner({
             staff.owner,
           );
           expect(saved.status).toBe(200);
-          expect((await storeProduct()).metadata).toMatchObject({
+          expect((await product()).metadata).toMatchObject({
             title_bn: "ক\u09cbড নাম",
             content_status: "unique",
           });
+          // The mark is for staff: the public Store API leaves it out (issue 1739).
+          expect((await storeProduct()).metadata).toMatchObject({ title_bn: "ক\u09cbড নাম" });
+          expect((await storeProduct()).metadata).not.toHaveProperty("content_status");
 
           // Medusa's edit form resends the description as it is: the mark stays.
           const { description } = await product();
           expect((await post(core, { title: "Renamed", description }, staff.owner)).status).toBe(
             200,
           );
-          expect((await storeProduct()).metadata.content_status).toBe("unique");
+          expect((await product()).metadata.content_status).toBe("unique");
           // New words are not the text that was marked: the mark goes, the rest stays.
           expect((await post(core, { description: "New words." }, staff.owner)).status).toBe(200);
           const after = await product();
@@ -727,14 +823,14 @@ medusaIntegrationTestRunner({
             staff.owner,
           );
           expect(marked.status).toBe(200);
-          expect((await storeProduct()).metadata.content_status).toBe("unique");
+          expect((await product()).metadata.content_status).toBe("unique");
 
           // The batch route follows the same rule, and both routes compose it with the guard of
           // issue 1627: metadata with nothing to write does not wipe the other stored keys.
           const update = (body: object) =>
             post("/admin/products/batch", { update: [{ id: productId, ...body }] }, staff.owner);
           expect((await update({ description: "Our words." })).status).toBe(200);
-          expect((await storeProduct()).metadata.content_status).toBe("unique");
+          expect((await product()).metadata.content_status).toBe("unique");
           const single = (body: object) => post(core, body, staff.owner);
           for (const [name, save] of Object.entries({ update, single })) {
             for (const metadata of [undefined, {}, null, { successor_id: "prod_x" }]) {
@@ -748,7 +844,7 @@ medusaIntegrationTestRunner({
           }
           const both = { description: "Ours again.", metadata: { content_status: "unique" } };
           expect((await update(both)).status).toBe(200);
-          expect((await storeProduct()).metadata.content_status).toBe("unique");
+          expect((await product()).metadata.content_status).toBe("unique");
         });
 
         it("refuses what the product page would not show, and saves nothing", async () => {

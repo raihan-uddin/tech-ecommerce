@@ -20,6 +20,7 @@ const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8,
 const NONE = "prod_21";
 const SEEDED = "prod_23";
 const FAQ = "prod_28";
+const HIDDEN_NAMES = "prod_22";
 const flowProduct = (info: TestInfo, desktop: string, mobile: string) =>
   info.project.name === "mobile" ? mobile : desktop;
 
@@ -171,6 +172,35 @@ test("approved reviews: rating row, summary, distribution, list with Show more, 
   expect(ld.review[1]!.reviewBody).toBe(MARKUP);
 
   expect(await axeViolations(page)).toEqual([]);
+});
+
+test("a reviewer's name that is an email or a phone is shown as Customer / ক্রেতা, nowhere as typed", async ({
+  page,
+  request,
+}) => {
+  const handle = await handleOf(request, HIDDEN_NAMES);
+  const names = ["buyer@example.test", "+880 1711 000100", "০১৭১১০০০১০০"];
+  await hook(request, "reviews/seed", {
+    product_id: HIDDEN_NAMES,
+    reviews: names.map((author) => ({ rating: 5, author, text: "Works well at the shop." })),
+    questions: names.map((author) => ({ author, question: "Does it work?", answer: "Yes." })),
+  });
+  await revalidate(request, handle);
+  for (const [path, tab, customer] of [
+    [`/${handle}`, /^Reviews/, "Customer"],
+    [`/bn/${handle}`, /^রিভিউ/, "ক্রেতা"],
+  ] as const) {
+    await page.goto(path);
+    const items = (await openTab(page, tab)).getByTestId("review");
+    await expect(items).toHaveCount(3);
+    for (const item of await items.all())
+      await expect(item.getByText(customer, { exact: true })).toBeVisible();
+    const ld = (await productLd(page)) as { review: { author: { name: string } }[] };
+    expect(ld.review.map((r) => r.author.name)).toEqual([customer, customer, customer]);
+    // Not in the page's source either (the data sent with it).
+    const html = await (await request.get(path)).text();
+    for (const name of names) expect(html).not.toContain(name);
+  }
 });
 
 test("answered questions: the count link opens the tab, questions show with their answers", async ({

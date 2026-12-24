@@ -75,7 +75,7 @@ import { mayBeProductHandle } from "../../lib/product-handles.ts";
 import { routes } from "../../lib/routes.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
-import { breadcrumbListJsonLd } from "../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, businessName } from "../../lib/structured-data.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
 import { vatNote } from "../../lib/vat.ts";
 import { CardAdd } from "../listing/CardAdd.tsx";
@@ -577,7 +577,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   );
 
   // Product FAQ (issue 327): the block and its FAQPage markup come from the same rows.
-  const faq = productFaq(faqQuestions, site.name);
+  // `shopName`: who answered when it was the shop, or a staff name that cannot be shown (issue 1736).
+  const shopName = businessName(business, site.name, locale);
+  const faq = productFaq(faqQuestions, shopName);
   const faqLd = productFaqJsonLd(faq);
 
   // Call for price: BreadcrumbList only (no Offer = no valid Product).
@@ -586,6 +588,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     imageBase: origin,
     seller: site.name,
     reviews,
+    customer: tReviews("customer"),
     delivery: fees,
     returnDays: business?.support?.return_period_days ?? null,
   });
@@ -1332,7 +1335,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                         <ReviewsPanel
                           productId={p.id}
                           reviews={reviews}
-                          store={site.name}
+                          store={shopName}
                           locale={locale}
                           messages={messages}
                         />
@@ -1351,7 +1354,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                         <QuestionsPanel
                           productId={p.id}
                           questions={questions}
-                          store={site.name}
+                          store={shopName}
                           locale={locale}
                           messages={messages}
                         />
