@@ -243,6 +243,11 @@ test.describe("no connection", () => {
 });
 
 // The server does what was asked, and only its answer never arrives.
+/** A page with one item in the cart; the header's count is read once the page's script runs. */
+async function openWithOne(page: Page, path: string) {
+  await page.goto(path);
+  await expect(count(page)).toHaveAttribute("data-count", "1");
+}
 /** The next action runs on the server; the browser gets nothing (or a 502) back. */
 async function loseAnswer(page: Page, how: "cut" | "502" = "cut") {
   let lost = false;
@@ -263,8 +268,7 @@ test.describe("lost answer", () => {
       isMobile,
     }) => {
       await addFromProductPage(page, PRODUCT, isMobile);
-      await page.goto(PRODUCT, { waitUntil: "networkidle" });
-      await expect(count(page)).toHaveAttribute("data-count", "1");
+      await openWithOne(page, PRODUCT);
       await loseAnswer(page, how);
       await addButton(page).click();
       await expect(toast(page, "Added to your cart")).toBeVisible();
@@ -274,16 +278,18 @@ test.describe("lost answer", () => {
   }
 
   test("Quick view: the dialog closes, so the message can be read", async ({ page, isMobile }) => {
+    test.skip(isMobile, "phones have no Quick view");
     await addFromProductPage(page, PRODUCT, isMobile);
-    await page.goto("/cctv-camera", { waitUntil: "networkidle" });
+    await openWithOne(page, "/cctv-camera");
+    const photos = page.waitForResponse((r) => !!r.request().headers()["next-action"]);
     await page
       .getByRole("button", { name: /^Quick view/ })
       .first()
       .click();
     const dialog = page.getByRole("dialog");
     const add = dialog.getByRole("button", { name: "Add to Cart" });
-    await expect(add).toBeEnabled();
-    await page.waitForLoadState("networkidle");
+    // Its photos are an action too, and must not be the one that is lost.
+    await photos;
     await loseAnswer(page);
     await add.click();
     await expect(dialog).toHaveCount(0);
@@ -295,7 +301,7 @@ test.describe("lost answer", () => {
     isMobile,
   }) => {
     await addFromProductPage(page, PRODUCT, isMobile);
-    await page.goto(PRODUCT, { waitUntil: "networkidle" });
+    await openWithOne(page, PRODUCT);
     await loseAnswer(page);
     await page.route("**/api/cart/summary", (r) => r.abort());
     await addButton(page).click();
@@ -308,7 +314,7 @@ test.describe("lost answer", () => {
     isMobile,
   }) => {
     await addFromProductPage(page, PRODUCT, isMobile);
-    await page.goto("/imou-ipc2114-4mp", { waitUntil: "networkidle" });
+    await openWithOne(page, "/imou-ipc2114-4mp");
     await loseAnswer(page);
     await page.getByTestId("bought-together").locator("form button[type=submit]").click();
     const changed = toast(page, "your cart has changed");
@@ -386,16 +392,16 @@ test("checkout: details kept for a reload are gone once another page opens, or w
   const kept = () => page.evaluate(() => sessionStorage.getItem("tn-checkout-unsent"));
   const name = page.locator("[name=name]");
 
-  await page.goto("/checkout", { waitUntil: "networkidle" });
+  await page.goto("/checkout");
   await keep(0);
-  await page.goto("/checkout", { waitUntil: "networkidle" });
+  await page.goto("/checkout");
   await expect(name).toHaveValue("Rahim Ahmed");
   expect(await kept()).toBeNull();
 
   await keep(3 * 60_000);
-  await page.goto("/checkout", { waitUntil: "networkidle" });
+  await page.goto("/checkout");
+  await expect.poll(kept).toBeNull();
   await expect(name).toHaveValue("");
-  expect(await kept()).toBeNull();
 
   await keep(0);
   await page.goto("/cart");
