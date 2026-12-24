@@ -507,6 +507,7 @@ jobs:
         run: |
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
+          mkdir settings-shop && cp -a apps/storefront settings-shop/storefront
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
           # Port 3001 also has the AVIF switch on (issue 22): port 3000 checks the default, WebP only.
           PORT=3001 IMAGE_AVIF=on MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
@@ -518,7 +519,6 @@ jobs:
           # Port 3004: the specs that change shop-wide settings, on their own mock (9103) and their
           # own copy of the build (two servers on one .next folder would share cached pages). Not
           # under apps/, where the copy would be a second workspace package of the same name.
-          mkdir settings-shop && cp -a apps/storefront settings-shop/storefront
           nohup node e2e/mock/store-api.ts 9103 > mock-settings.log 2>&1 &
           (cd settings-shop/storefront && PORT=3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
             nohup pnpm start > ../../storefront-settings.log 2>&1 &)
