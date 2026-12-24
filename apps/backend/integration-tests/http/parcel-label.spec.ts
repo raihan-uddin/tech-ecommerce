@@ -1,5 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { MAX_LABEL_ORDERS } from "../../src/api/admin/parcel-labels/route";
 import { formatPrice } from "../../src/lib/email/format";
 import { sellerOf, type BusinessSetting } from "../../src/lib/invoice/data";
@@ -235,10 +236,11 @@ medusaIntegrationTestRunner({
           };
         const amount = async (id: string) => (await cash()).parcels.find((p) => p.id === id);
         const text = async () => pdfText((await get(labels([placed.order.id]), headers)).data);
-        const payment = `/admin/payments/${read.payment_collections[0]!.payments[0]!.id}`;
+        const payment = read.payment_collections[0]!.payments[0]!.id;
         const total = Number(read.total);
         return {
           container,
+          id: placed.order.id as string,
           headers,
           base,
           total,
@@ -438,30 +440,58 @@ medusaIntegrationTestRunner({
       it("cash: only what is still open, against the order's real balance: an advance, paid, given back", async () => {
         const o = await parcels(1);
         const a = await o.pack();
-        const pay = (action: string, amount: number) =>
-          api.post(`${o.payment}/${action}`, { amount }, { headers: o.headers });
-        await pay("capture", 1000);
+        const advance = (amount: number, open: number) =>
+          api.post(
+            `/admin/orders/${o.id}/advance`,
+            { amount, open },
+            { headers: o.headers, validateStatus: () => true },
+          );
+        expect((await advance(600, o.total)).status).toBe(200);
         let t = await o.text();
-        expect(t).toContain(taka(o.total - 1000));
+        expect(t).toContain(taka(o.total - 600));
         expect(t).not.toContain(taka(o.total));
+        expect((await advance(400, o.total - 600)).status).toBe(200);
+        t = await o.text();
+        expect(t).toContain(taka(o.total - 1000));
+        expect(t).not.toContain(taka(o.total - 600));
         await o.ship(a);
         expect(await o.saved(a)).toMatchObject({ cod_amount: o.total - 1000 });
 
-        // More is paid while it is on its way: staff see what it left with.
-        await pay("capture", 500);
+        // More is paid while it is on its way: staff see what it left with. They cannot record it
+        // themselves now (issue 1921), so the money comes in past that rule here.
+        expect((await advance(500, o.total - 1000)).data.code).toBe("parcel_sent");
+        const paid = (amount: number) =>
+          capturePaymentWorkflow(o.container).run({ input: { payment_id: o.payment, amount } });
+        await paid(500);
         expect(await o.amount(a)).toMatchObject({ id: a, cod_amount: null, sent: o.total - 1000 });
         expect(await o.text()).toContain("Check with the office");
-        await pay("capture", o.total - 1500);
+        await paid(o.total - 1500);
         expect(await o.text()).toContain("Collect no cash");
 
         // A part given back is written off by Medusa: still nothing to collect. When everything
         // was given back, what is owed is not certain.
-        await pay("refund", 500);
+        const giveBack = (amount: number) =>
+          api.post(`/admin/payments/${o.payment}/refund`, { amount }, { headers: o.headers });
+        await giveBack(500);
         expect(await o.text()).toContain("Collect no cash");
-        await pay("refund", o.total - 500);
+        await giveBack(o.total - 500);
         t = await o.text();
         expect(t).toContain("Check with the office");
         expect(t).not.toContain("Collect no cash");
+      });
+
+      it("cash: all paid in advance: the label says to collect nothing, also after the parcel left", async () => {
+        const o = await parcels(1);
+        const a = await o.pack();
+        const { status } = await api.post(
+          `/admin/orders/${o.id}/advance`,
+          { amount: o.total, open: o.total },
+          { headers: o.headers },
+        );
+        expect(status).toBe(200);
+        expect(await o.text()).toContain("Collect no cash");
+        await o.ship(a);
+        expect(await o.text()).toContain("Collect no cash");
       });
 
       it("prints selected orders together: A4 with four labels a sheet, one label a page at 100 × 150 mm", async () => {
