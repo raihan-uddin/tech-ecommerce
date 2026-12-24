@@ -138,7 +138,9 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
+import { checkProductText, descriptionOutdatesStatus } from "../lib/product-text-guard";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
 /**
@@ -596,6 +598,69 @@ export function guardSuccessorMetadataBatch(
   next();
 }
 
+/**
+ * The product text keys of issue 303 (`title_bn`, `description_bn`, `warranty_text(_bn)`,
+ * `content_status`) pass the content route's validation on the core product routes too, single
+ * and batch: 400 with the same messages, cleaned values written back.
+ */
+export function guardProductText(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  for (const b of [req.body, req.validatedBody]) {
+    const body = b as { create?: unknown; update?: unknown } | undefined;
+    const batch = [body?.create, body?.update].flatMap((list) => (Array.isArray(list) ? list : []));
+    for (const product of [body, ...batch]) {
+      const error = checkProductText(product as { metadata?: unknown } | undefined);
+      if (error) {
+        res.status(400).json({ type: "invalid_data", message: error });
+        return;
+      }
+    }
+  }
+  next();
+}
+
+/**
+ * `content_status` says whose text the description is, so a core product update, single or batch,
+ * that changes the description clears the mark unless it sets one itself (issue 303). Medusa's
+ * edit form resends the description unchanged, hence the comparison with the stored one.
+ */
+export async function clearOutdatedContentStatus(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  try {
+    type Write = { id?: unknown; description?: unknown; metadata?: Record<string, unknown> | null };
+    const writes = [req.body, req.validatedBody]
+      .flatMap<{ id: unknown; write: Write | undefined }>((b) => {
+        const body = b as (Write & { update?: unknown }) | undefined;
+        return Array.isArray(body?.update)
+          ? (body.update as Write[]).map((write) => ({ id: write?.id, write }))
+          : [{ id: req.params.id as unknown, write: body }];
+      })
+      .filter(({ write }) => write && typeof write === "object" && "description" in write);
+    const ids = [...new Set(writes.map((w) => w.id))].filter((id) => typeof id === "string");
+    if (ids.length) {
+      const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "product",
+        fields: ["id", "description", "metadata"],
+        filters: { id: ids },
+      });
+      const stored = new Map<unknown, (typeof data)[number]>(data.map((p) => [p.id, p]));
+      for (const { id, write } of writes) {
+        if (write && descriptionOutdatesStatus(stored.get(id), write))
+          write.metadata = { ...write.metadata, content_status: "" };
+      }
+    }
+    next();
+  } catch (e) {
+    next(e as Error);
+  }
+}
+
 /** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
 export function hideLoaderMetadata(
   _req: MedusaRequest,
@@ -874,17 +939,22 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadata],
+      middlewares: [guardSuccessorMetadata, guardProductText],
     },
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch],
+      middlewares: [guardSuccessorMetadataBatch, guardProductText, clearOutdatedContentStatus],
     },
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      middlewares: [staffOwnsNoindex, guardSuccessorMetadata],
+      middlewares: [
+        staffOwnsNoindex,
+        guardSuccessorMetadata,
+        guardProductText,
+        clearOutdatedContentStatus,
+      ],
     },
     // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
     { matcher: "/admin/products/import", methods: ["POST"], middlewares: [auditImportStrips] },
