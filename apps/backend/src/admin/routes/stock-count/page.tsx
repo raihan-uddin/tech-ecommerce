@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { apiGet, apiPost, errorText, isConflict } from "../../lib/sdk";
 import {
   APPLY_FAILED,
   COUNT_WARNING,
@@ -20,12 +20,13 @@ import {
   remaining,
   SHOWN_ROWS,
   type CountChange,
+  type CountIssue,
   type CountPreview,
   type CountResult,
   type NotApplied,
 } from "../../lib/stock-count";
 
-/** Rows an apply left out, with the stock of their first preview (`from`). */
+/** Rows an apply left out or refused, with the stock of their first preview (`from`). */
 type Rest = { name: string; changes: CountChange[] };
 type Sheet = { name: string; csv: string; preview: CountPreview };
 
@@ -48,9 +49,12 @@ const StockCountPage = () => {
   const { can, isLoading } = usePermissions();
   const input = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState<Sheet>();
+  // Rejected rows of the uploaded file. Kept apart from the sheet: a sheet made of the rows that
+  // are left does not have them, and staff must still see that they were not used.
+  const [issues, setIssues] = useState<CountIssue[]>([]);
   const [done, setDone] = useState<CountResult & { rest?: Rest }>();
-  // Rows whose counted number cannot be used again; kept until a later count applies them or
-  // staff dismiss the list.
+  // Rows whose counted number cannot be used again; kept until a later count applies them or finds
+  // them correct, or staff dismiss the list.
   const [recount, setRecount] = useState<NotApplied[]>([]);
 
   const template = useMutation({
@@ -74,6 +78,8 @@ const StockCountPage = () => {
     },
     onSuccess: (s) => {
       apply.reset();
+      setRecount((before) => recountAfter(before, s.preview.correct, []));
+      setIssues(s.preview.issues);
       setDone(undefined);
       setSheet(s);
     },
@@ -82,19 +88,20 @@ const StockCountPage = () => {
       toast.error(t(errorText(e)));
     },
   });
-  // The rows an apply left out (issue 1726), as a sheet of their own. A row whose stock moved
+  // Rows an apply left out or refused (issue 1726), as a sheet of their own. A row whose stock moved
   // since its first preview must be counted again; the others are previewed without it.
   const previewRest = useMutation({
     mutationFn: async ({ name, changes }: Rest) => {
-      const moved: CountChange[] = [];
+      const moved: NotApplied[] = [];
       let left = changes;
       while (left.length) {
         const csv = countCsv(left);
         const res = await apiPost<CountPreview>("/admin/stock-count/preview", { csv });
-        const gone = movedSince(left, res.changes);
+        const gone = movedSince(left, res);
         if (!gone.length) return { moved, sheet: { name, csv, preview: res } };
         moved.push(...gone);
-        left = left.filter((c) => !gone.includes(c));
+        const lines = new Set(gone.map((r) => r.line));
+        left = left.filter((c) => !lines.has(c.line));
       }
       return { moved, sheet: undefined };
     },
@@ -102,9 +109,9 @@ const StockCountPage = () => {
       setDone(undefined);
       setSheet(sheet);
       if (!moved.length) return;
-      const again = moved.map((c) => ({ ...c, problem: "stock_changed" }));
-      setRecount((before) => recountAfter(before, [], again));
-      toast.warning(t(problemText("stock_changed")));
+      setRecount((before) => recountAfter(before, [], moved));
+      const changed = moved.some((r) => r.problem === "stock_changed");
+      toast.warning(t(problemText(changed ? "stock_changed" : "maybe_applied")));
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -124,14 +131,20 @@ const StockCountPage = () => {
       setDone(r);
       toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
     },
-    // 409: stock moved since the preview. The message says what to count again.
-    onError: (e) => toast.error(t(errorText(e))),
+    // 409: nothing was written, most often because stock moved since the preview. The same check
+    // then lists the products to count again and previews the others.
+    onError: (e, s) => {
+      toast.error(t(errorText(e)));
+      if (isConflict(e)) previewRest.mutate({ name: s.name, changes: s.preview.changes });
+    },
   });
 
   if (isLoading) return null;
   if (!can("stock.edit")) return <NoAccess />;
 
   const p = sheet?.preview;
+  // One at a time: a slow answer about the old rows must not replace a newer sheet.
+  const busy = preview.isPending || previewRest.isPending || apply.isPending;
   const raised = p?.changes.filter(raisesStock).length ?? 0;
   const confirmApply = async () => {
     if (!sheet || !p) return;
@@ -163,6 +176,10 @@ const StockCountPage = () => {
             en="1. Download the sheet. 2. Write the counted quantity for each product (leave it empty if you did not count it). 3. Save as CSV and upload it here. You see every change before anything is saved."
             bn="1. শিট ডাউনলোড করুন। 2. প্রতিটি পণ্যের গোনা পরিমাণ লিখুন (না গুনলে ফাঁকা রাখুন)। 3. CSV হিসেবে সেভ করে এখানে আপলোড করুন। সেভ হওয়ার আগে প্রতিটি পরিবর্তন দেখে নিতে পারবেন।"
           />
+          <Help
+            en="Always count again before you upload: an old file can look right by chance."
+            bn="আপলোডের আগে সব সময় আবার গুনুন: পুরোনো ফাইল কাকতালীয়ভাবে ঠিক মনে হতে পারে।"
+          />
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="small"
@@ -175,6 +192,7 @@ const StockCountPage = () => {
             <Button
               size="small"
               isLoading={preview.isPending}
+              disabled={busy}
               onClick={() => input.current?.click()}
             >
               {t({ en: "Upload filled sheet (CSV)", bn: "পূরণ করা শিট আপলোড করুন (CSV)" })}
@@ -184,6 +202,7 @@ const StockCountPage = () => {
               type="file"
               accept=".csv,text/csv"
               className="hidden"
+              disabled={busy}
               aria-label={t({ en: "Count sheet file (CSV)", bn: "গণনার শিট ফাইল (CSV)" })}
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -253,6 +272,7 @@ const StockCountPage = () => {
                 <Button
                   size="small"
                   isLoading={previewRest.isPending}
+                  disabled={busy}
                   onClick={() => done.rest && previewRest.mutate(done.rest)}
                 >
                   {t({ en: "Preview these rows again", bn: "এই সারিগুলোর প্রিভিউ আবার দেখুন" })}
@@ -260,10 +280,10 @@ const StockCountPage = () => {
               </div>
             </>
           )}
-          {done.issues.length > 0 && (
+          {issues.length > 0 && (
             <Help
-              en={`${done.issues.length} rows were not used. Fix them in the file and upload only those rows.`}
-              bn={`${done.issues.length}টি সারি ব্যবহার হয়নি। ফাইলে ঠিক করে শুধু ওই সারিগুলো আপলোড করুন।`}
+              en={`${issues.length} rows were not used. Fix them in the file and upload only those rows.`}
+              bn={`${issues.length}টি সারি ব্যবহার হয়নি। ফাইলে ঠিক করে শুধু ওই সারিগুলো আপলোড করুন।`}
             />
           )}
         </Container>
@@ -286,7 +306,7 @@ const StockCountPage = () => {
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {recount.map((r) => (
+              {recount.slice(0, SHOWN_ROWS).map((r) => (
                 <Table.Row key={`${r.sku}-${r.location}`}>
                   <Table.Cell>{r.sku}</Table.Cell>
                   <Table.Cell>{r.location}</Table.Cell>
@@ -295,11 +315,43 @@ const StockCountPage = () => {
               ))}
             </Table.Body>
           </Table>
+          <More shown={SHOWN_ROWS} total={recount.length} />
           <div>
             <Button size="small" variant="secondary" onClick={() => setRecount([])}>
               {t({ en: "Dismiss this list", bn: "এই তালিকা সরিয়ে দিন" })}
             </Button>
           </div>
+        </Container>
+      )}
+
+      {issues.length > 0 && (
+        <Container className="divide-y p-0">
+          <PageHeader
+            title={{ en: "Rows with a problem (skipped)", bn: "সমস্যাযুক্ত সারি (বাদ যাবে)" }}
+            langSwitch={false}
+            level="h2"
+          />
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
+                <Table.HeaderCell>SKU</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Problem", bn: "সমস্যা" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "In the file", bn: "ফাইলে লেখা" })}</Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {issues.slice(0, SHOWN_ROWS).map((i) => (
+                <Table.Row key={`${i.line}-${i.problem}`}>
+                  <Table.Cell>{i.line}</Table.Cell>
+                  <Table.Cell>{i.sku}</Table.Cell>
+                  <Table.Cell>{t(problemText(i.problem))}</Table.Cell>
+                  <Table.Cell>{i.value || "—"}</Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+          <More shown={SHOWN_ROWS} total={issues.length} />
         </Container>
       )}
 
@@ -325,10 +377,10 @@ const StockCountPage = () => {
                       bn: `${p.unchanged}টি আগে থেকেই ঠিক`,
                     })}
                   </Badge>
-                  <Badge size="2xsmall" color={p.issues.length ? "red" : "grey"}>
+                  <Badge size="2xsmall" color={issues.length ? "red" : "grey"}>
                     {t({
-                      en: `${p.issues.length} rows with a problem`,
-                      bn: `${p.issues.length}টি সারিতে সমস্যা`,
+                      en: `${issues.length} rows with a problem`,
+                      bn: `${issues.length}টি সারিতে সমস্যা`,
                     })}
                   </Badge>
                 </div>
@@ -341,13 +393,22 @@ const StockCountPage = () => {
                 </Text>
               </div>
               <div className="flex gap-2">
-                <Button size="small" variant="secondary" onClick={() => setSheet(undefined)}>
+                <Button
+                  size="small"
+                  variant="secondary"
+                  // Not while the count is being saved.
+                  disabled={busy}
+                  onClick={() => {
+                    setSheet(undefined);
+                    setIssues([]);
+                  }}
+                >
                   {t({ en: "Cancel", bn: "বাতিল" })}
                 </Button>
                 <Button
                   size="small"
-                  disabled={!p.changes.length}
-                  isLoading={apply.isPending}
+                  disabled={busy || !p.changes.length}
+                  isLoading={apply.isPending || previewRest.isPending}
                   onClick={confirmApply}
                 >
                   {t({
@@ -358,39 +419,6 @@ const StockCountPage = () => {
               </div>
             </div>
           </Container>
-
-          {p.issues.length > 0 && (
-            <Container className="divide-y p-0">
-              <PageHeader
-                title={{ en: "Rows with a problem (skipped)", bn: "সমস্যাযুক্ত সারি (বাদ যাবে)" }}
-                langSwitch={false}
-                level="h2"
-              />
-              <Table>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
-                    <Table.HeaderCell>SKU</Table.HeaderCell>
-                    <Table.HeaderCell>{t({ en: "Problem", bn: "সমস্যা" })}</Table.HeaderCell>
-                    <Table.HeaderCell>
-                      {t({ en: "In the file", bn: "ফাইলে লেখা" })}
-                    </Table.HeaderCell>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {p.issues.slice(0, SHOWN_ROWS).map((i) => (
-                    <Table.Row key={`${i.line}-${i.problem}`}>
-                      <Table.Cell>{i.line}</Table.Cell>
-                      <Table.Cell>{i.sku}</Table.Cell>
-                      <Table.Cell>{t(problemText(i.problem))}</Table.Cell>
-                      <Table.Cell>{i.value || "—"}</Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table>
-              <More shown={SHOWN_ROWS} total={p.issues.length} />
-            </Container>
-          )}
 
           {p.changes.length > 0 && (
             <Container className="divide-y p-0">

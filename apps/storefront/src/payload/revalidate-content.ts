@@ -1,6 +1,7 @@
 import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
+  CollectionBeforeOperationHook,
   GlobalAfterChangeHook,
 } from "payload";
 import { authorPath, guidePath } from "../lib/cms/paths.ts";
@@ -69,12 +70,32 @@ function schedule(context: unknown, paths: string[]): void {
   void dropCmsCache(paths);
 }
 
+/**
+ * Articles and pages `beforeOperation`: remember whether this save is a draft save (autosave, a
+ * draft made ready for a scheduled publish), which leaves the live document alone. The hooks
+ * below cannot tell from `previousDoc`: it is the newest version, so for an unpublish with a
+ * newer draft both states are "draft" although a live document goes away.
+ */
+export const noteDraftSave: CollectionBeforeOperationHook = ({ args, operation, req }) => {
+  if (operation === "create" || operation === "update" || operation === "restoreVersion")
+    req.context.draftSave = (args as { draft?: boolean }).draft === true;
+};
+
+/** A draft save changes nothing on the shop; a publish or an unpublish (also by a job) does. */
+const onlyDraft = (context: unknown, doc: unknown) =>
+  !!context &&
+  typeof context === "object" &&
+  "draftSave" in context &&
+  context.draftSave === true &&
+  statusOf(doc) !== "published";
+
 export const revalidateContent: CollectionAfterChangeHook = ({
   context,
   collection,
   doc,
   previousDoc,
 }) => {
+  if (onlyDraft(context, doc)) return;
   schedule(context, changedPaths(collection.slug, doc, previousDoc));
 };
 
@@ -145,7 +166,7 @@ export const revalidatePages: CollectionAfterChangeHook = ({ context, doc, previ
   ) {
     return;
   }
-  if (!changesPublicState(doc, previousDoc)) return;
+  if (onlyDraft(context, doc)) return;
   void dropPageCache(pagePaths(doc, previousDoc));
 };
 
