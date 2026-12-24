@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
-import { normalizeBdMobile } from "./bd-mobile";
+import { bdMobile } from "./bd-mobile-schema";
 import { engine, engineInput } from "./builder";
 import { reopenPicks } from "./builder/quote";
 import { EvaluateBody } from "./builder/validators";
@@ -43,18 +43,6 @@ export function preferredDateError(value: string, now = new Date()): string | nu
   const latest = `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`;
   return value > latest ? "Pick a date within two years" : null;
 }
-
-const bdMobile = z
-  .string()
-  .max(40)
-  .transform((v, ctx) => {
-    const phone = normalizeBdMobile(v);
-    if (!phone) {
-      ctx.addIssue({ code: "custom", message: "Enter a Bangladesh mobile number (01XXXXXXXXX)" });
-      return z.NEVER;
-    }
-    return phone;
-  });
 
 /**
  * POST /store/builder/leads. `request` is the builder's answers and picks (the package): the
