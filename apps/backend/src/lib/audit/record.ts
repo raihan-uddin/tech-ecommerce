@@ -203,18 +203,21 @@ export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
  * For core Medusa writes, which have already happened: retries; if the full entry still cannot
  * be stored (e.g. data Postgres rejects), writes a minimal entry without before/after; only if
  * that fails too, raises an alert in the log (`[audit] ALERT`, no values) instead of failing the
- * request (#294 owner rule, security review H2).
+ * request (#294 owner rule, security review H2). `onRetry` is called when a try has failed and
+ * another will follow after a wait.
  */
 export async function recordAuditWithRetry(
   container: MedusaContainer,
   input: AuditInput,
   delays = AUDIT_RETRY_DELAYS_MS,
+  onRetry?: () => void,
 ): Promise<"stored" | "minimal" | "lost"> {
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
       await recordAudit(container, input);
       return "stored";
     } catch {
+      onRetry?.();
       if (attempt < delays.length) await new Promise((r) => setTimeout(r, delays[attempt]));
     }
   }

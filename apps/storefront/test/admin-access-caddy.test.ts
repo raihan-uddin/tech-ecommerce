@@ -4,12 +4,14 @@ import { request } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { canRunCaddy } from "./docker";
 
 // ADMIN_ACCESS (owner decision, 19 Dec 2026): admin.<domain> imports the Cloudflare Access check
 // (forward_auth to access-verify, issue 676) unless the env file says exactly ADMIN_ACCESS=off.
 // The CMS (/cms, /_next) stays behind the check in every mode (security review of #1474, M1).
-// Runs the real pinned Caddy image (skipped without Docker) next to a stand-in verifier that
-// refuses everything (403); no app runs, so a request passed straight on answers 502.
+// Runs the real pinned Caddy image (skipped without Docker, except in CI: ./docker.ts) next to a
+// stand-in verifier that refuses everything (403); no app runs, so a request passed straight on
+// answers 502.
 
 const root = new URL("../../../", import.meta.url).pathname;
 const caddyfilePath = join(root, "infra/caddy/Caddyfile");
@@ -17,7 +19,7 @@ const caddyfile = readFileSync(caddyfilePath, "utf8");
 const image = /image:\s*(caddy:\S+)/.exec(
   readFileSync(join(root, "infra/compose.prod.yaml"), "utf8"),
 )?.[1];
-const hasDocker = spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0;
+const canRun = canRunCaddy(image);
 
 const DOMAIN = "shop.test";
 const name = `caddy-admin-access-test-${process.pid}`;
@@ -167,7 +169,7 @@ describe("ADMIN_ACCESS in the repo files", () => {
   });
 });
 
-describe.skipIf(!hasDocker || !image)("ADMIN_ACCESS in Caddy (pinned image)", () => {
+describe.skipIf(!canRun)("ADMIN_ACCESS in Caddy (pinned image)", () => {
   it("caddy adapt works in every mode, and the matcher reflects the value", () => {
     expect(adapt([])).toContain('\\"on\\" != \\"off\\"');
     expect(adapt(["ADMIN_ACCESS=on"])).toContain('\\"on\\" != \\"off\\"');
