@@ -242,8 +242,8 @@ export const refundFinished = (amounts: string[]): Refusal => {
   return {
     code: "refund_finished",
     message:
-      `No new refund was made. An earlier refund of ${sum} BDT was missing on the order and has been added now. Make sure the customer gets this money only once. Reload the order and check. If you really mean another refund, wait a minute and try again. / ` +
-      `নতুন কোনো রিফান্ড করা হয়নি। আগের ${sum} টাকার রিফান্ড অর্ডারে দেখা যাচ্ছিল না, এখন যোগ করা হয়েছে। গ্রাহক যেন এই টাকা একবারই পান, তা খেয়াল রাখুন। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।`,
+      `No new refund was made. An earlier refund of ${sum} BDT was missing on the order and has been added now. Make sure the customer really got this money, and only once. Reload the order and check. If you really mean another refund, wait a minute and try again. / ` +
+      `নতুন কোনো রিফান্ড করা হয়নি। আগের ${sum} টাকার রিফান্ড অর্ডারে দেখা যাচ্ছিল না, এখন যোগ করা হয়েছে। গ্রাহক এই টাকা সত্যিই পেয়েছেন, এবং একবারই পেয়েছেন, তা নিশ্চিত করুন। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।`,
   };
 };
 
@@ -269,6 +269,10 @@ async function refundInTheWay(
 ): Promise<Refusal | null> {
   const cutOff: LiveRefund[] = [];
   for (const r of await liveRefunds(paymentId, arrived)) {
+    if (r.status === "failed") {
+      cutOff.push(r); // Medusa removes such a row; a stop came first
+      continue;
+    }
     const unrecorded = r.gateway?.state === "sent" && !r.on_order;
     if (!r.on_order && !unrecorded && r.status === "succeeded") continue; // the route finishes it
     if (r.meanwhile || (r.age_ms < REPEAT_MS && (unrecorded || sameAmount(amount, r.amount)))) {

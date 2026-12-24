@@ -45,16 +45,19 @@ export async function POST(req: AuthenticatedMedusaRequest<Body>, res: MedusaRes
     created_by: req.auth_context.actor_id,
     ...req.validatedBody,
   } as CreateRefundDTO);
-  await finishRefunds(id, actor);
-  // The refund is complete by now, so a failing event must not answer "failed".
-  await req.scope
-    .resolve(Modules.EVENT_BUS)
-    .emit({ name: PaymentEvents.REFUNDED, data: { id } })
-    .catch(() =>
-      req.scope
-        .resolve(ContainerRegistrationKeys.LOGGER)
-        .warn(`[payments] event ${PaymentEvents.REFUNDED} was not sent for ${id}`),
-    );
+  // None: a repeated `idempotency_key`, whose refund is on the order already.
+  const made = await finishRefunds(id, actor);
+  if (made.length) {
+    // The refund is complete by now, so a failing event must not answer "failed".
+    await req.scope
+      .resolve(Modules.EVENT_BUS)
+      .emit({ name: PaymentEvents.REFUNDED, data: { id } })
+      .catch(() =>
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .warn(`[payments] event ${PaymentEvents.REFUNDED} was not sent for ${id}`),
+      );
+  }
   const payment = await refetchEntity({
     entity: "payment",
     idOrFilter: id,

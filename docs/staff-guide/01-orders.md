@@ -183,7 +183,7 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 1. Open **Settings → Activity log** and choose **Payments and refunds** under **What changed**, or ask the Owner if you cannot open that page.
 2. Look for a line with exactly `payment.refund` at that time, and press **Details** to compare the amount. Is it there? Then the refund is recorded: do not press again. Lines such as `payment.refund_failed` do not count. (Lines from before version 0.36.0 show the amount of the payment, not of the refund.)
 3. Is it not there? Reload the order and press **Refund** with the same amount. If one of these messages comes, no new refund was made:
-   - **No new refund was made. An earlier refund … has been added now.** Your first try is on the order now. Make sure the customer gets the money only once.
+   - **No new refund was made. An earlier refund … has been added now.** Your first try is on the order now. Make sure the customer really got this money, and only once.
    - **Another refund of this payment was just made.** Reload the order and check it.
    - **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes and begin again with step 1.
 

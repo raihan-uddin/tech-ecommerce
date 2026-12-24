@@ -38,7 +38,7 @@ select o.display_id, o.status, f.refunds, f.amount as refunded,
 
 Check whether the money was really sent back (gateway panel, cash book) before anyone refunds again. `refunds` above 1 can mean the refund was tried twice.
 
-When staff press **Refund** on such a payment again, admin first puts the earlier refund on the order and says so ("An earlier refund of … was missing on the order and has been added now"); it makes no second one (issue 2118). Nothing does that by itself. `in_accounts` above `refunded` is not repaired: call us.
+When staff press **Refund** on such a payment again, admin first puts the earlier refund on the order and says so ("An earlier refund of … was missing on the order and has been added now"); it makes no second one (issue 2118). Nothing does that by itself. `in_accounts` above `refunded` is not repaired: call us. Neither is a missing refund on an order that an older version cancelled later: that cancel's entry stands for all refunds before it, so admin does not see the gap. Call us for that one too.
 
 **Refunds that may be recorded twice.** Refunds of the same amount on one payment, close together. The accounts agree, so the query above does not show them:
 

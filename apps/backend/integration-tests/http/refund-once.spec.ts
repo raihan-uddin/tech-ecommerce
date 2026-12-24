@@ -253,6 +253,43 @@ medusaIntegrationTestRunner({
         expect(Number(collection!.refunded)).toBe(500);
       });
 
+      it.each([
+        ["with the gateway's note", '{"gateway":{"state":"not_sent","request_id":"RNO"}}'],
+        ["without a note", null],
+      ])("a refund that failed (%s) is never put on the order", async (_, metadata) => {
+        // Medusa marks it failed and removes the row in a second write: the stop came in between.
+        await sql(
+          `insert into refund (id, payment_id, amount, raw_amount, status, metadata)
+           values ('ref_failed', ?, 500, '{"value":"500","precision":20}', 'failed', ?::jsonb)`,
+          [paymentId, metadata],
+        );
+        // The same amount at once is no repeat: nothing was refunded.
+        expect((await refund(500)).status).toBe(200);
+        expect(await books()).toEqual(once);
+        expect(
+          await sql(
+            "select status, deleted_at is null as live from refund where id = 'ref_failed'",
+          ),
+        ).toEqual([{ status: "failed", live: false }]);
+      });
+
+      it("stopped, then the order was cancelled: finishing the refund leaves nothing owed", async () => {
+        jest
+          .spyOn(getContainer().resolve(Modules.ORDER) as never, "addOrderTransactions" as never)
+          .mockRejectedValueOnce(new Error("database gone") as never);
+        expect((await refund(10_080)).status).toBeGreaterThanOrEqual(400);
+        const cancelled = await api.post(
+          `/admin/orders/${orderId}/cancel`,
+          {},
+          { headers: staff.headers, validateStatus: () => true },
+        );
+        expect(cancelled.status).toBe(200);
+        expect((await refund(10_080)).data.code).toBe("refund_finished");
+        const after = await books();
+        expect(after.owed).toBe(0);
+        expect(after.transactions).toEqual([-10_080]);
+      });
+
       it("more than was paid is refused and nothing is written", async () => {
         expect((await refund(20_000)).status).toBe(400);
         expect(await books()).toEqual({

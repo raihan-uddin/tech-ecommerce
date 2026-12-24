@@ -33,7 +33,6 @@ type Unfinished = {
   amount: string;
   created_by: string | null;
   order_id: string;
-  order_status: string;
   currency_code: string;
   collection_id: string;
   reason_label: string | null;
@@ -46,7 +45,7 @@ async function unfinishedRefunds(paymentId: string): Promise<Unfinished[]> {
   };
   const { rows } = await pg.raw(
     `select r.id, round(r.amount, 2)::text as amount, r.created_by, o.id as order_id,
-            o.status as order_status, p.currency_code, p.payment_collection_id as collection_id,
+            p.currency_code, p.payment_collection_id as collection_id,
             rr.label as reason_label, rr.code as reason_code
        from refund r
        join payment p on p.id = r.payment_id
@@ -54,7 +53,7 @@ async function unfinishedRefunds(paymentId: string): Promise<Unfinished[]> {
          on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
        join "order" o on o.id = opc.order_id
        left join refund_reason rr on rr.id = r.refund_reason_id
-      where r.payment_id = ? and r.deleted_at is null
+      where r.payment_id = ? and r.deleted_at is null and r.status <> 'failed'
         and not exists (
               select 1 from order_transaction ot
                where ot.order_id = o.id and ot.reference = 'refund'
@@ -81,8 +80,9 @@ async function overpaid(orderId: string): Promise<number> {
 
 /**
  * Puts every refund of this payment that the order's books miss on the order: the entry, the
- * credit line (what the order was not overpaid, as Medusa counts it; a cancelled order owes
- * nothing) and the log entry of the staff member who asked for it now. Returns their amounts.
+ * credit line (what the order was not overpaid, as Medusa counts it; a cancel balances the books
+ * as they were then, so this holds for a cancelled order too) and the log entry of the staff
+ * member who asked for it now. Returns their amounts.
  * The caller holds the payment's refund lock and the order's lock, and has looked at the refunds
  * with `refundInTheWay`: one still `pending` here was cut off, and only staff send it.
  */
@@ -105,10 +105,7 @@ export async function finishRefunds(
   }
   for (const r of refunds) {
     const amount = Number(r.amount);
-    const credit =
-      r.order_status === "canceled"
-        ? 0
-        : Number(money(Math.max(amount - (await overpaid(r.order_id)), 0)));
+    const credit = Number(money(Math.max(amount - (await overpaid(r.order_id)), 0)));
     await orders.baseRepository_.transaction(async (transactionManager) => {
       const context = { transactionManager };
       const trx = transactionManager.getTransactionContext();
