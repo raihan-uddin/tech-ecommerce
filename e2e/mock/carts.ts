@@ -1002,6 +1002,10 @@ export function handleCarts(
     });
   }
 
+  if (c.completed_order_id && sub === "customer") {
+    const message = "An order was placed from this cart.";
+    return (json(res, 409, { type: "not_allowed", code: "order_placed", message }), true);
+  }
   if (c.completed_order_id && sub !== "complete") {
     return (invalid(res, "Cart is already completed"), true);
   }

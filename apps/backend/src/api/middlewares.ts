@@ -111,6 +111,7 @@ import {
   cartOwnerGuard,
   collectionOwnerGuard,
   markCartComplete,
+  markCartCustomer,
   markCartRead,
   markCartRenew,
 } from "../lib/cart-owner";
@@ -2209,10 +2210,11 @@ export default defineMiddlewares({
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.
-    // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
+    // The marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },
     { matcher: "/store/carts/:id/complete", middlewares: [markCartComplete] },
+    { matcher: "/store/carts/:id/customer", middlewares: [markCartCustomer] },
     { matcher: "/store/carts/:id/*", middlewares: [cartOwnerGuard] },
     {
       matcher: "/store/carts/:id",

@@ -50,7 +50,8 @@ import { paymentFeeOf } from "./settings/schemas";
  *
  * A guest's cart (no customer, or a customer record without an account) is not touched: its id is
  * the only thing a guest has. An order placed from it opens for `CONFIRMATION_HOURS` that way;
- * after that, reading or completing the cart only says that there is an order.
+ * after that every route only says that there is an order (409 `order_placed`; a read answers
+ * `orderedCart`). A completed cart can't change its customer, however old it is.
  */
 
 export const CART_NOT_YOURS = "This cart belongs to another customer.";
@@ -168,7 +169,7 @@ const orderedCart = (cart: CartRow) => ({
 });
 
 /** Routes with a rule of their own, marked by their own matchers in middlewares.ts. */
-type CartRoute = "read" | "renew" | "complete";
+type CartRoute = "read" | "renew" | "complete" | "customer";
 const marked = new WeakMap<object, CartRoute>();
 const mark =
   (route: CartRoute, method = "POST") =>
@@ -179,6 +180,7 @@ const mark =
 export const markCartRead = mark("read", "GET");
 export const markCartRenew = mark("renew");
 export const markCartComplete = mark("complete");
+export const markCartCustomer = mark("customer");
 
 const actorOf = (req: MedusaRequest) =>
   (req as AuthenticatedMedusaRequest).auth_context?.actor_id || undefined;
@@ -206,12 +208,13 @@ const guard =
       if (!cart) return next();
       const { access, mayComplete, showOrder } = cartAccess(cart, actorOf(req));
       const route = marked.get(req);
-      if (isOldGuestOrder(cart)) {
-        if (route === "read") return void res.json({ cart: orderedCart(cart) });
-        if (route === "complete") {
-          const placed = { type: "not_allowed", code: "order_placed", message: ORDER_PLACED };
-          return void res.status(409).json(placed);
-        }
+      const old = isOldGuestOrder(cart);
+      if (old && route === "read") return void res.json({ cart: orderedCart(cart) });
+      // A completed cart never changes its customer.
+      const transfer = route === "customer" && !!cart.completed_at && access === "own";
+      if ((old && route !== "renew") || transfer) {
+        const placed = { type: "not_allowed", code: "order_placed", message: ORDER_PLACED };
+        return void res.status(409).json(placed);
       }
       if (access === "own" || route === "renew") return next();
       if (route === "complete" && mayComplete) {

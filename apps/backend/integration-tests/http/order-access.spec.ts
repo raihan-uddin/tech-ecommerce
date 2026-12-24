@@ -116,6 +116,28 @@ medusaIntegrationTestRunner({
         });
         expect((await cart(guest.order.id)).shipping_address.phone).toBe("01700000000");
 
+        // A completed cart can't change its customer, right after the order either; each order
+        // stays in the account it was placed in.
+        const orders = async (authorization: string) =>
+          (
+            await api.get("/store/orders", {
+              headers: { "x-publishable-api-key": pk, authorization },
+            })
+          ).data.orders.map((o: { id: string }) => o.id);
+        for (const id of [guest.order.id, own.order.id]) {
+          const res = await api.post(
+            `/store/carts/${cartOf(id)}/customer`,
+            {},
+            {
+              headers: { "x-publishable-api-key": pk, authorization: owner },
+              validateStatus: () => true,
+            },
+          );
+          expect([res.status, res.data.code]).toEqual([409, "order_placed"]);
+        }
+        expect(await orders(owner)).toEqual([own.order.id]);
+        expect(await orders(stranger)).toEqual([]);
+
         const completed_at = new Date(Date.now() - 25 * 3_600_000);
         await container.resolve("__pg_connection__")("cart").update({ completed_at });
         const late = await again(guest.order.id);
@@ -135,6 +157,43 @@ medusaIntegrationTestRunner({
             payment_sessions: [{ provider_id: COD_PROVIDER, status: expect.any(String) }],
           },
         });
+
+        // Nothing but reading and renewing it works any more, also with requests side by side.
+        const headers = { "x-publishable-api-key": pk, authorization: stranger };
+        const takeOver = (id: string) =>
+          api.post(
+            `/store/carts/${cartOf(id)}/customer`,
+            {},
+            { headers, validateStatus: () => true },
+          );
+        const [taken, seen] = await Promise.all([
+          Promise.all(Array.from({ length: 10 }, () => takeOver(guest.order.id))),
+          Promise.all(
+            Array.from({ length: 40 }, () =>
+              api.get(`/store/carts/${cartOf(guest.order.id)}`, { headers }),
+            ),
+          ),
+        ]);
+        for (const res of taken) expect([res.status, res.data.code]).toEqual([409, "order_placed"]);
+        for (const res of seen) {
+          expect(res.data.cart.items).toEqual([]);
+          expect(res.data.cart).not.toHaveProperty("shipping_address");
+          expect(res.data.cart).not.toHaveProperty("email");
+        }
+        for (const [method, path] of [
+          ["post", `/store/carts/${cartOf(guest.order.id)}`],
+          ["post", `/store/carts/${cartOf(guest.order.id)}/line-items`],
+          ["get", `/store/shipping-options?cart_id=${cartOf(guest.order.id)}`],
+        ] as const) {
+          const res = await api.request({
+            method,
+            url: path,
+            ...(method === "post" ? { data: {} } : {}),
+            headers,
+            validateStatus: () => true,
+          });
+          expect([path, res.status, res.data.code]).toEqual([path, 409, "order_placed"]);
+        }
 
         const mine = { authorization: owner };
         expect((await again(own.order.id, mine)).data.order.id).toBe(own.order.id);

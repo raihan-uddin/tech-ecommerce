@@ -694,6 +694,31 @@ test("an empty cart cannot check out; no order shows no confirmation", async ({ 
   await expect(page.getByRole("heading", { name: "No recent order found" })).toBeVisible();
 });
 
+test("signing in right after a guest's order: signed in, the order stays, a new cart works", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await newCustomer(request, phone);
+  await toCheckout(page, isMobile);
+  await contact(page, phone);
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await address(page, "dhaka");
+  await page.getByLabel(/I agree to the/).check();
+  await placeOrder(page);
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  const number = await page.getByTestId("order-number").textContent();
+
+  await signIn(page, phone, "/account");
+  await page.goto("/order-confirmed");
+  await expect(page.getByTestId("order-number")).toHaveText(number!);
+  await toCheckout(page, isMobile);
+  await expect(page.getByTestId("returning-customer-banner")).toHaveCount(0);
+  await expect(page.getByTestId("summary-quantity")).toHaveText("×1");
+  expect(await ordersFor(page, phone)).toHaveLength(1);
+});
+
 test("signing out clears the last order from the confirmation page", async ({
   page,
   request,
