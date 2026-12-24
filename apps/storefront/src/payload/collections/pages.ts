@@ -7,6 +7,8 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { indexNowContent } from "../indexnow.ts";
+import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
 import { revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
 
 // Policy and info pages (issue 530, F-45). One slug for both languages. Drafts stay off
@@ -37,6 +39,8 @@ export const Pages: CollectionConfig = {
     useAsTitle: "title",
     defaultColumns: ["title", "slug", "pageType", "_status", "updatedAt"],
     group: "Content",
+    // "Preview": the draft on the shop, for this staff member only (issue 580).
+    preview: previewUrl("pages"),
     description:
       "A draft is not on the website. Write this shop's own words in English and বাংলা. Do not paste another shop's text.",
   },
@@ -47,11 +51,12 @@ export const Pages: CollectionConfig = {
     update: contentWrite,
     delete: contentPublish,
   },
+  endpoints: [previewLinkEndpoint("pages")],
   versions: { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 50 },
   hooks: {
     beforeValidate: [knownPage],
     beforeOperation: [draftsOnlyWithoutPublish],
-    afterChange: [revalidatePages],
+    afterChange: [revalidatePages, indexNowContent],
     afterDelete: [revalidatePagesDelete],
   },
   fields: [

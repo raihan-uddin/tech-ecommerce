@@ -91,6 +91,9 @@ export const QuickQuoteBody = z
     "Give indoor/outdoor (1–64 in total), or cameras and mount",
   );
 
+/** Several Quick quotes in one call (`POST /store/builder/cctv/quick-quotes`, issue 1582). */
+export const QuickQuotesBody = z.strictObject({ requests: z.array(QuickQuoteBody).min(1).max(4) });
+
 /**
  * Admin "Test a build" and the installation preview (`POST /admin/builder/cctv/run`, issue 566):
  * the screen's Builder rules (checked with the setting's own schema in the route) and either one

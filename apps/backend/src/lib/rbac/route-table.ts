@@ -588,6 +588,9 @@ export const ROUTE_TABLE: Rule[] = [
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
+  // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
+  // staff to the parcels packed at their own location.
+  { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   {
@@ -790,6 +793,29 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },
   { methods: ["GET"], path: "/admin/questions", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/questions/:id", need: key("reviews.moderate") },
+  // Issue 326: hiding is moderation; deleting for good also needs `content.publish`; the block
+  // list acts on a customer account, so it also needs `customers.view`.
+  { methods: ["POST"], path: "/admin/reviews/bulk/approve", need: key("reviews.moderate") },
+  {
+    methods: ["DELETE"],
+    path: "/admin/reviews/:id",
+    need: all("reviews.moderate", "content.publish"),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/questions/:id",
+    need: all("reviews.moderate", "content.publish"),
+  },
+  {
+    methods: ["GET", "POST"],
+    path: "/admin/review-blocks",
+    need: all("reviews.moderate", "customers.view"),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/review-blocks/:id",
+    need: all("reviews.moderate", "customers.view"),
+  },
   // Stock by location (issue 315): reading only; the route narrows it to the staff member's location.
   { methods: ["GET"], path: "/admin/stock-by-location", need: key("stock.view") },
   // Stock count upload (#318): Owner, Manager, Warehouse / Stock (and break-glass Developer).
@@ -814,6 +840,23 @@ export const ROUTE_TABLE: Rule[] = [
     methods: ["POST"],
     path: "/admin/expected-restocks/:id/receive",
     need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
+  // Stock transfer (issue 317). Lead's decision of 24 Dec 2026, recorded on the issue (the owner
+  // may overrule): staff limited to one location may transfer FROM their own location TO any
+  // other. Only the source (`from_location_id`) is checked here, on purpose: a transfer moves
+  // stock and never creates it, sending to another branch is the normal flow, and a destination
+  // check would leave single-location staff unable to transfer at all. A source that cannot be
+  // read (missing, not a string) is unknown, so they are refused. Every transfer is audited with
+  // both locations (`stock.transfer`), and a refusal as `stock.location_denied`.
+  {
+    methods: ["POST"],
+    path: "/admin/stock-transfers",
+    need: stockAt(key("stock.edit"), ({ body }) => {
+      const from = (body as { from_location_id?: unknown } | null)?.from_location_id;
+      return typeof from === "string" && from
+        ? { ids: [from], unknown: false }
+        : { ids: [], unknown: true };
+    }),
   },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
@@ -979,6 +1022,10 @@ export const ROUTE_TABLE: Rule[] = [
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
   { methods: ["POST"], path: "/admin/orders/:id/credit-lines", need: key("refunds.create") },
+  // Not limited by location (issue 1590, decision b): cancelling an order, claim or exchange only
+  // releases reservations and converting a draft order only creates them, at a location Medusa
+  // picks; stocked quantity never changes. Confirming an order edit, claim or exchange is limited
+  // (issue 1548, fails closed).
   { methods: ["POST"], path: "/admin/orders/:id/cancel", need: orderCancel },
   ...resource("/admin/orders", key("orders.view"), key("orders.edit")),
   ...resource("/admin/order-changes", key("orders.view"), key("orders.edit")),
@@ -991,6 +1038,7 @@ export const ROUTE_TABLE: Rule[] = [
     ),
   },
   ...resource("/admin/order-edits", key("orders.view"), orderWrite("orders.edit")),
+  // convert-to-order included: no location limit (issue 1590, decision b; see the order cancel).
   ...resource("/admin/draft-orders", key("orders.view"), orderWrite("orders.create")),
   {
     methods: ["POST"],
@@ -1048,7 +1096,8 @@ export const ROUTE_TABLE: Rule[] = [
       path: `/admin/${kind}/:id/inbound/items`,
       need: stockAt(key("refunds.create"), ({ body }) => bodyLocation(body, false)),
     },
-    // Confirming reserves the new items, as an order edit does.
+    // Confirming reserves the new items, as an order edit does. Cancelling (`/cancel`, below) has
+    // no location limit (issue 1590, decision b).
     {
       methods: ["POST"],
       path: `/admin/${kind}/:id/request`,
@@ -1070,6 +1119,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Access and erasure requests (security review M2): Owner only, audited in the routes.
   { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
+  // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
+  { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),

@@ -73,9 +73,6 @@ const T = {
   },
 } as const;
 
-/** Shown for a legal id that is not filled in yet in Settings → Business & legal. */
-export const NOT_SET = "—";
-
 // The Bengali block (৳ is U+09F3), danda and the joiners; spaces between Bengali words stay in
 // the Bengali run.
 const BENGALI = /[ঀ-৿।॥‌‍]+(?:\s+[ঀ-৿।॥‌‍]+)*/g;
@@ -209,13 +206,16 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
     ry = write(doc, line, rightX, ry, { width: half, right: true });
   }
   y = Math.max(y, ry) + 6;
-  y = write(
-    doc,
-    inv.seller.legal.map((l) => `${LEGAL_LABEL[l.id](t)}: ${l.value ?? NOT_SET}`).join("   ·   "),
-    MARGIN,
-    y,
-    { width: full, muted: true, size: 8.5 },
-  );
+  // No line at all when no legal id is filled in: the rule moves up.
+  if (inv.seller.legal.length) {
+    y = write(
+      doc,
+      inv.seller.legal.map((l) => `${LEGAL_LABEL[l.id](t)}: ${l.value}`).join("   ·   "),
+      MARGIN,
+      y,
+      { width: full, muted: true, size: 8.5 },
+    );
+  }
   rule(doc, y + 6);
   y += 14;
 
