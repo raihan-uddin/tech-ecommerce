@@ -8,7 +8,12 @@ const line = (id: string, ...location_ids: string[]) => ({
   id,
   title: id,
   quantity: 1,
+  requires_shipping: true,
   location_ids,
+});
+const digital = (id: string, ...location_ids: string[]) => ({
+  ...line(id, ...location_ids),
+  requires_shipping: false,
 });
 const data = (...lines: PackingLocations["lines"]): PackingLocations => ({
   lines,
@@ -29,6 +34,27 @@ describe("packingGroups (issue 1779)", () => {
       ["Branch", ["x", "service"]],
     ]);
     expect(found.blocked).toEqual([]);
+  });
+
+  it("shows nothing when the form has no first location: Medusa's form asks for it", () => {
+    for (const lines of [[line("x", "b")], [line("x", "a"), line("y", "b")]]) {
+      expect(packingGroups({ ...data(...lines), form_location_id: null })).toBeNull();
+    }
+  });
+
+  it("never puts products with and without delivery in one group", () => {
+    const ids = (...lines: PackingLocations["lines"]) =>
+      packingGroups(data(...lines))!.groups.map((g) => [g.location.id, g.lines.map((l) => l.id)]);
+    expect(ids(line("x", "b"), digital("y", "b"))).toEqual([
+      ["b", ["x"]],
+      ["b", ["y"]],
+    ]);
+    // Without a reservation: with the first group of its kind, else left to Medusa's form.
+    expect(ids(line("x", "b"), digital("licence"))).toEqual([["b", ["x"]]]);
+    expect(ids(line("x", "a"), digital("y", "b"), digital("licence"), line("z"))).toEqual([
+      ["a", ["x", "z"]],
+      ["b", ["y", "licence"]],
+    ]);
   });
 
   it("one group per location, and a split set on its own", () => {

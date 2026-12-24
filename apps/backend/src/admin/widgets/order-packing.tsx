@@ -43,6 +43,8 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const found = q.data && order.status !== "canceled" ? packingGroups(q.data) : null;
   if (!found) return null;
   const mayPack = can("orders.fulfil");
+  const DELETED = { en: "a deleted location", bn: "মুছে ফেলা একটি লোকেশন" };
+  const names = (list: (string | null)[], l: "en" | "bn") => list.map((n) => n ?? DELETED[l]);
   return (
     <Container className="divide-y p-0">
       <PageHeader
@@ -55,9 +57,9 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         langSwitch={false}
       />
       {found.groups.map((g) => (
-        <div key={g.location.id} lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
+        <div key={g.lines[0]!.id} lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
           <Text weight="plus" className="break-words">
-            {g.location.name}
+            {g.location.name ?? t(DELETED)}
           </Text>
           <ul className="flex flex-col gap-y-1">
             {g.lines.map((l) => (
@@ -82,19 +84,22 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
               disabled={pack.isPending || q.isFetching}
               onClick={() => pack.mutate(g)}
             >
-              {t({ en: `Pack from ${g.location.name}`, bn: `${g.location.name} থেকে প্যাক করুন` })}
+              {t({
+                en: `Pack from ${g.location.name ?? DELETED.en}`,
+                bn: `${g.location.name ?? DELETED.bn} থেকে প্যাক করুন`,
+              })}
             </Button>
           )}
         </div>
       ))}
-      {found.blocked.map(({ line, names }) => (
+      {found.blocked.map(({ line, names: at }) => (
         <div key={line.id} lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
           <Text weight="plus" className="break-words">
             {line.quantity} × {line.title}
           </Text>
           <Help
-            en={`Cannot be packed yet: its stock is reserved at ${names.join(" and ")}. In Inventory, first move the parts to one location: raise the stock there, change the location of this order's reservation, then lower the stock at the old location.`}
-            bn={`এখনো প্যাক করা যাবে না: এর স্টক ${names.join(" ও ")}-এ সংরক্ষিত। আগে ইনভেন্টরিতে অংশগুলো এক লোকেশনে আনুন: সেখানে স্টক বাড়ান, এই অর্ডারের রিজার্ভেশনের লোকেশন বদলান, তারপর পুরোনো লোকেশনে স্টক কমান।`}
+            en={`Cannot be packed yet: its stock is reserved at ${names(at, "en").join(" and ")}. In Inventory, first move the parts to one location: raise the stock there, change the location of this order's reservation, then lower the stock at the old location.`}
+            bn={`এখনো প্যাক করা যাবে না: এর স্টক সংরক্ষিত আছে এখানে: ${names(at, "bn").join(" ও ")}। আগে ইনভেন্টরিতে অংশগুলো এক লোকেশনে আনুন: সেখানে স্টক বাড়ান, এই অর্ডারের রিজার্ভেশনের লোকেশন বদলান, তারপর পুরোনো লোকেশনে স্টক কমান।`}
           />
         </div>
       ))}

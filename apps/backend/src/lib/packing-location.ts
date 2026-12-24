@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { paymentFeeOf } from "./settings/schemas";
 
 // Where an order is packed (issue 1779): at the stock location that holds its reservations.
 // Medusa's own "Create fulfillment" form starts with the shipping option's location, takes the
@@ -12,13 +13,16 @@ export type PackingLine = {
   title: string;
   /** Units not packed yet. */
   quantity: number;
+  /** Medusa packs products with and without delivery in separate parcels. */
+  requires_shipping: boolean;
   /** Where its stock is reserved: one, more for a set with parts in two places, none untracked. */
   location_ids: string[];
 };
 export type PackingPlan = {
   lines: PackingLine[];
-  locations: { id: string; name: string }[];
-  /** The location Medusa's own form starts with. */
+  /** `name: null`: the location was deleted. */
+  locations: { id: string; name: string | null }[];
+  /** The location Medusa's own form starts with; null when the order has no delivery option. */
   form_location_id: string | null;
 };
 
@@ -28,6 +32,8 @@ type OrderRow = {
     title?: string | null;
     product_title?: string | null;
     quantity: unknown;
+    requires_shipping?: boolean | null;
+    metadata?: unknown;
     detail?: { fulfilled_quantity?: unknown } | null;
   } | null)[];
   shipping_methods?: ({ shipping_option_id?: string | null } | null)[];
@@ -46,6 +52,8 @@ export async function packingPlan(
       "items.title",
       "items.product_title",
       "items.quantity",
+      "items.requires_shipping",
+      "items.metadata",
       "items.detail.fulfilled_quantity",
       "shipping_methods.shipping_option_id",
     ],
@@ -54,9 +62,18 @@ export async function packingPlan(
   const order = data[0] as OrderRow | undefined;
   if (!order) return null;
   const open = (order.items ?? []).flatMap((i) => {
+    // The online-payment fee line (issue 494) is no product: never packed.
+    if (paymentFeeOf(i)) return [];
     const quantity = i ? Number(i.quantity) - Number(i.detail?.fulfilled_quantity ?? 0) : 0;
     return i && quantity > 0
-      ? [{ id: i.id, title: i.product_title ?? i.title ?? "", quantity }]
+      ? [
+          {
+            id: i.id,
+            title: i.product_title ?? i.title ?? "",
+            quantity,
+            requires_shipping: !!i.requires_shipping,
+          },
+        ]
       : [];
   });
   const reserved = open.length
@@ -92,7 +109,7 @@ export async function packingPlan(
     | undefined;
   return {
     lines,
-    locations: ids.map((id) => ({ id, name: locations.find((l) => l.id === id)?.name ?? id })),
+    locations: ids.map((id) => ({ id, name: locations.find((l) => l.id === id)?.name ?? null })),
     form_location_id: start?.service_zone?.fulfillment_set?.location?.id ?? null,
   };
 }
@@ -111,8 +128,10 @@ export function packingLocation(
   const lines = plan.lines.filter((l) => itemIds.includes(l.id) && l.location_ids.length);
   const places = [...new Set(lines.flatMap((l) => l.location_ids))];
   if (!places.length) return undefined;
-  const name = (id: string) => plan.locations.find((l) => l.id === id)?.name ?? id;
-  const names = (ids: string[], and: string) => ids.map(name).join(` ${and} `);
+  const nameIn = (deleted: string) => (id: string) =>
+    plan.locations.find((l) => l.id === id)?.name ?? deleted;
+  const en = nameIn("a deleted location");
+  const bn = nameIn("মুছে ফেলা একটি লোকেশন");
 
   const set = lines.find((l) => l.location_ids.length > 1);
   if (set) {
@@ -120,33 +139,33 @@ export function packingLocation(
       refusal: {
         code: "split_set",
         message:
-          `The stock of "${set.title}" is reserved at ${names(set.location_ids, "and")}. ` +
+          `The stock of "${set.title}" is reserved at ${set.location_ids.map(en).join(" and ")}. ` +
           "In Inventory, move the parts and their reservation to one location, then pack. / " +
-          `"${set.title}"-এর স্টক ${names(set.location_ids, "ও")}-এ সংরক্ষিত। ইনভেন্টরিতে ` +
+          `"${set.title}"-এর স্টক সংরক্ষিত আছে এখানে: ${set.location_ids.map(bn).join(" ও ")}। ইনভেন্টরিতে ` +
           "অংশগুলো ও সেগুলোর রিজার্ভেশন এক লোকেশনে আনুন, তারপর প্যাক করুন।",
       },
     };
   }
   if (places.length > 1) {
-    const list = lines.map((l) => `${l.title}: ${name(l.location_ids[0]!)}`).join("; ");
+    const list = (name: (id: string) => string) =>
+      lines.map((l) => `${l.title}: ${name(l.location_ids[0]!)}`).join("; ");
     return {
       refusal: {
         code: "split_locations",
         message:
-          `These products are reserved at different locations (${list}). ` +
+          `These products are reserved at different locations (${list(en)}). ` +
           "Pack each location on its own. / " +
-          `এই পণ্যগুলো আলাদা লোকেশনে সংরক্ষিত (${list})। প্রতিটি লোকেশন আলাদা করে প্যাক করুন।`,
+          `এই পণ্যগুলো আলাদা লোকেশনে সংরক্ষিত (${list(bn)})। প্রতিটি লোকেশন আলাদা করে প্যাক করুন।`,
       },
     };
   }
   if (asked && asked !== places[0]) {
-    const at = name(places[0]!);
     return {
       refusal: {
         code: "reserved_elsewhere",
         message:
-          `The stock of this order is reserved at ${at}. Pack it from ${at}. / ` +
-          `এই অর্ডারের স্টক ${at}-এ সংরক্ষিত। ${at} থেকে প্যাক করুন।`,
+          `The stock of this order is reserved at ${en(places[0]!)}. Pack it from there. / ` +
+          `এই অর্ডারের স্টক সংরক্ষিত আছে এখানে: ${bn(places[0]!)}। সেখান থেকে প্যাক করুন।`,
       },
     };
   }

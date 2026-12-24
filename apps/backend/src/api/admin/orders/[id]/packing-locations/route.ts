@@ -8,8 +8,8 @@ import { outsideOwnLocation, staffAccess } from "../../../../../lib/rbac/guard";
  * with the stock locations they are reserved at, those locations, and the location Medusa's own
  * "Create fulfillment" form starts with. `editable: false`: staff limited to another location
  * cannot pack there (the server refuses it either way).
- * → { lines: [{id, title, quantity, location_ids}], locations: [{id, name, editable}],
- *     form_location_id }
+ * → { lines: [{id, title, quantity, requires_shipping, location_ids}],
+ *     locations: [{id, name (null: deleted), editable}], form_location_id }
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const plan = await packingPlan(req.scope, req.params.id!);

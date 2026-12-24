@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow, createStockLocationsWorkflow } from "@medusajs/medusa/core-flows";
+import { packingGroups } from "../../src/admin/lib/packing";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -181,7 +182,14 @@ medusaIntegrationTestRunner({
         const o = await order({ camera: 2 });
         expect(await levels("camera")).toEqual({ main: "-", branch: "5/2" });
         expect(await plan(o.id)).toEqual({
-          lines: [{ ...o.pick("camera")[0], title: "camera", location_ids: [branch] }],
+          lines: [
+            {
+              ...o.pick("camera")[0],
+              title: "camera",
+              requires_shipping: true,
+              location_ids: [branch],
+            },
+          ],
           locations: [{ id: branch, name: "Branch", editable: true }],
           // Medusa's own form starts with the delivery option's location.
           form_location_id: main,
@@ -214,8 +222,8 @@ medusaIntegrationTestRunner({
             type: "not_allowed",
             code: "reserved_elsewhere",
             message:
-              "The stock of this order is reserved at Branch. Pack it from Branch. / " +
-              "এই অর্ডারের স্টক Branch-এ সংরক্ষিত। Branch থেকে প্যাক করুন।",
+              "The stock of this order is reserved at Branch. Pack it from there. / " +
+              "এই অর্ডারের স্টক সংরক্ষিত আছে এখানে: Branch। সেখান থেকে প্যাক করুন।",
           },
         ]);
         expect(await levels("camera")).toEqual({ main: "9/0", branch: "5/2" });
@@ -284,6 +292,55 @@ medusaIntegrationTestRunner({
         await cancel(o.id, parcel!.id);
         expect(await levels("lens")).toEqual({ main: "1/1", branch: "-" });
         expect(await levels("mount")).toEqual({ main: "1/1", branch: "0/0" });
+      });
+
+      it("the plan leaves out the payment fee, keeps delivery kinds apart and names a deleted location", async () => {
+        await stock("camera", branch, 5);
+        const o = await order({ camera: 1, service: 1 });
+        const orders = getContainer().resolve(Modules.ORDER);
+        await orders.createOrderLineItems([
+          {
+            order_id: o.id,
+            title: "Online payment fee",
+            quantity: 1,
+            unit_price: 50,
+            requires_shipping: false,
+            metadata: { payment_fee: { code: "sslcommerz", percent: 2 } },
+          },
+        ] as never);
+        const [service] = o.pick("service");
+        await orders.updateOrderLineItems(service!.id, { requires_shipping: false });
+        const shown = await plan(o.id);
+        expect(
+          shown.lines.map((l: { title: string; requires_shipping: boolean }) => [
+            l.title,
+            l.requires_shipping,
+          ]),
+        ).toEqual([
+          ["camera", true],
+          ["service", false],
+        ]);
+        // What the section on the order page sends for it.
+        const { groups } = packingGroups(shown)!;
+        expect(groups).toHaveLength(1);
+        const body = {
+          location_id: groups[0]!.location.id,
+          items: groups[0]!.lines.map((l) => ({ id: l.id, quantity: l.quantity })),
+        };
+        expect((await pack(o.id, body)).status).toBe(200);
+        expect(await levels("camera")).toEqual({ main: "-", branch: "4/0" });
+
+        const second = await order({ camera: 1 });
+        await api.delete(`/admin/stock-locations/${branch}`, { headers: owner });
+        expect((await plan(second.id)).locations).toEqual([
+          { id: branch, name: null, editable: true },
+        ]);
+        const res = await pack(second.id, { location_id: main, items: second.pick("camera") });
+        expect(res.status).toBe(409);
+        expect(res.data.message).toBe(
+          "The stock of this order is reserved at a deleted location. Pack it from there. / " +
+            "এই অর্ডারের স্টক সংরক্ষিত আছে এখানে: মুছে ফেলা একটি লোকেশন। সেখান থেকে প্যাক করুন।",
+        );
       });
 
       it("two people packing at once: one parcel, the stock is taken once", async () => {
