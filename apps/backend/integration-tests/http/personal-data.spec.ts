@@ -12,6 +12,7 @@ import {
 } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { listPrivateFiles, retryPrivateFiles } from "../../src/lib/private-files";
+import { forgetSystemStatus } from "../../src/lib/system-status";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -1139,9 +1140,11 @@ medusaIntegrationTestRunner({
           expect(await waiting()).toEqual([key(1), key(2)]);
           // The Owner does not wait for a second one.
           expect(deleteFiles).toHaveBeenCalledTimes(1);
-          const status = async () =>
-            (await api.get("/admin/system-status", { headers: t.owner.headers })).data
+          const status = async () => {
+            forgetSystemStatus();
+            return (await api.get("/admin/system-status", { headers: t.owner.headers })).data
               .private_files;
+          };
           expect(await status()).toBe(0);
           await sql(
             `update private_file_deletion set created_at = now() - interval '2 days' returning id`,

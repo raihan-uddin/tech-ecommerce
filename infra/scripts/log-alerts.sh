@@ -5,7 +5,9 @@
 #   - any line containing "[jobs] ALERT": an event whose subscribers still failed after the last
 #     retry (each one is reported; the line has names and record ids only),
 #   - "Scheduled job <name> failed" (Medusa's own line; only the job names are reported, because
-#     the rest of that line is the error's message), or
+#     the rest of that line is the error's message),
+#   - a job that catches its own error and logs it (own_failures below; the email has our own words
+#     only, never the log line, and each one at most once an hour), or
 #   - RBAC deny errors in bulk (ALERT_RBAC_THRESHOLD or more in one run; default 20).
 #
 #   infra/scripts/log-alerts.sh <env-dir>        (cron, every 5 minutes; deploy.sh installs it)
@@ -28,6 +30,30 @@ STATE="$ENV_DIR/log-alerts.since"
 AUDIT_HELD="$ENV_DIR/log-alerts.audit-held"
 AUDIT_SENT="$ENV_DIR/log-alerts.audit-sent" # its age = time since the last email with audit lines
 AUDIT_MAX=500 # audit lines in one email
+OWN_SENT="$ENV_DIR/log-alerts.own-sent" # "<time> <failure>" of the last hour's emails
+
+# The jobs that log their own error (apps/backend/src/jobs), as words of ours. A new line there
+# belongs here or in the expected ones of test-log-alerts.sh, which compares both.
+own_failures() {
+  LC_ALL=C sed -nE '
+    s/.*\[contact tickets\] retention erase failed.*/erase-old-contact-tickets: contact tickets/p
+    s/.*\[builder leads\] retention erase failed.*/erase-old-contact-tickets: builder leads/p
+    s/.*\[pickup hold\] expiry failed.*/expire-pickup-holds: the whole run/p
+    s/.*\[pickup hold\] order [^ ]+ not cancelled.*/expire-pickup-holds: an order was not cancelled/p
+    s/.*\[flash-deal\] cap check of [^ ]+ failed.*/flash-deal-boundaries: quantities of a deal/p
+    s/.*\[flash-deal\] refresh of [^ ]+ failed.*/flash-deal-boundaries: pages of a deal/p
+    s/.*\[email change\] prune failed.*/prune-email-change-tokens/p
+    s/.*\[private files\] the run failed.*/delete-private-files/p
+    s/.*\[404 log\] prune failed.*/prune-not-found-log/p
+    s/.*\[shared packages\] prune failed.*/prune-shared-packages/p
+    s/.*\[staff login\] prune of [^ ]+ failed.*/prune-staff-login-locks/p
+    s/.*\[stock\] reorder point cleanup failed:.*/reorder-report: points of deleted variants/p
+    s/.*\[stock\] reorder list failed.*/reorder-report: the list/p
+    s/.*\[search\] nightly reindex failed.*/search-reindex/p
+    s/.*\[seo\] issues report failed.*/seo-issues/p
+    s/.*\[seo\] metrics refresh failed.*/seo-metrics/p
+  '
+}
 
 # One run at a time: a second one would send the same lines again. The lock is on the folder itself
 # (no lock file) and ends with this process. Without a working flock the script runs unlocked.
@@ -45,7 +71,7 @@ SINCE=$(cat "$STATE" 2>/dev/null || date -u -d '-5 min' +%Y-%m-%dT%H:%M:%SZ 2>/d
 
 umask 077
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK" "$AUDIT_HELD.tmp" "$STATE.tmp"' EXIT
+trap 'rm -rf "$WORK" "$AUDIT_HELD.tmp" "$STATE.tmp" "$OWN_SENT.tmp"' EXIT
 
 # save <file>: writes stdin to <file> in one step, so a full disk leaves the old file as it was.
 save() { cat > "$1.tmp" && mv "$1.tmp" "$1"; }
@@ -72,10 +98,21 @@ grep -Ei 'rbac' "$WORK/logs" | grep -Ei 'den(y|ied)|forbidden' > "$WORK/rbac" ||
 grep -F '[jobs] ALERT' "$WORK/logs" > "$WORK/jobs" || true
 { grep -oE 'Scheduled job [A-Za-z0-9_.-]+ failed' "$WORK/logs" || true; } \
   | sort | uniq -c > "$WORK/scheduled"
+# Own errors that were not emailed in the last hour.
+now_s=$(date +%s)
+touch "$WORK/own-recent"
+if [ -e "$OWN_SENT" ]; then
+  while read -r at name; do
+    if [ $((now_s - at)) -lt 3600 ]; then echo "$at $name"; fi
+  done < "$OWN_SENT" > "$WORK/own-recent"
+fi
+own_failures < "$WORK/logs" | sort | uniq | while read -r name; do
+  grep -qE "^[0-9]+ $name\$" "$WORK/own-recent" || echo "$name"
+done > "$WORK/own"
 audit=$(wc -l < "$WORK/audit" | tr -d ' ')
 waiting=$(wc -l < "$WORK/audit-held" | tr -d ' ')
 rbac=$(wc -l < "$WORK/rbac" | tr -d ' ')
-jobs=$(($(wc -l < "$WORK/jobs") + $(wc -l < "$WORK/scheduled")))
+jobs=$(($(wc -l < "$WORK/jobs") + $(wc -l < "$WORK/scheduled") + $(wc -l < "$WORK/own")))
 
 if [ "$audit" -gt 0 ] || [ "$jobs" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
   subject="[$COMPOSE_PROJECT_NAME] $audit audit alert(s), $jobs failed job(s), $rbac RBAC denies ($SINCE → $NOW)"
@@ -92,6 +129,9 @@ if [ "$audit" -gt 0 ] || [ "$jobs" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
     echo "== Scheduled jobs that failed (times, job) =="
     head -50 "$WORK/scheduled"
     echo
+    echo "== Scheduled jobs that logged an error of their own (each at most once an hour) =="
+    cat "$WORK/own"
+    echo
     echo "== RBAC deny lines ($rbac; alert threshold $THRESHOLD) =="
     head -50 "$WORK/rbac"
     echo
@@ -100,6 +140,7 @@ if [ "$audit" -gt 0 ] || [ "$jobs" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
   send_alert_mail "$subject" "$WORK/body.txt" "$WORK"
   echo "$(date -u +%FT%TZ) alert sent: $subject"
   if [ "$audit" -gt 0 ]; then touch "$AUDIT_SENT"; fi
+  { cat "$WORK/own-recent"; sed "s/^/$now_s /" "$WORK/own"; } | save "$OWN_SENT"
 fi
 # Only reached when no email was due or the email was sent (a failed send ends the script above).
 if [ "$waiting" -gt 0 ]; then save "$AUDIT_HELD" < "$WORK/audit-held"; else rm -f "$AUDIT_HELD"; fi

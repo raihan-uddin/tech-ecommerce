@@ -195,8 +195,13 @@ services:
       SITE_URL: https://${DOMAIN:?}
       MEDUSA_BACKEND_URL: http://medusa-server:9000
       MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
-      # No Payload settings here: the shop does not read the CMS until phase 3 (then with a
-      # read-only database role, docs/sprints/cms-payload-plan.md).
+      # The shop reads published CMS content with its own read-only database role
+      # (postgres/payload-shop.sql, issue 586), never with the CMS's settings. Empty = off: the
+      # info pages and menus of the release. It does not depend on storefront-cms: it starts and
+      # sells without it.
+      CMS_SHOP_DATABASE_URL: ${CMS_SHOP_DB_PASSWORD:+postgres://payload_shop:${CMS_SHOP_DB_PASSWORD}@postgres:5432/payload?sslmode=disable}
+      # The public address of the CMS's images, no key.
+      PAYLOAD_S3_FILE_URL: ${PAYLOAD_S3_FILE_URL:-}
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       # Signs the CMS's cache signals (issue 586); empty = none are accepted.
       CMS_REVALIDATE_SECRET: ${CMS_REVALIDATE_SECRET:-}

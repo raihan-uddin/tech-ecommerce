@@ -2,7 +2,7 @@
 
 Issue #103. For the owner, the manager and the showroom staff. It tells you how to do each daily job in the admin, in the order a normal week needs them. It is not a list of every button. If a screen does not match this guide, tell us: the admin changes with each release, and this guide is kept up to date from the project notes.
 
-**Status:** written from the project notes, not yet checked step by step on the live server. Places marked `[screenshot]` need a picture taken on the real admin during training. The Bangla guide (বাংলা) comes after the first training session.
+**Status:** written from the project notes, not yet checked step by step on the live server. Places marked `[screenshot]` need a picture taken on the real admin during training. The Bangla pages (বাংলা) are in the folder `bn`; the chapters that have one link to it at the top.
 
 `{ADMIN}` below means your admin address (for example `https://admin.<your domain>`). `{SHOP}` is your shop address.
 
@@ -30,7 +30,11 @@ Two sessions, recorded:
 1. **Owner and manager:** chapters 0, 1, 2, 3, 5, 6, 9 and 10, then the owner's own test order from start to finish.
 2. **Showroom staff:** chapters 0, 1, 2, 7 and 10, then a test order each, done alone.
 
-Each trained person must process a test order alone (place, call, pack, ship, mark delivered) before the session counts as done.
+Each trained person must do the steps of their own role alone on a test order before the session counts as done (who does what is in [chapter 1](01-orders.md)):
+
+- **Sales / Showroom:** find the order, save the result of the call, write a note, cancel a second test order, switch on **Ready for pickup at the showroom**.
+- **Order manager, Warehouse / Stock:** pack, enter the courier or **Own delivery**, mark as delivered, mark a pickup order as picked up.
+- **Manager, Accounts:** record the money with **Cash received** and **Payment received**.
 
 ## When something is wrong
 

@@ -13,6 +13,7 @@ Short step lists for running one client installation. Design and background: `in
 | [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
 | [backups.md](backups.md) | The "no successful backup" email arrived; setting up backup retention in R2; checking that backups run |
 | [restore.md](restore.md) | Data is lost or wrong, or for the restore drill |
+| [new-client.md](new-client.md) | Setting up a shop for a new client, with the checks that shops cannot open each other (issue 128) |
 | [catalogue-first-import.md](catalogue-first-import.md) | Loading the catalogue into a new installation on a server (first import) |
 | [catalogue-reimport.md](catalogue-reimport.md) | Refreshing prices from the ERP **before** launch |
 | [search-reindex.md](search-reindex.md) | After a deploy or import, or when search shows stale products |
