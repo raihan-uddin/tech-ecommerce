@@ -1,4 +1,5 @@
 import "server-only";
+import { banglaQuery } from "@technova/clients/bangla-search";
 import { unstable_cache } from "next/cache";
 import { applyFacetedListing, applyListing, type ListingState } from "./catalog/listing.ts";
 import {
@@ -66,7 +67,9 @@ let warnedNoIndex = false;
  * One index query, or null when Meilisearch is not configured or fails (logged). `cached`: the
  * clean URL of a cached page (one entry per page, tag `listing`, issue 1274).
  */
-async function queryIndex(query: IndexQuery, cached = false): Promise<IndexResult | null> {
+async function queryIndex(asked: IndexQuery, cached = false): Promise<IndexResult | null> {
+  // Bangla words as they are indexed. Only here: the fallback and the page need the typed text.
+  const query = asked.q ? { ...asked, q: banglaQuery(asked.q) } : asked;
   const {
     MEILISEARCH_HOST: host,
     MEILISEARCH_SEARCH_KEY: key,

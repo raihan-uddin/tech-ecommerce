@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { OutOfStockListing } from "../stock-state";
+import { BANGLA_NUMBER_SYNONYMS } from "./bangla";
 
 /**
  * Common CCTV/IT terms customers type in English, Banglish and Bangla. Shared by every client;
@@ -131,6 +132,7 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
     },
     faceting: { maxValuesPerFacet: 100 },
     pagination: { maxTotalHits: 5000 },
-    synonyms: withoutBanglaForLatin(synonyms),
+    // Bangla numbers find Latin ones (৪ → 4), so a Bangla query also reads the English titles.
+    synonyms: withoutBanglaForLatin({ ...BANGLA_NUMBER_SYNONYMS, ...synonyms }),
   };
 }

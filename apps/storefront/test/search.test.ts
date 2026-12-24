@@ -47,6 +47,44 @@ describe("index name (MEILISEARCH_INDEX)", () => {
   });
 });
 
+// Issue 1714: the results page and the suggestions both search through searchProducts.
+describe("a Bangla query with a number", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.doUnmock("../src/lib/data/products.ts");
+    vi.resetModules();
+  });
+
+  it("asks the index in Bangla digits, every facet query too; the Store API as typed", async () => {
+    vi.stubEnv("MEILISEARCH_HOST", "http://meili.test:7700");
+    vi.stubEnv("MEILISEARCH_SEARCH_KEY", "search-only-key");
+    const bodies: { queries: { q: string }[] }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        bodies.push(JSON.parse(init.body) as (typeof bodies)[number]);
+        return new Response("down", { status: 503 }); // so the fallback answers
+      }),
+    );
+    const byText = vi.fn();
+    byText.mockResolvedValue([]);
+    vi.doMock("../src/lib/data/products.ts", () => ({
+      searchProductsByText: byText,
+      listProducts: vi.fn(),
+    }));
+    const { searchProducts } = await import("../src/lib/search.ts");
+    const filters = { brands: ["dahua"], attrs: {} };
+    await searchProducts("ডাহুয়া 4 মেগাপিক্সেল ডোম", DEFAULT_STATE, filters);
+    const asked = bodies[0]!.queries.map((q) => q.q);
+    expect(asked.length).toBeGreaterThan(1);
+    expect(new Set(asked)).toEqual(new Set(["ডাহুয়া ৪ মেগাপিক্সেল ডোম"]));
+    expect(byText.mock.calls[0]![0]).toBe("ডাহুয়া 4 মেগাপিক্সেল ডোম");
+    await searchProducts("8 port switch", DEFAULT_STATE);
+    expect(bodies[1]!.queries[0]!.q).toBe("8 port switch");
+  });
+});
+
 // Issue 1306: pages of 200 full products are over the data cache's 2 MB limit, so the price list
 // read the whole category from the backend on every render. The pages are read past the data
 // cache and only the slim cards are cached, under `listing`.

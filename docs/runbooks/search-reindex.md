@@ -7,7 +7,7 @@ Meilisearch holds a copy of the published products for search, category pages an
 ## When
 - After a catalogue import or re-import, and after loading the stock count.
 - After a restore ([restore.md](restore.md)).
-- After a deploy that changes products, attributes, synonyms, the index settings or the indexed document (new fields). The release notes and HANDOFF say so; for example the 13 Dec 2026 search relevance change (category first in `searchableAttributes`, new `quality_rank` field and ranking rule) needs it, and so does the first deploy with Bangla product names in search (issue 1714: new fields `title_bn` and `title_bn_words`, searchable attributes and synonyms; until then a Bangla name is not found).
+- After a deploy that changes products, attributes, synonyms, the index settings or the indexed document (new fields). The release notes and HANDOFF say so; for example the 13 Dec 2026 search relevance change (category first in `searchableAttributes`, new `quality_rank` field and ranking rule) needs it, and so does the first deploy with Bangla product names in search (issue 1714: new fields `title_bn` and `title_bn_words`, searchable attributes and synonyms; until then a Bangla name is not found, and a number in a Bangla query, "4 চ্যানেল DVR", does not count).
 - When the shop shows a product that the admin does not, or the other way round.
 
 You do **not** need it for day-to-day edits: a subscriber updates the index when a product, price, category or stock level changes. A full reindex also runs every night at 03:00 Dhaka time (21:00 UTC).

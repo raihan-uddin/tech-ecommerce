@@ -11,6 +11,7 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
 import importPageContent from "../../src/scripts/import-page-content";
+import { banglaQuery } from "../../src/lib/search/bangla";
 import { reindexSearch } from "../../src/lib/search/sync";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
@@ -490,6 +491,25 @@ medusaIntegrationTestRunner({
           await reindexSearch(container);
           expect((await doc(result[0]!.id))?.title_bn).toBe(rows[0]![3].normalize("NFC"));
           expect(await answers()).toEqual(before);
+          // Numbers beside Bangla words, in either digits, through the storefront's query rule.
+          const first = async (q: string) => (await search(banglaQuery(q))).hits[0]?.title;
+          for (const [q, i] of [
+            ["4 মেগাপিক্সেল", 0],
+            ["৪ মেগাপিক্সেল", 0],
+            ["হিকভিশন 2 মেগাপিক্সেল ডোম", 1],
+            ["4 চ্যানেল DVR", 3], // the number is in the English title only
+            ["2 টেরাবাইট হার্ডডিস্ক", 5],
+          ] as const) {
+            expect([q, await first(q)]).toEqual([q, rows[i]![0]]);
+          }
+          // Zero-width joiners typed or not: the same word.
+          await products.updateProducts(result[7]!.id, {
+            metadata: { ...result[7]!.metadata, title_bn: "র\u200d্যাম" },
+          });
+          await reindexSearch(container);
+          for (const q of ["র\u200d্যাম", "র\u200c্যাম", "র্যাম"]) {
+            expect([q, await first(q)]).toEqual([q, rows[7]![0]]);
+          }
           // The Bangla name does find its product.
           expect((await search("সিগেট")).hits.map((h) => h.id)).toEqual([result[5]!.id]);
         });

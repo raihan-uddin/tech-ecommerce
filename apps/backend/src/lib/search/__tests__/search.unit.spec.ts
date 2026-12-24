@@ -6,7 +6,6 @@ import { stripQuantity, withStock } from "../../store-stock";
 import {
   attrValue,
   banglaTitle,
-  banglaWords,
   compactModel,
   cardPrice,
   hasOptions,
@@ -16,6 +15,7 @@ import {
   soleVariantId,
   warrantyMonths,
 } from "../documents";
+import { BANGLA_NUMBER_SYNONYMS } from "../bangla";
 import { meiliConfig } from "../meili";
 import {
   DEFAULT_SYNONYMS,
@@ -88,13 +88,6 @@ describe("search documents (#161)", () => {
     for (const none of [{ title_bn: "" }, { title_bn: "  " }, { title_bn: 5 }, {}, null]) {
       expect(banglaTitle(none)).toBeUndefined();
     }
-  });
-
-  it("the searched part of a Bangla name holds nothing an English query can match (issue 1714)", () => {
-    const words = banglaWords("ইউনিভিউ IPC2126-4MP 4 মেগাপিক্সেল (বুলেট) Wi-Fi ক্যামেরা, 2.8 mm 16টি");
-    expect(words).toBe("ইউনিভিউ ৪ মেগাপিক্সেল বুলেট ক্যামেরা টি");
-    expect(banglaWords("র\u200d্যাম ৮ জিবি")).toBe("র\u200d্যাম ৮ জিবি");
-    expect(banglaWords("Hikvision DS-2CD 4MP")).toBeUndefined();
   });
 
   it("warranty months: a number above 0, else null", () => {
@@ -172,10 +165,13 @@ describe("search documents (#161)", () => {
     const s = indexSettings();
     expect(s.searchableAttributes.slice(-2)).toEqual(["title", "title_bn_words"]);
     for (const [term, words] of Object.entries(s.synonyms)) {
-      if (/[ঀ-৿]/.test(term)) expect(words).toEqual(DEFAULT_SYNONYMS[term]);
+      if (/[ঀ-৿]/.test(term))
+        expect(words).toEqual(DEFAULT_SYNONYMS[term] ?? BANGLA_NUMBER_SYNONYMS[term]);
       else expect([term, words.join()]).toEqual([term, expect.not.stringMatching(/[ঀ-৿]/)]);
     }
     expect(s.synonyms.camera).toEqual(["cam"]);
+    expect(s.synonyms).toMatchObject({ "৪": ["4"], "১০৮০": ["1080"] });
+    expect(s.synonyms).not.toHaveProperty("4");
     // A client's own list as well; a term left with nothing goes.
     expect(withoutBanglaForLatin({ kvm: ["কেভিএম"], কেভিএম: ["kvm"] })).toEqual({
       কেভিএম: ["kvm"],

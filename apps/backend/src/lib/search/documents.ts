@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules, QueryContext } from "@medusajs/fram
 import { isRedirectedToSuccessor } from "../discontinued";
 import { quantityRule, saleUnit, type SaleUnit } from "../sale-unit";
 import { withExpectedDates } from "../expected-restock";
+import { banglaWords } from "./bangla";
 import { getStockState, type StockState } from "../stock-state";
 
 /**
@@ -191,21 +192,6 @@ export function banglaTitle(
 ): string | undefined {
   const title = metadata?.title_bn;
   return typeof title === "string" ? title.normalize("NFC").trim() || undefined : undefined;
-}
-
-/**
- * The Bangla words of a Bangla name, the only part of it that is searched (issue 1714). Its Latin
- * words ("4MP", a model) are left out: the English title has them, and Meilisearch ranks by a
- * word's place whatever field it is in, so a second copy would move products in English searches.
- * A number on its own is indexed in Bangla digits for the same reason ("8" is in "8 port switch").
- */
-export function banglaWords(title: string): string | undefined {
-  const words = title
-    .replace(/(?<![\p{L}\p{M}\p{N}.-])\d+(?![\p{L}\p{M}\p{N}.-])/gu, (n) =>
-      n.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]!),
-    )
-    .match(/[\p{Script=Bengali}\u200c\u200d]+/gu);
-  return words?.join(" ");
 }
 
 /** `metadata.warranty` in months, or null when there is none. */
