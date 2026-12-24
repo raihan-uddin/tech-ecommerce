@@ -25,6 +25,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   saved values, not what is picked (issue 503); the server's answers are played in the browser.
 - `tests/product-import.spec.ts`: the dialog with the reasons why a product CSV file was refused,
   on a desktop and on a phone, EN and বাংলা (issue 1964); the answers are played in the browser.
+- `tests/last-page.spec.ts`: when the last page of the order queue or the shipments gets empty, the
+  screen goes back to the page before (issue 2066); the server's answers are played in the browser.
 - `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search
   result preview (issue 304). `tests/changes/category-filters.spec.ts`: the category filters
   widget, the Store API facets, the audit entry and a role that may not save (issue 310).
