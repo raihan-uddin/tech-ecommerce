@@ -1,6 +1,7 @@
 import { z } from "@medusajs/framework/zod";
-import { stripCost } from "../rbac/guard";
-import { maskSecrets } from "./record";
+import type { StaffAccess } from "../../modules/staff-rbac/service";
+import { can, stripCost } from "../rbac/guard";
+import { maskSecrets, SUPPORT_ACCESS_ACTIONS } from "./record";
 
 /** Maximum rows included in a single CSV export (#732). */
 export const AUDIT_EXPORT_MAX_ROWS = 50_000;
@@ -15,6 +16,8 @@ export const AuditFilterSchema = z
     /** Matches `entity_id === prefix` or `entity_id LIKE '<prefix>:%'` (e.g. inventory levels). */
     entity_id_prefix: z.string().optional(),
     source: z.enum(["medusa", "payload", "system"]).optional(),
+    /** Support access only (`true`) or everything else (`false`), issue 291. */
+    breakglass: z.enum(["true", "false"]).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
   })
@@ -36,6 +39,7 @@ export function buildAuditFilters(q: AuditFilterInput): Record<string, unknown> 
   for (const k of ["actor_user_id", "entity_type", "entity_id", "source"] as const) {
     if (q[k]) filters[k] = q[k];
   }
+  if (q.breakglass) filters.breakglass = q.breakglass === "true";
   if (q.entity_id_prefix && !q.entity_id) {
     filters.$or = [
       { entity_id: q.entity_id_prefix },
@@ -63,6 +67,19 @@ export function atSnapshot(filters: Record<string, unknown>, at: Date): Record<s
   return { ...filters, created_at: { ...range, $lte: upper } };
 }
 
+/**
+ * An entry as this reader may see it: the reason for a support access is for staff with
+ * `staff.manage` only, so the support person and other readers do not get it (issue 291).
+ */
+export function auditEntryFor<T extends { action: string; after?: unknown }>(
+  access: StaffAccess,
+  entry: T,
+): T {
+  if (!entry.action.startsWith(SUPPORT_ACCESS_ACTIONS) || can(access, "staff.manage")) return entry;
+  const { reason: _reason, ...after } = (entry.after ?? {}) as Record<string, unknown>;
+  return { ...entry, after };
+}
+
 /** Compact summary of the active query filters for the `audit.export` audit entry. */
 export function summarizeExportFilters(q: AuditFilterInput): Record<string, string> {
   const out: Record<string, string> = {};
@@ -73,6 +90,7 @@ export function summarizeExportFilters(q: AuditFilterInput): Record<string, stri
     "entity_id",
     "entity_id_prefix",
     "source",
+    "breakglass",
   ] as const) {
     if (q[k]) out[k] = q[k];
   }

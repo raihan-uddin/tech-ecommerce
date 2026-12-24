@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
-import { AuditQuerySchema, buildAuditFilters } from "../../../lib/audit/export";
+import { auditEntryFor, AuditQuerySchema, buildAuditFilters } from "../../../lib/audit/export";
+import { staffAccess } from "../../../lib/rbac/guard";
 import { AUDIT_LOG_MODULE } from "../../../modules/audit-log";
 import type AuditLogModuleService from "../../../modules/audit-log/service";
 
@@ -9,7 +10,8 @@ export const AuditQuery = AuditQuerySchema;
 /**
  * GET /admin/audit (`audit.view`, #294): newest first, with filters. Read-only: the audit log
  * has no update or delete route. Cost fields inside entries are stripped for roles without
- * `cost.view` by the admin response filter.
+ * `cost.view` by the admin response filter; the reason for a support access is only for
+ * `staff.manage` (issue 291).
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const parsed = AuditQuery.safeParse(req.query);
@@ -26,5 +28,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       take: q.limit,
       skip: q.offset,
     });
-  res.json({ entries, count, limit: q.limit, offset: q.offset });
+  const access = staffAccess(req);
+  res.json({ entries: entries.map((e) => auditEntryFor(access, e)), count, limit: q.limit, offset: q.offset });
 }

@@ -30,14 +30,29 @@ export const UserRole = model.define("staff_user_role", {
   location_id: model.text().nullable(),
 });
 
-export const StaffSecurity = model.define("staff_security", {
-  id: model.id({ prefix: "ssec" }).primaryKey(),
-  user_id: model.text().unique(),
-  disabled: model.boolean().default(false), // offboarding; Developer accounts start disabled
-  // Sessions and tokens issued before this time are refused (#290). Set when the account is
-  // switched off; never cleared, so switching it back on does not revive an old session.
-  sessions_revoked_at: model.dateTime().nullable(),
-});
+export const StaffSecurity = model
+  .define("staff_security", {
+    id: model.id({ prefix: "ssec" }).primaryKey(),
+    user_id: model.text().unique(),
+    disabled: model.boolean().default(false), // offboarding; Developer accounts start disabled
+    // Sessions and tokens issued before this time are refused (#290). Set when the account is
+    // switched off; never cleared, so switching it back on does not revive an old session.
+    sessions_revoked_at: model.dateTime().nullable(),
+    // The support access the Owner gave a Developer account (issue 291): all five are set while
+    // it runs and cleared when it ends. Its history is in the activity log (`breakglass.*`).
+    support_started_at: model.dateTime().nullable(),
+    support_ends_at: model.dateTime().nullable(),
+    support_reason: model.text().nullable(),
+    support_granted_by: model.text().nullable(), // user id
+    support_extras: model.array().nullable(), // SUPPORT_EXTRAS keys, for this access only
+  })
+  .checks([
+    {
+      name: "staff_security_support_check",
+      expression:
+        "num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) in (0, 5)",
+    },
+  ]);
 
 /**
  * Wrong staff passwords for one account from one network, and from all networks together

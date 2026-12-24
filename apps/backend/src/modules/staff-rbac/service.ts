@@ -5,6 +5,8 @@ import {
   MedusaError,
   MedusaService,
 } from "@medusajs/framework/utils";
+import { DEVELOPER_ROLE, SUPPORT_EXTRAS } from "../../lib/rbac/matrix";
+import { staffClock } from "../../lib/staff/login-settings";
 import {
   Role,
   RolePermission,
@@ -22,7 +24,53 @@ export type StaffAccess = {
   disabled: boolean;
   sessions_revoked_at?: Date | null; // sessions and tokens issued before it are refused (#290)
   location_id?: string | null; // showroom / warehouse scope for location-scoped roles (#752)
+  support_ends_at?: Date | null; // end of the running support access of a Developer (#291)
 };
+
+/** One support access given to a Developer account (issue 291). */
+export type SupportAccess = {
+  started_at: Date;
+  ends_at: Date;
+  reason: string;
+  granted_by: string;
+  extras: string[];
+};
+
+type SupportColumns = {
+  support_started_at: Date | null;
+  support_ends_at: Date | null;
+  support_reason: string | null;
+  support_granted_by: string | null;
+  support_extras: string[] | null;
+};
+
+const NO_SUPPORT: SupportColumns = {
+  support_started_at: null,
+  support_ends_at: null,
+  support_reason: null,
+  support_granted_by: null,
+  support_extras: null,
+};
+
+/** The support access stored on a `staff_security` row (it may have run out), or null. */
+export function storedSupport(row: Partial<SupportColumns> | undefined): SupportAccess | null {
+  if (!row?.support_ends_at) return null;
+  return {
+    started_at: row.support_started_at!,
+    ends_at: row.support_ends_at,
+    reason: row.support_reason!,
+    granted_by: row.support_granted_by!,
+    extras: (row.support_extras ?? []).filter((k) =>
+      (SUPPORT_EXTRAS as readonly string[]).includes(k),
+    ),
+  };
+}
+
+/** The stored support access while it has not run out, else null. */
+export function runningSupport(row: Partial<SupportColumns> | undefined): SupportAccess | null {
+  const support = storedSupport(row);
+  return support && support.ends_at.getTime() > staffClock.now() ? support : null;
+}
 
 export type DefaultRoleInput = {
   key: string;
@@ -56,18 +104,30 @@ class StaffRbacModuleService extends MedusaService({
   StaffSession,
   StaffSignInLog,
 }) {
-  /** The user's role, its permission keys and whether the account is disabled. */
+  /**
+   * The user's role, its permission keys and whether the account is disabled. A Developer account
+   * without a running support access counts as disabled whatever the switch says, so the end time
+   * holds on every request; the extras of a running one are added to its keys (issue 291).
+   */
   async getAccess(userId: string): Promise<StaffAccess> {
     const [[userRole], [security]] = await Promise.all([
       this.listUserRoles({ user_id: userId }, { relations: ["role", "role.permissions"] }),
       this.listStaffSecurities({ user_id: userId }),
     ]);
+    const role = userRole?.role.key ?? null;
+    const support = role === DEVELOPER_ROLE ? runningSupport(security) : null;
     return {
-      role: userRole?.role.key ?? null,
-      permissions: userRole?.role.permissions.map((p) => p.permission_key) ?? [],
-      disabled: security?.disabled ?? false,
+      role,
+      permissions: [
+        ...new Set([
+          ...(userRole?.role.permissions.map((p) => p.permission_key) ?? []),
+          ...(support?.extras ?? []),
+        ]),
+      ],
+      disabled: (security?.disabled ?? false) || (role === DEVELOPER_ROLE && !support),
       sessions_revoked_at: security?.sessions_revoked_at ?? null,
       location_id: userRole?.location_id ?? null,
+      support_ends_at: support?.ends_at ?? null,
     };
   }
 
@@ -161,6 +221,7 @@ class StaffRbacModuleService extends MedusaService({
   /**
    * Disables or enables a staff account. Returns the previous value. Disabling ends every
    * session and token the account has (#290), and so does enabling it again (issue 1636).
+   * Disabling also ends a support access (issue 291).
    */
   @InjectTransactionManager()
   async setUserDisabled(
@@ -174,6 +235,7 @@ class StaffRbacModuleService extends MedusaService({
     const change = {
       disabled,
       ...(disabled || current?.disabled ? { sessions_revoked_at: sessionsRevokedStamp() } : {}),
+      ...(disabled ? NO_SUPPORT : {}),
     };
     if (current) {
       await this.updateStaffSecurities({ id: current.id, ...change }, sharedContext);
@@ -182,6 +244,34 @@ class StaffRbacModuleService extends MedusaService({
     }
     if (change.sessions_revoked_at) await this.endStaffSessions(userId, sharedContext);
     return current?.disabled ?? false;
+  }
+
+  /**
+   * Switches a Developer account on for one support access (issue 291). Logins from before it are
+   * ended, as when any account is switched on. `setUserDisabled(userId, true)` ends the access.
+   */
+  @InjectTransactionManager()
+  async startSupport(
+    userId: string,
+    support: SupportAccess,
+    @MedusaContext() sharedContext: Context = {},
+  ) {
+    const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
+    const change = {
+      disabled: false,
+      sessions_revoked_at: sessionsRevokedStamp(),
+      support_started_at: support.started_at,
+      support_ends_at: support.ends_at,
+      support_reason: support.reason,
+      support_granted_by: support.granted_by,
+      support_extras: support.extras,
+    };
+    if (current) {
+      await this.updateStaffSecurities({ id: current.id, ...change }, sharedContext);
+    } else {
+      await this.createStaffSecurities({ user_id: userId, ...change }, sharedContext);
+    }
+    await this.endStaffSessions(userId, sharedContext);
   }
 
   /** Ends every session and token the account has: its password was reset (issue 288). */

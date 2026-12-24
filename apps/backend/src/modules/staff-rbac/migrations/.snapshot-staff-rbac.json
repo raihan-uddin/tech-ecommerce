@@ -1,5 +1,7 @@
 {
-  "namespaces": ["public"],
+  "namespaces": [
+    "public"
+  ],
   "name": "public",
   "tables": [
     {
@@ -172,7 +174,9 @@
         },
         {
           "keyName": "staff_role_pkey",
-          "columnNames": ["id"],
+          "columnNames": [
+            "id"
+          ],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -314,7 +318,9 @@
         },
         {
           "keyName": "staff_role_permission_pkey",
-          "columnNames": ["id"],
+          "columnNames": [
+            "id"
+          ],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -325,9 +331,13 @@
       "foreignKeys": {
         "staff_role_permission_role_id_foreign": {
           "constraintName": "staff_role_permission_role_id_foreign",
-          "columnNames": ["role_id"],
+          "columnNames": [
+            "role_id"
+          ],
           "localTableName": "public.staff_role_permission",
-          "referencedColumnNames": ["id"],
+          "referencedColumnNames": [
+            "id"
+          ],
           "referencedTableName": "public.staff_role",
           "updateRule": "cascade"
         }
@@ -399,6 +409,86 @@
           "comment": null,
           "enumItems": [],
           "mappedType": "datetime"
+        },
+        "support_started_at": {
+          "name": "support_started_at",
+          "type": "timestamptz",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "support_ends_at": {
+          "name": "support_ends_at",
+          "type": "timestamptz",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "support_reason": {
+          "name": "support_reason",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "support_granted_by": {
+          "name": "support_granted_by",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "support_extras": {
+          "name": "support_extras",
+          "type": "text[]",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "array"
         },
         "created_at": {
           "name": "created_at",
@@ -472,14 +562,22 @@
         },
         {
           "keyName": "staff_security_pkey",
-          "columnNames": ["id"],
+          "columnNames": [
+            "id"
+          ],
           "composite": false,
           "constraint": true,
           "primary": true,
           "unique": true
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "name": "staff_security_support_check",
+          "expression": "num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) in (0, 5)",
+          "definition": "check ((num_nulls(support_started_at, support_ends_at, support_reason, support_granted_by, support_extras) in (0, 5)))"
+        }
+      ],
       "foreignKeys": {},
       "nativeEnums": {}
     },
@@ -630,7 +728,9 @@
         },
         {
           "keyName": "staff_user_role_pkey",
-          "columnNames": ["id"],
+          "columnNames": [
+            "id"
+          ],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -641,9 +741,13 @@
       "foreignKeys": {
         "staff_user_role_role_id_foreign": {
           "constraintName": "staff_user_role_role_id_foreign",
-          "columnNames": ["role_id"],
+          "columnNames": [
+            "role_id"
+          ],
           "localTableName": "public.staff_user_role",
-          "referencedColumnNames": ["id"],
+          "referencedColumnNames": [
+            "id"
+          ],
           "referencedTableName": "public.staff_role",
           "updateRule": "cascade"
         }
@@ -820,7 +924,9 @@
         },
         {
           "keyName": "staff_login_lock_pkey",
-          "columnNames": ["id"],
+          "columnNames": [
+            "id"
+          ],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -953,7 +1059,9 @@
         },
         {
           "keyName": "staff_password_history_pkey",
-          "columnNames": ["id"],
+          "columnNames": [
+            "id"
+          ],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -1134,7 +1242,9 @@
         },
         {
           "keyName": "staff_session_pkey",
-          "columnNames": ["id"],
+          "columnNames": [
+            "id"
+          ],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -1340,7 +1450,9 @@
         },
         {
           "keyName": "staff_sign_in_log_pkey",
-          "columnNames": ["id"],
+          "columnNames": [
+            "id"
+          ],
           "composite": false,
           "constraint": true,
           "primary": true,

@@ -43,13 +43,11 @@ export function issuedBeforeRevoke(
 /** For /auth/*: the account is switched off, or the login predates its revoke time. */
 async function unusable(req: MedusaRequest, ctx: Ctx, session?: StaffSession) {
   if (ctx.actor_type !== "user" || !ctx.actor_id) return false;
-  const [security] = await req.scope
+  // getAccess, not the switch alone: a Developer without support access is off too (issue 291).
+  const access = await req.scope
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
-    .listStaffSecurities(
-      { user_id: ctx.actor_id },
-      { select: ["disabled", "sessions_revoked_at"] },
-    );
-  return !!security?.disabled || issuedBeforeRevoke(security?.sessions_revoked_at, ctx, session);
+    .getAccess(ctx.actor_id);
+  return access.disabled || issuedBeforeRevoke(access.sessions_revoked_at, ctx, session);
 }
 
 /**
