@@ -4,6 +4,7 @@ import { buildCategoryTree, categoriesWithProducts } from "../../../lib/catalog/
 import type { FilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { sitemapContentDocs } from "../../../lib/data/cms-pages.ts";
+import { CmsUnreadable } from "../../../lib/data/cms-read.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { getCategoryMeta, readBrands } from "../../../lib/data/facets.ts";
 import { liveCampaigns } from "../../../lib/catalog/campaigns.ts";
@@ -280,13 +281,14 @@ export async function GET(_request: Request, { params }: RouteContext<"/sitemaps
       headers: { "content-type": "application/xml; charset=utf-8" },
     });
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
-    // Backend down: answer per request (never cache an empty sitemap); crawlers retry later.
+    if (!(err instanceof MedusaUnavailableError || err instanceof CmsUnreadable)) throw err;
+    // Backend down, or a CMS that cannot be read and was not read before (issue 1891): the pages
+    // that staff unpublished are not known then. Answer per request (never cache an empty sitemap); crawlers retry later.
     await connection();
     console.error(err);
     return new Response("Sitemap temporarily unavailable", {
       status: 503,
-      headers: { "retry-after": "600" },
+      headers: { "retry-after": "600", "cache-control": "no-store" },
     });
   }
 }
