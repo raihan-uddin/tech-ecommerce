@@ -12,7 +12,7 @@ Mostly for the owner and the manager. Where: **Settings**.
 | Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests |
 | Stock | Low stock threshold, Notify me and Request switches |
 | VAT | VAT on or off and the rate |
-| Delivery | Fees (inside Dhaka and outside), free delivery above an amount (empty = off). A fee has two columns, **Price BDT** and **Price Bangladesh**: type the same amount in both. If they differ, the website and checkout use **Price Bangladesh** |
+| Delivery | Fees (inside Dhaka and outside), free delivery above an amount (empty = off) |
 | Payments | The customer fee for online payment (percent), if online payment is on |
 | Couriers | Courier booking from the admin (off at launch) |
 | Integrations | Transactional email (Brevo key, sender and **live** mode), Google Analytics 4 id, payment company keys. Only the Owner can change the email, payment and courier cards |
