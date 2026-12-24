@@ -49,7 +49,10 @@ export type QueueRow = {
   courier: string | null;
   tracking_number: string | null;
   status: StoreStatus;
-  /** Lines still to pack, as the core fulfilment route takes them; empty once packed. */
+  /**
+   * Lines still to pack, as the core fulfilment route takes them; empty once packed. A cancelled
+   * parcel's lines are to pack again. Not on a cancelled order or one with an open return.
+   */
   to_pack: { id: string; quantity: number }[];
 };
 
@@ -67,6 +70,7 @@ export const QUEUE_ORDER_FIELDS = [
   "display_id",
   "created_at",
   "status",
+  "canceled_at",
   "metadata",
   "total",
   "items.id",
@@ -97,6 +101,7 @@ export type QueueOrder = {
   display_id: number;
   created_at: string | Date;
   status?: string | null;
+  canceled_at?: unknown;
   payment_status?: string | null;
   fulfillment_status?: string | null;
   metadata?: Record<string, unknown> | null;
@@ -178,7 +183,7 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
       null,
     status,
     to_pack:
-      status === "new" || status === "paid"
+      status !== "cancelled" && status !== "returns"
         ? products
             .map((i) => ({
               id: i.id,

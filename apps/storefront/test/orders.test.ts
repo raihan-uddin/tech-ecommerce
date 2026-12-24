@@ -38,6 +38,12 @@ describe("orderStatus", () => {
     expect(orderStatus({ status: "pending", fulfillment_status: "fulfilled" })).toBe("processing");
     expect(orderStatus({})).toBe("processing");
   });
+
+  it("a cancelled parcel is not a cancelled order (issue 2086)", () => {
+    // Medusa says `canceled` when staff cancelled every parcel to pack the order again.
+    expect(orderStatus({ status: "pending", fulfillment_status: "canceled" })).toBe("processing");
+    expect(orderStatus({ status: "canceled", fulfillment_status: "canceled" })).toBe("cancelled");
+  });
 });
 
 const row = (displayId: number, status: OrderRow["status"], title = "IP Camera"): OrderRow => ({

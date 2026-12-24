@@ -3,7 +3,7 @@
  * (Figma A02, B05) worked out from Medusa's order, payment and fulfilment state. The table is in
  * docs/architecture/order-statuses.md; change both together.
  *
- * Pure: no Medusa calls. Feed it an order read with `status`, `payment_status`,
+ * Pure: no Medusa calls. Feed it an order read with `status`, `canceled_at`, `payment_status`,
  * `fulfillment_status` and `returns.status`.
  */
 export const STORE_STATUSES = [
@@ -19,6 +19,7 @@ export type StoreStatus = (typeof STORE_STATUSES)[number];
 
 export type StatusSource = {
   status?: string | null;
+  canceled_at?: unknown;
   payment_status?: string | null;
   fulfillment_status?: string | null;
   returns?: { status?: string | null; canceled_at?: unknown }[] | null;
@@ -36,9 +37,13 @@ const DELIVERED = new Set(["delivered", "partially_delivered"]);
  * cancelled, returns (an open return), delivered, shipped, packed, paid, new.
  * Cash on delivery is "new" until staff capture the payment, but a shipped or delivered
  * COD order shows as shipped or delivered whether or not the cash is in yet.
+ *
+ * Only the order itself can be cancelled (issue 2086). Medusa's `fulfillment_status` is "canceled"
+ * when every parcel was cancelled, which staff do to pack again: that order is open, and is back
+ * at paid or new. `canceled_at` too: a cancelled order that was archived has the status `archived`.
  */
 export function getStoreStatus(order: StatusSource): StoreStatus {
-  if (order.status === "canceled" || order.fulfillment_status === "canceled") return "cancelled";
+  if (order.status === "canceled" || order.canceled_at) return "cancelled";
   if ((order.returns ?? []).some((r) => !r.canceled_at && OPEN_RETURN.has(r.status ?? ""))) {
     return "returns";
   }
