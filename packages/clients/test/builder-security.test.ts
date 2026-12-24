@@ -3,6 +3,7 @@ import { DEFAULT_BUILDER_SETTINGS, type BuilderSettings } from "../src/builder.t
 import {
   DOOR_TYPES,
   type RequestedItem,
+  type SecurityAnswers,
   type SecurityResult,
   type SecuritySettings,
 } from "../src/builder-security.ts";
@@ -74,6 +75,14 @@ describe("security part of the builder setting (issue 606)", () => {
 });
 
 describe("security contract (issue 606)", () => {
+  it("doors cannot be sent without the fire or escape door answer", () => {
+    const doors = [{ type: "metal" as const, count: 1 }];
+    const base = { place: "office" as const, purpose: "access" as const, doors };
+    expectTypeOf<typeof base>().not.toExtend<SecurityAnswers>();
+    expectTypeOf({ ...base, escape_door: false }).toExtend<SecurityAnswers>();
+    expectTypeOf<{ place: "office"; purpose: "attendance" }>().toExtend<SecurityAnswers>();
+  });
+
   it("a requested item cannot carry a price, and is not a line", () => {
     expectTypeOf<RequestedItem>().not.toHaveProperty("unit_price");
     expectTypeOf<RequestedItem>().not.toHaveProperty("total");

@@ -77,18 +77,25 @@ export interface SecuritySettings {
 /** Step 1: open doors and record attendance, only open doors, or only record attendance. */
 export type SecurityPurpose = "access_attendance" | "access" | "attendance";
 
-export interface SecurityAnswers {
+export type SecurityAnswers = {
   place: Place;
-  purpose: SecurityPurpose;
-  /** Doors by type, each type at most once, 1 to MAX_DOORS in all; none for `attendance`. */
-  doors: { type: DoorType; count: number }[];
-  /** One of the doors is a fire or escape door: always adds advice to have an engineer check it. */
-  escape_door?: boolean;
   /** Add the backup battery. */
   backup_power?: boolean;
   /** As in the CCTV builder; the camera and conduit questions do not apply. */
   installation?: Pick<InstallationAnswer, "choice" | "outside_dhaka">;
-}
+} & (
+  | { purpose: Extract<SecurityPurpose, "attendance"> }
+  | {
+      purpose: Exclude<SecurityPurpose, "attendance">;
+      /** Doors by type, each type at most once, 1 to MAX_DOORS in all. */
+      doors: { type: DoorType; count: number }[];
+      /**
+       * One of the doors is a fire or escape door: always adds advice to have an engineer check
+       * it. Always asked: an unanswered question must not read as "no".
+       */
+      escape_door: boolean;
+    }
+);
 
 export interface SecurityEvaluateRequest {
   answers: SecurityAnswers;

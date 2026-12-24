@@ -68,7 +68,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * slide's linked product (issue 330) must be a published product.
  * `payments` (issue 1115): method logos likewise.
  * `shop_by_need` (issue 1271): every tile's category must exist.
- * `builder` (issue 566): the Builder rules; every accessory must be an existing product variant.
+ * `builder` (issues 566, 606): the Builder rules; every chosen product must exist and glass doors
+ * take a U-bracket. A value without `security` leaves the saved one as it is.
  * `campaign_pages` (issue 244): photos as home banners; categories and products must exist.
  */
 export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaResponse) {
@@ -142,6 +143,13 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
     }
   }
   if (key === "builder") {
+    // A form from before the Security builder (issue 606) sends no `security`: the saved one stays.
+    if (!Object.hasOwn(req.body!.value as object, "security")) {
+      const saved = await req.scope
+        .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+        .getSetting<{ security?: unknown }>("builder");
+      if (saved?.security) check.value.security = saved.security;
+    }
     const problem = await builderSettingsProblem(
       req.scope,
       check.value as unknown as Parameters<typeof builderSettingsProblem>[1],

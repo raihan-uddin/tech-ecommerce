@@ -263,6 +263,15 @@ medusaIntegrationTestRunner({
         expect((await save(manager, glass)).status).toBe(403);
         expect((await save(owner, glass)).status).toBe(200);
         expect((await saved()).security).toMatchObject({ doors: glass });
+        // A form opened before the Security builder existed sends no `security`: nothing is lost.
+        const cctvOnly: Record<string, unknown> = { ...before, target_days: 21 };
+        delete cctvOnly.security;
+        const old = await api.post("/admin/settings/builder", { value: cctvOnly }, opts(owner));
+        expect(old.status).toBe(200);
+        expect(await saved()).toMatchObject({ target_days: 21, security: { doors: glass } });
+        // Sending it empty is a choice, and clears it.
+        expect((await save(owner, {})).status).toBe(200);
+        expect((await saved()).security).toEqual(security);
         const log = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "settings.builder.update" });
