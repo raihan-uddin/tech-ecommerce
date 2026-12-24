@@ -1043,7 +1043,10 @@ medusaIntegrationTestRunner({
         await getContainer()
           .resolve(Modules.FULFILLMENT)
           .updateFulfillment(fulfillments[0]!.id, {
-            metadata: { cod_amount, courier_booking: { courier: "test", status } },
+            metadata: {
+              cod_amount,
+              courier_booking: { courier: "test", consignment_id: "C1", status },
+            },
           });
       };
 
@@ -1122,7 +1125,7 @@ medusaIntegrationTestRunner({
         expect(await advanceOf(id)).toMatchObject({ received: 3000, delivered: false, can: false });
         await parcel.deliver();
         expect(await cashRows()).toEqual([[id, 7080]]);
-        expect((await capture(id)).status).toBe(200);
+        expect((await capture(id, 7080)).status).toBe(200);
         expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 10080, waiting: 0 });
         // What came in at the delivery is not called an advance.
         expect(await advanceOf(id)).toMatchObject({ open: 0, received: 3000, delivered: true });
@@ -1193,14 +1196,9 @@ medusaIntegrationTestRunner({
         const id = await newOrder(2);
         const first = await pack(id, 1);
         await first.ship();
-        const items = [{ id: await itemOf(id), quantity: 1 }];
-        await post(`/admin/orders/${id}/fulfillments`, { items });
-        const { fulfillments } = await graph<{
-          fulfillments: { id: string; shipped_at: string | null }[];
-        }>(["fulfillments.id", "fulfillments.shipped_at"], id);
-        const second = `/admin/orders/${id}/fulfillments/${fulfillments.find((f) => !f.shipped_at)!.id}`;
-        await post(`${second}/shipments`, { items, labels: [] });
-        await post(`${second}/mark-as-delivered`);
+        const second = await pack(id, 1);
+        await second.ship();
+        await second.deliver();
         expect(refusedAs(await capture(id))).toEqual([409, "not_delivered"]);
         await first.deliver();
         expect((await capture(id)).status).toBe(200);
