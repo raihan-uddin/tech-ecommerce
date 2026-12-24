@@ -6,7 +6,12 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 
 - The change is merged to `main` and CI is green.
 - For production: the owner has approved this version, and it has been checked on staging.
-- Expect a few seconds of errors while containers restart. Deploy when the shop is quiet.
+- Docker on the server is new enough: `docker compose version` says **5.0.2 or newer** and `docker version --format '{{.Server.Version}}'` says **25 or newer**. Older ones report a good release as failed, or cannot read the compose file, so `deploy.sh` stops before it changes anything. Going back to an older release is never stopped, it only warns. Update: `sudo apt-get update && sudo apt-get install docker-compose-plugin docker-ce docker-ce-cli` (a newer engine restarts every container).
+- **The shop is away for one to two minutes** at the switch, all of it: every container is replaced, one after the other (rehearsed on 24 Dec 2026: 55 to 80 s). Deploy when the shop is quiet.
+- A lost SSH connection (or Ctrl+C) does not stop `deploy.sh`: it goes on to the end, also with a roll back. Sign in again and read `deploy.log`; everything it printed is in `deploy-output.log`. Run it inside `tmux` anyway (`tmux new -s deploy`, later `tmux attach -t deploy`), so that you keep the screen. A second deploy at the same time is refused.
+- **Stop a deploy** on purpose: `deploy.sh` prints the command at its start, `pkill -TERM -s <number>`, and again at Ctrl+C. It is also in `deploy.log`. The shop may then be off or half new: run `deploy.sh` with the version in `current-release` at once.
+- `deploy.log` ends with `deploy.sh ended, exit code 0` for a good deploy, any other number for a failed one. No such line: it is still running, or was stopped.
+- If the server itself stopped in the middle, the shop can stay off: run `deploy.sh` again with the version in `current-release`.
 
 ## Steps
 
@@ -42,6 +47,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 
 ## Notes
 
+- A stopping backend container gets 20 s (`stop_grace_period`) to finish open requests and to send the last Cloudflare purges; Docker's own limit is 10 s. Usually it needs less than 8 s, so a deploy is at most 10 s longer than before, and only when something hangs.
 - An env-file change (a new key, a rotated secret) takes effect with the next deploy of the same version.
 - **The CMS (Payload, issue 1303)** runs as the `storefront-cms` service, only with `COMPOSE_PROFILES=storefront,cms` in the env file. Before the first deploy with it: set `PAYLOAD_SECRET` (`openssl rand -hex 32`), `PAYLOAD_OWNER_EMAIL` and the five `PAYLOAD_S3_*` values (the CMS's own R2 bucket and token, `docs/sprints/cms-payload-plan.md` §9). Its migrations run when `storefront-cms` starts (after `deploy.sh`'s backup of `payload`). Then the owner opens `https://admin.<domain>/cms` and registers with `PAYLOAD_OWNER_EMAIL` **before** writers are added to the Access policy. A weak secret or a wrong setting keeps `/cms` a 404 and logs `CMS is off: …` in `dc logs storefront-cms`.
 - `deploy.sh` itself is the copy in `~/tech-ecommerce` on the host; only the `infra/` folder it deploys comes from the tag. Before each deploy, put the clone on the release tag: `git -C ~/tech-ecommerce fetch -q --tags origin && git -C ~/tech-ecommerce checkout -q vX.Y.Z` (the clone sits on a tag, so `git pull` fails with "You are not currently on a branch"; seen 14 Dec 2026).
