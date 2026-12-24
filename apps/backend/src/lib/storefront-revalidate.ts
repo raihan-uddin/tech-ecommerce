@@ -1,5 +1,6 @@
 import type { Logger, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { flushPurge } from "./cloudflare-purge";
 import { queueIndexNow } from "./indexnow";
 import { revalidateStorefront } from "./settings/revalidate";
 
@@ -50,6 +51,31 @@ export async function flushRevalidation() {
       logger,
     );
   }
+}
+
+/** Docker kills a stopping container after 10 s. */
+const SHUTDOWN_MS = 6000;
+
+/**
+ * Before the process stops: the changes still waiting here and for the Cloudflare purge are sent,
+ * otherwise a deploy just after a price change would leave the old page (called by the
+ * shop-settings module's shutdown hook). Best effort within SHUTDOWN_MS. Never throws.
+ */
+export async function sendWaitingChanges() {
+  let limit: NodeJS.Timeout | undefined;
+  const sent = await Promise.race([
+    flushRevalidation()
+      .then(() => flushPurge())
+      .then(
+        () => true,
+        () => false,
+      ),
+    new Promise<false>((resolve) => {
+      limit = setTimeout(() => resolve(false), SHUTDOWN_MS);
+    }),
+  ]);
+  clearTimeout(limit);
+  if (!sent) logger?.warn("[revalidate] stopped before every waiting change was sent");
 }
 
 type Category = { id: string; mpath?: string | null };

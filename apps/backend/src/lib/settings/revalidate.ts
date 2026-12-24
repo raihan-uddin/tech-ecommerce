@@ -1,9 +1,13 @@
 import { createHmac } from "node:crypto";
 import type { Logger } from "@medusajs/framework/types";
-import { queuePurge } from "../cloudflare-purge";
+import { PURGE_MAX_WAIT_MS, queuePurge } from "../cloudflare-purge";
 
-/** How long after a theme revalidation the shop host is purged a second time (issue 1454). */
-export const THEME_REPURGE_MS = 10_000;
+/**
+ * How long after a theme revalidation the shop host is purged a second time (issue 1454). The first
+ * purge can wait PURGE_MAX_WAIT_MS for its turn; asked for before that, the second would become
+ * one with it.
+ */
+export const THEME_REPURGE_MS = PURGE_MAX_WAIT_MS + 10_000;
 
 /**
  * A theme publish is served stale while the storefront refreshes (issue 1454): the first request
