@@ -19,6 +19,10 @@ export const EraseCustomerBody = z
   })
   .strict();
 
+/** Medusa's error handler puts its own text on every 409: the Owner has to read ours. */
+const conflict = (res: MedusaResponse, message: string) =>
+  void res.status(409).json({ type: "conflict", message });
+
 /**
  * POST /admin/customers/:id/erase {confirm: "ERASE", request_id?, open_points_seen?} (Owner only,
  * security review M2): removes the customer's personal details from the customer, addresses,
@@ -42,15 +46,22 @@ export async function POST(
   const { request_id, open_points_seen } = req.validatedBody;
   const points = await customerOpenPoints(req.scope, id);
   if (!points.open_orders.length && points.fingerprint && points.fingerprint !== open_points_seen) {
-    throw new MedusaError(
-      MedusaError.Types.CONFLICT,
+    return conflict(
+      res,
       "This customer still has open returns, warranties or amounts. Read them and confirm first.",
     );
   }
-  const { erased, request } = await erasePersonalData(req.scope, id, {
-    actor: auditActor(req),
-    requestId: request_id,
-  });
+  let done: Awaited<ReturnType<typeof erasePersonalData>>;
+  try {
+    done = await erasePersonalData(req.scope, id, {
+      actor: auditActor(req),
+      requestId: request_id,
+    });
+  } catch (err) {
+    if (!(err instanceof MedusaError) || err.type !== MedusaError.Types.CONFLICT) throw err;
+    return conflict(res, err.message);
+  }
+  const { erased, request } = done;
   res.json({
     erased,
     done_email: request ? await sendDeletionDone(req.scope, request) : null,
