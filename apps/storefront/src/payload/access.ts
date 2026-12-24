@@ -19,11 +19,12 @@ export const CMS_ROLES = (Object.keys(DEFAULT_ROLES) as RoleKey[]).filter(
     !DEFAULT_ROLES[role].disabled_by_default,
 );
 
-type CmsUser = { role?: string | null } | null | undefined;
+type CmsUser = { role?: string | null; disabled?: boolean | null } | null | undefined;
 
+/** A switched-off account (issue 580) has no rights at all, whatever its role. */
 export function can(user: CmsUser, key: PermissionKey): boolean {
   const role = user?.role;
-  if (!role || !Object.hasOwn(DEFAULT_ROLES, role)) return false;
+  if (!role || user.disabled || !Object.hasOwn(DEFAULT_ROLES, role)) return false;
   return DEFAULT_ROLES[role as RoleKey].permissions.includes(key);
 }
 
@@ -66,7 +67,7 @@ export const manageStaff: Access = ({ req }) => can(req.user, "staff.manage");
 /** A CMS user sees and edits their own account; staff.manage sees and edits everyone's. */
 export const selfOrManager: Access = ({ req }) => {
   if (can(req.user, "staff.manage")) return true;
-  return req.user ? { id: { equals: req.user.id } } : false;
+  return req.user && !req.user.disabled ? { id: { equals: req.user.id } } : false;
 };
 
 /** Only staff.manage changes a role (nobody promotes themselves). */
