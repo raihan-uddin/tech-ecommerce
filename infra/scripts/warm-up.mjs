@@ -2,7 +2,8 @@
 //
 //   node --input-type=module - <base> <host> [categories] [products] < warm-up.mjs
 //
-// GETs, one at a time: /, /bn, one made-up path (a 404), then the first <categories> category pages
+// GETs, one at a time: /, /bn, one made-up path (a 404), the info pages (issue 586: the release
+// brings them made from its own files, and the CMS may have newer ones), then the first <categories> category pages
 // and <products> product pages listed in the sitemaps. The 404 (issue 1482): live, the first
 // not-found render after a deploy took about 20 s and later ones 0.5 s; requesting one here pays
 // that once, before a shopper or a crawler does. It is rendered per request and leaves no cache
@@ -32,6 +33,27 @@ export function childSitemaps(indexXml) {
 /** A path no shop has: warms the not-found render (issue 1482). */
 export const NOT_FOUND_PATH = "/deploy-warm-up-not-found";
 
+/** Every info page, EN and BN, also those the sitemap leaves out because staff unpublished them. */
+export const INFO_PATHS = [
+  "/about",
+  "/contact",
+  "/delivery",
+  "/how-to-buy",
+  "/warranty",
+  "/terms",
+  "/privacy",
+  "/returns",
+  "/refund",
+  "/payment-terms",
+  "/emi-terms",
+  "/reward-points",
+  "/cookie-policy",
+  "/corporate-sales",
+  "/track-order",
+  "/help",
+  "/faq",
+].flatMap((path) => [path, `/bn${path}`]);
+
 /** The paths to warm, from the two child sitemaps' XML. */
 export function warmPaths(categoriesXml, productsXml, nCategories, nProducts) {
   const paths = (xml, n) =>
@@ -42,6 +64,7 @@ export function warmPaths(categoriesXml, productsXml, nCategories, nProducts) {
     "/",
     "/bn",
     NOT_FOUND_PATH,
+    ...INFO_PATHS,
     ...paths(categoriesXml, nCategories),
     ...paths(productsXml, nProducts),
   ];
