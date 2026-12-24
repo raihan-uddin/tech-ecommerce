@@ -13,6 +13,8 @@ Where: **Promotions** (Medusa's own screen). Customers type the code in the cart
 
 ## One use per customer
 
+**Not yet:** do not start a coupon with this limit until checkout shows a changed total before the order (#1814).
+
 In the last step (**Campaign → New Campaign**), under **Campaign Budget**:
 
 1. Type: **Usage**.
@@ -24,7 +26,7 @@ Leave **Usage Limit** empty, or fill in the total for everybody as well.
 What to expect:
 
 - The customer must be **logged in** when typing the code. A guest sees a message that asks to log in. Say so when you announce the coupon.
-- It counts per account, when the order is placed. Two people who order to the same address or phone number are two customers.
+- The limit counts per account, not per phone number. (সীমাটি প্রতি অ্যাকাউন্টে গোনা হয়, ফোন নম্বর অনুযায়ী নয়।) A use counts when the order is placed.
 - It is a help against using a code twice by accident, not a guarantee. For a large discount always set a total **Usage Limit** too.
 
 ## Minimum order
