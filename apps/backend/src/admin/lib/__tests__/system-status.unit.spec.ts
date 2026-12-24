@@ -45,7 +45,7 @@ describe("System status page (#1821)", () => {
     const down = { ...status({ email: "down" }), email_test_mode: true };
     expect(partBadge("email", down).label.en).toBe("Doesn't work");
     const lines = partLines("email", test);
-    expect(en(lines)).toEqual([expect.stringMatching(/^Test mode is on: .* delivers none\./)]);
+    expect(en(lines)).toEqual([expect.stringMatching(/^Test mode is on: .* delivers none,/)]);
   });
 
   it("the refresh at Cloudflare has its own line: waiting alone changes nothing", () => {
