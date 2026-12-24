@@ -64,11 +64,12 @@ type Cart = {
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
 const COUPONS: Record<
   string,
-  { percent?: number; fixed?: number; minimum?: number; expired?: true }
+  { percent?: number; fixed?: number; minimum?: number; expired?: true; perCustomer?: true }
 > = {
   SAVE10: { percent: 10 },
   BIG500: { fixed: 500, minimum: 5000 },
   OLD10: { percent: 10, expired: true },
+  ONCE10: { percent: 10, perCustomer: true },
 };
 const couponProblem = (code: string, message: string, minimum?: number) => ({
   type: "invalid_data",
@@ -1064,6 +1065,9 @@ export function handleCarts(
       const coupon = COUPONS[code];
       if (!coupon) return json(res, 400, couponProblem("coupon_invalid", "Not valid."));
       if (coupon.expired) return json(res, 400, couponProblem("coupon_expired", "Expired."));
+      if (coupon.perCustomer && !c.customer_id) {
+        return json(res, 400, couponProblem("coupon_login", "Log in to use it."));
+      }
       if (c.coupon && c.coupon !== code) {
         return json(res, 400, couponProblem("coupon_already_applied", "Remove it first."));
       }

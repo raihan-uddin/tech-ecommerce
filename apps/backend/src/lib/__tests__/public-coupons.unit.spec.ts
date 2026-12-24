@@ -51,6 +51,13 @@ describe("public coupons on the offers hub (issue 243)", () => {
     ).toMatchObject({ type: "percentage", value: 10, selected_products: true, ends_at: null });
   });
 
+  it("keeps a code limited per customer when others have used it", () => {
+    const budget = { type: "use_by_attribute", attribute: "customer_id", limit: 1, used: 40 };
+    expect(
+      publicCoupon(promo({ metadata: { show_on_offers: true }, campaign: { budget } }), NOW, "bdt"),
+    ).not.toBeNull();
+  });
+
   it("hides drafts, automatic promotions, codes outside their dates and private codes", () => {
     const hidden: Partial<PromotionRow>[] = [
       { status: "draft" },
@@ -64,6 +71,7 @@ describe("public coupons on the offers hub (issue 243)", () => {
       { campaign: { starts_at: "2027-02-01T00:00:00Z" } },
       { campaign: { ends_at: "2027-01-01T00:00:00Z" } },
       { campaign: { budget: { limit: 100, used: 100 } } },
+      { limit: 100, used: 100 },
       // A customer-group condition: meant for some shoppers only.
       { rules: [{ attribute: "customer.groups.id", operator: "in", values: [{ value: "g" }] }] },
       // Delivery discounts are refused by the coupon route.
@@ -85,7 +93,7 @@ describe("public coupons on the offers hub (issue 243)", () => {
 describe("GET /store/offers/coupons list (issue 243)", () => {
   it("returns only codes staff published, with only the card's fields", async () => {
     const rows = [
-      promo({ code: "PUBLIC", metadata: { show_on_offers: true } }),
+      promo({ code: "PUBLIC", metadata: { show_on_offers: true }, limit: 100, used: 99 }),
       // Active, in date, a code, no conditions, but never published: not returned.
       promo({ code: "STAFFONLY", metadata: null }),
       promo({ code: "PARTNER", metadata: { partner: "x" } }),

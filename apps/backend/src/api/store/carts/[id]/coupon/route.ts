@@ -9,6 +9,7 @@ import type { z } from "@medusajs/framework/zod";
 import { updateCartPromotionsWorkflow } from "@medusajs/medusa/core-flows";
 import {
   couponBlock,
+  couponNeedsCustomer,
   couponProblem,
   couponRefusal,
   findCoupon,
@@ -17,6 +18,8 @@ import {
 import { removePaymentFee } from "../../../../../lib/payments/payment-fee";
 
 type CartRow = {
+  customer_id?: string | null;
+  email?: string | null;
   completed_at?: string | Date | null;
   promotions?: ({ code?: string | null; is_automatic?: boolean } | null)[] | null;
   items?: { metadata?: Record<string, unknown> | null; original_total?: number | null }[] | null;
@@ -28,6 +31,8 @@ async function openCart(req: MedusaRequest) {
     entity: "cart",
     fields: [
       "completed_at",
+      "customer_id",
+      "email",
       "promotions.code",
       "promotions.is_automatic",
       "items.metadata",
@@ -42,7 +47,7 @@ async function openCart(req: MedusaRequest) {
   const codes = (cart.promotions ?? []).flatMap((p) =>
     p?.code && !p.is_automatic ? [p.code] : [],
   );
-  return { codes, items: cart.items ?? [] };
+  return { codes, items: cart.items ?? [], customer_id: cart.customer_id, email: cart.email };
 }
 
 /**
@@ -60,7 +65,7 @@ const oneAtATime = <T>(req: MedusaRequest, fn: () => Promise<T>) =>
  * 200 `{ coupon: { code } }` (the code as staff wrote it); read the cart again for the totals.
  * 400 `{ type, code, message, minimum? }` with `code` one of `coupon_invalid` (unknown or not
  * live), `coupon_expired`, `coupon_min_spend` (+ `minimum` in taka), `coupon_not_applicable`,
- * `coupon_already_applied`.
+ * `coupon_login` (limited per customer, and the cart is a guest's), `coupon_already_applied`.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof ApplyCouponBody>>,
@@ -84,6 +89,10 @@ async function apply(req: MedusaRequest<z.infer<typeof ApplyCouponBody>>, res: M
   }
   if (cart.codes.length) {
     res.status(400).json(couponProblem("coupon_already_applied"));
+    return;
+  }
+  if (couponNeedsCustomer(promotion, cart)) {
+    res.status(400).json(couponProblem("coupon_login"));
     return;
   }
   // The online-payment fee is a percent of the total: it goes now and comes back, recomputed,

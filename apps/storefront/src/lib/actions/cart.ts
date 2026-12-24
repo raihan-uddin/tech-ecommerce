@@ -409,16 +409,20 @@ export type CouponState =
   | { status: "idle" }
   | {
       status: "error";
-      reason: "invalid" | "expired" | "minimum" | "notApplicable" | "rate" | "failed";
+      reason: "invalid" | "expired" | "minimum" | "notApplicable" | "login" | "rate" | "failed";
       minimum?: number;
       at: number;
     };
 
-const COUPON_REASONS: Record<string, "invalid" | "expired" | "minimum" | "notApplicable"> = {
+const COUPON_REASONS: Record<
+  string,
+  "invalid" | "expired" | "minimum" | "notApplicable" | "login"
+> = {
   coupon_invalid: "invalid",
   coupon_expired: "expired",
   coupon_min_spend: "minimum",
   coupon_not_applicable: "notApplicable",
+  coupon_login: "login",
   coupon_already_applied: "notApplicable",
 };
 
