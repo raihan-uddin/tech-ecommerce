@@ -63,7 +63,6 @@ const emailChanges = new Map<
   string,
   { customer: string; oldEmail: string | null; newEmail: string; locale: string }
 >();
-/** Addresses that turned price and stock alert emails off. */
 /** `<topic> <address>` of the emails turned off in the account. */
 const emailsOff = new Set<string>();
 /** The pending confirm-your-email link per customer id. */

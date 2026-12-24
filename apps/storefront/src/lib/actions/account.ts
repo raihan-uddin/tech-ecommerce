@@ -453,8 +453,9 @@ export type EmailSwitchState = {
 };
 
 /**
- * Turns review requests, or price and stock alert emails, on or off for the signed-in customer's own confirmed address
- * (issues 1738, 1718). The form carries no address. An ended session: to sign-in, then back.
+ * Turns review requests, or price and stock alert emails, on or off for the signed-in customer's
+ * own confirmed address (issues 1738, 1718). The form carries no address. An ended session: to
+ * sign-in, then back.
  */
 export async function setEmailPreference(
   prev: EmailSwitchState,

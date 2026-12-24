@@ -5,12 +5,6 @@ import { useActionState } from "react";
 import { setEmailPreference, type EmailSwitchState } from "../../lib/actions/account.ts";
 import { PendingSubmit } from "./PendingSubmit.tsx";
 
-/**
- * Turns one kind of email (`reviews`: review requests, `alerts`: price and stock alerts) on or off
- * for the account's address (issues 1738, 1718): the way back for whoever pressed the link in such
- * an email. The button stays, so it keeps the focus; the answer is announced in a status line.
- * Strings: the "account" messages.
- */
 const TEXT = {
   alerts: {
     title: "alertEmails",
@@ -28,6 +22,12 @@ const TEXT = {
   },
 } as const;
 
+/**
+ * Turns one kind of email (`reviews`: review requests, `alerts`: price and stock alerts) on or off
+ * for the account's address (issues 1738, 1718): the way back for whoever pressed the link in such
+ * an email. The button stays, so it keeps the focus; the answer is announced in a status line.
+ * Strings: the "account" messages.
+ */
 export function EmailSwitch({ topic, receive }: { topic: keyof typeof TEXT; receive: boolean }) {
   const text = TEXT[topic];
   const t = useTranslations("account");
