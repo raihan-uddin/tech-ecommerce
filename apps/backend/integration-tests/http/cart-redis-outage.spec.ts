@@ -356,6 +356,7 @@ if (!realUrl) {
           expect([res.status, res.data.type]).toEqual([200, "cart"]);
           expect(held).toMatch(/^execute:/); // the lock was free again, and is this request's
           authorize.mockRestore();
+          await sleep(1000); // the cart's turn is given back just after the answer
           expect(await state()).toEqual(NOTHING);
           await orderedOnce(cart);
         });

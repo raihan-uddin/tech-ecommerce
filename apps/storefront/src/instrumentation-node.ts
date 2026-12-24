@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { getHeapStatistics } from "node:v8";
+import { startReturnWatch } from "./lib/data/backend-return.ts";
 import { startCatalogMemory } from "./lib/data/catalog-memory.ts";
 import { walkProductsForSitemap } from "./lib/data/products.ts";
 import { assertSiteUrl } from "./lib/hosts.ts";
@@ -78,6 +79,7 @@ setInterval(() => {
 // lib/data/catalog-memory.ts). Not while `next build` prerenders: the release build has no backend.
 if (process.env.NEXT_PHASE !== "phase-production-build") {
   startCatalogMemory(walkProductsForSitemap);
+  startReturnWatch();
 }
 
 // The CMS container runs scheduled publishes (issue 580): start Payload and its once-a-minute

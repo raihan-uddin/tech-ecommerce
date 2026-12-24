@@ -23,13 +23,14 @@ Your role decides which buttons work. If a button is missing or refused, ask a c
 
 ## Never press "Capture payment" or "Mark as paid" too early
 
-The order page has a box **Payments** with Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. Before the parcel is sent, the order page then says "Collect no cash", and the goods are handed over without payment. You cannot undo it here.
+The order page has a box **Payments**. On a pay-at-showroom order it has Medusa's own button **Capture payment**. On a phone the button says only **Capture**. **Do not press it.** It marks the order as paid at once, also when nobody has brought any money. The goods are then handed over without payment. You cannot undo it here. Cash on delivery orders do not show this button any more.
 
 **After an order was edited**, for example during the confirmation call, the same rule holds. Our own buttons then show the new total. On some older orders Medusa shows **Mark as paid** at the bottom of the box with the order's totals, where **Outstanding amount** is shown. It does the same as **Capture payment**. Do not press it before the parcel is delivered and the money is in the shop.
 
 Record the money only like this:
 
 - Cash on delivery: **Cash received**, after the delivery.
+- Cash on delivery, and the customer pays before the delivery: **Record an advance**, see "The customer pays an advance" below.
 - Paid at the showroom: **Payment received**, after the customer has paid at the counter.
 - An older order without our box: **Mark as paid**, only as described in "No box after the delivery?" below.
 
@@ -48,6 +49,29 @@ Do not use a refund to undo it. The order does not go back to "unpaid" after a r
 2. Keep your own list of these orders until the money is in the shop.
 3. Is **Mark as paid** on the order? Owner, Manager or Accounts press it only when the money is in the shop.
 4. Is it not there? Write in a note how much money came in and tell the Owner.
+
+An advance cannot be recorded on these orders: write it in the note.
+
+## The customer pays an advance
+
+Only for money that a customer pays **before** the delivery of a cash on delivery order. The parcel is not sent yet, and not booked with a courier from our admin.
+
+**Never use it for cash that was collected at the delivery**, also not when the field is still on the page. Then somebody forgot to mark the parcel as sent: mark it as sent and delivered first, then press **Cash received**.
+
+Owner, Manager or Accounts:
+
+1. Make sure that the shop has the money.
+2. Open the order and find **Advance payment** in the box **Order handling**.
+3. Type the amount in **Advance received (৳)** and press **Record an advance**.
+4. Compare the amount in the question, then press **Record an advance** again. This cannot be undone here.
+5. The box now says how much is left to collect at the delivery. Was the parcel packed already? Print its label again: the old one still shows the full amount. Did you already book it on the courier's own website? Correct the amount there too, otherwise the courier collects the full amount.
+
+**Typed the wrong amount?** Do not use a refund to undo it.
+
+- **Too little:** record the missing part as a second advance.
+- **Too much:** stop the parcel and tell the Owner at once. The order page and the label now show too little to collect. Write the right amount to collect in a note on the order, and tell it to the packers and the person who brings the parcel. If a courier brings it, book it on the courier's own website or app with the right amount, not from our admin. When the money is in the shop, press **Cash received** if the button is there, and write in a second note how much really came in.
+
+**Is the parcel already sent, or booked from our admin?** Then an advance cannot be recorded any more. Call the courier or the person who delivers it: only the rest is to be collected. After the delivery, when the shop has all the money, the advance and the rest, press **Cash received**.
 
 ## The morning routine
 
@@ -192,13 +216,13 @@ Customers with an account can ask for a return on their order page. This works o
 
 **The policy above decides, not the request.** All staff who can see orders can read the request. Only the Owner can accept, refuse or receive it.
 
-1. Open the order. At the top it says **Return initiated**.
+1. You find the order in **Order queue**, tab **Returns**. Some roles see only the last 31 days: for an older order, choose earlier dates. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
 3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
 5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross, the Esc key or Cancel Return, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
 6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
-7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**.
+7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: leave only the good ones in the first box, press the button with the broken heart, and type the faulty number there. Then press **Save**. The order is no longer in the tab **Returns** now. Finish step 8 first.
 8. Replace the product, or refund it as the policy says.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.

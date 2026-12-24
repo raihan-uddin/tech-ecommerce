@@ -107,12 +107,3 @@ export async function storeContactAttachment(
   }
   return stored.id;
 }
-
-/** Best-effort delete. A leftover private object is not a public URL. */
-export async function deleteContactAttachment(scope: MedusaContainer, key: string): Promise<void> {
-  try {
-    await scope.resolve(Modules.FILE).deleteFiles(key);
-  } catch {
-    // The ticket row is the source of truth. A leftover private object is not served publicly.
-  }
-}

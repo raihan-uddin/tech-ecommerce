@@ -70,10 +70,11 @@ beforeEach(() => {
 });
 
 describe("Place Order while another tab uses the cart", () => {
-  it.each(["bkash", "showroom"])("%s, but the cart was just ordered: says so", async (method) => {
+  it.each(["bkash", "showroom"])("%s, but the cart was just ordered: shows it", async (method) => {
     start.mockImplementation(refused(ORDERED));
-    expect(await order(method)).toEqual({ status: "empty" });
-    expect(complete).not.toHaveBeenCalled();
+    complete.mockResolvedValue({ type: "order", order: { id: "order_1" } });
+    await expect(order(method)).rejects.toMatchObject({ to: "/order-confirmed" });
+    expect(complete).toHaveBeenCalledTimes(1);
   });
 
   it("pay at showroom, but an online payment was just opened: checkout shows it", async () => {

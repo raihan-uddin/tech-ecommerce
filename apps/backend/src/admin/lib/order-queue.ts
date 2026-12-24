@@ -44,7 +44,7 @@ export type QueueResponse = {
 
 type Color = "grey" | "green" | "orange" | "red" | "blue" | "purple";
 
-/** Tabs in working order. Returns are not handled in the shop yet, so there is no Returns tab. */
+/** Tabs in working order. "Returns" = a return is not over yet (server: lib/order-status.ts). */
 export const QUEUE_TABS: { tab: QueueTab; label: Text }[] = [
   { tab: "all", label: { en: "All", bn: "সব" } },
   { tab: "new", label: { en: "New", bn: "নতুন" } },
@@ -52,6 +52,7 @@ export const QUEUE_TABS: { tab: QueueTab; label: Text }[] = [
   { tab: "packed", label: { en: "Packed", bn: "প্যাক হয়েছে" } },
   { tab: "shipped", label: { en: "Shipped", bn: "পাঠানো হয়েছে" } },
   { tab: "delivered", label: { en: "Delivered", bn: "ডেলিভারি হয়েছে" } },
+  { tab: "returns", label: { en: "Returns", bn: "রিটার্ন" } },
   { tab: "cancelled", label: { en: "Cancelled", bn: "বাতিল" } },
 ];
 

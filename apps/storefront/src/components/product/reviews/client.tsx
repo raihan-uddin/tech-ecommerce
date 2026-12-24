@@ -21,6 +21,7 @@ import {
   type MyReview,
   type ReviewFormState,
 } from "../../../lib/actions/reviews.ts";
+import { keepTyped, notify, safeAction, settle } from "../../../lib/safe-action.ts";
 import {
   initial,
   PAGE_SIZE,
@@ -60,7 +61,8 @@ function useSubmit(action: (prev: ReviewFormState, form: FormData) => Promise<Re
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    start(async () => setState(await action(IDLE, form)));
+    const send = safeAction<ReviewFormState>(action, () => ({ status: "failed" }), keepTyped);
+    start(async () => setState(await send(IDLE, form)));
   };
   return { state, pending, onSubmit };
 }
@@ -260,7 +262,15 @@ export function WriteReview({ productId, loginPath }: { productId: string; login
   const toggle = () => {
     if (open) return setOpen(false);
     start(async () => {
-      setMine(await myReview(productId));
+      const got = await settle(
+        () => myReview(productId),
+        () => undefined,
+      );
+      if (got === undefined) {
+        notify("retry");
+        return;
+      }
+      setMine(got);
       setOpen(true);
     });
   };
@@ -381,7 +391,14 @@ export function ReviewList(props: {
   const [pending, start] = useTransition();
   const more = () =>
     start(async () => {
-      const next = await moreReviews(props.productId, items.length);
+      const next = await settle(
+        () => moreReviews(props.productId, items.length),
+        () => null,
+      );
+      if (!next) {
+        notify("retry");
+        return;
+      }
       // A short page means the end, whatever the count said when the page was built.
       if (next.length < PAGE_SIZE) setTotal(items.length + next.length);
       setItems((now) => [...now, ...next.filter((r) => !now.some((x) => x.id === r.id))]);
@@ -440,7 +457,14 @@ export function QuestionList(props: {
   const [pending, start] = useTransition();
   const more = () =>
     start(async () => {
-      const next = await moreQuestions(props.productId, items.length);
+      const next = await settle(
+        () => moreQuestions(props.productId, items.length),
+        () => null,
+      );
+      if (!next) {
+        notify("retry");
+        return;
+      }
       if (next.length < PAGE_SIZE) setTotal(items.length + next.length);
       setItems((now) => [...now, ...next.filter((q) => !now.some((x) => x.id === q.id))]);
     });
