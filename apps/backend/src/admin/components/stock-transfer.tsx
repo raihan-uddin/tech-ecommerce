@@ -4,7 +4,14 @@ import { useState } from "react";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
-import { NOT_SOLD, transferQuantity, type StockRow } from "../lib/stock-by-location";
+import {
+  changeTransfer,
+  newTransfer,
+  NOT_SOLD,
+  transferQuantity,
+  type StockRow,
+  type TransferChange,
+} from "../lib/stock-by-location";
 
 type Place = { id: string; name: string; editable?: boolean; sells?: boolean };
 
@@ -22,12 +29,9 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [text, setText] = useState("");
-  const [note, setNote] = useState("");
-  // One per transfer. Kept after an error, because the transfer may have gone through: trying
-  // again then moves nothing a second time. A closed drawer is a new transfer.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const [form, setForm] = useState(newTransfer);
+  const { id, to, text, note } = form;
+  const change = (part: TransferChange) => setForm((f) => changeTransfer(f, part));
   // Every location is a possible destination, also those this staff member is not shown.
   const all = useQuery({
     queryKey: ["stock-transfer-locations"],
@@ -53,7 +57,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
 
   const show = (visible: boolean) => {
     setOpen(visible);
-    if (!visible) setId(crypto.randomUUID());
+    if (!visible) setForm(newTransfer());
   };
   const move = useMutation({
     mutationFn: () =>
@@ -77,9 +81,6 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
         toast.success(t({ en: "Stock transferred", bn: "স্টক স্থানান্তর হয়েছে" }));
       }
       show(false);
-      setTo("");
-      setText("");
-      setNote("");
       return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
     },
     onError: (e) => {
@@ -126,7 +127,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
               value={source.id}
               onValueChange={(id) => {
                 setFrom(id);
-                if (id === to) setTo("");
+                if (id === to) change({ to: "" });
               }}
             >
               <Select.Trigger aria-label={label.from}>
@@ -143,7 +144,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
           </div>
           <div className="flex flex-col gap-y-1">
             <Label>{label.to}</Label>
-            <Select value={to} onValueChange={setTo}>
+            <Select value={to} onValueChange={(to) => change({ to })}>
               <Select.Trigger aria-label={label.to}>
                 <Select.Value placeholder={t({ en: "Pick a location", bn: "লোকেশন বেছে নিন" })} />
               </Select.Trigger>
@@ -165,7 +166,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
               className="w-32"
               aria-invalid={text !== "" && quantity === null}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => change({ text: e.target.value })}
             />
             <Text size="xsmall" className="text-ui-fg-subtle">
               {t({
@@ -180,7 +181,7 @@ export function TransferStock({ row, locations }: { row: StockRow; locations: Pl
               id={`transfer-note-${row.variant_id}`}
               maxLength={500}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => change({ note: e.target.value })}
             />
           </div>
         </Drawer.Body>
