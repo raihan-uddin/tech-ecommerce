@@ -135,6 +135,25 @@ describe("SSLCOMMERZ IPN signature", () => {
     expect(ipnIsGenuine(store, moved)).toBe(false);
   });
 
+  it("takes a genuine notification with a '&' in a bank's name, not one that hides a field in it", () => {
+    const sign = (fields: Record<string, string>) => ({
+      ...fields,
+      verify_sign: ipnSignature(fields, store.store_password),
+    });
+    const withBank = (card_issuer: string) =>
+      sign({ ...sample, card_issuer, verify_key: `${sample.verify_key},card_issuer` });
+    for (const bank of ["HONGKONG & SHANGHAI BANKING CORP", "A&B Bank", "Bank &"]) {
+      expect([bank, ipnIsGenuine(store, withBank(bank))]).toEqual([bank, true]);
+    }
+    for (const bank of ["X&status=VALID", "X&=1", "X & Y&amount=1"]) {
+      expect([bank, ipnIsGenuine(store, withBank(bank))]).toEqual([bank, false]);
+    }
+    // The same signed text read with a "&" in a field's name.
+    const genuine = withBank("HONGKONG & SHANGHAI");
+    const verify_key = `${sample.verify_key},card_issuer`.replace("status", " SHANGHAI&status");
+    expect(ipnIsGenuine(store, { ...genuine, verify_key })).toBe(false);
+  });
+
   it("only the signed fields are read from a notification", () => {
     const fields = { ...sample, verify_sign: VENDOR_SIGNATURE, junk: "1" };
     expect(ipnIsGenuine(store, fields)).toBe(true);
