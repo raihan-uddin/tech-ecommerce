@@ -163,11 +163,6 @@ export function redirectLocation(
   if (rawLowered === rawClean) return null;
 
   if (hasDefaultPrefix) {
-    // `/EN/Old-Cameras` resolves straight to the redirect rule target in one hop if one exists.
-    if (rules.size) {
-      const target = redirectTarget(rules, decodedRestLower);
-      if (target !== null) return encodeURI(target);
-    }
     return SITE_PATH.test(rawRestLower) ? rawRestLower : null;
   }
 

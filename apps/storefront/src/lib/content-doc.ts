@@ -1,6 +1,7 @@
 // Info and policy pages (#757): Markdown files in clients/<id>/content/<slug>.<locale>.md, read at
 // build by site-load.ts and inlined like the site config. Pure helpers, no Node or server imports.
 
+import { dhakaDay } from "@technova/clients/hero-rules";
 import { Marked } from "marked";
 
 export interface ContentDoc {
@@ -170,11 +171,19 @@ const UPDATED_LINE = /^(?:Last updated|সর্বশেষ আপডেট):\s
 /**
  * When the page's text last changed, for the sitemap's `lastmod`: the CMS date, else the day in
  * the text's "Last updated: 24 December 2026" line ("সর্বশেষ আপডেট: 24 ডিসেম্বর 2026").
- * undefined when neither gives a real date: a date is never made up.
+ * undefined when neither gives a real date, or when it is later than today in Dhaka: a date is
+ * never made up.
  */
-export function contentUpdatedAt(doc: ContentDoc | undefined): string | undefined {
-  if (!doc) return undefined;
-  if (doc.updatedAt) return doc.updatedAt;
+export function contentUpdatedAt(
+  doc: ContentDoc | undefined,
+  now = new Date(),
+): string | undefined {
+  const date = doc && (doc.updatedAt ?? writtenDate(doc));
+  return date && dhakaDay(Date.parse(date)) <= dhakaDay(now.getTime()) ? date : undefined;
+}
+
+/** The day in the text's "Last updated" line, as YYYY-MM-DD. */
+function writtenDate(doc: ContentDoc): string | undefined {
   const line = doc.body.split("\n").find((l) => UPDATED_LINE.test(l));
   const m = line && /:\s*(\d{1,2})\s+(\S+)\s+(\d{4})\s*$/.exec(line);
   if (!m) return undefined;

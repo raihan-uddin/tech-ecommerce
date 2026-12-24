@@ -1,6 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
+import { defaultClientsDir, listClients, loadClient } from "@technova/clients";
 import { charCount } from "@technova/clients/content-rules";
 import en from "../messages/en.json" with { type: "json" };
 import bn from "../messages/bn.json" with { type: "json" };
@@ -8,19 +10,20 @@ import { monthYearLabel } from "../src/lib/catalog/price-list.ts";
 import { excerpt, fitDescription, fitTitle } from "../src/lib/seo-fit.ts";
 
 // Issue 1645: generated titles fit about 60 characters and descriptions about 160.
-const clients = new URL("../../../clients/", import.meta.url);
-const folders = readdirSync(clients, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .map((d) => new URL(`${d.name}/`, clients));
-const shops = folders
-  .map((folder) => JSON.parse(readFileSync(new URL("client.json", folder), "utf8")))
-  .map((client) => client.displayName as string);
+const shops = listClients().map((id) => loadClient(id).displayName);
 
-/** `handle,parent,name_en,name_bn` of every category in the clients' import files. */
-const categoryRows = folders
-  .map((folder) => new URL("import/categories.csv", folder))
-  .filter((file) => existsSync(file))
-  .flatMap((file) => readFileSync(file, "utf8").trim().split("\n").slice(1));
+/** The clients with an import file, and its rows: `handle,parent,name_en,name_bn`. */
+const withCategories = listClients()
+  .map((id) => ({ id, file: join(defaultClientsDir, id, "import/categories.csv") }))
+  .filter(({ file }) => existsSync(file))
+  .map(({ id, file }) => ({
+    store: loadClient(id).displayName,
+    rows: readFileSync(file, "utf8")
+      .trim()
+      .split("\n")
+      .slice(1)
+      .map((row) => row.split(",")),
+  }));
 
 const tag = (texts: readonly [string, ...string[]], store: string) => {
   const { title } = fitTitle(texts, store);
@@ -52,10 +55,15 @@ describe.each(shops)("titles for %s", (store) => {
     expect(tag([long], store)).toBe(long);
     expect(tag(["Short text"], store)).toBe(`Short text | ${store}`);
   });
+});
 
+it("at least one client has categories to check", () => {
+  expect(withCategories.length).toBeGreaterThan(0);
+});
+
+describe.each(withCategories)("price lists of $store", ({ store, rows }) => {
   it("every category's price list, in the longest month, fits in both languages", () => {
-    const names = categoryRows.map((row) => row.split(","));
-    expect(names.length).toBeGreaterThan(20);
+    expect(rows.length).toBeGreaterThan(0);
     for (const [locale, messages, column] of [
       ["en", en, 2],
       ["bn", bn, 3],
@@ -63,7 +71,7 @@ describe.each(shops)("titles for %s", (store) => {
       const t = createTranslator({ locale, messages, namespace: "priceList" });
       const tCategory = createTranslator({ locale, messages, namespace: "category" });
       const month = monthYearLabel(new Date("2026-09-15T00:00:00Z"), locale);
-      for (const row of names) {
+      for (const row of rows) {
         const category = row[column]!;
         const title = tag(
           [t("title", { category, month }), t("titleShort", { category, month })],
@@ -95,5 +103,11 @@ describe("descriptions", () => {
     expect(text).toMatch(/(?:Dahua|DH-IPC-HFW1239TL1-A-IL)…$/);
     // A conjunct counts as one character, so Bangla gets the same room.
     expect(charCount(excerpt("ক্ষমতা ".repeat(100)))).toBeGreaterThan(150);
+  });
+
+  it("an excerpt cuts only a first word that is too long by itself", () => {
+    expect(excerpt("x".repeat(200))).toBe(`${"x".repeat(159)}…`);
+    expect(excerpt(`${"x".repeat(200)} and more`)).toBe(`${"x".repeat(159)}…`);
+    expect(charCount(excerpt("ক্ষ".repeat(200)))).toBe(160);
   });
 });

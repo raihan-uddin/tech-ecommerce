@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { charCount } from "@technova/clients/content-rules";
+import { charCount, textChars } from "@technova/clients/content-rules";
 import { RENDERED_ADVICE } from "@technova/clients/seo-templates";
 
 // Titles and descriptions that fit a search result (issue 1645, technical-seo-spec §3). Texts the
@@ -30,7 +30,10 @@ export function fitTitle(
   return { text, title: { absolute: text } };
 }
 
-/** The start of a longer text as a description: whole words only, with "…" when some are left out. */
+/**
+ * The start of a longer text as a description: whole words only, with "…" when some are left out.
+ * Only a first word that is too long by itself is cut.
+ */
 export function excerpt(text: string): string {
   const max = RENDERED_ADVICE.description;
   const clean = text.replace(/\s+/g, " ").trim();
@@ -41,5 +44,9 @@ export function excerpt(text: string): string {
     if (charCount(`${next}…`) > max) break;
     out = next;
   }
+  if (!out)
+    return `${textChars(clean)
+      .slice(0, max - 1)
+      .join("")}…`;
   return `${out.replace(/[\s,;:–-]+$/, "")}…`;
 }

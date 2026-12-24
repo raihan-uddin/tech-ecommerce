@@ -86,6 +86,21 @@ describe("pageUrls", () => {
     }
   });
 
+  it("leaves out a date later than today in Dhaka", () => {
+    const now = new Date("2026-12-04T19:00:00Z"); // 5 December, 01:00 in Dhaka
+    const written = (day: number) =>
+      contentUpdatedAt(
+        { title: "T", status: "approved", body: `Last updated: ${day} December 2026` },
+        now,
+      );
+    expect(written(5)).toBe("2026-12-05");
+    expect(written(6)).toBeUndefined();
+    const cms = (updatedAt: string) =>
+      contentUpdatedAt({ title: "T", status: "approved", body: "", updatedAt }, now);
+    expect(cms("2026-12-04T18:59:00.000Z")).toBe("2026-12-04T18:59:00.000Z");
+    expect(cms("2026-12-06T00:00:00.000Z")).toBeUndefined();
+  });
+
   it("one locale: no hreflang", () => {
     expect(pageUrls(origin, ["en"])).toEqual([{ loc: origin }]);
   });
