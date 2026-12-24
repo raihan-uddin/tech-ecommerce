@@ -75,10 +75,12 @@ export function settingsRedirect(pathname: string, hidden: string[] | undefined)
  */
 export const NEVER_OFFERED_MENU = ["/settings/announcements"];
 
+export const MY_PERMISSIONS = ["me-permissions"];
+
 /** The signed-in staff member's role and keys (`GET /admin/me/permissions`). */
 export function usePermissions() {
   const { data, isLoading } = useQuery({
-    queryKey: ["me-permissions"],
+    queryKey: MY_PERMISSIONS,
     queryFn: () => apiGet<MyPermissions>("/admin/me/permissions"),
     staleTime: 60_000,
   });

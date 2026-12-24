@@ -120,6 +120,16 @@ describe("system status (#1821)", () => {
     expect(calls.some((url) => url.includes("brevo"))).toBe(false);
   });
 
+  it("the database works but the saved key cannot be read: no email goes out, so email is down", async () => {
+    expect((await systemStatus(scope)).email_key_unreadable).toBe(false);
+    forgetSystemStatus();
+    calls.length = 0;
+    keyReadable = false;
+    const { parts, email_key_unreadable } = await systemStatus(scope);
+    expect([parts.database, parts.email, email_key_unreadable]).toEqual(["ok", "down", true]);
+    expect(calls.some((url) => url.includes("brevo"))).toBe(false);
+  });
+
   it("test mode is told apart from real sending", async () => {
     expect((await systemStatus(scope)).email_test_mode).toBe(false);
     forgetSystemStatus();

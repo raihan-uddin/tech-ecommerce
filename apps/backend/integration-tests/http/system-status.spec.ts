@@ -1,6 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import Redis from "ioredis";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
+import type IntegrationsModuleService from "../../src/modules/integrations/service";
 import { forgetSystemStatus } from "../../src/lib/system-status";
 import { redisProxy } from "../helpers/redis-proxy";
 import { staffUser } from "../helpers/staff";
@@ -73,8 +75,20 @@ if (!realUrl) {
             },
             purge: { last_at: at, last_failed_at: null },
             email_test_mode: false,
+            email_key_unreadable: false,
             emails: { waiting: 0, failed: 0, failed_days: 7 },
           });
+
+          // The saved email key was made with another encryption key.
+          await container
+            .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+            .createIntegrationConnectors({
+              slug: "email",
+              settings: { provider: "brevo", mode: "live" },
+              credentials: { api_key: "enc:v1:not-an-envelope" },
+            });
+          const unreadable = (await ask()).data;
+          expect([unreadable.parts.email, unreadable.email_key_unreadable]).toEqual(["down", true]);
 
           // A bearer token needs no Redis; a cookie session does, and Medusa waits for it.
           await proxy.down();

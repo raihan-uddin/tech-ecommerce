@@ -23,6 +23,8 @@ export type SystemStatus = {
   purge: { last_at: string | null; last_failed_at: string | null };
   /** The email service is in test mode: it accepts emails and delivers none. */
   email_test_mode: boolean;
+  /** The database works but the saved key cannot be read (another encryption key): none goes out. */
+  email_key_unreadable: boolean;
   /** null: the numbers could not be read. */
   emails: Awaited<ReturnType<typeof emailOutbox>> | null;
 };
@@ -45,8 +47,8 @@ function checkSearch(): Promise<Check> | Check {
 }
 
 /**
- * The email service accepts the saved key. Nothing is sent. `unknown`: the key could not be read
- * (the database is down), so the service was not asked.
+ * The email service accepts the saved key. Nothing is sent. `unknown`: the key could not be read,
+ * so the service was not asked.
  */
 async function checkEmail(
   scope: MedusaContainer,
@@ -89,13 +91,14 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
     purgeConfigured() ? withTimeout(lastPurge(), CHECK_MS).catch(() => none) : null,
     withTimeout(emailOutbox(scope), CHECK_MS).catch(() => null),
   ]);
+  const keyUnreadable = email.state === "unknown" && database === "ok";
   return {
     checked_at: new Date().toISOString(),
     parts: {
       database,
       redis,
       search,
-      email: email.state,
+      email: keyUnreadable ? "down" : email.state,
       storage,
       purge: !purge
         ? "not_configured"
@@ -107,6 +110,7 @@ async function look(scope: MedusaContainer): Promise<SystemStatus> {
     },
     purge: { last_at: purge?.at ?? null, last_failed_at: purge?.failed_at ?? null },
     email_test_mode: email.testMode,
+    email_key_unreadable: keyUnreadable,
     emails,
   };
 }

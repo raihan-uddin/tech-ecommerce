@@ -10,6 +10,7 @@ export type SystemStatus = {
   parts: Record<Part, State>;
   purge: { last_at: string | null; last_failed_at: string | null };
   email_test_mode: boolean;
+  email_key_unreadable: boolean;
   emails: { waiting: number; failed: number; failed_days: number } | null;
 };
 
@@ -66,8 +67,8 @@ export const PARTS: { part: Part; label: Text; help: Text }[] = [
     part: "purge",
     label: { en: "Page refresh at Cloudflare", bn: "Cloudflare-এ পেজ রিফ্রেশ" },
     help: {
-      en: "Cloudflare keeps copies of the shop's pages so that they open faster. After a change, the shop tells it to drop the old copy, so customers see the new price sooner.",
-      bn: "শপের পেজ দ্রুত খোলার জন্য Cloudflare পেজের কপি রাখে। কিছু বদলালে শপ তাকে পুরোনো কপি সরাতে বলে, তাই গ্রাহক নতুন দাম তাড়াতাড়ি দেখেন।",
+      en: "Cloudflare keeps copies of the shop's pages so that they open faster. After a change, the shop tells it to drop the old copy, so customers see the new price sooner. “Works” means that Cloudflare accepted the last request. It doesn't prove that the old copy is gone.",
+      bn: "শপের পেজ দ্রুত খোলার জন্য Cloudflare পেজের কপি রাখে। কিছু বদলালে শপ তাকে পুরোনো কপি সরাতে বলে, তাই গ্রাহক নতুন দাম তাড়াতাড়ি দেখেন। “চলছে” মানে Cloudflare শেষ অনুরোধটি গ্রহণ করেছে। পুরোনো কপি সরেছে কি না, তা এতে নিশ্চিত হয় না।",
     },
   },
 ];
@@ -79,6 +80,10 @@ const WAIT: Text = {
 const TEST_MODE: Text = {
   en: "Test mode is on: Brevo accepts the emails but delivers none, and they are not counted below. To send real emails, the Owner sets “Mode” to “Live” in Settings → Business & legal → Integrations → Transactional email (Brevo).",
   bn: "টেস্ট মোড চালু আছে: Brevo ইমেইল গ্রহণ করে, কিন্তু কারও কাছে পৌঁছে দেয় না। এগুলো নিচের সংখ্যায় ধরা হয় না। আসল ইমেইল পাঠাতে মালিককে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo)-তে “মোড” ঘরে “লাইভ” বেছে নিতে হবে।",
+};
+const KEY_UNREADABLE: Text = {
+  en: "The shop can't read the saved Brevo API key, so no emails go out. This can happen after the shop has moved to another server. Waiting doesn't help: tell the developer.",
+  bn: "সেভ করা Brevo API কী শপ পড়তে পারছে না, তাই কোনো ইমেইল যাচ্ছে না। শপ অন্য সার্ভারে নেওয়ার পর এমন হতে পারে। অপেক্ষা করে লাভ নেই, ডেভেলপারকে জানান।",
 };
 /** This state is the result of the last refresh, not a new check: waiting changes nothing. */
 const NEXT_REFRESH: Text = {
@@ -131,6 +136,7 @@ export function partBadge(part: Part, status: SystemStatus): Badge {
 /** What stands under a part's help line. */
 export function partLines(part: Part, status: SystemStatus): Text[] {
   const state = status.parts[part];
+  if (part === "email" && status.email_key_unreadable) return [KEY_UNREADABLE];
   if (part === "email" && status.email_test_mode) {
     return [TEST_MODE, ...(state === "down" ? [WAIT] : [])];
   }
