@@ -5,6 +5,13 @@ import { addressLine, type BusinessSettings } from "./data/settings.ts";
 // Home page JSON-LD (technical-seo-spec §4, #263): Organization and WebSite.
 // Contact details come from admin settings (#367) only; missing ones are left out.
 
+/** The shop's tax numbers as the footer shows them (#366): TIN, and BIN (the VAT registration). */
+function taxIds(s: BusinessSettings | null) {
+  const taxID = s?.legal?.tin?.trim();
+  const vatID = s?.legal?.bin?.trim();
+  return { ...(taxID ? { taxID } : {}), ...(vatID ? { vatID } : {}) };
+}
+
 export function organizationJsonLd({
   name,
   origin,
@@ -26,6 +33,7 @@ export function organizationJsonLd({
     url: origin,
     logo,
     ...(settings?.legal_name ? { legalName: settings.legal_name } : {}),
+    ...taxIds(settings),
     ...(settings?.hotline || email
       ? {
           contactPoint: {
@@ -187,6 +195,7 @@ export function localBusiness(
     url,
     ...(text(s.hotline) ? { telephone: s.hotline } : {}),
     ...(text(s.emails?.info) ? { email: s.emails?.info } : {}),
+    ...taxIds(s),
     ...(street || city || postcode || country
       ? {
           address: {
