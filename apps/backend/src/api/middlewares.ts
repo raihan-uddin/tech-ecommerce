@@ -119,7 +119,9 @@ import {
   markCartComplete,
   markCartRenew,
 } from "../lib/cart-owner";
+import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -149,7 +151,7 @@ import {
   tokenFromBody,
   UpdateBody,
 } from "../lib/phonepass";
-import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
+import { normaliseCustomerPhoneBody, normalisePhoneSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
@@ -630,6 +632,13 @@ const PUBLIC_LIMITS = {
     perIp: 60,
     skipPrivateNetwork: true,
   }),
+  // Once or twice per order (issue 1814).
+  cartPrices: rateLimit({
+    name: "cart-prices",
+    windowSec: 600,
+    perIp: 120,
+    skipPrivateNetwork: true,
+  }),
 };
 
 /** Counts every contact form POST per IP before any parsing (invalid ones too). */
@@ -1000,11 +1009,27 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // Two discounts on the delivery of a staff order can't be saved (issue 2108).
+    {
+      matcher: "/admin/draft-orders/:id/edit/confirm",
+      methods: ["POST"],
+      middlewares: [refuseTwoDeliveryDiscounts],
+    },
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
-    // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
-    // same way the store does ("01XXXXXXXXX", #333).
-    { matcher: "/admin/customers", methods: ["GET"], middlewares: [normaliseCustomerSearch] },
+    // Customer phone numbers: search by local or +880 form (orders and drafts too, #2058), and save
+    // staff-typed numbers the same way the store does ("01XXXXXXXXX", #333).
+    ...["/admin/customers", "/admin/orders", "/admin/draft-orders"].map((matcher) => ({
+      matcher,
+      methods: ["GET" as const],
+      middlewares: [normalisePhoneSearch],
+    })),
+    // An export takes the search text of the list it was started from.
+    ...["/admin/customers/export", "/admin/orders/export"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
+      middlewares: [normalisePhoneSearch],
+    })),
     {
       matcher: "/admin/customers",
       methods: ["POST"],
@@ -1418,6 +1443,11 @@ export default defineMiddlewares({
       middlewares: [holdOrderLock(orderInPath)],
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [priceRefusalStatus],
+    },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
     // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
     // for a known order. 24 h: 5 per phone, so the (sequential) order numbers of a known phone
@@ -1584,6 +1614,7 @@ export default defineMiddlewares({
         showroomSessionGuard,
         gatewaySessionGuard,
         sessionStartData,
+        cartPriceGuard,
         paymentFeeOnSession,
       ],
     },
@@ -2403,6 +2434,11 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/coupon",
       methods: ["POST"],
       middlewares: [couponLimit, validateAndTransformBody(ApplyCouponBody)],
+    },
+    {
+      matcher: "/store/carts/:id/prices",
+      methods: ["POST"],
+      middlewares: [PUBLIC_LIMITS.cartPrices, validateAndTransformBody(CartPricesBody)],
     },
     // `sale_unit` on every order line (issue 840), from the line's saved `metadata.sale_unit`,
     // which the metadata filter lets through.
