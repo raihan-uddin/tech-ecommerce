@@ -25,6 +25,7 @@ import {
   type PasswordChangeState,
   type ProfileState,
 } from "../../lib/actions/account.ts";
+import { keepTyped, reloadWithToken, safeAction } from "../../lib/safe-action.ts";
 import { isEmailToken } from "../../lib/auth.ts";
 import { SendConfirmLink } from "./SendConfirmLink.tsx";
 
@@ -52,7 +53,7 @@ export function ProfileForm({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<ProfileState>(
-    updateProfile,
+    safeAction(updateProfile, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -153,7 +154,7 @@ export function ChangePasswordForm({
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<PasswordChangeState>(
-    changePassword,
+    safeAction(changePassword, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -248,7 +249,7 @@ export function ChangeEmailForm({ locale, email }: { locale: "en" | "bn"; email:
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<EmailChangeState>(
-    requestEmailChange,
+    safeAction(requestEmailChange, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
@@ -376,9 +377,12 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
   const tAuth = useTranslations("auth");
   const tConfirm = useTranslations("confirmEmail");
   const [token, setToken] = useState<string | null>(null);
-  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(confirmEmail, {
-    status: "idle",
-  });
+  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(
+    safeAction(confirmEmail, () => ({ status: "error" }), reloadWithToken),
+    {
+      status: "idle",
+    },
+  );
   useEffect(() => {
     const { hash, pathname, search } = window.location;
     setToken(new URLSearchParams(hash.slice(1)).get("token") ?? "");
@@ -482,7 +486,7 @@ export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const [state, action, pending] = useActionState<ConnectGoogleState, FormData>(
-    connectGoogleWithPassword,
+    safeAction(connectGoogleWithPassword, () => ({ status: "error" }), keepTyped),
     { status: "idle" },
   );
   return (
