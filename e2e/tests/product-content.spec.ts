@@ -273,3 +273,22 @@ test("/bn without Bangla text: the English name and description with the notice,
   await expect(h1).toHaveAttribute("lang", "en");
   await expect(page.getByText("এই পণ্যের কিছু তথ্য আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
 });
+
+test("a product without warranty terms keeps one plain line under Warranty (issue 1739)", async ({
+  page,
+}) => {
+  for (const [path, line] of [
+    [FULL, "12 months warranty"],
+    [NONE, null],
+  ] as const) {
+    await page.goto(path);
+    const section = page.locator("#product-specs");
+    await section.getByRole("tab", { name: "Warranty" }).click();
+    const panel = section.getByRole("tabpanel");
+    // The heading, then the line itself: no wrapper around it, no language mark on it.
+    const text = panel.locator("h2 + p");
+    await expect(text).toHaveAttribute("class", "text-body-lg text-fg-secondary");
+    if (line) await expect(text).toHaveText(line);
+    await expect(panel.locator("p")).toHaveCount(1);
+  }
+});

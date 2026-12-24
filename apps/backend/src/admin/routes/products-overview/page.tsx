@@ -10,6 +10,7 @@ import { usePermissions } from "../../lib/permissions";
 import { apiGet } from "../../lib/sdk";
 import { SpecImportCard } from "../../components/spec-import-card";
 import { FilterTabs } from "../../components/filter-tabs";
+import { ScrollTable } from "../../components/scroll-table";
 
 const PAGE = 50;
 // 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
@@ -203,7 +204,7 @@ const ProductsOverviewPage = () => {
           </div>
         )}
         {rows.length > 0 && (
-          <Table>
+          <ScrollTable label={{ en: "Products overview", bn: "পণ্যের সারসংক্ষেপ" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -223,7 +224,7 @@ const ProductsOverviewPage = () => {
                   </Table.Cell>
                   <Table.Cell>{r.skus.join(", ") || "–"}</Table.Cell>
                   {showStock && (
-                    <Table.Cell>
+                    <Table.Cell className="whitespace-nowrap">
                       {r.stock_state && (
                         <Badge size="2xsmall" color={STOCK[r.stock_state].color}>
                           {t(STOCK[r.stock_state].label)}
@@ -233,7 +234,7 @@ const ProductsOverviewPage = () => {
                     </Table.Cell>
                   )}
                   <Table.Cell>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1 whitespace-nowrap">
                       {r.content_status !== "missing" && (
                         <Badge size="2xsmall" color={CONTENT[r.content_status].color}>
                           {t(CONTENT[r.content_status].label)}
@@ -247,7 +248,7 @@ const ProductsOverviewPage = () => {
                     </div>
                     {r.check && (
                       <div className="mt-1 flex flex-col gap-y-1">
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1 whitespace-nowrap">
                           {r.check.reasons.map((code) => (
                             <Badge key={code} size="2xsmall" color="red">
                               {t(reasonLabel(code))}
@@ -277,7 +278,7 @@ const ProductsOverviewPage = () => {
                       </div>
                     )}
                   </Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell className="whitespace-nowrap">
                     <Badge size="2xsmall" color={r.status === "published" ? "green" : "grey"}>
                       {r.status === "published"
                         ? t({ en: "Active", bn: "চালু" })
@@ -289,7 +290,7 @@ const ProductsOverviewPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {q.data && rows.length === 0 && (
           <div className="px-6 py-4">
