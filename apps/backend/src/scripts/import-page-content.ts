@@ -25,8 +25,10 @@ import {
  *     "brands":     [{ "handle": "dahua", "content": { description: {en, bn}, bottom_heading,
  *                      bottom_text, faqs, seo_title, seo_description, ... } }] }
  *
- * Only the keys given change (the admin cards' patch rule). A row that fails validation is
- * skipped and listed; the rest go on. Products are matched by `external_id` (the ERP id),
+ * Only the keys given change (the admin cards' patch rule). A key in the file overwrites what
+ * staff typed for it, the product text keys of issue 303 included (`title_bn`, `description_bn`,
+ * `warranty_text`, `warranty_text_bn`, `content_status`): leave a key out to keep the staff
+ * value. A row that fails validation is skipped and listed; the rest go on. Products are matched by `external_id` (the ERP id),
  * categories and brands by handle.
  */
 type Row = { content?: Record<string, unknown>; seo?: Record<string, unknown> };
@@ -48,7 +50,10 @@ export default async function importPageContent({ container, args }: ExecArgs) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const dryRun = args.includes("dry-run");
   const file = args.find((a) => a.startsWith("file="))?.slice(5);
-  if (!file) throw new Error("Pass file=<path to the content JSON>");
+  if (!file)
+    throw new Error(
+      "Pass file=<path to the content JSON>. A key in the file overwrites what staff typed for it (warranty terms too); leave a key out to keep the staff value.",
+    );
   const data = JSON.parse(readFileSync(file, "utf8")) as File;
 
   const counts = { products: 0, categories: 0, brands: 0, skipped: 0, missing: 0 };

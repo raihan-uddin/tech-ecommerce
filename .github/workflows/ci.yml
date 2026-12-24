@@ -8,8 +8,13 @@ name: CI
 # run for backend, shared packages, client config, e2e/admin or anything unrecognised; e2e and the CMS smoke run for storefront,
 # UI, tokens, shared packages, client config, e2e or anything unrecognised. A push to main
 # runs everything it has.
+#
+# A draft pull request runs only the lint/typecheck/test/build job (and the guardrails workflow).
+# Its heavy jobs are skipped and both gate jobs fail, so a draft never looks tested. "Ready for
+# review" starts a full run on the same commit.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
@@ -107,6 +112,16 @@ jobs:
 
       - run: pnpm typecheck
 
+      # migration-names.unit.spec.ts compares new migration names with every open branch (issue
+      # 1676): tips only, without file contents. One more try after a failed fetch.
+      - name: Fetch the other branches' file lists
+        run: |
+          tips() {
+            git fetch --quiet --no-tags --depth=1 --filter=blob:none origin \
+              '+refs/heads/*:refs/remotes/origin/*'
+          }
+          tips || { sleep 5; tips; }
+
       - run: pnpm test
 
       # One install, then one build per client folder (tmebd, arvex). CLIENT is a Turborepo
@@ -131,7 +146,7 @@ jobs:
     # Medusa integration tests against real Postgres 17 + Redis 7 + Meilisearch (#9, #12, #161).
     # Pull requests only, to keep inside the free Actions minutes.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     # The whole suite took 26–38 min in one job on 24 Dec. Jest's own split (by path hash) puts
@@ -215,6 +230,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      # First, so that a skipped matrix is never read as "nothing to test" (the title says why).
+      - name: "Not a draft (draft: heavy tests not run)"
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error title=draft%3A heavy tests not run::Mark the pull request ready for review to run them."
+          exit 1
+
       - name: Every shard passed or was rightly skipped
         env:
           RESULT: ${{ needs.backend-integration.result }}
@@ -230,7 +252,7 @@ jobs:
     # as backend integration (backend, shared packages, client config, e2e/admin, anything
     # unrecognised); pull requests only. Not a required check yet: the lead decides.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: admin e2e (built backend + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -329,7 +351,7 @@ jobs:
     # Payload CMS against a real, empty Postgres 17 (issue 1303): migrations, first owner, roles,
     # writers draft-only, last owner kept, password length, image limits. Pull requests only.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: CMS smoke (Payload + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -394,7 +416,7 @@ jobs:
     # clients/<CLIENT>/, and a spec for something the client does not have skips. A new client
     # folder needs a line here.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: e2e (${{ matrix.client }}, storefront + mock API)
     runs-on: ubuntu-latest
     # A full run took 28m41s (issue 1717): 45 leaves room for a slow runner.
@@ -669,6 +691,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      # First, so that a skipped matrix is never read as "nothing to test" (the title says why).
+      - name: "Not a draft (draft: heavy tests not run)"
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error title=draft%3A heavy tests not run::Mark the pull request ready for review to run them."
+          exit 1
+
       - name: Every client's e2e run passed or was skipped
         run: |
           echo "e2e result: ${{ needs.e2e.result }}"

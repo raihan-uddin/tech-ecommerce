@@ -60,6 +60,24 @@ class BuilderAccountModuleService extends MedusaService({
   }
 
   /**
+   * Renames a package or saves an edited one over it. Medusa merges a JSON column on update, so
+   * `request` is written whole first, in the same transaction: an answer left out must go.
+   */
+  @InjectTransactionManager()
+  async replaceSavedPackage(
+    data: { id: string } & Partial<Omit<NewSavedPackage, "customer_id">>,
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ) {
+    if (data.request) {
+      await sharedContext.transactionManager!.execute(
+        `update saved_package set request = cast(? as jsonb) where id = ? and deleted_at is null`,
+        [JSON.stringify(data.request), data.id],
+      );
+    }
+    return await this.updateSavedPackages(data, sharedContext);
+  }
+
+  /**
    * The next quotation number (`Q-YYYY-NNNNN`). The sequence is global; the year is Asia/Dhaka.
    * A failed insert still consumes a number, which is fine: numbers need only be unique.
    */

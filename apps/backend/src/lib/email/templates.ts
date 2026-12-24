@@ -55,6 +55,7 @@ export const TEMPLATES = [
   "order-canceled",
   "staff-new-order",
   "staff-customer-cancel",
+  "staff-return-request",
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 
@@ -218,15 +219,15 @@ const T = {
     emailNoticeDoneSubject: "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে",
     emailNoticeDoneHeading: "আপনার ইমেইল ঠিকানা বদলানো হয়েছে",
     emailNoticeDoneBody:
-      "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা হালনাগাদ করা হয়েছে। এটি আপনি না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
+      "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে। এটি আপনি না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
     emailInUseSubject: "কেউ এই ইমেইল ঠিকানাটি ব্যবহার করার চেষ্টা করেছে",
     emailInUseHeading: "এই ঠিকানাটি একটি অ্যাকাউন্টে আছে",
     emailInUseBody:
-      "কেউ অন্য একটি অ্যাকাউন্ট এই ইমেইল ঠিকানায় সরাতে চেয়েছে। ঠিকানাটি আমাদের একটি অ্যাকাউন্টে আগে থেকেই আছে, তাই কিছুই বদলানো হয়নি। এটি আপনি না চেয়ে থাকলে এই ইমেইলটি উপেক্ষা করুন।",
-    loginAddedSubject: "আপনার অ্যাকাউন্টে সাইন ইনের নতুন উপায় যোগ হয়েছে",
-    loginAddedHeading: "Google সাইন-ইন যোগ হয়েছে",
+      "কেউ অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানাটি বসাতে চেয়েছেন। ঠিকানাটি আমাদের একটি অ্যাকাউন্টে আগে থেকেই আছে, তাই কিছুই বদলানো হয়নি। আপনি এটি না চেয়ে থাকলে কিছু করতে হবে না।",
+    loginAddedSubject: "আপনার অ্যাকাউন্টে লগইনের নতুন উপায় যোগ হয়েছে",
+    loginAddedHeading: "Google লগইন যোগ হয়েছে",
     loginAddedBody:
-      "আপনার অ্যাকাউন্টে Google সাইন-ইন যুক্ত করা হয়েছে। এটি আপনি না করে থাকলে পাসওয়ার্ড বদলান এবং প্রোফাইল ও নিরাপত্তা থেকে Google বিচ্ছিন্ন করুন, অথবা এখনই আমাদের সাথে যোগাযোগ করুন।",
+      "আপনার অ্যাকাউন্টে Google লগইন যুক্ত করা হয়েছে। এটি আপনি না করে থাকলে পাসওয়ার্ড বদলান এবং প্রোফাইল ও নিরাপত্তা থেকে Google বিচ্ছিন্ন করুন, অথবা এখনই আমাদের সাথে যোগাযোগ করুন।",
     backSubject: (title: string) => `স্টকে এসেছে: ${title}`,
     backHeading: "পণ্যটি আবার স্টকে এসেছে",
     backBody: (title: string) => `${title} এখন আবার অর্ডার করা যাবে।`,
@@ -476,6 +477,22 @@ export function renderEmail(
         data.store,
       );
     }
+    case "staff-return-request":
+      return render(
+        "en",
+        `Order #${o.display_id}: the customer asks to return items`,
+        [
+          { h: `The customer asks to return items from order #${o.display_id}` },
+          {
+            p: 'Nothing was confirmed or refunded. Open the order in the admin: under "Return initiated", choose Continue to see the items, the reason and the customer\'s note. Confirm the return to accept it, or cancel it and tell the customer. Until then no other change can be made to the order.',
+          },
+          {
+            rows: [["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")]],
+          },
+          ...summary(t, o),
+        ],
+        data.store,
+      );
   }
 }
 

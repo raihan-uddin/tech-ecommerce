@@ -11,6 +11,9 @@ import { getStockState, type StockState } from "./stock-state";
  * shopper (or Google) would actually see that way:
  * - `missing_seo`: no `seo_title` or no `seo_description` (the page falls back to the name);
  * - `missing_content`: no description;
+ * - `unique_content` / `distributor_copy`: the row's `content_status` (issue 303): staff marked
+ *   the text as the shop's own (`metadata.content_status`), or nobody did, so it counts as the
+ *   distributor's copy. A product without a description is `missing` whatever the mark says;
  * - `needs_photo`: flagged `needs_photo` or no thumbnail (the card shows the placeholder);
  * - `noindex`: flagged `seo_noindex`;
  * - `needs_check`: staff flagged it for a data check and it is still open (module product-check);
@@ -30,6 +33,8 @@ export const OVERVIEW_TABS = [
   "out_of_stock",
   "missing_seo",
   "missing_content",
+  "unique_content",
+  "distributor_copy",
   "needs_photo",
   "noindex",
   "needs_check",
@@ -59,6 +64,8 @@ export type OverviewRow = {
   skus: string[];
   missing_seo: boolean;
   missing_content: boolean;
+  /** Whose text the product page shows (issue 303); `missing` = no description. */
+  content_status: "unique" | "distributor_copy" | "missing";
   needs_photo: boolean;
   noindex: boolean;
   needs_check: boolean;
@@ -91,6 +98,11 @@ export function overviewRow(
     skus: (p.variants ?? []).flatMap((v) => (v.sku ? [v.sku] : [])),
     missing_seo: !written(meta.seo_title) || !written(meta.seo_description),
     missing_content: !written(p.description),
+    content_status: !written(p.description)
+      ? "missing"
+      : meta.content_status === "unique"
+        ? "unique"
+        : "distributor_copy",
     needs_photo: needsPhoto(meta) || !p.thumbnail,
     noindex: meta.seo_noindex === true,
     needs_check: !!check,
@@ -117,6 +129,10 @@ export function inTab(row: OverviewRow, tab: OverviewTab): boolean {
       return row.stock_state === "low";
     case "out_of_stock":
       return row.stock_state === "out";
+    case "unique_content":
+      return row.content_status === "unique";
+    case "distributor_copy":
+      return row.content_status === "distributor_copy";
     default:
       return row[tab];
   }
@@ -207,7 +223,7 @@ export async function loadOverview(
  * live row count and the latest `updated_at` (a soft delete changes the count, any edit the
  * date). Products (title, handle, status, photo, description, metadata), variants (SKUs, stock
  * tracking), the variant ↔ inventory links, stock levels (stocked and reserved quantities), the
- * open checks and the shop settings (the stock threshold). One round trip of a few milliseconds,
+ * open checks, the shop settings (the stock threshold) and the locations the shop sells from. One round trip of a few milliseconds,
  * read by the server process itself, so it is right whichever process (server or worker) made
  * the change: no event has to reach this process. null when it cannot be read: no caching.
  */
@@ -220,6 +236,10 @@ const STAMP_TABLES = [
   "inventory_level",
   "product_check",
   "shop_setting",
+  // The locations the shop sells from (issue 1761).
+  "store",
+  "stock_location",
+  "sales_channel_stock_location",
 ] as const;
 
 export async function overviewStamp(container: MedusaContainer): Promise<string | null> {
