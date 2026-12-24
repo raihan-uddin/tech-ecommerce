@@ -255,7 +255,9 @@ medusaIntegrationTestRunner({
         expect((await post(`${edit}/items`, line)).status).toBe(200);
         const refused = await convert();
         expect([refused.status, refused.data.code]).toEqual([409, "order_change_open"]);
-        expect(refused.data.message).toMatch(/^Confirm or cancel the open order edit first\./);
+        expect(refused.data.message).toMatch(
+          /^One step on this order is not finished yet: order edit\./,
+        );
         expect((await open()).actions).toHaveLength(1);
         expect((await post(`${edit}/confirm`)).status).toBe(200);
 

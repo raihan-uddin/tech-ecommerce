@@ -105,6 +105,7 @@ import {
   refuseUnusedOrderRoute,
   refuseWhileBooking,
   requireSessionOfOrder,
+  stepOfOpenChange,
 } from "../lib/order-route-guards";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
@@ -1368,12 +1369,14 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [...nextOrderStep(orderInPath), refuseOpenChange],
     },
-    // The first line of a change: never lost to a step that ends an empty one (issue 2087).
+    // Filling a change, or closing its form: under the lock, so that a first line is never lost to
+    // a step that ends an empty change (issue 2087).
     ...(
       [
         [
           "/admin/order-edits/:id",
-          ["items", "items/item/:item_id", "shipping-method"],
+          ["items", "items/item/:item_id", "shipping-method", "request"],
+          "",
           orderInPath,
         ],
         [
@@ -1384,41 +1387,48 @@ export default defineMiddlewares({
             "promotions",
             "shipping-methods",
             "shipping-methods/method/:method_id",
+            "request",
+            "confirm",
           ],
+          "",
           orderInPath,
         ],
         [
           "/admin/returns/:id",
-          ["request-items", "receive-items", "dismiss-items", "shipping-method"],
+          ["", "request-items", "receive-items", "dismiss-items", "shipping-method"],
+          "request",
           orderOfReturn,
+          "return_id",
         ],
-        ["/admin/claims/:id", ["claim-items", ...IN_AND_OUT], orderOfClaim],
-        ["/admin/exchanges/:id", IN_AND_OUT, orderOfExchange],
+        ["/admin/returns/:id", [], "receive", orderOfReturn, "return_id"],
+        ["/admin/claims/:id", ["claim-items", ...IN_AND_OUT], "request", orderOfClaim, "claim_id"],
+        ["/admin/exchanges/:id", IN_AND_OUT, "request", orderOfExchange, "exchange_id"],
       ] as const
-    ).flatMap(([base, lines, orderOf]) =>
-      lines.map((line) => ({
-        matcher: `${base}/${line}`,
-        methods: ["POST" as const, "DELETE" as const],
-        middlewares: [holdOrderLock(orderOf)],
-      })),
-    ),
+    ).flatMap(([base, steps, cancel, orderOf, idField]) => {
+      const at = (step: string) => (step ? `${base}/${step}` : base);
+      const middlewares = stepOfOpenChange(orderOf, idField);
+      return [
+        ...steps.map((step) => ({ matcher: at(step), methods: ["POST" as const], middlewares })),
+        { matcher: at(cancel), methods: ["DELETE" as const], middlewares },
+      ];
+    }),
     // These change what the order owes. Medusa leaves a cash order without its open payment, or with
     // a wrong amount: put right before the answer, inside the lock (issue 1845).
     ...(
       [
-        ["/admin/order-edits/:id/confirm", orderInPath],
-        ["/admin/returns/:id/request", orderOfReturn],
-        ["/admin/returns/:id/receive/confirm", orderOfReturn],
-        ["/admin/returns/:id/cancel", orderOfReturn],
-        ["/admin/claims/:id/request", orderOfClaim],
-        ["/admin/claims/:id/cancel", orderOfClaim],
-        ["/admin/exchanges/:id/request", orderOfExchange],
-        ["/admin/exchanges/:id/cancel", orderOfExchange],
+        ["/admin/order-edits/:id/confirm", stepOfOpenChange(orderInPath)],
+        ["/admin/returns/:id/request", stepOfOpenChange(orderOfReturn, "return_id")],
+        ["/admin/returns/:id/receive/confirm", stepOfOpenChange(orderOfReturn, "return_id")],
+        ["/admin/returns/:id/cancel", [holdOrderLock(orderOfReturn)]],
+        ["/admin/claims/:id/request", stepOfOpenChange(orderOfClaim, "claim_id")],
+        ["/admin/claims/:id/cancel", [holdOrderLock(orderOfClaim)]],
+        ["/admin/exchanges/:id/request", stepOfOpenChange(orderOfExchange, "exchange_id")],
+        ["/admin/exchanges/:id/cancel", [holdOrderLock(orderOfExchange)]],
       ] as const
-    ).map(([matcher, orderOf]) => ({
+    ).map(([matcher, before]) => ({
       matcher,
       methods: ["POST" as const],
-      middlewares: [holdOrderLock(orderOf), keepCashOpenAfter],
+      middlewares: [...before, keepCashOpenAfter],
     })),
     {
       matcher: "/admin/orders/:id/transfer",

@@ -148,6 +148,31 @@ export const nextOrderStep = (orderIdOf: OrderIdOf) => [
   },
 ];
 
+/**
+ * For the steps of a form that fills, confirms or cancels a change: `holdOrderLock`, then 409 when
+ * that change is no longer open, in words staff can use. Another staff member's step ended it
+ * while it was empty (issue 2087), or it was confirmed or cancelled elsewhere.
+ */
+export const stepOfOpenChange = (
+  orderIdOf: OrderIdOf,
+  idField?: "return_id" | "claim_id" | "exchange_id", // none: an order edit, one per order
+) => [
+  holdOrderLock(orderIdOf),
+  async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    const orderId = res.locals.lockedOrderId as string | undefined;
+    const open = orderId ? await openOrderChange(req.scope, orderId) : null;
+    if (open && (idField ? open[idField] === req.params.id : open.change_type === "edit")) {
+      return next();
+    }
+    res.status(409).json({
+      type: "not_allowed",
+      code: "order_change_closed",
+      message:
+        "This form is no longer open on the order, so nothing was saved. Reload the order, and begin again if it is still needed. / এই ফর্মটি আর খোলা নেই, তাই কিছু সেভ হয়নি। অর্ডারের পেজটি রিলোড করুন, এখনো দরকার হলে আবার শুরু করুন।",
+    });
+  },
+];
+
 /** The same on a route whose handler takes the order's lock itself, or runs without it. */
 export const endEmptyChangeFirst =
   (orderIdOf: OrderIdOf) =>
@@ -165,11 +190,19 @@ export const endEmptyChangeFirst =
 const OPEN_CHANGE: Record<string, [en: string, bn: string]> = {
   edit: ["order edit", "অর্ডার এডিট"],
   return_request: ["return", "রিটার্ন"],
-  return_receive: ["receipt of returned products", "ফেরত পণ্য গ্রহণ"],
+  return_receive: ["receiving returned products", "ফেরত আসা পণ্য বুঝে নেওয়া"],
   exchange: ["exchange", "এক্সচেঞ্জ"],
   claim: ["claim", "ক্লেইম"],
-  transfer: ["transfer to another customer", "অন্য গ্রাহকের কাছে হস্তান্তর"],
 };
+
+function openChangeText(type: string | undefined): string {
+  // Only the other customer can accept a transfer; staff can only cancel it.
+  if (type === "transfer") {
+    return "This order is waiting for another customer to accept it (Transfer ownership). Wait for that, or cancel the transfer in the order's activity list first. / অর্ডারটি অন্য গ্রাহকের নামে করার অনুরোধ এখনো চলমান (Transfer ownership)। তিনি মেনে নেওয়া পর্যন্ত অপেক্ষা করুন, অথবা আগে অর্ডারের Activity তালিকা থেকে অনুরোধটি বাতিল করুন।";
+  }
+  const [en, bn] = OPEN_CHANGE[type ?? ""] ?? ["change", "পরিবর্তন"];
+  return `One step on this order is not finished yet: ${en}. Confirm or cancel it first. / এই অর্ডারের একটি কাজ এখনো শেষ হয়নি: ${bn}। আগে সেটি কনফার্ম বা বাতিল করুন।`;
+}
 
 /**
  * After `nextOrderStep` on the core routes that write a refund, a credit line, a cancel or a guest
@@ -185,11 +218,10 @@ export async function refuseOpenChange(
   const orderId = res.locals.lockedOrderId as string | undefined;
   const open = orderId && (await openOrderChange(req.scope, orderId));
   if (!open) return next();
-  const [en, bn] = OPEN_CHANGE[open.change_type ?? ""] ?? ["return or change", "রিটার্ন বা পরিবর্তন"];
   res.status(409).json({
     type: "not_allowed",
     code: "order_change_open",
-    message: `Confirm or cancel the open ${en} first. / এই অর্ডারে একটি ${bn} এখনো চলমান। আগে সেটি কনফার্ম বা বাতিল করুন।`,
+    message: openChangeText(open.change_type),
   });
 }
 

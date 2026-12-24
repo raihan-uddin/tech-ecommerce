@@ -581,7 +581,9 @@ medusaIntegrationTestRunner({
             expect(res.status).toBe(409);
             expect(res.data).toMatchObject({ code: "order_change_open" });
             expect(res.data.message).toMatch(
-              new RegExp(`^Confirm or cancel the open ${what} first\\. / .*বাতিল করুন।$`),
+              new RegExp(
+                `^One step on this order is not finished yet: ${what}\\. .* / .*বাতিল করুন।$`,
+              ),
             );
           }
           expect(await refunds(id)).toMatchObject({ rows: 0, ledger: 0 });
@@ -682,43 +684,63 @@ medusaIntegrationTestRunner({
           ["claim", "claim", "/admin/claims", { type: "replace" }],
           ["exchange", "exchange", "/admin/exchanges", {}],
         ] as const;
+        type Made = Record<"return" | "claim" | "exchange", { id: string } | undefined>;
+        type Step = [path: string, body: object];
+        const lines = (made: Made): Record<string, Step> => ({
+          edit: [`/admin/order-edits/${id}/items/item/${itemId}`, { quantity: 3 }],
+          return_request: [`/admin/returns/${made.return?.id}/request-items`, { items }],
+          claim: [`/admin/claims/${made.claim?.id}/claim-items`, { items }],
+          exchange: [`/admin/exchanges/${made.exchange?.id}/inbound/items`, { items }],
+        });
+        const cancel = (made: Made): Record<string, string> => ({
+          edit: `/admin/order-edits/${id}`,
+          return_request: `/admin/returns/${made.return?.id}/request`,
+          claim: `/admin/claims/${made.claim?.id}/request`,
+          exchange: `/admin/exchanges/${made.exchange?.id}/request`,
+        });
+        const confirm = (made: Made): Record<string, Step> => ({
+          ...Object.fromEntries(Object.entries(cancel(made)).map(([k, p]) => [k, [p, {}]])),
+          edit: [`/admin/order-edits/${id}/confirm`, {}],
+        });
         let refunded = 0;
         for (const [kind, name, route, input] of kinds) {
           const begin = () => post(route, { order_id: id, ...input });
-          expect([kind, (await begin()).status]).toEqual([kind, 200]);
+          const first = await begin();
+          expect([kind, first.status]).toEqual([kind, 200]);
           // The next begin replaces it, and the refund ends the replacement.
           const again = await begin();
           expect([kind, again.status, await openChanges(id)]).toEqual([kind, 200, 1]);
           expect([kind, (await refund()).status]).toEqual([kind, 200]);
           refunded++;
           expect([kind, await openChanges(id)]).toEqual([kind, 0]);
+          // Whoever still has one of the two forms open is told so in plain words.
+          for (const form of [first, again]) {
+            for (const res of [
+              await post(...lines(form.data)[kind]!),
+              await post(...confirm(form.data)[kind]!),
+              await api.delete(cancel(form.data)[kind]!, opts(staff.headers)),
+            ]) {
+              expect([kind, res.status, res.data.code]).toEqual([kind, 409, "order_change_closed"]);
+              expect(res.data.message).toMatch(
+                /^This form is no longer open on the order, .* শুরু করুন।$/,
+              );
+            }
+          }
 
           // With a line in it: refused by name, and still there.
           const made = await begin();
-          const line = {
-            edit: [`/admin/order-edits/${id}/items/item/${itemId}`, { quantity: 3 }],
-            return_request: [`/admin/returns/${made.data.return?.id}/request-items`, { items }],
-            claim: [`/admin/claims/${made.data.claim?.id}/claim-items`, { items }],
-            exchange: [`/admin/exchanges/${made.data.exchange?.id}/inbound/items`, { items }],
-          }[kind] as [string, object];
-          expect([kind, (await post(...line)).status]).toEqual([kind, 200]);
+          expect([kind, (await post(...lines(made.data)[kind]!)).status]).toEqual([kind, 200]);
           const no = await refund();
           expect([kind, no.status, no.data.message.split(" / ")[0]]).toEqual([
             kind,
             409,
-            `Confirm or cancel the open ${name} first.`,
+            `One step on this order is not finished yet: ${name}. Confirm or cancel it first.`,
           ]);
           expect([kind, await openChanges(id)]).toEqual([kind, 1]);
-          const close = {
-            edit: `/admin/order-edits/${id}`,
-            return_request: `/admin/returns/${made.data.return?.id}/request`,
-            claim: `/admin/claims/${made.data.claim?.id}/request`,
-            exchange: `/admin/exchanges/${made.data.exchange?.id}/request`,
-          }[kind];
-          expect([kind, (await api.delete(close, opts(staff.headers))).status]).toEqual([
+          expect([
             kind,
-            200,
-          ]);
+            (await api.delete(cancel(made.data)[kind]!, opts(staff.headers))).status,
+          ]).toEqual([kind, 200]);
         }
         expect(await refunds(id)).toMatchObject({ rows: refunded, ledger: refunded });
         expect((await ended()).sort()).toEqual(kinds.flatMap(([k]) => [k, k]).sort());
