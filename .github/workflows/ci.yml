@@ -84,17 +84,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - name: Turborepo cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
@@ -202,11 +202,11 @@ jobs:
       # Medusa's info lines (every migration of every spec) were most of a 600,000-line log.
       LOG_LEVEL: warn
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -269,11 +269,11 @@ jobs:
       CLIENT: tmebd
       E2E_ADMIN_URL: http://localhost:9000
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -301,7 +301,7 @@ jobs:
 
       - name: Playwright Chromium cache
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
@@ -315,7 +315,7 @@ jobs:
           fi
 
       - name: Turborepo cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .turbo/cache
           key: turbo-admin-${{ runner.os }}-${{ github.sha }}
@@ -357,7 +357,7 @@ jobs:
 
       - name: Report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-admin
           path: |
@@ -393,11 +393,11 @@ jobs:
       PAYLOAD_ACCESS_DATABASE_URL: postgres://payload:payload@localhost:5432/payload_access
       CLIENT: tmebd
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -460,11 +460,11 @@ jobs:
       # visual.spec.ts (issue 364): only when the storefront, UI, tokens or client files change.
       E2E_VISUAL: ${{ !(needs.changes.result == 'success' && needs.changes.outputs.visual == 'false') && '1' || '0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -476,7 +476,7 @@ jobs:
 
       - name: Playwright Chromium cache
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
@@ -490,7 +490,7 @@ jobs:
           fi
 
       - name: Turborepo cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .turbo/cache
           key: turbo-e2e-${{ matrix.client }}-${{ runner.os }}-${{ github.sha }}
@@ -581,7 +581,7 @@ jobs:
 
       - name: Screenshots recorded with the visual-change label
         if: ${{ !cancelled() && env.E2E_ARGS != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-screenshots-${{ matrix.client }}
           path: e2e/tests/visual-baselines/linux
@@ -618,7 +618,7 @@ jobs:
 
       - name: Report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.client }}
           path: |
@@ -653,11 +653,11 @@ jobs:
       E2E_MOCK: "1"
       E2E_VISUAL: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -669,7 +669,7 @@ jobs:
 
       - name: Playwright Chromium cache
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
@@ -683,7 +683,7 @@ jobs:
           fi
 
       - name: Turborepo cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .turbo/cache
           key: turbo-e2e-${{ matrix.client }}-${{ runner.os }}-${{ github.sha }}
@@ -707,7 +707,7 @@ jobs:
         run: pnpm --filter @technova/e2e exec playwright test --project visual --no-deps --update-snapshots=all
 
       - name: Keep them for pull requests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-baselines-${{ matrix.client }}
           path: e2e/tests/visual-baselines/linux
@@ -716,7 +716,7 @@ jobs:
 
       - name: Logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-baselines-logs-${{ matrix.client }}
           path: |
