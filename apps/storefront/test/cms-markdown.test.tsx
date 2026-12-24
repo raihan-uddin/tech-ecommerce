@@ -91,6 +91,17 @@ describe("text from the CMS is plain Markdown", () => {
     expect(html("![x](https://media.example.test/a.png)")).toContain("<img src=");
     expect(html("![x](https://other.example.test/a.png)")).not.toContain("<img");
   });
+
+  it("an address that only looks like a path on this site is refused", () => {
+    const html = (body: string) => renderContent({ title: "", status: "approved", body }, {});
+    for (const start of ["/&#47;", "/&#x2F;", "/&sol;", "/&bsol;", "/&#9;/", "/&Tab;/", "/\\\\"]) {
+      const out = html(`![x](${start}evil.test/a.png) [y](${start}evil.test/b)`);
+      expect(out, start).not.toMatch(/<img|<a /);
+      expect(out).toContain("x y");
+    }
+    const plain = html("![x](/a.png?a=1&b=2) [y](/s?a=1&b=2)");
+    expect(plain).toMatch(/<img .*<a /);
+  });
 });
 
 describe("the clients' own page files", () => {
