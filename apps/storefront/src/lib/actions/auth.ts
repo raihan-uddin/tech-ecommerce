@@ -79,13 +79,11 @@ export type ResetState =
 
 const status = (err: unknown) => (err instanceof BackendError ? err.status : undefined);
 /**
- * Sign-up with an email an account already uses: 409 `email_in_use` from the register call, or
- * 422 `duplicate_error` from POST /store/customers when two sign-ups ran at the same time.
+ * Sign-up with an email an account already uses: 409 `email_in_use`, from the register call or,
+ * when the email got its account between the two calls, from POST /store/customers.
  */
 const emailTaken = (err: unknown) =>
-  err instanceof BackendError &&
-  ((err.status === 409 && err.code === "email_in_use") ||
-    (err.status === 422 && err.type === "duplicate_error"));
+  err instanceof BackendError && err.status === 409 && err.code === "email_in_use";
 const bot = (err: unknown) =>
   err instanceof BackendError && isTurnstileFailure(err.status, err.type);
 const rate = (err: unknown): Rate => ({

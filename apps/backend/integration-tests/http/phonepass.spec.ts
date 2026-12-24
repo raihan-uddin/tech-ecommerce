@@ -161,6 +161,37 @@ medusaIntegrationTestRunner({
           expect((await login("01812345678", other)).status).toBe(200);
         });
 
+        it("an email that only a guest order used is free for an account", async () => {
+          await getContainer()
+            .resolve(Modules.CUSTOMER)
+            .createCustomers({ email: "guest@example.test", has_account: false });
+          const customer = await signUp("01712345678", "guest@example.test");
+          expect(customer.email).toBe("guest@example.test");
+        });
+
+        it("the email gets an account between the two calls: the customer call says so too (409)", async () => {
+          const reg = await api.post(
+            "/auth/customer/phonepass/register",
+            { phone: "01812345678", password: PASSWORD, email: "rahim@example.test" },
+            ok,
+          );
+          expect(reg.status).toBe(200);
+          await signUp("01712345678", "rahim@example.test");
+          const create = (email: string) =>
+            api.post(
+              "/store/customers",
+              { first_name: "Karim", email },
+              { headers: { ...store, ...bearer(reg.data.token) }, ...ok },
+            );
+          const refused = await create("Rahim@example.test");
+          expect(refused.status).toBe(409);
+          expect(refused.data.code).toBe("email_in_use");
+          // The same registration goes on with another email.
+          const made = await create("karim@example.test");
+          expect(made.status).toBe(200);
+          expect(made.data.customer.phone).toBe("01812345678");
+        });
+
         it("refuses a weak password and a number that is not a BD mobile (400)", async () => {
           for (const body of [
             { phone: "01712345678", password: "short1" },

@@ -2,7 +2,12 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
 import { normalizeBdMobile } from "../../../../../lib/bd-mobile";
-import { customerHasPhone, type RegisterBody } from "../../../../../lib/phonepass";
+import {
+  customerHasPhone,
+  emailHasAccount,
+  emailInUseAnswer,
+  type RegisterBody,
+} from "../../../../../lib/phonepass";
 import { PHONE_TAKEN, PHONEPASS } from "../../../../../modules/auth-phonepass/policy";
 
 /**
@@ -30,19 +35,10 @@ export const POST = async (req: MedusaRequest<RegisterBody>, res: MedusaResponse
     taken();
     return;
   }
-  const email = req.validatedBody.email?.trim().toLowerCase();
-  if (email) {
-    const [used] = await req.scope
-      .resolve(Modules.CUSTOMER)
-      .listCustomers({ email, has_account: true }, { select: ["id"], take: 1 });
-    if (used) {
-      res.status(409).json({
-        type: "conflict",
-        code: "email_in_use",
-        message: "This email cannot be used for a new account.",
-      });
-      return;
-    }
+  const { email } = req.validatedBody;
+  if (email && (await emailHasAccount(req.scope, email))) {
+    emailInUseAnswer(res);
+    return;
   }
   const { success, error, authIdentity } = await req.scope
     .resolve(Modules.AUTH)

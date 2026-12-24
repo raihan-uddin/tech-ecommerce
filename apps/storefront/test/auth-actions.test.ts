@@ -165,15 +165,15 @@ describe("auth server actions", () => {
     answers["/auth/customer/phonepass/register"] = [409, { code: "email_in_use" }];
     expect(await register({ status: "idle" }, f())).toEqual({ status: "emailTaken" });
     expect(calls.map((c) => c.url)).toEqual(["/auth/customer/phonepass/register"]);
-    // Two sign-ups at once: the customer call refuses the second.
+    // The email got its account between the two calls: the customer call refuses it.
     answers["/auth/customer/phonepass/register"] = [200, { token: "reg-1" }];
-    answers["/store/customers"] = [422, { type: "duplicate_error", message: "exists" }];
+    answers["/store/customers"] = [409, { type: "conflict", code: "email_in_use" }];
     expect(await register({ status: "idle" }, f())).toEqual({ status: "emailTaken" });
     // No session and no "account made" marker after a refusal.
     expect(setCookies.has("tn_auth")).toBe(false);
     expect(setCookies.has("tn_signed_up")).toBe(false);
-    // Any other 422 stays the general error.
-    answers["/store/customers"] = [422, { type: "invalid_data" }];
+    // Any other refusal stays the general error.
+    answers["/store/customers"] = [422, { type: "duplicate_error" }];
     expect(await register({ status: "idle" }, f())).toEqual({ status: "error" });
   });
 

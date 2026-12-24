@@ -892,7 +892,7 @@
     "signInInstead": "Sign in instead",
     "emailTaken": "We can't create an account with this email. If you already have an account, sign in or reset your password. If not, use another email or leave the field empty.",
     "accountReady": "Your account is ready.",
-    "accountReadyEmail": "Your account is ready. To confirm your email address, open the link we are emailing you and press the button there.",
+    "accountReadyEmail": "Your account is ready. To confirm your email address, open the link in our email. No email? Ask for a link on your account page.",
     "forgotTitle": "Reset password",
     "forgotHeading": "Reset your password",
     "forgotIntro": "Enter the email on your account and we'll send you a reset link.",

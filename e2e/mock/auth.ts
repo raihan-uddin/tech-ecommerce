@@ -285,6 +285,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 409, { type: "conflict", code: "phone_taken", message: "taken" });
       }
       const email = typeof b.email === "string" ? b.email.toLowerCase() : null;
+      if (email && [...customers.values()].some((other) => other.email === email)) {
+        return json(res, 409, { type: "conflict", code: "email_in_use", message: "Taken" });
+      }
       const c: Customer = {
         id: nextId("cus"),
         phone: reg.phone,
