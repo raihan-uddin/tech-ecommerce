@@ -261,6 +261,7 @@ install_cron() {
 # its keys, and those are only made in this run. Prints what to do and the next command.
 stop_for_keys() { # <version> <missing keys> <publishable key>
   log "first install, step 1 of 2 done: database, first admin, store set-up and cron jobs. The shop is NOT running yet"
+  warn_mfa_key "$ENV_FILE"
   echo
   echo "Now, in $ENV_FILE (and in the vault):"
   echo "  1. Set $2."
@@ -359,6 +360,7 @@ problem=$(docker_version_problem "$(docker compose version --short 2>/dev/null)"
 }
 fetch_release "$VERSION"
 check_access_env
+warn_mfa_key "$ENV_FILE"
 compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
 check_data_versions "$VERSION"
@@ -502,5 +504,6 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 state=live
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
+warn_mfa_key "$ENV_FILE"  # again: the first one is far up the screen by now
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
 cms_shop_note "$VERSION"

@@ -442,6 +442,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                   notApplicable: t("couponNotApplicable"),
                   buyGet: t("couponBuyGet"),
                   login: t("couponLogin"),
+                  quotation: t("couponQuotation"),
                   rate: t("couponRate"),
                   failed: t("error"),
                 }}
