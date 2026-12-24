@@ -895,8 +895,8 @@ export function handleBuilder(
       const [local = "", domain = ""] = customer.email.split("@");
       return json(res, 200, { sent_to: `${local.slice(0, 1)}…@${domain.slice(0, 1)}…` });
     }
-    if (url.pathname === "/store/builder/cctv/quick-quote") {
-      // The exact split wins over the old count + mount form.
+    // The exact split wins over the old count + mount form.
+    const quick = (body: Record<string, unknown>) => {
       const split = body.indoor !== undefined || body.outdoor !== undefined;
       const n = Number(body.cameras);
       const mount = body.mount;
@@ -910,19 +910,21 @@ export function handleBuilder(
       const outdoor = split ? Number(body.outdoor ?? 0) : n - indoor;
       const { place, has_recorder, recorder_channels, colour_at_night, audio, priorities } =
         body as Answers;
-      return json(
-        res,
-        200,
-        build({
-          place: String(place),
-          cameras: { indoor, outdoor },
-          has_recorder,
-          recorder_channels,
-          colour_at_night,
-          audio,
-          priorities,
-        }),
-      );
+      return build({
+        place: String(place),
+        cameras: { indoor, outdoor },
+        has_recorder,
+        recorder_channels,
+        colour_at_night,
+        audio,
+        priorities,
+      });
+    };
+    if (url.pathname === "/store/builder/cctv/quick-quote") return json(res, 200, quick(body));
+    // Several at once (issue 1582): the hub's ready-made packages.
+    if (url.pathname === "/store/builder/cctv/quick-quotes") {
+      const requests = (body.requests ?? []) as Record<string, unknown>[];
+      return json(res, 200, { results: requests.map(quick) });
     }
     json(res, 404, { type: "not_found", message: "not found" });
   });

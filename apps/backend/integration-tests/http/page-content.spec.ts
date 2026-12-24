@@ -728,6 +728,27 @@ medusaIntegrationTestRunner({
           );
           expect(marked.status).toBe(200);
           expect((await storeProduct()).metadata.content_status).toBe("unique");
+
+          // The batch route follows the same rule, and both routes compose it with the guard of
+          // issue 1627: metadata with nothing to write does not wipe the other stored keys.
+          const update = (body: object) =>
+            post("/admin/products/batch", { update: [{ id: productId, ...body }] }, staff.owner);
+          expect((await update({ description: "Our words." })).status).toBe(200);
+          expect((await storeProduct()).metadata.content_status).toBe("unique");
+          const single = (body: object) => post(core, body, staff.owner);
+          for (const [name, save] of Object.entries({ update, single })) {
+            for (const metadata of [undefined, {}, null, { successor_id: "prod_x" }]) {
+              const words = `${name} ${JSON.stringify(metadata)}`;
+              expect((await save({ metadata: { content_status: "unique" } })).status).toBe(200);
+              expect((await save({ description: words, metadata })).status).toBe(200);
+              const now = await product();
+              expect(now.description).toBe(words);
+              expect(now.metadata).toEqual({ ...untouched, title_bn: "ক\u09cbড নাম" });
+            }
+          }
+          const both = { description: "Ours again.", metadata: { content_status: "unique" } };
+          expect((await update(both)).status).toBe(200);
+          expect((await storeProduct()).metadata.content_status).toBe("unique");
         });
 
         it("refuses what the product page would not show, and saves nothing", async () => {

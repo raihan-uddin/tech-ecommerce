@@ -89,7 +89,7 @@ export async function quotePdf(
       return null;
     },
   );
-  return render(container, body.locale, (business, storefront) =>
+  const drawn = await render(container, body.locale, (business, storefront) =>
     quoteData(
       result,
       body,
@@ -99,6 +99,8 @@ export async function quotePdf(
       code ? shareLink(storefront, body.locale, code) : undefined,
     ),
   );
+  // The code the QR opens (null: the builder link), for a stored quotation to keep (issue 1589).
+  return { ...drawn, share_code: code };
 }
 
 /** A staff quotation's PDF (#607): products and quantities priced live. */

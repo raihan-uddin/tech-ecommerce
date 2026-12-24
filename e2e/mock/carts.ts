@@ -82,6 +82,9 @@ type Shipment = {
   tracking_url: string | null;
   shipped_at: string | null;
   delivered_at: string | null;
+  /** From the courier's API; absent or null for a parcel booked by hand (issue 505). */
+  courier_status?: string | null;
+  courier_status_at?: string | null;
 };
 type Order = Json & {
   id: string;
@@ -596,7 +599,8 @@ export function handleCarts(
   }
 
   // Test hook: what staff do in admin (#624). Body: {canceled?, pickup_ready?, created_at?,
-  // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at}],
+  // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at,
+  // courier_status?, courier_status_at?}],
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
@@ -644,18 +648,26 @@ export function handleCarts(
     );
   }
 
-  // Guest lookup (#710, apps/backend src/api/store/orders/lookup): order number + the checkout
-  // phone; one 404 for every miss; 5 misses for one order number, then 429. No order id in it.
+  // Guest lookup (#710, apps/backend src/api/store/orders/lookup): order number, or a shipped
+  // parcel's tracking number of 6 characters or more (issues 505, 1619), + the checkout phone;
+  // one 404 for every miss; 5 misses for one number, then 429. No order id in it.
   if (path === "/store/orders/lookup" && method === "POST") {
     return run((body) => {
-      const number = String(body.display_id ?? "");
+      const tracked =
+        body.display_id == null && typeof body.tracking_number === "string"
+          ? body.tracking_number.trim()
+          : null;
+      const number = tracked === null ? String(body.display_id ?? "") : `t:${tracked}`;
       if ((lookupMisses.get(number) ?? 0) >= 5) {
         res.setHeader("Retry-After", "900");
         return json(res, 429, { type: "too_many_requests", message: "Too many requests." });
       }
       const o = [...orders.values()].find(
         (x) =>
-          String(x.display_id) === number &&
+          (tracked === null
+            ? String(x.display_id) === number
+            : tracked.length >= 6 &&
+              x._shipments.some((s) => s.shipped_at && s.tracking_number === tracked)) &&
           (x.shipping_address as Json | null)?.phone === body.phone,
       );
       if (!o) {

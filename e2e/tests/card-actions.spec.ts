@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectedAround } from "./helpers.ts";
 
 // Product card bottom button (S-01 235:9416, issue 1015) on the mock Store API: out-of-stock
 // cards link to the product page's Notify me form, call-for-price cards call the hotline from
@@ -16,6 +17,7 @@ const SUCCESSOR_PATH = "/hikvision-ipc2102-4mp";
 
 const LABELS = {
   "": {
+    out: "Out of stock",
     notify: "Notify me",
     call: "Call now",
     callForPrice: "Call for price",
@@ -24,6 +26,7 @@ const LABELS = {
     discontinuedNewer: "Discontinued · see newer model",
   },
   "/bn": {
+    out: "স্টকে নেই",
     notify: "স্টকে এলে জানান",
     call: "কল করুন",
     callForPrice: "দাম জানতে কল করুন",
@@ -132,6 +135,24 @@ for (const prefix of ["", "/bn"] as const) {
     const email = page.locator('#notify input[name="email"]');
     await expect(email).toBeFocused();
     await expect(email).toBeInViewport();
+  });
+
+  // Issue 319 (fixtures.ts): i = 16 is expected back on 15 June 2099; i = 4 has a date that passed
+  // yesterday, as a search document has until its next reindex.
+  test(`${prefix || "/en"}: an out-of-stock card says when it is expected, and nothing once the date has passed`, async ({
+    page,
+    request,
+  }) => {
+    await page.goto(`${prefix}/cctv-camera/ip-camera?limit=60`);
+    const card = (model: string) =>
+      page.getByTestId("product-grid").locator("li").filter({ hasText: model });
+    const status = (model: string) => card(model).locator('[data-stock="out_of_stock"]').last();
+    const around = await expectedAround(request, "uniview-ipc2116-3mp", prefix ? "bn" : "en");
+    await expect(status("IPC2116")).toHaveText(`${labels.out} · ${around}`);
+    await expect(card("IPC2116").getByTestId("expected-date")).toBeVisible();
+    await expect(card("IPC2116").getByRole("link", { name: labels.notify })).toBeVisible();
+    await expect(status("IPC2104")).toHaveText(labels.out);
+    await expect(card("IPC2104").getByTestId("expected-date")).toHaveCount(0);
   });
 }
 
