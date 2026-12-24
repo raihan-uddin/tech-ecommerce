@@ -314,6 +314,100 @@ if (!realUrl) {
           expect(await state()).toEqual(NOTHING);
           await orderedOnce(cart);
         });
+
+        it("Redis back before the stock is given back: waits for whoever has the stock lock now", async () => {
+          const cart = await readyCart();
+          once(Modules.INVENTORY, "createReservationItems", "after", proxy.down);
+          const inventory = container.resolve(Modules.INVENTORY);
+          const [item] = await inventory.listInventoryItems({ sku: "OUTAGE-1" });
+          const lock = `medusa_lock:${item!.id}`;
+          let held: string | null | undefined;
+          const giveBack = inventory.deleteReservationItems.bind(inventory);
+          jest.spyOn(inventory, "deleteReservationItems").mockImplementation((async (
+            ...args: Parameters<typeof giveBack>
+          ) => {
+            held = await redis.get(lock);
+            return giveBack(...args);
+          }) as never);
+          const authorize = jest
+            .spyOn(container.resolve(Modules.PAYMENT), "authorizePaymentSession")
+            .mockImplementation(async () => {
+              await sleep(2000); // the outage is noticed
+              await back();
+              // Another shopper is reserving the same product.
+              await redis.set(lock, "another-shopper", "PX", 2500);
+              throw new Error("the provider said no");
+            });
+          const res = await cart.complete();
+          expect([res.status, res.data.type]).toEqual([200, "cart"]);
+          expect(held).toMatch(/^execute:/); // the lock was free again, and is this request's
+          authorize.mockRestore();
+          expect(await state()).toEqual(NOTHING);
+          await orderedOnce(cart);
+        });
+
+        it("lost while another customer's cart is copied: refused, and the next try copies what can be sold", async () => {
+          const cart = await readyCart();
+          const inventory = container.resolve(Modules.INVENTORY);
+          // A second product, sold out since: the copy goes line by line.
+          const [level] = await inventory.listInventoryLevels({});
+          const [profile] = await container.resolve(Modules.FULFILLMENT).listShippingProfiles({});
+          const {
+            result: [soldOut],
+          } = await createProductsWorkflow(container).run({
+            input: {
+              products: [
+                {
+                  title: "Sold out camera",
+                  status: ProductStatus.PUBLISHED,
+                  options: [{ title: "Default", values: ["Default"] }],
+                  shipping_profile_id: profile!.id,
+                  sales_channels: [{ id: seeded.salesChannelId }],
+                  variants: [
+                    {
+                      title: "Default",
+                      sku: "OUTAGE-2",
+                      options: { Default: "Default" },
+                      prices: [{ currency_code: "bdt", amount: 100 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+          const [second] = await inventory.listInventoryItems({ sku: "OUTAGE-2" });
+          const { id: levelId } = await inventory.createInventoryLevels({
+            inventory_item_id: second!.id,
+            location_id: level!.location_id,
+            stocked_quantity: 1,
+          });
+          await ok(`${cart.path}/line-items`, {
+            variant_id: soldOut!.variants[0]!.id,
+            quantity: 1,
+          });
+          await inventory.updateInventoryLevels({
+            id: levelId,
+            inventory_item_id: second!.id,
+            location_id: level!.location_id,
+            stocked_quantity: 0,
+          });
+          const owner = await container
+            .resolve(Modules.CUSTOMER)
+            .createCustomers({ email: "owner@example.test", has_account: true });
+          await container
+            .resolve(Modules.CART)
+            .updateCarts([{ id: cart.path.split("/").pop()!, customer_id: owner.id }]);
+
+          once(Modules.CART, "createCarts", "after", proxy.down);
+          refused(await call("post", `${cart.path}/renew`));
+          await back();
+          const { cart_id, skipped } = await ok(`${cart.path}/renew`);
+          expect(skipped).toBe(1);
+          const copy = await call("get", `/store/carts/${cart_id}`);
+          expect(copy.data.cart.items.map((l: { variant_id: string }) => l.variant_id)).toEqual([
+            cart.variantId,
+          ]);
+        });
       });
     },
   });

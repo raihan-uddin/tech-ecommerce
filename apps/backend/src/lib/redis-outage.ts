@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { DistributedTransaction, TransactionOrchestrator } from "@medusajs/framework/orchestration";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { checkRedis } from "./redis-check";
 
 /**
@@ -93,6 +93,16 @@ export async function afterRedisIfLost<T>(work: () => Promise<T>): Promise<T | u
   return undefined;
 }
 
+/**
+ * For work that goes on after a failed step, leaving out what failed: during an outage the step
+ * failed for want of Redis, not because of its content, so the whole request is to be tried again.
+ */
+export function stopIfRedisLost() {
+  if (requests.getStore()?.lost) {
+    throw new MedusaError(MedusaError.Types.CONFLICT, "Redis stopped answering.");
+  }
+}
+
 type Checkpoint = { flow: { state: string } };
 type Storage = {
   save(key: string, data: Checkpoint, ...rest: unknown[]): Promise<Checkpoint>;
@@ -170,8 +180,10 @@ export async function cartNeedsRedis(
     // The shopper has their answer; what the stopped request says now goes nowhere.
     if (shopper.gaveUp) return res;
     answered = true;
-    // Without the stock lock Medusa answers "Timed-out acquiring lock".
-    if (shopper.lost && (res.statusCode === 409 || res.statusCode >= 500)) {
+    // Without the stock lock Medusa answers "Timed-out acquiring lock". A 409 of our own cart
+    // guards ("already paid", src/lib/cart-owner.ts) is the real answer and stays.
+    const ours = (body as { type?: unknown } | null)?.type === "not_allowed";
+    if (shopper.lost && ((res.statusCode === 409 && !ours) || res.statusCode >= 500)) {
       res.status(503);
       return json(TRY_AGAIN);
     }

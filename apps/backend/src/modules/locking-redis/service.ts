@@ -1,6 +1,7 @@
 import type { ILockingProvider } from "@medusajs/framework/types";
 import { MedusaError } from "@medusajs/framework/utils";
 import RedisLocking from "@medusajs/medusa/locking-redis";
+import { checkRedis } from "../../lib/redis-check";
 import { afterRedisIfLost, shopperRequest, timeLeft } from "../../lib/redis-outage";
 
 type Base = new (...args: unknown[]) => ILockingProvider;
@@ -64,10 +65,13 @@ export default class ShopperRedisLockingProvider extends RedisLockingProvider {
     if (!shopper) return super.execute(keys, job, args);
     if (shopper.gaveUp) throw gaveUp();
     // Undoing what this request did under the same lock (giving reserved stock back after a
-    // failed payment) must not fail because Redis went away in between: nobody can take the lock
-    // now either.
+    // failed payment) must not fail because Redis went away in between. While Redis is down nobody
+    // can take the lock, so it runs without. Once Redis is back others can, so it takes the lock
+    // like everybody else, and waits for it as long as Medusa does.
     const known = listOf(keys).every((key) => shopper.executed.has(key));
-    if (shopper.lost && known) return job();
+    if (shopper.lost && known) {
+      return (await checkRedis()) === "down" ? job() : super.execute(keys, job, args);
+    }
     const result = await super.execute(
       keys,
       job,
