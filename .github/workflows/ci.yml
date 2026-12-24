@@ -216,19 +216,33 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The shards together must list exactly the full suite: no spec missing, none twice.
+      # The shards together must list exactly the full suite: no spec missing, none twice. And every
+      # spec file must be one that Jest runs, as an integration or a unit test: a file in the wrong
+      # folder or with the wrong ending would run nowhere.
       - name: Every spec is in exactly one shard
         if: strategy.job-index == 0
+        working-directory: apps/backend
         env:
           SHARDS: ${{ strategy.job-total }}
+          LC_ALL: C
         run: |
           set -o pipefail
-          list() { pnpm --silent --filter @technova/backend test:integration --listTests "$@"; }
-          list | sort > "$RUNNER_TEMP/all.txt"
-          for i in $(seq "$SHARDS"); do list "--shard=$i/$SHARDS"; done | sort > "$RUNNER_TEMP/shards.txt"
+          list() { pnpm --silent "$@" --listTests | sed "s|^$PWD/||"; }
+          list test:integration | sort > "$RUNNER_TEMP/all.txt"
+          for i in $(seq "$SHARDS"); do list test:integration "--shard=$i/$SHARDS"; done | sort > "$RUNNER_TEMP/shards.txt"
           wc -l "$RUNNER_TEMP/all.txt"
           [ -s "$RUNNER_TEMP/all.txt" ]
           diff "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/shards.txt"
+
+          { cat "$RUNNER_TEMP/all.txt"; list test; } | sort > "$RUNNER_TEMP/jest.txt"
+          git ls-files | grep -E '\.(spec|test)\.[cm]?[jt]sx?$' | sort > "$RUNNER_TEMP/files.txt"
+          diff "$RUNNER_TEMP/files.txt" "$RUNNER_TEMP/jest.txt" ||
+            { echo "::error::Spec files that Jest does not run exactly once (see the diff)."; exit 1; }
+
+          node -p 'Object.keys(require("./integration-tests/spec-seconds.json")).join("\n")' | sort > "$RUNNER_TEMP/times.txt"
+          comm -23 "$RUNNER_TEMP/times.txt" "$RUNNER_TEMP/all.txt" > "$RUNNER_TEMP/gone.txt"
+          [ ! -s "$RUNNER_TEMP/gone.txt" ] ||
+            { echo "::error::spec-seconds.json has entries without a spec:"; cat "$RUNNER_TEMP/gone.txt"; exit 1; }
 
       - run: pnpm --filter @technova/backend test:integration --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
@@ -282,6 +296,16 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      - name: Every admin spec file is run
+        env:
+          LC_ALL: C
+        run: |
+          set -o pipefail
+          specs() { grep -E '\.(spec|test)\.[cm]?[jt]sx?$' | sort -u; }
+          pnpm --silent --filter @technova/e2e test:admin --list | sed -nE 's/^ *\[[^]]*\] › ([^:]+):.*/e2e\/admin\/tests\/\1/p' | specs > "$RUNNER_TEMP/run.txt"
+          git ls-files e2e/admin | specs | diff - "$RUNNER_TEMP/run.txt" ||
+            { echo "::error::Admin spec files that Playwright does not run (see the diff)."; exit 1; }
 
       # Generated per run and masked: database password, boot secrets, the staff password.
       - name: Throwaway credentials
@@ -442,10 +466,11 @@ jobs:
     # folder needs a line here.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
-    name: e2e (${{ matrix.client }}, storefront + mock API)
+    # Two jobs per client: the parts named in the matrix (E2E_PART, e2e/playwright.config.ts).
+    name: e2e (${{ matrix.client }}, ${{ matrix.parts }})
     runs-on: ubuntu-latest
-    # A full run took 28m41s (issue 1717): 45 leaves room for a slow runner.
-    timeout-minutes: 45
+    # Each job takes about 15 min; 35 leaves room for a slow runner.
+    timeout-minutes: 35
     permissions:
       actions: read
       contents: read
@@ -454,6 +479,7 @@ jobs:
       fail-fast: false
       matrix:
         client: [tmebd, arvex]
+        parts: [desktop, mobile settings]
     env:
       CLIENT: ${{ matrix.client }}
       MEDUSA_BACKEND_URL: http://127.0.0.1:9100
@@ -463,8 +489,10 @@ jobs:
       # Off by default in infra/compose.prod.yaml (issue 1098). On for one client and off for the
       # other, so that catalogue-cache.spec.ts checks the header in both states.
       EDGE_STALE_PAGES: ${{ matrix.client == 'tmebd' && 'home,category' || '' }}
-      # visual.spec.ts (issue 364): only when the storefront, UI, tokens or client files change.
-      E2E_VISUAL: ${{ !(needs.changes.result == 'success' && needs.changes.outputs.visual == 'false') && '1' || '0' }}
+      PARTS: ${{ matrix.parts }}
+      # visual.spec.ts (issue 364, a settings spec): only when the storefront, UI, tokens or client
+      # files change.
+      E2E_VISUAL: ${{ contains(matrix.parts, 'settings') && !(needs.changes.result == 'success' && needs.changes.outputs.visual == 'false') && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -476,6 +504,27 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      # The parts of all jobs together must hold exactly the full suite: no test missing, none
+      # twice. And every spec file must be one that Playwright runs.
+      - name: Every browser test is in exactly one part
+        if: strategy.job-index == 0
+        env:
+          LC_ALL: C
+        run: |
+          set -o pipefail
+          list() { (cd e2e && E2E_PART=$1 pnpm --silent exec playwright test --list) | grep ' › '; }
+          parts=$(sed -n 's/^ *parts: \[\(.*\)\]$/\1/p' .github/workflows/ci.yml | tr -d ',')
+          echo "parts: $parts"
+          list "" | sort > "$RUNNER_TEMP/all.txt"
+          for part in $parts; do list "$part"; done | sort > "$RUNNER_TEMP/parts.txt"
+          wc -l "$RUNNER_TEMP/all.txt"
+          diff "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/parts.txt"
+
+          sed -E 's/^ *\[[^]]*\] › ([^:]+):.*/e2e\/tests\/\1/' "$RUNNER_TEMP/all.txt" | sort -u > "$RUNNER_TEMP/run.txt"
+          git ls-files e2e ':!e2e/admin' | grep -E '\.(spec|test)\.[cm]?[jt]sx?$' | sort > "$RUNNER_TEMP/files.txt"
+          diff "$RUNNER_TEMP/files.txt" "$RUNNER_TEMP/run.txt" ||
+            { echo "::error::Browser spec files that Playwright does not run (see the diff)."; exit 1; }
 
       - id: pw
         run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
@@ -540,8 +589,8 @@ jobs:
           [ "$count" -gt 0 ] || { echo "::error::Baseline artifact of run $run has no screenshots."; exit 1; }
           echo "Comparing with the baselines of run $run ($count files)"
 
-      # One production build, two storefront processes (a second start costs seconds, not a second
-      # build or job): port 3000 has no search index, so listings use the Store API fallback
+      # One production build, several storefront processes (a start costs seconds, not a
+      # second build): port 3000 has no search index, so listings use the Store API fallback
       # (issue 1014); port 3001 points at the mock Meilisearch (same mock process, mock/meili.ts)
       # so the facet specs run (issue 1016), and the cards and Quick view built from index hits
       # (issues 939, 973). The search tabs run on both: without counts, then with (issue 979).
@@ -549,40 +598,51 @@ jobs:
         run: |
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
-          mkdir settings-shop && cp -a apps/storefront settings-shop/storefront
+          [[ " $PARTS " != *" settings "* ]] || { mkdir settings-shop && cp -a apps/storefront settings-shop/storefront; }
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
-          # Port 3001 also has the AVIF switch on (issue 22): port 3000 checks the default, WebP only.
-          PORT=3001 IMAGE_AVIF=on MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
-            nohup pnpm --filter @technova/storefront start > storefront-meili.log 2>&1 &
-          # Port 3002: a second mock (9101) with 45 extra Wi-Fi cameras, for the hybrid Load more spec.
-          E2E_BULK=1 nohup node e2e/mock/store-api.ts 9101 > mock-bulk.log 2>&1 &
-          PORT=3002 MEDUSA_BACKEND_URL=http://127.0.0.1:9101 \
-            nohup pnpm --filter @technova/storefront start > storefront-bulk.log 2>&1 &
-          # Port 3004: the specs that change shop-wide settings, on their own mock (9103) and their
-          # own copy of the build (two servers on one .next folder would share cached pages). Not
-          # under apps/, where the copy would be a second workspace package of the same name.
-          nohup node e2e/mock/store-api.ts 9103 > mock-settings.log 2>&1 &
-          (cd settings-shop/storefront && PORT=3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
-            nohup pnpm start > ../../storefront-settings.log 2>&1 &)
-          for port in 3000 3001 3002 3004; do
+          ports=3000
+          if [[ " $PARTS " == *" desktop "* ]]; then
+            ports="$ports 3001 3002"
+            # Port 3001 also has the AVIF switch on (issue 22): port 3000 checks the default, WebP only.
+            PORT=3001 IMAGE_AVIF=on MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
+              nohup pnpm --filter @technova/storefront start > storefront-meili.log 2>&1 &
+            # Port 3002: a second mock (9101) with 45 extra Wi-Fi cameras, for the hybrid Load more spec.
+            E2E_BULK=1 nohup node e2e/mock/store-api.ts 9101 > mock-bulk.log 2>&1 &
+            PORT=3002 MEDUSA_BACKEND_URL=http://127.0.0.1:9101 \
+              nohup pnpm --filter @technova/storefront start > storefront-bulk.log 2>&1 &
+          fi
+          if [[ " $PARTS " == *" settings "* ]]; then
+            ports="$ports 3004"
+            # Port 3004: the specs that change shop-wide settings, on their own mock (9103) and their
+            # own copy of the build (two servers on one .next folder would share cached pages). Not
+            # under apps/, where the copy would be a second workspace package of the same name.
+            nohup node e2e/mock/store-api.ts 9103 > mock-settings.log 2>&1 &
+            (cd settings-shop/storefront && PORT=3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+              nohup pnpm start > ../../storefront-settings.log 2>&1 &)
+          fi
+          for port in $ports; do
             for i in $(seq 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/" && continue 2; sleep 1; done
             echo "storefront on $port did not start"; tail -50 storefront*.log; exit 1
           done
 
       # The settings specs run one after the other and leave most of the runner idle, so they run
-      # beside the desktop and mobile specs. Both always finish; the step fails if either does.
+      # beside the mobile specs. Both always finish; the step fails if either does.
       - name: e2e without the search index (Store API fallback)
         run: |
-          part() { # <pages|settings>
+          part() { # <desktop|mobile|settings>
             E2E_PART=$1 PLAYWRIGHT_HTML_OUTPUT_DIR=$PWD/e2e/playwright-report/$1 \
               pnpm test:e2e $E2E_ARGS --output=test-results/$1
           }
-          E2E_BASE_URL=http://127.0.0.1:3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
-            part settings > settings.log 2>&1 & settings=$!
-          failed=0
-          part pages || failed=1
-          wait $settings || failed=1
-          echo "=== settings specs ==="; cat settings.log
+          failed=0 settings=
+          if [[ " $PARTS " == *" settings "* ]]; then
+            E2E_BASE_URL=http://127.0.0.1:3004 MEDUSA_BACKEND_URL=http://127.0.0.1:9103 \
+              part settings > settings.log 2>&1 & settings=$!
+          fi
+          for p in $PARTS; do [ "$p" = settings ] || part "$p" || failed=1; done
+          if [ -n "$settings" ]; then
+            wait "$settings" || failed=1
+            echo "=== settings specs ==="; cat settings.log
+          fi
           exit $failed
 
       - name: Screenshots recorded with the visual-change label
@@ -594,6 +654,7 @@ jobs:
           retention-days: 7
 
       - name: e2e with the mock Meilisearch index (facets, cards, Quick view, search tabs, home)
+        if: contains(matrix.parts, 'desktop')
         env:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_MEILI: "1"
@@ -602,6 +663,7 @@ jobs:
         run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
 
       - name: e2e hybrid Load more (mock with extra products)
+        if: contains(matrix.parts, 'desktop')
         env:
           E2E_BASE_URL: http://127.0.0.1:3002
           E2E_BULK: "1"
@@ -611,6 +673,7 @@ jobs:
       # fresh storefront whose mock (9102) answers the catalogue walk after 120 s, so the list never
       # loads; a made-up path must still be a fast 404 and no ISR entry.
       - name: e2e cold start (catalogue list still loading)
+        if: contains(matrix.parts, 'desktop')
         env:
           E2E_COLD_BASE_URL: http://127.0.0.1:3003
         run: |
@@ -626,7 +689,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ matrix.client }}
+          name: playwright-report-${{ matrix.client }}-${{ strategy.job-index }}
           path: |
             e2e/playwright-report
             e2e/test-results

@@ -38,12 +38,12 @@ const SHOP_SETTINGS = [
   HERO_RULES,
 ];
 
-// CI runs two halves side by side, each on its own storefront and mock: "pages" (the desktop and
-// mobile projects) and "settings" (the projects that change the whole shop, one after the other).
-// Unset, everything runs in order on one storefront.
+// CI runs three parts: "desktop" in one job, "mobile" and "settings" (the projects that change the
+// whole shop, one after the other) side by side in another, each part on its own storefront and
+// mock. Unset, everything runs in order on one storefront.
 const PART = process.env.E2E_PART;
-if (PART && PART !== "pages" && PART !== "settings") throw new Error(`E2E_PART: ${PART}?`);
 const PAGES = ["desktop", "mobile"];
+if (PART && ![...PAGES, "settings"].includes(PART)) throw new Error(`E2E_PART: ${PART}?`);
 
 const config = defineConfig({
   testDir: "./tests",
@@ -198,8 +198,10 @@ const config = defineConfig({
   ],
 });
 
-// PART leaves out the other half (a new project belongs to "settings").
+// PART leaves out the others (a new project belongs to "settings").
 export default {
   ...config,
-  projects: config.projects!.filter((p) => !PART || PAGES.includes(p.name!) === (PART === "pages")),
+  projects: config.projects!.filter(
+    (p) => !PART || PART === (PAGES.includes(p.name!) ? p.name : "settings"),
+  ),
 };
