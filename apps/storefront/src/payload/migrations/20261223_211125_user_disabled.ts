@@ -48,9 +48,9 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
 
 export async function down({ db }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
-   DROP TRIGGER "users_keep_owner" ON "users";
-  DROP FUNCTION "users_keep_owner"();
-  DROP TRIGGER "users_keep_access" ON "users";
-  DROP FUNCTION "users_keep_access"();
-  ALTER TABLE "users" DROP COLUMN "disabled";`);
+   DROP TRIGGER IF EXISTS "users_keep_owner" ON "users";
+  DROP FUNCTION IF EXISTS "users_keep_owner"();
+  DROP TRIGGER IF EXISTS "users_keep_access" ON "users";
+  DROP FUNCTION IF EXISTS "users_keep_access"();
+  ALTER TABLE "users" DROP COLUMN IF EXISTS "disabled";`);
 }

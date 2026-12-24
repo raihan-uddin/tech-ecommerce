@@ -60,7 +60,7 @@ export function banglaStatusField(title: string, text: readonly string[]): Field
       description: {
         en: "Set on save. Not translated: the Bangla title or text is empty, so /bn shows no article or page text.",
         "bn-BD":
-          "সেভ করলে নিজে থেকেই হালনাগাদ হয়। অনুবাদ হয়নি: বাংলা শিরোনাম বা লেখা খালি, তাই /bn-এ লেখা দেখায় না।",
+          "সেভ করলে নিজে থেকেই আপডেট হয়। অনুবাদ হয়নি: বাংলা শিরোনাম বা লেখা খালি, তাই /bn-এ লেখা দেখায় না।",
       },
     },
     hooks: {
