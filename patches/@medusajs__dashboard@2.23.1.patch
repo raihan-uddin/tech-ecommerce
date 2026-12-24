@@ -1,5 +1,5 @@
 diff --git a/dist/app.js b/dist/app.js
-index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147ef801806 100644
+index 64b45e9f496c4075631a8670211189aaf7d29bce..3e963b4ef05e71e6a8509604cf294720e6aee498 100644
 --- a/dist/app.js
 +++ b/dist/app.js
 @@ -151299,12 +151299,7 @@ var init_hooks = __esm({
@@ -44,6 +44,167 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147
        };
        return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_ui23.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "flex items-center gap-x-2", children: [
          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_icons16.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
+@@ -197772,6 +197757,8 @@ function OrderReceiveReturnForm({
+   const handleSubmit = form.handleSubmit(async (data) => {
+     try {
+       await confirmReturnReceive({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed, so the page may not start another change.
++      CHANGE_CONFIRMED = true;
+       handleSuccess(`/orders/${order.id}`);
+       import_ui211.toast.success(t5("general.success"), {
+         description: t5("orders.returns.receive.toast.success")
+@@ -198027,10 +198014,13 @@ function OrderReceiveReturn() {
+     return_id ?? "",
+     id2 ?? ""
+   );
++  (0, import_react216.useEffect)(() => {
++    CHANGE_CONFIRMED = false;
++  }, []);
+   (0, import_react216.useEffect)(() => {
+     ;
+     (async function() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_CONFIRMED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+@@ -198073,7 +198063,7 @@ function OrderReceiveReturn() {
+     )
+   ] });
+ }
+-var import_react_router_dom97, import_react_i18next219, import_ui212, import_react216, import_jsx_runtime315, IS_REQUEST_RUNNING;
++var import_react_router_dom97, import_react_i18next219, import_ui212, import_react216, import_jsx_runtime315, IS_REQUEST_RUNNING, CHANGE_CONFIRMED;
+ var init_order_receive_return = __esm({
+   "src/routes/orders/order-receive-return/order-receive-return.tsx"() {
+     "use strict";
+@@ -199894,6 +199884,8 @@ var init_return_create_form = __esm({
+             return;
+           }
+           await confirmReturnRequest({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed, so the page may not start another change.
++          CHANGE_CONFIRMED2 = true;
+           handleSuccess();
+         } catch (e) {
+           import_ui218.toast.error(t5("general.error"), {
+@@ -200308,7 +200300,7 @@ var init_return_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-return/return-create.tsx
+-var import_react_router_dom101, import_react222, import_react_i18next229, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, ReturnCreate;
++var import_react_router_dom101, import_react222, import_react_i18next229, import_ui219, import_jsx_runtime326, IS_REQUEST_RUNNING2, CHANGE_CONFIRMED2, ReturnCreate;
+ var init_return_create = __esm({
+   "src/routes/orders/order-create-return/return-create.tsx"() {
+     "use strict";
+@@ -200336,9 +200328,12 @@ var init_return_create = __esm({
+       const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
+         enabled: !!activeReturnId
+       });
++      (0, import_react222.useEffect)(() => {
++        CHANGE_CONFIRMED2 = false;
++      }, []);
+       (0, import_react222.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING2 || !preview || !order) {
++          if (CHANGE_CONFIRMED2 || IS_REQUEST_RUNNING2 || !preview || !order) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -202012,6 +202007,8 @@ var init_claim_create_form = __esm({
+           {
+             onSuccess: () => {
+               import_ui225.toast.success(t5("orders.claims.toast.confirmedSuccessfully"));
++              // technova patch (issue 1941): confirmed, so the page may not start another change.
++              CHANGE_CONFIRMED3 = true;
+               handleSuccess();
+             },
+             onError: (error) => {
+@@ -202609,7 +202606,7 @@ var init_claim_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-claim/claim-create.tsx
+-var import_ui226, import_react229, import_react_i18next240, import_react_router_dom102, import_jsx_runtime336, IS_REQUEST_RUNNING3, ClaimCreate;
++var import_ui226, import_react229, import_react_i18next240, import_react_router_dom102, import_jsx_runtime336, IS_REQUEST_RUNNING3, CHANGE_CONFIRMED3, ClaimCreate;
+ var init_claim_create = __esm({
+   "src/routes/orders/order-create-claim/claim-create.tsx"() {
+     "use strict";
+@@ -202641,9 +202638,12 @@ var init_claim_create = __esm({
+       const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
+         enabled: !!claim?.return_id
+       });
++      (0, import_react229.useEffect)(() => {
++        CHANGE_CONFIRMED3 = false;
++      }, []);
+       (0, import_react229.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING3 || !preview) {
++          if (CHANGE_CONFIRMED3 || IS_REQUEST_RUNNING3 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -204469,6 +204469,8 @@ var init_exchange_create_form = __esm({
+             return;
+           }
+           await confirmExchangeRequest({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed, so the page may not start another change.
++          CHANGE_CONFIRMED4 = true;
+           handleSuccess();
+         } catch (e) {
+           import_ui233.toast.error(t5("general.error"), {
+@@ -204798,7 +204800,7 @@ var init_exchange_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-exchange/exchange-create.tsx
+-var import_ui234, import_react237, import_react_i18next252, import_react_router_dom103, import_jsx_runtime346, IS_REQUEST_RUNNING4, ExchangeCreate;
++var import_ui234, import_react237, import_react_i18next252, import_react_router_dom103, import_jsx_runtime346, IS_REQUEST_RUNNING4, CHANGE_CONFIRMED4, ExchangeCreate;
+ var init_exchange_create = __esm({
+   "src/routes/orders/order-create-exchange/exchange-create.tsx"() {
+     "use strict";
+@@ -204830,9 +204832,12 @@ var init_exchange_create = __esm({
+       const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
+         enabled: !!exchange?.return_id
+       });
++      (0, import_react237.useEffect)(() => {
++        CHANGE_CONFIRMED4 = false;
++      }, []);
+       (0, import_react237.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING4 || !preview) {
++          if (CHANGE_CONFIRMED4 || IS_REQUEST_RUNNING4 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
+@@ -205489,6 +205494,8 @@ var init_order_edit_create_form = __esm({
+             await updateOrderChange({ internal_note: data.note });
+           }
+           await requestOrderEdit({ no_notification: !data.send_notification });
++          // technova patch (issue 1941): confirmed, so the page may not start another change.
++          CHANGE_CONFIRMED5 = true;
+           import_ui238.toast.success(t5("orders.edits.createSuccessToast"));
+           handleSuccess();
+         } catch (e) {
+@@ -205612,7 +205619,7 @@ var init_order_edit_create_form2 = __esm({
+ });
+ 
+ // src/routes/orders/order-create-edit/order-edit-create.tsx
+-var import_ui239, import_react242, import_react_i18next259, import_react_router_dom104, import_jsx_runtime352, IS_REQUEST_RUNNING5, OrderEditCreate;
++var import_ui239, import_react242, import_react_i18next259, import_react_router_dom104, import_jsx_runtime352, IS_REQUEST_RUNNING5, CHANGE_CONFIRMED5, OrderEditCreate;
+ var init_order_edit_create = __esm({
+   "src/routes/orders/order-create-edit/order-edit-create.tsx"() {
+     "use strict";
+@@ -205636,9 +205643,12 @@ var init_order_edit_create = __esm({
+       });
+       const { order: preview } = useOrderPreview(id2);
+       const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
++      (0, import_react242.useEffect)(() => {
++        CHANGE_CONFIRMED5 = false;
++      }, []);
+       (0, import_react242.useEffect)(() => {
+         async function run() {
+-          if (IS_REQUEST_RUNNING5 || !preview) {
++          if (CHANGE_CONFIRMED5 || IS_REQUEST_RUNNING5 || !preview) {
+             return;
+           }
+           if (preview.order_change) {
 diff --git a/dist/chunk-6WUEHMV3.mjs b/dist/chunk-6WUEHMV3.mjs
 index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b1203b382 100644
 --- a/dist/chunk-6WUEHMV3.mjs
@@ -90,3 +251,179 @@ index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b
    };
    return /* @__PURE__ */ jsx16(DropdownMenu3.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs9("div", { className: "flex items-center gap-x-2", children: [
      /* @__PURE__ */ jsx16(OpenRectArrowOut2, { className: "text-ui-fg-subtle" }),
+diff --git a/dist/order-create-claim-GS7GV3OS.mjs b/dist/order-create-claim-GS7GV3OS.mjs
+index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..ffdefee385d9157ea375aec7389b37ea2eb318a3 100644
+--- a/dist/order-create-claim-GS7GV3OS.mjs
++++ b/dist/order-create-claim-GS7GV3OS.mjs
+@@ -1582,6 +1582,8 @@ var ClaimCreateForm = ({
+       {
+         onSuccess: () => {
+           toast2.success(t("orders.claims.toast.confirmedSuccessfully"));
++          // technova patch (issue 1941): confirmed, so the page may not start another change.
++          CHANGE_CONFIRMED = true;
+           handleSuccess();
+         },
+         onError: (error) => {
+@@ -2171,6 +2173,7 @@ var ClaimCreateForm = ({
+ // src/routes/orders/order-create-claim/claim-create.tsx
+ import { jsx as jsx9 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_CONFIRMED = false;
+ var ClaimCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -2187,9 +2190,12 @@ var ClaimCreate = () => {
+   const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
+     enabled: !!claim?.return_id
+   });
++  useEffect3(() => {
++    CHANGE_CONFIRMED = false;
++  }, []);
+   useEffect3(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_CONFIRMED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-edit-6KGBZOAV.mjs b/dist/order-create-edit-6KGBZOAV.mjs
+index 06482f9c8abbb0847d54c3a04dc922301076cdf3..e58203eb924476a86fad122c4ae286577ceaace3 100644
+--- a/dist/order-create-edit-6KGBZOAV.mjs
++++ b/dist/order-create-edit-6KGBZOAV.mjs
+@@ -653,6 +653,8 @@ var OrderEditCreateForm = ({
+         await updateOrderChange({ internal_note: data.note });
+       }
+       await requestOrderEdit({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed, so the page may not start another change.
++      CHANGE_CONFIRMED = true;
+       toast3.success(t("orders.edits.createSuccessToast"));
+       handleSuccess();
+     } catch (e) {
+@@ -768,6 +770,7 @@ var OrderEditCreateForm = ({
+ // src/routes/orders/order-create-edit/order-edit-create.tsx
+ import { jsx as jsx6 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_CONFIRMED = false;
+ var OrderEditCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -777,9 +780,12 @@ var OrderEditCreate = () => {
+   });
+   const { order: preview } = useOrderPreview(id);
+   const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
++  useEffect(() => {
++    CHANGE_CONFIRMED = false;
++  }, []);
+   useEffect(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_CONFIRMED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-exchange-DH74MY6C.mjs b/dist/order-create-exchange-DH74MY6C.mjs
+index a88f27f17e2d2076f3af9e142d55f3f592546d63..be6c0f72c7106671a86b25e03963bc6eadab34bb 100644
+--- a/dist/order-create-exchange-DH74MY6C.mjs
++++ b/dist/order-create-exchange-DH74MY6C.mjs
+@@ -1795,6 +1795,8 @@ var ExchangeCreateForm = ({
+         return;
+       }
+       await confirmExchangeRequest({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed, so the page may not start another change.
++      CHANGE_CONFIRMED = true;
+       handleSuccess();
+     } catch (e) {
+       toast3.error(t("general.error"), {
+@@ -2116,6 +2118,7 @@ var ExchangeCreateForm = ({
+ // src/routes/orders/order-create-exchange/exchange-create.tsx
+ import { jsx as jsx10 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_CONFIRMED = false;
+ var ExchangeCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -2132,9 +2135,12 @@ var ExchangeCreate = () => {
+   const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
+     enabled: !!exchange?.return_id
+   });
++  useEffect4(() => {
++    CHANGE_CONFIRMED = false;
++  }, []);
+   useEffect4(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_CONFIRMED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-create-return-RWZLRVKI.mjs b/dist/order-create-return-RWZLRVKI.mjs
+index 677c81d45cf0475e073b1e0f08cad5511177b760..bdbed83f055fe4aac350374abe4cfa5f1f0cc4f7 100644
+--- a/dist/order-create-return-RWZLRVKI.mjs
++++ b/dist/order-create-return-RWZLRVKI.mjs
+@@ -848,6 +848,8 @@ var ReturnCreateForm = ({
+         return;
+       }
+       await confirmReturnRequest({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed, so the page may not start another change.
++      CHANGE_CONFIRMED = true;
+       handleSuccess();
+     } catch (e) {
+       toast.error(t("general.error"), {
+@@ -1254,6 +1256,7 @@ var ReturnCreateForm = ({
+ // src/routes/orders/order-create-return/return-create.tsx
+ import { jsx as jsx5 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_CONFIRMED = false;
+ var ReturnCreate = () => {
+   const { id } = useParams();
+   const navigate = useNavigate();
+@@ -1267,9 +1270,12 @@ var ReturnCreate = () => {
+   const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
+     enabled: !!activeReturnId
+   });
++  useEffect2(() => {
++    CHANGE_CONFIRMED = false;
++  }, []);
+   useEffect2(() => {
+     async function run() {
+-      if (IS_REQUEST_RUNNING || !preview || !order) {
++      if (CHANGE_CONFIRMED || IS_REQUEST_RUNNING || !preview || !order) {
+         return;
+       }
+       if (preview.order_change) {
+diff --git a/dist/order-receive-return-Q6I2BXZ2.mjs b/dist/order-receive-return-Q6I2BXZ2.mjs
+index 01545d447729ea6447ce5862e286215711acdd31..7e525f6d6fe0f66d4f8926a01b9b27c130720820 100644
+--- a/dist/order-receive-return-Q6I2BXZ2.mjs
++++ b/dist/order-receive-return-Q6I2BXZ2.mjs
+@@ -298,6 +298,8 @@ function OrderReceiveReturnForm({
+   const handleSubmit = form.handleSubmit(async (data) => {
+     try {
+       await confirmReturnReceive({ no_notification: !data.send_notification });
++      // technova patch (issue 1941): confirmed, so the page may not start another change.
++      CHANGE_CONFIRMED = true;
+       handleSuccess(`/orders/${order.id}`);
+       toast2.success(t("general.success"), {
+         description: t("orders.returns.receive.toast.success")
+@@ -507,6 +509,7 @@ function OrderReceiveReturnForm({
+ // src/routes/orders/order-receive-return/order-receive-return.tsx
+ import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+ var IS_REQUEST_RUNNING = false;
++var CHANGE_CONFIRMED = false;
+ function OrderReceiveReturn() {
+   const { id, return_id } = useParams();
+   const { t } = useTranslation3();
+@@ -524,10 +527,13 @@ function OrderReceiveReturn() {
+     return_id ?? "",
+     id ?? ""
+   );
++  useEffect2(() => {
++    CHANGE_CONFIRMED = false;
++  }, []);
+   useEffect2(() => {
+     ;
+     (async function() {
+-      if (IS_REQUEST_RUNNING || !preview) {
++      if (CHANGE_CONFIRMED || IS_REQUEST_RUNNING || !preview) {
+         return;
+       }
+       if (preview.order_change) {
