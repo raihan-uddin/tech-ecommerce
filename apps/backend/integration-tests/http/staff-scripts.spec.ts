@@ -12,12 +12,13 @@ import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
 import type IntegrationsModuleService from "../../src/modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import disableStaff from "../../src/scripts/disable-staff";
 import grantOwner from "../../src/scripts/grant-owner";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
 
-// Issue 1979. Brevo is mocked: no email leaves the test. Other fetch calls pass through.
+// Issues 1979 and 2041. Brevo is mocked: no email leaves the test. Other fetch calls pass through.
 const realFetch = global.fetch;
 const BREVO = {
   provider: "brevo",
@@ -30,7 +31,7 @@ const BREVO = {
 medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
-    describe("grant-owner: the Owner role from the server (issue 1979)", () => {
+    describe("staff accounts from the server: grant-owner (issue 1979) and disable-staff (issue 2041)", () => {
       let container: MedusaContainer;
       let sent: { to: string; text: string }[];
       let brevoFailsFor: string | null;
@@ -60,25 +61,28 @@ medusaIntegrationTestRunner({
           .spyOn(container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE), "getConfig")
           .mockResolvedValue(values && ({ slug: "email", values } as never));
 
-      /** Runs the script; what it said, one line each. */
-      async function run(...args: string[]) {
-        const said: string[] = [];
+      /** Runs a script; what it said, one line each. */
+      async function said(script: typeof grantOwner, args: string[]) {
+        const lines: string[] = [];
         const logger = container.resolve<Logger>(ContainerRegistrationKeys.LOGGER);
         const spies = (["info", "warn"] as const).map((level) =>
-          jest.spyOn(logger, level).mockImplementation(((m: string) => void said.push(m)) as never),
+          jest
+            .spyOn(logger, level)
+            .mockImplementation(((m: string) => void lines.push(m)) as never),
         );
         try {
-          await grantOwner({ container, args });
+          await script({ container, args });
         } finally {
           spies.forEach((s) => s.mockRestore());
         }
-        return said.join("\n");
+        return lines.join("\n");
       }
+      const run = (...args: string[]) => said(grantOwner, args);
+      const switchOff = (...args: string[]) => said(disableStaff, args);
 
-      const roleChanges = () =>
-        container
-          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-          .listAuditEntries({ action: "role.change" });
+      const logged = (action: string) =>
+        container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE).listAuditEntries({ action });
+      const roleChanges = () => logged("role.change");
 
       it("without apply it only says what it would do", async () => {
         emailConnector(BREVO);
@@ -214,6 +218,101 @@ medusaIntegrationTestRunner({
         await expect(run(email, "apply", "more")).rejects.toThrow("Usage");
         expect(await activeOwnerIds(container)).toEqual([owner.user.id]);
         expect(await roleChanges()).toHaveLength(0);
+      });
+
+      it("disable-staff: without apply it only says what it would do", async () => {
+        emailConnector(BREVO);
+        const owner = await staffUser(container, "owner");
+        const helper = await staffUser(container, "owner");
+
+        const lines = await switchOff(helper.user.email);
+        expect(lines).toContain(`Active Owners after this: ${owner.user.email}`);
+        expect(lines).toContain("Nothing written");
+        expect(await activeOwnerIds(container)).toHaveLength(2);
+        expect(await logged("user.disable")).toHaveLength(0);
+        expect(sent).toEqual([]);
+      });
+
+      it("disable-staff apply: signed out, logged as the server's change, and the other active Owners are told", async () => {
+        emailConnector(BREVO);
+        const owner = await staffUser(container, "owner");
+        const helper = await staffUser(container, "owner");
+        const staffList = () =>
+          api.get("/admin/staff", { headers: helper.headers, validateStatus: () => true });
+        expect((await staffList()).status).toBe(200);
+        const invite = await api.post(
+          "/admin/staff/invites",
+          { email: "waiting@example.test", role: "manager" },
+          { headers: helper.headers },
+        );
+        expect(invite.status).toBeLessThan(300);
+
+        const lines = await switchOff(helper.user.email, "apply");
+        expect((await staffList()).status).toBe(403);
+        expect(await activeOwnerIds(container)).toEqual([owner.user.id]);
+        const entries = [
+          ...(await logged("user.disable")),
+          ...(await logged("staff.invite.revoke")),
+        ];
+        expect(entries).toHaveLength(2);
+        for (const entry of entries) {
+          expect(entry).toMatchObject({ source: "system", actor_user_id: null, actor_role: null });
+        }
+        expect(entries[0]!.entity_id).toBe(helper.user.id);
+        const told = sent.filter((m) => m.text.includes("is switched off"));
+        expect(told.map((m) => m.to)).toEqual([owner.user.email]);
+        expect(told[0]!.text).toContain(helper.user.email);
+        expect(lines).toContain(`Told by email: ${owner.user.email}`);
+
+        // Switched on again in the admin, the old session still does not work.
+        const on = await api.post(
+          `/admin/users/${helper.user.id}/enable`,
+          {},
+          { headers: owner.headers },
+        );
+        expect(on.status).toBe(200);
+        expect((await staffList()).status).toBe(401);
+        const [enabled] = await logged("user.enable");
+        expect(enabled).toMatchObject({ source: "medusa", actor_user_id: owner.user.id });
+      });
+
+      it("disable-staff apply: the Cloudflare settings cannot be read, the account is off and the Owners are told", async () => {
+        const owner = await staffUser(container, "owner");
+        const helper = await staffUser(container, "owner");
+        jest
+          .spyOn(container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE), "getConfig")
+          .mockImplementation((async (slug: string) => {
+            if (slug === "cloudflare_access") throw new Error("cannot be read");
+            return { slug, values: BREVO };
+          }) as never);
+
+        const lines = await switchOff(helper.user.email, "apply");
+        expect(await activeOwnerIds(container)).toEqual([owner.user.id]);
+        expect(lines).toContain("The Cloudflare Access staff group was not updated");
+        expect(lines).toContain(`Told by email: ${owner.user.email}`);
+        expect(sent.map((m) => m.to)).toEqual([owner.user.email]);
+      });
+
+      it("disable-staff refuses, says why and writes nothing", async () => {
+        const owner = await staffUser(container, "owner");
+        const off = await staffUser(container, "manager");
+        await container
+          .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+          .setUserDisabled(off.user.id, true);
+
+        for (const mode of [[], ["apply"]]) {
+          await expect(switchOff(owner.user.email, ...mode)).rejects.toThrow(
+            "needs an active Owner",
+          );
+          await expect(switchOff("nobody@example.test", ...mode)).rejects.toThrow(
+            "no staff account",
+          );
+          await expect(switchOff(off.user.email, ...mode)).rejects.toThrow("switched off already");
+        }
+        await expect(switchOff()).rejects.toThrow("Usage");
+        await expect(switchOff(owner.user.email, "aply")).rejects.toThrow("Usage");
+        expect(await activeOwnerIds(container)).toEqual([owner.user.id]);
+        expect(await logged("user.disable")).toHaveLength(0);
       });
     });
   },
