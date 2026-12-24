@@ -1,5 +1,4 @@
 import { createHmac } from "node:crypto";
-import type { EventEmitter } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
@@ -8,12 +7,12 @@ import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
-import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
 import { loadAllClients } from "../helpers/clients";
+import { trackRevalidations } from "../helpers/revalidation";
 import { staffUser } from "../helpers/staff";
 
 // Out-of-stock settings (issue 817): the listing order, the public waiting count and a product's
@@ -51,34 +50,6 @@ async function waitForCall(match: (tags: string[]) => boolean, timeoutMs = 8000)
   throw new Error(`no matching revalidation: ${JSON.stringify(received)}`);
 }
 
-/** Subscriber runs that have not finished: the in-memory event bus does not wait for them. */
-const running = new Set<Promise<unknown>>();
-function trackSubscribers(bus: EventEmitter) {
-  for (const name of bus.eventNames()) {
-    for (const listener of bus.listeners(name)) {
-      bus.off(name, listener as () => void);
-      bus.on(name, (...args) => {
-        const run = Promise.resolve(listener(...args)).finally(() => running.delete(run));
-        running.add(run);
-      });
-    }
-  }
-}
-
-let fetches: jest.SpyInstance;
-/**
- * Lets the revalidations of earlier product and stock writes arrive, then forgets them. Such a write
- * queues its call for REVALIDATE_DELAY_MS, so without this it lands in the middle of a later step.
- * Not covered: the refresh a stock settings save starts by itself (`void refreshStockStates`).
- */
-async function forgetRevalidations() {
-  await new Promise((r) => setImmediate(r)); // the bus emits a released event on the next tick
-  while (running.size) await Promise.all(running);
-  await flushRevalidation(); // still queued
-  await Promise.allSettled(fetches.mock.results.map((r) => r.value)); // sent, not answered yet
-  received.length = 0;
-}
-
 medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
@@ -89,20 +60,22 @@ medusaIntegrationTestRunner({
       let handle: string;
       let itemId: string;
       let locationId: string;
+      let revalidations: ReturnType<typeof trackRevalidations>;
+      /** Lets the revalidations of earlier writes arrive, then forgets them. */
+      const forgetRevalidations = async () => {
+        await revalidations.settle();
+        received.length = 0;
+      };
       const saved = { url: process.env.STOREFRONT_URL, secret: process.env.REVALIDATE_SECRET };
 
       beforeAll(async () => {
         await new Promise<void>((r) => storefront.listen(0, "127.0.0.1", r));
         process.env.STOREFRONT_URL = `http://127.0.0.1:${(storefront.address() as AddressInfo).port}`;
         process.env.REVALIDATE_SECRET = SECRET;
-        fetches = jest.spyOn(globalThis, "fetch");
-        const bus = getContainer().resolve(Modules.EVENT_BUS) as unknown as {
-          eventEmitter_: EventEmitter;
-        };
-        trackSubscribers(bus.eventEmitter_);
+        revalidations = trackRevalidations(getContainer());
       });
       afterAll(async () => {
-        fetches.mockRestore();
+        revalidations.restore();
         await new Promise((r) => storefront.close(r));
         if (saved.url === undefined) delete process.env.STOREFRONT_URL;
         else process.env.STOREFRONT_URL = saved.url;
@@ -189,7 +162,8 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(200);
         expect((await storefrontSettings()).listing).toEqual({ out_of_stock: "hide" });
         // Cached listings drop (the search ranking is updated first when search is configured).
-        await waitForCall((tags) => tags.includes("listing"));
+        // Both tags in one call: the first save above revalidates listings too, without `settings`.
+        await waitForCall((tags) => tags.includes("listing") && tags.includes("settings"));
         const [entry] = await audit().listAuditEntries(
           { action: "settings.stock.update" },
           { order: { created_at: "DESC" }, take: 1 },
@@ -244,6 +218,8 @@ medusaIntegrationTestRunner({
         expect((await signUp("three@example.com")).status).toBe(201);
         const call = await waitForCall((tags) => tags.includes(`product:${handle}`));
         expect(call).toEqual([`product:${handle}`]);
+        await revalidations.settle(); // a queued listing call would come after the page's own
+        expect(received.filter((tags) => tags.includes("listing"))).toEqual([]);
         expect(await waiting()).toBe(3);
 
         // A cancelled alert does not wait; the same address on two rows counts once.

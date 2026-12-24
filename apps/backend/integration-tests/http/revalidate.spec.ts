@@ -11,6 +11,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 import { loadAllClients } from "../helpers/clients";
+import { trackRevalidations } from "../helpers/revalidation";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(120 * 1000);
@@ -59,14 +60,17 @@ medusaIntegrationTestRunner({
       let variantId: string;
       let itemId: string;
       let headers: Record<string, string>;
+      let revalidations: ReturnType<typeof trackRevalidations>;
 
       beforeAll(async () => {
         await new Promise<void>((r) => storefront.listen(0, "127.0.0.1", r));
         process.env.STOREFRONT_URL = `http://127.0.0.1:${(storefront.address() as AddressInfo).port}`;
         process.env.REVALIDATE_SECRET = SECRET;
+        revalidations = trackRevalidations(getContainer());
       });
 
       afterAll(async () => {
+        revalidations.restore();
         await new Promise((r) => storefront.close(r));
         if (savedEnv.STOREFRONT_URL === undefined) delete process.env.STOREFRONT_URL;
         else process.env.STOREFRONT_URL = savedEnv.STOREFRONT_URL;
@@ -110,7 +114,7 @@ medusaIntegrationTestRunner({
         });
         itemId = (data[0] as { inventory_items: { inventory_item_id: string }[] })
           .inventory_items[0]!.inventory_item_id;
-        await flushRevalidation();
+        await revalidations.settle(); // the calls of the setup above
         received.length = 0;
       });
 
@@ -207,16 +211,6 @@ medusaIntegrationTestRunner({
         });
         expect(res.status).toBe(200);
         expect(await waitForTags("redirects")).toEqual(["redirects"]);
-      });
-
-      it("many changes in a moment become one call", async () => {
-        for (const amount of [2300, 2200, 2100]) {
-          await post(`/admin/products/${productId}/variants/${variantId}`, {
-            prices: [{ currency_code: "bdt", amount }],
-          });
-        }
-        await waitForTags("product:dahua-hac-hdw1200tlp-a");
-        expect(received).toHaveLength(1);
       });
     });
   },

@@ -88,17 +88,22 @@ const stop = () => spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
 
 /**
  * The container's log once it is complete. Caddy writes a request's access line last, after its
- * answer and its error and proxy lines, so the log is read until every answer has one. `also`
- * waits for the lines of a request that got no answer.
+ * answer and its error and proxy lines, so the log is read until every answer has one. `text` is
+ * waited for as well: a line of a request that got no answer.
  */
-async function logLines(also: (lines: string[]) => boolean = () => true) {
+async function logLines(text = "") {
   for (const end = Date.now() + 10_000; ;) {
     const logs = spawnSync("docker", ["logs", name], { encoding: "utf8" });
     const lines = (logs.stdout + logs.stderr).split("\n");
     const access = lines.filter((l) => l.includes('"logger":"http.log.access'));
-    if (access.length >= answered && also(lines)) return lines;
+    const complete = access.length >= answered;
+    if (complete && lines.some((l) => l.includes(text))) return lines;
     if (Date.now() > end)
-      throw new Error(`log incomplete: ${access.length} access lines for ${answered} answers`);
+      throw new Error(
+        complete
+          ? `Caddy's log has every access line, but no line with ${text}`
+          : `Caddy's log is incomplete: ${access.length} access lines for ${answered} answers`,
+      );
     await new Promise((r) => setTimeout(r, 100));
   }
 }
@@ -110,9 +115,13 @@ async function logLines(also: (lines: string[]) => boolean = () => true) {
  */
 function upstreamListens() {
   const listening = 'grep -q ":0BB8 [0-9A-F]*:0000 0A" /proc/net/tcp /proc/net/tcp6';
-  execFileSync("docker", ["exec", name, "sh", "-c", `until ${listening}; do sleep 0.1; done`], {
-    timeout: 10_000,
-  });
+  try {
+    execFileSync("docker", ["exec", name, "sh", "-c", `until ${listening}; do sleep 0.1; done`], {
+      timeout: 10_000,
+    });
+  } catch (cause) {
+    throw new Error("the stand-in upstream (nc) does not listen on :3000 after 10 s", { cause });
+  }
 }
 
 describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
@@ -228,8 +237,7 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
       upstreamListens();
       await send("GET", `/_staff/${SECRET}`, { referer }).catch(() => undefined);
 
-      const proxyLine = '"logger":"http.handlers.reverse_proxy';
-      const lines = await logLines((all) => all.some((l) => l.includes(proxyLine)));
+      const lines = await logLines('"logger":"http.handlers.reverse_proxy');
       const from = (logger: string) => lines.filter((l) => l.includes(`"logger":"${logger}`));
       const errors = from("http.log.error");
       const proxy = from("http.handlers.reverse_proxy");
