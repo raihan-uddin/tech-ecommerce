@@ -89,6 +89,7 @@ import {
   refuseUnusedOrderRoute,
   refuseWhileBooking,
 } from "../lib/order-route-guards";
+import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { packFromReservedLocation } from "../lib/packing-location";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -840,7 +841,15 @@ export default defineMiddlewares({
     {
       matcher: "/admin/*",
       // holdStockLock (issue 1622): core stock writes run alone per product, audit included.
-      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, holdStockLock, auditCoreWrites],
+      // checkStockEdit (issue 1813): the quantity's limits and "changed meanwhile", under that lock.
+      middlewares: [
+        adminWriteGuard,
+        rbacGuard,
+        bindAuditActor,
+        holdStockLock,
+        checkStockEdit,
+        auditCoreWrites,
+      ],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
