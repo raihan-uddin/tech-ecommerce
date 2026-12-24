@@ -472,12 +472,15 @@ export async function importCatalogue(
     );
   }
   // 3a. Bangla labels on attributes that already existed: fill an empty `bn`, never overwrite.
-  //     One that staff removed (the activity log has its old text) stays empty.
+  //     It stays empty where staff removed it (the activity log has its old text) or renamed the
+  //     English: our Bangla belongs to our English.
   const removed = await removedBanglaLabels(container);
   const missingAttrBn = existingAttrs.flatMap((e) => {
-    const bn = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label.bn;
+    const ours = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label;
     const label = (e.label ?? {}) as { en?: string; bn?: string };
-    return bn && !label.bn && !removed(e.id) ? [{ id: e.id, label: { ...label, bn } }] : [];
+    return ours?.bn && !label.bn && label.en === ours.en && !removed(e.id)
+      ? [{ id: e.id, label: { ...label, bn: ours.bn } }]
+      : [];
   });
   counts.attributes_bn = missingAttrBn.length;
   if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);
@@ -496,9 +499,11 @@ export async function importCatalogue(
       .filter((o) => o && typeof o.value === "string")
       .map((o) => {
         const named = def.options!.find((d) => d.value === o.value)?.label;
-        if (!named?.bn || o.label?.bn || removed(e.id, o.value)) return o;
+        if (!named?.bn || o.label?.bn || o.label?.en !== named.en || removed(e.id, o.value)) {
+          return o;
+        }
         filled++;
-        return { ...o, label: { en: o.label?.en || named.en, bn: named.bn } };
+        return { ...o, label: named };
       });
     counts.attributes_bn += filled;
     const add = (def.options as AttrOption[]).filter((o) => !have.some((h) => h.value === o.value));
@@ -910,23 +915,44 @@ export async function importCatalogue(
     }
   }
 
-  // 8. Typed attribute values. A refused value is reported and left out; the product and its other
-  //    values are still imported.
+  // 8. Typed attribute values. A refused value is reported and left out: the product keeps the one
+  //    it had, if that is valid, and its other values are still imported.
   const attrDefs = new Map(
-    (await attributes.listAttributes({}, { take: null })).map((a) => [a.key, a as AttributeDef]),
+    (await attributes.listAttributes({}, { take: null })).map((a) => [
+      a.key,
+      a as AttributeDef & { id: string },
+    ]),
   );
+  /** Why the shop refuses this value, or null. */
+  const refusal = (key: string, value: unknown): string | null => {
+    try {
+      toTypedValue(attrDefs.get(key)!, value);
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
   for (const { p, id } of all) {
     const unknown = Object.keys(p.attributes).filter(
       (k) => !CATALOGUE_ATTRIBUTES.some((a) => a.key === k),
     );
     const values = toAttributeInput(p.attributes);
-    for (const [key, value] of Object.entries(values)) {
-      try {
-        toTypedValue(attrDefs.get(key)!, value);
-      } catch (err) {
-        delete values[key];
-        counts.attribute_values_refused++;
-        appendNote(rows, p, `attribute refused: ${(err as Error).message}`);
+    const refused = Object.entries(values).flatMap(([key, value]) => {
+      const why = refusal(key, value);
+      if (!why) return [];
+      delete values[key];
+      counts.attribute_values_refused++;
+      appendNote(rows, p, `attribute refused: ${why}`);
+      return [attrDefs.get(key)!.id];
+    });
+    if (refused.length) {
+      const had = await attributes.listProductAttributeValues(
+        { product_id: id, attribute_id: refused },
+        { relations: ["attribute"] },
+      );
+      for (const v of had) {
+        const old = v.value_list ?? v.value_text ?? v.value_bool ?? Number(v.value_number);
+        if (!refusal(v.attribute.key, old)) values[v.attribute.key] = old;
       }
     }
     try {

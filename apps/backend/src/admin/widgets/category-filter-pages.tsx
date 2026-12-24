@@ -46,8 +46,9 @@ type FilterPage = {
 };
 type Facet = {
   id: string;
+  type: string;
   label: Pair;
-  values: { value: string; label: Pair }[];
+  values: { value: string; label: Pair; heading: Pair }[];
 };
 type Brand = { id: string; name: string };
 type Draft = {
@@ -73,6 +74,7 @@ const BLANK: Draft = {
   demand_notes: "",
 };
 
+const both = (text: string): Pair => ({ en: text, bn: text });
 const filled = (pair: Pair) => pair.en.trim() || pair.bn.trim();
 const pairOrEmpty = (pair: Pair | null | undefined): Pair =>
   pair ? { en: pair.en, bn: pair.bn } : EMPTY;
@@ -117,12 +119,13 @@ function payloadOf(draft: Draft) {
   };
 }
 
-function placeholders(label: string, category: string) {
+/** The texts the shop writes where a field is empty, with the filter's name in each language. */
+function placeholders(label: Pair, category: string) {
   return {
-    titleEn: `${label} ${category} Price in Bangladesh`,
-    titleBn: `বাংলাদেশে ${label} ${category}-এর দাম`,
-    descriptionEn: `${label} ${category} price in Bangladesh. Order online with delivery across Bangladesh.`,
-    descriptionBn: `বাংলাদেশে ${label} ${category}-এর দাম। অনলাইনে অর্ডার করুন, সারা বাংলাদেশে ডেলিভারি।`,
+    titleEn: `${label.en} ${category} Price in Bangladesh`,
+    titleBn: `বাংলাদেশে ${label.bn} ${category}-এর দাম`,
+    descriptionEn: `${label.en} ${category} price in Bangladesh. Order online with delivery across Bangladesh.`,
+    descriptionBn: `বাংলাদেশে ${label.bn} ${category}-এর দাম। অনলাইনে অর্ডার করুন, সারা বাংলাদেশে ডেলিভারি।`,
   };
 }
 
@@ -140,7 +143,7 @@ function PageFields({
   onChange: (draft: Draft) => void;
   disabled: boolean;
   showErrors: boolean;
-  label: string;
+  label: Pair;
   category: string;
 }) {
   const { t } = useLang();
@@ -318,11 +321,10 @@ function PageRow({
   const prompt = usePrompt();
   const [draft, setDraft] = useState(() => draftFrom(page));
   useEffect(() => setDraft(draftFrom(page)), [page]);
-  const name =
-    page.brand?.name ??
-    (page.attribute
-      ? t(page.attribute.value_label)
-      : t({ en: "Deleted filter", bn: "মুছে ফেলা ফিল্টার" }));
+  const label = page.brand
+    ? both(page.brand.name)
+    : (page.attribute?.value_label ?? { en: "Deleted filter", bn: "মুছে ফেলা ফিল্টার" });
+  const name = t(label);
   const changed = JSON.stringify(payloadOf(draft)) !== JSON.stringify(payloadOf(draftFrom(page)));
 
   const save = useMutation({
@@ -381,7 +383,7 @@ function PageRow({
         onChange={setDraft}
         disabled={!canEdit}
         showErrors={changed}
-        label={name}
+        label={label}
         category={category}
       />
       {canEdit && (
@@ -476,10 +478,10 @@ const CategoryFilterPagesWidget = ({ data: category }: DetailWidgetProps<AdminPr
   const chosenValue = facet?.values.find((v) => v.value === value);
   const addLabel =
     kind === "brand"
-      ? (chosenBrand?.name ?? t({ en: "Brand", bn: "ব্র্যান্ড" }))
-      : chosenValue
-        ? t(chosenValue.label)
-        : t({ en: "Value", bn: "মান" });
+      ? chosenBrand
+        ? both(chosenBrand.name)
+        : { en: "Brand", bn: "ব্র্যান্ড" }
+      : (chosenValue?.heading ?? { en: "Value", bn: "মান" });
   const started =
     !!brandId || !!attributeId || !!value || JSON.stringify(draft) !== JSON.stringify(BLANK);
   const canAdd = ready(draft) && (kind === "brand" ? !!brandId : !!attributeId && !!value);
@@ -603,6 +605,12 @@ const CategoryFilterPagesWidget = ({ data: category }: DetailWidgetProps<AdminPr
                     ))}
                   </Select.Content>
                 </Select>
+                {facet?.type === "boolean" && (
+                  <Help
+                    en="The heading uses this filter’s name, such as “Audio CCTV Camera Price in Bangladesh”. If the name is a whole phrase, such as “Can drive a door lock”, write your own page title, heading and meta description below, in both languages."
+                    bn="শিরোনামে এই ফিল্টারের নাম বসে, যেমন “বাংলাদেশে অডিওসহ সিসিটিভি ক্যামেরা-এর দাম”। নামটি যদি পুরো একটি বাক্যাংশ হয়, যেমন “দরজার লক চালাতে পারে”, তাহলে নিচে পেজের শিরোনাম, শিরোনাম ও মেটা বিবরণ দুই ভাষায় নিজে লিখুন।"
+                  />
+                )}
               </div>
             </>
           )}

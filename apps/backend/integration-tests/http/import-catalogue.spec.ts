@@ -1039,7 +1039,15 @@ medusaIntegrationTestRunner({
 
         // As an older version stored them: empty Bangla that nobody removed.
         await attrs.createAttributes([
-          { key: "signal", label: { en: "Signal", bn: "" }, type: "enum" },
+          {
+            key: "signal",
+            label: { en: "Signal", bn: "" },
+            type: "enum",
+            options: stored([
+              { value: "hd_analog", label: { en: "HD analog", bn: "" } },
+              { value: "hybrid", label: { en: "Hybrid", bn: "" } },
+            ]),
+          },
           { key: "audio", label: { en: "Audio", bn: "" }, type: "boolean" },
           {
             key: "power",
@@ -1052,36 +1060,44 @@ medusaIntegrationTestRunner({
             ]),
           },
         ]);
-        // Staff rename one in English only, and remove the Bangla of another's option.
+        // Staff rename two in English only, and remove the Bangla of an option.
         await edit((await get("audio")).id, { label: { en: "Sound" } });
+        await edit((await get("signal")).id, {
+          options: [
+            { value: "hd_analog", label: { en: "HD analog" } },
+            { value: "hybrid", label: { en: "HD + IP" } },
+          ],
+        });
         await edit((await get("power")).id, {
           options: [
             { value: "12v", label: { en: "12V DC" } },
-            { value: "solar", label: { en: "Solar panel" } },
+            { value: "solar", label: { en: "Solar" } },
             { value: "battery", label: { en: "Battery" } },
           ],
         });
 
-        // signal, audio, power, and power's option solar.
+        // signal and its option hd_analog, power and its option solar. Not the two renamed ones:
+        // the old name's Bangla would not fit.
         const file = { categories, products: [] };
         const dry = await importCatalogue(container, file, { dryRun: true });
         expect(dry.counts.attributes_bn).toBe(4);
         expect((await get("signal")).label.bn).toBe("");
         expect((await importCatalogue(container, file)).counts.attributes_bn).toBe(4);
         expect((await get("signal")).label).toEqual({ en: "Signal", bn: "সিগন্যাল" });
-        expect((await get("audio")).label).toEqual({ en: "Sound", bn: "অডিও" });
-        const bangla = async () =>
-          ((await get("power")).options as unknown as { value: string; label: { bn?: string } }[])
+        expect((await get("audio")).label).toEqual({ en: "Sound", bn: "" });
+        const bangla = async (key: string) =>
+          ((await get(key)).options as unknown as { value: string; label: { bn?: string } }[])
             .filter((o) => o.label.bn)
             .map((o) => [o.value, o.label.bn]);
-        expect(await bangla()).toEqual([["solar", "সোলার"]]);
+        expect(await bangla("power")).toEqual([["solar", "সোলার"]]);
+        expect(await bangla("signal")).toEqual([["hd_analog", "HD অ্যানালগ"]]);
 
         // Staff remove a name the import filled in: it stays removed.
-        await edit((await get("audio")).id, { label: { en: "Sound" } });
+        await edit((await get("signal")).id, { label: { en: "Signal" } });
         const again = await importCatalogue(container, file);
         expect(again.counts).toMatchObject({ attributes_bn: 0, attribute_options: 0 });
-        expect((await get("audio")).label).toEqual({ en: "Sound", bn: "" });
-        expect(await bangla()).toEqual([["solar", "সোলার"]]);
+        expect((await get("signal")).label).toEqual({ en: "Signal", bn: "" });
+        expect(await bangla("power")).toEqual([["solar", "সোলার"]]);
       });
 
       it("#1818: a value that is not an option never stops the import: it is reported and left out, the product keeps its other values", async () => {
@@ -1102,7 +1118,9 @@ medusaIntegrationTestRunner({
         const keys = Object.fromEntries(
           [...(await productRows(container))].map(([id, p]) => [
             id,
-            (p as unknown as { attribute_values: { attribute: { key: string } }[] }).attribute_values
+            (
+              p as unknown as { attribute_values: { attribute: { key: string } }[] }
+            ).attribute_values
               .map((v) => v.attribute.key)
               .sort(),
           ]),
@@ -1111,6 +1129,17 @@ medusaIntegrationTestRunner({
           "31": ["resolution_mp", "signal"],
           "32": ["indoor_outdoor", "resolution_mp", "signal"],
         });
+
+        // A later file with a refused value: the valid one the product has stays.
+        const later = await importCatalogue(container, {
+          categories,
+          products: [product(32, { attributes: { ...attributes, indoor_outdoor: "roof" } })],
+        });
+        expect(later.counts.attribute_values_refused).toBe(1);
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const [place] = await attrs.listAttributes({ key: "indoor_outdoor" });
+        const kept = await attrs.listProductAttributeValues({ attribute_id: place!.id });
+        expect(kept.map((v) => v.value_text)).toEqual(["both"]);
       });
 
       it("existing enum attributes get the options they lack (power: solar, battery, usb_5v); a re-run adds nothing", async () => {

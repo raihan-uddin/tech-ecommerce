@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import {
   attributesBody,
+  enumChoices,
   fieldError,
   toField,
   type AttributeDef,
@@ -54,7 +55,7 @@ function Field(props: {
             { value: "true", label: t({ en: "Yes", bn: "হ্যাঁ" }) },
             { value: "false", label: t({ en: "No", bn: "না" }) },
           ]
-        : (def.options ?? []).map((o) => ({ value: o.value, label: t(o.label) }));
+        : enumChoices(def, value).map((o) => ({ value: o.value, label: t(o.label) }));
     const current = value === null || value === undefined ? EMPTY : String(value);
     return (
       <Select

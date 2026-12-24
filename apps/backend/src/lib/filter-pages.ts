@@ -4,6 +4,7 @@ import { ATTRIBUTE_MODULE } from "../modules/attribute";
 import type AttributeModuleService from "../modules/attribute/service";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
+import { CATALOGUE_ATTRIBUTES } from "./catalogue-attributes";
 import { FILTER_PAGE_MODULE } from "../modules/filter-page";
 import type FilterPageModuleService from "../modules/filter-page/service";
 import { categoryIsPublic, categoryPublicPaths, type CategoryHandleRow } from "./redirects";
@@ -93,7 +94,8 @@ export type FacetChoice = {
   label: TextPair;
   unit: string | null;
   type: string;
-  values: { value: string; label: TextPair }[];
+  /** `label` in the list staff pick from, `heading` on the page (they differ for yes/no). */
+  values: { value: string; label: TextPair; heading: TextPair }[];
 };
 
 type Row = {
@@ -137,6 +139,16 @@ const labelPair = (value: unknown, fallback: string): TextPair => {
   return { en: p?.en?.trim() || fallback, bn: p?.bn?.trim() || p?.en?.trim() || fallback };
 };
 
+/**
+ * An attribute's name. Without Bangla, the standard Bangla word for the English name, as in the
+ * storefront's filters and spec table (`attributeName` there; issue 1818).
+ */
+const attributeName = (attribute: Pick<AttrRow, "key" | "label">): TextPair => {
+  const name = labelPair(attribute.label, attribute.key);
+  const standard = CATALOGUE_ATTRIBUTES.find((a) => a.label.en === name.en)?.label.bn;
+  return { en: name.en, bn: pair(attribute.label)?.bn.trim() || standard || name.en };
+};
+
 /** The number as the shop stores it: `4`, `2.8`. Not a number → null. */
 export function canonicalNumber(raw: string): string | null {
   const v = raw.trim();
@@ -163,9 +175,13 @@ export function attributePageSlug(key: string, value: string, unit: string | nul
   return SLUG.test(slug) ? slug : null;
 }
 
-/** What a heading shows for a value: the option's label, or `4MP` for a number with a unit. */
+/**
+ * What a heading shows for a value: the option's label, `4MP` for a number with a unit, or for a
+ * yes/no attribute its name: "Audio", "অডিওসহ" ("PoE-সহ" after a Latin letter or digit). "No" is
+ * not offered for a new page; a page that has it says "No Audio", "অডিও ছাড়া".
+ */
 export function valueLabel(
-  attribute: Pick<AttrRow, "type" | "unit" | "options">,
+  attribute: Pick<AttrRow, "key" | "label" | "type" | "unit" | "options">,
   value: string,
 ): TextPair {
   const option = attribute.options?.find((o) => o.value === value);
@@ -175,8 +191,10 @@ export function valueLabel(
     return { en: shown, bn: shown };
   }
   if (attribute.type === "boolean") {
-    const on = value === "true";
-    return on ? { en: "Yes", bn: "Yes" } : { en: "No", bn: "No" };
+    const name = attributeName(attribute);
+    return value === "true"
+      ? { en: name.en, bn: `${name.bn}${/[A-Za-z0-9]$/.test(name.bn) ? "-" : ""}সহ` }
+      : { en: `No ${name.en}`, bn: `${name.bn} ছাড়া` };
   }
   return { en: value, bn: value };
 }
@@ -289,7 +307,7 @@ export async function listFilterPageViews(
             key: attribute.key,
             value: row.attribute_value,
             unit: attribute.unit,
-            name: labelPair(attribute.label, attribute.key),
+            name: attributeName(attribute),
             value_label: valueLabel(attribute, row.attribute_value),
           }
         : null;
@@ -569,17 +587,20 @@ export async function listFacetChoices(
       if (option.value) values.set(option.value, labelPair(option.label, option.value));
     }
     for (const value of fromProducts.get(def.id) ?? []) {
-      if (!values.has(value)) values.set(value, valueLabel(def, value));
+      if (def.type === "boolean") {
+        // No new page for "no".
+        if (value === "true") values.set(value, { en: "Yes", bn: "হ্যাঁ" });
+      } else if (!values.has(value)) values.set(value, valueLabel(def, value));
     }
     return [
       {
         id: def.id,
         key: def.key,
-        label: labelPair(def.label, def.key),
+        label: attributeName(def),
         unit: def.unit,
         type: def.type,
         values: [...values.entries()]
-          .map(([value, label]) => ({ value, label }))
+          .map(([value, label]) => ({ value, label, heading: valueLabel(def, value) }))
           .sort((a, b) => a.value.localeCompare(b.value, "en")),
       },
     ];

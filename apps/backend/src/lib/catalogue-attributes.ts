@@ -3,8 +3,8 @@ import type { AttributeType } from "../modules/attribute/models/attribute";
 /**
  * Starting attribute set (ADR 0008 §5), the same for every client. Bangla names come from
  * docs/l10n/glossary.md. An option without Bangla (`opt`) stays Latin on /bn too: units, brand
- * words and technical values such as "12V DC", "PoE" and "HD analog". The admin can edit labels
- * later; the import fills only a Bangla label that never was there (issue 1818).
+ * words and technical values such as "12V DC", "PoE" and "IP". The admin can edit labels
+ * later; the import fills only a Bangla label that never was there, while the English is still ours (issue 1818).
  */
 export type AttributeSeed = {
   key: string;
@@ -36,7 +36,7 @@ const bn = (en: string, bnLabel: string) => ({ label: { en, bn: bnLabel } });
 export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
   a("signal", "Signal", "enum", {
     options: [
-      opt("hd_analog", "HD analog"),
+      { value: "hd_analog", label: { en: "HD analog", bn: "HD অ্যানালগ" } },
       opt("ip", "IP"),
       { value: "hybrid", label: { en: "Hybrid", bn: "হাইব্রিড" } },
     ],

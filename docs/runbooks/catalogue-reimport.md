@@ -12,9 +12,21 @@ The loader treats the ERP file as the truth for existing products:
 
 Name and copy (title, description, key specs, features): refreshed from the file only while the product still shows the text the loader last wrote; a staff edit is kept (the dry-run report says `copy refreshed` or `kept: staff copy`). Handles are never changed.
 
-**Names of the specs** (admin: Products → Spec attributes). "No Bangla" there means the Bangla name is empty: `/bn` shows the glossary's word for the English name, or the English name itself. An import fills in a Bangla name, of a spec or of one of its options, only when it was **never there**; also when staff renamed the English. A Bangla name staff typed is kept, and one they removed stays removed: the import knows it from the activity log (an `attribute.update` whose old values had Bangla). The import's summary counts them as "attribute Bangla labels"; options that stay Latin (`12V DC`, `PoE`, `HD analog`) have no Bangla on purpose.
+**Names of the specs** (admin: Products → Spec attributes). "No Bangla" there means the Bangla name is empty: `/bn` shows the glossary's word for the English name, or the English name itself. An import fills in a Bangla name, of a spec or of one of its options, only when it was **never there** and the English name is still ours: a name staff changed in English does not get the old name's Bangla. A Bangla name staff typed is kept, and one they removed stays removed: the import knows it from the activity log (an `attribute.update` whose old values had Bangla). The import's summary counts them as "attribute Bangla labels"; options that stay Latin (`12V DC`, `PoE`, `IP`) have no Bangla on purpose.
 
-A spec value that is not one of the attribute's options (such as `indoor_outdoor` other than `indoor`, `outdoor` or `both`) does not stop an import: it is left out, the product keeps its other specs, the log warns with the number, and the product's row in the report says `attribute refused`. A product that already holds such a value shows it on its page in the admin with a request to choose an option.
+A spec value that is not one of the attribute's options (such as `indoor_outdoor` other than `indoor`, `outdoor` or `both`) does not stop an import: it is left out, the product keeps its other specs and the valid value it had, the log warns with the number, and the product's row in the report says `attribute refused`. A product that already holds such a value shows it on its page in the admin with a request to choose an option.
+
+**Correct those before the import**, once per shop: a value stored before `indoor_outdoor` had its three options, and refused by them, is taken off the product when the file gives no valid one. Set `P`, `V` and `dc()` as in [README.md](README.md). This only reads; no rows means nothing to correct:
+
+```sh
+dc exec -T -e PGOPTIONS="-c default_transaction_read_only=on" postgres psql -U postgres -d medusa -c "
+select v.value_text as stored, p.handle
+  from product_attribute_value v
+  join attribute a on a.id = v.attribute_id and a.key = 'indoor_outdoor'
+  join product p on p.id = v.product_id and p.deleted_at is null
+ where v.deleted_at is null and v.value_text not in ('indoor', 'outdoor', 'both')
+ order by 1, 2"
+```
 
 Kept: handles, a status staff changed, a brand staff changed, staff-uploaded photos, stock levels.
 

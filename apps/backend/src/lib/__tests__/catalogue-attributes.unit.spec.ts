@@ -43,6 +43,14 @@ describe("door access attributes (issue 606)", () => {
     }
   });
 
+  it("the signal options in Bangla: one word with the menu and the builder (issue 1818)", () => {
+    expect(find("signal")!.options!.map((o) => o.label.bn || o.label.en)).toEqual([
+      "HD অ্যানালগ",
+      "IP",
+      "হাইব্রিড",
+    ]);
+  });
+
   it("the save check names the parts as the attribute does", () => {
     const labels = find("door_part")!.options!.map((o) => [o.value, o.label.en]);
     expect(DOOR_PART_NAMES).toEqual(Object.fromEntries(labels));
