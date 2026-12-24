@@ -20,13 +20,15 @@ import {
   completeCartWorkflowId,
   createCartWorkflow,
 } from "@medusajs/medusa/core-flows";
+import { AUDIT_LOG_MODULE } from "../modules/audit-log";
+import type AuditLogModuleService from "../modules/audit-log/service";
 import { recordAudit } from "./audit/record";
 import { packageOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { askGateway, inTime } from "./payments/ask-gateway";
 import { sessionRef } from "./payments/gateway-provider";
 import { GATEWAYS, panelReference } from "./payments/gateways";
-import { removePaymentFee } from "./payments/payment-fee";
+import { refreshPaymentCollectionInCartLock, removePaymentFee } from "./payments/payment-fee";
 import { paymentFeeOf } from "./settings/schemas";
 import { stopIfRedisLost } from "./redis-outage";
 
@@ -484,12 +486,15 @@ async function copyLines(
  * - `paid`: the money was taken. Nothing was changed; completing the cart places or returns the
  *   order.
  * - `ordered`: the cart became an order with another payment method meanwhile (another tab).
- * - `unknown`: the gateway did not say. Nothing was changed.
+ * - `unknown`: the gateway did not say. Nothing was changed; the activity log keeps the reference.
  */
 export type CancelledPayment = "cancelled" | "paid" | "ordered" | "unknown";
 
 /** How long a cancel waits for the shopper's return or a notification that is placing the order. */
 const CANCEL_LOCK_S = 20;
+
+/** Activity log: the shopper wanted to cancel, and the gateway did not say whether it was paid. */
+const UNANSWERED = "payment.cancel_unanswered";
 
 /**
  * Gives a cart with an open payment back to its shopper (issue 1887). The gateway is only asked, so
@@ -508,20 +513,14 @@ export async function cancelOpenPayment(
       const open = cart ? gatewayPayments(cart) : [];
       if (open.some((s) => TAKEN.has(s.status))) return "paid";
       if (cart?.completed_at) return "ordered";
-      for (const session of open) {
-        const said = await askGateway(scope, session, SETTLE_MS);
-        if (said !== "not_paid") return said;
-      }
-      stopIfRedisLost();
-      const payments = scope.resolve(Modules.PAYMENT);
-      for (const session of open) {
+      // For staff: how to find this payment at the gateway. The cart's id leads them to the
+      // customer; no name, phone or email goes into the activity log.
+      const note = async (session: Session, action: string) => {
         const gateway = GATEWAYS.find((g) => g.provider_id === session.provider_id)!.slug;
         const data = session.data ?? {};
-        // Written first: afterwards the shop has nothing left of this payment. The cart's id leads
-        // staff to the customer; no name, phone or email goes into the activity log.
         await recordAudit(scope, {
           actor: { user_id: null, role: null },
-          action: "payment.cancelled_by_shopper",
+          action,
           entity_type: "payment",
           entity_id: session.id,
           after: {
@@ -532,11 +531,32 @@ export async function cancelOpenPayment(
           },
           source: "system",
         });
+      };
+      for (const session of open) {
+        const said = await askGateway(scope, session, SETTLE_MS);
+        // The shopper may start a new cart now, and then nobody comes back to this payment. Once,
+        // however often they try again.
+        if (said === "unknown") {
+          const [noted] = await scope
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ entity_id: session.id, action: UNANSWERED }, { take: 1 });
+          if (!noted) await note(session, UNANSWERED);
+        }
+        if (said !== "not_paid") return said;
+      }
+      stopIfRedisLost();
+      const payments = scope.resolve(Modules.PAYMENT);
+      for (const session of open) {
+        // Written first: afterwards the shop has nothing left of this payment.
+        await note(session, "payment.cancelled_by_shopper");
         // Asks the gateway once more, and tells staff if the money arrived just now.
         await payments.deletePaymentSession(session.id);
       }
-      // The fee of that payment method (issue 494) is not on the cart without its payment.
-      await removePaymentFee(scope, id);
+      // The fee of that payment method (issue 494) is not on the cart without its payment, nor in
+      // what the next payment asks for.
+      if (await removePaymentFee(scope, id)) {
+        await refreshPaymentCollectionInCartLock(scope).run({ input: { cart_id: id } });
+      }
       return "cancelled";
     },
     { timeout: CANCEL_LOCK_S },

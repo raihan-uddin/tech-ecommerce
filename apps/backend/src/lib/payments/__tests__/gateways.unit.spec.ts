@@ -284,6 +284,16 @@ describe("bKash", () => {
     expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("failed");
   });
 
+  it("an id bKash no longer knows has expired unpaid, unless execute did not answer", async () => {
+    const unknown = { externalCode: "2002", errorMessageEn: "Invalid Payment ID" };
+    bkash(unknown, unknown);
+    expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("failed");
+    expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("failed");
+    jest.restoreAllMocks();
+    bkash("down", unknown);
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+  });
+
   it("execute saying Completed is not enough, and never 'failed', when the query disagrees", async () => {
     bkash(completed, initiated);
     await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);

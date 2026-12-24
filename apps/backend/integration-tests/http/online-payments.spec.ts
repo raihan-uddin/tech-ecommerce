@@ -464,6 +464,8 @@ medusaIntegrationTestRunner({
             const form = new URLSearchParams(
               gw.requests.filter((r) => r.url.endsWith("/gwprocess/v4/api.php")).at(-1)!.body,
             );
+            // One open payment per cart (issue 1887).
+            expect(await cart.cancel()).toBe("cancelled");
             return [form.get("cus_email"), form.get("cus_phone")];
           };
           const own = ["shopper@example.test", "01700000000"];
@@ -1033,7 +1035,19 @@ medusaIntegrationTestRunner({
           const cart = await paying("sslcommerz");
           gw.down = true;
           expect(await cart.cancel()).toBe("unknown");
-          expect((await cart.session()).status).toBe("pending");
+          expect(await cart.cancel()).toBe("unknown"); // pressed again
+          const { status, data } = await cart.session();
+          expect(status).toBe("pending");
+          // Staff find the payment, also when the shopper goes on with a new cart.
+          const noted = await audited("payment.cancel_unanswered");
+          expect(noted.map((e) => e.after)).toEqual([
+            {
+              gateway: "sslcommerz",
+              reference: data.ref,
+              amount: cart.total,
+              cart_id: cart.cartId,
+            },
+          ]);
           gw.down = false;
           expect(await cart.cancel()).toBe("cancelled");
         });

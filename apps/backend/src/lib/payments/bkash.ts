@@ -221,9 +221,11 @@ export async function settlePayment(
   // bKash's documents name only "Initiated" here; the other words are final states its other
   // products use, accepted in case this API reports them. An unknown status stays open.
   // When only looking, nothing was executed here, so a not-completed payment took no money.
+  // "Invalid Payment ID" for an id bKash gave us: it expired unpaid. bKash documents that an id
+  // lives 24 hours, and that one that was executed can still be queried afterwards.
   if (
-    q.paymentId === paymentId &&
-    NOT_PAID.has(String(q.transactionStatus).toLowerCase()) &&
+    ((q.paymentId === paymentId && NOT_PAID.has(String(q.transactionStatus).toLowerCase())) ||
+      q.externalCode === "2002") &&
     (!execute || (executed && executed.transactionStatus !== "Completed"))
   ) {
     return { state: "failed" };

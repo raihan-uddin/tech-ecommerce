@@ -171,6 +171,17 @@ medusaIntegrationTestRunner({
         expect((await cart.complete()).type).toBe("order");
       });
 
+      it("an expired payment can be cancelled, and the shopper pays again", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        bk.only().payment.expired = true;
+        expect(await cart.cancel()).toBe("cancelled");
+        expect((await cart.startPayment(PROVIDER)).status).toBe(200);
+        [...bk.state.payments.values()][1]!.approved = true;
+        expect((await cart.complete()).type).toBe("order");
+      });
+
       it("a payment for another amount is not accepted, and staff are told", async () => {
         await switchOn();
         const cart = await gatewayCart(api, container);
