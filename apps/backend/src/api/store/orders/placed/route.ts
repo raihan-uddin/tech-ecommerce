@@ -8,6 +8,7 @@ import { z } from "@medusajs/framework/zod";
 import { normalizeBdMobile } from "../../../../lib/bd-mobile";
 import { fulfilmentType } from "../../../../lib/email/order-emails";
 import { orderToken } from "../../../../lib/order-access";
+import { orderProgress, progressSince } from "../../../../lib/unfinished-orders";
 
 /** Loose on purpose: a value that cannot match gets the same 404 as a wrong one. */
 export const PlacedOrderBody = z.object({
@@ -30,13 +31,20 @@ export const PLACED_MAX_AGE_HOURS = 24;
 /** An id no order has. */
 const NO_ORDER = "-";
 
-type Row = {
-  id: string;
+/** Whose it is: a registered customer's, or a guest's by phone. */
+type Owned = {
   customer_id: string | null;
   customer?: { has_account?: boolean } | null;
   shipping_address?: { phone?: string | null } | null;
+};
+type OrderRow = Owned & {
+  id: string;
+  created_at: string | Date;
   shipping_methods?: { shipping_option_id?: string | null }[];
 };
+type CartRow = Owned & { completed_at: string | Date | null };
+
+const OWNER = ["customer_id", "customer.has_account", "shipping_address.phone"];
 
 /**
  * POST /store/orders/placed {cart_id, phone}: the order that was placed from this browser's cart,
@@ -47,7 +55,10 @@ type Row = {
  *   opens with the phone given at checkout: the cart id alone opens nothing.
  * - One answer for everything else (unknown cart, a cart without an order, wrong phone, another
  *   customer's order, an order older than PLACED_MAX_AGE_HOURS): 404, after the same queries.
- * - The answer holds what the browser would have got from completing the cart: the order's id, the
+ * - An order counts as placed once it has its payment record (issue 1976). Until then, also when
+ *   the cart is closed and its order is not there, the owner gets only `{status}`: "running", and
+ *   "unfinished" when it is too old for that.
+ * - The answer of a placed order holds what the browser would have got from completing the cart: the order's id, the
  *   token that opens its confirmation page, and whether it is picked up. That page reads the
  *   payment from the order itself.
  */
@@ -63,24 +74,28 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   });
   const { data } = await query.graph({
     entity: "order",
-    fields: [
-      "id",
-      "customer_id",
-      "customer.has_account",
-      "shipping_address.phone",
-      "shipping_methods.shipping_option_id",
-    ],
-    filters: {
-      id: (links[0] as { order_id?: string } | undefined)?.order_id ?? NO_ORDER,
-      created_at: { $gte: new Date(Date.now() - PLACED_MAX_AGE_HOURS * 3_600_000) },
-    },
+    fields: ["id", "created_at", "shipping_methods.shipping_option_id", ...OWNER],
+    filters: { id: (links[0] as { order_id?: string } | undefined)?.order_id ?? NO_ORDER },
   });
-  const order = (data as unknown as Row[])[0];
-  const own = order?.customer?.has_account
-    ? !!actor && order.customer_id === actor
-    : !!phone && normalizeBdMobile(order?.shipping_address?.phone ?? "") === phone;
-  if (!order || !own) {
+  const { data: carts } = await query.graph({
+    entity: "cart",
+    fields: ["completed_at", ...OWNER],
+    filters: { id: cartId ?? NO_ORDER },
+  });
+  const order = (data as unknown as OrderRow[])[0];
+  const cart = (carts as unknown as CartRow[])[0];
+  const from = order ?? cart;
+  const since = order ? order.created_at : cart?.completed_at;
+  const own = from?.customer?.has_account
+    ? !!actor && from.customer_id === actor
+    : !!phone && normalizeBdMobile(from?.shipping_address?.phone ?? "") === phone;
+  if (!since || !own || Date.now() - +new Date(since) > PLACED_MAX_AGE_HOURS * 3_600_000) {
     res.status(404).json({ type: "not_found", message: "Order not found" });
+    return;
+  }
+  const status = order ? await orderProgress(req.scope, order.id) : progressSince(since);
+  if (!order || status !== "finished") {
+    res.json({ status });
     return;
   }
   const pickup = (await fulfilmentType(req.scope, order)) === "pickup";

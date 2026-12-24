@@ -24,15 +24,9 @@ type Pg = Raw & { transaction<T>(run: (trx: Raw) => Promise<T>): Promise<T> };
 const pgOf = (container: MedusaContainer) =>
   container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
 
-/**
- * An order without any payment record. A finished order from a cart has one, cash on delivery and
- * pay at showroom too. Not meant here: phone orders (made by staff, never from a cart; a removed
- * link still counts, because undoing an order removes it) and orders of 0 taka, which need none.
- */
-const UNFINISHED = `
-  o.status = 'pending' and o.is_draft_order = false and o.deleted_at is null
-  and exists (select 1 from order_cart oc where oc.order_id = o.id)
-  and exists (
+/** No payment record, although there is something to pay: orders of 0 taka need none. */
+const NO_PAYMENT = `
+  exists (
     select 1 from order_summary s
      where s.order_id = o.id and s.deleted_at is null
        and (s.totals->>'original_order_total')::numeric > 0)
@@ -40,6 +34,35 @@ const UNFINISHED = `
     select 1 from order_payment_collection opc
       join payment p on p.payment_collection_id = opc.payment_collection_id
      where opc.order_id = o.id and opc.deleted_at is null and p.deleted_at is null)`;
+
+/**
+ * An order without any payment record. A finished order from a cart has one, cash on delivery and
+ * pay at showroom too. Not meant here: phone orders (made by staff, never from a cart; a removed
+ * link still counts, because undoing an order removes it).
+ */
+const UNFINISHED = `
+  o.status = 'pending' and o.is_draft_order = false and o.deleted_at is null
+  and exists (select 1 from order_cart oc where oc.order_id = o.id)
+  and ${NO_PAYMENT}`;
+
+/** Of an order that a shopper placed: "running" = it may still get its payment record. */
+export type OrderProgress = "finished" | "running" | "unfinished";
+
+/** "running" until LEFT_AFTER_MS, then "unfinished". */
+export const progressSince = (start: Date | string, now = Date.now()) =>
+  now - new Date(start).getTime() < LEFT_AFTER_MS ? "running" : "unfinished";
+
+/** Whether the shopper may be shown this order as placed. */
+export async function orderProgress(
+  container: MedusaContainer,
+  orderId: string,
+): Promise<OrderProgress> {
+  const { rows } = await pgOf(container).raw(
+    `select o.created_at from "order" o where o.id = ? and ${NO_PAYMENT}`,
+    [orderId],
+  );
+  return rows[0] ? progressSince(rows[0].created_at as Date) : "finished";
+}
 
 /** Is this order unfinished? Not before LEFT_AFTER_MS: it may be a checkout under way. */
 export async function isUnfinished(container: MedusaContainer, orderId: string, now = new Date()) {

@@ -51,8 +51,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+import type { PlaceOrderState } from "../src/lib/actions/checkout.ts";
 const { placeOrder } = await import("../src/lib/actions/checkout.ts");
-const press = (locale = "en") => {
+const press = (locale = "en", prev: PlaceOrderState = { status: "idle" }) => {
   const form = new FormData();
   const fields = {
     name: "Rahim Ahmed",
@@ -66,7 +67,7 @@ const press = (locale = "en") => {
     "address.line": "House 12, Road 4",
   };
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return placeOrder({ status: "idle" }, form).catch((e: { to?: string }) => e.to);
+  return placeOrder(prev, form).catch((e: { to?: string }) => e.to);
 };
 
 it("opens the confirmation of that order; nothing is placed or paid again", async () => {
@@ -87,7 +88,29 @@ it.each([404, 429])("%i: nothing to show, and nothing is remembered", async (sta
   expect(jar.has("tn_order")).toBe(false);
 });
 
-it("the backend does not answer: the order may exist, never 'could not place'", async () => {
+it("the backend does not answer: call us, never 'could not place'", async () => {
   answer = { status: 503, body: { message: "down" } };
-  expect(await press()).toEqual({ status: "noAnswer" });
+  expect(await press()).toEqual({ status: "unsure" });
+});
+
+// Issue 1976: an order without its payment record is not shown as placed.
+it.each([
+  ["running", "noAnswer"],
+  ["unfinished", "unfinished"],
+])("the order is %s: %s, and nothing is remembered", async (status, shown) => {
+  answer = { status: 200, body: { status } };
+  expect(await press()).toEqual({ status: shown });
+  expect(jar.has("tn_order")).toBe(false);
+  expect(jar.has("tn_cart")).toBe(true);
+});
+
+it("'press again' is followed by 'call us' only when the backend really could not answer", async () => {
+  const lost: PlaceOrderState = { status: "noAnswer" };
+  answer = { status: 200, body: { status: "running" } };
+  expect(await press("en", lost)).toEqual(lost);
+  answer = { status: 200, body: { order_id: "order_1", order_token: TOKEN, pickup: false } };
+  expect(await press("en", lost)).toBe("/order-confirmed");
+  jar.set("tn_cart", "cart_1");
+  answer = { status: 503, body: { message: "down" } };
+  expect(await press("en", lost)).toEqual({ status: "unsure" });
 });

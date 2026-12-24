@@ -64,7 +64,11 @@ test.describe("old tab", () => {
       "Add to Cart",
       "The shop was just updated, so your last step did not go through. Please try again.",
     ],
-    ["/bn", "কার্টে যোগ করুন", "শপটি এইমাত্র আপডেট হয়েছে, তাই আপনার শেষ কাজটি হয়নি। আবার চেষ্টা করুন।"],
+    [
+      "/bn",
+      "কার্টে যোগ করুন",
+      "ওয়েবসাইটটি এইমাত্র আপডেট হয়েছে, তাই আপনার শেষ কাজটি হয়নি। আবার চেষ্টা করুন।",
+    ],
   ] as const) {
     test(`${prefix || "/en"}: Add to Cart loads the page again once, says so, and adds once`, async ({
       page,
@@ -214,7 +218,7 @@ test.describe("old tab", () => {
 test.describe("no connection", () => {
   for (const [prefix, button, text] of [
     ["", "Add to Cart", "No answer from the shop. Check your internet connection"],
-    ["/bn", "কার্টে যোগ করুন", "শপ থেকে কোনো উত্তর আসেনি।"],
+    ["/bn", "কার্টে যোগ করুন", "দোকান থেকে কোনো উত্তর আসেনি।"],
   ] as const) {
     test(`${prefix || "/en"}: Add to Cart says that no answer came, and works once back online`, async ({
       page,
@@ -457,6 +461,27 @@ test("Place Order again while the first order is still being placed: never says 
   await expect(page).toHaveURL(/\/order-confirmed$/);
   expect(await orders(page, phone)).toBe(1);
 });
+
+for (const [prefix, slow, button] of [
+  ["", "This is taking longer than usual. Please keep this page open.", "Place Order"],
+  ["/bn", "একটু বেশি সময় লাগছে। অনুগ্রহ করে পেজটি খোলা রাখুন।", "অর্ডার করুন"],
+] as const) {
+  test(`${prefix || "/"}: an order that takes longer than 5 seconds says so, then it is placed`, async ({
+    page,
+    isMobile,
+  }) => {
+    await addFromProductPage(page, PRODUCT, isMobile);
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    await page.request.post(`${MOCK}/__mock/carts/${cartId}/slow`, { data: { ms: 8000 } });
+    await page.goto(`${prefix}/checkout`, { waitUntil: "networkidle" });
+    await fillCheckout(page, newPhone());
+    const notice = page.getByRole("status").filter({ hasText: slow });
+    await expect(notice).toHaveCount(0);
+    await page.getByRole("button", { name: button }).click();
+    await expect(notice).toBeInViewport({ timeout: 8000 });
+    await expect(page).toHaveURL(/\/order-confirmed$/, { timeout: 15_000 });
+  });
+}
 
 test("lost answer, online payment: pressing again opens the payment page, and one order comes of it", async ({
   page,

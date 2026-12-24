@@ -8,7 +8,7 @@ Something went wrong while a customer was ordering. The order is there, but it h
 
 1. Search the customer's mobile number in the orders: is there a second order for the same products?
 2. **Call the customer before anything is packed.**
-3. They want the products and there is no second order: take the order by phone (Orders → Drafts), then cancel the unfinished one. There is a second order: cancel the unfinished one.
+3. Cancel the unfinished order: it may still hold the stock. Then, if they want the products and there is no second order, take the order by phone (Orders → Drafts).
 4. An online payment was started: look up its reference in the gateway's merchant panel first ([online-payments.md](online-payments.md)). Send money back only by hand, after somebody checked it.
 
 ## What the shop does by itself

@@ -116,6 +116,17 @@ medusaIntegrationTestRunner({
         return cart;
       }
 
+      /** What the shop learns about the order of a cart (POST /store/orders/placed). */
+      const asked = async (cart: { cartId: string; headers: object }, phone = "01700000000") => {
+        const { status, data } = await api.post(
+          "/store/orders/placed",
+          { cart_id: cart.cartId, phone },
+          { headers: cart.headers, validateStatus: () => true },
+        );
+        return status === 200 ? (data as object) : status;
+      };
+      const PLACED = { order_id: expect.any(String), order_token: expect.any(String) };
+
       const unfinished = async () =>
         (await unfinishedBetween(container, new Date(0).toISOString(), later().toISOString(), 50))
           .count;
@@ -226,6 +237,42 @@ medusaIntegrationTestRunner({
         expect(await tidyUpUnfinished(container, later())).toEqual({ carts: 1, holds: 0 });
       });
 
+      it("the shopper's own browser: not placed until the order has its payment record", async () => {
+        const cart = await broken("stock", "order", "cart", "link");
+        // Undoing it failed: the cart is closed and its order has no payment record.
+        expect(await asked(cart)).toEqual({ status: "running" });
+        expect(await asked(cart, "01700000001")).toBe(404);
+        // Pressed again: Medusa answers with that order.
+        const again = async () =>
+          (
+            await api.post(
+              `/store/carts/${cart.cartId}/complete`,
+              {},
+              { headers: cart.headers, validateStatus: () => true },
+            )
+          ).data;
+        expect(await again()).toMatchObject({ type: "order", order_progress: "running" });
+        await rows(`update "order" set created_at = now() - interval '11 minutes'`);
+        expect(await asked(cart)).toEqual({ status: "unfinished" });
+        expect(await again()).toMatchObject({ type: "order", order_progress: "unfinished" });
+        // Cancelled by staff, it is still not a placed order.
+        await rows(`update "order" set status = 'canceled'`);
+        expect(await asked(cart)).toEqual({ status: "unfinished" });
+        await rows(`update "order" set created_at = now() - interval '25 hours'`);
+        expect(await asked(cart)).toBe(404);
+      });
+
+      it("a closed cart without an order is not placed either; an open cart says nothing", async () => {
+        const cart = await broken("cart");
+        expect(await cart.orders()).toBe(0);
+        expect(await asked(cart)).toEqual({ status: "running" });
+        expect(await asked(cart, "01700000001")).toBe(404);
+        await rows(`update cart set completed_at = now() - interval '11 minutes'`);
+        expect(await asked(cart)).toEqual({ status: "unfinished" });
+        await rows(`update cart set completed_at = null`);
+        expect(await asked(cart)).toBe(404);
+      });
+
       it("one run repairs a limited number", async () => {
         await rows(
           `insert into order_cart (id, order_id, cart_id, created_at)
@@ -309,9 +356,13 @@ medusaIntegrationTestRunner({
         expect(await tidyUpUnfinished(container, later())).toEqual(NOTHING);
         expect(await cart.held()).toBe(1);
         expect(await unfinished()).toBe(1);
+        expect(await asked(cart)).toEqual({ status: "running" });
         go();
-        expect((await first).type).toBe("order");
+        const done = await first;
+        expect(done.type).toBe("order");
+        expect(done).not.toHaveProperty("order_progress");
         expect(await unfinished()).toBe(0);
+        expect(await asked(cart)).toMatchObject(PLACED);
       });
 
       it.each([
@@ -323,12 +374,14 @@ medusaIntegrationTestRunner({
           const cart = await cartWithStock(provider, option);
           expect((await cart.complete()).type).toBe("order");
           expect(await unfinished()).toBe(0);
+          expect(await asked(cart)).toMatchObject(PLACED);
           await rows(`update payment set deleted_at = now()`);
           expect(await unfinished()).toBe(1);
           await rows(
             `update order_summary set totals = jsonb_set(totals, '{original_order_total}', '0')`,
           );
           expect(await unfinished()).toBe(0);
+          expect(await asked(cart)).toMatchObject(PLACED);
         },
       );
 

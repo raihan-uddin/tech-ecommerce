@@ -76,6 +76,7 @@ export async function gatewayCart(api: Api, container: MedusaContainer, option =
 
   return {
     cartId,
+    headers,
     variantId: product!.variants[0]!.id,
     locationId: seeded.locationIds[0]!,
     /** "5060.00": what the gateway must be asked for. */
