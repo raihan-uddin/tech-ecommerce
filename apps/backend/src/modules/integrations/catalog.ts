@@ -378,6 +378,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
   ecourier: {
     name: "eCourier",
     category: "couriers",
+    edit_requires: "staff.manage", // the account decides where collected cash is paid out
     fields: [
       {
         key: "mode",

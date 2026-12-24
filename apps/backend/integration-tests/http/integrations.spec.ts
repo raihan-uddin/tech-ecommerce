@@ -205,14 +205,19 @@ medusaIntegrationTestRunner({
           expect(JSON.stringify(entries)).not.toContain(API_KEY);
         });
 
-        it.each(["sslcommerz", "bkash", "pathao", "steadfast", "redx"])(
+        it.each(["sslcommerz", "bkash", "pathao", "steadfast", "redx", "ecourier"])(
           "refuses the Developer on %s and audits it; the Owner may change it",
           async (slug) => {
             const container = getContainer();
             const developer = await staffUser(container, "developer");
             const owner = await staffUser(container, "owner");
             const path = `/admin/integrations/${slug}`;
-            const values: Record<string, string> = ["pathao", "steadfast", "redx"].includes(slug)
+            const values: Record<string, string> = [
+              "pathao",
+              "steadfast",
+              "redx",
+              "ecourier",
+            ].includes(slug)
               ? { mode: "off" }
               : { enabled: "off", mode: "sandbox" };
             const refused = await call("post", path, developer.headers, { values });
