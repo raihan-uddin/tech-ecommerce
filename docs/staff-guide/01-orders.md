@@ -192,7 +192,7 @@ Customers with an account can ask for a return on their order page. This works o
 
 **The policy above decides, not the request.** All staff who can see orders can read the request. Only the Owner can accept, refuse or receive it.
 
-1. Open the order. At the top it says **Return initiated**.
+1. Open the order. You find it in **Order queue**, tab **Returns**. At the top of the order it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
 3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
