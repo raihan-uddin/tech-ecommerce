@@ -598,6 +598,75 @@ medusaIntegrationTestRunner({
           ),
         );
 
+      it("admin: a name that is an email, phone or id needs customers.view; other names show to all (issue 1736 follow-up)", async () => {
+        const container = getContainer();
+        const saved = [
+          "buyer@example.test U.",
+          "01711000130",
+          "+880 U.",
+          "০১৭১১০০০১৩১",
+          "cus_01JABCDEFGHJKMNPQRSTVWXYZ0",
+          "Rahim U.",
+        ];
+        const ids: Record<"reviews" | "questions", Map<string, string>> = {
+          reviews: new Map(),
+          questions: new Map(),
+        };
+        for (const [i, author_name] of saved.entries()) {
+          const base = { product_id: productId, customer_id: `cus_test_${i}`, author_name };
+          const r = await reviews.createProductReviews({ ...base, rating: 5, text: "Works well." });
+          const q = await reviews.createProductQuestions({ ...base, question: "Is it in stock?" });
+          ids.reviews.set(author_name, r.id);
+          ids.questions.set(author_name, q.id);
+        }
+        const content = await staffUser(container, "content_seo"); // no customers.view
+        const sales = await staffUser(container, "sales_showroom"); // has it
+        type Row = { id: string; author_name: string | null; author_hidden: boolean };
+        const secrets = /@|0171|880|০১৭|cus_/;
+
+        for (const kind of ["reviews", "questions"] as const) {
+          const list = async (headers: Record<string, string>, q = "") => {
+            const res = await api.get(`/admin/${kind}${q}`, { headers });
+            return { rows: res.data[kind] as Row[], count: res.data.count, json: res.data };
+          };
+          const row = (rows: Row[], name: string) =>
+            rows.find((r) => r.id === ids[kind].get(name))!;
+          const seen = await list(sales.headers);
+          const hidden = await list(content.headers);
+          expect(hidden.count).toBe(saved.length); // the rows stay in the list
+          for (const name of saved) {
+            const ordinary = name === "Rahim U.";
+            expect(row(seen.rows, name)).toMatchObject({
+              author_name: name,
+              author_hidden: !ordinary,
+            });
+            expect(row(hidden.rows, name)).toMatchObject({
+              author_name: ordinary ? name : null,
+              author_hidden: false,
+            });
+          }
+          expect(JSON.stringify(hidden.json)).not.toMatch(secrets);
+
+          // Searching for the hidden text finds nothing, so a count cannot confirm it.
+          for (const name of ["buyer@example", "01711000130", "880", "০১৭১১০০০১৩১", "cus_01J"]) {
+            const found = await list(content.headers, `?q=${encodeURIComponent(name)}`);
+            expect([found.count, found.rows]).toEqual([0, []]);
+          }
+
+          // The answer to a moderation follows the same rule.
+          const change = kind === "reviews" ? { reply: "Thanks." } : { answer: "Yes." };
+          for (const name of saved) {
+            const url = `/admin/${kind}/${ids[kind].get(name)}`;
+            const field = kind === "reviews" ? "review" : "question";
+            const asContent = await api.post(url, change, { headers: content.headers });
+            expect(asContent.data[field].author_name).toBe(name === "Rahim U." ? name : null);
+            expect(JSON.stringify(asContent.data)).not.toMatch(secrets);
+            const asSales = await api.post(url, change, { headers: sales.headers });
+            expect(asSales.data[field].author_name).toBe(name);
+          }
+        }
+      });
+
       it("admin (issue 326): bulk approve takes 10 at once, audits each and reports a failure per id", async () => {
         const container = getContainer();
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);

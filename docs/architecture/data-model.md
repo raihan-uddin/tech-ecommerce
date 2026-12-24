@@ -351,6 +351,8 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 
 \* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
 
+`reviews.moderate` without `customers.view` (Content & SEO): in the reviews and questions lists, an author name that is an email address, a phone number or an account id is not returned; the screen shows "Customer" / "ক্রেতা". With `customers.view` it is returned as saved, with a note. Other names show to both (lead decision, 24 Dec 2026).
+
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
 ### 2.10 `audit` (#294) · LAUNCH

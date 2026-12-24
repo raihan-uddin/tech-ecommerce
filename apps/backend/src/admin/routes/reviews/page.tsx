@@ -15,7 +15,6 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui";
-import { publicCustomerName } from "@technova/clients/customer-name";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -32,7 +31,13 @@ import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 // approve bar, Hide, Delete, Block customer and the blocked customers tab; issue 327 "Answer as",
 // "Show in product FAQ" and the count of unanswered questions.
 
-type Product = { product_id: string; product_title: string | null; author_blocked?: boolean };
+type Product = {
+  product_id: string;
+  product_title: string | null;
+  author_blocked?: boolean;
+  /** The name shown here is an email, a phone or an id: customers do not see it (issue 1736). */
+  author_hidden?: boolean;
+};
 type Review = Product & {
   id: string;
   author_name: string | null;
@@ -182,10 +187,10 @@ function Row(props: {
           </Link>
         ) : null}
         <Text size="small" className="text-ui-fg-subtle">
-          {row.author_name ?? t({ en: "Customer", bn: "গ্রাহক" })} ·{" "}
+          {row.author_name ?? t({ en: "Customer", bn: "ক্রেতা" })} ·{" "}
           {shortDate(row.created_at, lang)}
         </Text>
-        {row.author_name && !publicCustomerName(row.author_name) ? (
+        {row.author_hidden ? (
           <Text size="small" className="text-ui-fg-muted" data-testid="author-hidden">
             {t({
               en: "Name hidden on the site: customers will see “Customer”",

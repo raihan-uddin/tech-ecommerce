@@ -7,7 +7,12 @@ import {
   answerQuestionWorkflow,
   deleteQuestionWorkflow,
 } from "../../../../workflows/reviews/moderate";
-import { ownAnswerName, publicAnswerer, requireAnswerName } from "../../reviews/helpers";
+import {
+  ownAnswerName,
+  publicAnswerer,
+  requireAnswerName,
+  staffAuthor,
+} from "../../reviews/helpers";
 import { QUESTION_FIELDS } from "../route";
 
 export const AnswerQuestionBody = z
@@ -60,7 +65,10 @@ export async function POST(
   const q = result as unknown as Record<string, unknown>;
   await revalidateProducts(req.scope, [q.product_id as string]);
   res.json({
-    question: publicAnswerer(Object.fromEntries(QUESTION_FIELDS.map((f) => [f, q[f] ?? null]))),
+    question: staffAuthor(
+      req,
+      publicAnswerer(Object.fromEntries(QUESTION_FIELDS.map((f) => [f, q[f] ?? null]))),
+    ),
   });
 }
 

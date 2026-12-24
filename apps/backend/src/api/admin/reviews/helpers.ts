@@ -1,9 +1,11 @@
 import type { AuthenticatedMedusaRequest, MedusaRequest } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { publicCustomerName } from "../../../lib/customer-name";
 import { plainText } from "../../../lib/reviews";
 import { publicStaffName } from "../../../lib/staff-name";
 import type ReviewsModuleService from "../../../modules/reviews/service";
+import { seesContacts } from "../demand/helpers";
 
 // Shared by the review and question moderation lists (issue 903).
 
@@ -47,6 +49,24 @@ export async function withAuthorBlocked<T extends { customer_id: string }>(
     ...row,
     author_blocked: blocked.has(customer_id),
   }));
+}
+
+/**
+ * The author's name for this staff member (issue 1736). A saved name can be an email address, a
+ * phone number or an account id. With `customers.view` it is returned as saved, and
+ * `author_hidden` says that customers do not see it; without, `author_name` is null, as for an
+ * author without a name. Any other name is returned to everyone. No filter reads `author_name`: a
+ * search must not find a row by a name it does not show.
+ */
+export function staffAuthor<T extends object>(req: MedusaRequest, row: T) {
+  const name = (row as { author_name?: string | null }).author_name ?? null;
+  const hidden = !!name && publicCustomerName(name) === null;
+  const sees = seesContacts(req);
+  return {
+    ...row,
+    author_name: hidden && !sees ? null : name,
+    author_hidden: hidden && sees,
+  };
 }
 
 /** `answered_by` as customers see it: null (the shop) for a saved email or user id (issue 1736). */
