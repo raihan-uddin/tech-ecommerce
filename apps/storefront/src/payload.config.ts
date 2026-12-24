@@ -15,6 +15,7 @@ import { Posts } from "./payload/collections/posts.ts";
 import { Users } from "./payload/collections/users.ts";
 import { Menus } from "./payload/globals/menus.ts";
 import { migrations } from "./payload/migrations/index.ts";
+import { releaseStuckJobs } from "./payload/scheduled-jobs.ts";
 import { seedMissingPages } from "./payload/seed-pages.ts";
 
 // Payload CMS inside the storefront (ADR 0003, issue 1303). Off unless PAYLOAD_ENABLED=on
@@ -115,6 +116,13 @@ export default buildConfig({
   // (/cms/api/payload-jobs/run) is closed to everyone.
   jobs: {
     access: { run: () => false },
+    // Before each check: jobs cut off by a restart go back in the queue.
+    shouldAutoRun: async (payload) => {
+      await releaseStuckJobs(payload).catch((err: unknown) =>
+        payload.logger.error({ err, msg: "CMS schedule: stuck jobs not checked" }),
+      );
+      return true;
+    },
     autoRun: env.PAYLOAD_ADMIN === "on" ? [{ cron: "* * * * *", queue: "default" }] : [],
   },
   // A new installation gets one draft per info page, from this client's Markdown (issue 530).
