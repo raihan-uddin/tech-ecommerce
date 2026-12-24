@@ -3,9 +3,11 @@ import { InjectManager, MedusaContext, MedusaService } from "@medusajs/framework
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import { formatLeadNumber, formatTicketNumber } from "../../lib/ticket-number";
 import {
+  AccountDeletionRequest,
   BuilderLead,
   ContactTicket,
   PriceAlert,
+  PrivateFileDeletion,
   ProductRequest,
   StockAlert,
 } from "./models/demand";
@@ -24,6 +26,8 @@ class DemandModuleService extends MedusaService({
   PriceAlert,
   ContactTicket,
   BuilderLead,
+  AccountDeletionRequest,
+  PrivateFileDeletion,
 }) {
   /**
    * The next contact ticket number (`C-YYYY-NNNNN`, #851). The sequence is global; the year is
