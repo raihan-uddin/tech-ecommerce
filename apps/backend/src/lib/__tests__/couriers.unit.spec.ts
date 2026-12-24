@@ -66,7 +66,12 @@ describe("manual courier (#624)", () => {
     const view = shipmentView(
       {
         id: "ful_3",
-        metadata: { courier: OWN, carried_by: "Test Carrier" },
+        metadata: {
+          courier: OWN,
+          carried_by: "Test Carrier",
+          // Cancelled at the courier before our own people took the parcel.
+          courier_booking: { status: "cancelled", status_at: "2026-12-10T05:00:00Z" },
+        },
         shipped_at: "2026-12-10T06:00:00Z",
         labels: [],
       },
@@ -77,6 +82,7 @@ describe("manual courier (#624)", () => {
       own_delivery: true,
       tracking_number: null,
       tracking_url: null,
+      courier_status: null,
     });
     expect(JSON.stringify(view)).not.toContain("Test Carrier");
   });

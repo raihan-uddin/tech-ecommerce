@@ -1,6 +1,7 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminOrder, DetailWidgetProps } from "@medusajs/framework/types";
 import {
+  Checkbox,
   Badge,
   Button,
   Container,
@@ -87,6 +88,8 @@ type Loaded = {
   pickup: boolean;
   cod: boolean;
   showroom: boolean;
+  /** Payments whose refund staff send from the gateway's merchant panel. */
+  refundsByHand: { gateway: string; reference: string }[];
   me: string;
 };
 
@@ -94,8 +97,9 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { user }] = await Promise.all([
+  const [{ order }, { payments: refundsByHand }, { user }] = await Promise.all([
     apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
+    apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
     apiGet<{ user: { email: string } }>("/admin/users/me"),
   ]);
   const optionIds = (order.shipping_methods ?? [])
@@ -116,6 +120,7 @@ async function load(id: string): Promise<Loaded> {
     pickup: isPickupOrder(codes),
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
+    refundsByHand,
     me: user.email,
   };
 }
@@ -314,6 +319,7 @@ function CourierForm({
   const [url, setUrl] = useState("");
   const [carriedBy, setCarriedBy] = useState("");
   const own = code === OWN_DELIVERY;
+  const [checked, setChecked] = useState(false);
   // Names to choose from; the field also takes any other name, so a failure here blocks nothing.
   const people = useQuery({
     queryKey: ["delivery-people"],
@@ -345,6 +351,27 @@ function CourierForm({
   const pending = pendingBooking(f);
   const earlier = earlierParcel(data.order.fulfillments);
   const mustCheck = !!pending || earlier !== null;
+  const portalWarning = pending ? (
+    <Text size="small" className="text-ui-fg-error">
+      {t({
+        en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first.`,
+        bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন।`,
+      })}
+      {/* Own delivery has no number field below. */}
+      {!own &&
+        ` ${t({
+          en: "If the parcel is there, enter its tracking number below instead of booking again.",
+          bn: "পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।",
+        })}`}
+    </Text>
+  ) : earlier !== null ? (
+    <Text size="small" className="text-ui-fg-error">
+      {t({
+        en: `An earlier parcel of this order (${earlier}) was cancelled here but may still be at the courier. Look for it on the courier portal first, so the goods are not sent twice.`,
+        bn: `এই অর্ডারের আগের একটি পার্সেল (${earlier}) এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। পণ্য যেন দুবার না যায়, আগে কুরিয়ার পোর্টালে খুঁজে দেখুন।`,
+      })}
+    </Text>
+  ) : null;
   const done = () => {
     toast.success(
       t(
@@ -361,7 +388,9 @@ function CourierForm({
     mutationFn: () =>
       apiPost(
         `/admin/orders/${data.order.id}/fulfillments/${f.id}/shipments`,
-        own ? ownDeliveryBody(f, carriedBy) : shipmentBody(f, name, tracking, url),
+        own
+          ? ownDeliveryBody(f, carriedBy, mustCheck && checked)
+          : shipmentBody(f, name, tracking, url),
       ),
     onSuccess: done,
     onError: (e) => toast.error(t(errorText(e))),
@@ -429,22 +458,7 @@ function CourierForm({
                 })
               : t({ en: `Book with ${label.en}`, bn: `${label.bn}-এ বুক করুন` })}
           </Button>
-          {pending && (
-            <Text size="small" className="text-ui-fg-error">
-              {t({
-                en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first. If the parcel is there, enter its tracking number below instead of booking again.`,
-                bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
-              })}
-            </Text>
-          )}
-          {!pending && earlier !== null && (
-            <Text size="small" className="text-ui-fg-error">
-              {t({
-                en: `An earlier parcel of this order (${earlier}) was cancelled here but may still be at the courier. Look for it on the courier portal first, so the goods are not sent twice.`,
-                bn: `এই অর্ডারের আগের একটি পার্সেল (${earlier}) এখানে বাতিল করা হয়েছে, কিন্তু কুরিয়ারের কাছে এখনো থাকতে পারে। পণ্য যেন দুবার না যায়, আগে কুরিয়ার পোর্টালে খুঁজে দেখুন।`,
-              })}
-            </Text>
-          )}
+          {portalWarning}
           {courier.sandbox && (
             <Help
               en="Test mode: no real parcel is booked, and the customer gets no email or tracking number."
@@ -484,6 +498,24 @@ function CourierForm({
           />
         )}
       </div>
+      {own && mustCheck && (
+        <div className="flex flex-col gap-y-1">
+          {portalWarning}
+          <div className="flex items-center gap-x-2">
+            <Checkbox
+              id={`checked-${f.id}`}
+              checked={checked}
+              onCheckedChange={(v) => setChecked(v === true)}
+            />
+            <Label htmlFor={`checked-${f.id}`}>
+              {t({
+                en: "I checked the courier portal: there is no active booking for this parcel.",
+                bn: "কুরিয়ার পোর্টালে দেখেছি: এই পার্সেলের কোনো চালু বুকিং নেই।",
+              })}
+            </Label>
+          </div>
+        </div>
+      )}
       {own ? (
         <div className="flex flex-col gap-y-1">
           <Label htmlFor={`carrier-${f.id}`}>
@@ -553,7 +585,9 @@ function CourierForm({
           size="small"
           data-courier-ship
           disabled={
-            book.isPending || (!own && (!name || !tracking.trim() || !!numberError || !!urlError))
+            book.isPending ||
+            (own && mustCheck && !checked) ||
+            (!own && (!name || !tracking.trim() || !!numberError || !!urlError))
           }
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}
@@ -1025,8 +1059,8 @@ function CustomerCancelSection({ data }: { data: NonNullable<ReturnType<typeof c
       </Text>
       {asked ? (
         <Help
-          en="Paid online, so it was not cancelled. Call the customer, then cancel the order and send the refund by hand from the merchant panel."
-          bn="অনলাইনে পেমেন্ট হয়েছে, তাই বাতিল হয়নি। গ্রাহককে কল করুন, তারপর অর্ডার বাতিল করে মার্চেন্ট প্যানেল থেকে হাতে রিফান্ড পাঠান।"
+          en="Paid online, so it was not cancelled. Call the customer, then refund the payment, then cancel the order."
+          bn="অনলাইনে পেমেন্ট হয়েছে, তাই বাতিল হয়নি। গ্রাহককে কল করুন, তারপর পেমেন্ট রিফান্ড করুন, তারপর অর্ডার বাতিল করুন।"
         />
       ) : (
         <Help
@@ -1068,8 +1102,25 @@ function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
         </Text>
       </div>
       <Help
-        en="The customer's online-payment fee, shown as the item “Payment fee”. It is in the order total and was paid with the gateway. It is no product: leave it out when fulfilling. Refunds are sent by hand from the merchant panel."
-        bn="গ্রাহকের অনলাইন পেমেন্ট ফি, “Payment fee” আইটেম হিসেবে দেখায়। এটি অর্ডারের মোটে আছে এবং গেটওয়েতে পরিশোধ হয়েছে। এটি কোনো পণ্য নয়: ফুলফিল করার সময় বাদ দিন। রিফান্ড মার্চেন্ট প্যানেল থেকে হাতে পাঠাতে হয়।"
+        en="The customer's online-payment fee, shown as the item “Payment fee”. It is in the order total and was paid with the gateway. It is no product: leave it out when fulfilling."
+        bn="গ্রাহকের অনলাইন পেমেন্ট ফি, “Payment fee” আইটেম হিসেবে দেখায়। এটি অর্ডারের মোটে আছে এবং গেটওয়েতে পরিশোধ হয়েছে। এটি কোনো পণ্য নয়: ফুলফিল করার সময় বাদ দিন।"
+      />
+    </div>
+  );
+}
+
+/** Paid through a gateway whose refunds the shop does not send: always shown, before staff need it. */
+function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][number] }) {
+  const { lang, t } = useLang();
+  const { gateway, reference } = payment;
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="refund-by-hand">
+      <Text weight="plus">
+        {t({ en: `Refunds: ${gateway}, by hand`, bn: `রিফান্ড: ${gateway}, হাতে` })}
+      </Text>
+      <Help
+        en={`Recording a refund here does not send money. Send it from the ${gateway} merchant panel, order id ${reference}.`}
+        bn={`এখানে রিফান্ড রেকর্ড করলে টাকা যায় না। ${gateway} মার্চেন্ট প্যানেল থেকে পাঠান, অর্ডার আইডি ${reference}।`}
       />
     </div>
   );
@@ -1139,6 +1190,9 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         </div>
       )}
       {cancelled && <CustomerCancelSection data={cancelled} />}
+      {d?.refundsByHand.map((p) => (
+        <RefundByHandSection key={p.reference} payment={p} />
+      ))}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}

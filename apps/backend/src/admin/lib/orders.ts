@@ -358,13 +358,17 @@ export const courierText = (name: string): Text =>
   name === OWN_DELIVERY_NAME.en ? OWN_DELIVERY_NAME : { en: name, bn: name };
 
 /** Body for the same route when the shop's own people bring it: no label, who carries it if known. */
-export function ownDeliveryBody(f: Fulfillment, carriedBy: string) {
+export function ownDeliveryBody(f: Fulfillment, carriedBy: string, checked = false) {
   const { items } = shipmentBody(f, "", "", "");
   const carried_by = carriedBy.trim();
   return {
     items,
     labels: [],
-    additional_data: { courier: OWN_DELIVERY, ...(carried_by && { carried_by }) },
+    additional_data: {
+      courier: OWN_DELIVERY,
+      ...(carried_by && { carried_by }),
+      ...(checked && { checked }),
+    },
   };
 }
 
