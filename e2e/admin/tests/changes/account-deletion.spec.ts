@@ -58,6 +58,8 @@ test("a deletion request: listed, closed without deleting, asked again and erase
   await ask();
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(card).toContainText("The customer asked to delete the account on");
+  // No email connector here, so the Owner has to tell the customer.
+  await expect(card).toContainText("Note the customer's mobile number first");
   await card.getByRole("button", { name: "Erase customer" }).click();
   await page.getByRole("alertdialog").getByRole("textbox").fill("ERASE");
   await page.getByRole("alertdialog").getByRole("button", { name: "Erase", exact: true }).click();

@@ -53,7 +53,7 @@ export function DeletionRequestsTable({ owner }: { owner: boolean }) {
           {t({ en: "No open requests.", bn: "কোনো চলমান অনুরোধ নেই।" })}
         </Text>
       ) : (
-        <ScrollTable label={{ en: "Account deletion", bn: "অ্যাকাউন্ট মোছা" }}>
+        <ScrollTable label={{ en: "Account deletion", bn: "অ্যাকাউন্ট মোছার অনুরোধ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Customer", bn: "গ্রাহক" })}</Table.HeaderCell>

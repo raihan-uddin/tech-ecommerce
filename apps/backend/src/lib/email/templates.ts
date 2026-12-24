@@ -158,7 +158,7 @@ const T = {
     deletionReceivedSubject: "We received your request to delete your account",
     deletionReceivedHeading: "Your request was received",
     deletionReceivedBody:
-      "You asked us to delete your account. Nothing has been deleted yet. Our staff check your orders, returns and payments first, and then delete your personal data. We email you when it is done.",
+      "You asked us to delete your account. Nothing has been deleted yet. Our staff check your orders, returns and payments first. Any open order is finished first, and then your personal data is deleted. Once deleted, it cannot be brought back, so download your invoices for warranty now. We email you when it is done.",
     deletionReceivedNotYou:
       "Changed your mind? Withdraw the request on Profile & Security. Not you? Change your password right away and withdraw the request, or contact us.",
     deletionDoneSubject: "Your account was deleted",
@@ -166,7 +166,7 @@ const T = {
     deletionDoneBody:
       "As you asked, we deleted your name, phone number, email, addresses, sign-in, wishlist, saved packages and quotations. You can no longer sign in to this account.",
     deletionDoneKept:
-      "We keep your orders with their amounts, payments and returns for our accounts, and the text of your reviews and questions without your name. Keep your invoices for warranty.",
+      "For our accounts we keep your order and invoice records (products, amounts, payments and returns), but without your name and mobile number. The text of your reviews and questions also stays, without your name. Keep your invoices for warranty.",
     backSubject: (title: string) => `Back in stock: ${title}`,
     backHeading: "It's back in stock",
     backBody: (title: string) => `${title} is available to order again.`,
@@ -284,15 +284,15 @@ const T = {
     deletionReceivedSubject: "অ্যাকাউন্ট মুছে ফেলার অনুরোধ আমরা পেয়েছি",
     deletionReceivedHeading: "আপনার অনুরোধ পেয়েছি",
     deletionReceivedBody:
-      "আপনি আপনার অ্যাকাউন্ট মুছে ফেলতে বলেছেন। এখনো কিছু মোছা হয়নি। আমাদের স্টাফ আগে আপনার অর্ডার, রিটার্ন ও পেমেন্ট দেখবেন, তারপর আপনার ব্যক্তিগত তথ্য মুছবেন। কাজ শেষ হলে আমরা ইমেইলে জানাব।",
+      "আপনি আপনার অ্যাকাউন্ট মুছে ফেলতে বলেছেন। এখনো কিছু মোছা হয়নি। আমাদের স্টাফ আগে আপনার অর্ডার, রিটার্ন ও পেমেন্ট দেখবেন। চলমান অর্ডার থাকলে আগে সেটি শেষ হবে, তারপর আপনার ব্যক্তিগত তথ্য মোছা হবে। একবার মোছা হলে আর ফেরানো যাবে না, তাই ওয়ারেন্টির জন্য ইনভয়েসগুলো আগেই ডাউনলোড করে রাখুন। কাজ শেষ হলে আমরা ইমেইলে জানাব।",
     deletionReceivedNotYou:
-      "মত বদলেছেন? প্রোফাইল ও নিরাপত্তা থেকে অনুরোধটি ফিরিয়ে নিন। অনুরোধটি আপনি না করে থাকলে এখনই পাসওয়ার্ড বদলান ও অনুরোধটি ফিরিয়ে নিন, অথবা আমাদের সাথে যোগাযোগ করুন।",
+      'মত বদলেছেন? আপনার অ্যাকাউন্টের "প্রোফাইল ও নিরাপত্তা" পেজ থেকে অনুরোধটি ফিরিয়ে নিন। অনুরোধটি আপনি করেননি? তাহলে সেখান থেকে এটি ফিরিয়ে নিন এবং এখনই পাসওয়ার্ড বদলান, অথবা আমাদের সাথে যোগাযোগ করুন।',
     deletionDoneSubject: "আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে",
     deletionDoneHeading: "আপনার ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে",
     deletionDoneBody:
-      "আপনার অনুরোধে আমরা আপনার নাম, ফোন নম্বর, ইমেইল, ঠিকানা, লগইন, উইশলিস্ট, সেভ করা প্যাকেজ ও কোটেশন মুছে দিয়েছি। এই অ্যাকাউন্টে আর লগইন করা যাবে না।",
+      "আপনার অনুরোধে আমরা আপনার নাম, মোবাইল নম্বর, ইমেইল, ঠিকানা, লগইন, উইশলিস্ট, সেভ করা প্যাকেজ ও কোটেশন মুছে দিয়েছি। এই অ্যাকাউন্টে আর লগইন করা যাবে না।",
     deletionDoneKept:
-      "হিসাবের জন্য আপনার অর্ডার, টাকার পরিমাণ, পেমেন্ট ও রিটার্নের তথ্য আমরা রাখি। আপনার রিভিউ ও প্রশ্নের লেখা নাম ছাড়া থাকে। ওয়ারেন্টির জন্য ইনভয়েস রেখে দিন।",
+      "হিসাবের জন্য আপনার অর্ডার ও ইনভয়েসের তথ্য (পণ্য, টাকার অঙ্ক, পেমেন্ট ও রিটার্ন) আমরা রাখি, তবে আপনার নাম ও মোবাইল নম্বর ছাড়া। আপনার রিভিউ ও প্রশ্নের লেখাও নাম ছাড়া থাকে। ওয়ারেন্টির জন্য আপনার ইনভয়েসগুলো রেখে দিন।",
     backSubject: (title: string) => `স্টকে এসেছে: ${title}`,
     backHeading: "পণ্যটি আবার স্টকে এসেছে",
     backBody: (title: string) => `${title} এখন আবার অর্ডার করা যাবে।`,

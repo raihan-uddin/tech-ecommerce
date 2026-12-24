@@ -35,6 +35,7 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 The card lists what is still open. Read it before you erase:
 
 - **Open returns, products under warranty, amounts still to be paid, refunds to check** do not stop the erase, but you have to tick that you have read them. Settle them first where you can: after the erase you have no name or number to reach the customer.
+- When no email can be sent to the customer, the card asks you to **note their mobile number** before you erase.
 - **Other records with the same email or mobile**, for example a guest order's. Each one is erased on its own page.
 
 If the customer withdrew the request, or sent one after you opened the page, the erase is refused and nothing changes. Reload the page and look again.

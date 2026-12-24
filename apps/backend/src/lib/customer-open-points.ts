@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { openDeletionRequest, type DeletionRequest } from "./account-deletion-request";
+import { canEmail, openDeletionRequest, type DeletionRequest } from "./account-deletion-request";
 import { named, openOrders, personalDataCustomer } from "./personal-data";
 
 // What is still running with a customer, shown to the Owner before an erase (issue 223). Open
@@ -23,6 +23,8 @@ export type OpenPoints = {
   owed: { order: number; amount: number }[];
   /** Other customer records with the same email or mobile, e.g. a guest order's. */
   other_records: { id: string; has_account: boolean }[];
+  /** False: the "your data is deleted" email can't be sent, so staff tell the customer. */
+  can_email: boolean;
 };
 
 type Pg = {
@@ -39,11 +41,13 @@ export async function customerOpenPoints(
   customerId: string,
 ): Promise<OpenPoints> {
   const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-  const who = named(await personalDataCustomer(container, customerId));
+  const customer = await personalDataCustomer(container, customerId);
+  const who = named(customer);
   const rows = async (sql: string, bindings: unknown) => (await pg.raw(sql, bindings)).rows;
 
-  const [request, open, returns, money, warranty, others] = await Promise.all([
+  const [request, emailable, open, returns, money, warranty, others] = await Promise.all([
     openDeletionRequest(container, customerId),
+    canEmail(container, customer.email),
     openOrders(container, customerId),
     rows(
       `select distinct o.display_id from "return" r join "order" o on o.id = r.order_id
@@ -121,5 +125,6 @@ export async function customerOpenPoints(
     unpaid: amounts.filter((a) => a.amount > 0),
     owed: amounts.filter((a) => a.amount < 0).map((a) => ({ ...a, amount: -a.amount })),
     other_records: others.map((r) => ({ id: String(r.id), has_account: r.has_account === true })),
+    can_email: emailable,
   };
 }

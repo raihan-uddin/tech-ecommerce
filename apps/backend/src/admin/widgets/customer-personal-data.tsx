@@ -21,6 +21,7 @@ type OpenPoints = {
   unpaid: { order: number; amount: number }[];
   owed: { order: number; amount: number }[];
   other_records: { id: string; has_account: boolean }[];
+  can_email: boolean;
 };
 
 /** What became of the email to a customer who asked for the erase; null: there was no request. */
@@ -58,8 +59,8 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
   const all: [Pair, string][] = points
     ? [
         [{ en: "Open returns", bn: "চলমান রিটার্ন" }, orders(points.open_returns)],
-        [{ en: "Still to be paid", bn: "বকেয়া টাকা" }, amounts(points.unpaid)],
-        [{ en: "Refund to check", bn: "ফেরতের টাকা যাচাই করুন" }, amounts(points.owed)],
+        [{ en: "Still to be paid", bn: "গ্রাহকের কাছে বকেয়া" }, amounts(points.unpaid)],
+        [{ en: "Refund to check", bn: "রিফান্ড যাচাই করতে হবে" }, amounts(points.owed)],
         [
           { en: "Under warranty", bn: "ওয়ারেন্টি চলছে" },
           points.warranty
@@ -270,6 +271,14 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
                 </span>
               ))}
             </div>
+          ) : null}
+          {request && points && !points.can_email ? (
+            <Text size="small" weight="plus">
+              {t({
+                en: "Note the customer's mobile number first: after the erase you cannot look it up, and you may have to tell them yourself.",
+                bn: "আগে গ্রাহকের মোবাইল নম্বরটি লিখে রাখুন: মোছার পরে এটি আর দেখা যাবে না, আর গ্রাহককে আপনার নিজে জানাতে হতে পারে।",
+              })}
+            </Text>
           ) : null}
         </div>
       )}

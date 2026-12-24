@@ -442,7 +442,7 @@ const DemandPage = () => {
           </Tabs.Trigger>
           {contacts && (
             <Tabs.Trigger value="deletion">
-              {t({ en: "Account deletion", bn: "অ্যাকাউন্ট মোছা" })}
+              {t({ en: "Account deletion", bn: "অ্যাকাউন্ট মোছার অনুরোধ" })}
             </Tabs.Trigger>
           )}
         </Tabs.List>

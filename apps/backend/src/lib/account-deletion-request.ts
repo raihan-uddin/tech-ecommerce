@@ -138,6 +138,10 @@ const emailConfig = async (scope: MedusaContainer) =>
   (await scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getConfig("email"))
     ?.values as unknown as BrevoConfig | undefined;
 
+/** False when no email can go to this address: there is none, or the email connector is not set up. */
+export const canEmail = async (scope: MedusaContainer, address: string | null): Promise<boolean> =>
+  !!address?.trim() && !!(await emailConfig(scope));
+
 /**
  * After a new request: "received" to the customer and a link to the order-alert recipients (no
  * customer details). Sent directly, so no address is stored. Never throws: the request stands.

@@ -354,6 +354,9 @@ medusaIntegrationTestRunner({
         await ask(rahim);
         await ask(karim);
         await rows(`update customer set email = null where id = ?`, [karim.id]);
+        // Without an address the Owner is told to note the mobile number first.
+        expect((await pointsOf(rahim.id)).can_email).toBe(true);
+        expect((await pointsOf(karim.id)).can_email).toBe(false);
         const warn = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "warn");
         brevo.down = true;
         const failed = await erase(rahim.id, {
