@@ -1,5 +1,7 @@
 # 11. The admin menu: what each entry is for and who sees it (মেনু ও রোল)
 
+[এই পেজটি বাংলায় পড়ুন](bn/11-menu-by-role.md)
+
 Every entry of the admin menu, what it is for, and which roles see it. Use it when you choose a role for a new staff member, or when someone asks "why can't I see that page?".
 
 - The menu shows a staff member only the entries their role can open. The rest are hidden, so nobody is offered a page that can only say "no access".

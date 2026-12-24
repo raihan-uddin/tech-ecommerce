@@ -98,7 +98,7 @@ The Security builder uses only products whose door fields are filled in. Open th
 ## Add a new product
 
 1. **Products → Create**. Type the title and the description. Press **Continue**.
-2. Choose the category. Leave **Sales channels** as it is. Press **Continue**.
+2. Choose the category. A new shop has no categories yet: make them first ([chapter 4](04-categories-redirects.md)). Leave **Sales channels** as it is. Press **Continue**.
 3. In the table, type the **SKU** and the price under **Price BDT**. Leave **Price Bangladesh** empty.
 4. Tick **Managed inventory**. **Without this tick the shop does not count the stock, and customers can order any number.** Leave **Allow backorder** without a tick.
 5. Press **Save as draft**. The product page opens.
