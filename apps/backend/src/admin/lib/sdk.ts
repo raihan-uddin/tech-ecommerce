@@ -64,6 +64,12 @@ const KNOWN_BN: Record<string, string> = {
     "কিছুই মোছা হয়নি। এই গ্রাহক এই মুহূর্তে একটি অর্ডার করছেন। এক মিনিট পরে আবার চেষ্টা করুন।",
   "The erase took too long and was stopped. Nothing was erased. Try again later. If it happens again, tell the developer.":
     "মুছতে বেশি সময় লাগায় কাজটি থামানো হয়েছে। কিছুই মোছা হয়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
+  // src/lib/return-notice.ts (issue 1835)
+  "The message can have at most 500 characters.": "মেসেজ সর্বোচ্চ 500 অক্ষরের হতে পারে।",
+  "A message is only for a return the customer asked for, after it was declined or cancelled.":
+    "শুধু গ্রাহকের চাওয়া রিটার্নেই মেসেজ দেওয়া যায়, সেটি নাকচ বা বাতিল হওয়ার পর।",
+  "Only a return with received products can be marked as finished.":
+    "যে রিটার্নের পণ্য পাওয়া গেছে, শুধু সেটিই কাজ শেষ বলে মার্ক করা যায়।",
   "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.":
     "এই অর্ডারের একটি পার্সেলের বুকিং কুরিয়ারের কাছে এখনো থাকতে পারে। আগে কুরিয়ার পোর্টালে দেখুন, দরকার হলে সেখানে বাতিল করুন। তারপর এখানে নিশ্চিত করে নিজেদের টিম দিয়ে পাঠান।",
   "A parcel your own team brings has no tracking number. Leave it out.":
