@@ -279,6 +279,20 @@ medusaIntegrationTestRunner({
         const [reservation] = await getContainer()
           .resolve(Modules.INVENTORY)
           .listReservationItems({ inventory_item_id: items.mount! });
+        // "Order ID" in the Reservations list of the item's page, for who may see orders.
+        const list = async (role: string, headers: object) => {
+          const url = `/admin/reservations?inventory_item_id[]=${items.mount}`;
+          const res = await api.get(url, { headers, ...ok });
+          return [role, res.status, res.data.reservations?.[0]?.line_item];
+        };
+        expect(await list("owner", owner)).toEqual(["owner", 200, { order_id: o.id }]);
+        for (const [role, status] of [
+          ["content_seo", 200],
+          ["writer", 403],
+        ] as const) {
+          const { headers } = await staffUser(getContainer(), role);
+          expect(await list(role, headers)).toEqual([role, status, undefined]);
+        }
         const level = `/admin/inventory-items/${items.mount}/location-levels`;
         await edit(level, { location_id: main, stocked_quantity: 1 });
         await edit(`/admin/reservations/${reservation!.id}`, { location_id: main });

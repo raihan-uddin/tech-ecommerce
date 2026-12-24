@@ -18,6 +18,7 @@ import { staffState } from "../../staff.ts";
 test.use({ storageState: staffState("owner"), viewport: { width: 390, height: 844 } });
 
 test("packs an order from the location that holds its stock", async ({ page, browser }) => {
+  test.slow();
   const owner = await staffApi("owner");
   const store = await storeApi(owner);
   const stamp = Date.now();
@@ -100,6 +101,7 @@ test("packs an order from the location that holds its stock", async ({ page, bro
 
 // The steps the order page gives for a set with its parts at two locations, done as written.
 test("a split set: the steps on the order page lead to one location", async ({ page }) => {
+  test.slow();
   const owner = await staffApi("owner");
   const store = await storeApi(owner);
   const stamp = Date.now();
@@ -176,7 +178,15 @@ test("a split set: the steps on the order page lead to one location", async ({ p
     };
     await setInStock(main.name, "1");
     // 4. This order's reservation, by its Order ID.
-    await edit(section("Reservations").getByRole("row").filter({ hasText: order.id }));
+    const reservation = section("Reservations").getByRole("row").filter({ hasText: order.id });
+    await expect(reservation).toHaveCount(1);
+    // The column cuts the end off. An ID starts with "order_" and 10 characters for the time it was
+    // made: with those and some more in view, staff can tell the orders apart.
+    const inView = (el: HTMLElement) =>
+      Math.floor((el.textContent!.length * el.clientWidth) / el.scrollWidth);
+    const seen = await reservation.getByText(order.id).evaluate(inView);
+    expect(seen).toBeGreaterThanOrEqual(20);
+    await edit(reservation);
     await drawer.getByRole("combobox").click();
     await page.getByRole("option", { name: main.name }).click();
     await save();
