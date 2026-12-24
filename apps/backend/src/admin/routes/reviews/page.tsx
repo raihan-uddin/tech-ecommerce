@@ -31,7 +31,13 @@ import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 // approve bar, Hide, Delete, Block customer and the blocked customers tab; issue 327 "Answer as",
 // "Show in product FAQ" and the count of unanswered questions.
 
-type Product = { product_id: string; product_title: string | null; author_blocked?: boolean };
+type Product = {
+  product_id: string;
+  product_title: string | null;
+  author_blocked?: boolean;
+  /** The name shown here is an email, a phone or an id: customers do not see it (issue 1736). */
+  author_hidden?: boolean;
+};
 type Review = Product & {
   id: string;
   author_name: string | null;
@@ -48,11 +54,13 @@ type Question = Product & {
   question: string;
   status: "pending" | "published" | "rejected" | "hidden";
   answer: string | null;
-  /** The staff display name shown with the answer; null = the shop (issue 327). */
+  /** The staff name customers see with the answer; null = the shop (issues 327, 1736). */
   answered_by: string | null;
   show_in_faq: boolean;
   created_at: string;
 };
+/** The names an answer saved now can get (issue 1736); `staff` null = none that can be shown. */
+type AnswerNames = { shop: Pair; staff: string | null };
 
 type Block = { id: string; customer_id: string; customer_name: string | null; created_at: string };
 
@@ -179,9 +187,17 @@ function Row(props: {
           </Link>
         ) : null}
         <Text size="small" className="text-ui-fg-subtle">
-          {row.author_name ?? t({ en: "Customer", bn: "গ্রাহক" })} ·{" "}
+          {row.author_name ?? t({ en: "Customer", bn: "ক্রেতা" })} ·{" "}
           {shortDate(row.created_at, lang)}
         </Text>
+        {row.author_hidden ? (
+          <Text size="small" className="text-ui-fg-muted" data-testid="author-hidden">
+            {t({
+              en: "Name hidden on the site: customers will see “Customer”",
+              bn: "সাইটে নামটি দেখানো হয় না: গ্রাহকরা দেখবেন “ক্রেতা”",
+            })}
+          </Text>
+        ) : null}
         <Badge size="2xsmall" color={status.color}>
           {t(status.label)}
         </Badge>
@@ -305,12 +321,15 @@ function useList<T>(kind: "reviews" | "questions") {
   const q = useQuery({
     queryKey: ["moderation", kind, status, search, offset],
     queryFn: () =>
-      apiGet<Record<string, T[]> & { count: number }>(`/admin/${kind}`, {
-        status: status === "all" ? undefined : status,
-        q: search,
-        limit: PAGE,
-        offset,
-      }),
+      apiGet<Record<string, T[]> & { count: number; answer_names?: AnswerNames }>(
+        `/admin/${kind}`,
+        {
+          status: status === "all" ? undefined : status,
+          q: search,
+          limit: PAGE,
+          offset,
+        },
+      ),
   });
   const update = useMutation({
     mutationFn: (v: { id: string; body: Record<string, unknown> }) =>
@@ -342,6 +361,7 @@ function useList<T>(kind: "reviews" | "questions") {
   return {
     q,
     rows: q.data?.[kind] ?? [],
+    answerNames: q.data?.answer_names,
     update,
     saving: update.isPending || remove.isPending || block.isPending,
     // The server decides (route table); these only hide what a role cannot do.
@@ -488,6 +508,7 @@ function ReviewList() {
  */
 function QuestionRow(props: {
   question: Question;
+  names?: AnswerNames;
   saving: boolean;
   save: (body: Record<string, unknown>) => void;
   remove?: () => void;
@@ -499,6 +520,8 @@ function QuestionRow(props: {
   const published = r.status === "published";
   // "My name" chosen on an answer that is saved under the shop's name: it waits for Save text.
   const nameWaits = !!r.answer && !r.answered_by && answerAs === "staff";
+  // The name customers read with the answer saved from here (issue 1736); null = none can be shown.
+  const publicName = answerAs === "staff" ? props.names?.staff : props.names && t(props.names.shop);
   return (
     <Row
       row={r}
@@ -518,7 +541,7 @@ function QuestionRow(props: {
       block={props.block}
       extra={
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Label htmlFor={`answer-as-${r.id}`} size="small">
               {t({ en: "Answer as", bn: "যার নামে উত্তর" })}
             </Label>
@@ -550,7 +573,25 @@ function QuestionRow(props: {
               </Text>
             ) : r.answer && r.answered_by ? (
               <Text size="small" className="text-ui-fg-subtle">
-                {t({ en: `Shown as ${r.answered_by}`, bn: `${r.answered_by} নামে দেখাচ্ছে` })}
+                {t({
+                  en: `Now shown as ${r.answered_by}`,
+                  bn: `এখন ${r.answered_by} নামে দেখাচ্ছে`,
+                })}
+              </Text>
+            ) : null}
+            {publicName ? (
+              <Text size="small" className="text-ui-fg-subtle" data-testid="public-answer-name">
+                {t({
+                  en: `Customers will see: ${publicName}`,
+                  bn: `গ্রাহকরা দেখবেন: ${publicName}`,
+                })}
+              </Text>
+            ) : props.names && answerAs === "staff" ? (
+              <Text size="small" className="text-ui-fg-error" data-testid="public-answer-name">
+                {t({
+                  en: "Your profile has no name that can be shown. Add your name there (not an email address), or answer as the shop.",
+                  bn: "আপনার প্রোফাইলে দেখানোর মতো নাম নেই। সেখানে নাম দিন (ইমেইল নয়), অথবা দোকানের নামে উত্তর দিন।",
+                })}
               </Text>
             ) : null}
           </div>
@@ -585,6 +626,7 @@ function QuestionList() {
             <QuestionRow
               key={`${r.id}:${r.answer ?? ""}:${r.answered_by ?? ""}`}
               question={r}
+              names={list.answerNames}
               saving={list.saving}
               save={(body) => list.update.mutate({ id: r.id, body })}
               remove={list.remove && (() => list.remove!(r.id))}
