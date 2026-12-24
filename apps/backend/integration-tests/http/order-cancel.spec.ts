@@ -46,6 +46,9 @@ medusaIntegrationTestRunner({
         resetRateLimits();
         await seedRoles(getContainer());
       });
+      afterEach(() => {
+        jest.restoreAllMocks(); // a failed test must not take the next ones with it
+      });
 
       /** A customer's bearer headers for the store API. */
       async function customerHeaders(pk: string) {
@@ -591,15 +594,14 @@ medusaIntegrationTestRunner({
             order_id: order.id,
           });
           expect(again.status).toBeGreaterThanOrEqual(400);
+          // Staff try to take every payment of the order: the money stays taken once.
+          for (const p of now.payments) await post(`/admin/payments/${p.id}/capture`);
           const captured = await sql(
-            `select c.id from capture c join payment p on p.id = c.payment_id
+            `select c.amount::float8 as amount from capture c join payment p on p.id = c.payment_id
               where p.payment_collection_id = ?`,
             [due.id],
           );
-          expect(captured).toHaveLength(1);
-          process.stderr.write(
-            "STATE " + JSON.stringify([edited, res.status, res.data, after, now.payments]) + "\n",
-          );
+          expect(captured).toEqual([{ amount: due.amount }]);
         }
       });
 
@@ -625,9 +627,18 @@ medusaIntegrationTestRunner({
             error.mockRestore();
             return logged.length;
           };
-          const broken = jest
-            .spyOn(module, edited ? "listPaymentCollections" : "authorizePaymentSession")
-            .mockImplementation(down);
+          // Only the repair's own write fails: Medusa's cancel writes collections too.
+          const update = module.updatePaymentCollections.bind(module) as (
+            ...a: unknown[]
+          ) => Promise<never>;
+          const broken = edited
+            ? jest
+                .spyOn(module, "updatePaymentCollections")
+                .mockImplementation(((...args: unknown[]) =>
+                  (args[1] as { status?: string } | undefined)?.status === "not_paid"
+                    ? down()
+                    : update(...args)) as never)
+            : jest.spyOn(module, "authorizePaymentSession").mockImplementation(down);
           expect(await undone()).toBe(1);
           expect(await undone()).toBe(1); // still broken: said again
           broken.mockRestore();
@@ -720,7 +731,7 @@ medusaIntegrationTestRunner({
               `select * from payment_session where id = (select payment_session_id from payment where id = ?)`,
               [gateway],
             ),
-            // Medusa's own cancel closes an uncaptured payment; a captured one stays as it is.
+            // Medusa's own cancel closes an uncaptured payment; with money taken it is refused.
             payment: captured && (await sql(`select * from payment where id = ?`, [gateway])),
           });
           const before = await row();
@@ -734,6 +745,15 @@ medusaIntegrationTestRunner({
           expect(res.status).toBeGreaterThanOrEqual(400);
 
           expect(await row()).toEqual(before);
+          if (captured) {
+            expect(res.status).toBe(409);
+            expect(opened).not.toHaveBeenCalled();
+            opened.mockRestore();
+            const { payments } = await trace(order.id);
+            expect(payments).toHaveLength(2);
+            expect(payments.every((p) => !p.canceled_at && !p.refunds)).toBe(true);
+            continue;
+          }
           expect(opened.mock.calls.map(([, input]) => input.provider_id)).toEqual([COD_PROVIDER]);
           opened.mockRestore();
           const { order: now, payments } = await trace(order.id);
