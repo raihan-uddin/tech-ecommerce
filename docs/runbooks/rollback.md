@@ -2,7 +2,7 @@
 
 Source: `infra/README.md` §3, `infra/scripts/deploy.sh`.
 
-`deploy.sh` rolls back by itself when containers are unhealthy or the smoke test fails. Use this runbook when a release passed those checks but is still bad (wrong prices shown, checkout broken, errors for customers).
+`deploy.sh` rolls back by itself when containers are unhealthy, the smoke test fails, or the API answered from outside before the release and does not within a minute after it. Use this runbook when a release passed those checks but is still bad (wrong prices shown, checkout broken, errors for customers).
 
 **Decide first: is the database the problem?**
 - **Code only** (a bug, a broken page): roll the code back. Orders placed meanwhile are kept. Do this.
@@ -16,6 +16,8 @@ cat /srv/tmebd-prod/previous-release          # the version before this one
 This is a normal deploy of the older version: it backs up first, runs that version's migrations (nothing new to apply), starts it and smoke-tests it.
 
 Then check the shop and the admin by hand, and tell the team which version is live (`cat /srv/tmebd-prod/current-release`).
+
+**The shop answers on the server but not from outside** (Cloudflare error 502 or 1033): look at the tunnel first. In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, every hostname must go to `http://caddy:8080`, the only container the tunnel reaches (issue 1846). `dc logs cloudflared` says whether it is connected. A roll back to a release from before that network needs nothing extra: `TUNNEL_NET` in the env file is then not used, and the empty network that stays behind does no harm.
 
 ## If the bad release changed the database schema
 The older code now runs against a newer schema. Often that works (new columns are ignored). If it does not:

@@ -122,3 +122,78 @@ db_app_role() {
   [[ $role =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || { echo "✖ cannot read the app role from DATABASE_URL" >&2; return 1; }
   echo "$role"
 }
+
+# --- The way in from the internet: Cloudflare -> cloudflared -> Caddy (issue 1846) ---
+
+_ip_int() {
+  local a b c d
+  IFS=. read -r a b c d <<< "$1"
+  echo $(((10#$a << 24) + (10#$b << 16) + (10#$c << 8) + 10#$d))
+}
+
+_nets_overlap() { # <a.b.c.d/len> <a.b.c.d/len>
+  local len=${1#*/} other=${2#*/} shift_by
+  [ "$other" -lt "$len" ] && len=$other
+  shift_by=$((32 - len))
+  [ $(($(_ip_int "${1%/*}") >> shift_by)) -eq $(($(_ip_int "${2%/*}") >> shift_by)) ]
+}
+
+# Why the network between cloudflared and Caddy cannot be created, and returns 1; else returns 0.
+# stdin: "<name> <IPv4 range>" for every Docker network and route of the server. <own>: the name
+# of this installation's own network, which may have the range already.
+tunnel_net_problem() { # <own>
+  local net=${TUNNEL_NET:-10.213.84} own=$1 name range used=""
+  local octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  if [[ ! $net =~ ^$octet\.$octet\.$octet$ ]]; then
+    echo "TUNNEL_NET=$net: use the first three numbers of a private network, e.g. 10.213.84 (production.env.example)"
+    return 1
+  fi
+  while read -r name range || [ -n "$name" ]; do
+    [[ $range =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ ]] || continue
+    [[ $range == */* ]] || range=$range/32
+    if [ "$name $range" = "$own $net.0/29" ]; then return 0; fi
+    if _nets_overlap "$net.0/29" "$range"; then used="$name ($range)"; fi
+  done
+  [ -z "$used" ] && return 0
+  echo "TUNNEL_NET=$net: $net.0/29 is already used on this server by $used. Set TUNNEL_NET in the env file to three other numbers, outside that range"
+  return 1
+}
+
+# Every public hostname of the tunnel must go to Caddy: cloudflared reaches nothing else.
+# stdin: cloudflared's log, which has the list each time Cloudflare sent it (the newest counts).
+# Prints the other targets and returns 1; returns 2 when the log has no list.
+tunnel_other_targets() {
+  local services other
+  services=$(sed -n 's/\\//g; /Updated to new configuration/p' | tail -n 1 \
+    | grep -oE '"service": ?"[^"]*"' | sed -E 's/^"service": ?"//; s/"$//' || true)
+  [ -n "$services" ] || return 2
+  other=$(grep -vxE 'http://caddy:8080/?|http_status:404' <<< "$services" | sort -u || true)
+  [ -n "$other" ] || return 0
+  echo "$other"
+  return 1
+}
+
+outside_status() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://api.$DOMAIN/health" 2>/dev/null || true
+}
+
+# After the switch: does the API answer from outside, through Cloudflare? <before> is what it
+# answered before. Returns 1 (roll back) only when it answered then and does not within a minute
+# now. If it did not answer before either (first install, no DNS yet, a lock before the opening,
+# Cloudflare refusing the server's own request) it only warns: that must never stop a good release.
+# Uses the caller's log().
+check_outside() { # <before>
+  local got end=$((SECONDS + 60))
+  while :; do
+    got=$(outside_status)
+    if [ "$got" = 200 ]; then log "  ✔ https://api.$DOMAIN/health → 200 (from outside)"; return 0; fi
+    [ "$SECONDS" -lt "$end" ] || break
+    sleep 5
+  done
+  if [ "$1" = 200 ]; then
+    log "  ✖ https://api.$DOMAIN/health → $got from outside; it answered 200 before this release"
+    return 1
+  fi
+  log "  ⚠⚠⚠ MANUAL CHECK NEEDED: https://api.$DOMAIN/health → $got from outside, and $1 before this release too."
+  log "  ⚠⚠⚠ Open it in a browser. No answer: infra/README.md §2, the tunnel's public hostnames."
+}
