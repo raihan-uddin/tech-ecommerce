@@ -70,6 +70,14 @@ Our own support account has the Developer role and stays switched off. The Owner
 
 Staff never see or set another person's password. A reset link issued before an account was switched off is not cancelled, but the account answers "switched off" while it is off.
 
+## Staff sign-in log
+
+Sign-ins, wrong passwords, locks, reset links and ended sessions, kept for 180 days. The Owner reads it (`GET /admin/sign-in-log`).
+
+- During a flood of attempts it stops at 100 rows an hour for addresses that are not staff, and at 100 failed sign-ins and 100 reset requests for staff accounts. A row "entries left out" says how many more there were. Staff sign-ins, locks, used reset links and ended sessions are always written.
+- Rows are written just after the answer, so that nobody waits for the log. **When the server stops, rows still waiting are lost, and up to 10 seconds of the "left out" number.** After a restart or a crash, do not read a gap of a few seconds as "nothing happened".
+- `[staff login]` errors in the backend log: `rows are waiting` = the database is too slow to keep up; `sign-in log write failed` = that row is missing, with the error code. Sign-in itself keeps working in both cases.
+
 ## When someone leaves
 
 Same day: [../access/offboarding.md](../access/offboarding.md). In short, the Owner switches the account off in Roles & staff, which signs the person out everywhere.
