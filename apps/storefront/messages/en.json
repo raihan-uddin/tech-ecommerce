@@ -2038,6 +2038,7 @@
     "blockedText": "Fix the problem in the compatibility check to add this package to your cart.",
     "unavailable": "Prices couldn't be loaded. Try again in a moment.",
     "updating": "Updating prices…",
+    "retry": "Try again",
     "sheetBar": "{cameras, plural, one {{n} camera} other {{n} cameras}} · {items, plural, one {{m} item} other {{m} items}}",
     "openPackage": "Show your package",
     "close": "Close",
