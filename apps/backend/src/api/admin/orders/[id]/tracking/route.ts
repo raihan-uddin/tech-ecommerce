@@ -16,7 +16,9 @@ const eta = z
 export const OrderTrackingBody = z
   .object({
     packed: z.boolean().optional(),
-    out_for_delivery: z.boolean().optional(),
+    out_for_delivery: z
+      .literal(false, 'Enter "Out for delivery" on the parcel itself, not on the order.')
+      .optional(),
     eta: eta.optional(),
   })
   .strict()
@@ -26,6 +28,8 @@ export const OrderTrackingBody = z
  * POST /admin/orders/:id/tracking {packed?, out_for_delivery?, eta?} (`orders.fulfil`, issue 789):
  * the order's delivery milestones in `metadata.tracking`. `true` sets the time on the server
  * (kept when already set), `false` clears it; `eta` is a Dhaka day, today or later, or null.
+ * `out_for_delivery` can only be cleared (an older order's mark): it is entered on the parcel now
+ * (POST …/fulfillments/:fulfillment_id/events, issue 483).
  * One change at a time per order (a lock); refused on a cancelled or delivered order and on a
  * store pickup; audited as
  * `order.tracking` with the milestone fields only. Customers see the times and the ETA on their

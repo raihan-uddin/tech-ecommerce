@@ -1,9 +1,11 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { isOwnDelivery } from "../couriers";
+import { bookingOf } from "../courier-api/booking";
+import type { CourierStatus } from "../courier-api/provider";
 import { customerCancelOf } from "../order-cancel";
 import { openOrderChange } from "../order-return";
 import { milestonesOf } from "../order-tracking";
+import { currentEventsOf, parcelStatus, type CurrentEvents } from "../parcel-status";
 import type { EmailRef } from "./order-emails";
 import type { TemplateId } from "./templates";
 
@@ -13,6 +15,8 @@ type OrderNow = {
   /** Read for `staff-return-request` only. */
   open_change?: { change_type?: string | null; created_by?: string | null } | null;
   metadata?: Record<string, unknown> | null;
+  /** What staff entered last about the email's parcel (issue 483). */
+  events: CurrentEvents;
   fulfillments?: ({
     id: string;
     shipped_at?: unknown;
@@ -35,22 +39,31 @@ const testParcel = (o: OrderNow, ref: Partial<EmailRef>) =>
       f?.id === ref.fulfillment_id &&
       !!(f?.metadata?.courier_booking as { sandbox?: unknown } | null | undefined)?.sandbox,
   );
+/** The parcel was delivered or cancelled, or is only a test booking. */
+const parcelGone = (o: OrderNow, ref: Partial<EmailRef>) => {
+  const f = parcelOf(o, ref);
+  return cancelled(o) || !f || !!f.delivered_at || testParcel(o, ref);
+};
 /**
- * The parcel was delivered, cancelled or is on its way back, is only a test booking, or its courier status is one of
- * `newer`: a late email must not follow the email about what happened after it.
+ * An email about a parcel's `status` when that is over: a late email must not follow the email
+ * about what happened after it. By the courier's API: the parcel is over or its status is `newer`.
+ * Otherwise what staff entered has to be the parcel's status still (it may have been withdrawn).
  */
 const parcelPast =
-  (...newer: string[]) =>
-  (o: OrderNow, ref: Partial<EmailRef>) => {
-    const f = parcelOf(o, ref);
-    // A booking left on an own delivery was cancelled at the courier: not this parcel's status.
-    const booking = (isOwnDelivery(f?.metadata?.courier) ? null : f?.metadata?.courier_booking) as
-      { status?: unknown } | null | undefined;
-    const past = [...OVER, ...newer].includes(String(booking?.status));
-    return cancelled(o) || !f || !!f.delivered_at || past || testParcel(o, ref);
+  (status: CourierStatus, newer: CourierStatus) => (o: OrderNow, ref: Partial<EmailRef>) => {
+    if (parcelGone(o, ref)) return true;
+    const f = parcelOf(o, ref)!;
+    const booking = bookingOf(f);
+    if (booking) return [...OVER, newer].includes(booking.status);
+    return parcelStatus(o, f, o.events)?.status !== status;
   };
-const pastShipped = parcelPast("out_for_delivery", "failed_attempt");
-/** Staff ticked "out for delivery" after this parcel was handed over. */
+const pastShipped = (o: OrderNow, ref: Partial<EmailRef>) => {
+  if (parcelGone(o, ref)) return true;
+  const f = parcelOf(o, ref)!;
+  const now = bookingOf(f)?.status ?? o.events.get(f.id)?.status;
+  return !!now && [...OVER, "out_for_delivery", "failed_attempt"].includes(now);
+};
+/** Staff ticked "out for delivery" on the order (before issue 483) after this parcel left. */
 const tickedOut = (o: OrderNow, ref: Partial<EmailRef>) => {
   const shipped = parcelOf(o, ref)?.shipped_at;
   const out = milestonesOf(o.metadata).out_for_delivery_at;
@@ -70,8 +83,8 @@ const OUTDATED: Record<
   "order-placed": cancelled,
   "staff-new-order": cancelled,
   "order-shipped": (o, ref) => pastShipped(o, ref) || tickedOut(o, ref),
-  "order-out-for-delivery": parcelPast("failed_attempt"),
-  "order-delivery-failed": parcelPast("out_for_delivery"),
+  "order-out-for-delivery": parcelPast("out_for_delivery", "failed_attempt"),
+  "order-delivery-failed": parcelPast("failed_attempt", "out_for_delivery"),
   "order-delivered": testParcel,
   // Collected, or staff took the "ready" mark off again.
   "order-ready-for-pickup": (o) =>
@@ -109,8 +122,13 @@ export async function orderEmailOutdated(
     filters: { id: ref.order_id },
   });
   const order = data[0] as unknown as OrderNow | undefined;
-  if (order && template === "staff-return-request") {
+  if (!order) return false;
+  order.events = await currentEventsOf(
+    container,
+    ref.fulfillment_id ? [ref.fulfillment_id] : [],
+  );
+  if (template === "staff-return-request") {
     order.open_change = await openOrderChange(container, ref.order_id);
   }
-  return !!order && outdated(order, ref);
+  return outdated(order, ref);
 }

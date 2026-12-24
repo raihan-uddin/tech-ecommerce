@@ -58,6 +58,10 @@ const CONTACT_MATCH = `(lower(email) = lower(:email) or (cast(:phone as text) is
 /** The return-item actions of the customer's orders: `internal_note` holds the return's note. */
 const RETURN_NOTE_ACTIONS = `action = 'RETURN_ITEM' and internal_note is not null
   and order_id in (select id from "order" where customer_id = :id)`;
+/** Parcel events (issue 483) of the customer's orders: cancelled parcels and withdrawn ones too. */
+const PARCEL_EVENTS_MATCH = `fulfillment_id in
+  (select ofl.fulfillment_id from order_fulfillment ofl join "order" o on o.id = ofl.order_id
+    where o.customer_id = :id)`;
 /**
  * Builder leads (issue 610) are a guest form with a mobile and no email or customer id: matched by
  * the customer's phone only.
@@ -215,6 +219,16 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
       where note is not null group by order_number, note order by created_at`,
     { id: customerId },
   );
+  // What staff entered about the customer's parcels (issue 483), internal notes too: a note can
+  // be about the person. Withdrawn ones are still held, so they are listed.
+  const parcelEvents = await q(
+    `select o.display_id as order_number, e.status, e.branch, e.note, e.happened_at
+       from shipment_event e
+       join order_fulfillment ofl on ofl.fulfillment_id = e.fulfillment_id
+       join "order" o on o.id = ofl.order_id
+      where o.customer_id = ? order by e.happened_at, e.created_at`,
+    [customerId],
+  );
 
   const { id, email, phone, first_name, last_name, company_name, has_account, created_at } =
     customer;
@@ -238,6 +252,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     email_changes: emailChanges,
     email_confirmation: emailConfirmation,
     return_notes: returnNotes,
+    parcel_events: parcelEvents,
     email_opt_outs: emailOptOuts,
   };
 }
@@ -338,6 +353,17 @@ export async function erasePersonalData(
           where note is not null and return_id in
                 (select r.id from "return" r join "order" o on o.id = r.order_id
                   where o.customer_id = :id)`,
+        { id: customerId },
+      ));
+    // Rows that are only a note go completely, before the notes are emptied: a row needs one of the
+    // two (shipment_event_content_check). Status, time and branch stay with the order.
+    out.parcel_notes =
+      (await run(`delete from shipment_event where status is null and ${PARCEL_EVENTS_MATCH}`, {
+        id: customerId,
+      })) +
+      (await run(
+        `update shipment_event set note = null, note_public = false, updated_at = now()
+          where note is not null and ${PARCEL_EVENTS_MATCH}`,
         { id: customerId },
       ));
     out.notifications = await run(
