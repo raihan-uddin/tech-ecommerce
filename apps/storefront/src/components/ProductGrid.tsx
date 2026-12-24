@@ -211,6 +211,7 @@ function ProductItem({
                   save: t("wishlistSaveFor", { title: p.title }),
                   full: t("wishlistFull"),
                   error: t("wishlistError"),
+                  signIn: t("wishlistSignIn"),
                 }}
                 onWishlistPage={!!saved}
                 className={saved ? undefined : "max-md:hidden"}

@@ -5,7 +5,7 @@ Every entry of the admin menu, what it is for, and which roles see it. Use it wh
 - The menu shows a staff member only the entries their role can open. The rest are hidden, so nobody is offered a page that can only say "no access".
 - **Hiding is not the lock.** The server checks every request against the role. A person who types the address of a hidden page gets the page frame and a "no access" answer, never the data.
 - Seeing an entry does not mean being able to change things on it. Many roles can look and not edit. What each role can and cannot do is shown in **Settings → Roles & staff** when you pick a role.
-- The table lists the ten default roles. A role you have changed, or made yourself, sees the entries its own permissions open.
+- The table lists the ten roles. In the admin you give a person one of them; no screen changes what a role may do or makes a new one.
 - **Developer / our support** is our support account. It stays switched off until you switch it on for a support session.
 
 This chapter is checked by an automatic test against the menu rules in the code (`apps/backend/src/lib/rbac/menu.ts`). If the menu, a permission or a default role changes, the test fails until the tables below are updated, so this chapter cannot go out of date.
@@ -18,6 +18,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 |---|---|---|---|
 | Orders | `/orders` | Every order: open one to call the customer, pack, ship, mark paid or delivered. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
 | Order queue | `/order-queue` | Today's work list: new orders to call, pack and hand to the courier, with invoice printing. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
+| Cash on delivery | `/cash-on-delivery` | Delivered parcels whose cash is not recorded yet, by courier or person; record the cash of several orders at once. | Owner, Manager, Accounts |
 | Shipments | `/shipments` | Every parcel and where it is: waiting for a courier, on the way, on hold, delivered or coming back, and the cash couriers still collect. | Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, Accounts, Support (read-only), Developer / our support |
 | Draft Orders | `/draft-orders` | Start an order for a phone or showroom customer before it is confirmed. | Owner, Manager, Order manager, Sales / Showroom, Accounts, Support (read-only), Developer / our support |
 
@@ -67,7 +68,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Home banners | `/home-banners` | The pictures and links on the home page. | Owner, Manager, Content & SEO, Writer, Support (read-only), Developer / our support |
 | Campaign pages | `/campaign-pages` | Sale and campaign landing pages and the offers page. | Owner, Manager, Accounts, Content & SEO, Writer, Support (read-only), Developer / our support |
 | Shop by need | `/shop-by-need` | The "shop by need" tiles on the home page. | Owner, Manager, Content & SEO, Writer, Support (read-only), Developer / our support |
-| Builder rules | `/builder-rules` | Rules and installation prices of the CCTV package builder. | Owner, Manager, Accounts, Developer / our support |
+| Builder rules | `/builder-rules` | Rules and installation prices of the CCTV package builder, and the locks and door parts of the Security builder. | Owner, Manager, Accounts, Developer / our support |
 | Redirects | `/redirects` | Send an old web address to a new one. | Owner, Manager, Content & SEO, Writer, Support (read-only), Developer / our support |
 | SEO Center | `/seo` | Search engine checks: pages hidden from search, missing texts, sitemaps. | Owner, Manager, Content & SEO, Writer, Support (read-only), Developer / our support |
 

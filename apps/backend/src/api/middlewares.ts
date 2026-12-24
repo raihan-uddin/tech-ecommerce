@@ -64,6 +64,7 @@ import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
@@ -77,6 +78,7 @@ import {
 } from "../lib/builder/account";
 import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
+import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { isOwnDelivery } from "../lib/couriers";
@@ -1015,6 +1017,17 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
     },
+    // Runs after core's own body check, so `validatedBody` is there.
+    {
+      matcher: "/admin/product-categories",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
+    },
     {
       matcher: "/admin/brands",
       methods: ["POST"],
@@ -1291,6 +1304,12 @@ export default defineMiddlewares({
       middlewares: [holdOrderLock(orderOfPayment)],
     },
     {
+      // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
+      matcher: "/admin/cod-cash",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ReceiveCodCashBody)],
+    },
+    {
       // Can record a capture too, so the same lock; and only for a session of this order.
       matcher: "/admin/orders/:id/payment-sessions/authorize",
       methods: ["POST"],
@@ -1511,7 +1530,8 @@ export default defineMiddlewares({
         rateLimit({
           name: "payment-ipn",
           windowSec: 900,
-          perIp: 60,
+          // A gateway may send every shop's notifications from a few addresses.
+          perIp: 300,
           perIdentifier: 5,
           identifiers: (req) => {
             const ref = (req.body as { tran_id?: unknown } | undefined)?.tran_id;

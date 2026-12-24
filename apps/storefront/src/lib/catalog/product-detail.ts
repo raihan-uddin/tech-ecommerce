@@ -185,6 +185,16 @@ const specLabelKey = (en: string) =>
 const specLabel = (en: string, locale: Locale) =>
   (locale === "bn" && SPEC_LABELS_BN[specLabelKey(en)]) || en;
 
+/**
+ * An attribute's name, the same word in the spec table, the comparison and the filters (issue
+ * 1818): its Bangla label; without one, never typed or removed by staff, the glossary's word for
+ * the English name; else the English name.
+ */
+export const attributeName = (
+  a: { key: string; label?: { en?: string; bn?: string } | null },
+  locale: Locale,
+) => (locale === "bn" && a.label?.bn) || specLabel(a.label?.en || a.key, locale);
+
 // How a raw enum value's words print when the option has no label (acronyms as in the glossary).
 const ENUM_WORDS: Record<string, string> = {
   ip: "IP",
@@ -223,7 +233,7 @@ function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
     const group = g?.key
       ? { group: { key: g.key, label: localLabel(g.label, locale) || g.key, rank: g.rank } }
       : {};
-    const label = (locale === "bn" && a.label?.bn) || specLabel(a.label?.en || a.key, locale);
+    const label = attributeName(a, locale);
     if (typeof v.value_bool === "boolean") {
       return [{ label, value: null, bool: v.value_bool, ...group }];
     }
