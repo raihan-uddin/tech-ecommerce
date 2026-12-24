@@ -130,6 +130,7 @@ const T = {
     returnedItems: "Returned items",
     adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
+    free: "Free",
     paymentFee: "Payment fee",
     total: "Total",
     deliveryMethod: "Delivery method",
@@ -273,6 +274,7 @@ const T = {
     returnedItems: "ফেরত দেওয়া পণ্য",
     adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
+    free: "ফ্রি",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
     deliveryMethod: "ডেলিভারি পদ্ধতি",
@@ -436,7 +438,11 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
       ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])
       : []),
     ...(o.fulfilment === "delivery"
-      ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
+      ? // Free delivery reads "Free", as on the confirmation page (issue 2106), not ৳0.
+        ([[t.deliveryCharge, o.shipping_total > 0 ? formatPrice(o.shipping_total) : t.free]] as [
+          string,
+          string,
+        ][])
       : []),
     ...(o.payment_fee
       ? ([[`${t.paymentFee} (${o.payment_fee.percent}%)`, formatPrice(o.payment_fee.amount)]] as [

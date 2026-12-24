@@ -154,6 +154,14 @@ describe("timeline", () => {
     ]);
   });
 
+  it("delivered without a parcel on record: sent is done too, never 'not yet' above 'delivered'", () => {
+    const done = tracking({ status: "delivered", delivered_at: "2026-12-04T00:00:00.000Z" });
+    expect(timeline(done, PLACED, null).slice(1)).toEqual([
+      { key: "sent", at: null, done: true },
+      { key: "delivered", at: "2026-12-04T00:00:00.000Z", done: true },
+    ]);
+  });
+
   it("own delivery only: sent, not handed to a courier", () => {
     const own = shipment({ courier: "Own delivery", own_delivery: true });
     const key = (shipments: Shipment[]) => timeline(tracking({ shipments }), PLACED, null)[1]!.key;

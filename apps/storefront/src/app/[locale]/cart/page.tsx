@@ -443,6 +443,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                   login: t("couponLogin"),
                   rate: t("couponRate"),
                   failed: t("error"),
+                  dropped: t("couponDropped", { code: "{code}" }),
                 }}
               />
             </>

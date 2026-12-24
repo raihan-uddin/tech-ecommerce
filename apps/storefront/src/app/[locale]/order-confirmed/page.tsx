@@ -85,6 +85,20 @@ export default async function OrderConfirmedPage({ params }: Props) {
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
   const address = a ? storedAddressText(a, locale, areaName) : "";
+  // Cancelled since it was placed (issue 2106): the page no longer says "confirmed".
+  if (order.status === "canceled") {
+    return (
+      <main id="main" className="mx-auto max-w-page px-gutter py-8">
+        <EmptyState
+          className="rounded-card border border-line-default bg-surface-card"
+          headingLevel={1}
+          title={t("cancelledTitle", { number: String(order.display_id) })}
+          description={tAccount("cancelledNotice")}
+          action={<ButtonLink href={href("/", locale)}>{t("continue")}</ButtonLink>}
+        />
+      </main>
+    );
+  }
   // Just placed: nothing is shipped, ready or delivered yet.
   const steps = timeline(
     {
@@ -187,7 +201,9 @@ export default async function OrderConfirmedPage({ params }: Props) {
 
         <p className="max-w-prose text-body text-fg-secondary">
           {pickup ? t("pickupCall", { phone }) : t("codCall", { phone })}
-          {order.email ? <> {t("emailSent", { email: order.email })}</> : null}
+          {order.email ? (
+            <> {t(pickup ? "emailSentPickup" : "emailSent", { email: order.email })}</>
+          ) : null}
         </p>
 
         <div className="mt-2 flex w-full flex-col items-center justify-center gap-3 md:w-auto md:flex-row">

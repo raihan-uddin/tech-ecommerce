@@ -40,7 +40,7 @@ import {
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
-import { dropUnsent, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
+import { dropUnsent, formDetails, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
 import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
@@ -172,35 +172,38 @@ function Section({ n, title, children }: { n: number; title: string; children: R
  * no order was placed. The page loads again with what was filled in (issue 1847).
  */
 function reloadWithDetails(form: FormData): boolean {
-  const text = (name: string) => String(form.get(name) ?? "");
-  const address = {
-    division: text("address.division"),
-    district: text("address.district"),
-    area: text("address.area"),
-    line: text("address.line"),
-  };
-  const details: CheckoutDefaults = {
-    name: text("name"),
-    phone: text("phone"),
-    email: text("email"),
-    note: text("note"),
-    method: text("method"),
-    ...(form.has("payment") ? { payment: text("payment") as PaymentCode } : {}),
-    ...(Object.values(address).every(Boolean) ? { address } : {}),
-  };
   // Without storage a reload would lose what was typed: the page stays, with the error text.
-  if (keepUnsent(details) && reloadOnce()) return true;
+  if (keepUnsent(formDetails(form)) && reloadOnce()) return true;
   dropUnsent();
   return false;
 }
 
 export function CheckoutForm(p: CheckoutFormProps) {
-  const [unsent, setUnsent] = useState<CheckoutDefaults | null>(null);
+  // `auto`: the page loaded again by itself, and says so. The shopper's own reload says nothing.
+  const [unsent, setUnsent] = useState<{ details: CheckoutDefaults; auto: boolean } | null>(null);
   useEffect(() => {
+    const auto = wasReloaded();
     const kept = takeUnsent<CheckoutDefaults>();
-    if (wasReloaded() && kept) setUnsent(kept);
+    if (kept) setUnsent({ details: kept, auto });
+    // The shopper loads the page again (issue 2106): what is typed is kept for that moment.
+    const keep = () => {
+      const form = document.getElementById(FORM_ID);
+      if (form instanceof HTMLFormElement) keepUnsent(formDetails(new FormData(form)));
+    };
+    window.addEventListener("pagehide", keep);
+    return () => window.removeEventListener("pagehide", keep);
   }, []);
-  return unsent ? <Form key="unsent" {...p} defaults={unsent} reloaded /> : <Form {...p} />;
+  return unsent ? (
+    <Form
+      key="unsent"
+      {...p}
+      defaults={{ ...p.defaults, ...unsent.details }}
+      reloaded={unsent.auto}
+      restored
+    />
+  ) : (
+    <Form {...p} />
+  );
 }
 
 /**
@@ -208,7 +211,10 @@ export function CheckoutForm(p: CheckoutFormProps) {
  * (home delivery only), the payment method the choice allows, note, summary and Place order.
  * Validated in the browser for instant messages and again by the server action.
  */
-function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
+function Form(
+  // `restored`: the same visit of the page, shown again with what was typed.
+  p: CheckoutFormProps & { reloaded?: boolean; restored?: boolean },
+) {
   const t = useTranslations("checkout");
   const tCart = useTranslations("cart");
   const [state, action, pending] = useActionState<PlaceOrderState, FormData>(
@@ -297,7 +303,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   const ga = useRef({ shipping: "", payment: "" });
   const gaCart = () => cartParams({ items: p.items, subtotal: p.subtotal, coupon: p.coupon });
   useEffect(() => {
-    if (!p.reloaded) track("begin_checkout", gaCart());
+    if (!p.restored) track("begin_checkout", gaCart());
     // Once, on arrival.
   }, []);
   const reportShipping = (m: string) => {
