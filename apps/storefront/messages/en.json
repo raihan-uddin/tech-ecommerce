@@ -1056,7 +1056,7 @@
     "showroomPay": "Please pay {amount} at the showroom when you collect your order.",
     "paidOnline": "Paid online",
     "latePaid": "Your payment had already gone through before you cancelled it. It was not cancelled or refunded, and your order is placed. If you do not want this order, please contact us.",
-    "latePaidCall": "Your payment had already gone through before you cancelled it. It was not cancelled or refunded, and your order is placed. If you do not want this order, please call us on {phone}.",
+    "latePaidCall": "Your payment had already gone through before you cancelled it. It was not cancelled or refunded, and your order is placed. If you do not want this order, please call us on <tel>{phone}</tel>.",
     "paidText": "We have received your payment of {amount} through {method}.",
     "gateway": {
       "bkash": "bKash",

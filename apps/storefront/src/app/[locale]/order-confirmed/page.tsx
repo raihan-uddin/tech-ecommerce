@@ -115,7 +115,12 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
       />
       {late && paid ? (
         <FocusedAlert variant="info">
-          {hotline ? t("latePaidCall", { phone: hotline }) : t("latePaid")}
+          {hotline
+            ? t.rich("latePaidCall", {
+                phone: hotline,
+                tel: (number) => <span className="whitespace-nowrap">{number}</span>,
+              })
+            : t("latePaid")}
         </FocusedAlert>
       ) : null}
       <section
