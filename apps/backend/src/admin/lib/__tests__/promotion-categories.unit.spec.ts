@@ -9,6 +9,7 @@ const categories = [
 const rule = (attribute: string, ...values: string[]) => ({
   id: "r1",
   attribute,
+  operator: "in",
   values: values.map((value) => ({ value })),
 });
 const CATEGORY = "items.product.categories.id";
@@ -27,5 +28,12 @@ describe("categoryGaps", () => {
     expect(categoryGaps([rule(CATEGORY, "nvr", "gone")], categories)).toEqual([]);
     expect(categoryGaps([rule("items.product.id", "cam")], categories)).toEqual([]);
     expect(categoryGaps([], categories)).toEqual([]);
+  });
+
+  it("leaves a 'Not In' condition alone: products of its subcategories do get the discount", () => {
+    expect(categoryGaps([{ ...rule(CATEGORY, "cam"), operator: "ne" }], categories)).toEqual([]);
+    expect(categoryGaps([{ ...rule(CATEGORY, "cam"), operator: "eq" }], categories)).toHaveLength(
+      1,
+    );
   });
 });
