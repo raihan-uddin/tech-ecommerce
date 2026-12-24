@@ -101,26 +101,9 @@ PW=$(openssl rand -hex 16)          # a one-time password
 dc run --rm --no-deps medusa-server medusa user -e "$H" -p "$PW"
 ```
 
-Go on only after `User created successfully.` After any other answer do not use this address: start again at a. with another one.
+Go on only after `User created successfully.` After any other answer do not use this address: start again at a. with another one. A failed attempt can leave an account without a role in Roles & staff: the Owner switches it off or deletes it in step 4.
 
-**b. Look, without writing.**
-
-```sh
-dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H"
-```
-
-It lists the active Owners and the account. Compare both with the register. The account must show `role: none` and `Can sign in: yes, two-factor sign-in off`. `Refused: …` says why: no account with exactly this address, the account is switched off, or it is an Owner already.
-
-**c. Give the role.** Only when b. was right.
-
-```sh
-dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H" apply
-```
-
-- It ends with `… is an Owner now.` After an error, run b. again and look which role the account has before you try again.
-- Every Owner there was before gets an email. For each `NOT told by email` line, tell that person yourself.
-
-**d. Hand over the password** on the same call, or through the vault. Never by chat or email, and do not keep it.
+**b. Hand over the password** on the same call, or through the vault. Never by chat or email, and do not keep it. Without a role the account can do nothing yet.
 
 ```sh
 echo "$PW"; unset PW
@@ -128,27 +111,46 @@ echo "$PW"; unset PW
 
 With `ADMIN_ACCESS=on` the new address must get through Cloudflare Access too: the staff sync adds it, without the sync add it by hand ([cloudflare-access.md](cloudflare-access.md)).
 
+**c. Look, without writing.**
+
+```sh
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H"
+```
+
+It lists the active Owners and the account. Compare both with the register. The account must show `role: none` and `Can sign in: yes, two-factor sign-in off`. `Refused: …` says why: no account with exactly this address, the account is switched off, or it is an Owner already.
+
+**d. Give the role**, last. Only when c. was right.
+
+```sh
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H" apply
+```
+
+- It ends with `… is an Owner now.` After an error, run c. again and look which role the account has before you try again.
+- Every Owner there was before gets an email. For each `NOT told by email` line, tell that person yourself.
+
 ### 3. The Owner puts their account in order (on the call with you)
 
 The Owner does this, not we. First, in every case: sign in at `https://admin.<domain>/app` with the helper address and the one-time password.
 
 **Phone and codes lost, password known:**
 
-1. Settings → Roles & staff: switch the own account **off**, then **on** again. This removes the second step, ends every open session of the account, cancels reset links that were not used and cancels the invites it sent that are still waiting (send those again later).
+1. Settings → Roles & staff: switch the own account **off**, then **on** again. This removes the second step, ends every open session of the account, and cancels its unused reset links and the invites it sent that are still waiting (send those again later).
 2. Sign out. Sign in with the own address and password: no code is asked.
 3. In the profile, set up two-factor sign-in with the new phone, and put the new recovery codes in the vault.
 4. Sign out and in once more: now the code of the new app is asked. "Too many requests" means more than 5 two-factor steps in a minute: wait a minute.
 
 **Password forgotten and the shop sends no email:** repair the connector first (Settings → Business & legal → Integrations → transactional email). Then sign out and use *Forgot password* for the own address. Is the phone gone as well? Then do the four steps above too.
 
-**The mailbox of the own address is gone for good:** the helper account becomes the Owner's account. Set a new password with *Forgot password*, set up two-factor sign-in, and switch the **old** account off. It stays off.
+**The mailbox of the own address is gone for good:** the helper account becomes the Owner's account. *Forgot password* needs the shop's email to work: if it does not, repair the connector first, as above. Then set a new password with *Forgot password*, set up two-factor sign-in, put the new recovery codes in the vault, and only then switch the **old** account off. It stays off.
 
 ### 4. Finish
 
-1. Phone or password case: signed in with the own account, the Owner switches the **helper account off** in Settings → Roles & staff.
+1. Phone or password case: signed in with the own account, the Owner switches the **helper account off** in Settings → Roles & staff. An account that a failed attempt left without a role goes off too, or is deleted.
 2. Settings → Roles & staff: the list shows as Owner, switched on, only the people who should be. Check it together.
 3. Settings → Activity log: the Owner reads the new lines. `role.change` has the source *system* and no person (that was the server); then `user.disable`, `user.mfa_reset` (only when a second step was removed) and `user.enable`, by the helper account; at the end `user.disable` for the account that was switched off.
 4. Close the entry in the register: done, when, and that the Owner has checked the log.
+
+**Never switch the helper account on again:** it keeps the Owner role, and its one-time password would work again.
 
 **The second time:** the helper account of the first time still exists and is switched off, so its address cannot be used: `medusa user` fails and the script refuses it. Take another address.
 
