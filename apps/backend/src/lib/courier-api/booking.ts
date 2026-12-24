@@ -10,7 +10,7 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS, isOwnDelivery, parcelBooking } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
-import { COD_PROVIDER } from "../seed-store";
+import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withOrderMetadataLock } from "../order-metadata";
 import { paymentFeeOf } from "../settings/schemas";
 import { ecourierProvider } from "./ecourier";
@@ -165,9 +165,11 @@ export type OrderRow = {
       provider_id?: string;
       captured_at?: unknown;
       canceled_at?: unknown;
+      payment_session_id?: string;
       captures?: { amount: unknown }[] | null;
       refunds?: { amount: unknown }[] | null;
     }[];
+    payment_sessions?: { id: string; provider_id: string; status: string }[] | null;
   }[];
   /** The order's present version: one more after every change. */
   version?: number;
@@ -210,6 +212,10 @@ export const PARCEL_COD_FIELDS = [
   "payment_collections.payments.canceled_at",
   "payment_collections.payments.captures.amount",
   "payment_collections.payments.refunds.amount",
+  "payment_collections.payments.payment_session_id",
+  "payment_collections.payment_sessions.id",
+  "payment_collections.payment_sessions.provider_id",
+  "payment_collections.payment_sessions.status",
 ];
 
 const ORDER_FIELDS = [
@@ -493,6 +499,31 @@ function valueComingBack(order: Pick<CodOrder, "items" | "returns" | "version">)
 export const balanceOf = (order: Pick<CodOrder, "items" | "returns" | "summary" | "version">) =>
   Number(order.summary?.pending_difference ?? NaN) - valueComingBack(order);
 
+/** Paid by hand: opening or closing a payment calls no gateway. */
+export const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
+
+/**
+ * Money of another method than cash on delivery may still arrive: a payment that is not received and
+ * not cancelled, or an online one that was started and has no answer yet. Until then nobody can say
+ * how much cash is due.
+ */
+export function otherMoneyUnsure(order: Pick<CodOrder, "payment_collections">): boolean {
+  const collections = order.payment_collections ?? [];
+  const payments = collections.flatMap((c) => c.payments ?? []);
+  const answered = new Set(payments.map((p) => p.payment_session_id));
+  return (
+    payments.some((p) => p.provider_id !== COD_PROVIDER && !p.captured_at && !p.canceled_at) ||
+    collections
+      .flatMap((c) => c.payment_sessions ?? [])
+      .some(
+        (s) =>
+          !BY_HAND.includes(s.provider_id) &&
+          !answered.has(s.id) &&
+          !["error", "canceled"].includes(s.status),
+      )
+  );
+}
+
 /**
  * The Cash on Delivery money of an order that is not recorded yet (an advance is taken off), or
  * null when it is not certain. It must agree with the order's balance: after an order edit or a
@@ -520,6 +551,7 @@ function openCod(order: CodOrder): { due: number | null; advance: boolean } {
   const balance = Math.round(balanceOf(order));
   if (sum("back") > 0 && (due > 0 || sum("back") >= sum("got"))) return { due: null, advance };
   if (balance <= 0 && sum("open") === 0) return { due: 0, advance }; // all paid, or overpaid
+  if (cod.length && otherMoneyUnsure(order)) return { due: null, advance };
   // Also when the balance was not read (NaN).
   return { due: balance === sum("open") ? due : null, advance };
 }

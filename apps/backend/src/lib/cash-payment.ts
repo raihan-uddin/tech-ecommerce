@@ -16,9 +16,11 @@ import { cashOut, cashOutOf, hasSavedOut, nextToRecord } from "./cash-out";
 import { openAmount, type PaymentWithCash } from "./open-amount";
 import {
   balanceOf,
+  BY_HAND,
   cashMayBeOut,
   cashParcels,
   type FulfilmentRow,
+  otherMoneyUnsure,
   PARCEL_COD_FIELDS,
   type PackLine,
   type ReturnRow,
@@ -30,8 +32,7 @@ import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
 // The open payment of a cash on delivery or showroom order (issues 1708, 1845). Design:
 // docs/architecture/cod-open-payment.md.
 
-/** Paid by hand: opening or closing a payment calls no gateway. */
-export const BY_HAND = [COD_PROVIDER, SHOWROOM_PROVIDER];
+export { BY_HAND };
 
 /** Medusa asks the payment's provider for each change of a session: never a gateway from here. */
 function assertByHand(provider_id: string) {
@@ -109,7 +110,13 @@ type Row = {
   items?: PackLine[];
   returns?: ReturnRow[] | null;
   version?: number;
-  payment_collections?: { id: string; status: string; amount: unknown; payments?: Payment[] }[];
+  payment_collections?: {
+    id: string;
+    status: string;
+    amount: unknown;
+    payments?: Payment[];
+    payment_sessions?: { id: string; provider_id: string; status: string }[];
+  }[];
 };
 
 // Never `total` here: with it Medusa works `pending_difference` out anew and already takes an
@@ -128,11 +135,13 @@ const FIELDS = [
 ];
 
 /**
- * The money of an order paid by hand; null for any other (also paid in two ways, or no payment).
- * `besideOthers`: with a cash on delivery payment that is not cancelled, also when payments of another
- * method stand beside it. `open` is then the cash on delivery part only, and `mixed` is true.
+ * The money of an order paid by hand; null for any other. The one rule for what a cash on delivery
+ * order is: it ever had a cash on delivery payment, also a cancelled one, and also with an online
+ * payment beside it (or a showroom one, while the cash one is not cancelled). `open` is then the cash on
+ * delivery part only, and `owed` what the order owes after all money received. `unsure`: money of the
+ * other payment may still arrive, so no cash payment is opened or closed.
  */
-export async function readCash(container: MedusaContainer, orderId: string, besideOthers = false) {
+export async function readCash(container: MedusaContainer, orderId: string) {
   const { data } = await container
     .resolve(ContainerRegistrationKeys.QUERY)
     .graph({ entity: "order", fields: FIELDS, filters: { id: orderId } });
@@ -140,7 +149,10 @@ export async function readCash(container: MedusaContainer, orderId: string, besi
   if (!order || order.is_draft_order || order.status === "canceled") return null;
   const all = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
   const cod = all.filter((p) => p.provider_id === COD_PROVIDER);
-  const payments = besideOthers && cod.some((p) => !p.canceled_at) ? cod : all;
+  const isCod =
+    cod.some((p) => !p.canceled_at) ||
+    (cod.length > 0 && all.every((p) => p.provider_id !== SHOWROOM_PROVIDER));
+  const payments = isCod ? cod : all;
   const [provider, other] = new Set(payments.map((p) => p.provider_id));
   if (!provider || other || !BY_HAND.includes(provider)) return null;
   const open = payments.filter((p) => !p.canceled_at && !p.captured_at);
@@ -150,7 +162,7 @@ export async function readCash(container: MedusaContainer, orderId: string, besi
     open,
     openTotal: open.reduce((sum, p) => sum + openAmount(p), 0),
     owed: Math.max(0, balanceOf(order)),
-    mixed: payments.length < all.length,
+    unsure: provider === COD_PROVIDER && otherMoneyUnsure(order),
   };
 }
 export type Cash = NonNullable<Awaited<ReturnType<typeof readCash>>>;
@@ -223,7 +235,8 @@ const waitingOf = (order: Row) =>
 /**
  * One open payment of exactly what is owed, or of `out` when that is more; none for 0. Opens the new
  * one before it closes the old one, so a failure never leaves the order without both. Reads the order
- * again, so a second try goes on where the first one stopped. Never captures and never refunds.
+ * again, so a second try goes on where the first one stopped. Never captures and never refunds, and
+ * never touches a payment of another method. null: nothing done, no cash order or `unsure`.
  */
 export async function openExactly(
   container: MedusaContainer,
@@ -232,7 +245,7 @@ export async function openExactly(
   paidLess?: PaidLess,
 ) {
   const cash = await readCash(container, orderId);
-  if (!cash) return null;
+  if (!cash || cash.unsure) return null;
   const { order, provider, open, owed } = cash;
   const target = Math.max(owed, out);
   const due = Math.round(target) > 0;
@@ -427,6 +440,7 @@ export async function recordCollected(
   const before = await readCash(container, orderId);
   const delivered = before?.order.fulfillments?.some((f) => f.delivered_at && !f.canceled_at);
   if (!before || !delivered || before.open.length !== 1 || !wentDown(before)) return false;
+  if (before.unsure) return false;
   const waiting = notAllIn(before);
   if (waiting && !parcelLost) return false;
   const full = same(amount, before.openTotal);
