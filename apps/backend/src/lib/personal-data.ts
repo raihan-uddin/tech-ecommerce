@@ -18,6 +18,8 @@ import { withLocks } from "./stock-lock";
 
 /** What replaces an email in rows that need one (alerts, requests): never deliverable. */
 export const ERASED_EMAIL = "erased@erased.invalid";
+/** What replaces the address or number of a stored notification: nothing is sent to it. */
+export const ERASED_RECIPIENT = "erased";
 
 // Why an erase is refused; nothing has changed then. Shown to the Owner (বাংলা: admin/lib/sdk.ts).
 export const EMAIL_BEING_SENT = "An email is being sent, try again in a minute.";
@@ -452,7 +454,7 @@ export async function erasePersonalData(
     );
     // Before the orders' own email and history go: they say which records are the customer's.
     out.notifications = await run(
-      `update notification n set "to" = 'erased', updated_at = now() where ${OWN_EMAILS}`,
+      `update notification n set "to" = '${ERASED_RECIPIENT}', updated_at = now() where ${OWN_EMAILS}`,
       who,
     );
     out.orders = await run(

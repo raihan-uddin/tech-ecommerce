@@ -188,7 +188,7 @@ function PaymentDemo({ bn }: { bn: boolean }) {
           {
             value: "cod",
             title: bn ? "ক্যাশ অন ডেলিভারি" : "Cash on Delivery",
-            description: bn ? "পণ্য হাতে পেয়ে নগদে পেমেন্ট" : "Pay cash when it arrives",
+            description: bn ? "পণ্য হাতে পেয়ে ক্যাশে পেমেন্ট" : "Pay cash when it arrives",
             icon: <IconPackage size={16} />,
           },
         ]}
