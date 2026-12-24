@@ -9,7 +9,7 @@ test.use({ storageState: staffState("owner") });
 // Each test places, packs and edits its own order first.
 test.setTimeout(60_000);
 
-/** An order of `quantity` that left the shop, was changed to `to`, and was delivered. */
+/** An order of `quantity` left the shop and was delivered. More: edited on its way. Less: returned. */
 async function changedOnItsWay(quantity: number, to: number) {
   const owner = await staffApi("owner");
   const product = await createProduct(owner, {
@@ -23,7 +23,8 @@ async function changedOnItsWay(quantity: number, to: number) {
     await post(`/admin/order-edits/${id}/confirm`);
   };
   const path = `/admin/orders/${id}`;
-  const post = async (to: string, data: object = {}) => ok(await owner.post(to, { data }));
+  const post = async <T = unknown>(to: string, data: object = {}) =>
+    ok<T>(await owner.post(to, { data }));
   const read = async () =>
     (
       await ok<{
@@ -41,8 +42,20 @@ async function changedOnItsWay(quantity: number, to: number) {
     labels: [{ tracking_number: "E2ECASH1", tracking_url: "", label_url: "" }],
     additional_data: { courier: "Pathao" },
   });
-  await setQuantity(item, to);
+  if (to > quantity) await setQuantity(item, to);
   await post(`${parcel}/mark-as-delivered`);
+  if (to < quantity) {
+    const { return: back } = await post<{ return: { id: string } }>("/admin/returns", {
+      order_id: id,
+    });
+    const goods = { items: [{ id: item, quantity: quantity - to }] };
+    const path = `/admin/returns/${back.id}`;
+    await post(`${path}/request-items`, goods);
+    await post(`${path}/request`);
+    await post(`${path}/receive`);
+    await post(`${path}/receive-items`, goods);
+    await post(`${path}/receive/confirm`);
+  }
   const status = async () =>
     (
       await ok<{ order: { payment_status: string } }>(

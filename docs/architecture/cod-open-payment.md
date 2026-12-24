@@ -69,7 +69,8 @@ lists show 10,080 until the goods are received, then "Check", as owed and open d
 own "Capture" asks for all 15,080: refused (409) with a text that names the right button. Any other
 amount is refused too.
 
-**Total down after the parcel left** (10,080 open, 5,080 owed): the courier was told 10,080, but whoever
+**Total down after the parcel left** (10,080 open, 5,080 owed; goods came back, or a credit line.
+Medusa refuses an edit below what is packed): the courier was told 10,080, but whoever
 is at the door, above all our own people, may collect the new 5,080. Our records cannot know, so staff
 say which of the two the customer paid: `POST /admin/orders/:id/cash-collected` (`payments.mark_paid`), under the
 order's lock, once. All 10,080: the order then shows −5,000 and the Owner refunds it. Only 5,080: the

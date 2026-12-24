@@ -201,13 +201,27 @@ medusaIntegrationTestRunner({
             amount: number | null;
           }[]
         ).map((r) => [r.order_id, r.amount]);
-      /** The parcel left to collect `(quantity × 5,000) + 80`, then the order went down to `to`. */
+      const bringBack = async (id: string, quantity: number) => {
+        const r = await beginReturn(id, quantity);
+        await post(`/admin/returns/${r.id}/request`);
+        await receive(r);
+      };
+      const credit = (id: string, amount: number) =>
+        post(`/admin/orders/${id}/credit-lines`, {
+          amount,
+          reference: "goodwill",
+          reference_id: "test",
+        });
+      /**
+       * The parcel left to collect `(quantity × 5,000) + 80`; `to` stay with the customer, the rest
+       * came back. (Medusa refuses an edit below what is packed.)
+       */
       const lowered = async (quantity: number, to: number) => {
         const id = await newOrder(quantity);
         const parcel = await pack(id, quantity);
         await parcel.ship();
-        await edit(id, to);
         await parcel.deliver();
+        await bringBack(id, quantity - to);
         return id;
       };
 
@@ -296,8 +310,7 @@ medusaIntegrationTestRunner({
         const r = await beginReturn(id, 1);
         await post(`/admin/returns/${r.id}/request`);
         await receive(r);
-        const credit = { amount: 80, reference: "goodwill", reference_id: "test" };
-        await post(`/admin/orders/${id}/credit-lines`, credit);
+        await credit(id, 80);
         expect(await money(id)).toEqual({ owed: 0, open: [5080], recorded: 0, waiting: 0 });
 
         const list = async () => (await api.get("/admin/cod-cash", opts())).data;
@@ -384,7 +397,7 @@ medusaIntegrationTestRunner({
         expect((await collected(second.id, 5080)).status).toBe(200);
         expect(await money(second.id)).toEqual({ owed: 0, open: [], recorded: 5080, waiting: 0 });
         // Up later: an ordinary open amount, with no choice between two.
-        await edit(second.id, 3);
+        await edit(second.id, 4);
         const { open, owed } = (await choice(second.id)) as { open: number; owed: number };
         expect(open).toBe(owed);
         expect((await money(second.id)).open).toEqual([owed]);
@@ -400,8 +413,8 @@ medusaIntegrationTestRunner({
         const { id } = order;
         const parcel = await pack(id, 3);
         await parcel.ship();
-        await edit(id, 1);
         await parcel.deliver();
+        await bringBack(id, 2);
         expect((await collected(id, 5080)).status).toBe(200);
 
         const [invoice] = await buildInvoices(getContainer(), [id], "en");
@@ -480,7 +493,7 @@ medusaIntegrationTestRunner({
         expect((await collected("order_unknown", 5080)).status).toBe(409);
         const onItsWay = await newOrder(2);
         await (await pack(onItsWay, 2)).ship();
-        await edit(onItsWay, 1);
+        await credit(onItsWay, 5000);
         expect((await collected(onItsWay, 5080)).status).toBe(409);
         expect((await money(onItsWay)).open).toEqual([10080]);
         expect((await money(id)).open).toEqual([10080]);
@@ -751,17 +764,17 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toEqual({ owed: 15080, open: [15080], recorded: 0, waiting: 0 });
       });
 
-      it("a payment left closed by a failed change is opened again for what is owed now", async () => {
+      it("a payment left closed by a failed repair is opened again for what is owed now", async () => {
         const id = await newOrder(2);
-        const down = jest
-          .spyOn(getContainer().resolve(Modules.PAYMENT), "createPaymentCollections")
-          .mockRejectedValue(new Error("test failure"));
-        await post(`/admin/orders/${id}/credit-lines`, {
-          amount: 500,
-          reference: "goodwill",
-          reference_id: "test",
-        });
-        down.mockRestore();
+        const module = getContainer().resolve(Modules.PAYMENT);
+        const failing = async (step: "authorizePaymentSession" | "createPaymentCollections") => {
+          const fail = jest.spyOn(module, step);
+          for (let i = 0; i < 3; i++) fail.mockRejectedValueOnce(new Error("test failure"));
+          await (step === "authorizePaymentSession" ? undoneCancel(id) : credit(id, 500));
+          fail.mockRestore();
+        };
+        await failing("authorizePaymentSession");
+        await failing("createPaymentCollections");
         expect(await money(id)).toMatchObject({ owed: 9580, open: [] });
         await undoneCancel(id);
         expect(await money(id)).toEqual({ owed: 9580, open: [9580], recorded: 0, waiting: 0 });
@@ -769,6 +782,19 @@ medusaIntegrationTestRunner({
         expect(await money(id)).toEqual({ owed: 0, open: [], recorded: 9580, waiting: 0 });
         const { payment_collections } = await payments(id);
         expect(payment_collections.at(-1)).toMatchObject({ status: "completed", amount: 9580 });
+      });
+
+      it("a credit line whose new payment cannot be opened: the old payment stays", async () => {
+        const id = await newOrder(2);
+        const fail = jest
+          .spyOn(getContainer().resolve(Modules.PAYMENT), "authorizePaymentSession")
+          .mockRejectedValue(new Error("test failure"));
+        await credit(id, 500);
+        fail.mockRestore();
+        expect(await money(id)).toMatchObject({ owed: 9580, open: [10080], recorded: 0 });
+        // The next change puts it right.
+        await credit(id, 500);
+        expect(await money(id)).toEqual({ owed: 9080, open: [9080], recorded: 0, waiting: 0 });
       });
 
       it("a role that may not edit orders is refused, and nothing changes", async () => {
