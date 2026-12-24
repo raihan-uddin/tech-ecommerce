@@ -40,6 +40,8 @@ beforeEach(() => {
         status,
         headers: { "content-type": "application/json" },
       });
+    if (url.pathname === "/store/orders/placed" && answer.body === "<html>")
+      return new Response("<html>", { status: 200, headers: { "content-type": "text/html" } });
     if (url.pathname === "/store/orders/placed") return json(answer.body, answer.status);
     if (url.pathname === "/store/carts/cart_1")
       return json({ cart: { id: "cart_1", completed_at: "2026-12-24T00:00:00Z", items: [{}] } });
@@ -82,15 +84,28 @@ it("opens the confirmation of that order; nothing is placed or paid again", asyn
   expect(calls.some((c) => /complete|payment/.test(c.path))).toBe(false);
 });
 
-it.each([404, 429])("%i: nothing to show, and nothing is remembered", async (status) => {
-  answer = { status, body: { type: "x", message: "x" } };
+it("404: nothing to show, and nothing is remembered", async () => {
+  answer = { status: 404, body: { type: "x", message: "x" } };
   expect(await press()).toEqual({ status: "empty" });
   expect(jar.has("tn_order")).toBe(false);
 });
 
-it("the backend does not answer: call us, never 'could not place'", async () => {
-  answer = { status: 503, body: { message: "down" } };
-  expect(await press()).toEqual({ status: "unsure" });
+// The backend did not say whether there is an order: call us, whatever the page said before.
+it.each([
+  ["401", 401, { message: "x" }],
+  ["403", 403, { message: "x" }],
+  ["429, asked too often", 429, { message: "x" }],
+  ["500", 500, { message: "x" }],
+  ["503", 503, { message: "down" }],
+  ["an empty answer", 200, {}],
+  ["null", 200, null],
+  ["an unknown state", 200, { status: "x" }],
+  ["text instead of JSON", 200, "<html>"],
+])("no clear answer (%s): the order may exist, call us", async (_name, status, body) => {
+  answer = { status, body };
+  for (const prev of ["idle", "noAnswer"] as const)
+    expect(await press("en", { status: prev })).toEqual({ status: "unsure" });
+  expect(jar.has("tn_order")).toBe(false);
 });
 
 // Issue 1976: an order without its payment record is not shown as placed.

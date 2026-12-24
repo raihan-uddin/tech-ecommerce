@@ -181,8 +181,8 @@ const LOOKUP_MS = 15_000;
 
 /**
  * What this browser's cart became, when the answer to "Place order" never arrived (issue 1847):
- * its order, or how far that is; null when there is none to show. The backend checks the phone, or
- * the customer's session (apps/backend src/api/store/orders/placed).
+ * its order, or how far that is; null when there is none to show; throws when the backend did not
+ * say. The backend checks the phone, or the customer's session (apps/backend src/api/store/orders/placed).
  */
 async function orderOfThisCart(
   phone: string,
@@ -190,23 +190,26 @@ async function orderOfThisCart(
   const cart_id = await cartInBrowser();
   if (!cart_id) return null;
   try {
-    const found = await medusa().client.fetch<
-      | { status: "running" | "unfinished" }
-      | { status?: undefined; order_id: string; order_token: string | null; pickup: boolean }
-    >("/store/orders/placed", {
+    const found = await medusa().client.fetch<{
+      status?: unknown;
+      order_id?: unknown;
+      order_token?: string | null;
+      pickup?: boolean;
+    } | null>("/store/orders/placed", {
       method: "POST",
       body: { cart_id, phone },
       headers: await backendClientHeaders(),
       signal: AbortSignal.timeout(LOOKUP_MS),
     });
-    if (found.status) return found.status;
+    if (found?.status === "running" || found?.status === "unfinished") return found.status;
+    if (typeof found?.order_id !== "string") throw new Error("unclear answer");
     return {
-      order: { orderId: found.order_id, token: found.order_token, guestReturn: false },
-      pickup: found.pickup,
+      order: { orderId: found.order_id, token: found.order_token ?? null, guestReturn: false },
+      pickup: found.pickup === true,
     };
   } catch (err) {
-    // 404: nothing to show. 429: asked too often. Neither says more to the shopper.
-    if (err instanceof FetchError && (err.status === 404 || err.status === 429)) return null;
+    // Only this one is a clear "no order". Any other (429: asked too often) says nothing.
+    if (err instanceof FetchError && err.status === 404) return null;
     throw err;
   }
 }

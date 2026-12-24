@@ -136,7 +136,9 @@ describe("Place Order", () => {
     ["running", () => json({ status: "running" }), "noAnswer"],
     ["unfinished", () => json({ status: "unfinished" }), "unfinished"],
     ["not there", () => json({ type: "not_found", message: "" }, 404), "noAnswer"],
-    ["not known", lost, "unsure"],
+    ["not known (no connection)", lost, "unsure"],
+    ["not known (asked too often)", () => json({ message: "" }, 429), "unsure"],
+    ["not known (unclear answer)", () => json({}), "unsure"],
   ])("no answer to the last step, and the order is %s", async (_name, state, shown) => {
     for (const none of [lost, locked]) {
       jar.set("tn_cart", "cart_1");

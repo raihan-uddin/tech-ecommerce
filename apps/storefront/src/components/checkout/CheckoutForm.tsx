@@ -876,7 +876,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
                   {" "}
                   <a
                     href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
-                    className="font-semibold underline"
+                    className="font-semibold whitespace-nowrap underline"
                   >
                     {p.help.phone}
                   </a>
