@@ -4,11 +4,10 @@ import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import type { CctvAnswers, Picks } from "@technova/clients/builder";
 import { refresh } from "next/cache";
-import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { CART_COOKIE, hasPayment } from "../cart.ts";
+import { cartId as cartInBrowser, hasPayment } from "../cart.ts";
 import { newCart, onOwnCart, renewCart, usableCart } from "../cart-session.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
@@ -17,7 +16,9 @@ import { routing } from "../../i18n/routing.ts";
 import { listWishlist } from "../account.ts";
 import { toCardProduct } from "../catalog/products.ts";
 import { getOnlyVariantId, getProductsByIds } from "../data/products.ts";
+import { backendUrl } from "../backend-path.ts";
 import { serverEnv } from "../env.ts";
+import { isId } from "../id.ts";
 import { medusa } from "../medusa.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
@@ -73,7 +74,7 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
     const item = { variant_id: variantId, quantity };
     // The shopper's IP (per-shopper rate limit) and customer session, not the server's.
     const headers = await backendClientHeaders();
-    const existing = (await cookies()).get(CART_COOKIE)?.value;
+    const existing = await cartInBrowser();
     let cart;
     try {
       ({ cart } = await onOwnCart(existing ?? (await newCart(headers)), headers, (id) =>
@@ -275,7 +276,7 @@ export async function addBuilderPackage(input: PackageInput): Promise<PackageSta
 
 /** "Remove package" (P-09): every line of the package goes, never one part alone. */
 export async function removePackage(_prev: LineState, form: FormData): Promise<LineState> {
-  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const cartId = await cartInBrowser();
   const id = form.get("package_id");
   if (!cartId || typeof id !== "string" || !/^pkg_[a-f0-9]{8,32}$/.test(id)) {
     return { status: "error" };
@@ -336,9 +337,9 @@ async function lineCall(
     h: Record<string, string>,
   ) => Promise<HttpTypes.StoreCart | undefined>,
 ): Promise<LineState> {
-  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const cartId = await cartInBrowser();
   const lineId = form.get("line_id");
-  if (!cartId || typeof lineId !== "string" || !lineId) return { status: "error" };
+  if (!cartId || !isId(lineId)) return { status: "error" };
   try {
     const headers = await backendClientHeaders();
     const cart = await onOwnCart(cartId, headers, (id, line) => call(id, line(lineId), headers));
@@ -371,7 +372,7 @@ export async function removeLine(_prev: LineState, form: FormData): Promise<Line
 
 /** Removes every line item in the current cart (T-06 "Clear Cart" action, #908). */
 export async function clearCart(): Promise<LineState> {
-  const existing = (await cookies()).get(CART_COOKIE)?.value;
+  const existing = await cartInBrowser();
   if (!existing) return { status: "idle" };
   try {
     const headers = await backendClientHeaders();
@@ -433,26 +434,23 @@ async function couponCall(
   renewed?: string,
 ): Promise<CouponState> {
   const failed = (): CouponState => ({ status: "error", reason: "failed", at: Date.now() });
-  const cartId = renewed ?? (await cookies()).get(CART_COOKIE)?.value;
+  const cartId = renewed ?? (await cartInBrowser());
   if (!cartId) return failed();
   try {
     const env = serverEnv();
-    const res = await fetch(
-      `${env.MEDUSA_BACKEND_URL}/store/carts/${encodeURIComponent(cartId)}/coupon`,
-      {
-        method,
-        cache: "no-store",
-        headers: {
-          "content-type": "application/json",
-          ...(env.MEDUSA_PUBLISHABLE_KEY
-            ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
-            : {}),
-          // The shopper's IP: the backend limits wrong codes per shopper, not per server.
-          ...(await backendClientHeaders()),
-        },
-        ...(code === undefined ? {} : { body: JSON.stringify({ code }) }),
+    const res = await fetch(backendUrl(`/store/carts/${encodeURIComponent(cartId)}/coupon`), {
+      method,
+      cache: "no-store",
+      headers: {
+        "content-type": "application/json",
+        ...(env.MEDUSA_PUBLISHABLE_KEY
+          ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
+          : {}),
+        // The shopper's IP: the backend limits wrong codes per shopper, not per server.
+        ...(await backendClientHeaders()),
       },
-    );
+      ...(code === undefined ? {} : { body: JSON.stringify({ code }) }),
+    });
     if (res.ok) {
       refresh();
       return { status: "idle" };

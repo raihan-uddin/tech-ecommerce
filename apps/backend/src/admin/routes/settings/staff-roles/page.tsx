@@ -20,6 +20,7 @@ import { EllipsisHorizontal } from "@medusajs/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
+import { ScrollTable } from "../../../components/scroll-table";
 import { shortDay } from "../../../lib/dates";
 import { useLang } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
@@ -512,7 +513,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
         langSwitch={false}
         level="h2"
       />
-      <Table>
+      <ScrollTable label={{ en: "Waiting invites", bn: "অপেক্ষায় থাকা আমন্ত্রণ" }}>
         <Table.Body>
           {pending.map((i) => {
             const role = roles.find((r) => r.key === inviteRoles?.roles[i.id]);
@@ -554,7 +555,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
             );
           })}
         </Table.Body>
-      </Table>
+      </ScrollTable>
     </Container>
   );
 }
@@ -604,7 +605,7 @@ const StaffRolesPage = () => {
             <Text className="text-ui-fg-error">{t(errorText(staffQ.error))}</Text>
           </div>
         )}
-        <Table>
+        <ScrollTable label={{ en: "Staff", bn: "স্টাফ" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>
@@ -626,7 +627,7 @@ const StaffRolesPage = () => {
               />
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       </Container>
       <PendingInvites roles={roles} canManage={assignable.length > 0} />
     </div>
