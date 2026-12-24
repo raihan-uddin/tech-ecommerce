@@ -3,6 +3,7 @@
 import { Button } from "@technova/ui";
 import { useActionState } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /**
@@ -41,7 +42,7 @@ export function CardAdd({
    */
   tall?: boolean;
 }) {
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(safeAdd(addToCart), {
     status: "idle",
   });
   return (
