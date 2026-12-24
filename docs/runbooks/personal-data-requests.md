@@ -36,7 +36,11 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 
 **Time limit.** If one step takes longer than 20 seconds, the erase is stopped and nothing is erased. Try again later; if it happens again, tell the developer.
 
-**Erase remaining data.** On a customer who was erased before, the button has this name. Use it after a restored backup, when an order still came in for the customer, or when the shop has since learned to erase more. **After the update with this button, erase every customer who was erased with an older version once more.**
+**Erase remaining data.** On a customer who was erased before, the button has this name. Use it after a restored backup, when an order still came in for the customer, or when the shop has since learned to erase more. **After the update with this button, erase every customer who was erased with an older version once more:** Settings → Activity log, record type `customer`, the lines `customer.erase`: **Details** has a link to the customer's page (or to an order, when the record was deleted).
+
+**Deleting from the menu is refused (issue 2010).** Medusa's own **Delete** on a customer's page answers every role with a message and deletes nothing: it would leave the details on the orders. Use **Erase customer**, and only when the customer asked for it. A double or a test customer stays in the list.
+
+**A customer who was deleted from the list before that** has no page any more. The Owner opens any of their orders: the card **Personal data** is there, with the same export, the same checks and the same erase for all of their orders. A deleted customer without an order has no card anywhere: ask the developer, who calls the same erase route (`POST /admin/customers/<id>/erase`) with the customer's id.
 
 The card lists what is still open. Read it before you erase:
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { removeCustomerAccountWorkflow } from "@medusajs/medusa/core-flows";
 import { emailHash } from "../../src/lib/email-opt-out";
 import {
   CHECKOUT_RUNNING,
@@ -601,6 +602,80 @@ medusaIntegrationTestRunner({
           headers: { authorization, "x-publishable-api-key": pk },
         };
       }
+
+      it("deleting from the menu is refused; a customer deleted before is still exported and erased, all orders", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager");
+        const staff = { headers: owner.headers, ...ok };
+        const option = { option: DELIVERY_DHAKA, provider: COD_PROVIDER };
+        const { seeded } = await placeOrder(api, container, option);
+        const who = await signUp(
+          "01712345070",
+          "gone@example.test",
+          "Selina",
+          seeded.publishableKey,
+        );
+        await api.post(
+          "/store/customers/me/addresses",
+          { first_name: "Selina", address_1: "Lane 90", city: "Dhaka", country_code: "bd" },
+          { headers: who.headers },
+        );
+        const orders: string[] = [];
+        for (const address_1 of ["Lane 91", "Lane 92"]) {
+          const { order } = await placeOrder(api, container, {
+            ...option,
+            authorization: who.authorization,
+            email: "gone@example.test",
+            address: { first_name: "Selina", address_1, phone: "01712345070" },
+          });
+          orders.push(order.id);
+        }
+
+        const path = `/admin/customers/${who.id}`;
+        const refused = await api.delete(path, staff);
+        expect([refused.status, refused.data.message]).toEqual([
+          403,
+          expect.stringMatching(/use “Erase customer”.* \/ .*“গ্রাহকের তথ্য মুছুন”/),
+        ]);
+        const other = await api.delete(path, { headers: manager.headers, ...ok });
+        expect([other.status, other.data.message]).toEqual([
+          403,
+          expect.stringMatching(/Tell the Owner\. \/ .*মালিককে জানান/),
+        ]);
+        expect((await api.get(path, staff)).status).toBe(200);
+
+        // Deleted before that: the record is gone, the details on the orders are not.
+        await removeCustomerAccountWorkflow(container).run({ input: { customerId: who.id } });
+        expect((await api.get(path, staff)).status).toBe(404);
+        const { data: shown } = await api.get(
+          `/admin/orders/${orders[0]}?fields=customer_id,*customer`,
+          staff,
+        );
+        expect(shown.order.customer_id).toBe(who.id);
+        expect(shown.order.customer ?? null).toBeNull(); // so the order page shows the card
+        const points = async () => (await api.get(`${path}/open-points`, staff)).data.open_points;
+        const first = await points();
+        expect(first).toMatchObject({ deleted: true, last_order_id: orders[1], erased: false });
+        expect(first.open_orders).toHaveLength(2);
+        const held = await api.get(`${path}/personal-data`, staff);
+        expect(held.data.orders).toHaveLength(2);
+        expect(held.data.addresses).toEqual([expect.objectContaining({ address_1: "Lane 90" })]);
+
+        // The same checks as for any other customer.
+        expect((await eraseCustomer(api, who.id, owner.headers)).status).toBe(400);
+        for (const id of orders) {
+          expect((await api.post(`/admin/orders/${id}/cancel`, {}, staff)).status).toBe(200);
+        }
+        expect((await eraseCustomer(api, who.id, manager.headers)).status).toBe(403);
+        const done = await eraseCustomer(api, who.id, owner.headers);
+        expect([done.status, done.data.erased?.orders]).toEqual([200, 2]);
+        expect(await columnsWith(["Selina", "gone@example.test", "Lane 9", "01712345070"])).toEqual(
+          [],
+        );
+        expect(await points()).toMatchObject({ deleted: true, erased: true });
+        expect(await audit("customer.erase")).toHaveLength(1);
+      });
 
       it("erase: no text column of the database holds the customer's details afterwards", async () => {
         const container = getContainer();

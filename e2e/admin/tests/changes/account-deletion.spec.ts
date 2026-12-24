@@ -71,4 +71,15 @@ test("a deletion request: listed, closed without deleting, asked again and erase
     await owner.get(`/admin/customers/${id}?fields=email`),
   );
   expect(customer.email).toBeNull();
+
+  // Without a name to search for, the Activity log leads back to the page (issue 2010).
+  await page.goto("/app/settings/activity-log", { waitUntil: "domcontentloaded" });
+  await page
+    .getByRole("row", { name: /customer\.erase/ })
+    .first()
+    .getByRole("button")
+    .click();
+  await page.getByRole("link", { name: "Open customer" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/customers/${id}$`));
+  await expect(card.getByRole("button", { name: "Erase remaining data" })).toBeVisible();
 });

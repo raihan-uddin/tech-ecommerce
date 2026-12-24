@@ -59,16 +59,17 @@ const qOf = async (pg: Pg, sql: string, bindings: Record<string, unknown>) =>
   (await pg.raw(sql, bindings)).rows;
 
 /** The customer's id, email and phone for a personal-data action; 404 when there is none. */
-export const personalDataCustomer = (container: MedusaContainer, id: string): Promise<Who> =>
+export const personalDataCustomer = (container: MedusaContainer, id: string) =>
   customerOf(pgOf(container), id);
 
 type Who = { id: string; email: string | null; phone: string | null };
 
+/** Also a customer record that was deleted (issue 2010): the details on their orders are still there. */
 async function customerOf(pg: Pg, id: string): Promise<Who & Record<string, unknown>> {
   const { rows } = await pg.raw(
     `select id, email, phone, first_name, last_name, company_name, has_account, metadata,
-            created_at
-       from customer where id = ? and deleted_at is null`,
+            created_at, deleted_at
+       from customer where id = ?`,
     [id],
   );
   if (!rows[0]) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Customer not found");
@@ -158,7 +159,8 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     `select address_name, first_name, last_name, company, phone, address_1, address_2, city,
             province, postal_code, country_code, is_default_shipping, is_default_billing,
             created_at
-       from customer_address where customer_id = ? and deleted_at is null order by created_at`,
+       from customer_address
+      where customer_id = ? and (deleted_at is null or address_1 is not null) order by created_at`,
     [customerId],
   );
   const logins = await q(
@@ -701,9 +703,14 @@ export async function erasePersonalData(
       ...quotations.rows.map((r) => r.pdf_file_id),
     ]);
     out.quotations = quotations.rowCount ?? quotations.rows.length;
+    // Deleting the customer record deleted its addresses with it, but kept what they say.
     out.customer_addresses = await run(
-      `update customer_address set ${blankAddress}, address_name = null, deleted_at = now()
-        where customer_id = :id and deleted_at is null`,
+      `update customer_address set ${blankAddress}, address_name = null,
+              deleted_at = coalesce(deleted_at, now())
+        where customer_id = :id
+          and (deleted_at is null
+               or coalesce(address_name, first_name, last_name, company, phone, address_1, address_2,
+                           postal_code) is not null)`,
       { id: customerId },
     );
     // No more sign-in: the login rows are the phone and email themselves.

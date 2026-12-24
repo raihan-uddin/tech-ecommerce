@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import { removeCustomerAccountWorkflow } from "@medusajs/medusa/core-flows";
 import { requestDeletion } from "../../src/lib/account-deletion-request";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -536,7 +537,10 @@ medusaIntegrationTestRunner({
         const admin = { headers: owner.headers, ...ok };
         const data = (await api.get(`/admin/customers/${rahim.id}/personal-data`, admin)).data;
         expect(data.deletion_request).toEqual([{ locale: "en", created_at: expect.any(String) }]);
-        expect((await api.delete(`/admin/customers/${rahim.id}`, admin)).status).toBe(200);
+        // Refused in the admin (issue 2010); code can still do it.
+        expect((await api.delete(`/admin/customers/${rahim.id}`, admin)).status).toBe(403);
+        expect(await requests()).toHaveLength(1);
+        await removeCustomerAccountWorkflow(container).run({ input: { customerId: rahim.id } });
         expect(await requests()).toHaveLength(0);
       });
     });

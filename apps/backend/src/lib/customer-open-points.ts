@@ -14,6 +14,12 @@ import { named, openOrders, personalDataCustomer } from "./personal-data";
 // IDX_order_customer_id, except the search for other records of the same person.
 
 export type OpenPoints = {
+  /** The customer record was deleted (issue 2010); its details may still be on the orders. */
+  deleted: boolean;
+  /** Of a deleted record: the newest order. Its page has the card, the customer has no page. */
+  last_order_id: string | null;
+  /** The personal data was erased before. */
+  erased: boolean;
   /** The customer's open request to delete the account; its id goes with the erase. */
   request: DeletionRequest | null;
   /** Numbers of orders that are neither delivered nor cancelled: the erase is refused. */
@@ -62,7 +68,7 @@ export async function customerOpenPoints(
   const who = named(customer);
   const rows = async (sql: string, bindings: unknown) => (await pg.raw(sql, bindings)).rows;
 
-  const [request, mail, open, returns, money, warranty, others] = await Promise.all([
+  const [request, mail, open, returns, money, warranty, others, [last]] = await Promise.all([
     openDeletionRequest(container, customerId),
     requestEmail(container, customerId),
     openOrders(pg, customerId),
@@ -127,6 +133,12 @@ export async function customerOpenPoints(
         order by created_at, id`,
       who,
     ),
+    rows(
+      `select id from "order"
+        where customer_id = ? and deleted_at is null and is_draft_order = false
+        order by created_at desc limit 1`,
+      [customerId],
+    ),
   ]);
 
   const amounts = money.map((r) => ({ order: Number(r.display_id), amount: Number(r.due) }));
@@ -141,6 +153,9 @@ export async function customerOpenPoints(
     owed: amounts.filter((a) => a.amount < 0).map((a) => ({ ...a, amount: -a.amount })),
   };
   return {
+    deleted: !!customer.deleted_at,
+    last_order_id: customer.deleted_at && last?.id ? String(last.id) : null,
+    erased: !!(customer.metadata as { erased_at?: string } | null)?.erased_at,
     request,
     open_orders: open,
     ...warnings,
