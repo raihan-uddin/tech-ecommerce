@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { S3ClientConfig } from "@aws-sdk/client-s3";
 import { type PostgresAdapter, postgresAdapter } from "@payloadcms/db-postgres";
 import { LinkFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
 import { s3Storage } from "@payloadcms/storage-s3";
@@ -16,6 +17,7 @@ import { Posts } from "./payload/collections/posts.ts";
 import { shopReadsCms } from "./payload/enabled.ts";
 import { Users } from "./payload/collections/users.ts";
 import { editorBangla } from "./payload/editor-bangla.ts";
+import { imageStorage } from "./payload/image-files.ts";
 import { Menus } from "./payload/globals/menus.ts";
 import { migrations } from "./payload/migrations/index.ts";
 import { releaseStuckJobs } from "./payload/scheduled-jobs.ts";
@@ -55,6 +57,23 @@ const r2 = Boolean(
     env.PAYLOAD_S3_ACCESS_KEY_ID &&
     env.PAYLOAD_S3_SECRET_ACCESS_KEY),
 );
+const s3: S3ClientConfig = {
+  endpoint: env.PAYLOAD_S3_ENDPOINT,
+  region: "auto",
+  forcePathStyle: true,
+  // A store that does not answer must not hold a save or a delete, with its open transaction and
+  // database connection, for ever. The client has no limits of its own. These are per attempt,
+  // and it makes three: a silent store holds a delete for about 47 s.
+  requestHandler: {
+    connectionTimeout: 3_000,
+    requestTimeout: 15_000,
+    throwOnRequestTimeout: true,
+  },
+  credentials: {
+    accessKeyId: env.PAYLOAD_S3_ACCESS_KEY_ID ?? "",
+    secretAccessKey: env.PAYLOAD_S3_SECRET_ACCESS_KEY ?? "",
+  },
+};
 const storage = s3Storage({
   enabled: r2,
   // The same tables with R2 on or off, so one set of migrations fits every installation.
@@ -66,23 +85,7 @@ const storage = s3Storage({
         `${env.PAYLOAD_S3_FILE_URL ?? ""}/${prefix ? `${prefix}/` : ""}${filename}`,
     },
   },
-  config: {
-    endpoint: env.PAYLOAD_S3_ENDPOINT,
-    region: "auto",
-    forcePathStyle: true,
-    // A store that does not answer must not hold a save or a delete, with its open transaction and
-    // database connection, for ever. The client has no limits of its own. These are per attempt,
-    // and it makes three: a silent store holds a delete for about 47 s.
-    requestHandler: {
-      connectionTimeout: 3_000,
-      requestTimeout: 15_000,
-      throwOnRequestTimeout: true,
-    },
-    credentials: {
-      accessKeyId: env.PAYLOAD_S3_ACCESS_KEY_ID ?? "",
-      secretAccessKey: env.PAYLOAD_S3_SECRET_ACCESS_KEY ?? "",
-    },
-  },
+  config: s3,
 });
 
 export default buildConfig({
@@ -200,7 +203,7 @@ export default buildConfig({
   sharp,
   // REST uploads above 10 MB are refused before they are read into memory.
   upload: { limits: { fileSize: 10_000_000 } },
-  plugins: [storage],
+  plugins: [r2 ? imageStorage(storage, env.PAYLOAD_S3_BUCKET ?? "", s3) : storage],
   typescript: { outputFile: path.resolve(dirname, "payload-types.ts") },
   telemetry: false,
 });

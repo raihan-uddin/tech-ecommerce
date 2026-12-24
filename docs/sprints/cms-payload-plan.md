@@ -143,4 +143,5 @@ Phase 4 moves them: an import script reads each client's Markdown and creates Pa
 - [ ] With all five `PAYLOAD_S3_*` values set: no `CMS image storage: …` line in `dc logs storefront-cms`, and no warning at the end of the deploy.
 - [ ] In the admin: upload an image, crop it, duplicate it, delete it. The files appear in and disappear from the bucket; the public addresses work.
 - [ ] Deploy again: the images are still there.
+- [ ] With a wrong `PAYLOAD_S3_SECRET_ACCESS_KEY` for a moment: deleting an image says "The image was not deleted. Try again later." and the image stays in the list, one at a time and with several ticked. With the right key again, deleting works.
 - [ ] Take one image through every step of "Deleting an image for privacy or legal reasons" (`docs/runbooks/deploy.md`).

@@ -143,6 +143,9 @@ importers:
 
   apps/storefront:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1184.0
+        version: 3.1184.0
       '@medusajs/js-sdk':
         specifier: 2.23.1
         version: 2.23.1

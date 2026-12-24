@@ -1,0 +1,272 @@
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { Payload } from "payload";
+import sharp from "sharp";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+// What an editor is told when the image storage fails (issue 2030): with a small S3 stand-in that
+// can answer 500, or never. Skipped unless PAYLOAD_TIMEOUT_DATABASE_URL points at an EMPTY,
+// throwaway database.
+const url = process.env.PAYLOAD_TIMEOUT_DATABASE_URL;
+
+describe.skipIf(!url)("CMS images, a store that fails", () => {
+  let payload: Payload;
+  const files = new Map<string, Buffer>();
+  /** What the store does with a request; "ok" unless a test says otherwise. */
+  let answer: (method: string, file: string) => "ok" | "500" | "silent" = () => "ok";
+  const store = createServer((req, res) => {
+    const file = decodeURIComponent(new URL(req.url!, "http://store").pathname.split("/").pop()!);
+    const body: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => body.push(chunk));
+    req.on("end", () => {
+      const how = answer(req.method!, file);
+      if (how === "silent") return;
+      if (how === "500") return res.writeHead(500).end();
+      if (req.method === "PUT") files.set(file, Buffer.concat(body));
+      if (req.method === "DELETE") files.delete(file);
+      if (req.method !== "GET") return res.writeHead(req.method === "PUT" ? 200 : 204).end();
+      const found = files.get(file);
+      return res.writeHead(found ? 200 : 404, { "content-type": "image/png" }).end(found);
+    });
+  });
+
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => store.listen(0, "127.0.0.1", resolve));
+    const { port } = store.address() as AddressInfo;
+    const address = `http://127.0.0.1:${port}`;
+    Object.assign(process.env, {
+      PAYLOAD_DATABASE_URL: url,
+      PAYLOAD_SECRET: randomBytes(32).toString("hex"),
+      PAYLOAD_SEED_PAGES: "off",
+      PAYLOAD_OWNER_EMAIL: "editor@example.test",
+      PAYLOAD_S3_ENDPOINT: address,
+      PAYLOAD_S3_BUCKET: "images",
+      PAYLOAD_S3_ACCESS_KEY_ID: "x",
+      PAYLOAD_S3_SECRET_ACCESS_KEY: "x",
+      PAYLOAD_S3_FILE_URL: `${address}/images`,
+    });
+    const { getPayload } = await import("payload");
+    const { default: config } = await import("../src/payload.config.ts");
+    payload = await getPayload({ config });
+    const { signalTimes } = await import("../src/payload/shop-signal.ts");
+    Object.assign(signalTimes, { check: 20, checkLimit: 500, pause: 0, retry: [0], giveUp: 0 });
+    await payload.db.migrate();
+    // Payload reads an image back to crop it, and refuses a private address: allowed here only.
+    payload.collections.media.config.upload.skipSafeFetch = [
+      { protocol: "http", hostname: "127.0.0.1", port: String(port) },
+    ];
+  }, 120_000);
+
+  afterEach(() => {
+    answer = () => "ok";
+    vi.restoreAllMocks();
+  });
+
+  afterAll(async () => {
+    store.closeAllConnections();
+    store.close();
+    await payload?.destroy();
+  });
+
+  const png = async (red: number) => {
+    const data = await sharp({
+      create: { width: 900, height: 600, channels: 3, background: { r: red, g: 0, b: 0 } },
+    })
+      .png()
+      .toBuffer();
+    return { data, mimetype: "image/png", name: "gate.png", size: data.length };
+  };
+  const upload = async (red = 10) =>
+    payload.create({
+      collection: "media",
+      locale: "en",
+      data: { alt: "Gate" },
+      file: await png(red),
+    });
+  type Doc = Awaited<ReturnType<typeof upload>>;
+  /** The original, the thumbnail and the card; the image is too small for "wide". */
+  const namesOf = (doc: Doc) => [
+    doc.filename!,
+    ...Object.values(doc.sizes ?? {}).flatMap((size) => (size?.filename ? [size.filename] : [])),
+  ];
+  const kept = (doc: Doc) => new Map(namesOf(doc).map((name) => [name, files.get(name)]));
+  const read = (id: number) =>
+    payload.findByID({ collection: "media", id, locale: "en", disableErrors: true });
+  const crop = (id: number) =>
+    payload.update({
+      collection: "media",
+      id,
+      locale: "en",
+      data: {},
+      req: {
+        query: {
+          uploadEdits: {
+            crop: { x: 0, y: 0, width: 95, height: 95, unit: "%" },
+            widthInPixels: 855,
+            heightInPixels: 570,
+          },
+        },
+      },
+    });
+  const logged = () => {
+    const error = vi.spyOn(payload.logger, "error");
+    return () =>
+      error.mock.calls.map(([entry]) => (entry as { msg?: string }).msg ?? "").join("\n");
+  };
+  const notDeleted = "The image was not deleted. Try again later.";
+  const notReplaced = "The image was not saved. The old image is still there. Try again later.";
+
+  it("keeps the entry when one file cannot be deleted; trying again works", async () => {
+    const doc = await upload();
+    const names = namesOf(doc);
+    expect(names).toHaveLength(3);
+    const log = logged();
+    answer = (method, file) => (method === "DELETE" && file === names[1] ? "500" : "ok");
+    await expect(payload.delete({ collection: "media", id: doc.id })).rejects.toMatchObject({
+      message: notDeleted,
+      isPublic: true,
+    });
+    expect(await read(doc.id)).toMatchObject({ filename: doc.filename });
+    expect(log()).toContain(`still in the storage: ${names[1]}`);
+
+    answer = () => "ok";
+    await payload.delete({ collection: "media", id: doc.id });
+    expect(await read(doc.id)).toBeNull();
+    expect(names.filter((name) => files.has(name))).toEqual([]);
+  }, 60_000);
+
+  it("deletes all files when the request asks for one field only", async () => {
+    const doc = await upload();
+    await payload.delete({ collection: "media", id: doc.id, select: { alt: true } });
+    expect(namesOf(doc).filter((name) => files.has(name))).toEqual([]);
+  }, 60_000);
+
+  it("says it in Bangla to staff who use the CMS in Bangla", async () => {
+    const doc = await upload();
+    answer = (method) => (method === "DELETE" ? "500" : "ok");
+    const { createLocalReq } = await import("payload");
+    const req = await createLocalReq({}, payload);
+    req.i18n = { ...req.i18n, language: "bn-BD" };
+    await expect(payload.delete({ collection: "media", id: doc.id, req })).rejects.toThrow(
+      "ছবিটি মোছা যায়নি। পরে আবার চেষ্টা করুন।",
+    );
+    answer = () => "ok";
+    await payload.delete({ collection: "media", id: doc.id });
+  }, 60_000);
+
+  it("several at once: only the one that fails stays", async () => {
+    const [one, two] = [await upload(), await upload()];
+    answer = (method, file) => (method === "DELETE" && file === two.filename ? "500" : "ok");
+    const where = { id: { in: [one.id, two.id] } };
+    const result = await payload.delete({ collection: "media", where });
+    expect(result.docs.map((doc) => doc.id)).toEqual([one.id]);
+    expect(result.errors).toEqual([{ id: two.id, isPublic: true, message: notDeleted }]);
+    expect(await read(one.id)).toBeNull();
+    expect(await read(two.id)).not.toBeNull();
+
+    answer = () => "ok";
+    await payload.delete({ collection: "media", where });
+    expect(await read(two.id)).toBeNull();
+    expect(namesOf(two).filter((name) => files.has(name))).toEqual([]);
+  }, 60_000);
+
+  it("leaves the files of an image that somebody else is editing", async () => {
+    const doc = await upload();
+    const user = await payload.create({
+      collection: "users",
+      data: {
+        email: "editor@example.test",
+        password: randomBytes(12).toString("hex"),
+        role: "content_seo",
+        name: "Editor",
+      } as never,
+    });
+    await payload.create({
+      collection: "payload-locked-documents",
+      data: {
+        document: { relationTo: "media", value: doc.id },
+        user: { relationTo: "users", value: user.id },
+      } as never,
+    });
+    const before = kept(doc);
+    const locked = { collection: "media", overrideLock: false } as const;
+    await expect(payload.delete({ ...locked, id: doc.id })).rejects.toThrow(/locked/);
+    const bulk = await payload.delete({ ...locked, where: { id: { equals: doc.id } } });
+    expect(bulk.errors[0]?.message).toMatch(/locked/);
+    expect(kept(doc)).toEqual(before);
+    expect(await read(doc.id)).not.toBeNull();
+  }, 60_000);
+
+  it.each(["crop", "replacement"])(
+    "a failed %s leaves the old image as it was",
+    async (what) => {
+      const doc = await upload();
+      const before = kept(doc);
+      const entry = await read(doc.id);
+      const log = logged();
+      // The new original is taken; one of its sizes is not.
+      answer = (method, file) => (method === "PUT" && file.includes("400x") ? "500" : "ok");
+      const save =
+        what === "crop"
+          ? crop(doc.id)
+          : payload.update({ collection: "media", id: doc.id, data: {}, file: await png(200) });
+      await expect(save).rejects.toMatchObject({ message: notReplaced, isPublic: true });
+      expect(kept(doc)).toEqual(before);
+      expect(await read(doc.id)).toEqual(entry);
+      expect(log()).toMatch(/may be left in the storage: gate.*\.png, gate.*400x/);
+    },
+    60_000,
+  );
+
+  it.each(["crop", "replacement"])(
+    "a %s is saved, and old files that stay behind are logged by name",
+    async (what) => {
+      const doc = await upload();
+      const old = namesOf(doc);
+      const log = logged();
+      answer = (method, file) => (method === "DELETE" && file === old[0] ? "500" : "ok");
+      const saved =
+        what === "crop"
+          ? await crop(doc.id)
+          : await payload.update({
+              collection: "media",
+              id: doc.id,
+              locale: "en",
+              data: {},
+              file: await png(200),
+            });
+      expect(namesOf(saved)).toHaveLength(3);
+      expect(namesOf(saved).filter((name) => old.includes(name))).toEqual([]);
+      expect(namesOf(saved).filter((name) => !files.has(name))).toEqual([]);
+      expect(saved.url).toContain(saved.filename!);
+      expect(old.filter((name) => files.has(name))).toEqual([old[0]]);
+      expect(log()).toContain(`still in the storage: ${old[0]}`);
+    },
+    60_000,
+  );
+
+  it("a new image that cannot be stored leaves no entry", async () => {
+    const { totalDocs } = await payload.count({ collection: "media" });
+    answer = (method) => (method === "PUT" ? "500" : "ok");
+    await expect(upload()).rejects.toMatchObject({
+      message: "The image was not saved. Try again later.",
+      isPublic: true,
+    });
+    expect((await payload.count({ collection: "media" })).totalDocs).toBe(totalDocs);
+  }, 60_000);
+
+  it("a store that never answers: the delete ends within a minute, with the message", async () => {
+    const doc = await upload();
+    answer = () => "silent";
+    const started = Date.now();
+    await expect(payload.delete({ collection: "media", id: doc.id })).rejects.toThrow(notDeleted);
+    const seconds = (Date.now() - started) / 1000;
+    console.log(`delete ended after ${seconds.toFixed(1)} s`);
+    expect(seconds).toBeLessThan(60);
+    answer = () => "ok";
+    expect(await read(doc.id)).not.toBeNull();
+    await payload.delete({ collection: "media", id: doc.id });
+    expect(await read(doc.id)).toBeNull();
+  }, 90_000);
+});

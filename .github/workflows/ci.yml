@@ -508,11 +508,11 @@ jobs:
             pnpm exec vitest run test/cms-media-storage.test.ts --reporter=verbose | tee cms-media.log
             grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-media.log
           done
-          # A store that accepts and never answers: takes most of a minute.
+          # A store that answers 500, or never: takes over a minute.
           PGPASSWORD=payload psql -h localhost -U payload -d payload -c "CREATE DATABASE payload_timeout"
           export PAYLOAD_TIMEOUT_DATABASE_URL="postgres://payload:payload@localhost:5432/payload_timeout"
-          pnpm exec vitest run test/cms-storage-timeout.test.ts --reporter=verbose | tee cms-timeout.log
-          grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-timeout.log
+          pnpm exec vitest run test/cms-storage-errors.test.ts --reporter=verbose | tee cms-errors.log
+          grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-errors.log
 
   e2e:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
