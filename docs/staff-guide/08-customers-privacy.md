@@ -52,9 +52,9 @@ A customer may ask for a copy of their data, or ask you to delete it. Answer eve
 
 **Does the request come by phone or email? First check who is asking.** Reply to the email saved on the account, or call the saved phone number back. Never use a number or an address that the person gives you now. Write down who asked, how and when.
 
-Then search **Customers** by phone and by email. Somebody who also ordered without an account can be in the list more than once. Before you erase, search **Orders** by the customer's phone and email too. Do the steps for each customer record that belongs to this person, and only for those. Compare the name, phone and email each time. Not sure about one? Do not touch it.
+Then search **Customers** by phone and by email. Somebody who also ordered without an account can be in the list more than once. Before you erase, search **Orders** by the customer's phone and email too. Type the number there as 01XXXXXXXXX, without +880, spaces or dashes: otherwise the list stays empty although there are orders. Found an order? Open the order, then its customer, and compare again there: an order that was sent to somebody else shows that person's name and phone. Do the steps for each customer record that belongs to this person, and only for those. Compare the name, phone and email each time. Not sure about one? Do not touch it.
 
-**The customer can also ask in their own account**, under Profile & Security. You see these requests in **Demand → Account deletion** and on the page of the customer. You need not check who is asking: they confirmed it with their password or Google login. Nothing is deleted by itself, and the customer can still withdraw it. Did they change their mind? Press **Close without deleting** in the card **Personal data**. Confirm with **Close request**. No email is sent, so tell the customer yourself.
+**The customer can also ask in their own account**, under Profile & Security. You see these requests in **Demand → Account deletion** and on the page of the customer. For this one account you need not check who is asking: they confirmed it with their password or Google login. For any other record or order with the same phone or email, first check who it belongs to, as described above: somebody can register with a phone number that is not theirs. Nothing is deleted by itself, and the customer can still withdraw it. Did they change their mind? Press **Close without deleting** in the card **Personal data**. Confirm with **Close request**. No email is sent, so tell the customer yourself.
 
 **A copy of the data**
 
@@ -65,7 +65,7 @@ Then search **Customers** by phone and by email. Somebody who also ordered witho
 
 **Delete the data**
 
-Never use **Delete** in the menu of the customer for this. It does not remove the details from the orders, and **Erase customer** no longer works after it.
+Do not use **Delete** in the menu of the customer for this: the admin refuses it, and nothing is deleted. Use **Erase customer**.
 
 Does the customer also want a copy? Make and send it first.
 
@@ -75,9 +75,12 @@ Does the customer also want a copy? Make and send it first.
 4. Does the card list open returns, amounts or products under warranty? Settle what you can. Then tick **I have read these points and want to erase anyway.**
 5. Press **Erase customer**. Does the window say that no email will be sent, and have you not told the customer yet? Then press **Cancel**, tell them, and press **Erase customer** again.
 6. Is this the right customer? Type `ERASE` and press **Erase**. **This cannot be undone.**
-7. Tell the customer that the data is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself.
-8. Did the customer send a message through the contact form or the builder? A copy is in the shop's inbox. Delete that email by hand.
-9. Search **Orders** again by phone and email: no order of this person should come up any more.
+7. Did the customer send a message through the contact form or the builder? A copy is in the shop's inbox. Delete that email by hand.
+8. Search **Orders** again by phone and email, with the phone number as 01XXXXXXXXX. An order still comes up? Compare the name and address:
+   - It belongs to somebody else, for example a family member with the same number: leave it alone.
+   - It belongs to this person: open its customer and do the steps for that record too.
+   - It belongs to this person, but the order has no customer (ordered without an account and without an email): you cannot erase it yourself. Tell our support the order number.
+9. Tell the customer that the data is deleted. If they asked in their own account, the shop sends the email itself: the card says whether it was sent. If not, tell them yourself.
 10. Delete your note from step 1.
 
 **Say what stays:** orders and amounts for the accounts, the text of reviews without the name, the records of the payment company, notes on refunds, and old backups until they expire.
