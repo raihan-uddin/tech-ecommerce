@@ -134,12 +134,13 @@ export default async function ComparisonPage({ params }: Props) {
   const { locale: raw, slug } = await params;
   const locale = raw as Locale;
   setRequestLocale(locale);
-  const [{ comparison, products }, list, t, tProduct, tCommon, tCategory, tPdp, messages] =
+  const [{ comparison, products }, list, t, tProduct, tCart, tCommon, tCategory, tPdp, messages] =
     await Promise.all([
       load(locale, slug),
       getComparisons(),
       getTranslations({ locale, namespace: "comparison" }),
       getTranslations({ locale, namespace: "product" }),
+      getTranslations({ locale, namespace: "cart" }),
       getTranslations({ locale, namespace: "common" }),
       getTranslations({ locale, namespace: "category" }),
       getTranslations({ locale, namespace: "pdp" }),
@@ -341,6 +342,7 @@ export default async function ComparisonPage({ params }: Props) {
                 shortLabel={tProduct("add")}
                 ariaLabel={tProduct("addToCartFor", { title: p.detail.title })}
                 errorLabel={tProduct("addError")}
+                stockLabel={tCart("stock")}
               />
             </div>
           ) : (

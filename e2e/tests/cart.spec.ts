@@ -97,6 +97,28 @@ test("more than the stock is refused with a message", async ({ page, isMobile })
   await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
 });
 
+for (const [prefix, words] of [
+  ["", "Not enough stock for that quantity. Lower it or call us."],
+  ["/bn", "এই পরিমাণে স্টক নেই। পরিমাণ কমান অথবা আমাদের কল করুন।"],
+] as const) {
+  test(`${prefix || "/en"} product page: says when the cart already has all there is`, async ({
+    page,
+    isMobile,
+  }) => {
+    await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+    await page.goto("/cart");
+    await page.getByRole("button", { name: "Increase quantity" }).click();
+    await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+    await page.goto(`${prefix}/uniview-ipc2101-3mp`);
+    const add = page.getByRole("button", {
+      name: prefix ? "কার্টে যোগ করুন" : "Add to Cart",
+      exact: true,
+    });
+    await add.filter({ visible: true }).first().click();
+    await expect(page.getByText(words)).toBeVisible();
+  });
+}
+
 // Issue 800: the stock changed while the product was in the cart (the checkout then sends the
 // shopper back here). One product per project: the mock's stock override is shared.
 test("a line that can no longer be ordered says why and blocks Checkout", async ({
@@ -114,8 +136,10 @@ test("a line that can no longer be ordered says why and blocks Checkout", async 
   try {
     await page.goto("/cart");
     const line = page.getByTestId("cart-line");
-    await line.getByRole("button", { name: "Increase quantity" }).click();
-    await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+    for (const n of [2, 3, 4]) {
+      await line.getByRole("button", { name: "Increase quantity" }).click();
+      await expect(page.getByText(`Subtotal (${n} items)`)).toBeVisible();
+    }
     await expect(line.getByTestId("line-stock")).toHaveCount(0);
     await expect(blocked).toHaveCount(0);
 
@@ -126,6 +150,7 @@ test("a line that can no longer be ordered says why and blocks Checkout", async 
     );
     await expect(notice).toBeVisible();
     await expect(blocked).toHaveCount(2);
+    // One press goes from 4 to the 1 that is left: 3 and 2 would be refused (issue 1775).
     await line.getByRole("button", { name: "Decrease quantity" }).click();
     await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
     await expect(line.getByTestId("line-stock")).toHaveCount(0);
