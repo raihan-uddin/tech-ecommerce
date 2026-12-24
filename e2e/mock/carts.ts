@@ -42,6 +42,9 @@ type Cart = {
   gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
+  /** Completing takes this long (ms; test hook), and holds the cart meanwhile. */
+  slow?: number;
+  completing?: boolean;
   /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
   sold_out?: string[];
   payment_collection_id?: string;
@@ -572,6 +575,17 @@ export function handleCarts(
     });
   }
 
+  // Test hook (#1847): completing this cart takes `ms`. GET says whether it is being completed.
+  const slow = /^\/__mock\/carts\/([^/]+)\/slow$/.exec(path);
+  if (slow) {
+    return run((body) => {
+      const c = carts.get(slow[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      if (method === "POST") c.slow = Number(body.ms);
+      json(res, 200, { completing: !!c.completing });
+    });
+  }
+
   // Test hook (QA sweep, #198): the last units of these variants (ids) were sold after the cart
   // was made, so completing it is refused like the backend's "Not enough stock". Body: {variants}.
   const soldOut = /^\/__mock\/carts\/([^/]+)\/sold-out$/.exec(path);
@@ -955,6 +969,10 @@ export function handleCarts(
   }
 
   if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
+  // Like Medusa while the cart is being completed: a change gives up waiting for its lock.
+  if (c.completing && sub !== "complete" && method !== "GET") {
+    return (json(res, 500, { type: "unknown_error", message: "An unknown error occurred." }), true);
+  }
   if (!sub && method === "POST") {
     return run((body) => {
       // Like the backend's refresh (issue 494): any cart change drops the payment fee.
@@ -1141,7 +1159,12 @@ export function handleCarts(
   }
 
   if (sub === "complete" && method === "POST") {
-    return run(() => {
+    return run(async () => {
+      if (c.slow && !c.completing) {
+        c.completing = true;
+        await new Promise((resolve) => setTimeout(resolve, c.slow));
+        c.completing = c.slow = undefined;
+      }
       if (c.completed_order_id) {
         return json(res, 200, {
           type: "order",
@@ -1154,10 +1177,12 @@ export function handleCarts(
         shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone.fulfillment_set
           .type === "pickup";
       // Like Medusa while another request (the gateway's notification) holds the cart.
-      if (isGateway(c.provider_id) && c.gateway === "busy") {
+      if (c.completing || (isGateway(c.provider_id) && c.gateway === "busy")) {
         return json(res, 409, {
           type: "conflict",
-          message: "Cart is already being completed by another request",
+          code: "invalid_state_error",
+          message:
+            "The request conflicted with another request. You may retry the request with the provided Idempotency-Key.",
         });
       }
       const error = !c.items.length

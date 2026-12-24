@@ -140,6 +140,7 @@ const PAYMENT_ICON: Record<PaymentCode, ReactNode> = {
   showroom: <IconHome size={16} />,
   sslcommerz: <IconCard size={16} />,
   bkash: <IconSmartphone size={16} />,
+  nagad: <IconSmartphone size={16} />,
 };
 /** The fields inside the first card, which phones can show as a "Deliver to" summary. */
 const FIRST_CARD_FIELDS: CheckoutField[] = ["name", "phone", "email", "note", ...ADDRESS_FIELDS];
@@ -211,8 +212,8 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   const [state, action, pending] = useActionState<PlaceOrderState, FormData>(
     safeAction(
       placeOrder,
-      // Without an answer the order may exist all the same.
-      (_prev, lost) => ({ status: lost ? "noAnswer" : "error" }),
+      // Without an answer, now or to an earlier press, the order may exist all the same.
+      (prev, lost) => ({ status: lost || prev.status === "noAnswer" ? "noAnswer" : "error" }),
       reloadWithDetails,
     ),
     {

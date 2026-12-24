@@ -391,6 +391,44 @@ test.describe("lost answer", () => {
   });
 });
 
+test("Place Order again while the first order is still being placed: never says that it failed", async ({
+  page,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await addFromProductPage(page, PRODUCT, isMobile);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const slow = `${MOCK}/__mock/carts/${cartId}/slow`;
+  await page.request.post(slow, { data: { ms: 6000 } });
+  await page.goto("/checkout", { waitUntil: "networkidle" });
+  await fillCheckout(page, phone);
+  // The connection drops while the order is being placed.
+  let dropped = false;
+  await page.route("**/*", async (route) => {
+    if (dropped || !route.request().headers()["next-action"]) return route.fallback();
+    dropped = true;
+    void route.fetch({ maxRedirects: 0 }).catch(() => undefined);
+    const completing = async () =>
+      ((await (await page.request.get(slow)).json()) as { completing: boolean }).completing;
+    await expect.poll(completing).toBe(true);
+    await route.abort("connectionreset");
+  });
+  await placeOrder(page);
+  const unsure = page.getByText("Your order may already have been placed");
+  await expect(unsure).toBeVisible();
+  const answered = page.waitForResponse((r) => !!r.request().headers()["next-action"]);
+  await placeOrder(page);
+  await (await answered).finished();
+  expect(await orders(page, phone)).toBe(0);
+  await expect(page.getByRole("button", { name: "Place Order" })).toBeEnabled();
+  await expect(unsure).toBeVisible();
+  await expect(page.getByText("We could not place your order")).toHaveCount(0);
+  await expect.poll(() => orders(page, phone), { timeout: 10_000 }).toBe(1);
+  await placeOrder(page);
+  await expect(page.getByText("this order was already placed")).toBeVisible();
+  expect(await orders(page, phone)).toBe(1);
+});
+
 test("lost answer, online payment: pressing again opens the payment page, and one order comes of it", async ({
   page,
   isMobile,
