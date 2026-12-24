@@ -161,6 +161,11 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | expected_date | date | |
 | | supplier_name, reference | text | |
 | | status | enum `open` \| `received` \| `cancelled` | replaced by purchase orders in P4 (#417) |
+| `reorder_point` (#316, own module `reorder_point`) | variant_id | text | no foreign key (another module's table); rows of a deleted variant, product or stock location are soft-deleted by the subscriber `reorder-point-cleanup` |
+| | location_id | text, null | null = over all locations |
+| | quantity | int, check `>= 0` | reached when the units that can be sold (stocked − reserved) are at or below it |
+
+`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the Stock by location status of rows that have a point and the daily reorder list, and never the stock state below.
 
 **At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
 
@@ -204,6 +209,8 @@ Unique active alert per `(variant_id, email)` for guests and per `(variant_id, c
 | | question | text | 10–500 characters, plain text |
 | | status | enum `pending` \| `published` \| `rejected` \| `hidden` | `published` needs an answer |
 | | answer, answered_at | text / timestamptz, null | from staff |
+| | answered_by | text, null | issue 327: the staff display name shown with the answer (public: product page and FAQPage markup), fixed when it is chosen; null = the shop. Never an email or a user id |
+| | show_in_faq | boolean, default false | issue 327: staff put this published question in the product FAQ block and its FAQPage markup; turned off when the question leaves the page. **Check `product_question_faq_published_check`:** `not show_in_faq or (status = 'published' and answer is not null)`, so no write can mark an unanswered or unpublished question |
 | `review_block` | customer_id | text | issue 326: a customer who may not write reviews or questions; **unique**; unblocking deletes the row (the audit log keeps the history) |
 
 Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module. Staff delete a review or question with a soft delete (`deleted_at`): no route returns it or brings it back. Store routes never return a `hidden`, deleted or pending item, the word `hidden`, or anything about the block list.
