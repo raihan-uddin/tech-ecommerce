@@ -15,6 +15,7 @@ import { reindexSearch } from "../../src/lib/search/sync";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
 import { availableQuantities } from "../../src/workflows/demand/back-in-stock";
+import { deleteLocationWorkflow } from "../../src/workflows/stock/delete-location";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -389,7 +390,7 @@ medusaIntegrationTestRunner({
         await refreshed("out", () => channels(branch, { remove: [seeded.salesChannelId] }));
         await refreshed("in", () => channels(branch, { add: [seeded.salesChannelId] }));
         await refreshed("out", () =>
-          deleteStockLocationsWorkflow(getContainer()).run({ input: { ids: [branch] } }),
+          deleteLocationWorkflow(getContainer()).run({ input: { location_id: branch } }),
         );
       });
     });
