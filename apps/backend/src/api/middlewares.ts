@@ -1311,16 +1311,16 @@ export default defineMiddlewares({
       middlewares: [holdOrderLock(orderOfPayment), refuseMoreThanCollected],
     },
     {
-      // Can record a capture too, so the same lock; and only for a session of this order.
-      matcher: "/admin/orders/:id/payment-sessions/authorize",
-      methods: ["POST"],
-      middlewares: [requireSessionOfOrder, holdOrderLock(orderInPath)],
-    },
-    {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
       matcher: "/admin/cod-cash",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(ReceiveCodCashBody)],
+    },
+    {
+      // Can record a capture too, so the same lock; and only for a session of this order.
+      matcher: "/admin/orders/:id/payment-sessions/authorize",
+      methods: ["POST"],
+      middlewares: [requireSessionOfOrder, holdOrderLock(orderInPath)],
     },
     // Whatever begins an order change runs alone per order (security review of PR 1680).
     ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(

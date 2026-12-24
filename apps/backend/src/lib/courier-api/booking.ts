@@ -577,7 +577,14 @@ export function deliveredCod(
     !comingBack(parcel) &&
     !cancelUnclear(parcel) &&
     (sent === null
-      ? !others.length && !advance // as in `parcelCod`
+      ? !others.length && // as in `parcelCod`
+        !advance &&
+        // Cancelled only after this one was handed over: that parcel's label may have had the cash.
+        !(order.fulfillments ?? []).some(
+          (f) =>
+            f.canceled_at &&
+            new Date(f.canceled_at as string) >= new Date(parcel.delivered_at as string),
+        )
       : sent === due && others.every((f) => (!left(f) && !f.delivered_at) || comingBack(f)));
   return { parcel, amount: certain ? due : null };
 }
