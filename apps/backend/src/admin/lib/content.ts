@@ -71,7 +71,7 @@ export function lengthNote(
   limits: { shown?: number; max?: number },
 ): Text | undefined {
   if (check.over === "stored") {
-    return { en: "too much to save: shorten it", bn: "সংরক্ষণের জন্য বেশি বড়: ছোট করুন" };
+    return { en: "too much to save: shorten it", bn: "সেভ করার জন্য বেশি বড়: ছোট করুন" };
   }
   if (check.over === "chars" && limits.shown !== undefined) {
     return { en: `limit ${limits.max}`, bn: `সীমা ${limits.max}` };
@@ -454,7 +454,7 @@ const MESSAGES: Record<string, Text> = {
   },
   [CONTENT_MESSAGES.gtin]: {
     en: "Not a valid GTIN: 8, 12, 13 or 14 digits, and the last digit must match (check the barcode)",
-    bn: "সঠিক GTIN নয়: ৮, ১২, ১৩ বা ১৪ অঙ্ক, শেষ অঙ্কটি মিলতে হবে (বারকোড দেখুন)",
+    bn: "সঠিক GTIN নয়: 8, 12, 13 বা 14 অঙ্ক, শেষ অঙ্কটি মিলতে হবে (বারকোড দেখুন)",
   },
   [CONTENT_MESSAGES.mpn]: {
     en: "Use the maker's part number: letters, digits, spaces and - . / _ only",

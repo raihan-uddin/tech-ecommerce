@@ -65,6 +65,26 @@ describe("Brevo transactional email contract (#487)", () => {
     expect(Buffer.from(sent.attachment[0].content, "base64").equals(pdf)).toBe(true);
   });
 
+  it("one-click unsubscribe: both headers, with an address built here (issue 1738)", async () => {
+    const sent = async (unsubscribe: { store_url: string; token: string }) => {
+      const f = mockFetch(ok);
+      await sendBrevoEmail(cfg, { ...msg, unsubscribe }, f as unknown as typeof fetch);
+      return JSON.parse(f.mock.calls[0]![1]!.body as string).headers;
+    };
+    expect(await sent({ store_url: "https://shop.example.test", token: "s.salert_1.abc" })).toEqual(
+      {
+        "List-Unsubscribe": "<https://shop.example.test/api/email-opt-out?token=s.salert_1.abc>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+    );
+    // Nothing in a token can end the header or add another one.
+    const odd = await sent({ store_url: "https://shop.example.test", token: "a>\r\nBcc: x" });
+    expect(odd["List-Unsubscribe"]).toBe(
+      "<https://shop.example.test/api/email-opt-out?token=a%3E%0D%0ABcc%3A+x>",
+    );
+    expect(await sent({ store_url: "http://localhost:3000", token: "t" })).toEqual({});
+  });
+
   it("sandbox mode asks Brevo to drop the email (nothing is delivered)", async () => {
     const f = mockFetch(ok);
     await sendBrevoEmail({ ...cfg, mode: "sandbox" }, msg, f as unknown as typeof fetch);

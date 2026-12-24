@@ -662,6 +662,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/seo/overrides", need: key("content.view") },
   // Home banners (issue 1081): the client.json banners the admin starts from.
   { methods: ["GET"], path: "/admin/home-banners/defaults", need: key("content.view") },
+  // The size of one banner photo, for the "heavy photo" warning (issue 329).
+  { methods: ["GET"], path: "/admin/home-banners/image-size", need: key("content.view") },
   // Shop by need (issue 1271): the client.json tiles the admin starts from.
   { methods: ["GET"], path: "/admin/shop-by-need/defaults", need: key("content.view") },
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.

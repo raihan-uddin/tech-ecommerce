@@ -1,6 +1,15 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 
 /**
+ * A value as JSON would send it: Medusa's big numbers become numbers and dates their text. An
+ * object that writes its own JSON is filtered on what it writes, so it cannot skip a filter.
+ */
+const asSent = (v: unknown): unknown =>
+  typeof (v as { toJSON?: unknown } | null | undefined)?.toJSON === "function"
+    ? (v as { toJSON: () => unknown }).toJSON()
+    : v;
+
+/**
  * Order metadata keys a customer may see in Store API responses. Staff notes (`cod_call`) and
  * anything added later stay private by default: every other `metadata` key is removed.
  * `courier` is the courier name on a fulfilment (tracking); `pickup_ready` keeps only `at`, so no
@@ -46,6 +55,8 @@ const STAFF_ID_FIELDS = new Set([
 /** Every `metadata` object, at any depth, reduced to the public keys; staff ids left out. */
 export function publicOrderMetadata(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(publicOrderMetadata);
+  const sent = asSent(value);
+  if (sent !== value) return publicOrderMetadata(sent);
   if (!value || typeof value !== "object" || value instanceof Date) return value;
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
@@ -69,5 +80,55 @@ export function stripPrivateOrderMetadata(
 ) {
   const json = res.json.bind(res);
   res.json = (body: unknown) => json(publicOrderMetadata(body));
+  next();
+}
+
+/** Payment sessions as a shopper needs them: Medusa's own `context` is for the provider only. */
+const withoutContext = (given: unknown): unknown => {
+  const v = asSent(given);
+  if (Array.isArray(v)) return v.map(withoutContext);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "context"));
+};
+
+/**
+ * Any store answer: whatever sits under `order` or `orders`, at any depth, is reduced like an
+ * order answer; Medusa's staff-id fields and a payment session's `context` are left out. All
+ * other `metadata` (the customer's, the cart's, a product's) is not looked into and stays.
+ * An object is copied only when something in it changes: long product lists pass through as is.
+ */
+export function customerFacing(given: unknown): unknown {
+  const value = asSent(given);
+  if (!value || typeof value !== "object") return value;
+  const from = value as Record<string, unknown>;
+  let out = from;
+  for (const k of Object.keys(from)) {
+    const drop = STAFF_ID_FIELDS.has(k);
+    const kept = drop ? undefined : answerField(k, from[k]);
+    if (!drop && kept === from[k]) continue;
+    if (out === from) out = (Array.isArray(from) ? [...from] : { ...from }) as typeof out;
+    if (drop) delete out[k];
+    else out[k] = kept;
+  }
+  return out;
+}
+
+function answerField(key: string, v: unknown): unknown {
+  if (key === "metadata") return v;
+  if (key === "order" || key === "orders") return customerFacing(publicOrderMetadata(v));
+  if (key === "payment_session" || key === "payment_sessions") {
+    return customerFacing(withoutContext(v));
+  }
+  return customerFacing(v);
+}
+
+/** On every /store route: the last filter before an answer is sent. */
+export function customerFacingAnswers(
+  _req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => json(customerFacing(body));
   next();
 }

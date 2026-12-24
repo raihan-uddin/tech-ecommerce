@@ -85,7 +85,7 @@ const ProductStockThresholdWidget = ({ data: product }: DetailWidgetProps<AdminP
         <Text size="xsmall" className="text-ui-fg-error">
           {t({
             en: "Enter a whole number from 1 to 1000, or leave it empty.",
-            bn: "১ থেকে ১০০০ এর মধ্যে একটি পূর্ণ সংখ্যা লিখুন, অথবা খালি রাখুন।",
+            bn: "1 থেকে 1000 এর মধ্যে একটি পূর্ণ সংখ্যা লিখুন, অথবা খালি রাখুন।",
           })}
         </Text>
       )}

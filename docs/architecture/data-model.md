@@ -172,6 +172,15 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 `stock_state` is **computed** on read, never stored: sum of `inventory_level.available_quantity` over locations in the `web` sales channel, then
 `discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `shop_settings` (`stock.*`); a product can override `in_stock_min` with its own `metadata.in_stock_min` (issue 817, set only through `POST /admin/products/:id/stock-threshold`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
 
+**Which low-stock threshold a screen uses (issue 1676).** Three exist. The first two make the stock state above (low = units that can be sold are *below* the level); the third is staff-only purchasing data (reached *at or below* the point).
+
+| Screen | Threshold |
+|---|---|
+| Shop pages, Store API, search index, Package Builder | the product's `metadata.in_stock_min`, else `stock.in_stock_min` |
+| Admin → Products overview (badge, "Low stock" tab), per product (its variants added up) | the same |
+| Admin → Stock by location (Status, "Low stock only"), per variant | the same; a variant that has a reorder point (issue 316) uses its points instead |
+| Daily reorder list (issue 316) | reorder points only |
+
 ### 2.6 `demand`: notify me and product requests (#321, #324) · LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
@@ -343,13 +352,13 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
 | `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `integrations.keys.edit` (all connectors except the admin access, email and payment connectors, which are Owner only) | ✔ | | | | | | | | | ✔ |
+| `integrations.keys.edit` (all connectors except the admin access, email, payment and courier connectors, which are Owner only) | ✔ | | | | | | | | | ✔ |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `audit.export` | ✔ | | | | | ✔ | | | | |
 
-\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email and payment connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
+\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email, payment and courier connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
@@ -449,7 +458,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 
 Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforced here because we cannot add a unique index to a core table. The `phonepass` auth provider looks up the customer by this table.
 
-### 2.15 `email_change`: email-change links and the confirmed email (issues 789, 1588)
+### 2.15 `email_change`: email-change links, the confirmed email and stopped emails (issues 789, 1588, 1738)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `email_change_token` | customer_id | text | plain id, no link; indexed |
@@ -460,6 +469,7 @@ Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforce
 | `customer_email_confirmation` | customer_id | text, **unique** | one row per customer; plain id, no link |
 | | email, confirmed_at, source | text / timestamptz / enum `google` \| `email_change` \| `link` \| `order`, null | the confirmed address (lower case), when and how; all three set or none (check constraint) |
 | | token_hash, token_email, token_expires_at | text (**unique**) / text / timestamptz, null | the pending confirm-your-email link: SHA-256 only, the address it went to, 60 minutes; all three set or none (check constraint); cleared when used and nightly once expired |
+| `email_opt_out` | email_hash, topic | text / enum `reviews` \| `alerts`, **unique together** | an address that asked for no more emails of that topic (issues 1738, 1718): plain SHA-256 of the lower-case address, no customer id (guests too); no row = may be sent; kept when the customer is erased; no route returns the hash |
 
 A customer's email is confirmed only while `customer.email` (lower case) equals `customer_email_confirmation.email`, so the flag is read, never stored a second time, and any email change resets it. Quote emails and an account's price and stock alerts go only to a confirmed address.
 

@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
 import { AUDIT_LOG_MODULE } from "../../modules/audit-log";
 import type AuditLogModuleService from "../../modules/audit-log/service";
+import { RECORD_ID } from "../job-alerts";
 
 /** Who did it. Built from the request by `auditActor()` (lib/audit/actor.ts). */
 export type AuditActor = {
@@ -229,13 +230,20 @@ export async function recordAuditWithRetry(
     });
     return "minimal";
   } catch (err) {
-    container
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(
-        `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
-          `entity_type=${input.entity_type} entity_id=${input.entity_id ?? "-"} ` +
-          `actor=${input.actor.user_id ?? "system"} error=${(err as Error).name}`,
-      );
+    // infra/scripts/log-alerts.sh emails this line (at most hourly): the action and the record id
+    // only. An id that does not look like one (it can come from the path) is left out. The rest
+    // is for the server log. Nothing here needs the database, so it cannot fail for the same
+    // reason or loop.
+    const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+    const id = input.entity_id ?? "";
+    logger.error(
+      `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
+        `id=${id.split(":").every((part) => RECORD_ID.test(part)) ? id : "none"}`,
+    );
+    logger.warn(
+      `[audit] lost entry: action=${input.action} entity_type=${input.entity_type} ` +
+        `actor=${input.actor.user_id ?? "system"} error=${(err as Error).name}`,
+    );
     return "lost";
   }
 }
