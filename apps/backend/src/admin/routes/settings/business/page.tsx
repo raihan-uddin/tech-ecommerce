@@ -692,7 +692,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title={{ en: "New-order alerts", bn: "নতুন অর্ডারের অ্যালার্ট" }}
+        title={{ en: "Order alerts", bn: "অর্ডার অ্যালার্ট" }}
         help={{
           en: "These addresses get an email about new orders, cancellations and return requests from customers, contact form messages (Tickets), product requests and builder requests. One per line, up to 10.",
           bn: "নতুন অর্ডার, গ্রাহকের অর্ডার বাতিল ও রিটার্নের অনুরোধ, যোগাযোগ ফর্মের মেসেজ (টিকিট), পণ্যের অনুরোধ ও বিল্ডার অনুরোধ এলে এই ঠিকানাগুলোতে ইমেইল যায়। প্রতি লাইনে একটি, সর্বোচ্চ 10টি।",
