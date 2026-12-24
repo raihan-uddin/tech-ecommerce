@@ -103,13 +103,13 @@ export const signed = (n: number) => `${n >= 0 ? "+" : "−"}${taka(n)}`;
 export const cheapest = (parts: Part[]) =>
   [...parts].sort((a, b) => a.price! - b.price! || a.title.localeCompare(b.title))[0] ?? null;
 
-export const lineOf = (
+export const lineOf = <R extends string = LineRole>(
   part: Part,
-  role: LineRole,
+  role: R,
   quantity: number,
   auto: boolean,
   reason?: L10n,
-): Line => ({
+): Omit<Line, "role"> & { role: R } => ({
   role,
   product_id: part.product_id,
   variant_id: part.variant_id,

@@ -83,6 +83,33 @@ export const keepScheduledText: CollectionBeforeChangeHook = async ({
 };
 
 /**
+ * Why a publish cannot be scheduled from this screen, or null: someone saved a newer version after
+ * the editor opened the page, and that is the one that would go live, unread. `openedAt`: the
+ * `updatedAt` the screen shows; without it there is nothing to compare.
+ */
+export async function newerVersionProblem(
+  req: PayloadRequest,
+  collection: Scheduled,
+  id: number,
+  openedAt: unknown,
+): Promise<string | null> {
+  const opened = typeof openedAt === "string" ? Date.parse(openedAt) : NaN;
+  if (Number.isNaN(opened)) return null;
+  const newest = await req.payload.findByID({
+    collection,
+    id,
+    depth: 0,
+    draft: true,
+    overrideAccess: false,
+    user: req.user,
+  });
+  if (Date.parse(newest.updatedAt) <= opened) return null;
+  return req.i18n?.language === "bn-BD"
+    ? "আপনি পেজটি খোলার পর নতুন একটি সংস্করণ সেভ হয়েছে। পেজটি রিলোড করে লেখা দেখে আবার সময় ঠিক করুন।"
+    : "A newer version was saved after you opened this page. Reload it, check the text and schedule again.";
+}
+
+/**
  * Why this document cannot be published as it is now (a missing required field), or null. It
  * publishes in a transaction that is always rolled back, so the check is the job's own.
  */
@@ -189,9 +216,10 @@ export async function scheduleNotes(
   ]);
   const publishedAt = Date.parse(live.docs[0]?.updatedAt ?? "") || 0;
   const bn = language === "bn-BD";
-  const when = new Intl.DateTimeFormat(bn ? "bn-BD" : "en-GB", {
+  const when = new Intl.DateTimeFormat(bn ? "bn-BD-u-nu-latn" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
+    hourCycle: "h23",
     timeZone: "Asia/Dhaka",
   });
   return jobs.flatMap((job): ScheduleNote[] => {
@@ -202,18 +230,20 @@ export async function scheduleNotes(
       // Published since: the failure is settled.
       if (publishedAt > due) return [];
       const text = bn
-        ? `নির্ধারিত ${publish ? "প্রকাশ" : "প্রকাশ বাতিল"} ব্যর্থ হয়েছে (${time})। লেখা দেখে আবার সময় ঠিক করুন।`
+        ? `নির্ধারিত সময়ে ${publish ? "প্রকাশ করা" : "সাইট থেকে সরানো"} যায়নি (${time})। লেখা দেখে আবার সময় ঠিক করুন।`
         : `Scheduled ${publish ? "publish" : "unpublish"} failed (${time}). Check the document and schedule it again.`;
       return [{ state: "failed", text }];
     }
     if (due < now - OVERDUE_MS) {
       const text = bn
-        ? `নির্ধারিত ${publish ? "প্রকাশ" : "প্রকাশ বাতিল"} এখনও হয়নি (${time})।`
+        ? publish
+          ? `নির্ধারিত প্রকাশ এখনও হয়নি (${time})।`
+          : `নির্ধারিত সময় পার হলেও সাইট থেকে সরানো হয়নি (${time})।`
         : `Scheduled ${publish ? "publish" : "unpublish"} is overdue (${time}).`;
       return [{ state: "overdue", text }];
     }
     const text = bn
-      ? `${publish ? "প্রকাশ হবে" : "প্রকাশ বাতিল হবে"}: ${time}।`
+      ? `${publish ? "প্রকাশ হবে" : "সাইট থেকে সরানো হবে"}: ${time}।`
       : `${publish ? "Publishes" : "Unpublishes"} on ${time}.`;
     return [{ state: "waiting", text }];
   });

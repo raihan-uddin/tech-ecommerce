@@ -78,9 +78,12 @@ export async function readShipment(container: MedusaContainer, fulfillmentId: st
   });
   const f = data[0] as (FulfillmentRow & { order?: { id: string } | null }) | undefined;
   if (!f?.order?.id) return null;
+  const booking = f.metadata?.courier_booking as { sandbox?: unknown } | null | undefined;
   return {
     orderId: f.order.id,
     canceled: !!f.canceled_at,
+    /** Booked on a courier's test server: no parcel exists and the customer is told nothing. */
+    test: !!booking?.sandbox,
     shipment: shipmentView(f, await trackingTemplates(container)),
   };
 }

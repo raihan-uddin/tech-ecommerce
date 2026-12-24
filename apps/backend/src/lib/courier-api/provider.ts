@@ -35,6 +35,10 @@ export type Parcel = {
   cod_amount: number;
   item_quantity: number;
   item_description: string;
+  /** What the parcel's items are worth, in whole taka, for couriers that insure by value. */
+  declared_value?: number;
+  /** The courier's own names for where the parcel goes (see `CourierProvider.destination`). */
+  destination?: Record<string, string>;
 };
 
 export type Booking = {
@@ -52,7 +56,7 @@ export type Tracking = {
 };
 
 /** What the courier charges for a parcel, in whole taka. */
-export type Quote = { delivery_fee: number; cod_fee: number };
+export type Quote = { delivery_fee: number; cod_fee: number | null };
 
 /** A place the courier delivers to, in the courier's own numbering. */
 export type Area = { id: string; name: string };
@@ -71,6 +75,11 @@ export interface CourierProvider {
   cancel?(consignmentId: string, reason: string): Promise<void>;
   quote?(params: Record<string, string>): Promise<Quote>;
   areas?(params: Record<string, string>): Promise<Area[]>;
+  /**
+   * What staff must give for each parcel because the shop's address does not hold it, in the
+   * courier's own names (see `areas`). Booking is refused until every one is given.
+   */
+  destination?: readonly string[];
 }
 
 /** The optional calls, by the name the admin API uses. */
@@ -107,7 +116,7 @@ export type ProviderFactory = (values: Record<string, string>) => CourierProvide
 /** A failure staff can act on. The message never holds keys, only the courier's own wording. */
 export class CourierError extends Error {
   /**
-   * `refused` = the courier clearly said no (a 4xx answer), so nothing was booked. Without it
+   * `refused` = the courier clearly said no (see `isRefusal`), so nothing was booked. Without it
    * (no answer, a 5xx, an answer we cannot read) a booking may exist on the courier's side.
    */
   constructor(
@@ -122,7 +131,9 @@ export class CourierError extends Error {
 /** Text from a courier is capped before it is stored or shown. */
 export const MAX_ID = 64;
 export const MAX_RAW_STATUS = 100;
-export const isRefusal = (status: number) => status >= 400 && status < 500;
+/** A clear "no". Not 408 (timed out) nor 409 (conflict: the parcel may be there already). */
+export const isRefusal = (status: number) =>
+  status >= 400 && status < 500 && status !== 408 && status !== 409;
 
 /** A courier id as text, or null when it is missing or longer than an id can be. */
 export function courierId(value: unknown): string | null {

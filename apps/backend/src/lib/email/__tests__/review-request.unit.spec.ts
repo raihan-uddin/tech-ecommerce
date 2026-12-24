@@ -72,5 +72,12 @@ describe("orderDeliveredAt (issue 559)", () => {
         ),
       ).toBeNull();
     }
+    // Booked in the courier's test mode: no parcel reached the customer.
+    const test = { courier_booking: { status: "delivered", sandbox: true } };
+    expect(
+      orderDeliveredAt(
+        order({ fulfillments: [parcel("2026-12-01T10:00:00Z", { metadata: test })] }),
+      ),
+    ).toBeNull();
   });
 });

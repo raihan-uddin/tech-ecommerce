@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { sellableLocations } from "./stock-state";
 
 /**
  * Stock count upload (#318): a `sku,location,quantity` CSV sets the stocked quantity of many
@@ -47,6 +48,8 @@ export type CountChange = {
 
 export type CountPreview = {
   locations: string[];
+  /** The names of the locations the shop does not sell from (issue 1761). */
+  not_sold: string[];
   /** Rows with a SKU and a quantity. */
   counted: number;
   changes: CountChange[];
@@ -89,9 +92,10 @@ export async function previewStockCount(
       `Too many rows: ${rows.length}. Upload at most ${MAX_ROWS} at a time.`,
     );
   }
-  const locations = await container
-    .resolve(Modules.STOCK_LOCATION)
-    .listStockLocations({}, { select: ["id", "name"] });
+  const [locations, sellable] = await Promise.all([
+    container.resolve(Modules.STOCK_LOCATION).listStockLocations({}, { select: ["id", "name"] }),
+    sellableLocations(container),
+  ]);
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
     fields: [
@@ -152,6 +156,7 @@ export async function previewStockCount(
     .digest("hex");
   return {
     locations: locations.map((l) => l.name),
+    not_sold: locations.filter((l) => sellable && !sellable.has(l.id)).map((l) => l.name),
     counted: checked.counted.length,
     changes,
     unchanged: correct.length,
