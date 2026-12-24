@@ -5,6 +5,8 @@ import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-ca
 import { courierName } from "./couriers";
 import { overReturns } from "./order-return";
 import { getStoreStatus, STORE_STATUSES, type StoreStatus } from "./order-status";
+import { unitsShort } from "./packing-location";
+import { didNotArrive } from "./parcel-state";
 import { paymentFeeOf } from "./settings/schemas";
 import {
   COD_PROVIDER,
@@ -51,6 +53,8 @@ export type QueueRow = {
   status: StoreStatus;
   /** Lines still to pack, as the core fulfilment route takes them; empty once packed. */
   to_pack: { id: string; quantity: number }[];
+  /** Products of a lost or damaged parcel that are not in stock: until they are, nothing to pack. */
+  short: { title: string; quantity: number }[];
 };
 
 export type QueueFilters = {
@@ -86,6 +90,7 @@ export const QUEUE_ORDER_FIELDS = [
   "payment_collections.payment_sessions.provider_id",
   "fulfillments.metadata",
   "fulfillments.canceled_at",
+  "fulfillments.shipped_at",
   "fulfillments.labels.tracking_number",
   "returns.id",
   "returns.status",
@@ -115,6 +120,7 @@ export type QueueOrder = {
   fulfillments?: {
     metadata?: Record<string, unknown> | null;
     canceled_at?: unknown;
+    shipped_at?: unknown;
     labels?: { tracking_number?: string | null }[];
   }[];
   returns?: { id?: string; status?: string | null; canceled_at?: unknown }[] | null;
@@ -186,6 +192,7 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
             }))
             .filter((i) => i.quantity > 0)
         : [],
+    short: [],
   };
 }
 
@@ -286,6 +293,23 @@ export async function loadQueue(
   const rows = orders.map((o) =>
     toRow({ ...o, returns: o.returns?.filter((r) => !over.has(r.id!)) }, codes),
   );
+  const again = new Set(
+    orders.filter((o) => o.fulfillments?.some(didNotArrive)).map((o) => o.id),
+  );
+  const waiting = rows.filter((r) => again.has(r.id) && r.to_pack.length);
+  const short = await unitsShort(
+    container,
+    waiting.flatMap((r) => r.to_pack),
+  );
+  for (const row of waiting) {
+    const items = orders.find((o) => o.id === row.id)!.items ?? [];
+    row.short = items.flatMap((i) =>
+      short.has(i.id)
+        ? [{ title: i.product_title ?? i.title, quantity: short.get(i.id)! }]
+        : [],
+    );
+    if (row.short.length) row.to_pack = [];
+  }
   return { rows, capped: metadata.count > orders.length };
 }
 

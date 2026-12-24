@@ -10,6 +10,7 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS, isOwnDelivery, parcelBooking } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
+import { didNotArrive } from "../parcel-state";
 import { COD_PROVIDER } from "../seed-store";
 import { withOrderMetadataLock } from "../order-metadata";
 import { paymentFeeOf } from "../settings/schemas";
@@ -459,9 +460,14 @@ export const cashParcels = (order: CodOrder) =>
   (order.fulfillments ?? []).filter((f) => hasCashOut(order, f));
 export const cashMayBeOut = (order: CodOrder): boolean => cashParcels(order).length > 0;
 
-/** The order's parcels; a cancelled one only while a courier may still hold a parcel for it. */
+/**
+ * The order's parcels; a cancelled one only while a courier may still hold a parcel for it. One that
+ * came back or is lost has no courier's booking any more (lib/parcel-not-arrived.ts).
+ */
 const parcelsOf = (order: CodOrder) =>
-  (order.fulfillments ?? []).filter((f) => !f.canceled_at || !!carriedBy(f) || !!pendingOf(f));
+  (order.fulfillments ?? []).filter(
+    (f) => !f.canceled_at || (!!carriedBy(f) && !didNotArrive(f)) || !!pendingOf(f),
+  );
 
 /**
  * What the goods are worth that a customer sends back for an accepted exchange or claim and that have
@@ -554,6 +560,7 @@ export const canHoldCash = (order: CodOrder, f: FulfilmentRow) =>
  *   one that has not left takes over.
  * - A part packed without delivery never collects it when the order has something to deliver
  *   (`canHoldCash`).
+ * - One that came back or is lost collects nothing any more.
  * - What a parcel was sent out with stays with it (`sentCod`). Asked later it says the same, 0
  *   once the money is recorded, or null if the money changed on the way.
  *
@@ -564,7 +571,7 @@ export function parcelCod(order: CodOrder, f: { id: string }, sandbox?: boolean)
   const own = (order.fulfillments ?? []).find((x) => x.id === f.id);
   if (!own) return null;
   const sent = sentCod(own);
-  if (sent === 0) return 0;
+  if (sent === 0 || didNotArrive(own)) return 0;
   const { due, advance } = openCod(order);
   if (!due) return due;
 

@@ -3,6 +3,7 @@ import { normalizeBdMobile, toLatinDigits } from "./bd-mobile";
 import { trackingTemplates } from "./couriers";
 import { fulfilmentType } from "./email/order-emails";
 import { cancelBlock } from "./order-cancel";
+import { parcelState } from "./parcel-state";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
 export type TrackingStatus =
@@ -61,6 +62,7 @@ export const TRACKING_FIELDS = [
   "metadata",
   "shipping_methods.shipping_option_id",
   ...FULFILLMENT_FIELDS.map((f) => `fulfillments.${f}`),
+  "fulfillments.created_at",
   // `can_cancel` (issue 1554, lib/order-cancel.ts CANCEL_FIELDS).
   "payment_collections.payments.captured_at",
   "payment_collections.payments.canceled_at",
@@ -73,7 +75,7 @@ export type TrackingOrderRow = {
   status: string;
   metadata: Record<string, unknown> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
-  fulfillments?: (Parameters<typeof shipmentView>[0] & { canceled_at?: unknown })[];
+  fulfillments?: (Parameters<typeof shipmentView>[0] & { canceled_at?: unknown; created_at?: unknown })[];
   payment_collections?: {
     payments?: { captured_at?: unknown; canceled_at?: unknown; captures?: unknown[] }[];
   }[];
@@ -89,7 +91,12 @@ export type TrackingOrderRow = {
  */
 export async function trackingView(container: MedusaContainer, order: TrackingOrderRow) {
   const templates = await trackingTemplates(container);
-  const views = (order.fulfillments ?? [])
+  const parcels = order.fulfillments ?? [];
+  const newest = parcels
+    .filter((f) => parcelState(f) !== "cancelled")
+    .sort((a, b) => +new Date(a.created_at as string) - +new Date(b.created_at as string))
+    .at(-1);
+  const views = parcels
     .filter((f) => !f.canceled_at)
     .map((f) => shipmentView(f, templates));
   const shipments = views.filter((s) => s.shipped_at);
@@ -122,6 +129,9 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
     delivered_at,
     shipments,
     ...milestones,
+    /** The last parcel came back or got lost (issue 1965), and no other one is packed yet. */
+    parcel_did_not_arrive:
+      order.status !== "canceled" && !!newest && parcelState(newest) === "did_not_arrive",
     /** The customer may still cancel it themselves (issue 1554). */
     can_cancel: cancelBlock(order) === null,
   };

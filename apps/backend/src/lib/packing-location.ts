@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { didNotArrive } from "./parcel-state";
 import { paymentFeeOf } from "./settings/schemas";
 
 // Where an order is packed (issue 1779): at the stock location that holds its reservations.
@@ -17,6 +18,8 @@ export type PackingLine = {
   requires_shipping: boolean;
   /** Where its stock is reserved: one, more for a set with parts in two places, none untracked. */
   location_ids: string[];
+  /** Units that are not on the shelf any more (`unitsShort`), on an order with a parcel that did not arrive. */
+  short: number;
 };
 export type PackingPlan = {
   lines: PackingLine[];
@@ -37,7 +40,48 @@ type OrderRow = {
     detail?: { fulfilled_quantity?: unknown } | null;
   } | null)[];
   shipping_methods?: ({ shipping_option_id?: string | null } | null)[];
+  fulfillments?: { shipped_at?: unknown; canceled_at?: unknown }[];
 };
+
+/**
+ * How many units of these order lines the shop does not have where they are reserved (issue 1965):
+ * products of a lost or damaged parcel are reserved for the order again, also when none are left.
+ * Medusa would pack them all the same and count the stock below zero. By line id, only lines that
+ * are short; products that may be sold without stock never are.
+ */
+export async function unitsShort(
+  container: MedusaContainer,
+  lines: { id: string; quantity: number }[],
+): Promise<Map<string, number>> {
+  const short = new Map<string, number>();
+  if (!lines.length) return short;
+  const inventory = container.resolve(Modules.INVENTORY);
+  const reserved = await inventory.listReservationItems(
+    { line_item_id: lines.map((l) => l.id) },
+    {
+      select: ["line_item_id", "inventory_item_id", "location_id", "quantity", "allow_backorder"],
+      take: null,
+    },
+  );
+  const levels = await inventory.listInventoryLevels(
+    { inventory_item_id: [...new Set(reserved.map((r) => r.inventory_item_id))] },
+    { select: ["inventory_item_id", "location_id", "stocked_quantity"], take: null },
+  );
+  for (const r of reserved) {
+    const line = lines.find((l) => l.id === r.line_item_id);
+    if (!line || r.allow_backorder) continue;
+    const level = levels.find(
+      (l) => l.inventory_item_id === r.inventory_item_id && l.location_id === r.location_id,
+    );
+    const needed = Number(r.quantity);
+    const missing = needed - Math.max(0, Number(level?.stocked_quantity ?? 0));
+    if (missing <= 0) continue;
+    // A set needs several units of a part for one product.
+    const products = Math.ceil((missing * line.quantity) / needed);
+    short.set(line.id, Math.max(products, short.get(line.id) ?? 0));
+  }
+  return short;
+}
 
 /** The lines of an order still to pack and the locations their stock is reserved at. */
 export async function packingPlan(
@@ -56,6 +100,8 @@ export async function packingPlan(
       "items.metadata",
       "items.detail.fulfilled_quantity",
       "shipping_methods.shipping_option_id",
+      "fulfillments.shipped_at",
+      "fulfillments.canceled_at",
     ],
     filters: { id: orderId },
   });
@@ -84,8 +130,10 @@ export async function packingPlan(
           { select: ["line_item_id", "location_id"], take: null },
         )
     : [];
+  const short = await unitsShort(container, order.fulfillments?.some(didNotArrive) ? open : []);
   const lines = open.map((l) => ({
     ...l,
+    short: short.get(l.id) ?? 0,
     location_ids: [
       ...new Set(reserved.filter((r) => r.line_item_id === l.id).map((r) => r.location_id)),
     ].sort(),
@@ -115,7 +163,7 @@ export async function packingPlan(
 }
 
 type Refusal = {
-  code: "reserved_elsewhere" | "split_locations" | "split_set" | "deleted_location";
+  code: "reserved_elsewhere" | "split_locations" | "split_set" | "deleted_location" | "short";
   message: string;
 };
 
@@ -191,6 +239,23 @@ export function packingLocation(
   return { location_id: places[0]! };
 }
 
+/** Asked to pack units the shop does not have (`unitsShort`). */
+function refuseShort(plan: PackingPlan, items: { id?: unknown; quantity?: unknown }[]) {
+  const line = plan.lines.find(
+    (l) =>
+      l.short > 0 &&
+      items.some((i) => i.id === l.id && Number(i.quantity ?? l.quantity) > l.quantity - l.short),
+  );
+  if (!line) return undefined;
+  const refusal: Refusal = {
+    code: "short",
+    message:
+      `Not enough in stock: "${line.title}" is ${line.short} short. Add stock first, or cancel the order. / ` +
+      `স্টকে যথেষ্ট নেই: "${line.title}" ${line.short}টি কম আছে। আগে স্টক যোগ করুন, অথবা অর্ডারটি বাতিল করুন।`,
+  };
+  return { refusal };
+}
+
 type Body = { location_id?: unknown; items?: unknown } | undefined;
 
 /**
@@ -206,11 +271,15 @@ export async function packFromReservedLocation(
 ) {
   try {
     const body = req.body as Body;
-    const items = Array.isArray(body?.items) ? (body.items as ({ id?: unknown } | null)[]) : [];
-    const ids = items.map((i) => i?.id).filter((id): id is string => typeof id === "string");
+    const items = (Array.isArray(body?.items) ? body.items : []).filter(
+      (i): i is { id?: unknown; quantity?: unknown } => !!i && typeof i === "object",
+    );
+    const ids = items.map((i) => i.id).filter((id): id is string => typeof id === "string");
     const plan = ids.length ? await packingPlan(req.scope, req.params.id!) : null;
     const asked = typeof body?.location_id === "string" ? body.location_id : undefined;
-    const found = plan ? packingLocation(plan, ids, asked, req.params.id!) : undefined;
+    const found = plan
+      ? (refuseShort(plan, items) ?? packingLocation(plan, ids, asked, req.params.id!))
+      : undefined;
     if (found && "refusal" in found) {
       res.status(409).json({ type: "not_allowed", ...found.refusal });
       return;

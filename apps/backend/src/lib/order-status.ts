@@ -36,9 +36,11 @@ const DELIVERED = new Set(["delivered", "partially_delivered"]);
  * cancelled, returns (an open return), delivered, shipped, packed, paid, new.
  * Cash on delivery is "new" until staff capture the payment, but a shipped or delivered
  * COD order shows as shipped or delivered whether or not the cash is in yet.
+ * Medusa's fulfilment status `canceled` only says that every parcel so far was cancelled or did not
+ * arrive: the order is to be packed again (issue 1965).
  */
 export function getStoreStatus(order: StatusSource): StoreStatus {
-  if (order.status === "canceled" || order.fulfillment_status === "canceled") return "cancelled";
+  if (order.status === "canceled") return "cancelled";
   if ((order.returns ?? []).some((r) => !r.canceled_at && OPEN_RETURN.has(r.status ?? ""))) {
     return "returns";
   }

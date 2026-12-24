@@ -63,6 +63,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
+import { NotArrivedBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/not-arrived/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
@@ -1288,6 +1289,15 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/not-arrived",
+      methods: ["POST"],
+      middlewares: [
+        validateAndTransformBody(NotArrivedBody),
+        holdOrderLock(orderInPath),
+        refuseOpenChange,
+      ],
     },
     // The order of each reservation, for Medusa's "Order ID" column (issue 1779).
     { matcher: "/admin/reservations", methods: ["GET"], middlewares: [addReservationOrders] },

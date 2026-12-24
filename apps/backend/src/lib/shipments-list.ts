@@ -13,6 +13,7 @@ import type { CourierStatus } from "./courier-api/provider";
 import { courierName, isOwnDelivery, trackingTemplates } from "./couriers";
 import { isFailedAttempt } from "./email/delivery-status-emails";
 import { dhakaDay, NO_COURIER } from "./order-queue";
+import { notArrivedOf, type NotArrivedMark } from "./parcel-not-arrived";
 import { STORE_PICKUP } from "./seed-store";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
@@ -26,7 +27,7 @@ export const SHIPMENTS_CAP = 1000;
 /**
  * Where a parcel stands. `waiting`: packed, with no courier yet. `on_hold`: the courier holds it;
  * `failed`: an attempt at the customer's door failed (the rule of the "delivery failed" email).
- * `returning`: coming back, back in the shop, or cancelled at the courier.
+ * `returning`: coming back, back in the shop, lost, or cancelled at the courier.
  */
 export const SHIPMENT_GROUPS = [
   "waiting",
@@ -70,6 +71,8 @@ export type ShipmentRow = {
   sandbox: boolean;
   /** A booking got no clear answer: the courier may have the parcel already. */
   booking_unclear: boolean;
+  /** Staff said that it came back or is lost (issue 1965). */
+  not_arrived: NotArrivedMark["result"] | null;
   /** Not with a courier yet, so it can be booked. */
   bookable: boolean;
   /** Whole taka the courier collects (`parcelCod`); null = not certain, or a test booking. */
@@ -141,12 +144,15 @@ export function toShipment(
   const carrier = view.own_delivery && f.metadata?.carried_by;
   const status = statusOf(order, f);
   const raw = booking?.raw_status ?? null;
-  const group = !status
+  const not_arrived = notArrivedOf(f);
+  const group = not_arrived
+    ? "returning"
+    : !status
     ? "waiting"
     : status === "failed_attempt" && isFailedAttempt(raw)
       ? "failed"
       : GROUP[status];
-  const times = [f.created_at, f.shipped_at, f.delivered_at, booking?.status_at]
+  const times = [f.created_at, f.shipped_at, f.delivered_at, f.canceled_at, booking?.status_at]
     .map((t) => (t ? +new Date(t) : NaN))
     .filter((t) => !Number.isNaN(t));
   return {
@@ -164,6 +170,7 @@ export function toShipment(
     tracking_url: view.tracking_url,
     group,
     status,
+    not_arrived,
     raw_status: raw,
     by_hand: !booking && !!f.shipped_at,
     own_delivery: view.own_delivery,
@@ -229,7 +236,8 @@ export async function loadShipments(
     entity: "fulfillment",
     fields: ["id", "order.id"],
     filters: {
-      canceled_at: null,
+      // A shipped and cancelled one came back or is lost (lib/parcel-state.ts).
+      $or: [{ canceled_at: null }, { shipped_at: { $ne: null } }],
       ...(locationId && { location_id: locationId }),
       ...((from || to) && { created_at: { ...(from && { $gte: from }), ...(to && { $lt: to }) } }),
     },
