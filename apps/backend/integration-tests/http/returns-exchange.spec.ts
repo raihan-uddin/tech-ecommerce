@@ -101,7 +101,7 @@ medusaIntegrationTestRunner({
         const base = `/admin/orders/${order.id}/fulfillments/${fulfillmentId}`;
         const shipped = await post(`${base}/shipments`, {
           items,
-          labels: [{ tracking_number: "RET-1", tracking_url: "", label_url: "" }],
+          labels: [{ tracking_number: "RET-10001", tracking_url: "", label_url: "" }],
         });
         expect(shipped.status).toBe(200);
         expect((await post(`${base}/mark-as-delivered`)).status).toBe(200);
