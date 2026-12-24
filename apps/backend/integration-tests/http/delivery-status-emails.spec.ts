@@ -202,6 +202,9 @@ medusaIntegrationTestRunner({
           data: { order_id: o.order.id, locale: "bn", fulfillment_id: parcel },
         });
 
+        // On hold: a failed attempt to the store, without an email.
+        courier.state.pathaoStatus = "On_Hold";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
         // A failed attempt reported by two workers at the same moment: the unique key lets one in.
         await Promise.all([
           queueParcelStatusEmail(o.container, parcel, "failed_attempt", "test"),
@@ -350,6 +353,57 @@ medusaIntegrationTestRunner({
         await queueBoth(back);
         expect(await rows("order-out-for-delivery")).toHaveLength(before);
         expect(await rows("order-delivery-failed")).toHaveLength(1);
+      });
+
+      it("a retried email never follows a newer one: out for delivery and failed attempt, both ways", async () => {
+        const book = async () => {
+          const o = await placed({});
+          const parcel = await o.pack();
+          const booked = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
+            { courier: "pathao" },
+            opts(o.manager.headers),
+          );
+          expect(booked.status).toBe(200);
+          return o.container;
+        };
+        const container = getContainer();
+        await configure(container, "pathao", PATHAO_VALUES);
+        const report = async (status: string) => {
+          courier.state.pathaoStatus = status;
+          expect(await syncCourierStatuses(container)).toBe(1);
+        };
+        const words = () =>
+          sent.flatMap((s) => /out for delivery|could not be delivered/.exec(s.subject) ?? []);
+
+        // Out for delivery while Brevo is down, then the attempt fails, then the retry job.
+        await book();
+        brevoDown = true;
+        await report("Assigned_for_Delivery");
+        brevoDown = false;
+        await report("Delivery_Failed");
+        await retryFailedEmails(container, new Date(Date.now() + 10 * 60_000));
+        await settle();
+        expect(words()).toEqual(["could not be delivered"]);
+        expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
+        await report("Delivered");
+        await waitFor(() => subjects("has been delivered")[0]);
+
+        // The failed attempt while Brevo is down, then out for delivery again, then the retry job.
+        sent = [];
+        await book();
+        await report("Assigned_for_Delivery");
+        brevoDown = true;
+        await report("Delivery_Failed");
+        brevoDown = false;
+        await report("Assigned_for_Delivery");
+        await retryFailedEmails(container, new Date(Date.now() + 10 * 60_000));
+        await settle();
+        expect(words()).toEqual(["out for delivery"]);
+        expect((await rows("order-delivery-failed")).map((r) => r.status)).toEqual([
+          "success",
+          "success",
+        ]);
       });
 
       it("an order in two parcels: each email names its parcel and none asks for an amount", async () => {

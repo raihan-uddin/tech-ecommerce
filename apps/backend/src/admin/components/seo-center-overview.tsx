@@ -74,7 +74,7 @@ const ISSUE_TYPES: { type: string; impact: Impact; label: Pair }[] = [
   {
     type: "out_of_stock",
     impact: "medium",
-    label: { en: "Out of stock more than 60 days", bn: "৬০ দিনের বেশি স্টক নেই" },
+    label: { en: "Out of stock more than 60 days", bn: "60 দিনের বেশি স্টক নেই" },
   },
   {
     type: "missing_alt",
@@ -202,7 +202,7 @@ export function SeoKpiRow() {
         bar="text-ui-fg-muted"
       />
       <KpiCard
-        label={{ en: "Clicks (28 days)", bn: "ক্লিক (২৮ দিন)" }}
+        label={{ en: "Clicks (28 days)", bn: "ক্লিক (28 দিন)" }}
         value="—"
         hint={NOT_CONNECTED}
         bar="text-ui-fg-muted"
@@ -241,7 +241,7 @@ export function SeoIssuesCard() {
         title={{ en: "Issues to fix", bn: "ঠিক করার ইস্যু" }}
         help={{
           en: "From the stored report. Copied product text and Fix with AI are not in this version. While stock tracking is off, the 60-day count stays at 0.",
-          bn: "সেভ করা রিপোর্ট থেকে। কপি করা পণ্যের লেখা ও Fix with AI এই সংস্করণে নেই। স্টক ট্র্যাকিং বন্ধ থাকলে ৬০ দিনের সংখ্যা ০ থাকে।",
+          bn: "সেভ করা রিপোর্ট থেকে। কপি করা পণ্যের লেখা ও Fix with AI এই সংস্করণে নেই। স্টক ট্র্যাকিং বন্ধ থাকলে 60 দিনের সংখ্যা 0 থাকে।",
         }}
       />
       {missing && (

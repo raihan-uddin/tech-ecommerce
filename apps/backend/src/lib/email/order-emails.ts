@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
 import {
   varsForBackInStock,
@@ -11,6 +11,7 @@ import { parcelOf, type OrderRow as BookingOrder } from "../courier-api/booking"
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { paymentFeeOf, withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
+import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
 import type {
   BACK_IN_STOCK,
@@ -244,7 +245,7 @@ export async function buildOrderEmailData(
       pickup_ready: !!order.metadata?.pickup_ready,
       moved_on:
         !!order.metadata?.pickup_ready ||
-        !!order.metadata?.out_for_delivery_at ||
+        !!milestonesOf(order.metadata).out_for_delivery_at ||
         (order.fulfillments ?? []).some(
           (f) => f && !f.canceled_at && (f.shipped_at || f.delivered_at),
         ),
@@ -345,6 +346,14 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
             : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
       });
     } catch (err) {
+      // Two runs queued the same email at once: the other one has it, and its SMS and push too.
+      const { type, message } = err as MedusaError;
+      if (type === MedusaError.Types.INVALID_DATA && /already exists/.test(message)) {
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .info(`[email] ${email.idempotency_key}: another run already has it`);
+        return;
+      }
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
         .warn(

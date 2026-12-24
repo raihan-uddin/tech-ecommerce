@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { customerCancelOf } from "../order-cancel";
+import { milestonesOf } from "../order-tracking";
 import type { EmailRef } from "./order-emails";
 import type { TemplateId } from "./templates";
 
@@ -9,6 +10,7 @@ type OrderNow = {
   metadata?: Record<string, unknown> | null;
   fulfillments?: ({
     id: string;
+    shipped_at?: unknown;
     delivered_at?: unknown;
     canceled_at?: unknown;
     metadata?: Record<string, unknown> | null;
@@ -19,11 +21,26 @@ const OVER = ["delivered", "cancelled", "returning", "returned"];
 
 const cancelled = (o: OrderNow) => o.status === "canceled";
 const active = (o: OrderNow) => (o.fulfillments ?? []).filter((f) => f && !f.canceled_at);
-/** The parcel was delivered, cancelled or is on its way back. */
-const parcelOver = (o: OrderNow, ref: Partial<EmailRef>) => {
-  const f = active(o).find((x) => x!.id === ref.fulfillment_id);
-  const booking = f?.metadata?.courier_booking as { status?: unknown } | null | undefined;
-  return cancelled(o) || !f || !!f.delivered_at || OVER.includes(String(booking?.status));
+const parcelOf = (o: OrderNow, ref: Partial<EmailRef>) =>
+  active(o).find((x) => x!.id === ref.fulfillment_id);
+/**
+ * The parcel was delivered, cancelled or is on its way back, or its courier status is one of
+ * `newer`: a late email must not follow the email about what happened after it.
+ */
+const parcelPast =
+  (...newer: string[]) =>
+  (o: OrderNow, ref: Partial<EmailRef>) => {
+    const f = parcelOf(o, ref);
+    const booking = f?.metadata?.courier_booking as { status?: unknown } | null | undefined;
+    const past = [...OVER, ...newer].includes(String(booking?.status));
+    return cancelled(o) || !f || !!f.delivered_at || past;
+  };
+const pastShipped = parcelPast("out_for_delivery", "failed_attempt");
+/** Staff ticked "out for delivery" after this parcel was handed over. */
+const tickedOut = (o: OrderNow, ref: Partial<EmailRef>) => {
+  const shipped = parcelOf(o, ref)?.shipped_at;
+  const out = milestonesOf(o.metadata).out_for_delivery_at;
+  return !!shipped && !!out && new Date(out) >= new Date(shipped as string);
 };
 const ALWAYS_TRUE = "always true";
 
@@ -38,9 +55,9 @@ const OUTDATED: Record<
   // The customer's receipt until the order is cancelled; `moved_on` leaves out its next steps.
   "order-placed": cancelled,
   "staff-new-order": cancelled,
-  "order-shipped": parcelOver,
-  "order-out-for-delivery": parcelOver,
-  "order-delivery-failed": parcelOver,
+  "order-shipped": (o, ref) => pastShipped(o, ref) || tickedOut(o, ref),
+  "order-out-for-delivery": parcelPast("failed_attempt"),
+  "order-delivery-failed": parcelPast("out_for_delivery"),
   "order-delivered": ALWAYS_TRUE,
   // Collected, or staff took the "ready" mark off again.
   "order-ready-for-pickup": (o) =>
@@ -65,6 +82,7 @@ export async function orderEmailOutdated(
       "status",
       "metadata",
       "fulfillments.id",
+      "fulfillments.shipped_at",
       "fulfillments.delivered_at",
       "fulfillments.canceled_at",
       "fulfillments.metadata",

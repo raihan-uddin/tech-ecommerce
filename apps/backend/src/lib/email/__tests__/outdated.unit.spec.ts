@@ -44,6 +44,36 @@ describe("orderEmailOutdated", () => {
     },
   );
 
+  it("a parcel email is old news once a later one is true; never the other way round", async () => {
+    const at = (status: string, template: string) =>
+      ask(
+        { ...open, fulfillments: [{ id: "ful_1", metadata: { courier_booking: { status } } }] },
+        template,
+        { fulfillment_id: "ful_1" },
+      );
+    expect(await at("out_for_delivery", "order-shipped")).toBe(true);
+    expect(await at("failed_attempt", "order-shipped")).toBe(true);
+    expect(await at("failed_attempt", "order-out-for-delivery")).toBe(true);
+    expect(await at("out_for_delivery", "order-delivery-failed")).toBe(true);
+    expect(await at("out_for_delivery", "order-out-for-delivery")).toBe(false);
+    expect(await at("failed_attempt", "order-delivery-failed")).toBe(false);
+  });
+
+  it("shipped: old news once staff ticked out for delivery, but not for a parcel sent later", async () => {
+    const shipped = (shipped_at: string) =>
+      ask(
+        {
+          ...open,
+          metadata: { tracking: { out_for_delivery_at: "2026-12-24T10:00:00Z" } },
+          fulfillments: [{ id: "ful_1", shipped_at }],
+        },
+        "order-shipped",
+        { fulfillment_id: "ful_1" },
+      );
+    expect(await shipped("2026-12-24T09:00:00Z")).toBe(true);
+    expect(await shipped("2026-12-24T11:00:00Z")).toBe(false);
+  });
+
   it("ready for pickup: not once collected, cancelled or no longer ready", async () => {
     const ready = { ...open, metadata: { pickup_ready: true } };
     expect(await ask(ready, "order-ready-for-pickup")).toBe(false);

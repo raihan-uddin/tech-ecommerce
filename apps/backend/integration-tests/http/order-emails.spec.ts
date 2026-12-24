@@ -4,6 +4,7 @@ import { asValue } from "@medusajs/framework/awilix";
 import { Modules } from "@medusajs/framework/utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
+import { updateOrderTrackingWorkflow } from "../../src/workflows/orders/update-tracking";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import {
   COD_PROVIDER,
@@ -249,6 +250,25 @@ medusaIntegrationTestRunner({
         const receipt = sent.find((s) => s.subject === `Order #${order.display_id} received`)!;
         expect(receipt.text).toContain("Thank you, your order is placed");
         expect(receipt.text).not.toMatch(/We'll tell you when|Pay at the showroom/);
+
+        // A delivery that staff ticked "out for delivery" meanwhile.
+        brevoDown = true;
+        const { order: delivery } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        await updateOrderTrackingWorkflow(container).run({
+          input: {
+            order_id: delivery.id,
+            actor: { user_id: null, role: null },
+            out_for_delivery: true,
+          },
+        });
+        brevoDown = false;
+        await retryFailedEmails(container, inMinutes(10));
+        const late = sent.find((s) => s.subject === `Order #${delivery.display_id} received`)!;
+        expect(late.text).toContain("Thank you, your order is placed");
+        expect(late.text).not.toMatch(/We'll call you|Pay cash/);
       });
 
       it("cancelled during an outage: only the cancellation goes out, the rest is skipped", async () => {
