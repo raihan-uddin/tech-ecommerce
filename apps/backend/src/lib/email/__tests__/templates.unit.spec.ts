@@ -369,6 +369,17 @@ describe("order email templates (#487)", () => {
     expect(m.text).toContain("call the customer to confirm");
   });
 
+  it("staff emails read well without the customer's email, and after an erase (issue 2135)", () => {
+    for (const t of TEMPLATES.filter((x) => x.startsWith("staff-"))) {
+      const m = renderEmail(t, { ...base, order: { ...base.order, email: null } });
+      expect(m.text).toMatch(/^Customer: Test Shopper · 01700000000$/m);
+      expect(m.subject).not.toContain("Test Shopper");
+      expect(m.html + m.text).not.toContain("null");
+      const erased = { ...base.order, email: null, customer_name: null, phone: null };
+      expect(renderEmail(t, { ...base, order: erased }).text).not.toContain("Customer:");
+    }
+  });
+
   it("staff customer-cancel alert (issue 1554): English, the reason, and a paid-online request", () => {
     const cancelled = renderEmail("staff-customer-cancel", {
       ...bn(base),
