@@ -152,6 +152,7 @@ medusaIntegrationTestRunner({
         expect(res.data).toMatchObject({
           locations: [location],
           unchanged: 1,
+          correct: [{ sku: "CAM-2", location }],
           changes: [{ line: 2, sku: "CAM-1", title: "Product CAM-1", location, from: 5, to: 8 }],
           issues: [
             { line: 5, sku: "NOPE-9", problem: "unknown_sku", value: "4" },
@@ -223,6 +224,11 @@ medusaIntegrationTestRunner({
         expect((await call("apply", { csv, token: preview.data.token })).status).toBe(409);
         const again = await call("preview", { csv });
         expect(again.data).toMatchObject({ changes: [], unchanged: 3 });
+        expect(again.data.correct.map((r: { sku: string }) => r.sku)).toEqual([
+          "CAM-1",
+          "CAM-2",
+          "CAM-3",
+        ]);
         const second = await call("apply", { csv, token: again.data.token });
         expect(second.data).toMatchObject({ batch_id: null, updated: 0, unchanged: 3 });
         expect(await audit()).toHaveLength(3);
