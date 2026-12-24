@@ -170,11 +170,18 @@ export function cartRenewalSuite(
   describe("a gateway payment started 61 minutes ago: the renewal completes the cart itself", () => {
     async function oldPayment(status: PaymentSessionStatus) {
       const cart = await readyCart();
+      const { provider_id } = GATEWAYS.find((g) => g.slug === "sslcommerz")!;
+      // As saving the gateway's keys does; without it Medusa refuses the order.
+      const [region] = await container.resolve(Modules.REGION).listRegions();
+      await container.resolve(ContainerRegistrationKeys.LINK).create({
+        [Modules.REGION]: { region_id: region!.id },
+        [Modules.PAYMENT]: { payment_provider_id: provider_id },
+      });
       await container
         .resolve(ContainerRegistrationKeys.PG_CONNECTION)
         .raw(
           "update payment_session set provider_id = ?, created_at = now() - interval '61 minutes'",
-          [GATEWAYS.find((g) => g.slug === "sslcommerz")!.provider_id],
+          [provider_id],
         );
       const { paymentProviderService_: providers } = container.resolve(
         Modules.PAYMENT,
