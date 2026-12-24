@@ -18,6 +18,10 @@ const MONTHS: Record<Lang, string[]> = {
   ],
 };
 
+/** The short English month name in `text` in বাংলা: "3 Dec 2026" to "3 ডিসেম্বর 2026". */
+export const bnMonth = (text: string) =>
+  text.replace(/[A-Z][a-z]{2}/, (m) => MONTHS.bn[MONTHS.en.indexOf(m)] ?? m);
+
 function dhakaParts(iso: string): Record<string, string> {
   const parts = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",

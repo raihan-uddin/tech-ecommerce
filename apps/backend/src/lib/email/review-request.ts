@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { REVIEWS_MODULE } from "../../modules/reviews";
 import type ReviewsModuleService from "../../modules/reviews/service";
 import { linkLocale } from "../bangla-site";
+import { stoppedEmails } from "../email-opt-out";
 import {
   emailChannelOff,
   loadNotifications,
@@ -273,6 +274,8 @@ export async function queueReviewRequests(container: MedusaContainer, now = new 
     const delivered = orderDeliveredAt(order);
     // A later parcel of the same order restarts the wait.
     if (!delivered || delivered > until) continue;
+    // Asked again when the email is sent; here so that it takes no place in today's limit.
+    if ((await stoppedEmails(container, [order.email!], "reviews")).size) continue;
     const locale = localeOf(order);
     if (!(await productsToReview(container, order, locale)).length) continue;
     await queueEmail(container, {

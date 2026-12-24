@@ -48,6 +48,8 @@ export type OrderEmailData = {
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
+  /** The shop's own people bring the parcel: it has no `shipment`. */
+  own_delivery?: boolean;
   /**
    * Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects (0 =
    * nothing, null = not certain: neither is ever written). `partial`: it is the only parcel so far and other units of the order are not packed yet.
@@ -79,7 +81,12 @@ const T = {
     payCod: "Pay cash when it is delivered.",
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
+    ownShippedSubject: (n: number) => `Order #${n} is on its way`,
     shippedHeading: "Your order has been handed to the courier",
+    ownShippedHeading: "Your order is on its way",
+    ownShippedBody:
+      'Our own team brings it to you, so there is no tracking number. You can see the status on the "Track order" page of our website with your order number and mobile number. Please keep your phone on so the delivery person can reach you.',
+    ownDelivery: "Our own team",
     // Parcel status emails: `p` only when the parcel is not the whole order.
     partSubject: (n: number, p?: PartOf) =>
       p ? `${p.partial ? "Part" : `Parcel ${p.n} of ${p.count}`} of order #${n}` : `Order #${n}`,
@@ -92,6 +99,8 @@ const T = {
     failed: "could not be delivered",
     failedHeading: (p?: PartOf) =>
       `We could not deliver ${p ? `${p.partial ? "part" : `parcel ${p.n} of ${p.count}`} of your order` : "your order"}`,
+    ownFailedBody: (p?: PartOf) =>
+      `Our team tried to deliver ${p ? "this parcel" : "your order"} but could not. Please contact us so we can arrange the delivery again.`,
     failedBody: (p?: PartOf) =>
       `The courier tried to deliver ${p ? "this parcel" : "your order"} but could not. Please contact us so we can arrange the delivery again.`,
     readySubject: (n: number) => `Order #${n} is ready for pickup`,
@@ -116,6 +125,7 @@ const T = {
     cod: "Cash on delivery",
     showroom: "Pay at showroom",
     courier: "Courier",
+    deliveredBy: "Delivery by",
     trackingNumber: "Tracking number",
     trackOrder: "Track order",
     hotline: "Hotline",
@@ -182,7 +192,10 @@ const T = {
     reviewLink: (title: string) => `Write a review: ${title}`,
     reviewNote:
       "To write a review, sign in to the account you ordered with. We will not ask again for a review of this order.",
-    stop: { alerts: "Stop all price and stock alert emails" },
+    stop: {
+      alerts: "Stop all price and stock alert emails",
+      reviews: "Stop review request emails",
+    },
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -193,6 +206,11 @@ const T = {
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
+    ownShippedSubject: (n: number) => `অর্ডার #${n} পাঠানো হয়েছে`,
+    ownShippedHeading: "আপনার অর্ডারটি পাঠানো হয়েছে",
+    ownShippedBody:
+      'আমাদের নিজস্ব টিম অর্ডারটি আপনার কাছে পৌঁছে দেবে, তাই এর কোনো ট্র্যাকিং নম্বর নেই। আমাদের ওয়েবসাইটের "অর্ডার ট্র্যাক করুন" পেজে অর্ডার নম্বর ও মোবাইল নম্বর দিয়ে স্ট্যাটাস দেখতে পারবেন। ডেলিভারি কর্মী যেন আপনার সাথে যোগাযোগ করতে পারেন, সে জন্য ফোন চালু রাখুন।',
+    ownDelivery: "আমাদের নিজস্ব টিম",
     partSubject: (n: number, p?: PartOf) =>
       p ? `অর্ডার #${n}-এর ${p.partial ? "একটি অংশ" : `পার্সেল ${p.n} / ${p.count}`}` : `অর্ডার #${n}`,
     partHeading: (p?: PartOf) =>
@@ -206,6 +224,8 @@ const T = {
     failed: "ডেলিভারি দেওয়া যায়নি",
     failedHeading: (p?: PartOf) =>
       `${p ? `আপনার অর্ডারের ${p.partial ? "একটি অংশ" : `পার্সেল ${p.n} / ${p.count}`}` : "আপনার অর্ডারটি"} ডেলিভারি দেওয়া যায়নি`,
+    ownFailedBody: (p?: PartOf) =>
+      `আমাদের টিম ${p ? "এই পার্সেলটি" : "আপনার অর্ডারটি"} ডেলিভারি দেওয়ার চেষ্টা করেছে, কিন্তু দিতে পারেনি। আবার ডেলিভারির ব্যবস্থা করতে আমাদের সাথে যোগাযোগ করুন।`,
     failedBody: (p?: PartOf) =>
       `কুরিয়ার ${p ? "এই পার্সেলটি" : "আপনার অর্ডারটি"} ডেলিভারি দেওয়ার চেষ্টা করেছে, কিন্তু দিতে পারেনি। আবার ডেলিভারির ব্যবস্থা করতে আমাদের সাথে যোগাযোগ করুন।`,
     readySubject: (n: number) => `অর্ডার #${n} শোরুম থেকে নেওয়ার জন্য প্রস্তুত`,
@@ -230,6 +250,7 @@ const T = {
     cod: "ক্যাশ অন ডেলিভারি",
     showroom: "শোরুমে পেমেন্ট",
     courier: "কুরিয়ার",
+    deliveredBy: "ডেলিভারির দায়িত্বে",
     trackingNumber: "ট্র্যাকিং নম্বর",
     trackOrder: "অর্ডার ট্র্যাক করুন",
     hotline: "হটলাইন",
@@ -296,7 +317,10 @@ const T = {
     reviewLink: (title: string) => `রিভিউ লিখুন: ${title}`,
     reviewNote:
       "রিভিউ লিখতে যে অ্যাকাউন্ট দিয়ে অর্ডার করেছিলেন, সেটিতে লগইন করুন। এই অর্ডারের রিভিউ চেয়ে আর ইমেইল পাঠাব না।",
-    stop: { alerts: "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন" },
+    stop: {
+      alerts: "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন",
+      reviews: "রিভিউ চেয়ে ইমেইল পাঠানো বন্ধ করুন",
+    },
   },
 } satisfies Record<Locale, unknown>;
 
@@ -410,6 +434,7 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
     {
       rows: [
         [t.orderNumber, `#${data.order.display_id}`],
+        ...(data.own_delivery ? ([[t.deliveredBy, t.ownDelivery]] as [string, string][]) : []),
         ...(s?.courier ? ([[t.courier, s.courier]] as [string, string][]) : []),
         ...(s ? ([[t.trackingNumber, s.tracking_number]] as [string, string][]) : []),
       ],
@@ -466,8 +491,10 @@ export function renderEmail(
     case "order-shipped":
       return render(
         locale,
-        t.shippedSubject(o.display_id),
-        [{ h: t.shippedHeading }, ...parcel(t, data)],
+        data.own_delivery ? t.ownShippedSubject(o.display_id) : t.shippedSubject(o.display_id),
+        data.own_delivery
+          ? [{ h: t.ownShippedHeading }, { p: t.ownShippedBody }, ...parcel(t, data)]
+          : [{ h: t.shippedHeading }, ...parcel(t, data)],
         data.store,
       );
     // Parcel status emails (issue 508): the same rows as the shipped email, then the hotline.
@@ -501,7 +528,7 @@ export function renderEmail(
         `${t.partSubject(o.display_id, part)} ${t.failed}`,
         [
           { h: t.failedHeading(part) },
-          { p: t.failedBody(part) },
+          { p: data.own_delivery ? t.ownFailedBody(part) : t.failedBody(part) },
           ...parcel(t, data),
           ...contact(t, data.store, false),
         ],
@@ -846,6 +873,17 @@ export function withStopLink(
 
 /** The queued review request of a delivered order (issue 559). Not an order template. */
 export const REVIEW_REQUEST = "review-request";
+
+/**
+ * The emails `retry-failed-emails` sends again, by turn. A new template that is queued as a
+ * notification has to be listed here: any other is never tried again, and counts under "could not
+ * be sent" in Settings → System status as soon as it fails.
+ */
+export const RETRIED: readonly (readonly string[])[] = [
+  [...TEMPLATES, STAFF_CONTACT_MESSAGE, STAFF_BUILDER_LEAD, STAFF_PRODUCT_REQUESTS],
+  [BACK_IN_STOCK, PRICE_DROP],
+  [REVIEW_REQUEST],
+];
 
 export type ReviewRequestData = {
   locale: Locale;
