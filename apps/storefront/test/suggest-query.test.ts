@@ -11,6 +11,9 @@ describe("normaliseSuggestQuery (issue 1275)", () => {
     expect(normaliseSuggestQuery(null)).toBe("");
     expect(normaliseSuggestQuery(undefined)).toBe("");
   });
+  it("composes Bangla vowel signs, so both ways of typing are one query (issue 1714)", () => {
+    expect(normaliseSuggestQuery("\u0995\u09c7\u09be\u09a1")).toBe("\u0995\u09cb\u09a1");
+  });
   it("keeps at most 100 characters", () => {
     expect(normaliseSuggestQuery("a".repeat(150))).toHaveLength(100);
   });

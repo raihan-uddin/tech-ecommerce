@@ -28,7 +28,7 @@ import {
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost } from "../lib/sdk";
-import type { StockByLocation } from "../lib/stock-by-location";
+import { NOT_SOLD, type StockByLocation } from "../lib/stock-by-location";
 
 type Variant = { id: string; title: string | null; sku: string | null; manage_inventory: boolean };
 type Panel = { kind: "add" } | { kind: "edit" | "receive"; record: ExpectedRestock } | null;
@@ -486,7 +486,7 @@ function ReceiveForm({
   onClose,
 }: {
   record: ExpectedRestock;
-  locations: { id: string; name: string }[] | undefined;
+  locations: { id: string; name: string; sells: boolean }[] | undefined;
   failed: boolean;
   busy: boolean;
   onReceive: (quantity: number, location: { id: string; name: string }) => void;
@@ -520,6 +520,7 @@ function ReceiveForm({
             {locations?.map((l) => (
               <Select.Item key={l.id} value={l.id}>
                 {l.name}
+                {!l.sells && ` (${t(NOT_SOLD)})`}
               </Select.Item>
             ))}
           </Select.Content>

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { OutOfStockListing } from "../stock-state";
+import { BANGLA_NUMBER_SYNONYMS } from "./bangla";
 
 /**
  * Common CCTV/IT terms customers type in English, Banglish and Bangla. Shared by every client;
@@ -75,13 +76,30 @@ export function rankingRules(outOfStock: OutOfStockListing = "last") {
   ];
 }
 
+const BANGLA = /\p{Script=Bengali}/u;
+
+/**
+ * A term without Bangla letters gets no Bangla synonyms ("camera" does not search "ক্যামেরা"): the
+ * product's English text answers it, and a word of a Bangla name must not move products in an
+ * English search (issue 1714). Bangla terms keep their English synonyms.
+ */
+export function withoutBanglaForLatin(synonyms: Record<string, string[]>) {
+  return Object.fromEntries(
+    Object.entries(synonyms)
+      .map(([k, v]) => [k, BANGLA.test(k) ? v : v.filter((x) => !BANGLA.test(x))] as const)
+      .filter(([, v]) => v.length),
+  );
+}
+
 /** Index settings (ADR 0007 §2). Facets and filters are the contract in modules-and-apis §2.1. */
 export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockListing = "last") {
   return {
     // The category first: a short query such as "cc" or "cct" means the CCTV cameras, not a
     // product whose model or title holds a word starting the same ("DS-1LN6UU/CCA", "CCTV
     // camera stand"). A model number still finds its product first, because its words match
-    // that product only (search.spec: "relevance"). Then the brand, then the title.
+    // that product only (search.spec: "relevance"). Then the brand, then the title. The Bangla
+    // name comes last (issue 1714): its Bangla words only, which no English query reaches
+    // (`banglaWords`, `withoutBanglaForLatin`), so it never changes an English search.
     searchableAttributes: [
       "category_names_en",
       "category_names_bn",
@@ -89,6 +107,7 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
       "model_compact",
       "brand",
       "title",
+      "title_bn_words",
     ],
     filterableAttributes: [
       "brand_handle",
@@ -113,6 +132,7 @@ export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockL
     },
     faceting: { maxValuesPerFacet: 100 },
     pagination: { maxTotalHits: 5000 },
-    synonyms,
+    // Bangla numbers find Latin ones (৪ → 4), so a Bangla query also reads the English titles.
+    synonyms: withoutBanglaForLatin({ ...BANGLA_NUMBER_SYNONYMS, ...synonyms }),
   };
 }

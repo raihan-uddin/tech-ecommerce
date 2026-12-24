@@ -19,12 +19,14 @@ import {
   recountAfter,
   remaining,
   SHOWN_ROWS,
+  websiteText,
   type CountChange,
   type CountIssue,
   type CountPreview,
   type CountResult,
   type NotApplied,
 } from "../../lib/stock-count";
+import { NOT_SOLD } from "../../lib/stock-by-location";
 
 /** Rows an apply left out or refused, with the stock of their first preview (`from`). */
 type Rest = { name: string; changes: CountChange[] };
@@ -151,8 +153,8 @@ const StockCountPage = () => {
     const ok = await prompt({
       title: t({ en: "Update stock now?", bn: "এখনই স্টক আপডেট করবেন?" }),
       description: t({
-        en: `${p.changes.length} stock quantities will change; ${raised} of them go up. ${COUNT_WARNING.en} The website shows the new stock right away.`,
-        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে; এর মধ্যে ${raised}টির স্টক বাড়বে। ${COUNT_WARNING.bn} ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে।`,
+        en: `${p.changes.length} stock quantities will change; ${raised} of them go up. ${COUNT_WARNING.en} ${websiteText(p).en}`,
+        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে; এর মধ্যে ${raised}টির স্টক বাড়বে। ${COUNT_WARNING.bn} ${websiteText(p).bn}`,
       }),
       confirmText: t({ en: "Update stock", bn: "স্টক আপডেট করুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -449,7 +451,16 @@ const StockCountPage = () => {
                     <Table.Row key={`${c.sku}-${c.location}`}>
                       <Table.Cell>{c.sku}</Table.Cell>
                       <Table.Cell>{c.title}</Table.Cell>
-                      <Table.Cell>{c.location}</Table.Cell>
+                      <Table.Cell>
+                        <span className="flex flex-wrap items-center gap-x-2">
+                          {c.location}
+                          {p.not_sold.includes(c.location) && (
+                            <Badge size="2xsmall" color="orange">
+                              {t(NOT_SOLD)}
+                            </Badge>
+                          )}
+                        </span>
+                      </Table.Cell>
                       <Table.Cell className="text-right">{c.from}</Table.Cell>
                       <Table.Cell className="text-right">{c.to}</Table.Cell>
                       <Table.Cell className="text-right">
