@@ -46,7 +46,10 @@ export type OrderEmailData = {
     customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
+  /** Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects. */
+  parcel?: PartOf & { cod_amount: number };
 };
+type PartOf = { n: number; count: number };
 
 export const TEMPLATES = [
   "order-placed",
@@ -68,19 +71,23 @@ const T = {
     callToConfirm: "We'll call you to confirm your order before we send it.",
     tellWhenReady: "We'll tell you when your order is ready to collect at our showroom.",
     payCod: "Pay cash when it is delivered.",
+    payCodAmount: (amount: string) => `Pay ${amount} in cash when it is delivered.`,
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
     shippedHeading: "Your order has been handed to the courier",
-    outSubject: (n: number) => `Order #${n} is out for delivery`,
-    outHeading: "Your order is out for delivery",
+    // Parcel status emails: `p` only when the order has more than one parcel.
+    partSubject: (n: number, p?: PartOf) =>
+      p ? `Parcel ${p.n} of ${p.count} of order #${n}` : `Order #${n}`,
+    partHeading: (p?: PartOf) => (p ? `Parcel ${p.n} of ${p.count} of your order` : "Your order"),
+    outForDelivery: "is out for delivery",
     outBody: "Please keep your phone on so the delivery person can reach you.",
-    deliveredSubject: (n: number) => `Order #${n} has been delivered`,
-    deliveredHeading: "Your order has been delivered",
+    delivered: "has been delivered",
     deliveredBody: "Thank you for your order. If anything is wrong with it, please contact us.",
-    failedSubject: (n: number) => `Order #${n} could not be delivered`,
-    failedHeading: "We could not deliver your order",
-    failedBody:
-      "The courier tried to deliver your order but could not. Please contact us so we can arrange the delivery again.",
+    failed: "could not be delivered",
+    failedHeading: (p?: PartOf) =>
+      `We could not deliver ${p ? `parcel ${p.n} of ${p.count} of your order` : "your order"}`,
+    failedBody: (p?: PartOf) =>
+      `The courier tried to deliver ${p ? "this parcel" : "your order"} but could not. Please contact us so we can arrange the delivery again.`,
     readySubject: (n: number) => `Order #${n} is ready for pickup`,
     readyHeading: "Your order is ready for pickup",
     readyBody: "Your order is ready to collect at our showroom. Please bring your order number.",
@@ -169,19 +176,22 @@ const T = {
     callToConfirm: "পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব।",
     tellWhenReady: "অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে জানাব।",
     payCod: "পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।",
+    payCodAmount: (amount: string) => `পণ্য হাতে পাওয়ার পর ক্যাশে ${amount} পেমেন্ট করবেন।`,
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
-    outSubject: (n: number) => `অর্ডার #${n} ডেলিভারি দিতে বের হয়েছে`,
-    outHeading: "আপনার অর্ডারটি ডেলিভারি দিতে বের হয়েছে",
+    partSubject: (n: number, p?: PartOf) =>
+      p ? `অর্ডার #${n}-এর পার্সেল ${p.n} / ${p.count}` : `অর্ডার #${n}`,
+    partHeading: (p?: PartOf) => (p ? `আপনার অর্ডারের পার্সেল ${p.n} / ${p.count}` : "আপনার অর্ডারটি"),
+    outForDelivery: "ডেলিভারি দিতে বের হয়েছে",
     outBody: "ডেলিভারি কর্মী যেন আপনার সাথে যোগাযোগ করতে পারেন, সে জন্য ফোন চালু রাখুন।",
-    deliveredSubject: (n: number) => `অর্ডার #${n} ডেলিভারি হয়েছে`,
-    deliveredHeading: "আপনার অর্ডারটি ডেলিভারি হয়েছে",
+    delivered: "ডেলিভারি হয়েছে",
     deliveredBody: "অর্ডার করার জন্য ধন্যবাদ। অর্ডারে কোনো সমস্যা থাকলে আমাদের সাথে যোগাযোগ করুন।",
-    failedSubject: (n: number) => `অর্ডার #${n} ডেলিভারি দেওয়া যায়নি`,
-    failedHeading: "আপনার অর্ডারটি ডেলিভারি দেওয়া যায়নি",
-    failedBody:
-      "কুরিয়ার আপনার অর্ডারটি ডেলিভারি দেওয়ার চেষ্টা করেছে, কিন্তু দিতে পারেনি। আবার ডেলিভারির ব্যবস্থা করতে আমাদের সাথে যোগাযোগ করুন।",
+    failed: "ডেলিভারি দেওয়া যায়নি",
+    failedHeading: (p?: PartOf) =>
+      `${p ? `আপনার অর্ডারের পার্সেল ${p.n} / ${p.count}` : "আপনার অর্ডারটি"} ডেলিভারি দেওয়া যায়নি`,
+    failedBody: (p?: PartOf) =>
+      `কুরিয়ার ${p ? "এই পার্সেলটি" : "আপনার অর্ডারটি"} ডেলিভারি দেওয়ার চেষ্টা করেছে, কিন্তু দিতে পারেনি। আবার ডেলিভারির ব্যবস্থা করতে আমাদের সাথে যোগাযোগ করুন।`,
     readySubject: (n: number) => `অর্ডার #${n} শোরুম থেকে নেওয়ার জন্য প্রস্তুত`,
     readyHeading: "আপনার অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত",
     readyBody: "আপনি এখন শোরুম থেকে অর্ডারটি নিতে পারবেন। আসার সময় অর্ডার নম্বরটি সাথে রাখবেন।",
@@ -384,6 +394,16 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
   ];
 }
 
+/**
+ * The cash sentence of "out for delivery": left out when this parcel collects nothing (another
+ * parcel does, or the money is recorded), and with the amount when the order has several parcels.
+ */
+function parcelCash(t: Strings, data: OrderEmailData): string | null {
+  const p = data.parcel;
+  if (data.order.payment !== "cod" || p?.cod_amount === 0) return null;
+  return p && p.count > 1 ? t.payCodAmount(formatPrice(p.cod_amount)) : t.payCod;
+}
+
 /** Subject, HTML and text for one template. Staff alerts are always in English. */
 export function renderEmail(
   template: TemplateId,
@@ -392,6 +412,7 @@ export function renderEmail(
   const locale: Locale = template.startsWith("staff-") || data.locale !== "bn" ? "en" : "bn";
   const t = T[locale];
   const o = data.order;
+  const part = data.parcel && data.parcel.count > 1 ? data.parcel : undefined;
   switch (template) {
     case "order-placed":
       return render(
@@ -420,10 +441,10 @@ export function renderEmail(
     case "order-out-for-delivery":
       return render(
         locale,
-        t.outSubject(o.display_id),
+        `${t.partSubject(o.display_id, part)} ${t.outForDelivery}`,
         [
-          { h: t.outHeading },
-          { p: o.payment === "cod" ? `${t.outBody} ${t.payCod}` : t.outBody },
+          { h: `${t.partHeading(part)} ${t.outForDelivery}` },
+          { p: [t.outBody, parcelCash(t, data)].filter(Boolean).join(" ") },
           ...parcel(t, data),
           ...contact(t, data.store, false),
         ],
@@ -432,9 +453,9 @@ export function renderEmail(
     case "order-delivered":
       return render(
         locale,
-        t.deliveredSubject(o.display_id),
+        `${t.partSubject(o.display_id, part)} ${t.delivered}`,
         [
-          { h: t.deliveredHeading },
+          { h: `${t.partHeading(part)} ${t.delivered}` },
           { p: t.deliveredBody },
           ...parcel(t, data),
           ...contact(t, data.store, false),
@@ -444,10 +465,10 @@ export function renderEmail(
     case "order-delivery-failed":
       return render(
         locale,
-        t.failedSubject(o.display_id),
+        `${t.partSubject(o.display_id, part)} ${t.failed}`,
         [
-          { h: t.failedHeading },
-          { p: t.failedBody },
+          { h: t.failedHeading(part) },
+          { p: t.failedBody(part) },
           ...parcel(t, data),
           ...contact(t, data.store, false),
         ],

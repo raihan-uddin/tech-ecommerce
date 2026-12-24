@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { readShipment } from "../shipments";
-import { buildOrderEmailData, queueEmail } from "./order-emails";
+import { buildOrderEmailData, queueEmail, type EmailRef } from "./order-emails";
 
 /**
  * Parcel status emails (issue 508): out for delivery, delivered and a failed delivery attempt.
@@ -15,6 +15,34 @@ const TEMPLATES = {
   delivered: "order-delivered",
   failed_attempt: "order-delivery-failed",
 } as const;
+
+/**
+ * A courier's wording for an attempt that really failed at the customer's door. An allow-list:
+ * Pathao's "Delivery Failed"; Steadfast has no such status. A hold (`on_hold`, `hold`) is not one.
+ */
+export const isFailedAttempt = (raw: string | null) =>
+  /^delivery[\s_-]+failed$/i.test(raw?.trim() ?? "");
+
+/** Courier statuses after which "out for delivery" and "could not be delivered" are old news. */
+const OVER = ["delivered", "cancelled", "returning", "returned"];
+
+/**
+ * True when a parcel status email is no longer true: the parcel was delivered, cancelled or is on
+ * its way back. Asked when the email is queued and again when it is sent, which may be a retry an
+ * hour later. "Delivered" is never out of date.
+ */
+export async function parcelEmailOutdated(
+  container: MedusaContainer,
+  template: string,
+  ref: Partial<EmailRef> | null | undefined,
+): Promise<boolean> {
+  if (template !== TEMPLATES.out_for_delivery && template !== TEMPLATES.failed_attempt)
+    return false;
+  const found = ref?.fulfillment_id ? await readShipment(container, ref.fulfillment_id) : null;
+  if (!found) return true;
+  const { delivered_at, courier_status } = found.shipment;
+  return !!delivered_at || found.canceled || OVER.includes(courier_status ?? "");
+}
 
 /** Staff ticked "out for delivery" on an order (`update-order-tracking` workflow). */
 export const ORDER_OUT_FOR_DELIVERY = "order.out_for_delivery";
@@ -34,6 +62,7 @@ export async function queueParcelStatusEmail(
   const template = TEMPLATES[status as keyof typeof TEMPLATES];
   const found = await readShipment(container, fulfillmentId);
   if (!found) return;
+  if (await parcelEmailOutdated(container, template, { fulfillment_id: fulfillmentId })) return;
   const email = await buildOrderEmailData(container, found.orderId);
   if (!email || email.order.fulfilment === "pickup") return;
   await queueEmail(container, {
@@ -42,8 +71,7 @@ export async function queueParcelStatusEmail(
     ref: {
       order_id: found.orderId,
       locale: email.locale,
-      // The courier and tracking number are shown only when the parcel has them.
-      ...(found.shipment.tracking_number && { fulfillment_id: fulfillmentId }),
+      fulfillment_id: fulfillmentId,
     },
     idempotency_key: `${template}:${fulfillmentId}`,
     trigger,

@@ -1,3 +1,4 @@
+import { isFailedAttempt } from "../delivery-status-emails";
 import { contactLines } from "../order-emails";
 import {
   renderBackInStock,
@@ -171,6 +172,59 @@ describe("order email templates (#487)", () => {
       store: { ...base.store, hotline: null },
     });
     expect(noHotline.text).not.toContain("Hotline");
+  });
+
+  it("parcel status emails with more than one parcel name the parcel and its own amount", () => {
+    const first = { ...base, parcel: { n: 1, count: 2, cod_amount: 125060 } };
+    const second = { ...base, parcel: { n: 2, count: 2, cod_amount: 0 } };
+    const out = renderEmail("order-out-for-delivery", first);
+    expect(out.subject).toBe("Parcel 1 of 2 of order #1042 is out for delivery");
+    expect(out.text).toContain("Parcel 1 of 2 of your order is out for delivery");
+    expect(out.text).toContain("Pay ৳1,25,060 in cash when it is delivered.");
+    expect(renderEmail("order-out-for-delivery", second).text).not.toMatch(/Pay .*when it is/);
+    const delivered = renderEmail("order-delivered", second);
+    expect(delivered.subject).toBe("Parcel 2 of 2 of order #1042 has been delivered");
+    expect(delivered.text).toContain("Parcel 2 of 2 of your order has been delivered");
+    expect(delivered.text).not.toContain("Your order has been delivered");
+    const failed = renderEmail("order-delivery-failed", first);
+    expect(failed.subject).toBe("Parcel 1 of 2 of order #1042 could not be delivered");
+    expect(failed.text).toContain("We could not deliver parcel 1 of 2 of your order");
+    expect(failed.text).toContain("tried to deliver this parcel but could not");
+
+    expect(renderEmail("order-out-for-delivery", bn(first)).subject).toBe(
+      "অর্ডার #1042-এর পার্সেল 1 / 2 ডেলিভারি দিতে বের হয়েছে",
+    );
+    expect(renderEmail("order-out-for-delivery", bn(first)).text).toContain(
+      "পণ্য হাতে পাওয়ার পর ক্যাশে ৳1,25,060 পেমেন্ট করবেন।",
+    );
+    expect(renderEmail("order-delivered", bn(second)).text).toContain(
+      "আপনার অর্ডারের পার্সেল 2 / 2 ডেলিভারি হয়েছে",
+    );
+    expect(renderEmail("order-delivery-failed", bn(first)).text).toContain(
+      "আপনার অর্ডারের পার্সেল 1 / 2 ডেলিভারি দেওয়া যায়নি",
+    );
+
+    // One parcel: the text as before; nothing to collect any more, no cash sentence.
+    const only = { ...base, parcel: { n: 1, count: 1, cod_amount: 125060 } };
+    for (const id of [
+      "order-out-for-delivery",
+      "order-delivered",
+      "order-delivery-failed",
+    ] as const)
+      expect(renderEmail(id, only)).toEqual(renderEmail(id, base));
+    expect(
+      renderEmail("order-out-for-delivery", {
+        ...only,
+        parcel: { n: 1, count: 1, cod_amount: 0 },
+      }).text,
+    ).not.toContain("Pay cash");
+  });
+
+  it("only the courier's 'delivery failed' is a failed attempt, never a hold", () => {
+    for (const raw of ["Delivery_Failed", "delivery failed", " Delivery-Failed "])
+      expect(isFailedAttempt(raw)).toBe(true);
+    for (const raw of ["On_Hold", "hold", "agent-hold", "Pickup_Failed", null])
+      expect(isFailedAttempt(raw)).toBe(false);
   });
 
   it("parcel status emails in বাংলা", () => {

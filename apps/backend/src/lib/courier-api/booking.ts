@@ -9,7 +9,7 @@ import type IntegrationsModuleService from "../../modules/integrations/service";
 import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/record";
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS } from "../couriers";
-import { queueParcelStatusEmail } from "../email/delivery-status-emails";
+import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
 import { COD_PROVIDER } from "../seed-store";
 import { pathaoProvider } from "./pathao";
 import {
@@ -370,7 +370,11 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
       changed++;
       // The customer's email for this status, once per parcel (issue 508); never fails the job.
       // Delivered is queued by `delivery.created` (the workflow above), not a second time here.
-      if (next !== booking.status && next !== "delivered") {
+      // Both couriers' "on hold" is a failed attempt to the store, but nobody was at the door: the
+      // failed-attempt email waits for the wording that says so, which may come after a hold.
+      const news =
+        next === "failed_attempt" ? isFailedAttempt(raw_status) : next !== booking.status;
+      if (news && next !== "delivered") {
         await queueParcelStatusEmail(container, f.id, next, "courier-status").catch((err) =>
           logger.warn(`[courier] status email not queued: fulfillment=${f.id} ${err.name}`),
         );

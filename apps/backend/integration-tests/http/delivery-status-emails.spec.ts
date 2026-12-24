@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import { syncCourierStatuses } from "../../src/lib/courier-api/booking";
 import { fakeCouriers, PATHAO_VALUES } from "../../src/lib/courier-api/__tests__/fixtures";
 import { clearPathaoTokens } from "../../src/lib/courier-api/pathao";
@@ -26,9 +27,11 @@ jest.setTimeout(180 * 1000);
 // courier request leaves the test. Test data only (example.test addresses).
 const realFetch = global.fetch;
 let sent: { to: string; subject: string; text: string }[] = [];
+let brevoDown = false;
 
 const brevo: typeof fetch = async (url, init) => {
   if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+  if (brevoDown) return new Response("{}", { status: 503 });
   const body = JSON.parse(String(init!.body));
   sent.push({ to: body.to[0].email, subject: body.subject, text: body.textContent });
   return new Response(JSON.stringify({ messageId: `<m${sent.length}@test>` }), { status: 201 });
@@ -63,6 +66,7 @@ medusaIntegrationTestRunner({
 
       beforeEach(async () => {
         sent = [];
+        brevoDown = false;
         const container = getContainer();
         await seedRoles(container);
         clearPathaoTokens();
@@ -87,17 +91,25 @@ medusaIntegrationTestRunner({
         ).filter((r) => r.template === template);
 
       /** A placed order with the staff who handle it, and its parcel once packed. */
-      async function placed(input: { locale?: string; email?: string | null; pickup?: boolean }) {
+      async function placed(input: {
+        locale?: string;
+        email?: string | null;
+        pickup?: boolean;
+        quantity?: number;
+      }) {
         const container = getContainer();
         const { order } = await placeOrder(api, container, {
           option: input.pickup ? STORE_PICKUP : DELIVERY_DHAKA,
           provider: input.pickup ? SHOWROOM_PROVIDER : COD_PROVIDER,
           locale: input.locale,
           email: input.email,
+          quantity: input.quantity,
         });
         const manager = await staffUser(container, "order_manager");
         const query = container.resolve(ContainerRegistrationKeys.QUERY);
-        const pack = async () => {
+        const packed: string[] = [];
+        /** Packs one parcel: everything, or `quantity` of the order's line. Returns its id. */
+        const pack = async (quantity?: number) => {
           const { data } = await query.graph({
             entity: "order",
             fields: ["items.id", "items.quantity"],
@@ -105,7 +117,7 @@ medusaIntegrationTestRunner({
           });
           const items = (
             data[0] as unknown as { items: { id: string; quantity: number }[] }
-          ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+          ).items.map((i) => ({ id: i.id, quantity: quantity ?? Number(i.quantity) }));
           const res = await api.post(
             `/admin/orders/${order.id}/fulfillments`,
             { items },
@@ -117,8 +129,11 @@ medusaIntegrationTestRunner({
             fields: ["fulfillments.id"],
             filters: { id: order.id },
           });
-          return (withParcel[0] as unknown as { fulfillments: { id: string }[] }).fulfillments[0]!
-            .id;
+          const parcels = (withParcel[0] as unknown as { fulfillments: { id: string }[] })
+            .fulfillments;
+          const id = parcels.find((f) => !packed.includes(f.id))!.id;
+          packed.push(id);
+          return id;
         };
         const outForDelivery = (value: boolean) =>
           api.post(
@@ -189,10 +204,8 @@ medusaIntegrationTestRunner({
         ]);
         const failed = await waitFor(() => subjects("ডেলিভারি দেওয়া যায়নি")[0]);
         expect(failed!.subject).toBe(`অর্ডার #${n} ডেলিভারি দেওয়া যায়নি`);
-        // Then the job reports it, and the courier's wording changes while the status stays.
+        // Then the job reports it: the same key, nothing more.
         courier.state.pathaoStatus = "Delivery_Failed";
-        expect(await syncCourierStatuses(o.container)).toBe(1);
-        courier.state.pathaoStatus = "On_Hold";
         expect(await syncCourierStatuses(o.container)).toBe(1);
         await settle();
         expect(subjects("ডেলিভারি দেওয়া যায়নি")).toHaveLength(1);
@@ -274,6 +287,89 @@ medusaIntegrationTestRunner({
         );
         expect(await rows("order-out-for-delivery")).toHaveLength(1);
         expect(await rows("order-delivered")).toHaveLength(1);
+      });
+
+      it("a hold is not a failed attempt; old news is not sent, also by the retry job", async () => {
+        const o = await placed({});
+        const parcel = await o.pack();
+        await configure(o.container, "pathao", PATHAO_VALUES);
+        const booked = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${parcel}/courier-booking`,
+          { courier: "pathao" },
+          opts(o.manager.headers),
+        );
+        expect(booked.status).toBe(200);
+
+        // On hold: a failed attempt to the store, but no email. The real one after it sends one.
+        courier.state.pathaoStatus = "On_Hold";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        await settle();
+        expect(await rows("order-delivery-failed")).toEqual([]);
+        courier.state.pathaoStatus = "Delivery_Failed";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        await settle();
+        expect(subjects("could not be delivered")).toHaveLength(1);
+
+        // Out for delivery while Brevo is down; it is delivered before the retry job runs.
+        brevoDown = true;
+        courier.state.pathaoStatus = "Assigned_for_Delivery";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["failure"]);
+        brevoDown = false;
+        courier.state.pathaoStatus = "Delivered";
+        expect(await syncCourierStatuses(o.container)).toBe(1);
+        await retryFailedEmails(o.container);
+        await settle();
+        expect(subjects("out for delivery")).toEqual([]);
+        expect((await rows("order-out-for-delivery")).map((r) => r.status)).toEqual(["success"]);
+        expect(subjects("has been delivered")).toHaveLength(1);
+
+        // Nothing is queued for a parcel that is delivered, on its way back, or cancelled.
+        const queueBoth = async (id: string) => {
+          for (const status of ["out_for_delivery", "failed_attempt"])
+            await queueParcelStatusEmail(o.container, id, status, "test");
+        };
+        const before = (await rows("order-out-for-delivery")).length;
+        const byHand = await placed({});
+        const late = await byHand.pack();
+        expect((await byHand.markDelivered(late)).status).toBe(200);
+        await queueBoth(late);
+        const back = await (await placed({})).pack();
+        const fulfillments = o.container.resolve(Modules.FULFILLMENT);
+        for (const status of ["returning", "returned", "cancelled"]) {
+          await fulfillments.updateFulfillment(back, { metadata: { courier_booking: { status } } });
+          await queueBoth(back);
+        }
+        await fulfillments.updateFulfillment(back, { metadata: { courier_booking: null } });
+        await fulfillments.cancelFulfillment(back);
+        await queueBoth(back);
+        expect(await rows("order-out-for-delivery")).toHaveLength(before);
+        expect(await rows("order-delivery-failed")).toHaveLength(1);
+      });
+
+      it("an order in two parcels: each email names its parcel and only the first asks for cash", async () => {
+        const o = await placed({ quantity: 2 });
+        const n = o.order.display_id;
+        const first = await o.pack(1);
+        const second = await o.pack(1);
+        const book = (id: string) =>
+          o.container.resolve(Modules.FULFILLMENT).updateFulfillment(id, {
+            metadata: { courier_booking: { courier: "pathao", consignment_id: "T1" } },
+          });
+        await book(first);
+        await queueParcelStatusEmail(o.container, first, "out_for_delivery", "test");
+        await queueParcelStatusEmail(o.container, second, "out_for_delivery", "test");
+        expect(subjects("out for delivery").map((s) => s.subject)).toEqual([
+          `Parcel 1 of 2 of order #${n} is out for delivery`,
+          `Parcel 2 of 2 of order #${n} is out for delivery`,
+        ]);
+        expect(subjects("out for delivery")[0]!.text).toMatch(/Pay ৳[\d,]+ in cash/);
+        expect(subjects("out for delivery")[1]!.text).not.toContain("in cash");
+
+        expect((await o.markDelivered(first)).status).toBe(200);
+        const delivered = await waitFor(() => subjects("has been delivered")[0]);
+        expect(delivered!.subject).toBe(`Parcel 1 of 2 of order #${n} has been delivered`);
+        expect(delivered!.text).not.toContain("Your order has been delivered");
       });
 
       it("a switched-off email queues nothing; the others still send", async () => {

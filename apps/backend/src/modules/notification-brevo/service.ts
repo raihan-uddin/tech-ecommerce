@@ -13,6 +13,7 @@ import {
   type PriceAlertRef,
   type StockAlertRef,
 } from "../../lib/email/order-emails";
+import { parcelEmailOutdated } from "../../lib/email/delivery-status-emails";
 import { priceDropData, settlePriceAlert } from "../../lib/email/price-drop";
 import {
   BACK_IN_STOCK,
@@ -95,6 +96,10 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     if (!alert && !(TEMPLATES as readonly string[]).includes(n.template)) {
       throw new Error(`Unknown email template: ${n.template}`);
     }
+    // "Out for delivery" for a parcel that was delivered meanwhile (issue 508): done, not failed.
+    if (await parcelEmailOutdated(appContainer, n.template, n.data as Partial<EmailRef>)) {
+      return { id: "skipped" };
+    }
     const config = await appContainer
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
@@ -105,7 +110,7 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       ? await alert.message((n.data ?? {}) as AlertData)
       : renderEmail(
           n.template as TemplateId,
-          await emailDataFor(appContainer, n.data as Partial<EmailRef>),
+          await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template),
         );
     message = await applyTemplate(n, message);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
@@ -138,7 +143,7 @@ async function applyTemplate(
       ? varsForBackInStock(await backInStockData(appContainer, n.data))
       : n.template === "price-drop"
         ? varsForPriceDrop(await priceDropData(appContainer, n.data))
-        : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>));
+        : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>, n.template));
   return resolveEmail(saved, event, locale, vars, message) ?? message;
 }
 
