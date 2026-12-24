@@ -5,6 +5,7 @@ import { IconBell } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { setPriceAlert, type DemandState } from "../../lib/actions/demand.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import { AlertOwnNote, alertWaits } from "../stock/AlertOwnNote.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
@@ -31,7 +32,10 @@ export function PriceAlert({
   const t = useTranslations("stock");
   const tBot = useTranslations("turnstile");
   const locale = useLocale();
-  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(setPriceAlert, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
+    safeAction(setPriceAlert, () => ({ status: "failed" }), keepTyped),
+    IDLE,
+  );
   // GA4 generate_lead (issue 552): a price alert was set. Nothing the shopper typed is sent.
   useEffect(() => {
     if (state.status === "sent") track("generate_lead", { lead_source: "price_alert" });

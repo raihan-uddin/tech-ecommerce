@@ -41,7 +41,7 @@ export default async function orderEditedEmail({
   const { changes, total_changed } = await orderEdit(container, data.order_id, version);
   if (!changes.length && !total_changed) return;
   const email = await buildOrderEmailData(container, data.order_id);
-  if (!email) return;
+  if (!email?.order.email) return;
   await queueEmail(container, {
     to: email.order.email,
     template: "order-edited",

@@ -32,7 +32,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | `staff-return-request` | up to 12 hours | staff confirmed or cancelled the customer's return request |
 | `staff-contact-message`, `staff-builder-lead` | up to 12 hours | a colleague took it up or closed it (its status is no longer Open), or it was erased |
 | `staff-product-requests` | up to 12 hours | none of these requests is open any more |
-| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one (other alerts for that product and address then go back to waiting) |
+| `back-in-stock`, `price-drop` | up to 12 hours; the alert stays "sending" until then | waits while sold out; fails when the price is above the target again, or the alert was cancelled; skipped, and the alert ends as cancelled, when the address stopped these emails or is no longer the account's confirmed one (then a new alert waits for the account's address, and other alerts for that product and address go back to waiting) |
 | `review-request` | up to 12 hours, only 09:00 to 21:00 | nothing is left to review, reviews are off, or the address stopped these emails |
 | Customer password reset (link, 30 minutes) | never | |
 | Staff password reset (link, 15 minutes) | never | |
