@@ -7,18 +7,22 @@
  */
 
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 
 export const MAX_BYTES = 2 * 1024 * 1024;
 /** HEAD requests sent at once when a setting is saved. */
 export const CHECKS_AT_ONCE = 6;
 const TYPES = new Set(["image/webp", "image/avif", "image/jpeg", "image/png"]);
 
-type Banner = {
+type Photos = {
   image?: string;
   imageMobile?: string;
   imageBn?: string;
   imageMobileBn?: string;
+};
+type Banner = Photos & {
+  /** The first hero slide's B version (issue 139): its photos are checked like the slide's. */
+  alternative?: Photos;
   enabled?: boolean;
   startsAt?: string;
   endsAt?: string;
@@ -30,9 +34,14 @@ export function bannerImageUrls(value: Value): { where: string; url: string }[] 
   const out: { where: string; url: string }[] = [];
   for (const list of ["heroSlides", "heroBanners", "promoBanners"] as const) {
     (value[list] ?? []).forEach((b, i) => {
-      for (const field of ["image", "imageMobile", "imageBn", "imageMobileBn"] as const) {
-        const url = b[field];
-        if (url?.startsWith("https://")) out.push({ where: `${list}.${i}.${field}`, url });
+      for (const [photos, at] of [
+        [b, `${list}.${i}`],
+        [b.alternative ?? {}, `${list}.${i}.alternative`],
+      ] as const) {
+        for (const field of ["image", "imageMobile", "imageBn", "imageMobileBn"] as const) {
+          const url = photos[field];
+          if (url?.startsWith("https://")) out.push({ where: `${at}.${field}`, url });
+        }
       }
     });
   }
@@ -52,18 +61,19 @@ export async function bannerImageProblem(
 }
 
 /**
- * A hero slide's linked product (issue 330) must be a published product, so a typo is refused
- * with the field it is in instead of hiding the slide. `published` = the published products
+ * A hero slide's linked product (issue 330) must be a product the shop sells: published and in
+ * the shop's sales channel, so a typo (or a product of another channel, which the storefront
+ * never sees) is refused with the field it is in instead of hiding the slide. `sold` = those
  * among the linked handles. An out-of-stock product is accepted: its slide returns with the stock.
  */
 export function slideProductProblem(
   value: { heroSlides?: { product?: string }[] },
-  published: ReadonlySet<string>,
+  sold: ReadonlySet<string>,
 ): string | null {
-  const i = (value.heroSlides ?? []).findIndex((s) => s.product && !published.has(s.product));
+  const i = (value.heroSlides ?? []).findIndex((s) => s.product && !sold.has(s.product));
   return i < 0
     ? null
-    : `heroSlides.${i}.product: no published product has the handle "${value.heroSlides![i]!.product}"`;
+    : `heroSlides.${i}.product: no published product in the shop's sales channel has the handle "${value.heroSlides![i]!.product}"`;
 }
 
 /** The linked products of the hero slides, looked up and checked (`slideProductProblem`). */
@@ -73,13 +83,19 @@ export async function bannerProductProblem(
 ): Promise<string | null> {
   const handles = [...new Set((value.heroSlides ?? []).flatMap((s) => s.product ?? []))];
   if (!handles.length) return null;
-  const products = await container
-    .resolve(Modules.PRODUCT)
-    .listProducts(
-      { handle: handles, status: "published" },
-      { select: ["handle"], take: handles.length },
-    );
-  return slideProductProblem(value, new Set(products.map((p) => p.handle)));
+  const [shop] = await container
+    .resolve(Modules.STORE)
+    .listStores({}, { select: ["id", "default_sales_channel_id"], take: 1 });
+  const channel = shop?.default_sales_channel_id;
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product",
+    fields: ["handle", "sales_channels.id"],
+    filters: { handle: handles, status: "published" },
+  });
+  const sold = (data as { handle: string; sales_channels?: ({ id: string } | null)[] | null }[])
+    .filter((p) => !!channel && (p.sales_channels ?? []).some((c) => c?.id === channel))
+    .map((p) => p.handle);
+  return slideProductProblem(value, new Set(sold));
 }
 
 /**

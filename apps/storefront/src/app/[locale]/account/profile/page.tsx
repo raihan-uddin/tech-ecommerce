@@ -3,6 +3,7 @@ import type { Locale } from "next-intl";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
+import { ConfirmEmailNotice } from "../../../../components/account/ConfirmEmailNotice.tsx";
 import {
   ChangeEmailForm,
   ChangePasswordForm,
@@ -70,6 +71,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   return (
     <AccountShell locale={locale} customer={customer} active="profile">
       <h1 className="text-h1 text-fg-primary">{t("profile")}</h1>
+      <ConfirmEmailNotice locale={locale} path={routes.accountProfile} />
       <NextIntlClientProvider
         messages={{ account: messages.account, auth: messages.auth, turnstile: messages.turnstile }}
       >

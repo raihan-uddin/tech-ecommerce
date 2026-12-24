@@ -6,6 +6,7 @@ import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { AlertCancelButton } from "../../../../components/account/AlertCancelButton.tsx";
+import { ConfirmEmailNotice } from "../../../../components/account/ConfirmEmailNotice.tsx";
 import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx";
 import { CartThumb } from "../../../../components/cart/CartThumb.tsx";
 import { CardAdd } from "../../../../components/listing/CardAdd.tsx";
@@ -71,6 +72,8 @@ export default async function AlertsPage({ params, searchParams }: Props) {
           {t("alertsIntro")}
         </p>
       </header>
+
+      <ConfirmEmailNotice locale={locale} path={routes.accountAlerts} />
 
       {removed ? (
         <FocusedStatus
