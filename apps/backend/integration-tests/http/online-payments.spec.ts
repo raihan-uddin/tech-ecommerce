@@ -1276,6 +1276,7 @@ medusaIntegrationTestRunner({
           const cart = await startBkash();
           expect(await note()).toBeNull();
           // The shopper is told that no money was taken, without Medusa's internal ids.
+          // The storefront knows this case by its text (lib/actions/checkout.ts SOLD_OUT).
           const notCharged = {
             type: "not_allowed",
             code: "sold_out_not_charged",

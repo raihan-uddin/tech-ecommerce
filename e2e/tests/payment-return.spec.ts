@@ -464,7 +464,7 @@ test("the order cannot be placed after paying: the shopper is told and given the
 
 for (const [base, text, link] of [
   ["", /No money was taken, and no order was placed\./, "View Cart"],
-  ["/bn", /কোনো টাকা কাটা হয়নি এবং অর্ডারও হয়নি।/, "কার্ট দেখুন"],
+  ["/bn", /কোনো টাকা কাটা হয়নি, কোনো অর্ডারও হয়নি।/, "কার্ট দেখুন"],
 ] as const) {
   test(`sold out before the money was taken (${base || "/en"}): said so, and on to the cart`, async ({
     page,
