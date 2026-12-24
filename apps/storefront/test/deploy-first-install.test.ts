@@ -85,7 +85,8 @@ exit 0
 type Shop = {
   dir: string;
   env: (extra?: Record<string, string>) => NodeJS.ProcessEnv;
-  run: (env?: Record<string, string>, ...flags: string[]) => Run;
+  /** `args`: flags, or another version than v1 first. */
+  run: (env?: Record<string, string>, ...args: string[]) => Run;
 };
 type Run = { code: number | null; out: string; calls: string; cron: string; current: boolean };
 let n = 0;
@@ -132,11 +133,16 @@ if [ "$1" = -l ]; then cat "$ROOT/cron" 2>/dev/null; else cat > "$ROOT/cron.new"
   return {
     dir,
     env: runEnv,
-    run: (extra = {}, ...flags) => {
+    run: (extra = {}, ...args) => {
       rmSync(join(dir, "calls"), { force: true });
       const res = spawnSync(
         "bash",
-        [join(dir, "repo/infra/scripts/deploy.sh"), dir, "v1", ...flags],
+        [
+          join(dir, "repo/infra/scripts/deploy.sh"),
+          dir,
+          ...(/^v/.test(args[0] ?? "") ? [] : ["v1"]),
+          ...args,
+        ],
         {
           encoding: "utf8",
           env: runEnv(extra),
@@ -284,30 +290,73 @@ describe("deploy.sh", { timeout: 60_000 }, () => {
     expect(steps(res.calls)).toEqual([]);
   });
 
+  // The last line on the screen and, before the exit code, in deploy.log: what it says.
+  const lastLine = (s: Shop, res: Run) => {
+    expect(res.code).toBe(1);
+    const said = res.out.trim().split("\n").at(-1)!;
+    expect(said).toMatch(/^\S+Z → /);
+    expect(log(s).trim().split("\n").at(-2)).toBe(said);
+    return said
+      .slice(said.indexOf("→") + 2)
+      .replaceAll(join(s.dir, "repo/infra/scripts"), "SCRIPTS")
+      .replaceAll(s.dir, "DIR");
+  };
+  const withReleases = (current: string, ...others: string[]) => {
+    const s = shop(KEYS);
+    writeFileSync(join(s.dir, "current-release"), `${current}\n`);
+    for (const v of others)
+      cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases", v), { recursive: true });
+    return s;
+  };
+  const UNTOUCHED =
+    "The shop's own containers were not touched: the shop is as it was before this command. ";
+  const SAME = "Fix what is said above, then run the same command again";
+  const CAUSE = "Do not try v1 again before the cause is found: look at the lines above";
+  const OFF = "Is the shop off? Then run: SCRIPTS/deploy.sh DIR v0";
+  const NOW = "⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: SCRIPTS/deploy.sh DIR v0";
+
   it("after a stop, the last line says what runs now and what to do", () => {
-    const last = (env: Record<string, string>, before = "v0") => {
-      const s = shop(KEYS);
-      writeFileSync(join(s.dir, "current-release"), `${before}\n`);
-      cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
-      const res = s.run({ DB_RUNS: "3f2a", ...env });
-      expect(res.code).toBe(1);
-      const said = res.out.trim().split("\n").at(-1)!;
-      expect(said.split(" → ")[0]).toMatch(/^\S+Z$/);
-      // In the file too, before the exit code.
-      expect(log(s).trim().split("\n").at(-2)).toBe(said);
-      return said.split(" → ")[1]!.replaceAll(s.dir, "DIR");
+    const last = (env: Record<string, string>) => {
+      const s = withReleases("v0", "v0");
+      return lastLine(s, s.run({ DB_RUNS: "3f2a", ...env }));
     };
-    const now = (v: string) =>
-      `⚠⚠⚠ THE SHOP MAY BE OFF. Run this now: DIR/repo/infra/scripts/deploy.sh DIR ${v}`;
-    expect(last({ PS_FAILS: "1" })).toMatch(/^Nothing was changed\. .*same command again$/);
-    expect(last({ MIGRATE_FAILS: "1" })).toMatch(/^The shop still runs v0\. .*same command again$/);
-    // The server was off: only the database runs now.
-    expect(last({ MIGRATE_FAILS: "1", DB_RUNS: "" })).toBe(now("v0"));
-    expect(last({ DB_FAILS: "v1" })).toMatch(/^The shop runs v0 again\. Do not try v1 again/);
-    expect(last({ HOME_PAGE: "500" })).toMatch(/^The shop runs v0 again\. /);
-    expect(last({ DB_FAILS: "v1 v0" })).toBe(now("v0"));
+    expect(last({ PS_FAILS: "1" })).toBe(`Nothing was changed. ${SAME}`);
+    expect(last({ MIGRATE_FAILS: "1" })).toBe(`${UNTOUCHED}${SAME}. ${OFF}`);
+    expect(last({ DB_FAILS: "v1" })).toBe(`${UNTOUCHED}${CAUSE}. ${OFF}`);
+    // The server was off: the way back started only the databases.
+    expect(last({ DB_FAILS: "v1", DB_RUNS: "" })).toBe(`${UNTOUCHED}${CAUSE}. ${OFF}`);
+    expect(last({ HOME_PAGE: "500" })).toBe(`The shop runs v0 again. ${CAUSE}`);
+    expect(last({ DB_FAILS: "v1 v0" })).toBe(NOW);
     // The same release again: there is no older one to go back to.
-    expect(last({ HOME_PAGE: "500" }, "v1")).toBe(now("v1"));
+    const same = withReleases("v1");
+    expect(lastLine(same, same.run({ HOME_PAGE: "500" }))).toBe(
+      `${NOW.replace(/v0$/, "v1")}   Does it fail again? See docs/runbooks/rollback.md`,
+    );
+  });
+
+  it("after a failed way back it never says that the shop runs", () => {
+    // The command that the last line gave, stopped by its migration.
+    const s = withReleases("v0", "v0");
+    expect(lastLine(s, s.run({ DB_RUNS: "3f2a", DB_FAILS: "v1 v0" }))).toBe(NOW);
+    const again = s.run({ DB_RUNS: "3f2a", MIGRATE_FAILS: "1" }, "v0");
+    expect(lastLine(s, again)).toBe(`${UNTOUCHED}${SAME}. ${OFF}`);
+    // Another release whose database does not start; this time the way back works.
+    const other = withReleases("v0", "v0", "v2");
+    expect(lastLine(other, other.run({ DB_RUNS: "3f2a", DB_FAILS: "v2 v0" }, "v2"))).toBe(NOW);
+    expect(lastLine(other, other.run({ DB_RUNS: "3f2a", DB_FAILS: "v1" }))).toBe(
+      `${UNTOUCHED}${CAUSE}. ${OFF}`,
+    );
+  });
+
+  it("--first-install: 'does not run yet' only where no release is live", () => {
+    const s = shop(KEYS);
+    expect(lastLine(s, s.run({ DB_FAILS: "v1" }, "--first-install"))).toBe(
+      `The shop does not run yet. ${SAME}`,
+    );
+    const live = withReleases("v0", "v0");
+    expect(lastLine(live, live.run({ MIGRATE_FAILS: "1" }, "--first-install"))).toBe(
+      `${UNTOUCHED}${SAME}. ${OFF}`,
+    );
   });
 
   it("--first-install without keys: sets up, installs the jobs, prints the next command", () => {
