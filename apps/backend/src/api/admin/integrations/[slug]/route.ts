@@ -25,8 +25,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 }
 
 /**
- * POST /admin/integrations/:slug {values} (`integrations.keys.edit`). A blank secret keeps the
- * stored value; a blank non-secret field clears it. Secrets are encrypted here, before the
+ * POST /admin/integrations/:slug {values} (`integrations.keys.edit`, plus the connector's
+ * `edit_requires`, checked by connectorGuard). A blank secret keeps the stored value; a blank non-secret field clears it. Secrets are encrypted here, before the
  * workflow. Audited by the workflow with field names only (self-audited: core-writes skips it).
  */
 export async function POST(

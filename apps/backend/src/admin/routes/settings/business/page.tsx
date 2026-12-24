@@ -36,6 +36,7 @@ import {
   businessToSave,
   fullWeek,
   integrationBody,
+  integrationLocked,
   optionName,
   keyRemovalText,
   orderAlertErrors,
@@ -1426,13 +1427,23 @@ type Integration = {
   name: string;
   category?: string;
   configured: boolean;
+  /** Permission needed to change this one; missing from a server older than this screen. */
+  edit_requires?: string | null;
   fields: IntegrationField[];
   last_test_at?: string | null;
   last_test_ok?: boolean | null;
   last_test_message?: string | null;
 };
 
-function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolean }) {
+function IntegrationCard({
+  item,
+  canEdit,
+  locked,
+}: {
+  item: Integration;
+  canEdit: boolean;
+  locked: boolean;
+}) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -1520,6 +1531,14 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
             : t({ en: "Not set up", bn: "সেট করা হয়নি" })}
         </Badge>
       </div>
+      {locked && (
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({
+            en: "Only the Owner can change this: it affects access, security messages or payments.",
+            bn: "শুধু মালিক এটি বদলাতে পারেন: এটি অ্যাক্সেস, নিরাপত্তার মেসেজ বা পেমেন্টে প্রভাব ফেলে।",
+          })}
+        </Text>
+      )}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {item.fields.map((f) => (
           <div key={f.key} className="flex flex-col gap-y-1">
@@ -1651,6 +1670,7 @@ async function loadIntegrations(): Promise<{ integrations: Integration[]; pendin
 
 function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
   const { t } = useLang();
+  const { me } = usePermissions();
   const q = useQuery({ queryKey: ["integrations"], queryFn: loadIntegrations });
   return (
     <Container className="divide-y p-0">
@@ -1667,7 +1687,12 @@ function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        q.data?.integrations.map((i) => <IntegrationCard key={i.slug} item={i} canEdit={canEdit} />)
+        q.data?.integrations.map((i) => {
+          const locked = integrationLocked(me, i);
+          return (
+            <IntegrationCard key={i.slug} item={i} canEdit={canEdit && !locked} locked={locked} />
+          );
+        })
       )}
     </Container>
   );
