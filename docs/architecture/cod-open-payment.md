@@ -79,15 +79,32 @@ nothing is owed any more, that second amount is 0: the customer paid nothing. Un
 "Check".
 
 Missing courier money could be hidden this way, so it stays visible. The activity log has who, the
-amount that was to be collected, what is owed and what the customer paid (`payment.cash_received`). An
-order with "paid nothing" also stays on the "Cash on delivery" page, in a list of its own, with who and
-when: `metadata.paid_nothing` on the session of the closed payment, which the Store API never returns.
+amount that was to be collected, what is owed and what the customer paid: `payment.cash_choice`, written
+before the money is recorded, and `payment.cash_received` after it. Every order where the customer paid
+less than was to be collected also stays on the "Cash on delivery" page, in a list of its own, with both
+amounts, who and when: `metadata.paid_less` on the session of the closed payment, which the Store API
+never returns.
+
+While another parcel with cash is still on its way, staff cannot choose yet. One that never arrives does
+not lock the order: the Owner (`refunds.create`) can choose in spite of it (`parcel_lost`), after a
+warning and with `parcel_not_delivered` in the log. Medusa cannot cancel a parcel that was marked as
+shipped by hand.
 
 **What the server knows.** "Cash out" is the open amount just before the change, if a parcel left, was
 handed over, or may be at a courier (a booking without an answer counts). Not if it was sent out with
 nothing to collect, is coming back, or was a test booking, nor a part without delivery (a service) in an
 order with something to deliver (`canHoldCash`). It is saved on the new payment's session
-(`metadata.cash_out`), so a second change still knows it; what is recorded later is taken off. If the
+(`metadata.cash_out`), so a second change still knows it; what is recorded later is taken off. Next to
+it are the parcels that are out with it and what each was sent to collect (`cash_out_parcels`). The
+amount counts only while exactly these are out (`lib/cash-out.ts`):
+
+- Another parcel with cash left later: how the cash is split is not known, so all that is open stays
+  open. "Cash received" records the first parcel's amount until the other one is delivered, then
+  everything that is open.
+- Its parcel was cancelled, is coming back, or was sent again with another amount: the saved amount does
+  not count any more, and "Cash received" records everything that is open.
+
+If the
 records do not say (an order with the old fault, whose parcel has no saved amount), nothing is changed
 and it stays "Check".
 
@@ -194,10 +211,14 @@ What staff do with an order on the list:
 - `parcels_sent_to_collect` is there and differs from `owed`: the courier collected another amount than
   the order now says. **Do not** press "Mark as paid"; ask the lead. After the release, a line whose
   `open` equals `parcels_sent_to_collect` is right as it is (see the rule): "Cash received" records it.
+- `mark_as_paid_would_record` is empty, `received` is 0 and `open` is above `owed`: a credit line. Collect
+  `owed`, do not record the payment yet, and ask the lead.
 - `mark_as_paid_would_record` = `owed`: nothing now. "Mark as paid" when the cash arrives, as today.
 - `mark_as_paid_would_record` differs from `owed`: **do not** press it; it would record the wrong amount.
 - It is empty, `open` is 0 and `received` is above 0: the order may have been marked as paid too low.
   Compare with the cash book first.
+
+Not listed: orders paid online or in two ways, and orders without any payment row.
 
 An order that staff change again after the release is put right by that change. There is no button for the
 others: the query comes first.

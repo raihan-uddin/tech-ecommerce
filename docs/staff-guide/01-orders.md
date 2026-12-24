@@ -89,7 +89,9 @@ With several parcels the box can appear before the money is here. Press only whe
 4. The customer paid only the new amount: press **Paid only ৳…: no refund**, then **Cash received**.
 5. The customer paid another amount, or nothing at all: press nothing and tell the Owner. The order stays on the page **Orders → Cash on delivery** until the Owner has decided.
 
-If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here. The order then stays in the list **Customer paid nothing** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
+If nothing is to be paid any more, not even the delivery charge, the second button says **Paid nothing: no refund**. Press it only when you are sure that the customer paid nothing, not even to the courier. Then press **Confirm**. This cannot be undone here.
+
+After **Paid only ৳…: no refund** or **Paid nothing: no refund** the order stays in the list **Customer paid less than was to be collected** on the page **Orders → Cash on delivery**, with the email of the person who recorded it.
 
 **No box after the delivery?** It is probably an older order that was edited. Owner, Manager or Accounts:
 

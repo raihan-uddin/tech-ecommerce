@@ -17,9 +17,10 @@ export type CodCashRow = {
   parcels: number;
   amount: number | null;
 };
-/** Staff said on the order page that the customer paid nothing (issue 1845). */
-export type PaidNothingRow = Omit<CodCashRow, "amount"> & {
+/** Staff said on the order page that the customer paid less than was to be collected (issue 1845). */
+export type PaidLessRow = Omit<CodCashRow, "amount"> & {
   to_collect: number;
+  paid: number;
   recorded_at: string;
   recorded_by: string | null;
 };

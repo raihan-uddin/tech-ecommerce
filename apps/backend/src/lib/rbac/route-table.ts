@@ -647,7 +647,17 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/orders/:id/parcel-cash", need: key("orders.view") },
   // What came in at the door after the total went down (issue 1845).
   { methods: ["GET"], path: "/admin/orders/:id/cash-collected", need: key("orders.view") },
-  { methods: ["POST"], path: "/admin/orders/:id/cash-collected", need: key("payments.mark_paid") },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/cash-collected",
+    // In spite of a parcel that is still on its way: only the Owner.
+    need: {
+      check: ({ body }) =>
+        (body as { parcel_lost?: unknown } | null)?.parcel_lost
+          ? all("payments.mark_paid", "refunds.create")
+          : key("payments.mark_paid"),
+    },
+  },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   // Which payments of an order staff refund from the gateway's merchant panel (issue 491).

@@ -872,6 +872,23 @@ const changeText = (c: CashChange): ChangeText => {
     },
   };
 };
+/** The total went down and another parcel with cash is on its way: nobody can say yet what was paid. */
+const STILL_ON_ITS_WAY: Pair = {
+  en: "Another parcel of this order is still on its way with cash to collect. Record the money after that parcel is delivered too.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে, সেটিতেও ক্যাশ নেওয়ার কথা। ওই পার্সেলটিও ডেলিভারি হওয়ার পরে টাকা রেকর্ড করুন।",
+};
+const LOST_ASK_OWNER: Pair = {
+  en: "If that parcel gets lost or comes back to the shop, tell the Owner: only the Owner can then record what the customer paid.",
+  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে মালিককে বলুন: তখন গ্রাহক কত দিয়েছেন তা শুধু মালিক রেকর্ড করতে পারেন।",
+};
+const LOST_CHOOSE: Pair = {
+  en: "If that parcel gets lost or comes back to the shop, choose below what the customer paid.",
+  bn: "ওই পার্সেলটি হারিয়ে গেলে বা দোকানে ফেরত এলে নিচে বেছে নিন গ্রাহক কত দিয়েছেন।",
+};
+const LOST_ASK: Pair = {
+  en: "Another parcel of this order is still marked as on its way. First make sure that it brings no more cash: money that comes later cannot be recorded here.",
+  bn: "এই অর্ডারের আরেকটি পার্সেল এখনো পথে আছে বলে দেখাচ্ছে। আগে নিশ্চিত হয়ে নিন যে সেটি থেকে আর কোনো ক্যাশ আসবে না: পরে টাকা এলে তা এখানে আর রেকর্ড করা যাবে না।",
+};
 const SAVED_NOTHING: Pair = {
   en: "Saved: the customer paid nothing",
   bn: "সেভ হয়েছে: গ্রাহক কোনো টাকা দেননি",
@@ -901,23 +918,32 @@ function CashSection({
   const { lang, t } = useLang();
   const prompt = usePrompt();
   const qc = useQueryClient();
+  const { can } = usePermissions();
   const { order } = data;
   const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
-  const due = cashToRecord(order.fulfillments, payments);
+  const open = cashToRecord(order.fulfillments, payments);
   // Only the server knows what the order owes. Under Medusa's own order key, as the parcels' cash.
   const state = useQuery({
     queryKey: ["orders", "detail", order.id, "cash-collected"],
     queryFn: () => apiGet<{ cash: OpenCash | null }>(`/admin/orders/${order.id}/cash-collected`),
-    enabled: due.length === 1,
+    enabled: open.length === 1,
   });
-  const paying = due.length === 1 ? payments.find((p) => p.id === due[0]!.id) : undefined;
-  const change = paying && state.data ? cashChange(paying, state.data.cash) : null;
+  const paying = open.length === 1 ? payments.find((p) => p.id === open[0]!.id) : undefined;
+  const cash = state.data?.cash;
+  // Only the Owner says that a parcel on its way brings no more cash; the server checks it too.
+  const canChoose = canEdit && (!cash?.waiting || can("refunds.create"));
+  const change = paying && cash ? cashChange(paying, cash) : null;
+  // One payment: how much of it to record, the server knows.
+  const due = change ? [{ id: open[0]!.id, amount: change.amount }] : open;
   const changed = change && changeText(change);
   const down = change?.kind === "down";
   const capture = useMutation({
     mutationFn: ({ id, amount }: CashDue) =>
       down
-        ? apiPost(`/admin/orders/${order.id}/cash-collected`, { amount })
+        ? apiPost(`/admin/orders/${order.id}/cash-collected`, {
+            amount,
+            ...(cash?.waiting && { parcel_lost: true }),
+          })
         : apiPost(`/admin/payments/${id}/capture`, { amount }),
     onSuccess: (_answer, { amount }) => {
       toast.success(t(amount === 0 ? SAVED_NOTHING : text.saved));
@@ -930,10 +956,11 @@ function CashSection({
   if (!due.length) return null;
   async function confirm(p: CashDue, only?: { title: Pair; help: Pair }) {
     const amount = formatTaka(p.amount);
+    const help = t(only?.help ?? changed?.askHelp ?? text.askHelp);
     const ok = await prompt({
       variant: "confirmation",
       title: t(only?.title ?? text.ask(amount)),
-      description: t(only?.help ?? changed?.askHelp ?? text.askHelp),
+      description: cash?.waiting ? `${t(LOST_ASK)} ${help}` : help,
       // Nothing was received, so "Cash received" would say the opposite.
       confirmText: t(p.amount === 0 ? { en: "Confirm", bn: "কনফার্ম করুন" } : text.confirm),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -948,8 +975,9 @@ function CashSection({
           {t({ en: "Not recorded yet", bn: "এখনো রেকর্ড হয়নি" })}
         </Badge>
       </div>
-      <Help {...(changed?.help ?? text.help)} />
-      {changed?.choice && (
+      <Help {...(cash?.waiting ? STILL_ON_ITS_WAY : (changed?.help ?? text.help))} />
+      {canEdit && cash?.waiting && <Help {...(canChoose ? LOST_CHOOSE : LOST_ASK_OWNER)} />}
+      {changed?.choice && canChoose && (
         <Help
           en="If it was another amount, record nothing and tell the Owner."
           bn="টাকার অঙ্ক অন্য হলে কিছু রেকর্ড করবেন না, মালিককে বলুন।"
@@ -962,7 +990,7 @@ function CashSection({
           bn="আপনার রোল থেকে পেমেন্ট রেকর্ড করা যায় না। ম্যানেজার বা অ্যাকাউন্টসকে জানান।"
         />
       )}
-      {canEdit &&
+      {canChoose &&
         due.map((p) => (
           <Button
             key={p.id}
@@ -974,10 +1002,12 @@ function CashSection({
           >
             {changed?.choice
               ? t(changed.choice.full)
-              : `${t(text.confirm)} (${formatTaka(p.amount)})`}
+              : due.length === 1 && !state.isSuccess
+                ? t(text.confirm)
+                : `${t(text.confirm)} (${formatTaka(p.amount)})`}
           </Button>
         ))}
-      {canEdit && change?.kind === "down" && changed?.choice && (
+      {canChoose && change?.kind === "down" && changed?.choice && (
         <Button
           size="small"
           className={CASH_BUTTON}

@@ -404,21 +404,21 @@ function comingBack(f: FulfilmentRow): boolean {
 const cancelUnclear = (f: FulfilmentRow) => !!bookingOf(f)?.cancel_unclear;
 
 /**
- * A parcel left, or may have, with cash to collect, or brought it in (also a pickup handed over).
+ * The parcel left, or may have, with cash to collect, or brought it in (also a pickup handed over).
  * Not one that was sent out to collect nothing, is coming back, was booked in test mode, or never
  * has the cash (`canHoldCash`).
  */
-export const cashMayBeOut = (order: CodOrder): boolean =>
-  (order.fulfillments ?? []).some(
-    (f) =>
-      sentCod(f) !== 0 &&
-      canHoldCash(order, f) &&
-      (f.canceled_at
-        ? !!pendingOf(f) || (!!bookingOf(f) && !comingBack(f) && !bookingOf(f)!.sandbox)
-        : !!pendingOf(f) ||
-          !!f.delivered_at ||
-          (left(f) && !comingBack(f) && !bookingOf(f)?.sandbox)),
-  );
+const hasCashOut = (order: CodOrder, f: FulfilmentRow): boolean =>
+  sentCod(f) !== 0 &&
+  canHoldCash(order, f) &&
+  (f.canceled_at
+    ? !!pendingOf(f) || (!!bookingOf(f) && !comingBack(f) && !bookingOf(f)!.sandbox)
+    : !!pendingOf(f) || !!f.delivered_at || (left(f) && !comingBack(f) && !bookingOf(f)?.sandbox));
+
+/** The parcels that are out with cash, or may be, or brought it in. */
+export const cashParcels = (order: CodOrder) =>
+  (order.fulfillments ?? []).filter((f) => hasCashOut(order, f));
+export const cashMayBeOut = (order: CodOrder): boolean => cashParcels(order).length > 0;
 
 /** The order's parcels; a cancelled one only while a courier may still hold a parcel for it. */
 const parcelsOf = (order: CodOrder) =>

@@ -148,4 +148,5 @@ test("nothing to pay any more: paid nothing, and the cash page still lists the o
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("E2ECASH1");
   await expect(row).toContainText(taka(before));
+  await expect(page.getByText("Customer paid less than was to be collected")).toBeVisible();
 });
