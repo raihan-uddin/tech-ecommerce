@@ -1,5 +1,10 @@
 // Small text helpers for CMS documents (issue 1303). Pure, so they are unit tested.
 
+import { bilingual, say } from "../lib/cms/admin-text.ts";
+
+/** What Payload gives a field check: the request carries the admin's language. */
+type Options = { req?: Parameters<typeof say>[0] };
+
 /** A URL slug: lower-case Latin letters and digits joined by single hyphens. */
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -16,29 +21,46 @@ export function slugify(title: string): string {
     .replace(/-+$/, "");
 }
 
-export function validateSlug(value: unknown): true | string {
-  if (typeof value !== "string" || value === "") return "Required";
-  return SLUG.test(value) ? true : "Use a-z, 0-9 and single hyphens only";
+export function validateSlug(value: unknown, options?: Options): true | string {
+  if (typeof value !== "string" || value === "")
+    return say(options?.req, bilingual("Required", "এই ঘরটি পূরণ করুন"));
+  return SLUG.test(value)
+    ? true
+    : say(
+        options?.req,
+        bilingual(
+          "Use a-z, 0-9 and single hyphens only",
+          "শুধু a-z, 0-9 ও হাইফেন (-) ব্যবহার করুন। পরপর দুটি হাইফেন দেবেন না।",
+        ),
+      );
 }
 
 /** `page` and `type` are listing routes under /guides, so a post cannot use them. */
 const RESERVED_GUIDE_SLUGS = new Set(["page", "type"]);
 
-export function validateGuideSlug(value: unknown): true | string {
-  const base = validateSlug(value);
+export function validateGuideSlug(value: unknown, options?: Options): true | string {
+  const base = validateSlug(value, options);
   if (base !== true) return base;
   return typeof value === "string" && RESERVED_GUIDE_SLUGS.has(value)
-    ? `"${value}" is reserved for the guides listing`
+    ? say(
+        options?.req,
+        bilingual(
+          `"${value}" is reserved for the guides listing`,
+          `"${value}" স্লাগটি লেখার তালিকার পেজের জন্য রাখা। অন্য স্লাগ দিন।`,
+        ),
+      )
     : true;
 }
 
+const NOT_HTTPS = bilingual("Use an https:// link", "https:// দিয়ে শুরু লিংক দিন");
+
 /** Optional https link (social profiles): never javascript: or plain http. */
-export function validateHttpsUrl(value: unknown): true | string {
+export function validateHttpsUrl(value: unknown, options?: Options): true | string {
   if (value === undefined || value === null || value === "") return true;
   try {
-    return new URL(String(value)).protocol === "https:" ? true : "Use an https:// link";
+    return new URL(String(value)).protocol === "https:" ? true : say(options?.req, NOT_HTTPS);
   } catch {
-    return "Use an https:// link";
+    return say(options?.req, NOT_HTTPS);
   }
 }
 

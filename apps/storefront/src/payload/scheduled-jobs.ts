@@ -8,6 +8,7 @@ import {
   type PayloadRequest,
   type Where,
 } from "payload";
+import { bilingual, say } from "../lib/cms/admin-text.ts";
 import { can } from "./access.ts";
 
 // Scheduled publish (issue 580): the rules around Payload's queued `schedulePublish` jobs.
@@ -73,9 +74,13 @@ export const keepScheduledText: CollectionBeforeChangeHook = async ({
   );
   if (waiting.some(isPublish)) {
     throw new APIError(
-      req.i18n?.language === "bn-BD"
-        ? "প্রকাশের সময় ঠিক করা আছে; বদলাতে হলে সম্পাদককে সময়সূচি বাতিল করতে বলুন।"
-        : "Scheduled for publishing; ask an editor to unschedule it.",
+      say(
+        req,
+        bilingual(
+          "Scheduled for publishing; ask an editor to unschedule it.",
+          "প্রকাশের সময় ঠিক করা আছে; বদলাতে হলে সম্পাদককে সময়সূচি বাতিল করতে বলুন।",
+        ),
+      ),
       409,
     );
   }
@@ -104,9 +109,13 @@ export async function newerVersionProblem(
     user: req.user,
   });
   if (Date.parse(newest.updatedAt) <= opened) return null;
-  return req.i18n?.language === "bn-BD"
-    ? "আপনি পেজটি খোলার পর নতুন একটি সংস্করণ সেভ হয়েছে। পেজটি রিলোড করে লেখা দেখে আবার সময় ঠিক করুন।"
-    : "A newer version was saved after you opened this page. Reload it, check the text and schedule again.";
+  return say(
+    req,
+    bilingual(
+      "A newer version was saved after you opened this page. Reload it, check the text and schedule again.",
+      "আপনি পেজটি খোলার পর নতুন একটি সংস্করণ সেভ হয়েছে। পেজটি রিলোড করে লেখা দেখে আবার সময় ঠিক করুন।",
+    ),
+  );
 }
 
 /**
