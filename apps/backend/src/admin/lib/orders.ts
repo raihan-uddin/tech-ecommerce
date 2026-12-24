@@ -306,7 +306,10 @@ export function trackingUrlError(url: string): Text | null {
   }
 }
 
-/** The server refuses other tracking numbers (issues 1619, 1710; lib/order-tracking.ts). */
+/**
+ * The server refuses other tracking numbers (issues 1619, 1710; lib/order-tracking.ts). A test there
+ * holds the two together: src/lib/__tests__/order-tracking.unit.spec.ts.
+ */
 const TRACKING_NUMBER_MIN = 6;
 const TRACKING_NUMBER = /^[\x21-\x7e]{1,64}$/;
 
