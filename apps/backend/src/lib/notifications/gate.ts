@@ -17,13 +17,16 @@ export const resolveEmail = templates.resolveEmail;
 export const emailOverrideNeeded = templates.emailOverrideNeeded;
 export const resolveTextChannel = templates.resolveTextChannel;
 export const textChannelActive = templates.textChannelActive;
+export const reviewRequestDays = templates.reviewRequestDays;
+export const reviewRequestSince = templates.reviewRequestSince;
+export const nextReviewRequestSince = templates.nextReviewRequestSince;
 type Locale = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
 }).Locale;
 type NotificationEvent = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
 }).NotificationEvent;
-type NotificationsSettings = import("@technova/clients/notifications", {
+export type NotificationsSettings = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
 }).NotificationsSettings;
 type BuiltinEmail = import("@technova/clients/notifications", {
@@ -38,6 +41,7 @@ const TEMPLATE_EVENTS = {
   "order-ready-for-pickup": "order_ready_for_pickup",
   "back-in-stock": "back_in_stock",
   "price-drop": "price_drop",
+  "review-request": "review_request",
 } as const;
 
 export function eventForQueuedTemplate(template: string): NotificationEvent | null {
@@ -79,8 +83,7 @@ export async function emailChannelOff(
   container: MedusaContainer,
   event: NotificationEvent,
 ): Promise<boolean> {
-  const saved = await loadNotifications(container);
-  return saved?.templates?.[event]?.email?.enabled === false;
+  return templates.emailOff(await loadNotifications(container), event);
 }
 
 /**

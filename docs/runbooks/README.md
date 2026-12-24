@@ -23,6 +23,7 @@ Short step lists for running one client installation. Design and background: `in
 | [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
 | [half-cancelled-orders.md](half-cancelled-orders.md) | A cancel or refund ended with an error; once after deploying the fix for it (issue 230) |
 | [courier-api.md](courier-api.md) | Switching Pathao or Steadfast booking on or off; a booking fails |
+| [couriers-go-live.md](couriers-go-live.md) | A courier's merchant account is ready: keys to get, where to enter them, test checklist |
 | [go-live-arvex.md](go-live-arvex.md) | Opening a shop to the public (single server, lock removed); also the TMEBD template |
 | [admin-access.md](admin-access.md) | **Admin access:** the admin address, first login, password reset, and where Cloudflare Access fits (issue 277) |
 | [cloudflare-access.md](cloudflare-access.md) | Giving or removing admin access; staff cannot open the admin |
@@ -30,6 +31,7 @@ Short step lists for running one client installation. Design and background: `in
 | [personal-data-requests.md](personal-data-requests.md) | A customer asks for a copy of their data, or for it to be deleted |
 | [google-sign-in.md](google-sign-in.md) | Turning on "Continue with Google" for customers: the Google OAuth client and its redirect URI |
 | [product-feeds.md](product-feeds.md) | Connecting Google Merchant Center or the Meta catalogue to the shop's product feeds |
+| [analytics-go-live.md](analytics-go-live.md) | Switching on GA4, the Meta Pixel + Conversions API and Merchant Center for a shop: which IDs to create, where to enter them, GA4 custom dimensions, how to test |
 | [ga4-ai-channel.md](ga4-ai-channel.md) | Once per shop after GA4 is live: the "AI answers" channel, AI source dimension and saved explorations (issue 561) |
 | [ga4-web-vitals.md](ga4-web-vitals.md) | Once per shop after GA4 is live: custom definitions and the "Web Vitals by page type" report (issue 555) |
 | [seo-weekly.md](seo-weekly.md) | Every week once a shop is live: Search Console, Bing, SEO Center checks (issue 562) |

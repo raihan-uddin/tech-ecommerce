@@ -6,7 +6,11 @@
         "http://tmebd.com:3000/cctv-camera/ip-camera",
         "http://tmebd.com:3000/uniview-ipc2101-3mp",
         "http://tmebd.com:3000/search?q=camera",
-        "http://tmebd.com:3000/delivery"
+        "http://tmebd.com:3000/delivery",
+        "http://tmebd.com:3000/brand/dahua",
+        "http://tmebd.com:3000/price-list/cctv-camera",
+        "http://tmebd.com:3000/bn",
+        "http://tmebd.com:3000/bn/uniview-ipc2101-3mp"
       ],
       "numberOfRuns": 3,
       "settings": {
@@ -64,7 +68,7 @@
           }
         },
         {
-          "matchingUrlPattern": "^(?!.*/search).*$",
+          "matchingUrlPattern": "^(?!.*/search)(?!.*/bn/uniview).*$",
           "assertions": {
             "categories:seo": [
               "error",
@@ -76,7 +80,7 @@
           }
         },
         {
-          "matchingUrlPattern": "^http://tmebd\\.com:3000/($|cctv-camera|uniview)",
+          "matchingUrlPattern": "^http://tmebd\\.com:3000/(bn/?)?($|cctv-camera|uniview)",
           "assertions": {
             "resource-summary:script:size": [
               "warn",

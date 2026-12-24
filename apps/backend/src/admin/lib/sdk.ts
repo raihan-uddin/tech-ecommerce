@@ -64,9 +64,9 @@ const KNOWN_BN: Record<string, string> = {
   "This customer is already waiting for this product":
     "এই গ্রাহক ইতিমধ্যে এই পণ্যের জন্য অপেক্ষায় আছেন।",
   "Metrics were refreshed in the last 5 minutes. Try again later.":
-    "গত ৫ মিনিটের মধ্যে মেট্রিক্স রিফ্রেশ হয়েছে। একটু পরে আবার চেষ্টা করুন।",
+    "গত 5 মিনিটের মধ্যে মেট্রিক্স রিফ্রেশ হয়েছে। একটু পরে আবার চেষ্টা করুন।",
   "The keyword list can have at most 50 keywords.":
-    "কীওয়ার্ডের তালিকায় সর্বোচ্চ ৫০টি কীওয়ার্ড থাকতে পারে।",
+    "কীওয়ার্ডের তালিকায় সর্বোচ্চ 50টি কীওয়ার্ড থাকতে পারে।",
   "The storefront address is not set, so the sitemaps could not be read.":
     "স্টোরফ্রন্টের ঠিকানা নেই, তাই সাইটম্যাপ পড়া যায়নি।",
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
@@ -75,7 +75,41 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
+  // src/lib/stock-count.ts (issue 1726)
+  "Stock has changed since the preview. Count the products that were sold or received again, then upload.":
+    "প্রিভিউ করার পরে স্টক বদলেছে। যেসব পণ্য বিক্রি হয়েছে বা এসেছে সেগুলো আবার গুনে আপলোড করুন।",
+  // src/workflows/stock/transfer-stock.ts (issue 317) and the location rule in src/lib/rbac/guard.ts
+  "Pick two different locations.": "দুটি আলাদা লোকেশন বেছে নিন।",
+  "Stock location not found.": "স্টক লোকেশনটি পাওয়া যায়নি।",
+  "Product variant not found": "পণ্যটি পাওয়া যায়নি।",
+  "This product's stock is not tracked, so it cannot be transferred.":
+    "এই পণ্যের স্টক হিসাব রাখা হয় না, তাই এটি স্থানান্তর করা যায় না।",
+  "This product is sold as a set: transfer the stock of its parts in Inventory.":
+    "এই পণ্যটি সেট হিসেবে বিক্রি হয়: ইনভেন্টরি থেকে এর অংশগুলোর স্টক স্থানান্তর করুন।",
+  "Your role can change stock at your own location only.":
+    "আপনার রোলে শুধু নিজের লোকেশনের স্টক বদলানো যায়।",
 };
+
+/** Known server messages with a number in them (written as the server sends it). */
+const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
+  [
+    /^Only (\d+) can be moved from this location \(stocked minus reserved\)\.$/,
+    (n) => `এই লোকেশন থেকে সর্বোচ্চ ${n}টি স্থানান্তর করা যাবে (মোট স্টক থেকে সংরক্ষিত বাদে)।`,
+  ],
+  [
+    /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
+    (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
+  ],
+];
+
+function knownBn(en: string): string | undefined {
+  if (KNOWN_BN[en]) return KNOWN_BN[en];
+  for (const [pattern, bn] of KNOWN_BN_WITH_NUMBER) {
+    const n = pattern.exec(en)?.[1];
+    if (n !== undefined) return bn(n);
+  }
+  return undefined;
+}
 
 /**
  * The error in both languages for `t()`: known server messages and common statuses get বাংলা;
@@ -83,7 +117,7 @@ const KNOWN_BN: Record<string, string> = {
  */
 export function errorText(err: unknown): Text {
   const en = errorMessage(err);
-  const known = KNOWN_BN[en];
+  const known = knownBn(en);
   if (known) return { en, bn: known };
   const status = err instanceof FetchError ? err.status : undefined;
   if (status === 401) return { en, bn: "আবার লগইন করুন।" };

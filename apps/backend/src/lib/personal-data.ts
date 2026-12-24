@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "./bd-mobile";
+import { emailHash } from "./email-opt-out";
 
 // A customer's personal data, for an access request ("send me what you hold") and an erasure
 // request ("delete my data"), security review M2. Staff side, Owner only, every run audited
@@ -179,6 +180,15 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from customer_email_confirmation where customer_id = ? and deleted_at is null`,
     [customerId],
   );
+  // By address, not by account (issue 1738). The erase keeps these rows on purpose: they hold a
+  // hash and say "do not write to this address", which must outlive the account.
+  const emailOptOuts = who.email
+    ? await q(
+        `select topic, created_at from email_opt_out
+          where email_hash = ? and deleted_at is null order by created_at`,
+        [emailHash(who.email)],
+      )
+    : [];
   const quotations = await q(
     `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
             accepted_at
@@ -228,6 +238,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     email_changes: emailChanges,
     email_confirmation: emailConfirmation,
     return_notes: returnNotes,
+    email_opt_outs: emailOptOuts,
   };
 }
 
