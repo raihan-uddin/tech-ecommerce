@@ -310,6 +310,8 @@ services:
     image: node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
     user: "65534:65534"
     read_only: true
+    # Without it node, as the first process, ignores the stop signal until Docker kills it.
+    init: true
     command: ["node", "/app/server.mjs"]
     environment:
       NODE_ENV: production
@@ -328,6 +330,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+      # At the start every 2 s: Caddy waits for the first good answer.
+      start_period: 30s
+      start_interval: 2s
 
   caddy:
     <<: [*service, *hardened]
@@ -366,6 +371,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+      # At the start every 2 s: cloudflared waits for the first good answer.
+      start_period: 30s
+      start_interval: 2s
 
   cloudflared:
     <<: [*service, *hardened]

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -12,10 +12,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 // deploy.sh from start to end with docker, crontab and curl stubbed:
 // - compose_version_problem (issue 1897): an old Docker Compose stops the deploy before any change.
+// - a lost connection does not stop it, and a second deploy at the same time is refused.
 // - --first-install (issue 1898): stops at the known point with the next command, never without the
 //   cron jobs, and a normal deploy still rolls back when the shop does not answer.
 
@@ -51,6 +52,7 @@ echo "docker $*" >> "$ROOT/calls"
 case "$*" in
   "compose version --short") echo "\${COMPOSE:-5.8.1}" ;;
   *'count(*) from public."user"'*) echo "\${USERS:-0}" ;;
+  *"up -d --wait --"*) echo "UP $*"; sleep "\${SLOW:-0}"; echo "after" ;;
   *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
     echo "Publishable key (MEDUSA_PUBLISHABLE_KEY): pk_0a1b2c" ;;
   *7700/keys*) cat > /dev/null; echo '{"key":"made-by-meilisearch"}' ;;
@@ -62,7 +64,11 @@ esac
 exit 0
 `;
 
-type Shop = { dir: string; run: (env?: Record<string, string>, ...flags: string[]) => Run };
+type Shop = {
+  dir: string;
+  env: (extra?: Record<string, string>) => NodeJS.ProcessEnv;
+  run: (env?: Record<string, string>, ...flags: string[]) => Run;
+};
 type Run = { code: number | null; out: string; calls: string; cron: string; current: boolean };
 let n = 0;
 
@@ -100,8 +106,11 @@ if [ "$1" = -l ]; then cat "$ROOT/cron" 2>/dev/null; else cat > "$ROOT/cron.new"
   };
   const file = Object.entries(env).map(([k, v]) => `${k}=${v}\n`);
   writeFileSync(join(dir, ".env"), file.join(""), { mode: 0o600 });
+  const runEnv = (extra = {}) =>
+    ({ PATH: `${bin}:${process.env.PATH}`, ROOT: dir, HOME_PAGE: "200", ...extra }) as never;
   return {
     dir,
+    env: runEnv,
     run: (extra = {}, ...flags) => {
       rmSync(join(dir, "calls"), { force: true });
       const res = spawnSync(
@@ -109,12 +118,7 @@ if [ "$1" = -l ]; then cat "$ROOT/cron" 2>/dev/null; else cat > "$ROOT/cron.new"
         [join(dir, "repo/infra/scripts/deploy.sh"), dir, "v1", ...flags],
         {
           encoding: "utf8",
-          env: {
-            PATH: `${bin}:${process.env.PATH}`,
-            ROOT: dir,
-            HOME_PAGE: "200",
-            ...extra,
-          } as never,
+          env: runEnv(extra),
         },
       );
       const read = (f: string) =>
@@ -147,6 +151,46 @@ describe("deploy.sh", () => {
     expect(res.calls).toBe("docker compose version --short\n");
   });
 
+  // As sshd does it: the terminal is closed and everything in its session gets a hang-up.
+  async function hangUp(s: Shop, env: Record<string, string>, after: string) {
+    const script = join(s.dir, "repo/infra/scripts/deploy.sh");
+    const child = spawn("bash", [script, s.dir, "v1"], {
+      detached: true,
+      env: s.env({ SLOW: "1", ...env }),
+    });
+    await new Promise<void>((seen) => {
+      let out = "";
+      child.stdout.on("data", (d) => (out += d).includes(after) && seen());
+    });
+    child.stdout.destroy();
+    child.stderr.destroy();
+    process.kill(-child.pid!, "SIGHUP");
+    return script;
+  }
+  const log = (s: Shop) => readFileSync(join(s.dir, "deploy.log"), "utf8");
+  const output = (s: Shop) => readFileSync(join(s.dir, "deploy-output.log"), "utf8");
+
+  it("a lost connection in the middle of the switch: it goes on to the end", async () => {
+    const s = shop(KEYS);
+    const script = await hangUp(s, {}, "UP ");
+    // Meanwhile a second deploy is refused.
+    const second = spawnSync("bash", [script, s.dir, "v1"], { encoding: "utf8", env: s.env() });
+    expect(second.status).toBe(1);
+    expect(second.stderr).toMatch(/another deploy of .* is still running .*Nothing was changed/);
+    await vi.waitFor(() => expect(log(s)).toContain("v1 is live on shop"), 10_000);
+    expect(output(s)).toContain("v1 is live on shop");
+    // The lock is free again.
+    await vi.waitFor(() => expect(s.run().code).toBe(0), 10_000);
+  });
+
+  it("a lost connection in the middle of a roll back: the old release is started", async () => {
+    const s = shop(KEYS);
+    writeFileSync(join(s.dir, "current-release"), "v0\n");
+    cpSync(join(s.dir, "releases/v1"), join(s.dir, "releases/v0"), { recursive: true });
+    await hangUp(s, { HOME_PAGE: "500" }, "starting previous release v0 again");
+    await vi.waitFor(() => expect(output(s)).toMatch(/v0 again\nUP [^\n]*\nafter/), 10_000);
+  });
+
   it("--first-install without keys: sets up, installs the jobs, prints the next command", () => {
     const s = shop(BOOTSTRAP);
     // The home page would answer 500: it is not even asked.
@@ -162,6 +206,9 @@ describe("deploy.sh", () => {
     expect(res.current).toBe(false);
     expect(jobsIn(res.cron)).toEqual([1, 1, 1, 1]);
     expect(res.cron).toContain("own-job.sh");
+    // The keys are on the screen only.
+    expect(existsSync(join(s.dir, "deploy-output.log"))).toBe(false);
+    expect(log(s)).not.toMatch(/made-by-meilisearch|pk_/);
   });
 
   it("--first-install with the keys: starts the shop; no second admin, seed, keys or jobs", () => {
