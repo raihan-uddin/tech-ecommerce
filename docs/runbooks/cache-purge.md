@@ -38,7 +38,9 @@ To show it sooner, purge the hostname (step 5) after the shop has the new text.
 | `answered 502`, `TypeError`, `TimeoutError` | the `storefront` or `caddy` container is down or starting |
 | `answered 503` | the shop has no usable secret |
 
-**Until the shop reads the CMS (the second half of issue 586)** a live shop shows the info pages and menus that come with the release, whatever is published in the CMS, and the signal changes nothing a visitor can see.
+**While the shop does not read the CMS** (`CMS_SHOP_DB_PASSWORD` is empty, or the `cms` profile is off: [deploy.md](deploy.md) "The shop reads the CMS") it shows the info pages and menus that come with the release, whatever is published in the CMS, and the signal changes nothing a visitor can see.
+
+**After a deploy** `deploy.sh` sends the same signal once, because a new image brings the release's own info pages. Cloudflare can keep one of those for up to 60 s.
 
 ## Does the purge work? (issue 1098)
 

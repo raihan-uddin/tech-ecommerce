@@ -36,7 +36,8 @@ try {
   const custom = await get("/domains/custom");
   const domains = (custom?.domains ?? []).map((d) => d.domain);
   const problems = [];
-  if (managed?.enabled !== false) problems.push(`r2.dev public URL is enabled (${managed?.domain})`);
+  if (managed?.enabled !== false)
+    problems.push(`r2.dev public URL is enabled (${managed?.domain})`);
   if (domains.length) problems.push(`custom domains attached: ${domains.join(", ")}`);
   if (problems.length) {
     console.error(`bucket ${bucket} is PUBLIC: ${problems.join("; ")}`);

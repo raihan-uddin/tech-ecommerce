@@ -6,12 +6,15 @@
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
 # that tag) and deploy.log. Images come from GHCR (built by .github/workflows/release.yml).
-# Steps: pre-deploy backup -> pull -> migrate -> audit log owner role -> up --wait -> smoke test; on failure the
+# Steps: pre-deploy backup -> pull -> migrate -> audit log owner role -> with the CMS on: its container and
+# the shop's role in its database (cms-shop.sh) -> up --wait -> smoke test; on failure the
 # previous release is started again (database rollback = restore the pre-deploy dump, README).
 # Production needs the owner's approval before this runs.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
+# shellcheck source=cms-shop.sh
+. "$(dirname "$0")/cms-shop.sh"
 
 usage() { echo "usage: $0 <env-dir> <version> [--first-install]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
@@ -148,7 +151,8 @@ smoke_test() {
 # time, bounded: /, /bn, one 404, the first WARM_CATEGORIES category pages and WARM_PRODUCTS product pages
 # of the child sitemaps the index (/sitemap.xml) lists (warm-up.mjs, read by node from stdin).
 # Through Caddy inside the Docker network, as the smoke test. At most 10 s a page, 60 s a
-# sitemap and WARM_TIMEOUT seconds (300) in all. Never fails the deploy.
+# sitemap and WARM_TIMEOUT seconds (300) in all. Never fails the deploy. While the shop reads the
+# CMS also every info page.
 warm_up() { # <version>
   local v=$1
   [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && "${MAINTENANCE:-off}" != on ]] || return 0
@@ -157,7 +161,7 @@ warm_up() { # <version>
   RELEASE="$v" timeout "${WARM_TIMEOUT:-300}" docker compose -p "$COMPOSE_PROJECT_NAME" \
     -f "$(release_dir "$v")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
     exec -T medusa-server node --input-type=module - http://caddy:8080 "$DOMAIN" \
-    "${WARM_CATEGORIES:-10}" "${WARM_PRODUCTS:-20}" < "$SCRIPTS/warm-up.mjs" 2>&1 \
+    "${WARM_CATEGORIES:-10}" "${WARM_PRODUCTS:-20}" "$CMS_SHOP" < "$SCRIPTS/warm-up.mjs" 2>&1 \
     | tee -a "$LOG" || log "  ⚠ warm-up did not finish"
 }
 
@@ -262,6 +266,7 @@ rollback() {
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
+    if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$PREVIOUS"; fi
     # Only a reminder, so after the start and bounded: the failed release may still hold a lock on
     # the table. compose() spelled out: `timeout` cannot run a shell function.
     off=$(RELEASE="$PREVIOUS" timeout -k 5 "${CMS_COUNT_TIMEOUT:-10}" docker compose -p "$COMPOSE_PROJECT_NAME" \
@@ -275,7 +280,18 @@ rollback() {
   exit 1
 }
 
+# The shop reads the CMS (issue 586). Without the CMS nothing of this runs, and the shop shows the
+# info pages and menus of its release.
+CMS_SHOP=false
+if cms_on; then
+  log "the shop's access to the CMS (issue 586)"
+  if cms_before_shop "$VERSION"; then CMS_SHOP=true; fi
+else
+  export CMS_SHOP_DB_PASSWORD=
+fi
+
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
+if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
 warm_up "$VERSION"

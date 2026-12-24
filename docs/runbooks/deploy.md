@@ -43,12 +43,33 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 ## Notes
 
 - An env-file change (a new key, a rotated secret) takes effect with the next deploy of the same version.
-- **The CMS (Payload, issue 1303)** runs as the `storefront-cms` service, only with `COMPOSE_PROFILES=storefront,cms` in the env file. Before the first deploy with it: set `PAYLOAD_SECRET` (`openssl rand -hex 32`), `PAYLOAD_OWNER_EMAIL` and the five `PAYLOAD_S3_*` values (the CMS's own R2 bucket and token, `docs/sprints/cms-payload-plan.md` §9). Its migrations run inside `storefront-cms` on the first `/cms` request (after `deploy.sh`'s backup of `payload`). Then the owner opens `https://admin.<domain>/cms` and registers with `PAYLOAD_OWNER_EMAIL` **before** writers are added to the Access policy. A weak secret or a wrong setting keeps `/cms` a 404 and logs `CMS is off: …` in `dc logs storefront-cms`.
+- **The CMS (Payload, issue 1303)** runs as the `storefront-cms` service, only with `COMPOSE_PROFILES=storefront,cms` in the env file. Before the first deploy with it: set `PAYLOAD_SECRET` (`openssl rand -hex 32`), `PAYLOAD_OWNER_EMAIL` and the five `PAYLOAD_S3_*` values (the CMS's own R2 bucket and token, `docs/sprints/cms-payload-plan.md` §9). Its migrations run when `storefront-cms` starts (after `deploy.sh`'s backup of `payload`). Then the owner opens `https://admin.<domain>/cms` and registers with `PAYLOAD_OWNER_EMAIL` **before** writers are added to the Access policy. A weak secret or a wrong setting keeps `/cms` a 404 and logs `CMS is off: …` in `dc logs storefront-cms`.
 - `deploy.sh` itself is the copy in `~/tech-ecommerce` on the host; only the `infra/` folder it deploys comes from the tag. Before each deploy, put the clone on the release tag: `git -C ~/tech-ecommerce fetch -q --tags origin && git -C ~/tech-ecommerce checkout -q vX.Y.Z` (the clone sits on a tag, so `git pull` fails with "You are not currently on a branch"; seen 14 Dec 2026).
 - Scripts run in the container take positional arguments: `docker compose exec -T medusa-server medusa exec ./src/scripts/<name>.js apply`. `medusa exec` rejects flags such as `--apply`.
 - `deploy.sh` first checks the release's Compose file (`docker compose config`) and stops before touching anything if it is not valid. It also refuses a `DATABASE_URL` without `?sslmode=disable` (the migration would fail with "Knex: Timeout acquiring a connection").
 - The steps of a first install, the smoke test and the catalogue load were run on 12 Dec 2026 in the full stack on a laptop (arm64, `infra/README.md` §8), not yet on a host.
 - Releases tagged before the fix for #814 carry a Compose file that Docker Compose refuses (`mapping key "STOREFRONT_URL" already defined`). Deploy a tag cut after that fix. CI now checks the file on every pull request.
+
+## The shop reads the CMS (issue 586)
+
+Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and `CMS_SHOP_DB_PASSWORD` (`openssl rand -hex 32`, also in the vault; letters and digits only). Then the shop shows the guides, info pages and menus that are published in the CMS. An info page that was never published there still shows the text of the release. Set `CMS_REVALIDATE_SECRET` too.
+
+`deploy.sh` then does this, in this order. Every failure is only a warning (`⚠⚠⚠` in the output and `deploy.log`), and the shop starts anyway:
+
+1. It starts `storefront-cms` and waits up to 120 s for its newest migration.
+2. It sets up `payload_shop`, the shop's own database role (`infra/postgres/payload-shop.sql`): it can read the published content and nothing else, with at most 8 connections. A table added later stays closed until it is in that file's list.
+3. It starts the rest, sends the shop one signal to drop the info pages that came with the image, and opens every info page once.
+
+| Message | What to do |
+|---|---|
+| `CMS database is not ready` | `dc logs storefront-cms`; when it runs, deploy the same version again |
+| `CMS role could NOT be set up` | read the `ERROR` line above it. The rights stay as they were. `would have more rights than it should` names what is open: `REVOKE` it from `PUBLIC`, then deploy again |
+| `WARNING: role payload_shop can also connect to database …` | somebody made a database by hand and it is open to every role: `REVOKE ALL ON DATABASE <name> FROM PUBLIC;` |
+| `signal did not reach the shop` | nothing, or publish anything in the CMS: after 10 minutes the shop refreshes by itself |
+
+- The role setup also closes the databases `postgres` and `template1` to every role but the superuser. A new login for monitoring needs its own `GRANT CONNECT`. Install extensions such as `pg_stat_statements` in another database than `payload`.
+- **CMS database down:** the shop keeps the last guides, pages and menus it has read. A page it has not read since its start keeps its last copy, or shows an error page if there is none; it never shows the release's text in place of a page that staff unpublished.
+- **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again, **also the ones unpublished in the CMS**.
 
 ## AVIF photos (issue 22)
 

@@ -11,13 +11,14 @@ interface WarmUp {
   INFO_PATHS: string[];
   locs(xml: string): string[];
   childSitemaps(indexXml: string): [string, string];
-  warmPaths(c: string, p: string, nc: number, np: number): string[];
+  warmPaths(c: string, p: string, nc: number, np: number, info?: boolean): string[];
   warmUp(
     base: string,
     host: string,
     nc: number,
     np: number,
     log?: (l: string) => void,
+    info?: boolean,
   ): Promise<string[]>;
 }
 const script = new URL("../../../infra/scripts/warm-up.mjs", import.meta.url);
@@ -71,12 +72,20 @@ describe("warm-up.mjs", () => {
     expect([...INFO_PATHS].sort()).toEqual(pages.sort());
   });
 
-  it("warms home, /bn, one 404, the info pages, then the first categories and products", () => {
-    expect(warmPaths(CATEGORIES, PRODUCTS, 2, 1)).toEqual([
+  it("opens the info pages only while the shop reads them from the CMS", () => {
+    expect(warmPaths("", "", 0, 0, true)).toEqual([
       "/",
       "/bn",
       "/deploy-warm-up-not-found",
       ...INFO_PATHS,
+    ]);
+  });
+
+  it("warms home, /bn, one 404, then the first categories and products", () => {
+    expect(warmPaths(CATEGORIES, PRODUCTS, 2, 1)).toEqual([
+      "/",
+      "/bn",
+      "/deploy-warm-up-not-found",
       "/cctv-camera",
       "/cctv-camera/ip-camera",
       "/dahua-a",
@@ -114,7 +123,6 @@ describe("warm-up.mjs", () => {
         "/",
         "/bn",
         "/deploy-warm-up-not-found",
-        ...INFO_PATHS,
         "/cctv-camera",
         "/cctv-camera/ip-camera",
         "/nvr",
@@ -130,11 +138,11 @@ describe("warm-up.mjs", () => {
       expect(lines).toContainEqual(expect.stringMatching(/^ {2}warm \/nvr → 404 in \d+ ms$/));
     });
 
-    it("never throws when the server is gone: only the fixed paths, each logged as an error", async () => {
+    it("never throws when the server is gone: home, /bn and the 404 only, each logged as an error", async () => {
       const lines: string[] = [];
       const list = await warmUp("http://127.0.0.1:9", "shop.test", 3, 2, (l) => lines.push(l));
-      expect(list).toEqual(["/", "/bn", "/deploy-warm-up-not-found", ...INFO_PATHS]);
-      expect(lines.at(-1)).toMatch(/warm \/bn\/faq → error/);
+      expect(list).toEqual(["/", "/bn", "/deploy-warm-up-not-found"]);
+      expect(lines.at(-1)).toMatch(/warm \/deploy-warm-up-not-found → error/);
     });
   });
 
