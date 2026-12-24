@@ -4,6 +4,7 @@ import {
   limitRange,
   matchesFilters,
   queueCsv,
+  refundedBeforeSending,
   tabCounts,
   toRow,
   type QueueOrder,
@@ -161,6 +162,43 @@ describe("order queue rows (#342)", () => {
     expect(toRow(archived, codes)).toMatchObject({ status: "cancelled", to_pack: [] });
     const returning = order({ fulfillment_status: "canceled", returns: [{ status: "requested" }] });
     expect(toRow(returning, codes)).toMatchObject({ status: "returns", to_pack: [] });
+  });
+
+  it("money back in full before anything was sent: nothing to pack (issue 2086)", () => {
+    const gone = { canceled_at: "2026-12-04" };
+    const refunded = order({
+      payment_status: "refunded",
+      fulfillment_status: "canceled",
+      fulfillments: [gone],
+    });
+    expect(refundedBeforeSending(refunded)).toBe(true);
+    expect(toRow(refunded, codes)).toMatchObject({ status: "paid", to_pack: [] });
+    // Refunded and never packed at all.
+    expect(toRow(order({ payment_status: "refunded" }), codes).to_pack).toEqual([]);
+    // A part refund: the rest of the order still goes out.
+    const partly = order({ payment_status: "partially_refunded", fulfillment_status: "canceled" });
+    expect(refundedBeforeSending(partly)).toBe(false);
+    expect(toRow(partly, codes).to_pack).toHaveLength(2);
+    // The replacement of an exchange or claim after a full refund of the old product: the order
+    // has a delivered parcel, so the new line stays to pack.
+    const replacement = order({
+      payment_status: "refunded",
+      fulfillment_status: "partially_delivered",
+      returns: [{ status: "received" }],
+      items: [
+        { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } },
+        { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } },
+      ],
+    });
+    expect(refundedBeforeSending(replacement)).toBe(false);
+    expect(toRow(replacement, codes)).toMatchObject({
+      status: "delivered",
+      to_pack: [{ id: "item_9", quantity: 1 }],
+    });
+    // A part of the order is already packed or on its way: the rest follows.
+    for (const fulfillment_status of ["partially_fulfilled", "partially_shipped"]) {
+      expect(refundedBeforeSending({ payment_status: "refunded", fulfillment_status })).toBe(false);
+    }
   });
 });
 

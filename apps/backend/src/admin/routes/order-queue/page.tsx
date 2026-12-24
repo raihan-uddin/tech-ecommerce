@@ -237,9 +237,12 @@ const OrderQueuePage = () => {
     mutationFn: async (rows: QueueRow[]) => {
       let failed = 0;
       for (const row of rows) {
-        await apiPost(`/admin/orders/${row.id}/fulfillments`, { items: row.to_pack }).catch(
-          () => failed++,
-        );
+        // The header names the queue: the server refuses an order refunded since the list loaded.
+        await apiPost(
+          `/admin/orders/${row.id}/fulfillments`,
+          { items: row.to_pack },
+          { "x-order-queue": "pack" },
+        ).catch(() => failed++);
       }
       return { packed: rows.length - failed, failed };
     },

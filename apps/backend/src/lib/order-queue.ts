@@ -1,10 +1,16 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
-import { getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
+import { getOrderDetailWorkflow, getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
 import { courierName } from "./couriers";
 import { overReturns } from "./order-return";
-import { getStoreStatus, STORE_STATUSES, type StoreStatus } from "./order-status";
+import {
+  getStoreStatus,
+  STORE_STATUSES,
+  type StatusSource,
+  type StoreStatus,
+} from "./order-status";
 import { paymentFeeOf } from "./settings/schemas";
 import {
   COD_PROVIDER,
@@ -51,7 +57,8 @@ export type QueueRow = {
   status: StoreStatus;
   /**
    * Lines still to pack, as the core fulfilment route takes them; empty once packed. A cancelled
-   * parcel's lines are to pack again. Not on a cancelled order or one with an open return.
+   * parcel's lines are to pack again. Not on a cancelled order, one with an open return, or one
+   * whose money went back before anything was sent (`refundedBeforeSending`).
    */
   to_pack: { id: string; quantity: number }[];
 };
@@ -132,6 +139,46 @@ const DELIVERY_BY_CODE: Record<string, QueueRow["delivery"]> = {
   [STORE_PICKUP]: "pickup",
 };
 
+/**
+ * All the money went back and no parcel is packed or on its way (issue 2086): such an order is
+ * not for "Mark packed", or goods could leave after the refund. Staff cancel it, or pack it from
+ * the order page when it has to go out all the same. A part refund does not count. The
+ * replacement of an exchange or claim is never caught: those need a delivered parcel, so their
+ * order is not at Paid.
+ */
+export const refundedBeforeSending = (order: StatusSource): boolean =>
+  order.payment_status === "refunded" && getStoreStatus(order) === "paid";
+
+/** The order queue's "Mark packed" names itself with this header on the core fulfilment route. */
+export const QUEUE_PACK_HEADER = "x-order-queue";
+
+/**
+ * Middleware for `POST /admin/orders/:id/fulfillments`, inside the order's lock: 409 for the
+ * queue's "Mark packed" on an order that was refunded before anything was sent. The row on the
+ * screen may be older than the refund. Packing from the order page is not touched.
+ */
+export async function refuseQueuePackOfRefunded(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  if (!req.headers[QUEUE_PACK_HEADER]) return next();
+  const { result } = await getOrderDetailWorkflow(req.scope).run({
+    input: {
+      order_id: req.params.id!,
+      fields: ["id", "canceled_at", "currency_code", "returns.status", "returns.canceled_at"],
+    },
+  });
+  if (!refundedBeforeSending(result as StatusSource)) return next();
+  res.status(409).json({
+    type: "not_allowed",
+    code: "order_refunded",
+    message:
+      "The money of this order was given back in full. Cancel the order, or pack it from the order page if it has to go out all the same. / " +
+      "এই অর্ডারের পুরো টাকা ফেরত দেওয়া হয়েছে। অর্ডারটি বাতিল করুন, অথবা তবুও পাঠাতে হলে অর্ডারের পেজ থেকে প্যাক করুন।",
+  });
+}
+
 /** One queue row from an order; `optionCodes` maps shipping option id → its type code. */
 export function toRow(order: QueueOrder, optionCodes: Map<string, string>): QueueRow {
   const a = order.shipping_address ?? {};
@@ -183,7 +230,7 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
       null,
     status,
     to_pack:
-      status !== "cancelled" && status !== "returns"
+      status !== "cancelled" && status !== "returns" && !refundedBeforeSending(order)
         ? products
             .map((i) => ({
               id: i.id,

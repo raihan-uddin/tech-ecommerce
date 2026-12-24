@@ -1,6 +1,6 @@
 import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { CSV_HEADER, type QueueRow } from "../../src/lib/order-queue";
+import { CSV_HEADER, QUEUE_PACK_HEADER, type QueueRow } from "../../src/lib/order-queue";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -250,6 +250,35 @@ medusaIntegrationTestRunner({
             (await post(`/admin/orders/${id}/fulfillments`, { items: after.to_pack })).status,
           ).toBe(200);
         }
+
+        // The money goes back in full before anything is sent: not for "Mark packed". A row
+        // loaded before the refund is refused by the server too; the order page can still pack.
+        const [packedAgain] = await parcelsOf(paid.order.id);
+        expect((await cancelParcel(paid.order.id, packedAgain!)).status).toBe(200);
+        const stale = await rowOf(paid.order.id);
+        expect(stale.to_pack).toHaveLength(1);
+        await container.resolve(Modules.PAYMENT).refundPayment({ payment_id: payment });
+        expect(await rowOf(paid.order.id)).toMatchObject({ status: "paid", to_pack: [] });
+        const fromQueue = await api.post(
+          `/admin/orders/${paid.order.id}/fulfillments`,
+          { items: stale.to_pack },
+          { headers: { ...manager.headers, [QUEUE_PACK_HEADER]: "pack" }, ...ok },
+        );
+        expect([fromQueue.status, fromQueue.data.code]).toEqual([409, "order_refunded"]);
+        expect(await parcelsOf(paid.order.id)).toEqual([]);
+        // The queue's header changes nothing for an order that still holds its money.
+        const [other] = await parcelsOf(cod.order.id);
+        expect((await cancelParcel(cod.order.id, other!)).status).toBe(200);
+        const open = await api.post(
+          `/admin/orders/${cod.order.id}/fulfillments`,
+          { items: (await rowOf(cod.order.id)).to_pack },
+          { headers: { ...manager.headers, [QUEUE_PACK_HEADER]: "pack" }, ...ok },
+        );
+        expect(open.status).toBe(200);
+        expect(
+          (await post(`/admin/orders/${paid.order.id}/fulfillments`, { items: stale.to_pack }))
+            .status,
+        ).toBe(200);
 
         // 4. A really cancelled order is Cancelled, with nothing to pack.
         const [last] = await parcelsOf(pickup.order.id);
