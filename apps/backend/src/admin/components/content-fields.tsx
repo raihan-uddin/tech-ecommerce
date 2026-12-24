@@ -180,7 +180,7 @@ export function SeoFields({
       )}
       <Help
         en="Google shows about 60 characters of a title and 155 of a description. The sharing image appears when the page is shared on Facebook or WhatsApp."
-        bn="Google টাইটেলের প্রায় ৬০ অক্ষর এবং বিবরণের প্রায় ১৫৫ অক্ষর দেখায়। পেজটি Facebook বা WhatsApp-এ শেয়ার করলে শেয়ার করার ছবিটি দেখা যায়।"
+        bn="Google টাইটেলের প্রায় 60 অক্ষর এবং বিবরণের প্রায় 155 অক্ষর দেখায়। পেজটি Facebook বা WhatsApp-এ শেয়ার করলে শেয়ার করার ছবিটি দেখা যায়।"
       />
     </>
   );

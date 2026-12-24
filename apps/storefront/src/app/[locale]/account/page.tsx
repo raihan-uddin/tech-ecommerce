@@ -12,6 +12,7 @@ import {
   waitingAlertCount,
 } from "../../../components/account/AccountShell.tsx";
 import { AlertsPanel } from "../../../components/account/AlertsPanel.tsx";
+import { ConfirmEmailNotice } from "../../../components/account/ConfirmEmailNotice.tsx";
 import { FocusedStatus } from "../../../components/account/FocusedStatus.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { listAlerts, listOrders, requireCustomer } from "../../../lib/account.ts";
@@ -106,6 +107,8 @@ export default async function AccountPage({ params, searchParams }: Props) {
         </header>
       }
     >
+      <ConfirmEmailNotice locale={locale} path={routes.account} />
+
       {/* M10: who is signed in (the sidebar shows it from tablet up). */}
       <div className="flex items-center gap-3 rounded-card bg-brand-primary p-4 text-brand-on-primary md:hidden">
         <Avatar customer={customer} className="bg-surface-card text-brand-primary-text" />

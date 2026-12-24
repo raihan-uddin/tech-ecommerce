@@ -162,7 +162,7 @@ const MediaPage = () => {
             <Text size="small">
               {t({
                 en: "Drop photos or PDF documents here, or choose files. Photos: JPEG, PNG, WebP or AVIF, up to 5 MB. Documents: PDF, up to 10 MB.",
-                bn: "ছবি বা PDF ডকুমেন্ট এখানে ছেড়ে দিন, অথবা ফাইল বেছে নিন। ছবি: JPEG, PNG, WebP বা AVIF, সর্বোচ্চ ৫ MB। ডকুমেন্ট: PDF, সর্বোচ্চ ১০ MB।",
+                bn: "ছবি বা PDF ডকুমেন্ট এখানে ছেড়ে দিন, অথবা ফাইল বেছে নিন। ছবি: JPEG, PNG, WebP বা AVIF, সর্বোচ্চ 5 MB। ডকুমেন্ট: PDF, সর্বোচ্চ 10 MB।",
               })}
             </Text>
             <input

@@ -10,6 +10,7 @@ These are the info and policy pages for the 10 Dec 2026 launch. The owner can ch
 - `status: approved` pages are indexable and listed in `/sitemaps/pages.xml`. A page with any other status is `noindex` and stays out of the sitemap: `status: draft` for a new page until its text is approved, `status: placeholder` for standard text seeded for a client who has yet to supply their own (issue 818).
 - The files are read at build time: a text change needs a new storefront build.
 - A line whose placeholder has no value in admin settings yet is left out of the page.
+- `return_form_note` in the front matter of `warranty.<locale>.md` (optional) is one condition of that page, shown above the button of the return request form (issue 230). Keep it true to the page: change or remove it in both languages when the condition changes. Plain text, no placeholders.
 
 | Page                                                    | English                                | বাংলা                                  | Slug           |
 | ------------------------------------------------------- | -------------------------------------- | -------------------------------------- | -------------- |
@@ -33,7 +34,7 @@ Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l
 - **Returns (owner, 18 Dec 2026, issue 1560):** an online order that arrives with a manufacturing fault is replaced if reported within 24 hours of delivery, with an unboxing video from receiving the parcel to opening it; no change-of-mind returns; a refund only when a faulty product cannot be replaced. The warranty page's `Refunds` section carries the `{#refund}` anchor that the checkout's Refund link uses.
 - **Warranty:** the manufacturer's warranty, claimed through the showroom with the invoice.
 - **VAT:** not charged; nothing is added to the prices shown.
-- **Privacy:** data is kept in the shop's own installation; emails go through Brevo; Google Analytics only after consent, changeable with the footer's "Cookie settings" link.
+- **Privacy:** data is kept in the shop's own installation; emails go through Brevo; Google Analytics only after consent, changeable with the footer's "Cookie settings" link. Meta (Facebook, Instagram) is named as "only if we use Meta's advertising tools, and only after Accept" (issue 558): the page is static, so the wording holds whether the Meta connector is on or off.
 - **Order status** on `/track-order` uses the names the account pages show: Processing, Ready for pickup, Shipped, Delivered, Cancelled.
 - No legal number is typed into a page, and no delivery time, return window or retention period is promised: add them only when the client gives them. Exception: the owner's 18 Dec 2026 return rules (report within 24 hours of delivery, refund within 3 to 10 working days) are in the Returns and warranty, Terms and FAQ pages.
 

@@ -44,13 +44,17 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
   const base = { customer, created_at: new Date().toISOString() };
   if (path === "/store/demand/alerts") {
     const email = String(body.email ?? "").toLowerCase();
-    const waiting = alerts.some(
+    const waiting = alerts.find(
       (a) =>
         a.variant_id === body.variant_id &&
         a.status === "active" &&
         (customer ? a.customer === customer : a.email === email),
     );
-    if (waiting) return;
+    if (waiting) {
+      // A customer's own alert takes the address they just gave (issue 1588); a guest's does not.
+      if (customer) waiting.email = email;
+      return;
+    }
     alerts.unshift({
       ...base,
       id: `salert_${++seq}`,
@@ -71,6 +75,7 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
     );
     if (waiting) {
       waiting.target_amount = body.target_amount;
+      if (customer) waiting.email = email;
       return;
     }
     priceAlerts.unshift({
@@ -107,6 +112,11 @@ export function handleOwnDemand(req: IncomingMessage, res: ServerResponse, url: 
     row.status = url.searchParams.get("status") ?? row.status;
     if (row.status === "notified") row.notified_at = new Date().toISOString();
     return (json(res, 200, { ok: true }), true);
+  }
+  // Test hook: the addresses the waiting alerts would be sent to (the API never shows them).
+  if (path === "/__mock/demand-emails") {
+    const all = [...alerts, ...priceAlerts].filter((r) => r.status === "active");
+    return (json(res, 200, { emails: all.map((r) => r.email) }), true);
   }
   const one = /^\/store\/demand\/(price-)?alerts\/([^/]+)$/.exec(path);
   const list =

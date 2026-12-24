@@ -1,4 +1,5 @@
 import { expect, request, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { randomBytes } from "node:crypto";
 import { staffState } from "./staff.ts";
 
 /** The admin URL, as in playwright.config.ts. */
@@ -13,6 +14,12 @@ export function staffApi(role: string): Promise<APIRequestContext> {
   });
 }
 
+/**
+ * A sign-in secret for an account a test makes and throws away: random, made when the test runs.
+ * Use this, never text written in a test file (the secret scanner reads every commit).
+ */
+export const throwawaySecret = (): string => randomBytes(12).toString("base64url");
+
 /** The body of a 2xx response; anything else fails with the server's answer. */
 export async function ok<T = Record<string, unknown>>(res: APIResponse): Promise<T> {
   expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBe(true);
@@ -20,7 +27,7 @@ export async function ok<T = Record<string, unknown>>(res: APIResponse): Promise
 }
 
 /** The sales channel the shop sells on: the one its (first) stock location serves. */
-async function shopChannel(owner: APIRequestContext): Promise<string> {
+export async function shopChannel(owner: APIRequestContext): Promise<string> {
   const location = await firstLocation(owner);
   const { stock_location } = await ok<{ stock_location: { sales_channels: { id: string }[] } }>(
     await owner.get(`/admin/stock-locations/${location.id}?fields=sales_channels.id`),

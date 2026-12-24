@@ -30,6 +30,8 @@ import {
   hasOurTake,
   helpContact,
   reviewedDate,
+  showsEnglishText,
+  withPageText,
 } from "../../lib/catalog/product-content.ts";
 import { enoughHistory } from "../../lib/catalog/price-history.ts";
 import { bulkTable } from "../../lib/catalog/quantity-prices.ts";
@@ -61,7 +63,8 @@ import {
 } from "../../lib/data/products.ts";
 import { getPriceHistory } from "../../lib/data/price-history.ts";
 import { getQuantityPrices } from "../../lib/data/quantity-prices.ts";
-import { getQuestions, getReviews } from "../../lib/data/reviews.ts";
+import { getProductFaq, getQuestions, getReviews } from "../../lib/data/reviews.ts";
+import { productFaq, productFaqJsonLd } from "../../lib/reviews.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
 import { getWaitingCount } from "../../lib/data/waiting.ts";
@@ -89,6 +92,7 @@ import { Downloads } from "./Downloads.tsx";
 import { DeliveryCard } from "./DeliveryCard.tsx";
 import { PriceAlert } from "./PriceAlert.tsx";
 import { PriceHistory } from "./PriceHistory.tsx";
+import { ProductFaq } from "./ProductFaq.tsx";
 import { Gallery, VideoButton } from "./Gallery.tsx";
 import {
   QUESTIONS_TAB,
@@ -141,7 +145,7 @@ export async function findProduct(segments: string[], locale: Locale, cached = t
   const record = await getProduct(handle, [], { cached });
   if (!record) return null;
   const tree = buildCategoryTree(categories, locale);
-  return { product: toProductDetail(record, locale), tree };
+  return { product: withPageText(toProductDetail(record, locale)), tree };
 }
 
 type Found = NonNullable<Awaited<ReturnType<typeof findProduct>>>;
@@ -244,6 +248,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     priceHistory,
     reviews,
     questions,
+    faqQuestions,
     waiting,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "pdp" }),
@@ -265,6 +270,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     // Approved reviews and answered questions (issue 903).
     getReviews(found.product.id, found.product.handle),
     getQuestions(found.product.id, found.product.handle),
+    // The answered questions staff marked for the product FAQ (issue 327).
+    getProductFaq(found.product.id, found.product.handle),
     // "N people are waiting for this" (issue 817), only on a sold-out product.
     getWaitingCount(found.product.id, found.product.handle, p.stock === "out_of_stock"),
   ]);
@@ -568,6 +575,10 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     </div>
   );
 
+  // Product FAQ (issue 327): the block and its FAQPage markup come from the same rows.
+  const faq = productFaq(faqQuestions, site.name);
+  const faqLd = productFaqJsonLd(faq);
+
   // Call for price: BreadcrumbList only (no Offer = no valid Product).
   const productLd = productJsonLd(p, {
     url: localeUrl(p.path, locale, origin),
@@ -720,9 +731,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             ) : null}
           </div>
 
-          {/* Product text stays English on /bn at launch (HANDOFF §2). */}
+          {/* English, or on /bn the Bangla name when staff wrote one (issue 303). */}
           <h1
-            lang="en"
+            lang={found.product.titleLang}
             className="text-h4 text-fg-primary md:max-lg:col-start-2 md:max-lg:row-start-1 lg:text-h2"
           >
             {p.title}
@@ -1189,13 +1200,14 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         ),
       )}
       {productLd ? jsonLd(productLd) : null}
+      {faqLd ? jsonLd(faqLd) : null}
       <TrackRecentView productId={p.id} />
       <TrackEvent
         name="view_item"
         params={itemsParams([
           itemFromProduct({
             id: p.id,
-            title: p.title,
+            title: p.titleEn,
             brand: p.brand?.name,
             categories: trail.map((c) => c.name),
             price: p.price,
@@ -1211,7 +1223,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />
 
-      {locale !== "en" ? <Alert variant="info">{t("englishNotice")}</Alert> : null}
+      {locale !== "en" && showsEnglishText(p) ? (
+        <Alert variant="info">{t("englishNotice")}</Alert>
+      ) : null}
 
       {/* Three layouts. Phone (TM-03 198:10968): blocks stacked on the page background, 14 apart.
           Tablet (TT-03 255:32998): a 340 photo with title, price, stock and buttons beside it
@@ -1243,7 +1257,10 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   <div className={`${panelCard} p-3.5`}>
                     <h2 className={panelTitle}>{t("description")}</h2>
                     {p.description ? (
-                      <p lang="en" className="whitespace-pre-line text-body-lg text-fg-secondary">
+                      <p
+                        lang={p.descriptionLang}
+                        className="whitespace-pre-line text-body-lg text-fg-secondary"
+                      >
                         {p.description}
                       </p>
                     ) : (
@@ -1282,11 +1299,21 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 panel: (
                   <div className={`${panelCard} p-3.5`}>
                     <h2 className={panelTitle}>{t("warranty")}</h2>
-                    <p className="text-body-lg text-fg-secondary">
-                      {p.warrantyMonths
-                        ? t("warrantyMonths", { months: String(p.warrantyMonths) })
-                        : t("warrantyAsk")}
-                    </p>
+                    <div className="flex flex-col gap-2 text-body-lg text-fg-secondary">
+                      {p.warrantyMonths || !p.content.warrantyText ? (
+                        <p>
+                          {p.warrantyMonths
+                            ? t("warrantyMonths", { months: String(p.warrantyMonths) })
+                            : t("warrantyAsk")}
+                        </p>
+                      ) : null}
+                      {/* The terms in words (issue 303), printed as text. */}
+                      {p.content.warrantyText ? (
+                        <p lang={p.content.warrantyTextLang} className="whitespace-pre-line">
+                          {p.content.warrantyText}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
                 ),
               },
@@ -1322,6 +1349,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                         <QuestionsPanel
                           productId={p.id}
                           questions={questions}
+                          store={site.name}
                           locale={locale}
                           messages={messages}
                         />
@@ -1389,6 +1417,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               {priceAlert}
             </div>
           ) : null}
+          <ProductFaq className="mt-3.5 md:mt-6" entries={faq} locale={locale} />
         </section>
 
         <aside className="flex flex-col gap-4">

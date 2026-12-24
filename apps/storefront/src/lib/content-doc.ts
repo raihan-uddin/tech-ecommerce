@@ -13,6 +13,8 @@ export interface ContentDoc {
   seoTitle?: string;
   seoDescription?: string;
   ogImage?: string;
+  /** Policy page only: a condition the return form repeats above its button (issue 230). */
+  returnFormNote?: string;
   /** Markdown after the front matter, still with {{placeholders}}. */
   body: string;
 }
@@ -40,6 +42,7 @@ export function parseContentDoc(text: string, source: string): ContentDoc {
     status: meta.status ?? "draft",
     ...(meta.seo_title ? { seoTitle: meta.seo_title } : {}),
     ...(meta.seo_description ? { seoDescription: meta.seo_description } : {}),
+    ...(meta.return_form_note ? { returnFormNote: meta.return_form_note } : {}),
     ...(meta.og_image ? { ogImage: meta.og_image } : {}),
     body: m[2]!.trim(),
   };

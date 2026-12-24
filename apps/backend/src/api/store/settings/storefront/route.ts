@@ -32,6 +32,8 @@ type Option = {
  *
  * `analytics.ga4_measurement_id` (#549): the GA4 id from the `ga4` integration (admin Business &
  * legal → Integrations), or null. Only that public id is read; no other connector value is exposed.
+ * `analytics.meta_pixel_id` (issue 558): the Meta pixel id from the `meta` integration, or null,
+ * and `analytics.meta_server_events`: whether a Conversions API token is saved (never the token).
  *
  * `demand {notify_me, product_requests}` (#323): whether the storefront shows the Notify me and
  * Request this product buttons.
@@ -84,7 +86,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     );
     return price ? Number(price.amount) : null;
   };
-  const ga4 = await req.scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getRow("ga4");
+  const integrations = req.scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+  const ga4 = await integrations.getRow("ga4");
+  const meta = await integrations.getRow("meta");
   const settings = req.scope.resolve<{ getSetting(key: string): Promise<unknown> }>(
     "shop_settings",
   );
@@ -105,7 +109,11 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         google: seo?.verification?.google ?? "",
         bing: seo?.verification?.bing ?? "",
       },
-      analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
+      analytics: {
+        ga4_measurement_id: ga4?.settings?.measurement_id ?? null,
+        meta_pixel_id: meta?.settings?.pixel_id ?? null,
+        meta_server_events: !!meta?.settings?.pixel_id && !!meta.credentials?.access_token,
+      },
       demand: await demandSettings(req.scope),
       listing: { out_of_stock: await outOfStockListing(req.scope) },
       theme: await settings.getSetting("theme"),

@@ -16,6 +16,20 @@ export const GA4_ID = /^G-[A-Z0-9]{4,20}$/;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
+/**
+ * The dynamic hero rules' signals (issue 139, lib/hero-signals.ts): kept only after Accept, so
+ * Reject removes them, as it expires `tn_recent`. Here, not in hero-signals, so the banner does
+ * not pull the rules into every page.
+ */
+export const HERO_SIGNALS_KEY = "tn_hero";
+export function clearHeroSignals(store: Pick<Storage, "removeItem"> | undefined): void {
+  try {
+    store?.removeItem(HERO_SIGNALS_KEY);
+  } catch {
+    // Storage blocked: there is nothing to remove.
+  }
+}
+
 /** The saved choice, or null (none yet, or storage blocked: then the banner shows again). */
 export function readConsent(store: Store | undefined): ConsentChoice | null {
   try {
