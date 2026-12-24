@@ -88,11 +88,26 @@ describe("CMS labels and help texts", () => {
     expect(wrong).toEqual([]);
   });
 
-  it("the empty text box of an article has a Bangla hint", () => {
-    expect(cms.i18n.translations).toMatchObject({
-      en: { lexical: { general: { placeholder: expect.stringContaining("Start typing") } } },
-      "bn-BD": { lexical: { general: { placeholder: "লেখা শুরু করুন, অথবা কমান্ডের জন্য '/' চাপুন…" } } },
-    });
+  it("every text of the article editor has Bangla, with the same {{…}}", () => {
+    type Texts = { [name: string]: string | Texts };
+    const { en, "bn-BD": bn } = cms.i18n.translations as Record<string, { lexical: Texts }>;
+    const holes = (text: string) => text.match(/\{\{\w+\}\}/g) ?? [];
+    const wrong = (at: string, english: Texts, bangla: Texts | undefined): string[] =>
+      Object.entries(english).flatMap(([name, text]) => {
+        const own = bangla?.[name];
+        if (typeof text !== "string")
+          return wrong(`${at}:${name}`, text, typeof own === "object" ? own : undefined);
+        const found = check(`${at}:${name}`, { text: { en: text, "bn-BD": own } });
+        if (typeof own === "string" && `${holes(own)}` !== `${holes(text)}`)
+          found.push(`${at}:${name}: other {{…}}`);
+        return found;
+      });
+    expect(Object.keys(en!.lexical)).toContain("heading");
+    expect(wrong("lexical", en!.lexical, bn!.lexical)).toEqual([]);
+    expect(wrong("x", { a: { b: "Heading {{n}}", c: "C" } }, { a: { b: "শিরোনাম" } })).toEqual([
+      "x:a:b: other {{…}}",
+      "x:a:c text: a language is missing",
+    ]);
   });
 
   it("notices a field, an option and a list without Bangla", () => {
