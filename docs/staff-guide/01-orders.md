@@ -198,6 +198,10 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 - The product is **unscratched**, with its **box intact**, all accessories and the invoice. Otherwise it is not replaced.
 - Our technicians check it at the showroom and confirm the fault. It is replaced with the same product.
 
+**What the replacement parcel collects.** When you accept an exchange or a claim, the old product counts as given back, also while it is still on its way. Same price: nothing to collect. New product cheaper: nothing to collect, and the Owner decides about the difference. New product dearer: only the difference.
+
+**The parcel's label says Check with the office?** Then the shop cannot be sure, and you book it by hand with the difference. This happens when the first parcel brought cash and the new product is dearer. Example: the customer paid ৳5,080 for a camera of ৳5,000 with ৳80 delivery. The new camera costs ৳7,000. Is the ৳5,080 not recorded yet? Record it first. Then book the replacement by hand with ৳2,000 to collect, plus the delivery charge if you added one.
+
 **Collection.** A wrong item is collected at no cost. If the customer asks us to collect a faulty product, the delivery charge applies (inside or outside Dhaka, as at checkout).
 
 **Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
