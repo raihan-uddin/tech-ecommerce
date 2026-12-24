@@ -258,8 +258,15 @@ if [ "$FIRST_INSTALL" = true ] && [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
     medusa user -e "${BOOTSTRAP_ADMIN_EMAIL,,}" -p "$BOOTSTRAP_ADMIN_PASSWORD"
 fi
 
+# Container logs are gone with the container: save them first (#31). Never stops a deploy.
+keep_logs() {
+  timeout 120 "$SCRIPTS/keep-logs.sh" "$ENV_DIR" >> "$LOG" 2>&1 \
+    || log "  ⚠ the container logs were not saved (infra/scripts/keep-logs.sh)"
+}
+
 rollback() {
   log "✖ $VERSION failed: $1"
+  keep_logs
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
@@ -276,6 +283,7 @@ rollback() {
   exit 1
 }
 
+keep_logs
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
