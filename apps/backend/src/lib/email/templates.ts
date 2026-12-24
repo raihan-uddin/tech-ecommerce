@@ -1030,3 +1030,24 @@ export function renderStaffPasswordReset(data: {
     data.store,
   );
 }
+
+/** To the Owners there were before: the server gave another account the Owner role (English). */
+export function renderOwnerAdded(data: {
+  store: OrderEmailData["store"];
+  added: string;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const subject = `A new Owner was added to the ${data.store.name} admin`;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      { p: `The account ${data.added} now has the Owner role. This was done on the server.` },
+      { p: "Did you ask for this, or were you told about it? Then you need to do nothing." },
+      {
+        p: "If not, tell your lead developer at once. You can see and change who is Owner in the admin, under Settings, Roles & staff.",
+      },
+    ],
+    data.store,
+  );
+}
