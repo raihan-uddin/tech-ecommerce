@@ -552,7 +552,9 @@ async function draftOrderStockGuard(
   next: MedusaNextFunction,
 ) {
   try {
-    await assertDraftOrderStock(req.scope, req.params.id!);
+    // The admin keeps its language in this cookie, on the backend's own address.
+    const lang = /(?:^|;\s*)lng=(en|bn)\b/.exec(req.headers.cookie ?? "")?.[1];
+    await assertDraftOrderStock(req.scope, req.params.id!, lang as "en" | "bn" | undefined);
     next();
   } catch (err) {
     next(err);

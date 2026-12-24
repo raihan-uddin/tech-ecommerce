@@ -263,12 +263,35 @@ type OrderChange = {
     | null;
 };
 
+/** Products named in the message, which closes by itself after a few seconds. */
+const NAMED = 3;
+
+/** What staff read: missing units by product name. */
+export function shortStockText(short: Map<string, number>) {
+  const list = (unit: string) =>
+    [...short]
+      .slice(0, NAMED)
+      .map(([product, n]) => `${product}: ${n}${unit}`)
+      .join("; ");
+  const more = short.size - NAMED;
+  const en = more > 0 ? ` and ${more} more product${more > 1 ? "s" : ""}` : "";
+  const bn = more > 0 ? ` এবং আরও ${more}টি পণ্য` : "";
+  return {
+    en: `Not enough stock. ${list(" short")}${en}. Some may be reserved for other orders.`,
+    bn: `যথেষ্ট স্টক নেই। ${list("টি কম")}${bn}। কিছু স্টক অন্য অর্ডারের জন্য সংরক্ষিত থাকতে পারে।`,
+  };
+}
+
 /**
  * Before a staff draft order becomes an order (issue 1796), which is when its stock is reserved:
  * all its lines together, also a single one. Staff read which products are short and by how many,
- * in both languages (the admin does not translate server errors).
+ * in the language of their admin (`lang`); in both when it is not known.
  */
-export async function assertDraftOrderStock(container: MedusaContainer, orderId: string) {
+export async function assertDraftOrderStock(
+  container: MedusaContainer,
+  orderId: string,
+  lang?: "en" | "bn",
+) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const [{ data: orders }, { data: changes }] = await Promise.all([
     query.graph({
@@ -313,13 +336,10 @@ export async function assertDraftOrderStock(container: MedusaContainer, orderId:
   for (const { line, wanted, available } of shortages) {
     short.set(name(line), (short.get(name(line)) ?? 0) + wanted - available);
   }
-  const list = (unit: string) => [...short].map(([product, n]) => `${product}: ${n}${unit}`);
+  const text = shortStockText(short);
   throw new MedusaError(
     MedusaError.Types.NOT_ALLOWED,
-    `Not enough stock. ${list(" short").join("; ")}. ` +
-      `Lower the quantity or add stock first. / ` +
-      `যথেষ্ট স্টক নেই। ${list("টি কম").join("; ")}। ` +
-      `পরিমাণ কমান অথবা আগে স্টক যোগ করুন।`,
+    lang ? text[lang] : `${text.en} / ${text.bn}`,
     MedusaError.Codes.INSUFFICIENT_INVENTORY,
   );
 }
