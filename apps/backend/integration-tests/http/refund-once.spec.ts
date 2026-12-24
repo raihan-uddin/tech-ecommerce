@@ -78,7 +78,7 @@ medusaIntegrationTestRunner({
         return sql<Record<string, unknown>>(query.trim().replace(/;$/, ""));
       };
       const missing = () => runbook("## 1. A refund the order's accounts do not show");
-      const twice = () => runbook("**Refunds that may be recorded twice.**");
+      const twice = () => runbook("## 4. Refunds that may be recorded twice");
       const once = {
         refunds: [500],
         transactions: [-500],
