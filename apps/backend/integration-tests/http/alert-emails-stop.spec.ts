@@ -15,6 +15,7 @@ import {
 import { stoppedEmails, stopToken } from "../../src/lib/email-opt-out";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
+import { recordPricePoints } from "../../src/lib/price-history";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
 import { loadAllClients } from "../helpers/clients";
@@ -79,6 +80,12 @@ medusaIntegrationTestRunner({
           },
         });
         variants = result.map((p) => ({ id: p.variants[0]!.id, product_id: p.id }));
+        // New products get their first price point in the background, and that hands over the price
+        // alerts due then. Done here (calls run one after another), so it can't take a test's alerts.
+        await recordPricePoints(
+          container,
+          result.map((p) => p.id),
+        );
       });
 
       const pg = () => getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as Pg;
