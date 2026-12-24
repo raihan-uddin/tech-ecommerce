@@ -198,6 +198,8 @@ for (const locale of ["en", "bn"] as const) {
     await page.goto(at(`/account/confirm-email#token=${old.token}`));
     await page.getByRole("button", { name: s.button }).click();
     await expect(main.getByRole("alert")).toContainText(s.expired);
+    // Where the new link goes: the account's address now, not one an email change was meant for.
+    await expect(main).toContainText(c.email);
     await main.getByRole("button", { name: s.again }).click();
     await expect(main.getByTestId("send-confirm-link").getByRole("status")).toContainText(s.sent);
 
@@ -274,9 +276,66 @@ test("an alert set before the email is confirmed says it waits; a confirmed one 
   expect(await axeViolations(page)).toEqual([]);
 
   await request.post(`${MOCK}/__mock/confirm-email?email=${c.email}`);
-  await set(c.email);
-  await expect(held).toHaveCount(0);
-  // Another address than the account's never gets the email.
-  await set(`other-${c.email}`);
-  await expect(held).toBeVisible();
+  const waitsFor = async (email: string) =>
+    (
+      (await (await request.get(`${MOCK}/__mock/demand-emails`)).json()) as { emails: string[] }
+    ).emails.includes(email);
+  // Asking again changes the address of the customer's one alert, so each answer is true of what
+  // is stored: the confirmed address is sent to, another one is not, whichever came first.
+  for (const [email, waits] of [
+    [c.email, false],
+    [`other-${c.email}`, true],
+    [c.email, false],
+  ] as const) {
+    await set(email);
+    await expect(held).toHaveCount(waits ? 1 : 0);
+    expect(await waitsFor(email)).toBe(true);
+    expect(await waitsFor(email === c.email ? `other-${c.email}` : c.email)).toBe(false);
+  }
+});
+
+test("Skip to content keeps the link before confirming, and the answer after", async ({
+  page,
+  request,
+}) => {
+  const c = await customer(request);
+  const { token } = await linkFor(request, c.email);
+  await page.goto(`/account/confirm-email#token=${token}`);
+  await expect(page).toHaveURL((u) => !u.hash);
+  let loads = 0;
+  page.on("load", () => loads++);
+  const skip = async () => {
+    await page.getByRole("link", { name: "Skip to content" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL((u) => u.hash === "#main");
+    await page.waitForTimeout(300); // a reload would start within this
+  };
+  await skip();
+  await page.getByRole("button", { name: TEXT.en.button }).click();
+  const result = page.locator("main").getByRole("status");
+  await expect(result).toContainText(TEXT.en.done);
+  // Away from the answer's own focus, so the skip link changes the fragment again.
+  await page.evaluate(() => history.replaceState(null, "", location.pathname));
+  await skip();
+  await expect(result).toContainText(TEXT.en.done);
+  expect(loads).toBe(0);
+});
+
+test("signed in as someone else: the link confirms its own account, without naming it", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const [owner, visitor] = [await customer(request), await customer(request)];
+  await signedIn(page, visitor.session, baseURL!);
+  const { token } = await linkFor(request, owner.email);
+  await page.goto(`/account/confirm-email#token=${token}`);
+  await page.getByRole("button", { name: TEXT.en.button }).click();
+  const main = page.locator("main");
+  await expect(main.getByRole("status")).toHaveText(
+    "The email address for that account is confirmed.",
+  );
+  await expect(main).not.toContainText(owner.email);
+  expect(await isConfirmed(request, owner.session)).toBe(true);
+  expect(await isConfirmed(request, visitor.session)).toBe(false);
 });
