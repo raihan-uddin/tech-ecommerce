@@ -33,15 +33,16 @@ const addButton = (page: Page) => addNamed(page, "Add to Cart");
 const count = (page: Page) => page.getByTestId("cart-count").first();
 const errorPage = (page: Page) => page.getByRole("heading", { name: "Something went wrong" });
 
-async function fillCheckout(page: Page, phone: string) {
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill(phone);
-  await page.getByLabel("Special instructions").fill("Ring twice");
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await typeArea(page, "Upazila / Thana", "Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
-  await page.getByLabel(/I agree/).check();
+/** By field name, so it fills the Bangla page too; only the area field needs its label. */
+async function fillCheckout(page: Page, phone: string, area = "Upazila / Thana") {
+  await page.locator("[name=name]").fill("Rahim Ahmed");
+  await page.locator("[name=phone]").fill(phone);
+  await page.locator("[name=note]").fill("Ring twice");
+  await page.locator("[name='address.division']").selectOption("dhaka");
+  await page.locator("[name='address.district']").selectOption("dhaka");
+  await typeArea(page, area, "Mirpur");
+  await page.locator("[name='address.line']").fill("House 12, Road 4, Section 10");
+  await page.locator("[name=terms]").check();
 }
 async function checkFilled(page: Page, phone: string) {
   await expect(page.locator("[name=name]")).toHaveValue("Rahim Ahmed");
@@ -65,7 +66,11 @@ test.describe("old tab", () => {
       "Add to Cart",
       "The shop was just updated, so your last step did not go through. Please try again.",
     ],
-    ["/bn", "কার্টে যোগ করুন", "শপটি এইমাত্র আপডেট হয়েছে, তাই আপনার শেষ কাজটি হয়নি। আবার চেষ্টা করুন।"],
+    [
+      "/bn",
+      "কার্টে যোগ করুন",
+      "ওয়েবসাইটটি এইমাত্র আপডেট হয়েছে, তাই আপনার শেষ কাজটি হয়নি। আবার চেষ্টা করুন।",
+    ],
   ] as const) {
     test(`${prefix || "/en"}: Add to Cart loads the page again once, says so, and adds once`, async ({
       page,
@@ -215,7 +220,7 @@ test.describe("old tab", () => {
 test.describe("no connection", () => {
   for (const [prefix, button, text] of [
     ["", "Add to Cart", "No answer from the shop. Check your internet connection"],
-    ["/bn", "কার্টে যোগ করুন", "শপ থেকে কোনো উত্তর আসেনি।"],
+    ["/bn", "কার্টে যোগ করুন", "দোকান থেকে কোনো উত্তর আসেনি।"],
   ] as const) {
     test(`${prefix || "/en"}: Add to Cart says that no answer came, and works once back online`, async ({
       page,
@@ -459,7 +464,28 @@ test("Place Order again while the first order is still being placed: never says 
   expect(await orders(page, phone)).toBe(1);
 });
 
-test("lost answer, online payment: pressing again opens the payment page, and one order comes of it", async ({
+for (const [prefix, slow, button, area] of [
+  ["", "This is taking longer than usual. Please keep this page open.", "Place Order", undefined],
+  ["/bn", "একটু বেশি সময় লাগছে। অনুগ্রহ করে পেজটি খোলা রাখুন।", "অর্ডার করুন", "উপজেলা / থানা"],
+] as const) {
+  test(`${prefix || "/"}: an order that takes longer than 5 seconds says so, then it is placed`, async ({
+    page,
+    isMobile,
+  }) => {
+    await addFromProductPage(page, PRODUCT, isMobile);
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    await page.request.post(`${MOCK}/__mock/carts/${cartId}/slow`, { data: { ms: 8000 } });
+    await page.goto(`${prefix}/checkout`, { waitUntil: "networkidle" });
+    await fillCheckout(page, newPhone(), area);
+    const notice = page.getByRole("status").filter({ hasText: slow });
+    await expect(notice).toHaveCount(0);
+    await page.getByRole("button", { name: button }).click();
+    await expect(notice).toBeInViewport({ timeout: 8000 });
+    await expect(page).toHaveURL(/\/order-confirmed$/, { timeout: 15_000 });
+  });
+}
+
+test("lost answer, online payment: pressing again shows the open payment, and one order comes of it", async ({
   page,
   isMobile,
 }) => {
@@ -483,6 +509,8 @@ test("lost answer, online payment: pressing again opens the payment page, and on
   await expect(page.getByText("Your order may already have been placed")).toBeVisible();
   expect(await orders(page, phone)).toBe(0);
   await placeOrder(page);
+  // The first press opened a payment: that one goes on, no second one (issue 1887).
+  await page.getByRole("link", { name: "I have not paid yet: continue to payment" }).click();
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
   expect(await orders(page, phone)).toBe(0);
   await gateway("paid");

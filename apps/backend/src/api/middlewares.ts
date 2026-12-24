@@ -121,6 +121,7 @@ import {
   markCartQuestion,
   markCartRenew,
 } from "../lib/cart-owner";
+import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
@@ -627,6 +628,13 @@ const PUBLIC_LIMITS = {
     name: "cart-create",
     windowSec: 600,
     perIp: 60,
+    skipPrivateNetwork: true,
+  }),
+  // Once or twice per order (issue 1814).
+  cartPrices: rateLimit({
+    name: "cart-prices",
+    windowSec: 600,
+    perIp: 120,
     skipPrivateNetwork: true,
   }),
 };
@@ -1417,6 +1425,11 @@ export default defineMiddlewares({
       middlewares: [holdOrderLock(orderInPath)],
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [priceRefusalStatus],
+    },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
     // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
     // for a known order. 24 h: 5 per phone, so the (sequential) order numbers of a known phone
@@ -1583,6 +1596,7 @@ export default defineMiddlewares({
         showroomSessionGuard,
         gatewaySessionGuard,
         sessionStartData,
+        cartPriceGuard,
         paymentFeeOnSession,
       ],
     },
@@ -2395,6 +2409,11 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/coupon",
       methods: ["POST"],
       middlewares: [couponLimit, validateAndTransformBody(ApplyCouponBody)],
+    },
+    {
+      matcher: "/store/carts/:id/prices",
+      methods: ["POST"],
+      middlewares: [PUBLIC_LIMITS.cartPrices, validateAndTransformBody(CartPricesBody)],
     },
     // `sale_unit` on every order line (issue 840), from the line's saved `metadata.sale_unit`,
     // which the metadata filter lets through.

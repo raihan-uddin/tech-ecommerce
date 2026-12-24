@@ -970,6 +970,7 @@ medusaIntegrationTestRunner({
               ["delete", `${own}/coupon`],
               ["post", `${own}/shipping-methods`, { option_id: "so_x" }],
               ["post", `${own}/customer`],
+              ["post", `${own}/prices`, {}],
               ["post", `${own}/packages`, {}],
               ["delete", `${own}/packages/pkg_12345678`],
               ["post", "/store/payment-collections", { cart_id: cart.cartId }],
