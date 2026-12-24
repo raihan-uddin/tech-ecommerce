@@ -5,8 +5,9 @@ import type {
   MedusaResponse,
 } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
+import { hit } from "../rate-limit";
 import { pgOf, type Pg } from "./login-lockout";
-import { beforeAnswer } from "./login-settings";
+import { beforeAnswer, staffClock } from "./login-settings";
 
 /**
  * The staff sign-in log (issue 288), table `staff_sign_in_log`: `auth.login`,
@@ -30,6 +31,38 @@ export type SignInAction =
   | "auth.session_expired";
 
 /**
+ * Anyone can cause these two, so at most `SIGN_IN_LOG_HOURLY_CAP` rows of them together are
+ * written in a clock hour, for the whole shop and alike for staff and unknown addresses. The
+ * other actions need a right password, a reset link or a lock, and are always written.
+ */
+const CAPPED: SignInAction[] = ["auth.login_failed", "auth.password_reset_requested"];
+export const SIGN_IN_LOG_HOURLY_CAP = 200;
+/** The one row of an hour that says how many were left out (`detail`: the number). */
+export const LEFT_OUT = "auth.entries_left_out";
+
+/** Counts a capped entry. True when it is over the cap: it is then only counted in the hour's row. */
+async function overCap(req: MedusaRequest) {
+  const hour = new Date(staffClock.now()).toISOString().slice(0, 13); // UTC, 2026-12-24T11
+  if ((await hit(`rl:staff-sign-in-log:${hour}`, 3600)) <= SIGN_IN_LOG_HOURLY_CAP) return false;
+  const { rows } = await pgOf(req.scope).raw(
+    `insert into staff_sign_in_log as l (id, action, detail) values (?, ?, '1')
+     on conflict (id) do update
+       set detail = (l.detail::bigint + 1)::text, updated_at = now()
+     returning detail`,
+    [`ssil_left_out_${hour}`, LEFT_OUT],
+  );
+  if (rows[0]?.detail === "1") {
+    req.scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(
+        `[staff login] more than ${SIGN_IN_LOG_HOURLY_CAP} failed sign-ins and reset requests ` +
+          `this hour (${hour} UTC): the rest are only counted`,
+      );
+  }
+  return true;
+}
+
+/**
  * Writes one row. A failure is logged (no values) and never fails the request: the answer to a
  * sign-in must not depend on whether the log could be written.
  */
@@ -39,6 +72,7 @@ export async function recordSignIn(
   who: { userId: string | null; emailHash?: string | null; detail?: string | null },
 ) {
   try {
+    if (CAPPED.includes(action) && (await overCap(req))) return;
     await pgOf(req.scope).raw(
       `insert into staff_sign_in_log (id, action, user_id, email_hash, detail, ip, user_agent)
        values (?, ?, ?, ?, ?, ?, ?)`,
@@ -90,10 +124,27 @@ export function staffTwoFactorLog(
   next();
 }
 
-/** Deletes rows older than `SIGN_IN_LOG_DAYS`. Returns how many. */
-export async function pruneSignInLog(pg: Pg, now = Date.now()) {
-  const { rows } = await pg.raw(`delete from staff_sign_in_log where created_at < ? returning id`, [
-    new Date(now - SIGN_IN_LOG_DAYS * 24 * 3600_000),
-  ]);
-  return rows.length;
+/** Rows deleted per statement, so one run never holds a long lock. */
+export const SIGN_IN_LOG_PRUNE_BATCH = 500;
+
+/** Deletes rows older than `SIGN_IN_LOG_DAYS`, in batches. Returns how many. */
+export async function pruneSignInLog(pg: Pg, now = Date.now(), batch = SIGN_IN_LOG_PRUNE_BATCH) {
+  const cutoff = new Date(now - SIGN_IN_LOG_DAYS * 24 * 3600_000);
+  let deleted = 0;
+  for (;;) {
+    // `deleted_at is null` lets it use the index on created_at, which is partial.
+    const { rows } = await pg.raw(
+      `delete from staff_sign_in_log
+        where id in (
+          select id from staff_sign_in_log
+           where created_at < ? and deleted_at is null
+           order by created_at
+           limit ?
+             for update skip locked)
+       returning id`,
+      [cutoff, batch],
+    );
+    deleted += rows.length;
+    if (rows.length < batch) return deleted;
+  }
 }

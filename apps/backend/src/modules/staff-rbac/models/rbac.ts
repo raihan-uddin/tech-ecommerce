@@ -86,7 +86,7 @@ export const StaffSession = model.define("staff_session", {
 export const StaffSignInLog = model
   .define("staff_sign_in_log", {
     id: model.id({ prefix: "ssil" }).primaryKey(),
-    action: model.text(), // auth.login | auth.login_failed | auth.lockout | auth.password_reset_* | auth.session_expired
+    action: model.text(), // auth.login | auth.login_failed | auth.lockout | auth.password_reset_* | auth.session_expired | auth.entries_left_out (detail: how many)
     user_id: model.text().nullable(),
     email_hash: model.text().nullable(),
     detail: model.text().nullable(), // wrong_password | locked | network | account | idle | absolute | two_factor_pending | two_factor

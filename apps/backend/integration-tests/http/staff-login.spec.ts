@@ -4,8 +4,14 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
-import { accountKey, equaliser } from "../../src/lib/staff/login-lockout";
+import { accountKey, equaliser, pgOf } from "../../src/lib/staff/login-lockout";
 import { staffClock } from "../../src/lib/staff/login-settings";
+import {
+  LEFT_OUT,
+  pruneSignInLog,
+  recordSignIn,
+  SIGN_IN_LOG_HOURLY_CAP,
+} from "../../src/lib/staff/sign-in-log";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -670,6 +676,87 @@ medusaIntegrationTestRunner({
         for (const secret of [code, wrong]) {
           expect(kept.flatMap((r) => Object.values(r))).not.toContain(secret);
         }
+      });
+
+      it("a flood of failed sign-ins and reset requests is capped by the hour, and leaves a trace", async () => {
+        const errors: string[] = [];
+        const container = getContainer();
+        const scope = {
+          resolve: (key: string) =>
+            key === ContainerRegistrationKeys.LOGGER
+              ? { error: (m: string) => errors.push(m) }
+              : container.resolve(key),
+        };
+        const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        const at = Date.parse("2026-12-24T11:59:00Z");
+        staffClock.now = () => at;
+        const flood = (count: number) =>
+          Promise.all(
+            Array.from({ length: count }, (_, i) =>
+              recordSignIn(req, i % 2 ? "auth.login_failed" : "auth.password_reset_requested", {
+                // Alike for a staff account and an unknown address.
+                userId: i % 3 ? null : "user_flood",
+                emailHash: "0".repeat(32),
+              }),
+            ),
+          );
+        const capped = async () =>
+          (await signIns("auth.login_failed")).length +
+          (await signIns("auth.password_reset_requested")).length;
+
+        await flood(SIGN_IN_LOG_HOURLY_CAP);
+        expect(await capped()).toBe(SIGN_IN_LOG_HOURLY_CAP);
+        expect(await signIns(LEFT_OUT)).toEqual([]);
+        await flood(7);
+        await flood(5);
+        expect(await capped()).toBe(SIGN_IN_LOG_HOURLY_CAP);
+        const left = await signIns(LEFT_OUT);
+        expect(left).toHaveLength(1);
+        expect(left[0]).toMatchObject({ detail: "12", user_id: null, email_hash: null, ip: null });
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).not.toContain("198.51.100");
+
+        // These are written whatever the count.
+        const always = [
+          "auth.login",
+          "auth.lockout",
+          "auth.password_reset_completed",
+          "auth.session_expired",
+        ] as const;
+        for (const action of always) {
+          await recordSignIn(req, action, { userId: "user_flood" });
+          expect(await signIns(action)).toHaveLength(1);
+        }
+
+        // The next hour starts again.
+        staffClock.now = () => at + 2 * MINUTE;
+        await flood(2);
+        expect(await capped()).toBe(SIGN_IN_LOG_HOURLY_CAP + 2);
+        expect(await signIns(LEFT_OUT)).toHaveLength(1);
+      });
+
+      it("old sign-in log rows are deleted in batches; a prune that fails does not stop the others", async () => {
+        const old = new Date(Date.now() - 181 * 24 * 60 * MINUTE);
+        const add = () =>
+          pg()("staff_sign_in_log").insert(
+            Array.from({ length: 5 }, (_, i) => ({
+              id: `ssil_b${i}`,
+              action: "auth.login",
+              created_at: i ? old : new Date(),
+            })),
+          );
+        await add();
+        expect(await pruneSignInLog(pgOf(getContainer()), Date.now(), 2)).toBe(4);
+        expect(await pg()("staff_sign_in_log").select("id")).toEqual([{ id: "ssil_b0" }]);
+
+        await pg()("staff_sign_in_log").del();
+        await add();
+        // The password history clean-up, which runs before it, fails.
+        jest
+          .spyOn(getContainer().resolve(Modules.USER), "listUsers")
+          .mockRejectedValueOnce(new Error("no answer"));
+        await pruneStaffLoginLocksJob(getContainer());
+        expect(await pg()("staff_sign_in_log").select("id")).toEqual([{ id: "ssil_b0" }]);
       });
 
       it("the reset link: 15 minutes, stored hashed, works while locked, clears the lock, ends the sessions, single use, dies on switch-off; logged", async () => {
