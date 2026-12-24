@@ -133,7 +133,7 @@ describe("timeline", () => {
   it("delivery: placed, handed to the courier, delivered", () => {
     expect(timeline(tracking({}), PLACED, null)).toEqual([
       { key: "placed", at: PLACED, done: true },
-      { key: "shipped", at: null, done: false },
+      { key: "sent", at: null, done: false },
       { key: "delivered", at: null, done: false },
     ]);
     const two = tracking({
@@ -203,7 +203,7 @@ describe("delivery milestones (issue 789)", () => {
     ]) {
       expect(timeline(t, PLACED, null).map((s) => s.key)).toEqual([
         "placed",
-        "shipped",
+        t.shipments.length ? "shipped" : "sent",
         "delivered",
       ]);
       expect(etaDate(t, "en")).toBeNull();
@@ -214,7 +214,7 @@ describe("delivery milestones (issue 789)", () => {
     expect(timeline(tracking({ status: "packed", packed_at: PACKED }), PLACED, null)).toEqual([
       { key: "placed", at: PLACED, done: true },
       { key: "packed", at: PACKED, done: true },
-      { key: "shipped", at: null, done: false },
+      { key: "sent", at: null, done: false },
       { key: "delivered", at: null, done: false },
     ]);
     const out = tracking({

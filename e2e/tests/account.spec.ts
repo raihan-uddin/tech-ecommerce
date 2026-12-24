@@ -338,7 +338,7 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(steps).toHaveCount(3);
   await expect(steps.nth(0)).toContainText("Order placed");
   await expect(steps.nth(0)).toHaveAttribute("data-done", "true");
-  await expect(steps.nth(1)).toContainText("Handed to courier");
+  await expect(steps.nth(1)).toContainText("Sent");
   await expect(steps.nth(1)).toHaveAttribute("data-done", "false");
   // An order without delivery milestones (issue 789) reads exactly as before: no ETA either.
   await expect(main.getByTestId("eta")).toHaveCount(0);
@@ -458,9 +458,7 @@ for (const bn of [false, true]) {
     await expect(steps.nth(3)).toContainText(bn ? "ডেলিভারি দিতে বের হয়েছে" : "Out for delivery");
     await expect(steps.nth(3)).toHaveAttribute("data-done", "true");
     await expect(steps.nth(4)).toHaveAttribute("data-done", "false");
-    await expect(main.getByTestId("order-status")).toHaveText(
-      bn ? "কুরিয়ারে দেওয়া হয়েছে" : "Shipped",
-    );
+    await expect(main.getByTestId("order-status")).toHaveText(bn ? "পাঠানো হয়েছে" : "Shipped");
     expect(await main.getByTestId("timeline-step").allInnerTexts()).not.toContainEqual(
       expect.stringMatching(/[০-৯]/),
     );
@@ -635,10 +633,10 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
     .click();
   await page.waitForURL((u) => u.pathname === "/bn/account/orders");
   await expect(main.getByText("1টি অর্ডার", { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: "কুরিয়ারে (1)" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "পাঠানো হয়েছে (1)" })).toBeVisible();
   const card = main.getByTestId("order-card");
   await expect(card.getByTestId("order-status").filter({ visible: true })).toHaveText(
-    "কুরিয়ারে দেওয়া হয়েছে",
+    "পাঠানো হয়েছে",
   );
   await expect(card).toContainText(`৳${order.total.toLocaleString("en-IN")}`);
   await card.getByRole("link", { name: "বিস্তারিত" }).click();

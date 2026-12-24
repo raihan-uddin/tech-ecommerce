@@ -8,7 +8,7 @@ import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/record";
 import { normalizeBdMobile } from "../bd-mobile";
-import { COURIERS } from "../couriers";
+import { COURIERS, isOwnDelivery } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
 import { COD_PROVIDER } from "../seed-store";
 import { withOrderMetadataLock } from "../order-metadata";
@@ -175,7 +175,13 @@ const ORDER_FIELDS = [
 
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
 
+/**
+ * The parcel's booking with a courier's API, or null. A booking left on an own delivery was
+ * cancelled at the courier before the shop's own people took the parcel: it no longer counts, for
+ * the cash either.
+ */
 export function bookingOf(f: { metadata?: Record<string, unknown> | null }): CourierBooking | null {
+  if (isOwnDelivery(f.metadata?.courier)) return null;
   const b = f.metadata?.courier_booking as CourierBooking | undefined;
   return b && typeof b === "object" && typeof b.consignment_id === "string" ? b : null;
 }

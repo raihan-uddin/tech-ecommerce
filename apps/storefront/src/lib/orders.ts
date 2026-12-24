@@ -340,8 +340,8 @@ export function timeline(
     placed,
     ...(packed ? [{ key: "packed", at: packed, done: true } as const] : []),
     {
-      // "Handed to courier" would be wrong when only the shop's own people bring it.
-      key: t.shipments.length && t.shipments.every((s) => s.own_delivery) ? "sent" : "shipped",
+      // "Handed to courier" only once a courier has it: the shop's own people may bring it.
+      key: t.shipments.some((s) => !s.own_delivery) ? "shipped" : "sent",
       at: first(t.shipments.map((s) => s.shipped_at)),
       done: t.shipments.length > 0 || !!out,
     },
