@@ -33,8 +33,9 @@ const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
       : null,
   pickup_ready: (v) =>
     v && typeof v === "object" && "at" in v ? { at: (v as { at: unknown }).at } : null,
-  // Missing when the paid order was placed (issue 1820): only that, not what or how many.
-  stock_short: (v) => Array.isArray(v) && v.length > 0,
+  // Missing when the paid order was placed (issue 1820): only that, not what or how many. An
+  // answer passes through here more than once, so a yes stays a yes.
+  stock_short: (v) => v === true || (Array.isArray(v) && v.length > 0),
   // Delivery milestones (issue 789): the times and the ETA only, never who set them (`*_by`).
   tracking: (v) => {
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;

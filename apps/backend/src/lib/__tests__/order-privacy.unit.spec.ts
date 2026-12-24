@@ -29,6 +29,13 @@ describe("store order metadata allowlist", () => {
     });
   });
 
+  it("stock_short: only yes or no, also when the answer is reduced twice (issue 1820)", () => {
+    const short = { order: { metadata: { stock_short: [{ title: "Camera", short: 2 }] } } };
+    const once = publicOrderMetadata(short);
+    expect(once).toEqual({ order: { metadata: { stock_short: true } } });
+    expect(publicOrderMetadata(once)).toEqual(once);
+  });
+
   it("drops who packed, shipped, captured or refunded, and keeps how a line is sold (issue 1736)", () => {
     expect(
       publicOrderMetadata({
