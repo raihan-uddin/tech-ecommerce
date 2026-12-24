@@ -108,6 +108,7 @@ Do S4.1 to S4.9 once for **home delivery with cash on delivery**, then S4.10 to 
 | S6.9  | Open **Price & Stock Alerts**.                                                          | The Notify me and price alerts you made while signed in are listed. Cancel one. It disappears.          |        |
 | S6.10 | Send a quote request or "Request this product" (if the shop offers it), then open **Quotations**. | The request is listed with its status.                                                                  |        |
 | S6.11 | While signed out, open `{SHOP}/account/orders` directly.                                | You are sent to sign in. You never see another person's orders.                                         |        |
+| S6.12 | Open **Profile**, go to **Delete account** and send the request with your password. Then press **Withdraw request**. | The card shows the date and says nothing has been deleted yet. After withdrawing, the form is back and the account works as before. | |
 
 ## S7. Bangla (`/bn`)
 
