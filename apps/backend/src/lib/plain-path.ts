@@ -49,22 +49,40 @@ export function validPathOnly(req: MedusaRequest, res: MedusaResponse, next: Med
 
 const coreErrorHandler = errorHandler();
 
-/** PostgreSQL's words for a text it cannot store: a NUL character (alone, or in JSON). */
+/** PostgreSQL's words for a text it cannot store: a NUL character, or half a pair in JSON. */
 const UNSTORABLE =
-  /invalid byte sequence for encoding|unsupported Unicode escape sequence|invalid message format/i;
+  /invalid byte sequence for encoding|unsupported Unicode escape sequence|invalid message format|Unicode (low|high) surrogate/i;
+
 /** A database error starts with the statement, its names quoted: `select "p"."id" from … - why`. */
-const STATEMENT = /^\s*(select|insert into|update|delete from|with)\s[^]*"\w+"[^]*\s-\s/i;
+const isStatement = (message: string) =>
+  /^\s*(select|insert into|update|delete from|with)\s/i.test(message) &&
+  /\s(from|into|set)\s+"/i.test(message) &&
+  message.includes(" - ");
+
+/**
+ * Why it failed, for the log: without the values in the statement, the statement itself, and the
+ * database's "- detail:", which can hold a whole row.
+ */
+function reasonOf(message: string): string {
+  const text = message.replace(/'(?:[^']|'')*'/g, "''").replace(/\s- (detail|hint):[^]*$/i, "");
+  const start = text.lastIndexOf(" - ");
+  return start < 0 ? "" : text.slice(start + 3).slice(0, 200);
+}
 
 /**
  * A database error never goes out as it is: its message holds the statement and its values. A
  * text the database cannot store is the caller's mistake (400), anything else ours (500). The
- * log gets the end of the message, without the statement. Returns whether it answered.
+ * log gets the reason only (`reasonOf`). Returns whether it answered.
  */
 function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaResponse): boolean {
-  const { message = "", code } = (err ?? {}) as { message?: string; code?: string };
-  const unstorable = code === "22021" || code === "22P05" || UNSTORABLE.test(message);
-  if (!unstorable && !STATEMENT.test(message)) return false;
-  const reason = message.slice(message.lastIndexOf(" - ") + 1).slice(0, 200);
+  const {
+    message = "",
+    code,
+    detail = "",
+  } = (err ?? {}) as { message?: string; code?: string; detail?: string };
+  const unstorable =
+    code === "22021" || code === "22P05" || UNSTORABLE.test(`${message} ${detail}`);
+  if (!unstorable && !isStatement(message)) return false;
   const logger = req.scope?.resolve(ContainerRegistrationKeys.LOGGER) ?? console;
   const route = `${req.method} ${(req.originalUrl ?? req.url).split("?")[0]}`;
   if (unstorable) {
@@ -73,7 +91,7 @@ function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaRespon
       .status(400)
       .json({ type: "invalid_data", message: "The request has a character that is not allowed" });
   } else {
-    logger.error(`[http] database error at ${route}: ${code ?? ""} ${reason}`);
+    logger.error(`[http] database error at ${route}: ${code ?? "-"} ${reasonOf(message)}`);
     res.status(500).json({
       code: "unknown_error",
       type: "unknown_error",

@@ -70,6 +70,19 @@ describe("database errors in an answer", () => {
       ),
       Object.assign(new Error("x"), { code: "22P05" }),
       Object.assign(new Error(`${sql} - invalid message format`), { code: "08P01" }),
+      // The detail can also be a field of its own.
+      Object.assign(new Error("invalid input syntax for type json"), {
+        code: "22P02",
+        detail: "Unicode low surrogate must follow a high surrogate.",
+      }),
+      ...["low surrogate must follow a high", "high surrogate must not follow a high"].map((why) =>
+        Object.assign(
+          new Error(
+            `${sql} - invalid input syntax for type json\n - detail: Unicode ${why} surrogate.`,
+          ),
+          { code: "22P02" },
+        ),
+      ),
     ]) {
       const r = answer(err);
       expect(r.status).toBe(400);
@@ -86,8 +99,24 @@ describe("database errors in an answer", () => {
     expect(r.logs).not.toMatch(/select|who@shop\.test/);
   });
 
+  it("the log never holds the row or the values of a failed statement", () => {
+    const update = `update "public"."cart" set "note" = 'it''s - detail: who@shop.test - x' where 1`;
+    for (const detail of [
+      "Failing row contains (cus_1, who@shop.test, 01712345678).",
+      "Failing row contains (cus_1, Flat 2 - detail: who@shop.test - it's).",
+    ]) {
+      const why = 'new row violates check constraint "c"';
+      const r = answer(new Error(`${update} - ${why}\n - detail: ${detail}`));
+      expect(r.status).toBe(500);
+      expect(r.logs).toContain(why);
+      expect(r.logs).not.toMatch(/who@shop|cus_1|01712345678|Failing row|update "/);
+    }
+  });
+
   it("other errors keep Medusa's answer", () => {
     const text = "Select a date from the list - it is needed";
+    const stock = 'Update "Main" stock - location not found';
+    expect(answer(new MedusaError(MedusaError.Types.NOT_FOUND, stock)).status).toBe(404);
     const r = answer(
       new MedusaError(MedusaError.Types.INVALID_DATA, "Update the cart - it is old"),
     );

@@ -104,7 +104,9 @@ const STOP_WAIT_MS = 5000;
 export async function signInLogBeforeStop(waitMs = STOP_WAIT_MS) {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<void>((done) => (timer = setTimeout(done, waitMs)));
-  await Promise.race([answeredWork.then(signInLogWritten), late]);
+  // The rows that wait now do not wait for that work: it may be stuck.
+  const written = Promise.all([signInLogWritten(), answeredWork.then(signInLogWritten)]);
+  await Promise.race([written, late]);
   clearTimeout(timer);
 }
 

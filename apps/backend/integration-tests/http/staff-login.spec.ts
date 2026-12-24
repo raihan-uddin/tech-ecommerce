@@ -1339,6 +1339,22 @@ medusaIntegrationTestRunner({
           await trx.rollback();
         }
         expect(await signIns("auth.login")).toHaveLength(2);
+
+        // Work after an answer that is stuck: the rows and numbers that wait are written anyway.
+        let release = () => {};
+        afterAnswer(new Promise<void>((done) => (release = done)));
+        try {
+          recordSignIn(req, "auth.login", { userId: "user_last" });
+          outsiders(3);
+          await signInLogBeforeStop(2000);
+          expect(await signIns("auth.login")).toHaveLength(3);
+          const numbers = await pg()("staff_sign_in_log")
+            .select("detail")
+            .where("action", LEFT_OUT);
+          expect(numbers).toEqual([{ detail: "no_staff_user 7" }]);
+        } finally {
+          release();
+        }
       });
 
       it("old sign-in log rows are deleted in batches; a prune that fails does not stop the others", async () => {

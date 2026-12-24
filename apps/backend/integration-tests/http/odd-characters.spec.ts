@@ -3,6 +3,8 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
+import { newCustomer } from "../helpers/customer";
+import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
 
@@ -10,6 +12,7 @@ const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 const SOME = randomUUID();
 const NUL = "\0";
+const HALVES = ["\ud800", "\udc00"]; // half of a character pair, alone
 
 medusaIntegrationTestRunner({
   env: {},
@@ -53,6 +56,31 @@ medusaIntegrationTestRunner({
         ] as [string, { status: number; data: unknown }][];
         for (const [path, body] of posts) {
           answers.push([path, await api.post(path, body, { headers, ...ok })]);
+        }
+
+        const owner = await staffUser(getContainer(), "owner");
+        const customer = await newCustomer(api, headers, "odd@shop.test");
+        for (const half of HALVES) {
+          const odd = `odd${half}text`;
+          const metadata = { note: odd };
+          for (const [path, body, as] of [
+            [`/store/carts/${cartId}`, { metadata }, headers],
+            [`/store/carts/${cartId}`, { shipping_address: { metadata } }, headers],
+            ["/store/customers/me", { metadata }, customer.headers],
+            [
+              "/admin/products",
+              { title: "Odd", options: [{ title: "Size", values: ["S"] }], metadata },
+              owner.headers,
+            ],
+            ["/admin/brands", { name: odd, handle: "odd-text" }, owner.headers],
+          ] as [string, object, object][]) {
+            const answer = await api.post(path, body, { headers: as, ...ok });
+            expect([path, answer.status, answer.data]).toEqual([
+              path,
+              400,
+              { type: "invalid_data", message: "The request has a character that is not allowed" },
+            ]);
+          }
         }
         const bad = answers.filter(
           ([path, r]) =>
