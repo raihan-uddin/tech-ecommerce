@@ -1,4 +1,5 @@
 import type { Logger } from "@medusajs/framework/types";
+import { inFlight } from "./in-flight";
 
 /**
  * Cloudflare edge purge after a storefront revalidation (#23, ADR 0006 §2–3). The storefront's
@@ -15,21 +16,21 @@ import type { Logger } from "@medusajs/framework/types";
  * A burst that would need more than MAX_URL_CALLS requests (a 500-row stock count) and a
  * settings change (header and footer on every page) purge the storefront host instead: one call.
  *
- * At most 5 calls a minute, however long a burst takes (issue 1823): sends are PURGE_MAX_WAIT_MS
- * apart, so there are at most three a minute, and only the first of them may take MAX_URL_CALLS
- * calls; the later ones take one. A single change still goes after PURGE_QUIET_MS.
+ * However long a burst takes (issue 1823), sends are PURGE_MAX_WAIT_MS apart, so there are at most
+ * three a minute from one process. That keeps host purges, of which the Free plan allows 5 a
+ * minute, within the limit; a slow import goes on by URL and does not empty the whole shop. A
+ * single change still goes after PURGE_QUIET_MS.
  *
  * Env: CF_ZONE_ID and CF_PURGE_TOKEN (Zone → Cache Purge on this one zone). Unset = do nothing.
  * The queue lives in the process that revalidates: bulk changes (stock count, imports, price
- * lists) all arrive through event subscribers in the worker, so one burst is one queue.
+ * lists) all arrive through event subscribers in the worker, so one burst is one queue. What is
+ * still waiting when the process stops is sent then (`sendWaitingChanges`, storefront-revalidate.ts).
  */
 
 /** Cloudflare's limit on URLs per purge request (every plan below Enterprise, checked Dec 2026). */
 export const URLS_PER_CALL = 100;
 /** More URL requests than this in one flush purge the host instead. */
 export const MAX_URL_CALLS = 3;
-/** A flush this soon after another one belongs to the same burst: one call only. */
-const BURST_MS = 60_000;
 /** Send once no new URL arrived for this long … */
 export const PURGE_QUIET_MS = 3000;
 /**
@@ -80,16 +81,23 @@ export function queuePurge(
   timer = setTimeout(() => void flushPurge(), Math.max(0, at - now));
 }
 
+const purges = inFlight();
+/** Resolves when the purges already under way, with their retry, have ended. */
+export const purgesSettled = purges.settled;
+
 /** Sends what is queued now (also used by tests). Returns the number of purges (a retry is not counted). */
-export async function flushPurge(
+export function flushPurge(
   env: NodeJS.ProcessEnv = process.env,
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
+  return purges.track(sendQueued(env, fetchFn));
+}
+
+async function sendQueued(env: NodeJS.ProcessEnv, fetchFn: typeof fetch): Promise<number> {
   if (timer) clearTimeout(timer);
   timer = null;
   const list = [...urls];
-  const maxCalls = Date.now() - lastSent < BURST_MS ? 1 : MAX_URL_CALLS;
-  const wholeHost = host || list.length > URLS_PER_CALL * maxCalls;
+  const wholeHost = host || list.length > URLS_PER_CALL * MAX_URL_CALLS;
   urls.clear();
   host = false;
   if ((!list.length && !wholeHost) || !log || !configured(env)) return 0;
@@ -104,12 +112,13 @@ export async function flushPurge(
     await send({ hosts: [hostname] }, env, fetchFn, log);
     return 1;
   }
-  let calls = 0;
+  const logger = log;
+  const calls: Promise<void>[] = [];
   for (let i = 0; i < list.length; i += URLS_PER_CALL) {
-    await send({ files: list.slice(i, i + URLS_PER_CALL) }, env, fetchFn, log);
-    calls++;
+    calls.push(send({ files: list.slice(i, i + URLS_PER_CALL) }, env, fetchFn, logger));
   }
-  return calls;
+  await Promise.all(calls); // together: one that is refused and waits does not hold up the others
+  return calls.length;
 }
 
 function storefrontHost(env: NodeJS.ProcessEnv, list: string[]): string | null {

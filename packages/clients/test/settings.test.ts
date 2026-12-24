@@ -80,6 +80,28 @@ describe("shop settings schemas (#367)", () => {
     });
   });
 
+  it("staff_login: {} is the defaults; the limits cannot be weakened past their bounds", () => {
+    expect(validateSetting("staff_login", {})).toEqual({
+      ok: true,
+      value: {
+        lock_network_failures: 5,
+        lock_account_failures: 50,
+        lock_minutes: 15,
+        idle_minutes: 30,
+        absolute_hours: 10,
+        password_min_length: 12,
+        password_history: 5,
+      },
+    });
+    const v = (value: object) => validateSetting("staff_login", value).ok;
+    expect(v({ idle_minutes: 20, absolute_hours: 8 })).toBe(true);
+    expect(v({ absolute_hours: 11 })).toBe(false); // the session cookie lasts 10 hours
+    expect(v({ password_min_length: 8 })).toBe(false);
+    expect(v({ lock_network_failures: 0 })).toBe(false);
+    expect(v({ lock_network_failures: 10, lock_account_failures: 10 })).toBe(false);
+    expect(v({ lockout: false })).toBe(false);
+  });
+
   it("delivery: free_over is a positive whole amount, or null for no free delivery", () => {
     const v = (free_over: unknown) => validateDelivery({ free_over }).ok;
     // Not a stored setting: the amount lives in the shipping options' prices.
