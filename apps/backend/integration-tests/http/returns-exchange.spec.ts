@@ -2,6 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import type { QueueRow } from "../../src/lib/order-queue";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -275,6 +276,17 @@ medusaIntegrationTestRunner({
           items: [{ variant_id: variantId, quantity: 1 }],
         });
         expect(outbound.status).toBe(200);
+        // The order queue marks the order once a parcel has to leave (issue 2090): not yet,
+        // the exchange is still being drafted.
+        const queueRow = async () =>
+          ((await get("/admin/order-queue")).data.orders as QueueRow[]).find(
+            (o) => o.id === order.id,
+          )!;
+        expect(await queueRow()).toMatchObject({
+          status: "delivered",
+          to_send: false,
+          to_pack: [],
+        });
         // The replacement is reserved only when the exchange has an outbound delivery method.
         const delivery = await post(`/admin/exchanges/${exchangeId}/outbound/shipping-method`, {
           shipping_option_id: deliveryOptionId,
@@ -283,6 +295,14 @@ medusaIntegrationTestRunner({
         expect(delivery.status).toBe(200);
         const confirmed = await post(`/admin/exchanges/${exchangeId}/request`);
         expect(confirmed.status).toBe(200);
+
+        // Confirmed: the old product is on its way back and the new one waits for its parcel.
+        expect(await queueRow()).toMatchObject({
+          status: "returns",
+          to_send: true,
+          to_pack: [{ quantity: 1 }],
+        });
+        expect((await queueRow()).to_pack[0]!.id).not.toBe(order.itemId);
 
         // Same product, same price: nothing to pay or refund. The replacement is reserved.
         const exchange = (
@@ -313,11 +333,18 @@ medusaIntegrationTestRunner({
           await get(`/admin/orders/${order.id}?fields=id,*items,*items.detail,*summary`)
         ).data.order;
         const replacement = after.items.find((i: { id: string }) => i.id !== order.itemId);
+        // The old product is back: out of Returns, the new one is still to send.
+        expect(await queueRow()).toMatchObject({
+          status: "delivered",
+          to_send: true,
+          to_pack: [{ id: replacement.id, quantity: 1 }],
+        });
         const sent = await post(`/admin/orders/${order.id}/fulfillments`, {
           items: [{ id: replacement.id, quantity: 1 }],
           location_id: shippedFrom,
         });
         expect(sent.status).toBe(200);
+        expect(await queueRow()).toMatchObject({ to_send: false, to_pack: [] });
         expect(await stock()).toEqual({
           shippedFrom: { stocked: 3, reserved: 0 },
           returnsTo: { stocked: 1, reserved: 0 },

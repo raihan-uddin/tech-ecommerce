@@ -27,6 +27,7 @@ export type QueueRow = {
   tracking_number: string | null;
   status: QueueStatus;
   to_pack: { id: string; quantity: number }[];
+  to_send: boolean;
 };
 
 export type QueueResponse = {
@@ -65,6 +66,9 @@ export const STATUS: Record<QueueStatus, { label: Text; color: Color }> = {
   cancelled: { label: { en: "Cancelled", bn: "বাতিল" }, color: "red" },
   returns: { label: { en: "Return", bn: "রিটার্ন" }, color: "grey" },
 };
+
+/** Beside the status of a row whose parcel still has to leave (`to_send`, issue 2090). */
+export const TO_SEND: Text = { en: "Parcel to send", bn: "পার্সেল পাঠাতে হবে" };
 
 export const PAYMENT: Record<QueuePayment, Text> = {
   cod: { en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি" },

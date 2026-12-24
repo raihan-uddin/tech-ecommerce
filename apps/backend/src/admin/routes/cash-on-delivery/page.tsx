@@ -89,7 +89,6 @@ const CashOnDeliveryPage = () => {
       setCash("");
       qc.invalidateQueries({ queryKey: ["cod-cash"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
-      qc.invalidateQueries({ queryKey: ["order-helper"] });
     },
   });
 

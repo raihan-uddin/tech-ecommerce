@@ -2,6 +2,7 @@ import {
   dhakaToday,
   etaText,
   milestones,
+  orderHelperKey,
   timelineClosed,
   callBy,
   cashChange,
@@ -376,5 +377,13 @@ describe("earlierParcel: a cancelled parcel the courier may still hold", () => {
     ["not cancelled here", f({ ...booked("packed"), canceled_at: null }), null],
   ])("%s", (_name, one, expected) => {
     expect(earlierParcel([one])).toBe(expected);
+  });
+});
+
+describe("Order helper query key (issue 2090)", () => {
+  it("sits under the keys Medusa's own order buttons refresh", () => {
+    // Medusa's dashboard invalidates ["orders"] after fulfil, ship, deliver, cancel and capture.
+    expect(orderHelperKey("order_1").slice(0, 3)).toEqual(["orders", "detail", "order_1"]);
+    expect(orderHelperKey("order_1")).not.toEqual(orderHelperKey("order_2"));
   });
 });

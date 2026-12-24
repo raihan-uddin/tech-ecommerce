@@ -35,6 +35,7 @@ import {
   RANGE_DAYS,
   ROW_CAP,
   STATUS,
+  TO_SEND,
   type QueueDelivery,
   type QueueFilters,
   type QueuePayment,
@@ -465,9 +466,16 @@ const OrderQueuePage = () => {
                     </div>
                   </Table.Cell>
                   <Table.Cell>
-                    <Badge size="2xsmall" color={STATUS[r.status].color}>
-                      {t(STATUS[r.status].label)}
-                    </Badge>
+                    <div className="flex flex-col items-start gap-y-1">
+                      <Badge size="2xsmall" color={STATUS[r.status].color}>
+                        {t(STATUS[r.status].label)}
+                      </Badge>
+                      {r.to_send && (
+                        <Badge size="2xsmall" color="orange" data-to-send>
+                          {t(TO_SEND)}
+                        </Badge>
+                      )}
+                    </div>
                   </Table.Cell>
                 </Table.Row>
               ))}

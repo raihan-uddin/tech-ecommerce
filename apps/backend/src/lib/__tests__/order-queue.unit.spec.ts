@@ -153,14 +153,54 @@ describe("order queue rows (#342)", () => {
     }
   });
 
-  it("nothing is offered to pack on a cancelled order or one with an open return", () => {
+  it("nothing is offered to pack on a cancelled order", () => {
     const cancelled = order({ status: "canceled", fulfillment_status: "canceled" });
     expect(toRow(cancelled, codes)).toMatchObject({ status: "cancelled", to_pack: [] });
     // Archived after its cancel: Medusa's status is `archived` then.
     const archived = order({ status: "archived", canceled_at: "2026-12-04T00:00:00Z" });
     expect(toRow(archived, codes)).toMatchObject({ status: "cancelled", to_pack: [] });
-    const returning = order({ fulfillment_status: "canceled", returns: [{ status: "requested" }] });
-    expect(toRow(returning, codes)).toMatchObject({ status: "returns", to_pack: [] });
+  });
+
+  it("a parcel still to send shows on a row that is past New and Paid (issue 2090)", () => {
+    const old = { id: "item_1", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 1 } };
+    const fresh = { id: "item_9", title: "Camera", quantity: 1, detail: { fulfilled_quantity: 0 } };
+    const back = { returns: [{ status: "requested" }] };
+    // A confirmed exchange or claim: Medusa adds the new product as a line of the order.
+    expect(
+      toRow(
+        order({ items: [old, fresh], fulfillment_status: "partially_delivered", ...back }),
+        codes,
+      ),
+    ).toMatchObject({ status: "returns", to_send: true, to_pack: [{ id: "item_9", quantity: 1 }] });
+    // The old product is back, the new one has not left: no longer in Returns, still work.
+    expect(
+      toRow(
+        order({
+          items: [old, fresh],
+          fulfillment_status: "partially_delivered",
+          returns: [{ status: "received" }],
+        }),
+        codes,
+      ),
+    ).toMatchObject({ status: "delivered", to_send: true });
+    // A plain return, or an exchange still being drafted: only packed lines, nothing to send.
+    expect(
+      toRow(order({ items: [old], fulfillment_status: "delivered", ...back }), codes),
+    ).toMatchObject({ status: "returns", to_send: false, to_pack: [] });
+    // New and Paid rows are to pack as a whole: no extra mark.
+    expect(toRow(order(), codes).to_send).toBe(false);
+    expect(toRow(order({ payment_status: "captured" }), codes)).toMatchObject({
+      status: "paid",
+      to_send: false,
+    });
+    // The rest after one of two parcels was cancelled.
+    expect(
+      toRow(order({ items: [old, fresh], fulfillment_status: "partially_fulfilled" }), codes),
+    ).toMatchObject({ status: "packed", to_send: true });
+    // Never on a cancelled order.
+    expect(toRow(order({ items: [old, fresh], status: "canceled", ...back }), codes)).toMatchObject(
+      { status: "cancelled", to_send: false, to_pack: [] },
+    );
   });
 });
 

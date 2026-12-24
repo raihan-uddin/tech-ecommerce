@@ -253,6 +253,14 @@ export function isCodOrder(providerIds: (string | null | undefined)[]): boolean 
   return providerIds.includes(COD_PROVIDER);
 }
 
+/**
+ * Query key of the Order helper card. It sits under Medusa's own order keys on purpose (issue
+ * 2090): each of Medusa's order buttons (fulfil, ship, deliver, cancel a parcel, capture) refreshes
+ * every query that starts with `["orders"]`, so the card follows them without a reload and without
+ * asking the server on a timer.
+ */
+export const orderHelperKey = (orderId: string) => ["orders", "detail", orderId, "helper"] as const;
+
 export function isShowroomOrder(providerIds: (string | null | undefined)[]): boolean {
   return providerIds.includes(SHOWROOM_PROVIDER);
 }

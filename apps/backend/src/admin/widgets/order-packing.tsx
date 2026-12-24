@@ -43,7 +43,7 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
     // Also after a refusal: the reservations may have changed meanwhile.
     onSettled: () =>
       Promise.all(
-        ["order-packing", "orders", "order-helper"].map((key) =>
+        ["order-packing", "orders"].map((key) =>
           qc.invalidateQueries({ queryKey: [key] }),
         ),
       ),

@@ -30,6 +30,10 @@ Notes:
   again; the order goes back to the step before it (Paid or New, or the step of its other
   parcels) and its lines can be packed again. Medusa's `fulfillment_status = canceled` only says
   that every parcel was cancelled.
+- **Parcel to send** (issue 2090): the status says how far the order is, not whether work is
+  left. A queue row has `to_send` when lines still wait for a parcel although the order is past
+  New and Paid: the new product of a confirmed exchange or claim, or the rest after a cancelled or
+  partial parcel. The queue shows a mark beside the status and "Mark packed" takes those lines.
 - A return is open until it is received or cancelled. A `partially_received` one is also over when
   every product arrived in parts (Medusa keeps the status then) or staff marked it as finished; the
   order queue checks that (`overReturns` in `apps/backend/src/lib/order-return.ts`). Launch has no refund button flow; a faulty

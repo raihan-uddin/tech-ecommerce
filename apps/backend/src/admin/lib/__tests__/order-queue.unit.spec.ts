@@ -27,6 +27,7 @@ const row = (id: string, toPack: number): QueueRow => ({
   tracking_number: null,
   status: toPack ? "new" : "packed",
   to_pack: toPack ? [{ id: `item_${id}`, quantity: toPack }] : [],
+  to_send: false,
 });
 
 describe("order queue screen helpers", () => {

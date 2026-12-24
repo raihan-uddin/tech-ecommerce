@@ -51,9 +51,16 @@ export type QueueRow = {
   status: StoreStatus;
   /**
    * Lines still to pack, as the core fulfilment route takes them; empty once packed. A cancelled
-   * parcel's lines are to pack again. Not on a cancelled order or one with an open return.
+   * parcel's lines are to pack again. Never on a cancelled order.
    */
   to_pack: { id: string; quantity: number }[];
+  /**
+   * A parcel still has to leave although the order is past New and Paid (issue 2090): the new
+   * product of a confirmed exchange or claim, or the lines left after a cancelled or partial
+   * parcel. An exchange that is only being drafted has no line on the order yet, and a product
+   * coming back is a packed line, so neither counts.
+   */
+  to_send: boolean;
 };
 
 export type QueueFilters = {
@@ -154,6 +161,15 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
   const status = getStoreStatus(order);
   // The online-payment fee line (issue 494) is no product: never listed, never packed.
   const products = (order.items ?? []).filter((i) => !paymentFeeOf(i));
+  const to_pack =
+    status === "cancelled"
+      ? []
+      : products
+          .map((i) => ({
+            id: i.id,
+            quantity: Number(i.quantity) - Number(i.detail?.fulfilled_quantity ?? 0),
+          }))
+          .filter((i) => i.quantity > 0);
   return {
     id: order.id,
     display_id: order.display_id,
@@ -182,15 +198,8 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
       shipments.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
       null,
     status,
-    to_pack:
-      status !== "cancelled" && status !== "returns"
-        ? products
-            .map((i) => ({
-              id: i.id,
-              quantity: Number(i.quantity) - Number(i.detail?.fulfilled_quantity ?? 0),
-            }))
-            .filter((i) => i.quantity > 0)
-        : [],
+    to_pack,
+    to_send: to_pack.length > 0 && status !== "new" && status !== "paid",
   };
 }
 
