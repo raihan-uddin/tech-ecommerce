@@ -16,6 +16,9 @@ const REFUSED: Record<Exclude<CountResult, "counted">, string> = {
   does_not_fit:
     "The order has nothing left to pay, or more than this payment covers. Refund the online payment instead. / " +
     "অর্ডারে কোনো টাকা বাকি নেই, অথবা বাকি টাকা এই পেমেন্টের চেয়ে বেশি। অনলাইন পেমেন্টটি রিফান্ড করুন।",
+  unclear:
+    "An earlier refund of this payment is unclear. Answer that one first, on this page. / " +
+    "এই পেমেন্টের আগের একটি রিফান্ড অস্পষ্ট। আগে এই পেজে সেটির উত্তর দিন।",
 };
 
 /**

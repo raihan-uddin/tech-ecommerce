@@ -153,6 +153,8 @@ import {
 } from "../lib/payments/gateway-refunds";
 import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
+import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
+import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
@@ -889,6 +891,16 @@ export default defineMiddlewares({
       matcher: "/admin/unsettled-payments/:id/refund-sent",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(RefundSentBody)],
+    },
+    {
+      matcher: "/admin/unsettled-payments/:id/refunds/:refund_id/answer",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UnclearRefundBody)],
+    },
+    {
+      matcher: "/admin/unsettled-payments/notes/:id/settle",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SettleNoteBody)],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",

@@ -231,7 +231,10 @@ medusaIntegrationTestRunner({
         const page = await api.get(`/admin/orders/${done.order!.id}/refunds-by-hand`, {
           headers: owner,
         });
-        expect(page.data).toEqual({ payments: [{ gateway: "Nagad", reference: orderId }] });
+        expect(page.data).toEqual({
+          payments: [{ gateway: "Nagad", reference: orderId }],
+          unsettled: 0,
+        });
         const refund = () =>
           api.post(
             `/admin/payments/${payment.id}/refund`,

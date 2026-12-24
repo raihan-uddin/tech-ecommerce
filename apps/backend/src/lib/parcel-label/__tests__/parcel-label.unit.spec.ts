@@ -348,6 +348,23 @@ describe("parcel label layout (issue 495)", () => {
     expect(texts(25060)).not.toContain(unsure);
   });
 
+  it.each(["en", "bn"] as const)(
+    "warns about an unsettled online payment instead of an amount, inside the box (%s)",
+    (locale) => {
+      const [label] = labelsOf(order([parcel("ful_1", "2026-12-04")]), business, locale);
+      for (const size of LABEL_SIZES) {
+        const { doc } = newPdf(locale, "test");
+        const { page, slots } = sheet(size);
+        doc.addPage({ size: page, margin: 0 });
+        const { codTop } = drawLabel(doc, { ...label!, unsettled: 1234567.5 }, slots[0]!, locale);
+        // The warning is the last thing written; the box is 46 pt high.
+        expect(doc.y).toBeGreaterThan(codTop);
+        expect(doc.y).toBeLessThanOrEqual(codTop + 46);
+        doc.end();
+      }
+    },
+  );
+
   it("renders a PDF with the right number of pages in both languages", async () => {
     const labels = Array.from({ length: 5 }, () =>
       labelsOf(order([parcel("ful_1", "2026-12-04")]), business, "bn"),

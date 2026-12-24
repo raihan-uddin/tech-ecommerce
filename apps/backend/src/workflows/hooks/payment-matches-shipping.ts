@@ -62,7 +62,6 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
       "payment_collection.payment_sessions.payment.refunds.id",
       "total",
       "item_total",
-      "completed_at",
       "shipping_address.city",
     ],
     filters: { id: cart.id },
@@ -88,7 +87,6 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
         };
         total?: BigNumberInput;
         item_total?: BigNumberInput;
-        completed_at?: unknown;
         shipping_address?: { city?: string | null } | null;
       }
     | undefined;

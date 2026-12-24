@@ -29,6 +29,7 @@ import { currentAuditActor } from "../audit/actor";
 import { recordAudit } from "../audit/record";
 import { gatewayConfig, type GatewayConfig } from "./gateway-config";
 import {
+  approvedWithoutExactAmount,
   hasCapturedPayment,
   markRefund,
   RefundBusy,
@@ -89,15 +90,15 @@ const refundUnknown = (amount: string, reason: string, asks: boolean) =>
   `was sent. It is not recorded, and no other refund of this payment is sent until this is clear. ` +
   `Check the merchant panel first. ` +
   (asks
-    ? `If it is there, refund exactly ${amount} BDT again: that looks for it and records it, and sends nothing. If it is not there, send it from the panel. If it still cannot be recorded, `
-    : `If it is not there, send it from the panel. Then `) +
-  `switch "Send approved refunds through the gateway" off, refund exactly ${amount} BDT to record it, and switch it on again. / ` +
+    ? `If it is there, refund exactly ${amount} BDT again: that looks for it and records it, and sends nothing. If it is not there, or still cannot be recorded, `
+    : `Then `) +
+  `answer it on the order queue page: it was sent, or it was not sent. / ` +
   `গেটওয়ে নিশ্চিত করেনি (${reason}), তাই ${amount} টাকার রিফান্ড পাঠানো হয়েছে কি না জানা যায়নি। এটি রেকর্ড করা হয়নি, ` +
   `আর বিষয়টি পরিষ্কার না হওয়া পর্যন্ত এই পেমেন্টের অন্য কোনো রিফান্ড পাঠানো হবে না। আগে মার্চেন্ট প্যানেল দেখুন। ` +
   (asks
-    ? `সেখানে থাকলে ঠিক ${amount} টাকা আবার রিফান্ড করুন: এতে শপ সেটি খুঁজে রেকর্ড করবে, কিছু পাঠাবে না। সেখানে না থাকলে প্যানেল থেকে পাঠান। তারপরও রেকর্ড না হলে `
-    : `সেখানে না থাকলে প্যানেল থেকে পাঠান। তারপর `) +
-  `"অনুমোদিত রিফান্ড গেটওয়ে দিয়ে পাঠান" বন্ধ করে ঠিক ${amount} টাকা রিফান্ড রেকর্ড করুন, এরপর আবার চালু করুন।`;
+    ? `সেখানে থাকলে ঠিক ${amount} টাকা আবার রিফান্ড করুন: এতে শপ সেটি খুঁজে রেকর্ড করবে, কিছু পাঠাবে না। সেখানে না থাকলে, বা তারপরও রেকর্ড না হলে, `
+    : `তারপর `) +
+  `অর্ডার কিউ পেজে উত্তর দিন: পাঠানো হয়েছে, নাকি পাঠানো হয়নি।`;
 const refundNotSent = (reason: string) =>
   `The refund was not sent and is not recorded: ${reason}. Check the merchant panel. Then try ` +
   `again, or send it from the merchant panel and switch "Send approved refunds through the gateway" off. / ` +
@@ -106,11 +107,14 @@ const refundNotSent = (reason: string) =>
 const NOT_APPROVED =
   "Refunds need a staff member's approval: nothing was sent or recorded. / " +
   "রিফান্ডের জন্য স্টাফের অনুমোদন লাগে: কিছু পাঠানো বা রেকর্ড করা হয়নি।";
+const NOT_EXACT =
+  "Enter the exact amount to refund, in taka and whole paisa (for example 100.50). Nothing was sent or recorded. / " +
+  "কত টাকা রিফান্ড করবেন তা টাকা ও পুরো পয়সায় লিখুন (যেমন 100.50)। কিছু পাঠানো বা রেকর্ড করা হয়নি।";
 const refundBlocked = (unknown: string) =>
   `An earlier refund of ${unknown} BDT on this payment has an unknown outcome, so no other ` +
-  `refund is sent. Check the merchant panel, then refund exactly ${unknown} BDT to settle it. / ` +
+  `refund is sent. Check the merchant panel, then answer it on the order queue page: it was sent, or it was not sent. / ` +
   `এই পেমেন্টে আগের ${unknown} টাকার একটি রিফান্ডের ফলাফল অজানা, তাই অন্য কোনো রিফান্ড পাঠানো হচ্ছে না। ` +
-  `মার্চেন্ট প্যানেল দেখুন, তারপর বিষয়টি মেটাতে ঠিক ${unknown} টাকা রিফান্ড করুন।`;
+  `মার্চেন্ট প্যানেল দেখুন, তারপর অর্ডার কিউ পেজে উত্তর দিন: পাঠানো হয়েছে, নাকি পাঠানো হয়নি।`;
 
 const refundUnrecorded = (sent: string) =>
   `The gateway already sent an earlier refund of ${sent} BDT on this payment, but the shop could ` +
@@ -301,6 +305,9 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     const ofThisRequest = (r: { id: string; idempotency_key: string | null }) =>
       r.id === key || r.idempotency_key === key;
     const asked = (await refundRows(ref)).find(ofThisRequest);
+    if (approvedWithoutExactAmount(asked?.payment_id)) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, NOT_EXACT);
+    }
     if (!takeRefundApproval(asked?.payment_id, amount)) {
       await this.refundNeeded(data, amount);
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_APPROVED);

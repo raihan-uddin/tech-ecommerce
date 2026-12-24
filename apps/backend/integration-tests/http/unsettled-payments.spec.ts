@@ -2,10 +2,13 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { createApiKeysWorkflow } from "@medusajs/medusa/core-flows";
+import { recordAudit } from "../../src/lib/audit/record";
 import { fakeCouriers, STEADFAST_VALUES } from "../../src/lib/courier-api/__tests__/fixtures";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { pdfText } from "../helpers/pdf-text";
@@ -19,6 +22,7 @@ jest.setTimeout(300 * 1000);
 // SSLCOMMERZ and fake couriers on this machine. No request leaves the test.
 
 const PROVIDER = "pp_sslcommerz_default";
+const REFUND_API = "merchantTransIDvalidationAPI.php";
 const [client] = loadAllClients();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const realFetch = global.fetch;
@@ -102,6 +106,44 @@ medusaIntegrationTestRunner({
         expect(order).toBeTruthy();
         return { ...first, orderId: order!.id };
       };
+      /** An order paid with SSLCOMMERZ, as usual. */
+      const paidOrder = async () => {
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        const ref = (await cart.session()).data.ref as string;
+        ssl.attempt(ref, { status: "VALID", amount: cart.total });
+        const { order } = await cart.complete();
+        const [payment] = await orderPayments(container, order!.id);
+        await age(payment.id, 60);
+        return { id: payment.id as string, ref, orderId: order!.id, total: Number(cart.total) };
+      };
+      /** Staff whose role may refund and see orders, and is not the owner. */
+      const refunder = async () => {
+        const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const role = await rbac.createRoles({
+          key: "refund_desk",
+          name: { en: "Refund desk", bn: "রিফান্ড ডেস্ক" },
+          is_default: false,
+        });
+        await rbac.createRolePermissions(
+          ["orders.view", "refunds.create"].map((permission_key) => ({
+            role_id: role.id,
+            permission_key,
+          })),
+        );
+        return staffUser(container, "refund_desk");
+      };
+      const unclearList = async () =>
+        (await api.get("/admin/unsettled-payments", { headers: owner })).data.unclear_refunds;
+      /** What the order's own books say was refunded, oldest first. */
+      const booked = async (orderId: string) =>
+        (
+          await sql(
+            `select amount::float as amount from order_transaction
+              where order_id = ? and reference = 'refund' and deleted_at is null order by created_at, id`,
+            [orderId],
+          )
+        ).map((t) => t.amount);
       const list = async (headers: object = owner) =>
         (await api.get("/admin/unsettled-payments", { headers })).data.payments;
       const sent = (id: string, amount: number, headers: object = owner, reference = "RF-123") =>
@@ -183,6 +225,8 @@ medusaIntegrationTestRunner({
             customer: "Test Shopper",
             phone: "01700000000",
             order: null,
+            // Same phone and email: a hint for staff, nothing is done with it.
+            newer_order: { id: expect.any(String), display_id: expect.any(Number) },
           },
         ]);
 
@@ -339,6 +383,10 @@ medusaIntegrationTestRunner({
         expect(
           (await post(`/admin/payments/${id}/refund`, { amount: total - left + 1 })).status,
         ).toBe(400);
+        // The order's books: 0 for the money it never counted, then only what was refunded now.
+        expect((await post(`/admin/payments/${id}/refund`, { amount: 100 })).status).toBe(200);
+        expect(await booked(orderId)).toEqual([0, -100]);
+        expect(await due(orderId)).toBe(100);
       });
 
       it("sent back instead: two clicks record it once, the cash stays due, and the order can be cancelled", async () => {
@@ -371,6 +419,201 @@ medusaIntegrationTestRunner({
         await post(`/admin/orders/${orderId}/fulfillments/${f!.id}/cancel`);
         expect((await post(`/admin/orders/${orderId}/cancel`)).status).toBe(200);
         expect(ssl.requests).toHaveLength(asked);
+      });
+
+      it("a cancelled order that holds money, however it got there: listed until it is refunded", async () => {
+        const { id, total, orderId } = await paidOrder();
+        expect(await list()).toEqual([]);
+        // Money that was captured after the cancel: read from the data, no event is needed.
+        await sql(`update "order" set status = 'canceled', canceled_at = now() where id = ?`, [
+          orderId,
+        ]);
+        expect(await list()).toMatchObject([
+          { id, amount: total, order: { id: orderId, cancelled: true }, newer_order: null },
+        ]);
+        expect((await count(id)).data.code).toBe("no_order");
+        expect((await post(`/admin/payments/${id}/refund`, { amount: total })).data.code).toBe(
+          "order_canceled",
+        );
+        const asked = ssl.requests.length;
+        expect((await sent(id, 100)).status).toBe(200);
+        expect(await list()).toMatchObject([{ amount: total - 100 }]);
+        expect((await sent(id, total - 100, owner, "RF-124")).status).toBe(200);
+        expect(await list()).toEqual([]);
+        expect(await booked(orderId)).toEqual([-100, -(total - 100)]);
+        expect(ssl.requests).toHaveLength(asked);
+      });
+
+      describe("a refund the gateway never confirmed", () => {
+        /** Refund 500 through the API; SSLCOMMERZ takes the request and its answer is lost. */
+        const unclear = async () => {
+          const order = await paidOrder();
+          ssl.state.failNext.set(REFUND_API, "lost");
+          const res = await post(`/admin/payments/${order.id}/refund`, { amount: 500 });
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          expect(res.data.message).toContain("answer it on the order queue page");
+          const [open] = await unclearList();
+          expect(open).toMatchObject({
+            payment_id: order.id,
+            gateway: "SSLCOMMERZ",
+            reference: order.ref,
+            amount: 500,
+            order: { id: order.orderId },
+          });
+          return { ...order, refundId: open.id as string };
+        };
+        const answer = (p: { id: string; refundId: string }, body: object, headers = owner) =>
+          post(`/admin/unsettled-payments/${p.id}/refunds/${p.refundId}/answer`, body, headers);
+        const calls = () => ssl.requests.length;
+
+        it("not sent: a role with only the refund right frees the payment; the next refund is a new one", async () => {
+          const p = await unclear();
+          const { user, headers } = await refunder();
+          // The gateway's switch stays the owner's; this answer does not need it.
+          const off = await post(
+            "/admin/integrations/sslcommerz",
+            { values: { refund_api: "off" } },
+            headers,
+          );
+          expect(off.status).toBe(403);
+          const manager = (await staffUser(container, "order_manager")).headers;
+          expect((await answer(p, { sent: false, note: "Not there" }, manager)).status).toBe(403);
+          expect((await answer(p, { sent: false })).status).toBe(400);
+          expect((await answer(p, { sent: true, refund_reference: " " })).status).toBe(400);
+
+          const asked = calls();
+          expect((await post(`/admin/payments/${p.id}/refund`, { amount: 300 })).status).not.toBe(
+            200,
+          );
+          const both = await Promise.all([
+            answer(p, { sent: false, note: "Not in the panel" }, headers),
+            answer(p, { sent: true, refund_reference: "RF-9" }),
+          ]);
+          expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+          expect(calls()).toBe(asked);
+          expect(await unclearList()).toEqual([]);
+          if (both[0]!.status !== 200) return; // the other answer won: tested below
+          expect(await refunds(p.id)).toEqual([]);
+          expect(await audits("payment.refund_not_sent")).toEqual([
+            {
+              entity_id: `payses_${p.ref}`,
+              actor_user_id: user.id,
+              after: {
+                gateway: "sslcommerz",
+                reference: p.ref,
+                amount: "500.00",
+                note: "Not in the panel",
+              },
+            },
+          ]);
+          const again = await post(`/admin/payments/${p.id}/refund`, { amount: 500 }, headers);
+          expect(again.status).toBe(200);
+          expect(calls()).toBeGreaterThan(asked);
+          expect(await refunds(p.id)).toHaveLength(1);
+          expect(await booked(p.orderId)).toEqual([-500]);
+        });
+
+        it("sent: recorded with the panel's reference, on the order's books, and nothing is sent", async () => {
+          const p = await unclear();
+          const { headers } = await refunder();
+          const asked = calls();
+          const yes = { sent: true, refund_reference: "RF-500" };
+          expect((await answer(p, yes, headers)).status).toBe(200);
+          expect((await answer(p, yes, headers)).data.code).toBe("gone");
+          expect(calls()).toBe(asked);
+          expect(await unclearList()).toEqual([]);
+          expect(await refunds(p.id)).toMatchObject([
+            { amount: "500.00", status: "succeeded", note: "RF-500" },
+          ]);
+          expect(await booked(p.orderId)).toEqual([-500]);
+          // Free again: the rest is refunded as usual, and booked with its own amount.
+          expect((await post(`/admin/payments/${p.id}/refund`, { amount: 300 })).status).toBe(200);
+          expect(await booked(p.orderId)).toEqual([-500, -300]);
+        });
+
+        it("the server stopped while it was sent: listed once it cannot be running, and answered the same way", async () => {
+          for (const wasSent of [true, false]) {
+            const p = await unclear();
+            // As a stop leaves it: the row still open, the note still "sending".
+            await sql(
+              `update refund set status = 'pending', deleted_at = null, updated_at = now(),
+                      metadata = jsonb_set(metadata, '{gateway,state}', '"sending"') where id = ?`,
+              [p.refundId],
+            );
+            expect(await unclearList()).toEqual([]);
+            await sql(`update refund set updated_at = now() - interval '11 minutes' where id = ?`, [
+              p.refundId,
+            ]);
+            expect(await unclearList()).toHaveLength(1);
+            const body = wasSent
+              ? { sent: true, refund_reference: "RF-1" }
+              : { sent: false, note: "Not there" };
+            expect((await answer(p, body)).status).toBe(200);
+            expect(await refunds(p.id)).toHaveLength(wasSent ? 1 : 0);
+            expect(await booked(p.orderId)).toEqual(wasSent ? [-500] : []);
+            expect(await unclearList()).toEqual([]);
+          }
+        });
+
+        it("on a cancelled order: answered before anything else is recorded", async () => {
+          const p = await unclear();
+          await sql(`update "order" set status = 'canceled' where id = ?`, [p.orderId]);
+          expect((await sent(p.id, 500)).data.code).toBe("unclear");
+          expect((await answer(p, { sent: true, refund_reference: "RF-1" })).status).toBe(200);
+          expect(await list()).toMatchObject([{ id: p.id, amount: p.total - 500 }]);
+          expect((await sent(p.id, p.total - 500)).status).toBe(200);
+          expect(await list()).toEqual([]);
+        });
+      });
+
+      it("a paid order short of stock, and a payment the shop could not save: listed until settled with a note", async () => {
+        const { id: paymentId, ref, orderId } = await paidOrder();
+        const system = { user_id: null, role: null };
+        const money = { gateway: "sslcommerz", amount: "5060.00" };
+        const log = (action: string, entity_type: string, entity_id: string, after: object) =>
+          recordAudit(container, { actor: system, action, entity_type, entity_id, after });
+        await log("order.paid_without_stock", "order", orderId, {
+          ...money,
+          reference: ref,
+          order: 1,
+          products: [{ title: "Test camera", short: 2 }],
+        });
+        await log("payment.refund_needed", "payment", "payses_LOST", {
+          ...money,
+          reference: "LOST",
+        });
+        // The payment behind this one is saved, so its data says whether anything is left to do.
+        await log("payment.refund_needed", "payment", `payses_${ref}`, {
+          ...money,
+          reference: ref,
+        });
+        const notes = async () =>
+          (await api.get("/admin/unsettled-payments", { headers: owner })).data.notes;
+        const open = await notes();
+        expect(open).toMatchObject([
+          {
+            kind: "paid_without_stock",
+            gateway: "SSLCOMMERZ",
+            reference: ref,
+            amount: 5060,
+            order: { id: orderId },
+            products: [{ title: "Test camera", short: 2 }],
+          },
+          { kind: "payment_not_saved", reference: "LOST", order: null, products: [] },
+        ]);
+        const settle = (note: string, headers: object = owner) =>
+          post(`/admin/unsettled-payments/notes/${open[0].id}/settle`, { note }, headers);
+        const nobody = (await staffUser(container)).headers;
+        expect((await settle("Called the customer", nobody)).status).toBe(403);
+        expect((await settle(" ")).status).toBe(400);
+        const both = await Promise.all([settle("Called"), settle("Called")]);
+        expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(await audits("order.paid_without_stock_settled")).toMatchObject([
+          { entity_id: orderId, actor_user_id: expect.any(String), after: { note: "Called" } },
+        ]);
+        expect(await notes()).toMatchObject([{ reference: "LOST" }]);
+        // Nothing was refunded by it.
+        expect(await refunds(paymentId)).toEqual([]);
       });
 
       it("the order needs more than the online payment: refund only", async () => {

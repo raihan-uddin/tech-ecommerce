@@ -22,8 +22,8 @@ import { GATEWAYS, isGatewayProvider, panelReference, sameAmount } from "./gatew
  * - `sending`: asked, no outcome recorded yet (only seen later if the process died meanwhile).
  * - `sent`: the gateway confirmed it.
  * - `unknown`: the gateway did not answer; the money may or may not have moved.
- * - `not_sent`: the gateway refused, or was later found never to have received it.
- * - `settled`: was `unknown`, and a later refund of the same amount was found to be this one.
+ * - `not_sent`: the gateway refused, or staff looked in the merchant panel and it is not there.
+ * - `settled`: was `unknown`, and is recorded as another refund, found by the shop or by staff.
  */
 export type RefundState = "sending" | "sent" | "unknown" | "not_sent" | "settled";
 
@@ -85,6 +85,17 @@ export function approveRefund(req: MedusaRequest, res: MedusaResponse, next: Med
     approval.used = true;
   });
   approvals.run(approval, () => next());
+}
+
+/**
+ * True when staff did ask for a refund of this payment, but with no amount or one that is not
+ * whole paisa (100.005): the gateway would be asked for another amount than they typed.
+ */
+export function approvedWithoutExactAmount(paymentId: string | undefined): boolean {
+  const approval = approvals.getStore();
+  if (!approval || approval.used || approval.payment_id !== paymentId) return false;
+  const taka = Number(approval.amount ?? NaN);
+  return !(taka > 0) || Math.abs(taka * 100 - Math.round(taka * 100)) > 1e-6;
 }
 
 /** True once per approval, for exactly the payment and amount staff approved. */
@@ -210,7 +221,7 @@ async function liveRefunds(paymentId: string, arrived: Date): Promise<LiveRefund
  * failed, and keeps the gateway's note: `sent` stays (the next refund of this amount records it
  * and sends nothing), and `sending` becomes `unknown` (nothing is sent until that is clear).
  */
-async function dropUnfinished(r: LiveRefund) {
+export async function dropUnfinished(r: { id: string; gateway: GatewayRefund | null }) {
   if (r.gateway?.state === "sending") {
     await markRefund(r.id, {
       ...r.gateway,
@@ -222,6 +233,46 @@ async function dropUnfinished(r: LiveRefund) {
     `update refund set status = 'failed', deleted_at = now(), updated_at = now() where id = ?`,
     [r.id],
   );
+}
+
+export type OpenRefund = {
+  id: string;
+  payment_id: string;
+  provider_id: string;
+  data: Record<string, unknown> | null;
+  /** "150.00" */
+  amount: string;
+  asked_at: Date;
+  /** Still on Medusa's books: the server stopped while it was sent. */
+  live: boolean;
+  gateway: GatewayRefund;
+  order_id: string | null;
+  display_id: number | null;
+};
+
+/**
+ * Refunds a gateway was asked to send and whose outcome nobody knows, oldest first: of one
+ * payment, or of all. The full list leaves out one that may still be running; whoever asks about
+ * one payment holds its lock, so nothing of it is running.
+ */
+export async function openRefundsOf(paymentId?: string): Promise<OpenRefund[]> {
+  const { rows } = await pg().raw(
+    `select r.id, r.payment_id, p.provider_id, p.data, round(r.amount, 2)::text as amount,
+            r.created_at as asked_at, r.deleted_at is null as live,
+            r.metadata -> 'gateway' as gateway, o.id as order_id, o.display_id
+       from refund r
+       join payment p on p.id = r.payment_id
+       left join order_payment_collection opc
+              on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
+       left join "order" o on o.id = opc.order_id
+      where r.metadata -> 'gateway' ->> 'state' in ('sending', 'unknown')
+        and (r.payment_id = ?
+             or ?::text is null and (r.deleted_at is not null
+               or r.updated_at < now() - ?::int * interval '1 millisecond'))
+      order by r.created_at, r.id`,
+    [paymentId ?? null, paymentId ?? null, RUNNING_MS],
+  );
+  return (rows as OpenRefund[]).filter((r) => isGatewayProvider(r.provider_id));
 }
 
 /** Why a refund request goes no further. */
@@ -420,7 +471,7 @@ export async function refuseRefundOfCancelledOrder(
     type: "not_allowed",
     code: "order_canceled",
     message:
-      "This order is cancelled, so nothing was sent or recorded. Send the refund from the gateway's merchant panel. / " +
-      "এই অর্ডার বাতিল করা হয়েছে, তাই কিছু পাঠানো বা রেকর্ড করা হয়নি। গেটওয়ের মার্চেন্ট প্যানেল থেকে রিফান্ড পাঠান।",
+      "This order is cancelled, so nothing was sent or recorded. Send the refund from the gateway's merchant panel, then record it on the order queue page. / " +
+      "এই অর্ডার বাতিল করা হয়েছে, তাই কিছু পাঠানো বা রেকর্ড করা হয়নি। গেটওয়ের মার্চেন্ট প্যানেল থেকে রিফান্ড পাঠান, তারপর অর্ডার কিউ পেজে রেকর্ড করুন।",
   });
 }

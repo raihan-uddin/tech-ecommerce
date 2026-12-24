@@ -653,6 +653,16 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("refunds.create"),
   },
   {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/:id/refunds/:refund_id/answer",
+    need: key("refunds.create"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/unsettled-payments/notes/:id/settle",
+    need: key("payments.mark_paid"),
+  },
+  {
     methods: ["GET"],
     path: "/admin/order-queue/export",
     need: all("orders.view", "customers.export"),

@@ -5,6 +5,7 @@ import { recordAudit, type AuditActor } from "../audit/record";
 import { bookingOf, pendingOf, type FulfilmentRow } from "../courier-api/booking";
 import { formatPrice } from "../email/format";
 import { withOrderMetadataLock } from "../order-metadata";
+import { openRefundsOf } from "./gateway-refunds";
 import { GATEWAYS, money, panelReference } from "./gateways";
 
 // Money a gateway took that no order counts (issue 518): the cart never became an order, or it
@@ -18,6 +19,9 @@ import { GATEWAYS, money, panelReference } from "./gateways";
 // panel and record that. No gateway is ever called and there is no table of our own: a refund
 // sent by hand is Medusa's own `refund` row with the panel's reference as its note, so the
 // cancel guard, a late notification and Medusa's refund limit all see it.
+//
+// A cancelled order needs no money at all: there, everything captured and not refunded is left,
+// counted or not. Read from the payments themselves, so no missed event can hide it.
 
 /** A late notification may still place the order; staff wait that long. */
 const WAIT_MINUTES = 15;
@@ -36,16 +40,22 @@ export type UnsettledPayment = {
   customer: string | null;
   phone: string | null;
   /** The order of the same cart, which another payment pays for. */
-  order: { id: string; display_id: number } | null;
+  order: { id: string; display_id: number; cancelled: boolean } | null;
+  /** Paid, no order: a later order with the same phone or email. A hint, nothing more. */
+  newer_order: { id: string; display_id: number } | null;
 };
 
-type Row = {
+export type Row = {
   id: string;
   session_id: string;
   provider_id: string;
   data: Record<string, unknown> | null;
-  /** "150.00" */
+  /** What staff still have to decide about: "150.00" */
   amount: string;
+  /** Captured and not refunded, counted for the order or not. */
+  held: string;
+  /** The part of `held` that no order counts. */
+  uncounted: string;
   paid_at: Date;
   first_name: string | null;
   last_name: string | null;
@@ -53,6 +63,10 @@ type Row = {
   cart_id: string | null;
   order_id: string | null;
   display_id: number | null;
+  order_status: string | null;
+  currency_code: string | null;
+  newer_id: string | null;
+  newer_display_id: number | null;
 };
 type Knex = {
   raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: unknown[] }>;
@@ -60,17 +74,24 @@ type Knex = {
 };
 const pg = () => appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
 
-type Filter = { paymentId?: string; orderIds?: string[]; now?: boolean };
+type Filter = { paymentId?: string; orderIds?: string[]; now?: boolean; settled?: boolean };
 
-/** Gateway payments with money left that no order counts, oldest first. `now`: do not wait. */
-async function rows({ paymentId, orderIds, now }: Filter = {}): Promise<Row[]> {
+/**
+ * Gateway payments with money left that no order needs, oldest first. `now`: do not wait;
+ * `settled`: also a payment with nothing left.
+ */
+async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise<Row[]> {
   const found = await pg().raw(
     `select p.id, p.payment_session_id as session_id, p.provider_id, p.data,
-            p.captured_at as paid_at, (m.taken - m.returned - m.counted)::text as amount,
+            p.captured_at as paid_at,
+            (m.taken - m.returned - m.needed)::text as amount,
+            (m.taken - m.returned)::text as held,
+            greatest(m.taken - m.returned - m.counted, 0)::text as uncounted,
             coalesce(sa.first_name, ba.first_name) as first_name,
             coalesce(sa.last_name, ba.last_name) as last_name,
             coalesce(sa.phone, ba.phone) as phone,
-            cpc.cart_id, o.id as order_id, o.display_id
+            cpc.cart_id, o.id as order_id, o.display_id, o.status as order_status, o.currency_code,
+            newer.id as newer_id, newer.display_id as newer_display_id
        from payment p
        left join cart_payment_collection cpc
               on cpc.payment_collection_id = p.payment_collection_id and cpc.deleted_at is null
@@ -81,6 +102,7 @@ async function rows({ paymentId, orderIds, now }: Filter = {}): Promise<Row[]> {
               on opc.payment_collection_id = p.payment_collection_id and opc.deleted_at is null
        left join "order" o on o.id = opc.order_id
        cross join lateral (
+         select s.*, case when o.status = 'canceled' then 0 else s.counted end as needed from (
          select round(coalesce((select sum(c.amount) from capture c
                          where c.payment_id = p.id and c.deleted_at is null), 0), 2) as taken,
                 round(coalesce((select sum(r.amount) from refund r
@@ -89,12 +111,25 @@ async function rows({ paymentId, orderIds, now }: Filter = {}): Promise<Row[]> {
                          join capture c on c.id = ot.reference_id and c.payment_id = p.id
                          where ot.order_id = o.id and ot.reference = 'capture'
                            and ot.deleted_at is null), 0), 2) as counted
+         ) s
        ) m
+       left join lateral (
+         select n.id, n.display_id
+           from "order" n
+           left join order_address na on na.id = n.shipping_address_id
+          where o.id is null and n.created_at > p.captured_at and n.deleted_at is null
+            and n.status <> 'canceled'
+            and (lower(n.email) = lower(cart.email)
+                 or (length(regexp_replace(na.phone, '[^0-9]', '', 'g')) >= 10
+                     and right(regexp_replace(na.phone, '[^0-9]', '', 'g'), 10)
+                       = right(regexp_replace(coalesce(sa.phone, ba.phone), '[^0-9]', '', 'g'), 10)))
+          order by n.created_at limit 1
+       ) newer on true
       where p.provider_id = any(?) and p.deleted_at is null and p.captured_at is not null
         and p.captured_at <= now() - make_interval(mins => case when o.id is null then ?::int else ?::int end)
         and (?::text is null or p.id = ?)
         and (?::text[] is null or o.id = any(?))
-        and m.taken > m.returned + m.counted
+        and (?::boolean or m.taken > m.returned + m.needed)
       order by p.captured_at, p.id`,
     [
       GATEWAYS.map((g) => g.provider_id),
@@ -104,10 +139,15 @@ async function rows({ paymentId, orderIds, now }: Filter = {}): Promise<Row[]> {
       paymentId ?? null,
       orderIds ?? null,
       orderIds ?? null,
+      !!settled,
     ],
   );
   return found.rows as Row[];
 }
+
+/** The payment as its books are now, also with nothing left. The caller holds its lock. */
+export const paymentNow = async (paymentId: string) =>
+  (await rows({ paymentId, now: true, settled: true }))[0]!;
 
 const gatewayOf = (row: Row) => GATEWAYS.find((g) => g.provider_id === row.provider_id)!;
 const referenceOf = (row: Row) => panelReference(gatewayOf(row).slug, row.data ?? {});
@@ -121,14 +161,27 @@ export const unsettledPayments = async (): Promise<UnsettledPayment[]> =>
     paid_at: new Date(row.paid_at).toISOString(),
     customer: [row.first_name, row.last_name].filter(Boolean).join(" ") || null,
     phone: row.phone,
-    order: row.order_id ? { id: row.order_id, display_id: Number(row.display_id) } : null,
+    order: row.order_id
+      ? {
+          id: row.order_id,
+          display_id: Number(row.display_id),
+          cancelled: row.order_status === "canceled",
+        }
+      : null,
+    newer_order: row.newer_id
+      ? { id: row.newer_id, display_id: Number(row.newer_display_id) }
+      : null,
   }));
 
-/** Per order: the online money staff still have to decide about, in taka. Others are left out. */
+/**
+ * Per order: the online money staff have to decide about before a parcel leaves, in taka. Orders
+ * without any, and cancelled ones, are left out.
+ */
 export async function unsettledOf(orderIds: string[]): Promise<Map<string, number>> {
   const sums = new Map<string, number>();
   if (!orderIds.length) return sums;
   for (const row of await rows({ orderIds, now: true })) {
+    if (row.order_status === "canceled") continue;
     sums.set(row.order_id!, (sums.get(row.order_id!) ?? 0) + Number(row.amount));
   }
   return sums;
@@ -141,18 +194,23 @@ export const settleFirst = (amount: number) => ({
 });
 
 type Payments = {
-  createRefunds: (data: Record<string, unknown>) => Promise<unknown>;
+  createRefunds: (data: Record<string, unknown>) => Promise<{ id: string }>;
   cancelPayment: (id: string) => Promise<unknown>;
 };
 
 /**
- * Runs `fn` with what is left of the payment, or null when nothing is (any more). It holds the
+ * Runs `fn` with what is left of the payment, or null when nothing is (any more; with `settled`,
+ * only when there is no such captured payment). It holds the
  * cart's lock, which Medusa takes to place an order, so a notification or the shopper's return
  * at the same moment waits and then sees the result; the payment's refund lock, so two clicks or
  * two staff members run one after the other; and the lock of its order, if there is one.
  */
-async function withPayment<T>(paymentId: string, fn: (row: Row) => Promise<T>): Promise<T | null> {
-  const [found] = await rows({ paymentId });
+export async function withPayment<T>(
+  paymentId: string,
+  fn: (row: Row) => Promise<T>,
+  more: Pick<Filter, "now" | "settled"> = {},
+): Promise<T | null> {
+  const [found] = await rows({ paymentId, ...more });
   if (!found) return null;
   const locking = appContainer.resolve(Modules.LOCKING);
   const locked = () =>
@@ -162,18 +220,23 @@ async function withPayment<T>(paymentId: string, fn: (row: Row) => Promise<T>): 
         `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
         [paymentId],
       );
-      const [row] = await rows({ paymentId });
+      const [row] = await rows({ paymentId, ...more });
       if (!row) return null;
       if (!row.order_id) return fn(row);
       return withOrderMetadataLock(appContainer, row.order_id, async () => {
-        const [now] = await rows({ paymentId });
-        return now ? fn(now) : null;
+        const [again] = await rows({ paymentId, ...more });
+        return again ? fn(again) : null;
       });
     });
   return found.cart_id ? locking.execute(found.cart_id, locked, { timeout: 30 }) : locked();
 }
 
-const audit = (action: string, row: Row, actor: AuditActor, after: Record<string, unknown>) =>
+export const auditPayment = (
+  action: string,
+  row: Row,
+  actor: AuditActor,
+  after: Record<string, unknown>,
+) =>
   recordAudit(appContainer, {
     actor,
     action,
@@ -182,11 +245,12 @@ const audit = (action: string, row: Row, actor: AuditActor, after: Record<string
     after: { gateway: gatewayOf(row).slug, reference: referenceOf(row), ...after },
   });
 
-export type RefundSentResult = "recorded" | "gone" | "too_much" | "repeated";
+export type RefundSentResult = "recorded" | "gone" | "too_much" | "repeated" | "unclear";
 
 /**
  * Staff sent `amount` of this payment back from the merchant panel, which gave `reference`.
- * Never more than what is left, and one panel reference once per payment.
+ * Never more than what is left, one panel reference once per payment, and not while an earlier
+ * refund of the payment is unclear: that one is answered first.
  */
 export async function refundSentByHand(
   paymentId: string,
@@ -195,30 +259,65 @@ export async function refundSentByHand(
   actor: AuditActor,
 ): Promise<RefundSentResult> {
   const result = await withPayment(paymentId, async (row): Promise<RefundSentResult> => {
-    const { rows: same } = await pg().raw(
-      `select 1 from refund where payment_id = ? and lower(note) = lower(?) and deleted_at is null`,
-      [paymentId, reference],
-    );
-    if (same.length) return "repeated";
+    if ((await openRefundsOf(paymentId)).length) return "unclear";
+    if (await referenceUsed(paymentId, reference)) return "repeated";
     if (Number(money(amount)) > Number(row.amount)) return "too_much";
-    // The row itself, not Medusa's refund flow: that one would ask the gateway to send money.
-    await (appContainer.resolve(Modules.PAYMENT) as unknown as Payments).createRefunds({
-      payment: paymentId,
-      amount: Number(money(amount)),
-      status: "succeeded",
-      note: reference,
-      created_by: actor.user_id,
-    });
-    await audit("payment.refund_sent_by_hand", row, actor, {
-      amount: money(amount),
-      refund_reference: reference,
-    });
+    await recordRefund(row, amount, reference, actor);
     return "recorded";
   });
   return result ?? "gone";
 }
 
-export type CountResult = "counted" | "gone" | "no_order" | "sent_out" | "does_not_fit";
+export async function referenceUsed(paymentId: string, reference: string): Promise<boolean> {
+  const { rows: same } = await pg().raw(
+    `select 1 from refund where payment_id = ? and lower(note) = lower(?) and deleted_at is null`,
+    [paymentId, reference],
+  );
+  return same.length > 0;
+}
+
+/**
+ * Writes down a refund staff sent from the merchant panel, with the payment locked. The rows
+ * themselves, not Medusa's refund flow: that one would ask the gateway to send money.
+ *
+ * The order's own books get the part of it that the order counted, 0 when it counted none: a
+ * refund without an entry there would be written by the payment's next refund, with that one's
+ * amount.
+ */
+export async function recordRefund(
+  row: Row,
+  amount: number,
+  reference: string,
+  actor: AuditActor,
+): Promise<{ id: string }> {
+  const taka = Number(money(amount));
+  const refund = await (appContainer.resolve(Modules.PAYMENT) as unknown as Payments).createRefunds(
+    {
+      payment: row.id,
+      amount: taka,
+      status: "succeeded",
+      note: reference,
+      created_by: actor.user_id,
+    },
+  );
+  if (row.order_id) {
+    const counted = Math.max(Number(money(taka - Number(row.uncounted))), 0);
+    await appContainer.resolve(Modules.ORDER).addOrderTransactions({
+      order_id: row.order_id,
+      amount: counted ? -counted : 0,
+      currency_code: row.currency_code!,
+      reference: "refund",
+      reference_id: refund.id,
+    });
+  }
+  await auditPayment("payment.refund_sent_by_hand", row, actor, {
+    amount: money(amount),
+    refund_reference: reference,
+  });
+  return refund;
+}
+
+export type CountResult = "counted" | "gone" | "no_order" | "sent_out" | "does_not_fit" | "unclear";
 
 /**
  * Staff count this online payment for the order of the same cart, so its courier collects
@@ -233,6 +332,7 @@ export type CountResult = "counted" | "gone" | "no_order" | "sent_out" | "does_n
 export async function countForOrder(paymentId: string, actor: AuditActor): Promise<CountResult> {
   const result = await withPayment(paymentId, async (row): Promise<CountResult> => {
     if (!row.order_id) return "no_order";
+    if ((await openRefundsOf(paymentId)).length) return "unclear";
     const { data } = await appContainer.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "order",
       fields: [
@@ -278,7 +378,7 @@ export async function countForOrder(paymentId: string, actor: AuditActor): Promi
       reference: "capture",
       reference_id: payments.find((p) => p.id === paymentId)!.captures![0]!.id,
     });
-    await audit("payment.counted_for_order", row, actor, {
+    await auditPayment("payment.counted_for_order", row, actor, {
       amount: money(due),
       order_id: row.order_id,
     });

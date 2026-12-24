@@ -230,13 +230,14 @@ medusaIntegrationTestRunner({
             (await api.get(`/admin/orders/${orderId}/refunds-by-hand`, { headers: owner })).data;
           expect(await byHand()).toEqual({
             payments: [{ gateway: "bKash", reference: payment.data.ref }],
+            unsettled: 0,
           });
           const res = await refund(payment.id, 500);
           expect(res.status).toBe(200);
           expect(logged()).toContain("REFUND NEEDED BY HAND: send 500.00 BDT");
           expect(bk.sent("/refund/payment/transaction")).toHaveLength(0);
           await save({ refund_api: "on" });
-          expect(await byHand()).toEqual({ payments: [] });
+          expect(await byHand()).toEqual({ payments: [], unsettled: 0 });
         });
 
         it("through bKash: partial refunds reach bKash and keep its reference; never above the payment", async () => {
@@ -695,6 +696,24 @@ medusaIntegrationTestRunner({
           expect(await later).toBe("refused");
           spy.mockRestore();
           expect(sent()).toBe(1);
+        });
+
+        it("no amount, or one that is not whole paisa: staff are told so, nothing is sent or recorded", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          const asked = bk.requests.length;
+          for (const body of [{ amount: 100.005 }, {}]) {
+            const res = await api.post(`/admin/payments/${payment.id}/refund`, body, {
+              headers: owner,
+              validateStatus: () => true,
+            });
+            expect(res.status).toBe(400);
+            expect(res.data.message).toContain("Enter the exact amount to refund");
+          }
+          expect(bk.requests).toHaveLength(asked);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+          expect(await audited(payment)).toEqual([]);
+          expect((await refund(payment.id, 100.5)).status).toBe(200);
         });
 
         it("staff without refunds.create, and API keys, refund nothing", async () => {

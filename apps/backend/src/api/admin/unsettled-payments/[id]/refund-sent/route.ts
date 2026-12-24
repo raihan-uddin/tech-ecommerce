@@ -14,7 +14,7 @@ export const RefundSentBody = z
   })
   .strict();
 
-const REFUSED: Record<Exclude<RefundSentResult, "recorded">, string> = {
+export const REFUND_SENT_REFUSED: Record<Exclude<RefundSentResult, "recorded">, string> = {
   gone:
     "Nothing of this payment is left to refund: it was already recorded, or its order was placed. Reload the page. / " +
     "এই পেমেন্টে রিফান্ডের আর কিছু বাকি নেই: আগেই রেকর্ড করা হয়েছে, অথবা এর অর্ডার তৈরি হয়ে গেছে। পেজটি রিলোড করুন।",
@@ -24,6 +24,9 @@ const REFUSED: Record<Exclude<RefundSentResult, "recorded">, string> = {
   repeated:
     "A refund with this reference is already recorded for this payment. / " +
     "এই রেফারেন্সের রিফান্ড এই পেমেন্টে আগেই রেকর্ড করা হয়েছে।",
+  unclear:
+    "An earlier refund of this payment is unclear. Answer that one first, on this page. / " +
+    "এই পেমেন্টের আগের একটি রিফান্ড অস্পষ্ট। আগে এই পেজে সেটির উত্তর দিন।",
 };
 
 /**
@@ -43,5 +46,5 @@ export async function POST(
     res.json({ ok: true });
     return;
   }
-  res.status(409).json({ type: "not_allowed", code: result, message: REFUSED[result] });
+  res.status(409).json({ type: "not_allowed", code: result, message: REFUND_SENT_REFUSED[result] });
 }
