@@ -49,6 +49,7 @@ own_failures() {
     s/.*\[staff login\] prune of [^ ]+ failed.*/prune-staff-login-locks/p
     s/.*\[stock\] reorder point cleanup failed:.*/reorder-report: points of deleted variants/p
     s/.*\[stock\] reorder list failed.*/reorder-report: the list/p
+    s/.*\[support access\] end for user=[^ ]+ failed.*/end-support-access: a support access was not closed/p
     s/.*\[search\] nightly reindex failed.*/search-reindex/p
     s/.*\[seo\] issues report failed.*/seo-issues/p
     s/.*\[seo\] metrics refresh failed.*/seo-metrics/p
