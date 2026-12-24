@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { errorText } from "../../src/admin/lib/sdk";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { STOCK_BUSY_MESSAGE } from "../../src/lib/stock-lock";
@@ -132,6 +133,17 @@ medusaIntegrationTestRunner({
         getContainer()
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "stock.transfer" });
+      /** Every activity-log row, once a row written after the response has had time to land. */
+      const rows = async () => {
+        await new Promise((r) => setTimeout(r, 500));
+        return getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({}, { take: null });
+      };
+      /** The screen has its own বাংলা for this refusal (not the English or a common line). */
+      const inBangla = (message: string) => {
+        expect([message, errorText(new Error(message)).bn]).not.toEqual([message, message]);
+      };
 
       it("moves the units: the source goes down, the destination up, one audit entry with both levels", async () => {
         const res = await transfer("TRF-A", own, other, 4, owner, "  For the weekend sale ");
@@ -149,6 +161,8 @@ medusaIntegrationTestRunner({
 
         const entries = await audit();
         expect(entries).toHaveLength(1);
+        // Exactly one row in all: none from the middleware for core writes (issue 1726).
+        expect(await rows()).toHaveLength(1);
         expect(entries[0]).toMatchObject({
           entity_type: "inventory_item",
           entity_id: items["TRF-A"],
@@ -177,6 +191,7 @@ medusaIntegrationTestRunner({
         const tooMany = await transfer("TRF-A", own, other, 11);
         expect(tooMany.status).toBe(400);
         expect(tooMany.data.message).toMatch(/Only 10 can be moved/);
+        inBangla(tooMany.data.message);
         // Bravo: 10 stocked, 4 reserved: 6 can be moved, 7 cannot.
         const reserved = await transfer("TRF-B", own, other, 7);
         expect(reserved.status).toBe(400);
@@ -216,8 +231,18 @@ medusaIntegrationTestRunner({
         ]) {
           expect([body, (await post(body)).status]).toEqual([body, 400]);
         }
-        expect((await post({ ...good, variant_id: "variant_nope" })).status).toBe(404);
-        expect((await transfer("TRF-D", own, other, 1)).status).toBe(400);
+        const unknown = await post({ ...good, variant_id: "variant_nope" });
+        expect(unknown.status).toBe(404);
+        const untracked = await transfer("TRF-D", own, other, 1);
+        expect(untracked.status).toBe(400);
+        for (const res of [
+          unknown,
+          untracked,
+          await post({ ...good, to_location_id: own }),
+          await post({ ...good, to_location_id: "sloc_nope" }),
+        ]) {
+          inBangla(res.data.message);
+        }
         expect(await stock("TRF-A")).toEqual({ [own]: 10, [other]: 5 });
         expect(await audit()).toHaveLength(0);
       });
@@ -268,6 +293,7 @@ medusaIntegrationTestRunner({
           const pull = await transfer("TRF-A", other, own, 1, scoped);
           expect(pull.status).toBe(403);
           expect(pull.data.message).toBe("Your role can change stock at your own location only.");
+          inBangla(pull.data.message);
           // Between two locations that are not theirs.
           expect((await transfer("TRF-A", other, third, 1, scoped)).status).toBe(403);
           expect(await stock("TRF-A")).toEqual({ [own]: 10, [other]: 5 });
@@ -377,10 +403,20 @@ medusaIntegrationTestRunner({
             { stocked_quantity },
             { headers: owner, ...ok },
           );
-        const adjusted = () =>
-          getContainer()
-            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-            .listAuditEntries({ action: "stock.adjust" });
+        /** The manual edits' entries: a core route's entry is written just after its response. */
+        const adjusted = async (count: number) => {
+          const read = () =>
+            getContainer()
+              .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+              .listAuditEntries({ action: "stock.adjust" });
+          const end = Date.now() + 10_000;
+          let found = await read();
+          while (found.length < count && Date.now() < end) {
+            await new Promise((r) => setTimeout(r, 50));
+            found = await read();
+          }
+          return found;
+        };
         expect(levels).toHaveLength(2);
 
         // The source is set to 20 while 4 leave it. One after the other, in either order: the
@@ -398,7 +434,7 @@ medusaIntegrationTestRunner({
             ? [{ from_stocked: 20, to_stocked: 5 }, 16]
             : [{ from_stocked: 10, to_stocked: 5 }, 20],
         );
-        expect(await adjusted()).toHaveLength(1);
+        expect(await adjusted(1)).toHaveLength(1);
 
         // The same at the destination: it is set to 30 while 3 arrive (33, or 30 if the edit
         // came second); the source loses its 3 either way.
@@ -408,7 +444,7 @@ medusaIntegrationTestRunner({
         expect(second[own]).toBe(first[own]! - 3);
         expect([30, 33]).toContain(second[other]);
         expect(await audit()).toHaveLength(2);
-        expect(await adjusted()).toHaveLength(2);
+        expect(await adjusted(2)).toHaveLength(2);
       });
 
       it("a product that stays locked: 409 that says to try again, nothing written", async () => {

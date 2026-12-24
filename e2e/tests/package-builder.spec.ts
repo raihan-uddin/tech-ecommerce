@@ -147,6 +147,32 @@ test.describe("on", () => {
     await noForbiddenText(page);
   });
 
+  // The drawer lives in the locale layout, which sends the browser only the texts it lists: a
+  // missing one shows as "cart.packagePart" (issue 1716).
+  for (const [prefix, add, part] of [
+    ["", "Add package to cart", "Part of a package: change or remove it in the cart"],
+    ["/bn", "প্যাকেজ কার্টে যোগ করুন", "প্যাকেজের অংশ: কার্টে গিয়ে বদলান বা সরান"],
+  ] as const) {
+    test(`${prefix || "/en"} cart drawer: every package part shows its text and quantity (issue 1716)`, async ({
+      page,
+    }) => {
+      await page.goto(`${prefix}/package-builder/quick-quote`);
+      const summary = page.getByTestId("package-summary");
+      await expect(summary.getByTestId("package-total")).toContainText("৳");
+      await summary.getByRole("button", { name: add }).click();
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toBeVisible();
+      const lines = drawer.getByTestId("drawer-line");
+      await expect(lines.first()).toBeVisible();
+      for (const line of await lines.all()) {
+        await expect(line.getByText(part, { exact: true })).toBeVisible();
+        await expect(line.getByText(/^× [1-9]\d*$/)).toBeVisible();
+      }
+      // No raw message key anywhere in the drawer.
+      expect(await drawer.innerText()).not.toMatch(/\bcart\.\w/);
+    });
+  }
+
   test("cart: the package is one group, edited in the builder, removed whole (P-09)", async ({
     page,
   }) => {
@@ -254,9 +280,9 @@ test.describe("on", () => {
     try {
       const checks: [string, number, number, string][] = [
         ["", 1440, 900, "Download PDF quote of this cart"],
-        ["/bn", 1440, 900, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["/bn", 1440, 900, "কার্টের PDF কোটেশন ডাউনলোড"],
         ["", 390, 844, "Download PDF quote of this cart"],
-        ["/bn", 390, 844, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["/bn", 390, 844, "কার্টের PDF কোটেশন ডাউনলোড"],
       ];
       for (const [prefix, width, height, name] of checks) {
         await page.setViewportSize({ width, height });
@@ -1030,7 +1056,7 @@ test.describe("on", () => {
 
       const words = [
         ["", "Installation", "Paid at installation. Not part of this order.", "Total"],
-        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পরিশোধ করবেন। এই অর্ডারের অংশ নয়।", "মোট"],
+        ["/bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পেমেন্ট করবেন। এই অর্ডারের মধ্যে এটি ধরা নেই।", "মোট"],
       ] as const;
       for (const [prefix, label, note, totalLabel] of words) {
         await page.goto(`${prefix}/cart`);
