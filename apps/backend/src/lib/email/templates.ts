@@ -1031,21 +1031,36 @@ export function renderStaffPasswordReset(data: {
   );
 }
 
-/** To the Owners there were before: the server gave another account the Owner role (English). */
-export function renderOwnerAdded(data: {
+const OWNER_NOTICES = {
+  "owner-added": {
+    subject: (store: string) => `A new Owner was added to the ${store} admin`,
+    text: (account: string) => `The account ${account} now has the Owner role.`,
+  },
+  "account-off": {
+    subject: (store: string) => `A staff account of the ${store} admin was switched off`,
+    text: (account: string) =>
+      `The account ${account} is switched off. It is signed out everywhere and cannot sign in any more.`,
+  },
+};
+export type OwnerNotice = keyof typeof OWNER_NOTICES;
+
+/** To the other Owners: what a script on the server did with a staff account (English). */
+export function renderOwnerNotice(data: {
   store: OrderEmailData["store"];
-  added: string;
+  notice: OwnerNotice;
+  account: string;
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
-  const subject = `A new Owner was added to the ${data.store.name} admin`;
+  const { subject: subjectOf, text } = OWNER_NOTICES[data.notice];
+  const subject = subjectOf(data.store.name);
   return render(
     "en",
     subject,
     [
       { h: subject },
-      { p: `The account ${data.added} now has the Owner role. This was done on the server.` },
+      { p: `${text(data.account)} This was done on the server.` },
       { p: "Did you ask for this, or were you told about it? Then you need to do nothing." },
       {
-        p: "If not, tell your lead developer at once. You can see and change who is Owner in the admin, under Settings, Roles & staff.",
+        p: "If not, tell your lead developer at once. You can see and change the staff accounts in the admin, under Settings, Roles & staff.",
       },
     ],
     data.store,

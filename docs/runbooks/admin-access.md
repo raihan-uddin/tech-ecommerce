@@ -74,7 +74,7 @@ Staff never see or set another person's password. A reset link issued before an 
 
 ## The Owner cannot sign in any more
 
-Issue 1979. For the only Owner who lost the phone **and** the recovery codes, or who has no working email and no open session. It needs somebody with access to the server, and the release that holds `grant-owner` (issue 1979; later than v0.35.2).
+Issue 1979. For the only Owner who lost the phone **and** the recovery codes, or who has no working email and no open session. It needs somebody with access to the server, and the release that holds `grant-owner` (issue 1979) and `disable-staff` (issue 2041), later than v0.35.2.
 
 How it works: the last active Owner cannot be switched off, so the shop gets a second Owner first. The Owner signs in with that helper account, puts their own account in order, and switches the helper account off again.
 
@@ -89,7 +89,7 @@ Do nothing on the server before all of this is done.
 
 ### 2. Add the helper account (on the server)
 
-**Do steps 2 to 4 in one sitting, with the Owner on the call.** Until step 4 the helper account is an Owner with a password you know, and nobody else can switch it off. When the call has to stop before step 4, the Owner first sets up two-factor sign-in on the helper account, and a time to finish goes in the register.
+**Do steps 2 to 4 in one sitting, with the Owner on the call.** Until step 4 the helper account is an Owner with a password you know, and nobody else can switch it off. When the call has to stop before step 4, the Owner first sets up two-factor sign-in on the helper account, and a time to finish goes in the register. If not even that is possible: [switch the helper account off](#when-it-goes-wrong-switch-the-helper-account-off).
 
 Set `P`, `V` and `dc` as in [README.md](README.md). `H` is an address of the Owner that **works** and has no account in the admin, now or before. Type it in lower case, as sign-in expects it. Never use an account that somebody already works with: it would be Owner at once, in every open session.
 
@@ -155,6 +155,20 @@ The Owner does this, not we. First, in every case: sign in at `https://admin.<do
 **The second time:** the helper account of the first time still exists and is switched off, so its address cannot be used: `medusa user` fails and the script refuses it. Take another address.
 
 So that it is not needed again: a second Owner at the client, and the recovery codes in the vault.
+
+### When it goes wrong: switch the helper account off
+
+The call breaks off before step 4 and the Owner did not set up two-factor sign-in, or it turns out that the caller is not the Owner: switch the helper account off at once, on the server. In a new shell set `P`, `V`, `dc` and `H` again.
+
+```sh
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/disable-staff.js "$H"          # writes nothing
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/disable-staff.js "$H" apply
+```
+
+- It does what switching off in Roles & staff does: the account is signed out everywhere, and its two-factor setup and waiting invites are removed. The activity log shows `user.disable` with the source *system*, and the other active Owners get an email.
+- It refuses the last active Owner. So it does not work after the **old** account was switched off (mailbox gone): then call the lead.
+- Was the caller not the Owner? Then also read in the activity log what the helper account did, and tell the lead and the client's recovery contact.
+- It works for any staff account, with its address in place of `$H`.
 
 Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, and all of it on a server.
 

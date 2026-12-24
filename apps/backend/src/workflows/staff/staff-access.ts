@@ -34,13 +34,15 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 // active Owner are refused; the check and the write run under one lock. Each ends with the
 // audit entry (#294): if it cannot be written, the change is compensated (fail-closed).
 
+/** For the activity log: "system" when a script on the server asked for it (src/scripts). */
+type Source = AuditInput["source"];
+
 type AssignInput = {
   user_id: string;
   role: string;
   location_id?: string | null;
   actor: AuditActor;
-  /** For the activity log: "system" when no admin request asked for it (scripts/grant-owner.ts). */
-  source?: AuditInput["source"];
+  source?: Source;
 };
 
 /**
@@ -157,7 +159,7 @@ export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (inpu
   return new WorkflowResponse(result);
 });
 
-type DisableInput = { user_id: string; disabled: boolean; actor: AuditActor };
+type DisableInput = { user_id: string; disabled: boolean; actor: AuditActor; source?: Source };
 
 const setDisabledStep = createStep(
   "set-staff-disabled",
@@ -306,7 +308,7 @@ export const setStaffDisabledWorkflow = createWorkflow(
                 },
               ]
             : []),
-        ],
+        ].map((entry) => ({ ...entry, source: input.source })),
       })),
     );
     return new WorkflowResponse(result);
