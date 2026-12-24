@@ -51,14 +51,16 @@ goods again needs "I checked the courier portal", also when the order is paid.
 - **A real order was booked in test mode by mistake:** the courier has no parcel, and the store shows
   the order as shipped. Nobody collects its Cash on Delivery money: the order page says how much.
   A shipped parcel cannot be cancelled or booked again here, so:
-  1. Do not hand out the goods on the test number. Book the parcel on the courier's own (live)
+  1. **First** set the courier's Mode to `Live`, or to `Off` without live keys. Until then the store
+     goes on asking the test server about this parcel, and could mark the real order delivered. It
+     also keeps the next order from being booked in test mode.
+  2. Do not hand out the goods on the test number. Book the parcel on the courier's own (live)
      website, with the amount the order page says is still to be collected (nothing if it is paid).
-  2. Write the courier and the real tracking number in a staff note on the order.
-  3. Tell the customer by phone or message: the store sends no email and shows no tracking number
+  3. Write the courier and the real tracking number in a staff note on the order.
+  4. Tell the customer by phone or message: the store sends no email and shows no tracking number
      for this parcel, also later.
-  4. Follow it on the courier's website. When it is delivered, mark the parcel delivered and record
+  5. Follow it on the courier's website. When it is delivered, mark the parcel delivered and record
      the payment on the order, as for any parcel booked by hand.
-  5. Set the courier's Mode to `Live`, so the next order is not booked in test mode too.
 - **Status** comes from the courier's API: the store asks every 15 minutes about parcels that
   are not yet delivered, returned or cancelled.
 - **Switching between `Sandbox` and `Live`:** a parcel is asked about and cancelled only in the

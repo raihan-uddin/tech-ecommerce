@@ -848,6 +848,40 @@ medusaIntegrationTestRunner({
         expect((await o.fulfilment()).shipped_at).toBeTruthy();
         for (const line of await quantities()) expect(line.shipped).toBe(line.quantity);
         expect(courier.calls).toEqual([]);
+        // The activity log says "booked" only when the booking was finished, not when refused.
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        expect(await audit.listAuditEntries({ action: "courier.book" })).toHaveLength(
+          results[0]!.status === 200 ? 1 : 0,
+        );
+      });
+
+      it("a saved booking that left meanwhile is not finished and not logged as booked", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const at = new Date(Date.now() - 131_000).toISOString();
+        const parcels = o.container.resolve(Modules.FULFILLMENT);
+        await parcels.updateFulfillment(o.id, {
+          metadata: {
+            courier_booking: {
+              courier: FAKE_COURIER,
+              consignment_id: "TC-OLD-2",
+              tracking_number: "TC-OLD-2",
+              status: "packed",
+              raw_status: null,
+              booked_at: at,
+              status_at: at,
+            },
+          },
+        });
+        const [finish] = await withOrderMetadataLock(o.container, o.order.id, async () => {
+          const started = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
+          await new Promise((r) => setTimeout(r, 1000));
+          await parcels.updateFulfillment(o.id, { shipped_at: new Date() });
+          return [started]; // in a list: a promise returned bare would be waited for in the lock
+        });
+        expect((await finish!).status).toBe(400);
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        expect(await audit.listAuditEntries({ action: "courier.book" })).toEqual([]);
       });
 
       it("a test booking that never finished is not shipped by hand with any number", async () => {

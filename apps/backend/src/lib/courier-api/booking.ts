@@ -547,6 +547,7 @@ export async function bookFulfilment(
     throw invalid(alreadyBooked(booking.tracking_number));
   }
   if (booking && !!booking.sandbox !== provider.sandbox) throw invalid(OTHER_MODE);
+  const isNew = !booking;
   if (!booking) {
     // Medusa merges metadata on update, so the marker is cleared with null, not by leaving it out.
     const metadata = { ...(f.metadata ?? {}), courier_booking_pending: null };
@@ -625,25 +626,25 @@ export async function bookFulfilment(
   // A test booking moves the order like a real one, but its number never goes on the shipment:
   // the customer gets no shipped email and no tracking number. Staff see it on the order page.
   const real = !booking.sandbox;
+  const { consignment_id, tracking_number, courier } = booking;
   // Names and the courier's ids only: no address, phone or keys.
-  await recordAudit(container, {
-    actor: input.actor,
-    action: "courier.book",
-    entity_type: "fulfillment",
-    entity_id: f.id,
-    after: {
-      order_id: order.id,
-      courier: booking.courier,
-      consignment_id: booking.consignment_id,
-      tracking_number: booking.tracking_number,
-    },
-  });
+  const audit = () =>
+    recordAudit(container, {
+      actor: input.actor,
+      action: "courier.book",
+      entity_type: "fulfillment",
+      entity_id: f.id,
+      after: { order_id: order.id, courier, consignment_id, tracking_number },
+    });
+  // The courier has the parcel now, whatever happens next. A saved booking is only finished here:
+  // recorded once it is certain that it still can be.
+  if (isNew) await audit();
   // Under the lock that shipping by hand holds: two shipments of one parcel at once leave the
   // order's shipped quantity wrong. The locks of `withBookingLock` are other keys, and nothing in
   // the workflow takes this one, so it is taken once.
-  const { tracking_number, courier } = booking;
   await withOrderMetadataLock(container, order.id, async () => {
     await refuseGone();
+    if (!isNew) await audit();
     await createOrderShipmentWorkflow(container).run({
       input: {
         order_id: order.id,
