@@ -1226,7 +1226,11 @@ medusaIntegrationTestRunner({
             expect(await cart.ownOrders()).toHaveLength(0);
             const line = logged().find((l) => l.includes("COULD NOT BE PLACED"));
             expect(line).toContain(`reference ${cart.ref}: call the customer`);
-            expect(line).not.toMatch(/example\.test|Shopper|01700000000/);
+            // Why: the step and the kind of error, not its text.
+            expect(logged().find((l) => l.includes("not placed as an order"))).toMatch(
+              new RegExp(`reference ${cart.ref}, failed: [\\w-]+ \\(\\w+\\)$`),
+            );
+            expect(logged().join("\n")).not.toMatch(/example\.test|Shopper|01700000000/);
           });
 
           it("not paid, and the order could not be placed anyway: a new cart, nothing for staff", async () => {

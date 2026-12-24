@@ -249,8 +249,12 @@ const recent = new Map<string, { at: number; renewed: RenewedCart }>();
 /** What the workflow engine tells about a cart's completion. */
 type Completed = {
   transaction: { hasFinished(): boolean };
-  errors?: { error?: { message?: string } }[];
+  errors?: { action?: string; handlerType?: string; error?: Failure }[];
 };
+type Failure = { message?: string; name?: string; type?: string; code?: string };
+
+/** What went wrong, for the log. Never the message: a database error can hold customer data. */
+const kindOf = (e?: Failure) => e?.type ?? e?.code ?? e?.name ?? "unknown";
 
 /** Medusa's answer when the gateway was asked and has not said "paid". */
 const NOT_AUTHORIZED = /not authorized with the provider/i;
@@ -269,13 +273,17 @@ async function settlePayment(
   cart: CartRow,
 ): Promise<"done" | "late" | "busy" | "unplaced"> {
   const refs = gatewayPayments(cart).map((s) => s.id);
+  let failed: string[] = [];
   const run = await inTime<{ result: Completed | null }>(
     scope
       .resolve(Modules.WORKFLOW_ENGINE)
       .run(completeCartWorkflowId, { input: { id: cart.id }, throwOnError: false })
       .then(
         (result: Completed) => ({ result }),
-        () => ({ result: null }),
+        (err: Failure) => {
+          failed = [`not started (${kindOf(err)})`];
+          return { result: null };
+        },
       ),
     SETTLE_MS,
   );
@@ -286,6 +294,13 @@ async function settlePayment(
     if (!result.transaction.hasFinished()) return "busy";
     if (!result.errors?.length) return "done";
     asked = NOT_AUTHORIZED.test(String(result.errors[0]?.error?.message));
+    const undo = result.errors.filter((e) => e.handlerType === "compensate");
+    // "Not paid" with everything undone is the normal case and needs no line.
+    if (!asked || undo.length) {
+      failed = result.errors.map(
+        (e) => `${undo.includes(e) ? "undo of " : ""}${e.action} (${kindOf(e.error)})`,
+      );
+    }
     const after = await readCart(scope, cart.id, ["payment_collection.payment_sessions.data"]);
     sessions = after?.payment_collection?.payment_sessions ?? [];
   }
@@ -297,6 +312,12 @@ async function settlePayment(
         refs.map(sessionRef).join(", "),
     ),
   );
+  if (failed.length) {
+    logger.warn(
+      `[payments] old cart not placed as an order, reference ${refs.map(sessionRef).join(", ")}, ` +
+        `failed: ${failed.join(", ")}`,
+    );
+  }
   let unplaced = false;
   for (const id of refs) {
     const session = sessions.find((s) => s?.id === id);
