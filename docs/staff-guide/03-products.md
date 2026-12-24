@@ -41,6 +41,8 @@ Open the card **Model, warranty and key specs**:
 
 Save. The product page and the home page follow within a minute.
 
+**Safety words.** An orange note appears under a text about fire doors, emergency exits, "fail-safe" or what a lock does in a power cut. Never write that a lock or bracket is for fire doors or gives a safe way out. Write what a lock does in a power cut only if the maker's sheet for that model says so. The note does not stop you from saving. For the English name and description, it is at the top of the card **Our notes on this product**.
+
 ## Bulk prices (price falls with quantity)
 
 Only on shops where this is switched on (Arvex). Open the product, open the **variant**, find the card **Bulk prices**:

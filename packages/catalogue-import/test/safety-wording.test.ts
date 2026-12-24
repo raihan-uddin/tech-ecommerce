@@ -2,12 +2,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { powerCutWordings, safetyWordings } from "@technova/clients/safety-wording";
 import { describe, expect, it } from "vitest";
 import { loadOwnCopy } from "../src/copy.ts";
 import { draftRowProblems } from "../src/copy-drafts.ts";
 import { parseCsv } from "../src/csv.ts";
 import { researchProblems } from "../src/research.ts";
-import { safetyWordings } from "../src/safety-wording.ts";
 import { research } from "./fixtures.ts";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -17,6 +17,13 @@ describe("safetyWordings", () => {
     "Behaviour: Fail-safe, releases when power is removed",
     "Electromagnetic lock (fail secure)",
     "A failsafe lock",
+    "The lock fails safe",
+    "A strike that fails secure",
+    "A failing safe lock",
+    "Fast exit in emergencies",
+    "Fire-safe lock",
+    "Panic exit",
+    "অগ্নি নিরাপত্তা দরজা",
     "Fail\u2011safe lock",
     "Fail\u2013safe lock",
     "Fail \u2014 safe lock",
@@ -76,6 +83,9 @@ describe("safetyWordings", () => {
     "Fireproof document cabinet",
     "Fireproof cabinet with a digital lock",
     "Emergency exit sign light",
+    "Emergency release break-glass button",
+    "Fire safe with a digital lock",
+    "অগ্নি নিরাপত্তা নিয়ম",
     "Fire exit sign",
     "Open the app and press the emergency button",
     "OpenWrt router for emergency backup internet",
@@ -100,6 +110,44 @@ describe("safetyWordings", () => {
       "Fail-safe",
       "fire doors",
     ]);
+  });
+});
+
+describe("powerCutWordings", () => {
+  it.each([
+    "The lock opens when the power is cut",
+    "Behaviour: Releases on power loss",
+    "Holds the door while powered, releases on power cut.",
+    "Door is unlocked during a power cut unless a backup supply is fitted",
+    "When the power goes off the lock opens",
+    "Unlocks during load-shedding",
+    "Stays locked in a power cut",
+    "Magnetic locks release when power fails",
+    "Needs constant power to stay locked",
+    "বিদ্যুৎ গেলে দরজা খুলে যায়।",
+    "বিদ্যুৎ থাকলে দরজা আটকে রাখে, বিদ্যুৎ কাটলে খুলে যায়।",
+    "বিদ্যুৎ চলে গেলে লক হয়েই থাকে",
+    "লোডশেডিংয়ে লক খুলে যায়",
+  ])("finds the claim in %s", (text) => {
+    expect(powerCutWordings(text)).not.toEqual([]);
+    expect(safetyWordings(text)).toEqual([]);
+  });
+
+  it.each([
+    "Holds the door shut while powered",
+    "Ask our team what this lock does when the power is cut",
+    "Decide first whether the door should open or stay locked when the power is cut",
+    "decide in advance whether the door opens or stays locked when the power is cut",
+    "When the power is cut, some locks open and others stay locked.",
+    "Keeps a router running during a power cut",
+    "Battery backup during power cuts",
+    "Press the button to release the door",
+    "বিদ্যুৎ থাকলে দরজা আটকে রাখে।",
+    "বিদ্যুৎ চলে গেলে দরজা খুলে যাবে, নাকি লক হয়েই থাকবে, তা আগে ঠিক করুন",
+    "বিদ্যুৎ চলে গেলে কোনো লক খুলে যায়, আবার কোনোটি লক হয়েই থাকে।",
+    "বিদ্যুৎ গেলেও রাউটার চালু থাকে",
+  ])("finds none in %s", (text) => {
+    expect(powerCutWordings(text)).toEqual([]);
   });
 });
 

@@ -2,9 +2,11 @@
  * Safety promises a shop must not make about a door lock, bracket or exit button (#1874): that it
  * is for fire doors, that it opens in a fire or gives a safe or emergency exit, or the trade words
  * fail-safe and fail-secure. What a lock does in a power cut is said in plain words ("The lock
- * opens when the power is cut"), and only when the maker says so: this cannot know that, so it
- * lets the sentence through and the person who approves the text checks it. The package builder
- * reads it from the `lock_fail_mode` attribute, whose values (`fail_safe`) this does not match.
+ * opens when the power is cut"), and only when the maker says so (`powerCutWordings`).
+ * The package builder reads it from the `lock_fail_mode` attribute, whose values (`fail_safe`) this does not match.
+ *
+ * Shared by the catalogue import and the admin (#1881). No imports here: it goes into the admin's
+ * bundle.
  *
  * Keep it narrow: a fire-resistant cable, a fireproof cabinet, an exit sign light, an SOS button
  * and "flame-retardant" are fine.
@@ -17,6 +19,8 @@ const near = (n: number) => `[^.;।\\n]{0,${n}}`;
 /** A sign or a light for an exit is a product, not a promise. */
 const NOT_A_SIGN = `(?!${GAP}(?:signs?|signage|lights?|lamps?)\\b)`;
 const NOT_A_SIGN_BN = `(?!${GAP}(?:সাইন|লাইট|বাতি|ল্যাম্প))`;
+/** A break-glass button is a product too. */
+const NOT_A_BUTTON = `(?!${GAP}(?:break|push|buttons?|switch(?:es)?|call)\\b)`;
 const FIREPROOF = `\\bfire${GAP}(?:rated|proof|resistant)\\b`;
 const NOT_A_CABLE = `(?!${near(20)}\\b(?:cables?|wires?|cabinets?|safes?|box(?:es)?)\\b)`;
 const FIREPROOF_BN = `(?:ফায়ার${GAP}(?:রেটেড|প্রুফ)|(?:অগ্নি|আগুন)${GAP}(?:রোধী|রোধক|প্রতিরোধী|নিরোধক))`;
@@ -26,12 +30,16 @@ const OPENS_BN = "(?:খুলে\\s+(?:যা|দেয়|দেবে)|খু
 
 const SAFETY_WORDING = new RegExp(
   [
-    `\\bfail${GAP}(?:safe|secure)\\b`,
+    `\\bfail(?:s|ing)?${GAP}(?:safe|secure)\\b`,
     `\\bfire${GAP}(?:exit|escape|door)s?\\b${NOT_A_SIGN}`,
     // "fire and metal doors", "metal, fire or glass doors"
     `\\bfire(?:,| and| or)${near(30)}\\bdoors\\b`,
     `\\b(?:escape|evacuation)${GAP}routes?\\b${NOT_A_SIGN}`,
-    `\\b(?:safe|emergency)${GAP}(?:emergency${GAP})?(?:door${GAP})?(?:exit|escape|egress|release|evacuation)s?\\b${NOT_A_SIGN}`,
+    `\\b(?:safe|emergency|panic)${GAP}(?:emergency${GAP})?(?:door${GAP})?(?:exit|escape|egress|evacuation)s?\\b${NOT_A_SIGN}`,
+    `\\b(?:safe|emergency)${GAP}(?:door${GAP})?release\\b${NOT_A_BUTTON}`,
+    `\\b(?:exit|escape|egress)\\b${near(20)}\\b(?:in|during|for)\\s+(?:an?\\s+|the\\s+)?emergenc(?:y|ies)\\b`,
+    // Next to the lock: a fire safe with a digital lock is another product.
+    `\\bfire${GAP}safe\\s+(?:\\w+\\s+)?(?:locks?|doors?|brackets?)\\b`,
     // Fire-rated, with a door in the same sentence, or as the word for a lock or bracket.
     `${FIREPROOF}(?=${near(40)}\\bdoors?\\b)${NOT_A_CABLE}`,
     `(?<=\\bdoors?\\b${near(40)})${FIREPROOF}${NOT_A_CABLE}`,
@@ -45,6 +53,7 @@ const SAFETY_WORDING = new RegExp(
     `ফায়ার${GAP}(?:ডোর|দরজা|এক্সিট)${NOT_A_SIGN_BN}`,
     `${FIREPROOF_BN}(?=${near(40)}${DOOR_BN})`,
     `(?<=${DOOR_BN}${near(40)})${FIREPROOF_BN}`,
+    `(?:অগ্নি|আগুন)${GAP}নিরাপত্তা${near(10)}${DOOR_BN}`,
     `(?:${URGENT_BN}|নিরাপদ)\\s+(?:এক্সিট|বহির্গমন|নির্গমন|প্রস্থান)${NOT_A_SIGN_BN}`,
     `(?:আগুন|অগ্নিকাণ্ড|ফায়ার\\s+অ্যালার্ম)${near(40)}${OPENS_BN}`,
     `${URGENT_BN}${near(40)}${DOOR_BN}${near(20)}${OPENS_BN}`,
@@ -58,15 +67,34 @@ const SAFETY_WORDING = new RegExp(
 /** Invisible characters that would split a word: zero-width ones and the soft hyphen. */
 const INVISIBLE = /\u00ad|\u200b|\u200c|\u200d|\ufeff/g;
 
-/** Every safety promise in `text` as written there, each once whatever its capitals. */
-export function safetyWordings(text: string): string[] {
-  const found = text.normalize("NFC").replace(INVISIBLE, "").match(SAFETY_WORDING) ?? [];
-  return [...new Map(found.map((w) => [w.toLowerCase(), w])).values()];
-}
+/** What a lock does without power, as a statement: true only when the maker says so. */
+const POWER_OFF = `(?:power\\s+(?:cuts?|loss|failure|outage|(?:is\\s+|goes\\s+)?(?:cut|off|lost|out|removed)|fails)|load${GAP}shedding)`;
+const POWER_OFF_BN = `(?:(?:বিদ্যুৎ|পাওয়ার|কারেন্ট)\\s+(?:চলে\\s+)?(?:গেলে|কাটলে|না\\s+থাকলে|বন্ধ\\s+হলে)|লোডশেডিং(?:য়ে|য়ের\\s+সময়))`;
+const POWER_CUT_WORDING = new RegExp(
+  [
+    // Not after "whether": that asks, it does not promise.
+    `(?<!\\bwhether\\b${near(40)})\\b(?:opens|unlocks|unlocked|releases|stays\\s+locked)\\b${near(30)}\\b${POWER_OFF}\\b`,
+    `\\b${POWER_OFF}\\b${near(30)}\\b(?:doors?|locks?|it)\\s+(?:\\w+\\s+)?(?:opens|unlocks|releases|stays\\s+locked)\\b`,
+    `\\blocks\\s+(?:open|unlock|release)\\b${near(20)}\\b${POWER_OFF}\\b`,
+    `\\bconstant\\s+power\\b${near(20)}\\block(?:ed)?\\b`,
+    // Not "কোনো লক … আবার কোনোটি" or "খুলে যাবে, নাকি": general advice and a question.
+    `${POWER_OFF_BN}(?!${near(40)}(?:কোনো|নাকি|না\\s+বন্ধ))${near(30)}(?:খুলে\\s+যা(?:য়|বে)|খোলা\\s+থাক|আনলক|লক\\s+(?:হয়েই?\\s+)?থাক)`,
+  ]
+    .join("|")
+    .normalize("NFC"),
+  "gi",
+);
 
-/** What to tell the person whose text is refused, or null when `text` makes no safety promise. */
-export function safetyProblem(field: string, text: string): string | null {
-  const words = safetyWordings(text);
-  if (!words.length) return null;
-  return `${field} says ${words.map((w) => `"${w}"`).join(", ")}. Take out the words about fire doors, emergency exits or fail-safe. Say what the lock does in a power cut only if the maker states it (#1874)`;
-}
+const matches = (text: string, words: RegExp): string[] => {
+  const found = text.normalize("NFC").replace(INVISIBLE, "").match(words) ?? [];
+  return [...new Map(found.map((w) => [w.toLowerCase(), w])).values()];
+};
+
+/** Every safety promise in `text` as written there, each once whatever its capitals. Never allowed. */
+export const safetyWordings = (text: string): string[] => matches(text, SAFETY_WORDING);
+
+/**
+ * Every statement of what a lock does in a power cut. Allowed when the maker's sheet for that model
+ * says so, which no code can know: the import lets it through and the admin warns.
+ */
+export const powerCutWordings = (text: string): string[] => matches(text, POWER_CUT_WORDING);
