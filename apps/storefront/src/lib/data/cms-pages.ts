@@ -1,5 +1,4 @@
 import "server-only";
-import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import type { Locale } from "next-intl";
 import { contentIndexable, type ContentDoc } from "../content-doc.ts";
@@ -12,30 +11,14 @@ import {
   type PagePresence,
   type ResolvedContent,
 } from "../cms/page-source.ts";
-import { cmsEnabled } from "../../payload/enabled.ts";
 import { getContentDoc, type ContentSlug } from "../content.ts";
+import { CmsUnreadable, cmsReader } from "./cms-read.ts";
 import { tags } from "./tags.ts";
 
 // Published info pages (issue 530), read by `loadPageSnapshot` and cached under `cms:pages`.
 
-async function readPages(): Promise<CmsPageSnapshot> {
-  const { getPayload } = await import("payload");
-  const { default: config } = await import("@payload-config");
-  return loadPageSnapshot(await getPayload({ config }));
-}
-
-const readCached = unstable_cache(readPages, ["cms-pages"], {
-  tags: [tags.cmsPages],
-  revalidate: 600,
-});
-
-export const cmsPages = cache(async (): Promise<CmsPageSnapshot | null> => {
-  if (!cmsEnabled()) return null;
-  return readCached().catch((err: unknown) => {
-    console.error("CMS pages read failed", err);
-    return null;
-  });
-});
+/** Throws `CmsUnreadable`: an info page then keeps its last rendered copy, and the sitemap too. */
+export const cmsPages = cache(cmsReader<CmsPageSnapshot>(tags.cmsPages, loadPageSnapshot));
 
 function presenceOf(snap: CmsPageSnapshot | null, slug: string): PagePresence {
   if (!snap) return "off";
@@ -83,6 +66,17 @@ export async function contentNav(
     }
     const doc = getContentDoc(slug as ContentSlug, locale);
     return doc ? [{ slug: slug as ContentSlug, title: doc.title }] : [];
+  });
+}
+
+/** For a page that only quotes an info page (the home page): it goes on without it. */
+export async function quotedContentPage(
+  slug: ContentSlug,
+  locale: Locale,
+): Promise<ResolvedContent> {
+  return resolveContentPage(slug, locale).catch((err: unknown) => {
+    if (err instanceof CmsUnreadable) return { outcome: "not-found" as const };
+    throw err;
   });
 }
 

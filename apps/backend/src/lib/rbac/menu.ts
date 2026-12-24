@@ -13,6 +13,7 @@ import { findRule, paramsOf, resolveNeed } from "./route-table";
 export const MENU_PAGES: Record<string, string | string[]> = {
   "/orders": "/admin/orders",
   "/order-queue": "/admin/order-queue",
+  "/cash-on-delivery": "/admin/cod-cash",
   "/shipments": "/admin/shipments",
   "/draft-orders": ["/admin/draft-orders", "/admin/customers"],
   "/products": "/admin/products",
@@ -47,6 +48,7 @@ export const MENU_PAGES: Record<string, string | string[]> = {
   "/settings/theme": "/admin/settings/theme",
   "/settings/staff-roles": "/admin/staff",
   "/settings/activity-log": "/admin/audit",
+  "/settings/system-status": "/admin/system-status",
   "/settings/tax-regions": "/admin/tax-regions",
   "/settings/return-reasons": "/admin/return-reasons",
   "/settings/refund-reasons": "/admin/refund-reasons",

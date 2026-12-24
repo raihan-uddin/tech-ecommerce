@@ -55,7 +55,7 @@ Use these words everywhere we write Bangla: storefront strings (`apps/storefront
 | memory card                        | মেমোরি কার্ড                 |                                              |
 | storage                            | স্টোরেজ                      |                                              |
 | UPS / power supply                 | UPS / পাওয়ার সাপ্লাই         |                                              |
-| signal (spec label)                | সিগন্যাল                     | values stay Latin: _IP_, _HD analog_         |
+| signal (spec label)                | সিগন্যাল                     | values: _IP_, _HD অ্যানালগ_, _হাইব্রিড_         |
 | bitrate (estimate) (spec label)    | বিটরেট (আনুমানিক)            |                                              |
 | compression (spec label)           | কম্প্রেশন                    | values stay Latin: _H.265_                   |
 | protection (spec label)            | সুরক্ষা                      | weather / impact rating, e.g. _IP67_         |
@@ -381,3 +381,4 @@ Covers text merged after the first review: payments, couriers, Theme & Layout, h
 | product (admin theme screen, feature help) | পণ্য, পণ্যের পেজ | প্রোডাক্ট | admin |
 | "do not pay again" warnings | one warning, then the next step as its own sentence ended with । | a colon between two instructions | payment return page |
 | button that confirms a risky choice | a comma: _আমি পেমেন্ট করিনি, চেকআউটে ফিরে যান_ | a colon | payment return page, courier "book again" button |
+| cash | ক্যাশ (ক্যাশে পেমেন্ট, ক্যাশ দিন) | নগদ | everywhere: নগদ reads as the wallet, which we write Nagad |

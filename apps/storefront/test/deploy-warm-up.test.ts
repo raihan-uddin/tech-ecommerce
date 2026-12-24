@@ -2,24 +2,29 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { contentPaths } from "../src/lib/content.ts";
 
 // infra/scripts/warm-up.mjs (issue 1455): deploy.sh's post-deploy warm-up reads the sitemap index
 // and its child sitemaps, then GETs the pages. On v0.25.0 it warmed only / and /bn.
 
 interface WarmUp {
+  INFO_PATHS: string[];
   locs(xml: string): string[];
   childSitemaps(indexXml: string): [string, string];
-  warmPaths(c: string, p: string, nc: number, np: number): string[];
+  warmPaths(c: string, p: string, nc: number, np: number, info?: boolean): string[];
   warmUp(
     base: string,
     host: string,
     nc: number,
     np: number,
     log?: (l: string) => void,
+    info?: boolean,
   ): Promise<string[]>;
 }
 const script = new URL("../../../infra/scripts/warm-up.mjs", import.meta.url);
-const { locs, childSitemaps, warmPaths, warmUp } = (await import(script.href)) as WarmUp;
+const { INFO_PATHS, locs, childSitemaps, warmPaths, warmUp } = (await import(
+  script.href
+)) as WarmUp;
 
 // The live shape (19 Dec): an index of six children, and urlsets with xhtml alternates.
 const INDEX = `<?xml version="1.0" encoding="UTF-8"?>
@@ -59,6 +64,20 @@ describe("warm-up.mjs", () => {
       "https://shop.test/cctv-camera",
       "https://shop.test/cctv-camera/ip-camera",
       "https://shop.test/nvr",
+    ]);
+  });
+
+  it("knows every info page of the shop, in English and Bangla (issue 586)", () => {
+    const pages = Object.values(contentPaths).flatMap((path) => [path, `/bn${path}`]);
+    expect([...INFO_PATHS].sort()).toEqual(pages.sort());
+  });
+
+  it("opens the info pages only while the shop reads them from the CMS", () => {
+    expect(warmPaths("", "", 0, 0, true)).toEqual([
+      "/",
+      "/bn",
+      "/deploy-warm-up-not-found",
+      ...INFO_PATHS,
     ]);
   });
 
@@ -134,7 +153,7 @@ describe("warm-up.mjs", () => {
     );
     expect(deploy).toContain('< "$SCRIPTS/warm-up.mjs"');
     expect(deploy).toMatch(
-      /smoke_test "\$VERSION" \|\| rollback "smoke test failed"\nwarm_up "\$VERSION"/,
+      /smoke_test "\$VERSION" \|\| rollback "smoke test failed"\ncheck_outside [^\n]*\nwarm_up "\$VERSION"/,
     );
   });
 });

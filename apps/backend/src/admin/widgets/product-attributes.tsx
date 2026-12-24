@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import {
   attributesBody,
+  enumChoices,
   fieldError,
   toField,
   type AttributeDef,
@@ -16,7 +17,14 @@ import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
-type Payload = { attributes: AttributeDef[]; values: AttributeValue[] };
+type Payload = {
+  attributes: AttributeDef[];
+  /** The door fields (issue 606) of a product that has none filled in yet. */
+  door_attributes: AttributeDef[];
+  /** Attribute ids this role may only look at. */
+  read_only: string[];
+  values: AttributeValue[];
+};
 const EMPTY = "__empty";
 
 function Field(props: {
@@ -54,7 +62,7 @@ function Field(props: {
             { value: "true", label: t({ en: "Yes", bn: "হ্যাঁ" }) },
             { value: "false", label: t({ en: "No", bn: "না" }) },
           ]
-        : (def.options ?? []).map((o) => ({ value: o.value, label: t(o.label) }));
+        : enumChoices(def, value).map((o) => ({ value: o.value, label: t(o.label) }));
     const current = value === null || value === undefined ? EMPTY : String(value);
     return (
       <Select
@@ -106,7 +114,10 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
     setFields(Object.fromEntries(q.data.attributes.map((d) => [d.id, toField(d, byId.get(d.id))])));
   }, [q.data]);
 
-  const defs = q.data?.attributes ?? [];
+  const [doorOpen, setDoorOpen] = useState(false);
+  const door = q.data?.door_attributes ?? [];
+  const readOnly = q.data?.read_only ?? [];
+  const defs = [...(q.data?.attributes ?? []), ...(doorOpen ? door : [])];
   const errors = defs.map((d) => fieldError(d, fields[d.id] ?? null)).filter(Boolean);
   const save = useMutation({
     mutationFn: () =>
@@ -151,7 +162,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
                 <Field
                   def={d}
                   value={fields[d.id] ?? null}
-                  disabled={!canEdit}
+                  disabled={!canEdit || readOnly.includes(d.id)}
                   onChange={(v) => setFields({ ...fields, [d.id]: v })}
                 />
                 {err && (
@@ -162,6 +173,32 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
               </div>
             );
           })}
+        </div>
+      )}
+      {canEdit && !doorOpen && door.length > 0 && (
+        <div className="flex flex-col items-start gap-y-1 px-6 py-4">
+          <Button size="small" variant="secondary" onClick={() => setDoorOpen(true)}>
+            {t({ en: "Show door fields", bn: "দরজার ঘরগুলো দেখান" })}
+          </Button>
+          <Help
+            en="For a lock, bracket, exit button, power supply, backup battery or terminal: the Security builder needs them."
+            bn="লক, ব্র্যাকেট, এক্সিট বাটন, পাওয়ার সাপ্লাই, ব্যাকআপ ব্যাটারি বা টার্মিনালের জন্য: সিকিউরিটি বিল্ডারের এগুলো লাগে।"
+          />
+        </div>
+      )}
+      {defs.some((d) => d.key === "door_part") && (
+        <div className="px-6 py-4">
+          {readOnly.length > 0 ? (
+            <Help
+              en="Door fields: your role can see them but not change them. Ask the Owner if something is wrong or missing."
+              bn="দরজার ঘরগুলো: আপনার রোলে এগুলো দেখা যায়, কিন্তু বদলানো যায় না। কিছু ভুল বা বাদ থাকলে মালিককে বলুন।"
+            />
+          ) : (
+            <Help
+              en="Door fields: fill them in from the maker's datasheet for this exact model. If it does not say, leave the field empty: do not guess."
+              bn="দরজার ঘরগুলো: ঠিক এই মডেলের প্রস্তুতকারকের ডেটাশিট দেখে পূরণ করুন। সেখানে না থাকলে ঘরটি খালি রাখুন: অনুমান করবেন না।"
+            />
+          )}
         </div>
       )}
       {canEdit && defs.length > 0 && (

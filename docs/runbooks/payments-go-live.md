@@ -8,7 +8,7 @@ This page is the checklist for the owner: what to get from each gateway, where t
 
 - **No refund happens by itself.** A member of staff with the refund permission checks and approves each one in admin. "Send approved refunds through …" only decides who sends the money after that: On = the shop, through the gateway; Off (the default) = staff, from the merchant panel.
 - **Off by default.** A method shows at checkout only when its card under Admin → Settings → Business & legal → **Integrations** has every required key saved **and** "Show at checkout" set to On. Until then the storefront does not list it and the server refuses to start a payment with it.
-- **Who:** a role with `integrations.keys.edit` (Owner, Developer). Each save is in the activity log with the field names only.
+- **Who:** the Owner only (`integrations.keys.edit` and `staff.manage`). Each save is in the activity log with the field names only.
 - **Keys** are stored encrypted in the database. They are never in git, never in an env file, never shown again after saving (the admin shows a mask) and never written to a log.
 - **Mode** is a setting on the same card: **Sandbox** = the gateway's test system, no real money; **Live** = real payments. Sandbox and live keys are different keys: change both the keys and the mode.
 - **One client at a time.** TMEBD and Arvex are separate installations with separate merchant accounts. Do the whole checklist on each.
@@ -138,11 +138,75 @@ The first three are in the audit log (`payment.refund_failed`, `payment.refund_u
 
 ## Nagad
 
-_Not written yet: this section comes with the Nagad pull request._
+Nagad online payment (merchant checkout), API version `v-0.2.0`, from the "Nagad Online Payment API Integration Guide" v3.3 (October 2021). Nagad gives the guide to merchants with the sandbox account and does not publish it; **ask Nagad for the current guide with the sandbox credentials and send it to us**, so the code is checked against the version Nagad supports today.
+
+**Get from Nagad** (merchant onboarding; separate sets for sandbox and live):
+
+| Admin field | What it is | Where it comes from |
+|---|---|---|
+| Merchant ID | The merchant's id for the API | Nagad's onboarding email / merchant portal |
+| Merchant private key | **Our** RSA key (2048 bit). We make the key pair on the server, give Nagad the **public** half and paste the private half here. It never leaves the server and is never sent by email or chat | Made by us: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out merchant-private.pem`, then `openssl pkey -in merchant-private.pem -pubout -out merchant-public.pem` (send only `merchant-public.pem` to Nagad; delete `merchant-private.pem` after pasting) |
+| Nagad public key | Nagad's RSA public key for the merchant | Merchant portal → key management, or the onboarding email |
+| Server public IP address | The server's public IPv4, sent with every call as `X-KM-IP-V4`. **Guide differs, ask Nagad:** the guide (5.2.2) calls that header the client's IP address. The merchant server address registered in Nagad's portal is a separate setting; enter it there too | The VPS's address (`curl -4 ifconfig.me` on the server) |
+| Request signature | Leave empty (= sha256). Set `sha1` only if Nagad's sandbox answers "Failed to verify signature" | See "Needs the real keys" |
+
+The keys can be pasted with or without their `-----BEGIN…` / `-----END…` lines. A key that cannot be read is refused when it is saved.
+
+**The order id.** Nagad gets the last 20 of our reference's 26 characters. Log lines and the refund note on the order page show those 20, exactly as Nagad's merchant panel does (`order_id` in the payment's data; `ref` is our own longer one).
+
+**Tell Nagad:** the callback address `https://<domain>/checkout/payment/return` (and `https://<domain>/bn/checkout/payment/return`), and the server's public IP.
+
+**Enter them:** Admin → Settings → Business & legal → Integrations → **Nagad (online payment)**.
+
+**Sandbox checklist** (Mode = Sandbox; Nagad gives a test wallet number, PIN and OTP with the sandbox account):
+
+- [ ] "Nagad" shows at checkout; the footer shows the Nagad mark.
+- [ ] Place an order with Nagad: the browser goes to Nagad's page showing exactly the checkout total. (Nagad's sandbox page is plain `http://sandbox.mynagad.com`; that is expected in sandbox only.)
+- [ ] Pay with the test wallet: back on the shop the order is placed and paid in admin for exactly that total; the payment's data has Nagad's reference and **no wallet number**.
+- [ ] Reload the return page, press Back: still one order, one payment.
+- [ ] Cancel on Nagad's page; enter a wrong PIN until it fails; leave the page open until Nagad times out: each time back at checkout with "Payment failed", cart kept, cash on delivery still works.
+- [ ] Pay, then close the browser before Nagad returns to the shop: **no order is placed** (Nagad has no server notification in this integration). Find the payment in Nagad's merchant panel and place the order by hand or refund it. This is the case the daily check below exists for.
+- [ ] Open `/checkout/payment/return` by hand without paying: no order.
+- [ ] Backend log has no `[payments] nagad` error line and no part of a key appears in the log.
+- [ ] Change the cart (or choose cash on delivery) while Nagad's page is still open: the log says `PAYMENT PAGE LEFT OPEN` with Nagad's order id. Look that id up in the merchant panel later: if it was paid after all, refund it there.
+- [ ] Refund part of a test order in admin: the order page says to send it from the Nagad merchant panel, with the order id to look for; the log says `REFUND NEEDED BY HAND`; send it from Nagad's merchant panel.
+
+**Refunds are always by hand for Nagad:** the guide has no refund API. Staff send the money from the merchant panel and record the refund in admin; the order page says so.
+
+**Never use sandbox mode on a live shop:** Nagad's sandbox is plain HTTP and takes no real money.
+
+**Needs the real keys** (nothing here has run against Nagad): every line above, and these points where the guide is unclear or silent, each with what to change if the sandbox disagrees:
+
+| Point | Built as | If Nagad's sandbox refuses |
+|---|---|---|
+| Request signature | SHA256withRSA (what published merchant integrations use) | The guide's text says SHA1withRSA: set Request signature = `sha1` |
+| Live API address | `https://api.mynagad.com/api/dfs` | Send us the address from the go-live email (a code change) |
+| Sandbox API address | `http://sandbox.mynagad.com:10080/remote-payment-gateway-1.0/api/dfs` | Same |
+| Sandbox port and path | Port 10080 with `/remote-payment-gateway-1.0/api/dfs` (the guide) | Ask whether port 30001 with `/api/dfs` is the current one (a code change) |
+| `X-KM-IP-V4` header (guide differs, ask Nagad) | The server's public address from the "Server public IP address" field | Ask whether it must be the shopper's address (guide 5.2.2, a code change), and check the server address registered in the portal |
+| `X-KM-Client-Type` header | Always `PC_WEB` | Ask whether phones must be sent as `MOBILE_WEB` (a code change) |
+| Initialize address | `check-out/initialize` | Ask whether it is `checkout/initialize` (a code change) |
+| Field names | We send `datetime` inside the sealed data, and read `challenge` or `random` | Ask whether it is `dateTime` (a code change) |
+| Clock | Bangladesh time from the server's clock, which must be kept right (NTP) | Error `16_0006_076`: check `timedatectl` on the server first |
+| Who makes the key pair | The client's server makes it; Nagad gets the public half | Ask whether Nagad's portal makes it instead, and then paste the private key it shows |
+| Refund API | None in the guide | Ask whether one exists now; until then refunds stay by hand |
+| Order id | The last 20 characters of our payment reference (letters and digits; Nagad allows 5 to 20) | Tell us Nagad's rule |
 
 ## Notifications from the gateway
 
-_Not written yet: this section comes with the payment notifications pull request._
+Only SSLCOMMERZ sends the server a notification (its IPN). bKash and Nagad do not in these integrations: their payments are confirmed when the shopper comes back.
+
+What the server does with a notification, in this order:
+
+1. **Rate limit** (60 per address and 5 per transaction in 15 minutes).
+2. **Signature.** No valid signature for our store, or a `&` inside a signed value: dropped, at most one warning a minute in the log (with a count), nothing kept, the gateway is not asked.
+3. **Kept once.** A signed notification is stored in the table `webhook_event` (source `payment:sslcommerz`): only the transaction ids, amount, currency, status, time and risk level, never a card, wallet, bank or name, and only fields SSLCOMMERZ signed. The same notification again does not make a second row: `deliveries` counts up and `updated_at` is the last time. Rows are deleted 90 days after the last time.
+4. **Already an order, or not ours: stop.** If the payment has its order (the shopper came back first, or this is a repeat), or was refunded or cancelled, nothing more happens: the gateway is not asked again and the order is not touched. If the payment was taken but the server stopped before the order was made, the order is placed now (log line `was taken but has no order: placing it now`). If a payment is settled without an order in any other way, the log says so: look it up in the merchant panel. If the shop has no payment with that reference any more, the log says `for a payment the shop no longer has`: look it up in the merchant panel, it may be money without an order.
+5. **Otherwise ask the gateway.** The notification's own status and amount are never used. The server asks the gateway about that transaction and accepts it only for the exact amount, as on the shopper's return. If the gateway cannot be reached, nothing changes; the same notification arriving again, or the shopper coming back, is tried again.
+
+**To see what a gateway sent** for a payment (by us, read-only, on the server): `select created_at, updated_at, deliveries, outcome, payload from webhook_event where source = 'payment:sslcommerz' and reference = '<reference>';` The reference is the payment's `ref` in admin (the gateway's transaction id on its side). `outcome`: `updated` = it led to a confirmed payment; `unchanged` = already paid, or the gateway said not paid; `ignored` = a failed, cancelled or expired attempt; `unmatched` = the shop has no such payment; `failed` = the gateway could not confirm it then; empty = the order could not be tried yet.
+
+**Checklist** (part of the SSLCOMMERZ sandbox test): after the "close the browser" payment there is one row for that reference; if SSLCOMMERZ's panel can send an IPN again, do it: the row's `deliveries` goes up while the order and its one payment stay as they are.
 
 ## After switching on
 
