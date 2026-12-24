@@ -260,6 +260,9 @@ fi
 rollback() {
   log "✖ $VERSION failed: $1"
   if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
+    off=$(compose "$PREVIOUS" exec -T postgres psql -U postgres -d payload -Atqc 'select count(*) from users where disabled' 2>/dev/null || true)
+    note=$(cms_switched_off_note "$off" "$PREVIOUS")
+    if [ -n "$note" ]; then log "$note"; fi
     log "starting previous release $PREVIOUS again"
     compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
   fi

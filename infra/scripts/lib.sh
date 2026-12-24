@@ -106,6 +106,14 @@ admin_off_problem() { # <cms users> <no mfa>
   return 0
 }
 
+# Reminder when deploy.sh starts the previous release again (docs/runbooks/rollback.md, issue 1741):
+# a release from before the CMS account switch does not know it. Prints nothing for "0", or when
+# there is no count (no CMS, or its database has no such column yet).
+cms_switched_off_note() { # <switched-off CMS accounts> <previous release>
+  [[ ${1:-} =~ ^[1-9][0-9]*$ ]] || return 0
+  echo "⚠ $1 CMS account(s) are switched off. If $2 is older than that switch, follow \"Switched-off CMS accounts\" in docs/runbooks/rollback.md now"
+}
+
 # db_app_role: the Medusa login role, the user part of DATABASE_URL (postgres://medusa:…@…), e.g.
 # "medusa". Refuses anything that is not a plain Postgres identifier.
 db_app_role() {

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 //   expect() and log() are stubbed: each expectation is printed instead of being requested.
 // - admin_off_problem: refuses ADMIN_ACCESS=off without the MFA key, while the CMS has no account
 //   (review L3), or while a staff account has no two-factor unless ADMIN_ACCESS_ALLOW_NO_MFA=yes.
+// - cms_switched_off_note: the reminder when deploy.sh rolls back by itself (issue 1741).
 
 const lib = new URL("../../../infra/scripts/lib.sh", import.meta.url).pathname;
 
@@ -125,5 +126,47 @@ describe("admin_off_problem (deploy.sh, before ADMIN_ACCESS=off goes out)", () =
   it("goes ahead with the key, a CMS account and every staff account on two-factor", () => {
     expect(check({ ...off, COMPOSE_PROFILES: "storefront,cms" }, "1", "0")).toEqual(["GO"]);
     expect(check({ ...off, COMPOSE_PROFILES: "storefront" }, "", "0")).toEqual(["GO"]);
+  });
+});
+
+describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
+  const note = (count: string) => bash(`cms_switched_off_note "${count}" v1.2.3; echo END`, {});
+
+  it("names how many accounts are switched off, the release and the runbook", () => {
+    const [line, end] = note("2");
+    expect(line).toMatch(/^⚠ 2 CMS account\(s\) are switched off\. If v1\.2\.3 is older/);
+    expect(line).toContain("docs/runbooks/rollback.md");
+    expect(end).toBe("END");
+  });
+
+  it("says nothing with none switched off, no CMS, or a database without the column", () => {
+    for (const count of ["0", "", "ERROR: column"]) expect(note(count)).toEqual(["END"]);
+  });
+
+  // The whole rollback() of deploy.sh, with Docker replaced by a stub.
+  const rollback = (psql: string) => {
+    const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
+    return bash(
+      `log() { echo "LOG $*"; }
+      compose() { echo "COMPOSE $*" >&3; case "$*" in *psql*) ${psql} ;; esac; }
+      eval "$(sed -n '/^rollback() {$/,/^}$/p' "${deploy}")"
+      VERSION=v2 PREVIOUS=v1
+      (rollback "smoke test failed") 3>&1 || echo "EXIT $?"`,
+      {},
+    ).filter((line) => !line.includes("psql"));
+  };
+
+  it("reminds before the previous release starts, and starts it whatever the count says", () => {
+    const start = [
+      "LOG starting previous release v1 again",
+      "COMPOSE v1 up -d --wait --remove-orphans",
+      "EXIT 1",
+    ];
+    const failed = "LOG ✖ v2 failed: smoke test failed";
+    const reminded = rollback("echo 1");
+    expect(reminded[1]).toMatch(/^LOG ⚠ 1 CMS account/);
+    expect([reminded[0], ...reminded.slice(2)]).toEqual([failed, ...start]);
+    expect(rollback("echo 0")).toEqual([failed, ...start]);
+    expect(rollback("return 1")).toEqual([failed, ...start]);
   });
 });

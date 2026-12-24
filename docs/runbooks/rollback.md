@@ -29,6 +29,13 @@ Rolling back one module's migration by hand (`npx medusa db:rollback <module>`, 
 - Never run the `down` of `Migration20261224190000` (module `email_change`): it deletes the table, and with it every person's choice.
 - Do not leave a release running that is older than the one that checks the table before alert and review request emails (issue 1718, part 2): it ignores the stops. If such a roll back cannot be avoided, first switch off email for back in stock, price drop and review request (admin → Settings → Notifications) and keep it off until the newer release is back.
 
+**Switched-off CMS accounts (`users.disabled`, issue 580).** A normal roll back starts the older release on the newer schema and never runs a `down`. A release from before the account switch does not know it. Before you roll back to one:
+1. In the CMS, open Staff accounts and list the accounts with "Account switched off" ticked.
+2. Set a new password on each of them, or block those people in Cloudflare Access ([cloudflare-access.md](cloudflare-access.md)).
+3. Do not change CMS roles until the newer release is back: the older one does not save the change.
+
+The stored values stay in the database and count again as soon as the newer release runs. When `deploy.sh` rolls back by itself and an account is switched off, it prints a reminder: do steps 1 and 2 right away.
+
 ## Afterwards
 - `previous-release` now names the bad version. Do not "roll back" again without reading both files.
 - Open an issue for the fix. The next release gets a new tag; never move a tag.
