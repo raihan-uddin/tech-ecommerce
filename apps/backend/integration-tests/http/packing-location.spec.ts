@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow, createStockLocationsWorkflow } from "@medusajs/medusa/core-flows";
-import { DELETED_LOCATION, packingGroups } from "../../src/admin/lib/packing";
+import { ASK_OWNER, DELETED_LOCATION, packingGroups } from "../../src/admin/lib/packing";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -269,6 +269,7 @@ medusaIntegrationTestRunner({
           });
           expect([res.status, res.data.code]).toEqual([409, "split_set"]);
           expect(res.data.message).toContain('The stock of "kit" is reserved at');
+          for (const text of Object.values(ASK_OWNER)) expect(res.data.message).toContain(text);
         }
         expect(await parcels(o.id)).toEqual([]);
 

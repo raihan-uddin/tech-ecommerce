@@ -143,9 +143,11 @@ export function packingLocation(
         code: "split_set",
         message:
           `The stock of "${set.title}" is reserved at ${set.location_ids.map(en).join(" and ")}. ` +
-          "In Inventory, move the parts and their reservation to one location, then pack. / " +
+          "In Inventory, move the parts and their reservation to one location, then pack. " +
+          "If you don't have permission for this, ask the Owner. / " +
           `"${set.title}"-এর স্টক সংরক্ষিত আছে এখানে: ${set.location_ids.map(bn).join(" ও ")}। ইনভেন্টরিতে ` +
-          "অংশগুলো ও সেগুলোর রিজার্ভেশন এক লোকেশনে আনুন, তারপর প্যাক করুন।",
+          "অংশগুলো ও সেগুলোর রিজার্ভেশন এক লোকেশনে আনুন, তারপর প্যাক করুন। " +
+          "এই কাজের অনুমতি না থাকলে Owner-কে বলুন।",
       },
     };
   }

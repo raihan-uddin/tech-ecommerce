@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Help, PageHeader } from "../components/notices";
 import { useLang } from "../lib/i18n";
 import {
+  ASK_OWNER,
   DELETED_LOCATION,
   packingGroups,
   type PackingGroups,
@@ -105,8 +106,8 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
             {line.quantity} × {line.title}
           </Text>
           <Help
-            en={`Cannot be packed yet: its stock is reserved at ${names(at, "en").join(" and ")}. In Inventory, first move the parts to one location: raise the stock there${at.includes(null) ? " and" : ","} change the location of this order's reservation${at.includes(null) ? "" : ", then lower the stock at the old location"}.`}
-            bn={`এখনো প্যাক করা যাবে না: এর স্টক সংরক্ষিত আছে এখানে: ${names(at, "bn").join(" ও ")}। আগে ইনভেন্টরিতে অংশগুলো এক লোকেশনে আনুন: সেখানে স্টক বাড়ান, এই অর্ডারের রিজার্ভেশনের লোকেশন বদলান${at.includes(null) ? "" : ", তারপর পুরোনো লোকেশনে স্টক কমান"}।`}
+            en={`Cannot be packed yet: its stock is reserved at ${names(at, "en").join(" and ")}. In Inventory, first move the parts to one location: raise the stock there${at.includes(null) ? " and" : ","} change the location of this order's reservation${at.includes(null) ? "" : ", then lower the stock at the old location"}. ${ASK_OWNER.en}`}
+            bn={`এখনো প্যাক করা যাবে না: এর স্টক সংরক্ষিত আছে এখানে: ${names(at, "bn").join(" ও ")}। আগে ইনভেন্টরিতে অংশগুলো এক লোকেশনে আনুন: সেখানে স্টক বাড়ান, এই অর্ডারের রিজার্ভেশনের লোকেশন বদলান${at.includes(null) ? "" : ", তারপর পুরোনো লোকেশনে স্টক কমান"}। ${ASK_OWNER.bn}`}
           />
         </div>
       ))}
