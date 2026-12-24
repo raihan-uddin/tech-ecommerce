@@ -1179,7 +1179,7 @@ medusaIntegrationTestRunner({
             {},
             { headers: cart.headers },
           )) as { data: { order_token: string } };
-          const seen = await api.get(`/store/orders/${order!.id}?fields=+metadata`, {
+          const seen = await api.get(`/store/orders/${order!.id}`, {
             headers: { ...cart.headers, "x-order-token": token.data.order_token },
           });
           expect(seen.data.order.metadata).toEqual({ stock_short: true });

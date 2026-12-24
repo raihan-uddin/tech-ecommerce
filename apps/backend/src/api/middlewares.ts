@@ -357,6 +357,18 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
   next();
 }
 
+/**
+ * One order answers with its `metadata`, like the list does: Medusa leaves it out here even when it
+ * is asked for, and the shop reads `pickup_ready` and `stock_short` from it. Only the public keys
+ * reach the customer (`stripPrivateOrderMetadata`).
+ */
+function withOrderMetadata(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
+  if (req.queryConfig?.fields) {
+    req.queryConfig.fields = [...new Set([...req.queryConfig.fields, "metadata"])];
+  }
+  next();
+}
+
 /** Raw body field as a rate-limit key (runs before validation, so it may be anything). */
 const bodyKey = (field: string) => (req: MedusaRequest) => [
   identifierKey((req.body as Record<string, unknown> | undefined)?.[field]),
@@ -1286,6 +1298,7 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         ownOrderOnly,
+        withOrderMetadata,
       ],
     },
     // Core order transfer and returns act on an order by id alone; the storefront uses neither
