@@ -42,7 +42,7 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
   const { t } = useLang();
   const set = (patch: Partial<AuditFilters>) => onChange({ ...f, ...patch });
   return (
-    <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3 xl:grid-cols-7">
       <div className="flex flex-col gap-y-1">
         <Label>{t({ en: "What changed", bn: "কী বদলেছে" })}</Label>
         <Select value={f.action || ALL} onValueChange={(v) => set({ action: v === ALL ? "" : v })}>
@@ -95,6 +95,26 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
               {t({ en: "Content admin", bn: "কনটেন্ট অ্যাডমিন" })}
             </Select.Item>
             <Select.Item value="system">{t({ en: "System", bn: "সিস্টেম" })}</Select.Item>
+          </Select.Content>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-y-1">
+        <Label>{t({ en: "Support access", bn: "সাপোর্ট অ্যাক্সেস" })}</Label>
+        <Select
+          value={f.support || ALL}
+          onValueChange={(v) => set({ support: (v === ALL ? "" : v) as AuditFilters["support"] })}
+        >
+          <Select.Trigger aria-label={t({ en: "Support access", bn: "সাপোর্ট অ্যাক্সেস" })}>
+            <Select.Value />
+          </Select.Trigger>
+          <Select.Content>
+            <Select.Item value={ALL}>{t({ en: "Everything", bn: "সব" })}</Select.Item>
+            <Select.Item value="true">
+              {t({ en: "Support access only", bn: "শুধু সাপোর্ট অ্যাক্সেস" })}
+            </Select.Item>
+            <Select.Item value="false">
+              {t({ en: "Without support access", bn: "সাপোর্ট অ্যাক্সেস ছাড়া" })}
+            </Select.Item>
           </Select.Content>
         </Select>
       </div>

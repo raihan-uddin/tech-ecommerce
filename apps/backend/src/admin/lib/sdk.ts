@@ -54,6 +54,12 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // workflows/staff/support-access.ts (issue 291)
+  "Support access is for accounts with the Developer role only.":
+    "সাপোর্ট অ্যাক্সেস শুধু ডেভেলপার রোলের অ্যাকাউন্টে দেওয়া যায়।",
+  "This account already has support access: end it first to give a new one.":
+    "এই অ্যাকাউন্টে সাপোর্ট অ্যাক্সেস আগে থেকেই চালু আছে। নতুন করে দিতে আগে সেটি শেষ করুন।",
+  "This account has no support access to end.": "এই অ্যাকাউন্টে এখন কোনো সাপোর্ট অ্যাক্সেস চালু নেই।",
   "An email is being sent, try again in a minute.":
     "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
   "Nothing was erased. This customer started a payment less than an hour ago, and it may still go through. Try again in an hour.":

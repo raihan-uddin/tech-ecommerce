@@ -92,7 +92,10 @@ No codes either? The Owner does the same for you.
 - Answers they gave to customer questions under their own name keep showing that name on the product pages (and to Google). To take the name off: *Reviews & questions → Questions*, type their name in the search box, and choose **Answer as: The shop** on each answer.
 - The last active Owner cannot be switched off or demoted.
 - **Have two Owners.** The second one can press **Unlock** for you and help when your phone is lost. Nobody can be invited as Owner: invite the person with another role first, then use **Change role**.
-- Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
+- **Our own support account** (Developer role) is off. When you want our help, press **Give support access** next to it, choose 1, 24 or 72 hours and write the reason (no customer names, phone numbers or addresses). It ends by itself. To end it at once, press **End now** in the same place and confirm.
+  - Support can see orders, customers and cost prices, and change products, prices, stock, orders and pages. It can never give refunds or manage staff accounts.
+  - Extra rights (integration keys, shop settings, exporting customers) are off. Tick one only when the problem needs it. It ends with the access.
+  - What support changes in the admin is marked **Support access** in the activity log. Choose *Support access only* there to see it. Changes to pages are not in the log yet.
 - The **door fields** of a product (locks, exit buttons, terminals) can be changed only by roles that may change the Builder rules: the Owner and our support. Everyone else sees them but cannot change them, also not with a CSV file. The same goes for the names and options of these fields on the **Spec attributes** page.
 
 ## Activity log

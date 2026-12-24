@@ -23,7 +23,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
    ```
    The script takes the `infra/` folder from the tag, pulls the images, backs up both databases to R2 (`db/predeploy-vX.Y.Z/`), starts the release's Postgres, Redis and Meilisearch (the database is away for some seconds), runs the Medusa migrations, starts everything and runs the smoke test. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero.
 3. **Check staging by hand:** home page, one category, one product, add to cart, a test order, sign in to the admin. Check `dc ps` shows every service healthy.
-4. **Production, after the owner's yes:**
+4. **Production, after the owner's yes:** first check that an Owner can sign in to the live admin. From the release with support access (issue 291) on, our support can sign in only after an Owner has given it access there.
    ```sh
    ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod vX.Y.Z
    ```
@@ -58,6 +58,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
   - **A step fails:** the migration and the deploy stop before the switch and the running release stays. The step runs again with the next deploy.
   - **`Failed to acquire lock for key "migration-scripts-running"`:** a migration that was killed during the steps (not one that failed) leaves Medusa's lock in Redis for up to 60 minutes, and every deploy in that time stops with this message (tried on 25 Dec 2026 with a real Redis). First make sure no migration is still running: `docker ps --filter "name=$P-medusa-server-run" --format '{{.Names}} {{.Status}}'` prints nothing, and `deploy.log` ends with `deploy.sh ended`. Then wait, or delete the lock and deploy again: `dc exec -T redis redis-cli del medusa_lock:migration-scripts-running` (prints `1`).
   - **Rule for a step that removes a right:** the step runs before the switch, while the old release still serves, and stays done after a roll back. So remove a right only in the release after the one whose code stopped needing it.
+    - `2026-12-25-support-access` (issue 291) is an exception and may run in its own release: it takes two rights (`settings.edit`, `integrations.keys.edit`) only from the Developer role, our support account, which is off in normal use. No other role loses anything. Until the switch, and after a roll back, support cannot save settings or integration keys; the Owner can.
   - **Never change, rename or reuse a released step file;** add a new one. Medusa remembers finished steps by file name.
   - To see what a shop has stored (role keys, number of staff and right keys; no names), with `dc` from [README.md](README.md):
     ```sh
