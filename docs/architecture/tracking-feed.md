@@ -59,6 +59,20 @@ inside `cancel`, while the order can still be cancelled.
 | `can_cancel`          | boolean              | The customer may still cancel the order (issue 1554)                                              |
 | `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
 | `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |
+| `returns`             | array                | Newest first: `{state, begun_at}` per return to show, see below (issue 230)                       |
+
+Each entry of `returns` (`returnStates` in `lib/order-return.ts`) has the day the return was begun
+and its `state`. It carries no id, item, note or reason: Medusa has no field where staff write a
+reason for the customer, and notes are internal.
+
+- `asked`: the customer's request, not decided yet.
+- `accepted`: staff confirmed the return. It says nothing about a refund.
+- `received`: staff received products from it, all or some.
+- `declined`: staff cancelled the request instead of confirming it.
+- `closed`: staff cancelled the return after accepting it.
+
+A declined or closed one is only shown while it is the newest. Returns that staff began are shown
+once confirmed; their drafts, and the ones they cancelled, are not.
 
 Each shipment:
 

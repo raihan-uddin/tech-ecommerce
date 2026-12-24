@@ -225,6 +225,30 @@ medusaIntegrationTestRunner({
           ).raw(sql, bindings)
         ).rows;
 
+      /** What the customer and a guest with the order's number and phone read about its returns. */
+      async function shown(orderId: string, me: Awaited<ReturnType<typeof shopper>>) {
+        resetRateLimits();
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["display_id", "shipping_address.phone"],
+          filters: { id: orderId },
+        });
+        const o = data[0] as never as { display_id: number; shipping_address: { phone: string } };
+        const mine = await api.get(`/store/orders/${orderId}/tracking`, opts(headers(me)));
+        const guest = await api.post(
+          "/store/orders/lookup",
+          { display_id: o.display_id, phone: o.shipping_address.phone },
+          opts({ "x-publishable-api-key": pk }),
+        );
+        expect([mine.status, guest.status]).toEqual([200, 200]);
+        expect(guest.data.order.returns).toEqual(mine.data.order.returns);
+        for (const r of mine.data.order.returns) {
+          // Only these two: no id, staff id, note or reason.
+          expect(r).toEqual({ state: expect.any(String), begun_at: expect.any(String) });
+        }
+        return mine.data.order.returns.map((r: { state: string }) => r.state);
+      }
+
       it("an uncaptured COD order: the request is an open return staff confirm; totals and payment untouched", async () => {
         const me = await shopper();
         const { id, itemId } = await order(me);
@@ -267,6 +291,7 @@ medusaIntegrationTestRunner({
 
         // Cash on delivery, delivered, not captured yet: one authorized collection and payment.
         const moneyBefore = await money(id);
+        expect(await shown(id, me)).toEqual([]);
         expect(moneyBefore.collections).toHaveLength(1);
         expect(moneyBefore.collections[0]).toMatchObject({ status: "authorized" });
         expect(moneyBefore.collections[0].payments).toHaveLength(1);
@@ -284,6 +309,8 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(200);
         expect(res.data).toEqual({ return: { id: expect.any(String), status: "open" } });
         const returnId = res.data.return.id as string;
+
+        expect(await shown(id, me)).toEqual(["asked"]);
 
         // Security review of PR 1680: nothing about the money or the order moved.
         expect(await money(id)).toEqual(moneyBefore);
@@ -386,6 +413,8 @@ medusaIntegrationTestRunner({
           reason: { value: "dead_on_arrival" },
         });
 
+        expect(await shown(id, me)).toEqual(["accepted"]);
+
         // One unit is left: two are refused, one more is asked for, and staff cancel that one.
         resetRateLimits();
         const tooMany = await api.post(
@@ -405,6 +434,7 @@ medusaIntegrationTestRunner({
           opts(headers(me)),
         );
         expect(second.status).toBe(200);
+        expect(await shown(id, me)).toEqual(["asked", "accepted"]);
         expect(
           (await api.delete(`/admin/returns/${second.data.return.id}/request`, opts(staff.headers)))
             .status,
@@ -415,6 +445,8 @@ medusaIntegrationTestRunner({
           items: [{ id: itemId, returnable_quantity: 1 }],
         });
         expect(await auditOf("order.return_request")).toHaveLength(2);
+
+        expect(await shown(id, me)).toEqual(["declined", "accepted"]);
 
         // Staff receive the confirmed one with Medusa's own flow: the unit is back in stock.
         expect((await post(`/admin/returns/${returnId}/receive`)).status).toBe(200);
@@ -427,6 +459,7 @@ medusaIntegrationTestRunner({
         ).toBe(200);
         expect((await post(`/admin/returns/${returnId}/receive/confirm`)).status).toBe(200);
         expect(await stocked()).toBe(9);
+        expect(await shown(id, me)).toEqual(["declined", "received"]);
 
         // Every note still held is exported once, the cancelled request's too.
         const all = await api.get(
@@ -656,9 +689,34 @@ medusaIntegrationTestRunner({
           );
           expect(cancelled.status).toBe(200);
         }
+        expect(await shown(id, me)).toEqual(["declined"]);
         const third = await api.post(path(id), body, opts(headers(me)));
         expect([third.status, third.data.reason]).toEqual([409, "request_limit"]);
         expect(await openChanges(id)).toBe(0);
+      });
+
+      it("a return staff cancel after accepting it reads as closed; their own drafts are not shown", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
+        const asked = await api.post(
+          path(id),
+          { items: [{ id: itemId, quantity: 1 }], reason_id: await reason() },
+          opts(headers(me)),
+        );
+        expect((await post(`/admin/returns/${asked.data.return.id}/request`)).status).toBe(200);
+        expect((await post(`/admin/returns/${asked.data.return.id}/cancel`)).status).toBe(200);
+        expect(await shown(id, me)).toEqual(["closed"]);
+
+        const draft = await post("/admin/returns", { order_id: id, location_id: location });
+        expect(draft.status).toBe(200);
+        expect(await shown(id, me)).toEqual(["closed"]);
+        const added = await post(`/admin/returns/${draft.data.return.id}/request-items`, {
+          items: [{ id: itemId, quantity: 1 }],
+        });
+        expect(added.status).toBe(200);
+        expect((await post(`/admin/returns/${draft.data.return.id}/request`)).status).toBe(200);
+        expect(await shown(id, me)).toEqual(["accepted"]);
       });
 
       it("refuses another customer's order, an unknown order and a visitor, all without a trace", async () => {

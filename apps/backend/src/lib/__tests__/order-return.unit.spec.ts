@@ -1,4 +1,4 @@
-import { returnView, type ReturnOrderRow } from "../order-return";
+import { returnStates, returnView, type ReturnOrderRow, type ReturnRow } from "../order-return";
 
 // The return-request rule (issue 230): window from the last delivery, quantities left.
 
@@ -142,5 +142,50 @@ describe("returnView", () => {
       block: "request_limit",
       items: [],
     });
+  });
+});
+
+describe("returnStates", () => {
+  const row = (over: Partial<ReturnRow> = {}): ReturnRow => ({
+    status: "open",
+    created_by: "cus_1",
+    created_at: DELIVERED,
+    canceled_at: null,
+    deleted_at: null,
+    ...over,
+  });
+  const state = (over: Partial<ReturnRow>, customer: string | null = "cus_1") =>
+    returnStates([row(over)], customer).map((r) => r.state);
+
+  it("each of Medusa's states has its own, and only an accepted return says accepted", () => {
+    expect(state({})).toEqual(["asked"]);
+    expect(state({ status: "requested" })).toEqual(["accepted"]);
+    expect(state({ status: "partially_received" })).toEqual(["received"]);
+    expect(state({ status: "received" })).toEqual(["received"]);
+    expect(state({ deleted_at: DELIVERED })).toEqual(["declined"]);
+    expect(state({ status: "canceled", canceled_at: DELIVERED })).toEqual(["closed"]);
+    expect(state({ status: "something new" })).toEqual([]);
+  });
+
+  it("a return staff began: only once they confirmed it, never their drafts or cancelled ones", () => {
+    const staff = { created_by: "user_1" };
+    expect(state(staff)).toEqual([]);
+    expect(state({ ...staff, deleted_at: DELIVERED })).toEqual([]);
+    expect(state({ ...staff, status: "canceled", canceled_at: DELIVERED })).toEqual([]);
+    expect(state({ ...staff, status: "requested" })).toEqual(["accepted"]);
+    // An order without a customer: nobody's own request.
+    expect(state({ created_by: null }, null)).toEqual([]);
+  });
+
+  it("newest first with its day, nothing else; an old refusal goes once there is a newer return", () => {
+    const day = (n: number) => new Date(`2026-12-1${n}T06:00:00.000Z`);
+    const old = row({ created_at: day(1), deleted_at: day(1) });
+    const accepted = row({ created_at: day(2), status: "requested" });
+    const asked = row({ created_at: day(3) });
+    expect(returnStates([old, accepted, asked], "cus_1")).toEqual([
+      { state: "asked", begun_at: "2026-12-13T06:00:00.000Z" },
+      { state: "accepted", begun_at: "2026-12-12T06:00:00.000Z" },
+    ]);
+    expect(returnStates([old], "cus_1")).toHaveLength(1);
   });
 });
