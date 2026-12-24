@@ -401,8 +401,8 @@ medusaIntegrationTestRunner({
         brevoDown = false;
         courier.state.pathaoStatus = "Delivered";
         expect(await syncCourierStatuses(o.container)).toBe(1);
-        // Out before the job's clock is ten minutes ahead: to the job it would look cut off.
-        await waitFor(() => subjects("has been delivered").length);
+        // Saved as sent before the job's clock is ten minutes ahead: to the job it would look cut off.
+        await waitFor(async () => (await rows("order-delivered"))[0]?.status === "success");
         await retryFailedEmails(o.container, new Date(Date.now() + 10 * 60_000));
         await settle();
         expect(subjects("out for delivery")).toEqual([]);
