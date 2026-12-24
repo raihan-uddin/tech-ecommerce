@@ -12,6 +12,7 @@ export type SystemStatus = {
   email_test_mode: boolean;
   email_key_unreadable: boolean;
   emails: { waiting: number; failed: number; failed_days: number } | null;
+  private_files: number | null;
 };
 
 type Badge = { label: Text; color: "green" | "orange" | "red" | "grey" };
