@@ -36,6 +36,7 @@ import {
   businessToSave,
   fullWeek,
   integrationBody,
+  integrationLocked,
   optionName,
   orderAlertErrors,
   parseEmails,
@@ -1425,10 +1426,23 @@ type Integration = {
   name: string;
   category?: string;
   configured: boolean;
+  /** Permission needed to change this one; missing from a server older than this screen. */
+  edit_requires?: string | null;
   fields: IntegrationField[];
+  last_test_at?: string | null;
+  last_test_ok?: boolean | null;
+  last_test_message?: string | null;
 };
 
-function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolean }) {
+function IntegrationCard({
+  item,
+  canEdit,
+  locked,
+}: {
+  item: Integration;
+  canEdit: boolean;
+  locked: boolean;
+}) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -1463,6 +1477,27 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
+  // "Test connection" (couriers): one harmless call with the saved keys; nothing is booked.
+  const test = useMutation({
+    mutationFn: () =>
+      apiPost<{ integration: Integration }>(`/admin/integrations/${item.slug}/test`, {}),
+    onSuccess: (res) => {
+      if (res?.integration.last_test_ok) {
+        toast.success(
+          t({
+            en: `${item.name} answered: the keys work`,
+            bn: `${item.name} সাড়া দিয়েছে: কী ঠিক আছে`,
+          }),
+        );
+      } else {
+        toast.error(
+          res?.integration.last_test_message ?? t({ en: "The test failed", bn: "টেস্ট ব্যর্থ হয়েছে" }),
+        );
+      }
+      qc.invalidateQueries({ queryKey: ["integrations"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
   return (
     <div className="flex flex-col gap-y-3 px-6 py-4">
       <div className="flex items-center gap-x-2">
@@ -1473,6 +1508,14 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
             : t({ en: "Not set up", bn: "সেট করা হয়নি" })}
         </Badge>
       </div>
+      {locked && (
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({
+            en: "Only the Owner can change this: it affects access, security messages or payments.",
+            bn: "শুধু মালিক এটি বদলাতে পারেন: এটি অ্যাক্সেস, নিরাপত্তার মেসেজ বা পেমেন্টে প্রভাব ফেলে।",
+          })}
+        </Text>
+      )}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {item.fields.map((f) => (
           <div key={f.key} className="flex flex-col gap-y-1">
@@ -1529,8 +1572,26 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
           </div>
         ))}
       </div>
+      {item.last_test_at && (
+        <Text size="small" className={item.last_test_ok ? "" : "text-ui-fg-error"}>
+          {item.last_test_ok
+            ? t({ en: "Last test: the keys work", bn: "শেষ টেস্ট: কী ঠিক আছে" })
+            : `${t({ en: "Last test failed:", bn: "শেষ টেস্ট ব্যর্থ:" })} ${item.last_test_message ?? ""}`}
+        </Text>
+      )}
       {canEdit && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-x-2">
+          {item.category === "couriers" && item.configured && (
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={!!body}
+              isLoading={test.isPending}
+              onClick={() => test.mutate()}
+            >
+              {t({ en: "Test connection", bn: "সংযোগ টেস্ট করুন" })}
+            </Button>
+          )}
           <Button
             size="small"
             disabled={!body}
@@ -1558,6 +1619,7 @@ async function loadIntegrations(): Promise<{ integrations: Integration[]; pendin
 
 function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
   const { t } = useLang();
+  const { me } = usePermissions();
   const q = useQuery({ queryKey: ["integrations"], queryFn: loadIntegrations });
   return (
     <Container className="divide-y p-0">
@@ -1574,7 +1636,12 @@ function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        q.data?.integrations.map((i) => <IntegrationCard key={i.slug} item={i} canEdit={canEdit} />)
+        q.data?.integrations.map((i) => {
+          const locked = integrationLocked(me, i);
+          return (
+            <IntegrationCard key={i.slug} item={i} canEdit={canEdit && !locked} locked={locked} />
+          );
+        })
       )}
     </Container>
   );
