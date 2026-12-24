@@ -37,9 +37,11 @@ export const isPaymentCode = (code: string): code is PaymentCode =>
  * A gateway's payment page the shopper may be sent to: https only. The one exception is
  * Nagad's test system, whose page is plain HTTP; the backend returns it in sandbox mode only.
  */
-export const isGatewayPage = (url: unknown): url is string =>
-  typeof url === "string" &&
-  (url.startsWith("https://") || url.startsWith("http://sandbox.mynagad.com:"));
+export function isGatewayPage(url: unknown): url is string {
+  if (typeof url !== "string" || !URL.canParse(url)) return false;
+  const { protocol, hostname } = new URL(url);
+  return protocol === "https:" || (protocol === "http:" && hostname === "sandbox.mynagad.com");
+}
 export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undefined =>
   Object.hasOwn(ONLINE_PAYMENTS, providerId)
     ? ONLINE_PAYMENTS[providerId as keyof typeof ONLINE_PAYMENTS]
