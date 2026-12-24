@@ -2,20 +2,26 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
-import { BRAND_MODULE } from "../modules/brand";
-import type BrandModuleService from "../modules/brand/service";
 import { MEDIA_MODULE } from "../modules/media";
 import type MediaModuleService from "../modules/media/service";
-import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
-import type ShopSettingsModuleService from "../modules/shop-settings/service";
+import {
+  isPublicMediaUrl,
+  MEDIA_PLACES,
+  type ProductDocument,
+  usageKey,
+  type UsageRef,
+} from "./media-places";
 import { sniffImage, type ImageType } from "./upload-types";
+
+export { extractBannerUrls, isPublicMediaUrl, productDocuments } from "./media-places";
+export type { ProductDocument, UsageRef } from "./media-places";
 
 /**
  * Media library core logic (issue 808):
  * - Server-side magic-byte validation for images (JPEG, PNG, WebP, AVIF only; no SVG/HTML/PDF).
  * - Generated storage keys (`media-<uuid>.<ext>`) so path traversal is impossible; original
  *   filename is sanitized and kept as metadata only.
- * - Live discovery and "where used" tracking across products, brand logos, and shop banners.
+ * - Live discovery and "where used" tracking across every place of media-places.ts.
  * - Delete guard: refuses deletion while a file is referenced anywhere.
  */
 
@@ -35,13 +41,6 @@ export const LIBRARY_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/we
 
 export type MediaSource = "upload" | "product" | "banner" | "logo";
 export type AltText = { en?: string; bn?: string };
-
-export interface UsageRef {
-  type: "product" | "banner" | "logo";
-  id: string;
-  title: string;
-  handle?: string;
-}
 
 export interface MediaRecord {
   id: string;
@@ -131,24 +130,6 @@ export function generatedStorageKey(ext: string): string {
   return `media-${randomUUID()}.${ext}`;
 }
 
-/** Only allow public URLs (never private bucket, r2-private://, javascript:, or data:). */
-export function isPublicMediaUrl(url: string): boolean {
-  if (!url || typeof url !== "string") return false;
-  const trimmed = url.trim();
-  if (!trimmed || trimmed.startsWith("//")) return false;
-  if (trimmed.startsWith("/")) {
-    return !trimmed.toLowerCase().startsWith("/private/");
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-    if (parsed.pathname.toLowerCase().includes("/private/")) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Infer MIME type from a known URL extension for synced loader/banner/logo assets. */
 export function mimeFromUrl(url: string): string {
   const clean = url.split(/[?#]/)[0]!.toLowerCase();
@@ -196,44 +177,6 @@ export function normalizeAlt(alt: unknown): AltText | null {
   return { ...(en ? { en } : {}), ...(bn ? { bn } : {}) };
 }
 
-// Image fields of the home banners and campaign pages (packages/clients/src/home-banners.ts,
-// campaign-pages.ts): the desktop and phone image, and their Bangla versions.
-const BANNER_URL_KEYS = new Set(["image", "imageMobile", "imageBn", "imageMobileBn"]);
-
-/** Walk a shop_settings JSON blob (home_banners, campaign_pages) for public image URLs. */
-export function extractBannerUrls(
-  value: unknown,
-  settingKey: string,
-  fallbackTitle?: string,
-): { url: string; title: string }[] {
-  const found: { url: string; title: string }[] = [];
-  const walk = (node: unknown, label: string) => {
-    if (!node || typeof node !== "object") return;
-    if (Array.isArray(node)) {
-      node.forEach((child, idx) => walk(child, `${label} #${idx + 1}`));
-      return;
-    }
-    const obj = node as Record<string, unknown>;
-    let nextLabel = label;
-    const rawTitle = obj.title ?? obj.name ?? obj.slug;
-    if (typeof rawTitle === "string" && rawTitle.trim()) {
-      nextLabel = rawTitle.trim();
-    } else if (rawTitle && typeof rawTitle === "object" && "en" in rawTitle) {
-      const en = (rawTitle as { en?: unknown }).en;
-      if (typeof en === "string" && en.trim()) nextLabel = en.trim();
-    }
-    for (const [k, v] of Object.entries(obj)) {
-      if (typeof v === "string" && BANNER_URL_KEYS.has(k) && isPublicMediaUrl(v)) {
-        found.push({ url: v.trim(), title: nextLabel });
-      } else if (v && typeof v === "object") {
-        walk(v, nextLabel);
-      }
-    }
-  };
-  walk(value, fallbackTitle ?? settingKey);
-  return found;
-}
-
 /** Case-insensitive search across filename, alt text (EN/BN), tags, URL, and "where used" titles. */
 export function matchesMediaSearch(
   item: Pick<MediaRecord, "filename" | "url" | "alt" | "tags">,
@@ -249,7 +192,10 @@ export function matchesMediaSearch(
   if (item.tags?.some((t) => t.toLowerCase().includes(q))) return true;
   if (
     usedIn.some(
-      (u) => u.title.toLowerCase().includes(q) || (u.handle?.toLowerCase().includes(q) ?? false),
+      (u) =>
+        u.title.toLowerCase().includes(q) ||
+        (u.title_bn?.toLowerCase().includes(q) ?? false) ||
+        (u.handle?.toLowerCase().includes(q) ?? false),
     )
   ) {
     return true;
@@ -265,37 +211,11 @@ type DiscoveredAsset = {
   alt: AltText | null;
 };
 
-export interface ProductDocument {
-  media_id: string;
-  url: string;
-  title: { en: string; bn?: string };
-  size_bytes: number | null;
-}
-
-/** The documents a product shows (`metadata.documents`), keeping only well-formed entries. */
-export function productDocuments(metadata: unknown): ProductDocument[] {
-  const raw = (metadata as { documents?: unknown } | null | undefined)?.documents;
-  if (!Array.isArray(raw)) return [];
-  const out: ProductDocument[] = [];
-  for (const d of raw) {
-    const o = (d ?? {}) as Record<string, unknown>;
-    const t = (o.title ?? {}) as Record<string, unknown>;
-    if (typeof o.url !== "string" || typeof o.media_id !== "string" || typeof t.en !== "string") {
-      continue;
-    }
-    out.push({
-      media_id: o.media_id,
-      url: o.url,
-      title: { en: t.en, ...(typeof t.bn === "string" && t.bn ? { bn: t.bn } : {}) },
-      size_bytes: typeof o.size_bytes === "number" ? o.size_bytes : null,
-    });
-  }
-  return out;
-}
-
 /**
- * Scan products, brands, and banner settings to build a live "where used" map and discover
- * existing public media (loader product photos, staff product uploads, brand logos, banners).
+ * Reads every place of MEDIA_PLACES (media-places.ts) into a live "where used" map, and discovers
+ * public media the library does not have yet (loader product photos, staff product uploads, brand
+ * logos, banners). A place that cannot be read throws: a file is never taken for unused, and so
+ * deleted, because a read failed.
  */
 export async function collectMediaUsage(container: MedusaContainer): Promise<{
   usageByUrl: Map<string, UsageRef[]>;
@@ -303,111 +223,26 @@ export async function collectMediaUsage(container: MedusaContainer): Promise<{
 }> {
   const usageByUrl = new Map<string, UsageRef[]>();
   const discovered = new Map<string, DiscoveredAsset>();
-
-  const addUsage = (url: string, ref: UsageRef, asset?: DiscoveredAsset) => {
-    if (!isPublicMediaUrl(url)) return;
-    const list = usageByUrl.get(url) ?? [];
-    if (!list.some((u) => u.type === ref.type && u.id === ref.id)) {
-      list.push(ref);
-      usageByUrl.set(url, list);
-    }
-    if (asset && !discovered.has(url)) discovered.set(url, asset);
-  };
-
-  // 1. Products (images + thumbnail)
-  const productService = container.resolve(Modules.PRODUCT);
-  const products = await productService.listProducts(
-    {},
-    {
-      relations: ["images"],
-      select: ["id", "title", "handle", "thumbnail", "metadata"],
-      take: 5000,
-    },
-  );
-  for (const prod of products) {
-    const ref: UsageRef = {
-      type: "product",
-      id: prod.id,
-      title: prod.title || prod.handle || prod.id,
-      handle: prod.handle ?? undefined,
-    };
-    // PDF documents attached to the product (`metadata.documents`): usage only, they are added
-    // to the library by upload, never discovered.
-    for (const doc of productDocuments(prod.metadata)) addUsage(doc.url, ref);
-    for (const img of prod.images ?? []) {
-      if (!img?.url) continue;
-      const altEn =
-        img.metadata && typeof img.metadata === "object" && typeof img.metadata.alt === "string"
-          ? img.metadata.alt
-          : undefined;
-      addUsage(img.url, ref, {
-        url: img.url,
-        thumbnail_url: null,
-        source: "product",
-        filename: filenameFromUrl(img.url),
-        alt: altEn ? { en: altEn } : null,
-      });
-    }
-    if (prod.thumbnail) {
-      addUsage(prod.thumbnail, ref, {
-        url: prod.thumbnail,
-        thumbnail_url: null,
-        source: "product",
-        filename: filenameFromUrl(prod.thumbnail),
-        alt: null,
-      });
-    }
-  }
-
-  // 2. Brands (logo_url)
-  try {
-    const brandService = container.resolve<BrandModuleService>(BRAND_MODULE);
-    const brands = await brandService.listBrands({}, { take: 1000 });
-    for (const b of brands) {
-      if (!b.logo_url) continue;
-      addUsage(
-        b.logo_url,
-        { type: "logo", id: b.id, title: b.name, handle: b.handle },
-        {
-          url: b.logo_url,
+  for (const read of Object.values(MEDIA_PLACES)) {
+    for (const { url, ref, asset } of await read(container)) {
+      if (!isPublicMediaUrl(url)) continue;
+      const key = usageKey(url);
+      const list = usageByUrl.get(key) ?? [];
+      if (!list.some((u) => u.type === ref.type && u.id === ref.id)) {
+        list.push(ref);
+        usageByUrl.set(key, list);
+      }
+      if (asset && !discovered.has(url)) {
+        discovered.set(url, {
+          url,
           thumbnail_url: null,
-          source: "logo",
-          filename: filenameFromUrl(b.logo_url),
-          alt: { en: `${b.name} logo` },
-        },
-      );
-    }
-  } catch {
-    // Brand module not registered in a minimal test container.
-  }
-
-  // 3. Shop banners & campaign images
-  try {
-    const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
-    for (const [key, label] of [
-      ["home_banners", "Home banner"],
-      ["campaign_pages", "Campaign page"],
-    ] as const) {
-      const value = await settings.getSetting(key);
-      if (!value) continue;
-      for (const hit of extractBannerUrls(value, key, label)) {
-        addUsage(
-          hit.url,
-          { type: "banner", id: key, title: hit.title },
-          {
-            url: hit.url,
-            thumbnail_url: null,
-            source: "banner",
-            filename: filenameFromUrl(hit.url),
-            alt: null,
-          },
-        );
+          source: asset.source,
+          filename: filenameFromUrl(url),
+          alt: asset.alt ? { en: asset.alt } : null,
+        });
       }
     }
-  } catch {
-    // Shop settings module not registered in a minimal test container.
   }
-
   return { usageByUrl, discovered };
 }
 
@@ -577,7 +412,7 @@ export function usageForItem(
   const seen = new Set<string>();
   for (const u of [item.url, item.thumbnail_url]) {
     if (!u) continue;
-    for (const ref of usageByUrl.get(u) ?? []) {
+    for (const ref of usageByUrl.get(usageKey(u)) ?? []) {
       const k = `${ref.type}:${ref.id}`;
       if (!seen.has(k)) {
         seen.add(k);
@@ -643,7 +478,7 @@ export async function getLibraryItem(
 
 /**
  * Deletes a library item and, when the library stored the file, the file itself. Refused (409)
- * while any product, brand logo or banner still shows it (decided on the live data, not on the
+ * while any place of media-places.ts still uses it (decided on the live data, not on the
  * list the admin saw earlier).
  */
 export async function deleteLibraryItem(

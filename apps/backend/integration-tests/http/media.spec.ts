@@ -286,6 +286,133 @@ medusaIntegrationTestRunner({
         expect(blocked.status).toBe(409);
       });
 
+      it("refuses to delete a file any other place uses, and names the place (issue 1970)", async () => {
+        const container = getContainer();
+        const products = container.resolve(Modules.PRODUCT);
+        const brands = container.resolve<BrandModuleService>(BRAND_MODULE);
+        const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const product = await makeProduct("Dome Camera", "dome-camera");
+        const [variant] = await products.listProductVariants({ product_id: product.id });
+        const category = await products.createProductCategories({
+          name: "Cameras",
+          metadata: { name_bn: "ক্যামেরা" },
+        });
+        const brand = await brands.createBrands({ name: "Hikvision", handle: "hikvision" });
+        const setting = async (key: string, value: Record<string, unknown>) => {
+          const row = await settings.createShopSettings({ key, value });
+          return () => settings.deleteShopSettings(row.id);
+        };
+        const productMetadata = async (metadata: Record<string, unknown>) => {
+          await products.updateProducts(product.id, { metadata });
+          return () => products.updateProducts(product.id, { metadata: {} });
+        };
+        const logo = (url: string) => ({ url, width: 512, height: 512 });
+        const asProduct = {
+          type: "product",
+          id: product.id,
+          title: "Dome Camera",
+          handle: "dome-camera",
+        };
+        const theme = (id: string, title: string, title_bn: string) => ({
+          type: "theme",
+          id,
+          title,
+          title_bn,
+        });
+
+        // Each place: puts the address there, and answers how to take it away again.
+        const places: [string, object, (url: string) => Promise<() => Promise<unknown>>][] = [
+          ...["light", "dark", "footer", "mark"].map((slot): (typeof places)[number] => [
+            `live theme, ${slot}`,
+            theme("live", "Live theme", "লাইভ থিম"),
+            (url) => setting("theme", { logos: { [slot]: logo(url) } }),
+          ]),
+          [
+            "theme draft",
+            theme("draft", "Theme draft", "থিমের খসড়া"),
+            (url) => setting("theme_draft", { value: { logos: { light: logo(url) } } }),
+          ],
+          [
+            "kept theme version",
+            theme("version-2", "Theme v2", "থিম v2"),
+            (url) =>
+              setting("theme_versions", {
+                next: 4,
+                items: [
+                  { version: 3, value: {} },
+                  { version: 2, value: { logos: { mark: logo(url) } } },
+                ],
+              }),
+          ],
+          [
+            "payment method",
+            { type: "payment", id: "bkash", title: "bKash", title_bn: "বিকাশ" },
+            (url) =>
+              setting("payments", {
+                methods: [{ code: "bkash", name: { en: "bKash", bn: "বিকাশ" }, logo: logo(url) }],
+              }),
+          ],
+          ["product sharing image", asProduct, (url) => productMetadata({ og_image: url })],
+          ["product 360 photo", asProduct, (url) => productMetadata({ view_360: ["x", url] })],
+          [
+            "product spec PDF",
+            asProduct,
+            // An address with a query is the same file.
+            (url) => productMetadata({ spec_pdf: `${url}?v=2` }),
+          ],
+          [
+            "variant thumbnail",
+            asProduct,
+            async (url) => {
+              await products.updateProductVariants(variant!.id, { thumbnail: url });
+              return () => products.updateProductVariants(variant!.id, { thumbnail: null });
+            },
+          ],
+          [
+            "category sharing image",
+            {
+              type: "category",
+              id: category.id,
+              title: "Cameras",
+              title_bn: "ক্যামেরা",
+              handle: "cameras",
+            },
+            async (url) => {
+              await products.updateProductCategories(category.id, {
+                metadata: { name_bn: "ক্যামেরা", og_image: url },
+              });
+              return () => products.updateProductCategories(category.id, { metadata: {} });
+            },
+          ],
+          [
+            "brand sharing image",
+            { type: "brand", id: brand.id, title: "Hikvision", handle: "hikvision" },
+            async (url) => {
+              await brands.updateBrands({ id: brand.id, content: { og_image: url } });
+              return () => brands.updateBrands({ id: brand.id, content: null });
+            },
+          ],
+        ];
+
+        for (const [place, ref, use] of places) {
+          const [item] = (await upload([file("a.png", PNG)])).data.items as {
+            id: string;
+            url: string;
+          }[];
+          const remove = () =>
+            api.delete(`/admin/media/${item!.id}`, { headers: seo.headers, ...ok });
+          const free = await use(item!.url);
+          const blocked = await remove();
+          expect({ place, status: blocked.status, used_in: blocked.data.used_in }).toEqual({
+            place,
+            status: 409,
+            used_in: [ref],
+          });
+          await free();
+          expect({ place, status: (await remove()).status }).toEqual({ place, status: 200 });
+        }
+      });
+
       it("picks library images for a product: added after its photos, no duplicates, thumbnail when missing; audited", async () => {
         const product = await makeProduct("Plain Camera", "plain-camera");
         const up = await upload([file("a.png", PNG), file("b.jpg", JPEG)]);
