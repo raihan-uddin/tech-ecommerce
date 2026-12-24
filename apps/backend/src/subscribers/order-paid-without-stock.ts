@@ -53,6 +53,11 @@ export default async function orderPaidWithoutStock({
     reserved: true,
   });
   if (!shortages.length) return;
+  const short = new Map<string, number>();
+  for (const { line, wanted, available } of shortages) {
+    const title = line.title ?? "";
+    short.set(title, (short.get(title) ?? 0) + wanted - available);
+  }
   const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
   const [known] = await audit.listAuditEntries(
     { action: ACTION, entity_id: data.id },
@@ -71,14 +76,7 @@ export default async function orderPaidWithoutStock({
       reference: String(payment.data?.payment_id ?? payment.data?.ref),
       amount: String(payment.data?.amount),
       order: order.display_id,
-      products: shortages.map((s) => ({
-        title: [
-          ...new Set(
-            lines.filter((l) => s.variant_ids.includes(l.variant_id!)).map((l) => l.title),
-          ),
-        ].join(", "),
-        short: s.short,
-      })),
+      products: [...short].map(([title, n]) => ({ title, short: n })),
     },
     source: "system",
   });
