@@ -460,23 +460,11 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
-| `shipment` | order_id | text | linked to `order` (one order, many parcels) |
-| | fulfillment_id | text | linked to Medusa `fulfillment` |
-| | parcel_no | int | "Parcel 1 of 2" |
-| | courier | text | connector slug |
-| | consignment_id | text | indexed |
-| | service, weight_g | | |
-| | cod_amount | int | |
-| | store_status | enum | Packed, Handed to courier, In transit, At hub, Out for delivery, Delivered, Failed attempt, Returning, Returned, Cancelled |
-| | raw_status | text | |
-| | rider | json, null | name, phone, vehicle |
-| | last_location | json, null | lat, lng, at |
-| | eta_from, eta_to | timestamptz, null | |
-| | delivery_code | text, null | |
-| | proof | json, null | photo/signature URL, receiver |
-| | attempts | int | |
-| `shipment_event` | shipment_id | fk | |
-| | at, location, text, raw | | courier event log for `/track/{order}` |
+| `shipment_event` | id | text | built (#483): `shev_` + sha-256 of the parcel and the form's key, so a form sent twice is one row |
+| | fulfillment_id | text | the parcel **is** the Medusa `fulfillment` (no `shipment` table); indexed with `happened_at` |
+| | status | text, null | `at_hub`, `out_for_delivery`, `failed_attempt`; null = only a note. A new one needs a migration |
+| | branch, note, note_public | text, text, bool | at most 80 and 500 characters; a note is for staff unless `note_public` |
+| | happened_at, created_by | timestamptz, text | when it happened (not when it was typed); staff user id. `deleted_at` = withdrawn |
 | `courier_status_map` | courier | text | |
 | | raw_status | text | |
 | | store_status | enum | defaults seeded per provider |
@@ -484,7 +472,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | conditions | json | district, weight, COD amount |
 | | courier | text | fallback = next rule |
 | `cod_settlement` | courier, reference, amount, settled_at | | COD reconciliation (#499) |
-| `cod_settlement_line` | settlement_id, shipment_id, amount, fee | | |
+| `cod_settlement_line` | settlement_id, fulfillment_id, amount, fee | | |
 
 ### 2.14 `identity`: phone-unique customers (#213, #217) · LAUNCH
 | Model | Field | Type | Notes |

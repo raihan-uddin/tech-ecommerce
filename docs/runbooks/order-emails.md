@@ -20,7 +20,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | --- | --- | --- |
 | `order-placed` | up to 12 hours; once a parcel is on its way or the pickup is ready it is only the receipt, without "we'll call you" and how to pay | the order is cancelled |
 | `staff-new-order` | up to 12 hours | the order is cancelled |
-| `order-shipped`, `order-out-for-delivery`, `order-delivery-failed` | up to 12 hours | the parcel is delivered, cancelled, returning or returned, or a later one of these three is true by now (out for delivery again after a failed attempt counts as later) |
+| `order-shipped`, `order-out-for-delivery`, `order-delivery-failed` | up to 12 hours | the parcel is delivered, cancelled, returning or returned, what staff entered was withdrawn, or a later one of these three is true by now (out for delivery again after a failed attempt counts as later) |
 | `order-ready-for-pickup` | up to 12 hours | collected, cancelled, or no longer marked ready |
 | `order-delivered`, `order-canceled` | up to 12 hours | never |
 | `staff-customer-cancel` | up to 12 hours | a request to cancel, once the order is cancelled |

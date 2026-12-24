@@ -17,6 +17,8 @@ A cash on delivery (COD) order stays "New" until you record the cash. It can be 
 7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. `[screenshot]`
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
+   **What happened to the parcel?** Under **Parcel updates**, choose what happened: at the delivery branch, out for delivery, or a failed attempt. The customer sees it on the website, and gets an email when it goes out for delivery or an attempt fails. You can add a branch and a note. A note is for staff only, unless you tick **The customer sees this note**: then do not write a phone number, address or name. Wrong entry? Press **Remove** and enter it again. For a parcel booked from here with a courier, the status comes by itself and you can only add notes.
+
 ## Where is a parcel?
 
 Open **Orders → Shipments**. Every packed parcel is there, also the ones you booked by hand; showroom pickups are not. The numbers on the tabs count the parcels:

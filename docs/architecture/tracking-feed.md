@@ -54,7 +54,7 @@ inside `cancel`, while the order can still be cancelled.
 | `fulfilment`          | string               | `delivery` or `pickup`                                                                            |
 | `placed_at`           | ISO time             | Guest only                                                                                        |
 | `packed_at`           | ISO time or null     | Set by staff                                                                                      |
-| `out_for_delivery_at` | ISO time or null     | Set by staff                                                                                      |
+| `out_for_delivery_at` | ISO time or null     | Since when a parcel is out for delivery, worked out from the parcels (`lib/parcel-status.ts`, issue 483); on a delivered order the last time staff entered it |
 | `eta`                 | `YYYY-MM-DD` or null | Expected delivery day (Asia/Dhaka), set by staff                                                  |
 | `pickup_ready_at`     | ISO time or null     | Guest only; store pickup                                                                          |
 | `delivered_at`        | ISO time or null     | Latest delivery or pickup                                                                         |
@@ -74,6 +74,7 @@ Each shipment:
 | `delivered_at`      | ISO time or null |                                                                                                                                                                                                                          |
 | `courier_status`    | string or null   | Last status from the courier's API: `packed`, `handed_to_courier`, `in_transit`, `at_hub`, `out_for_delivery`, `delivered`, `failed_attempt`, `returning`, `returned`, `cancelled`. **null for a parcel booked by hand** |
 | `courier_status_at` | ISO time or null | When the courier's answer last changed                                                                                                                                                                                   |
+| `events`            | array            | What the shop's own team entered (issue 483), oldest first: `{status, at, branch, note}`. `status` is `at_hub`, `out_for_delivery`, `failed_attempt` or null (only a note); `note` only when staff marked it for the customer |
 
 `courier_status` is only filled for parcels booked through a courier API (Pathao, Steadfast),
 which are off until the owner saves merchant keys; the status job asks the courier every 15
@@ -86,7 +87,8 @@ the mobile number (`TrackOrderForm`, `parseLookup` in `apps/storefront/src/lib/o
 each parcel the page shows "Courier status: In transit · updated Dec 5, 9:05 AM" when
 `courier_status` is set (`courierStatusOf`, labels in `account.courierStatus` of
 `messages/{en,bn}.json`); nothing extra when it is null or a status the storefront has no
-wording for. The account order page does not show the courier status yet. Tests:
+wording for. Below it "Updates from our team" lists `events`, newest first, as plain text
+(`ParcelEvents`, labels in `account.parcelEvent`). The account order page shows both too. Tests:
 `apps/storefront/test/track-order.test.tsx`, `e2e/tests/track-order.spec.ts`.
 
 The progress steps (Ordered, Packed, Handed to courier, Out for delivery, Delivered) are drawn
@@ -94,12 +96,11 @@ by the storefront from the times above; the feed sends no step list.
 
 ## Not in the feed
 
-Nothing personal: no name, phone, address, email, items or amounts; no staff names or notes
-(`packed_by` and `out_for_delivery_by` stay on the order), no consignment id or raw courier
-wording.
+Nothing personal: no name, phone, address, email, items or amounts; no staff names or internal
+notes, nor that there is one (`packed_by` stays on the order), no withdrawn events, no consignment
+id or raw courier wording.
 
-The rest of issue 505 needs data the store does not keep yet (shipment model and courier
-webhooks, #856 and #486): a courier event log, ETA window, rider and GPS, delivery code, proof
+The rest of issue 505 needs data the store does not keep yet: a history of the couriers' own statuses, ETA window, rider and GPS, delivery code, proof
 of delivery, failed attempt count, return state. They will be added to each shipment as
 nullable fields when the data exists. Customer actions (reschedule, change address, delivery
 instructions, switch to pickup) and the payment summary are not built.

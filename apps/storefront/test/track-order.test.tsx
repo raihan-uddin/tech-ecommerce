@@ -126,6 +126,26 @@ describe.each([
     expect(bangla).not.toMatch(/Own delivery|কুরিয়ার:|ট্র্যাকিং নম্বর/);
   });
 
+  it("updates from our team: newest first, notes as plain text (issue 483)", () => {
+    const events = [
+      { status: "at_hub", at: "2026-12-24T03:05:00.000Z", branch: "Sylhet", note: null },
+      { status: null, at: "2026-12-24T04:00:00.000Z", branch: null, note: "<b>Call</b> us" },
+      { status: "failed_attempt", at: "2026-12-24T05:00:00.000Z", branch: null, note: null },
+      { status: "teleported", at: "2026-12-24T06:00:00.000Z", branch: null, note: null },
+    ];
+    const html = stepper("en", [shipment({ events })]);
+    expect(html).toContain("Updates from our team");
+    expect(html).toContain("At the delivery branch · Sylhet");
+    expect(html).toContain("&lt;b&gt;Call&lt;/b&gt; us");
+    expect(html).not.toContain("teleported");
+    expect(html.indexOf("Delivery attempt failed")).toBeLessThan(html.indexOf("Sylhet"));
+    const bangla = stepper("bn", [shipment({ events })]);
+    expect(bangla).toContain("আমাদের টিমের দেওয়া আপডেট");
+    expect(bangla).toContain("ডেলিভারি দেওয়া যায়নি");
+    expect(bangla).not.toMatch(/[০-৯]/);
+    expect(stepper("en", [shipment({ events: [] })])).not.toContain("parcel-events");
+  });
+
   it("shows nothing extra for a parcel booked by hand or an unknown status", () => {
     for (const s of [
       shipment({}),
