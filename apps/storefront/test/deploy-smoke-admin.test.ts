@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // deploy.sh and ADMIN_ACCESS (infra/scripts/lib.sh):
@@ -143,30 +146,53 @@ describe("cms_switched_off_note (deploy.sh, rolling back by itself)", () => {
     for (const count of ["0", "", "ERROR: column"]) expect(note(count)).toEqual(["END"]);
   });
 
-  // The whole rollback() of deploy.sh, with Docker replaced by a stub.
-  const rollback = (psql: string) => {
+  // The whole rollback() of deploy.sh, with a `docker` on the PATH that writes down each call.
+  const rollback = (count: string) => {
     const deploy = new URL("../../../infra/scripts/deploy.sh", import.meta.url).pathname;
-    return bash(
-      `log() { echo "LOG $*"; }
-      compose() { echo "COMPOSE $*" >&3; case "$*" in *psql*) ${psql} ;; esac; }
-      eval "$(sed -n '/^rollback() {$/,/^}$/p' "${deploy}")"
-      VERSION=v2 PREVIOUS=v1
-      (rollback "smoke test failed") 3>&1 || echo "EXIT $?"`,
-      {},
-    ).filter((line) => !line.includes("psql"));
+    const dir = mkdtempSync(join(tmpdir(), "rollback-"));
+    const trace = join(dir, "trace");
+    writeFileSync(
+      join(dir, "docker"),
+      `#!/usr/bin/env bash\necho "DOCKER $RELEASE \${*: 8}" >> "$TRACE"\ncase "$*" in *psql*) ${count} ;; esac\n`,
+      { mode: 0o755 },
+    );
+    try {
+      bash(
+        `log() { echo "LOG $*" >> "$TRACE"; }
+        eval "$(sed -n -e '/^release_dir() {/p' -e '/^compose() {$/,/^}$/p' -e '/^rollback() {$/,/^}$/p' "${deploy}")"
+        VERSION=v2 PREVIOUS=v1 ENV_DIR=/srv/shop ENV_FILE=/srv/shop/.env COMPOSE_PROJECT_NAME=shop
+        (rollback "smoke test failed") || echo "EXIT $?" >> "$TRACE"`,
+        { PATH: `${dir}:${process.env.PATH}`, TRACE: trace, CMS_COUNT_TIMEOUT: "1" },
+      );
+      return readFileSync(trace, "utf8").trim().split("\n");
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   };
 
-  it("reminds before the previous release starts, and starts it whatever the count says", () => {
-    const start = [
-      "LOG starting previous release v1 again",
-      "COMPOSE v1 up -d --wait --remove-orphans",
-      "EXIT 1",
-    ];
-    const failed = "LOG ✖ v2 failed: smoke test failed";
-    const reminded = rollback("echo 1");
-    expect(reminded[1]).toMatch(/^LOG ⚠ 1 CMS account/);
-    expect([reminded[0], ...reminded.slice(2)]).toEqual([failed, ...start]);
-    expect(rollback("echo 0")).toEqual([failed, ...start]);
-    expect(rollback("return 1")).toEqual([failed, ...start]);
+  const started = [
+    "LOG ✖ v2 failed: smoke test failed",
+    "LOG starting previous release v1 again",
+    "DOCKER v1 up -d --wait --remove-orphans",
+  ];
+
+  it("starts the previous release first, then counts and reminds", () => {
+    const [failed, starting, up, count, reminder, end, ...rest] = rollback("echo 1");
+    expect([failed, starting, up]).toEqual(started);
+    expect(count).toMatch(
+      /^DOCKER v1 .*statement_timeout=5000.* from public\.users where disabled$/,
+    );
+    expect(reminder).toMatch(/^LOG ⚠ 1 CMS account/);
+    expect([end, rest]).toEqual(["EXIT 1", []]);
+  });
+
+  it("ends normally without a reminder when the count is 0, fails or hangs", () => {
+    for (const count of ["echo 0", "exit 1", "sleep 60"]) {
+      const from = Date.now();
+      const lines = rollback(count);
+      expect([count, lines.slice(0, 3)]).toEqual([count, started]);
+      expect([count, lines.slice(4)]).toEqual([count, ["EXIT 1"]]);
+      expect(Date.now() - from).toBeLessThan(4000);
+    }
   });
 });
