@@ -260,7 +260,10 @@ export async function settlePayment(
   // - execute refused just now, or we only look; and
   // - no execute is open from an earlier check. bKash's answer to that one never came, so "Initiated"
   //   may become "Completed": the payment stays open, and every later check (the shopper's return,
-  //   a cancel) asks again, until the id is past its life.
+  //   a cancel) asks again, until the id is past its life. On purpose stricter than bKash's page
+  //   "Execute Payment", which lets a shop start again as soon as the query says "Initiated" 30
+  //   seconds after an execute without an answer: we cannot see whether that execute is still on
+  //   its way, and being wrong takes the shopper's money twice, or for a cart that has changed.
   // bKash's documents name only "Initiated" here; the other words are final states its other
   // products use, accepted in case this API reports them. An unknown status stays open.
   const unpaid =

@@ -366,6 +366,32 @@ test("a switched-on gateway: choose it, pay on its page, come back, order is pai
 const openPayment = (page: Page) =>
   page.getByRole("region", { name: "Your online payment is not confirmed yet" });
 
+test("Place Order pressed before the scripts are ready: checkout with the way to the payment page", async ({
+  page,
+  browser,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  // The bank refused once, so checkout opens with everything filled in, the gateway chosen too.
+  const { gateway } = await toGateway(page, isMobile);
+  await gateway("failed");
+  const plain = await browser.newContext({
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+    viewport: page.viewportSize(),
+  });
+  const early = await plain.newPage();
+  await early.goto("/checkout");
+  await expect(early.getByRole("radio", { name: PROVIDERS.sslcommerz.name })).toBeChecked();
+  await early.getByLabel(/I agree to the/).check();
+  await early.getByRole("button", { name: "Place Order" }).click();
+  await expect(early).toHaveURL(/\/checkout$/);
+  await expect(
+    openPayment(early).getByRole("link", { name: "I have not paid yet: continue to payment" }),
+  ).toHaveAttribute("href", /^https:\/\/sandbox\.sslcommerz\.com\//);
+  await plain.close();
+});
+
 test("a payment is open: the cart is locked, and the shopper cancels it, changes the cart and pays cash", async ({
   page,
   isMobile,
