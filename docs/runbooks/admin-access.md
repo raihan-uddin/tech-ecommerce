@@ -65,12 +65,98 @@ Our own support account has the Developer role and stays switched off. The Owner
 | No email arrives | Check spam; ask again after a few minutes (3 requests per email and 10 per IP in 15 minutes). If nobody's mail arrives: [order-emails.md](order-emails.md) |
 | "Too many attempts" after wrong passwords | The counters end by themselves: 15 minutes for failed logins, at most an hour for the sign-in limit. To clear one account's lock now: `~/tech-ecommerce/infra/scripts/clear-staff-lock.sh /srv/<project> <email>` on the host ([cloudflare-access.md](cloudflare-access.md) "When the owner … is locked out") |
 | Lost phone or authenticator | Use a recovery code. None left: the Owner switches the account off and on again in Roles & staff, which removes that person's two-factor setup and ends their sessions (from the release that holds PR 1610; later than v0.34.0); they sign in with their password and enrol again |
-| The **Owner** cannot receive email and has no working session | A second active Owner can do nothing to another person's password either: there is **no tested path yet**. Ask the lead; do not improvise on production. Until it exists, keep the email connector working and keep the Owner's recovery codes in the vault |
+| The **Owner** cannot sign in any more (phone and recovery codes gone, or no working email and no session) | Another active Owner switches the account off and on again: that solves the lost phone. No other Owner, or no working email: [below](#the-owner-cannot-sign-in-any-more) |
 | CMS password | *Forgot password* on the `/cms` sign-in page (10 per IP and 3 per email in 15 minutes) |
 
 Staff never see or set another person's password. A reset link issued before an account was switched off is not cancelled, but the account answers "switched off" while it is off.
 
 **Going to the release that holds PR 1705** (later than v0.35.0): every staff member signs in once more after the deploy, because older sign-ins have no session record. Scripts and API clients that use a staff token from before it are refused as well: they need a new one. Tell the staff before the deploy.
+
+## The Owner cannot sign in any more
+
+Issue 1979. For the only Owner who lost the phone **and** the recovery codes, or who has no working email and no open session. It needs somebody with access to the server, and the release that holds `grant-owner` (issue 1979; later than v0.35.2).
+
+How it works: the last active Owner cannot be switched off, so the shop gets a second Owner first. The Owner signs in with that helper account, puts their own account in order, and switches the helper account off again.
+
+### 1. Make sure it is the Owner
+
+Do nothing on the server before all of this is done.
+
+1. The request alone is never enough, however it arrives. Call back on the number in the client's private account register, never on a number given in the request.
+2. The register's recovery contact, a second person at the client, confirms it separately.
+3. Is one of the two missing, or is there any doubt? Stop and ask the lead.
+4. Two of us know about it before it starts. Write in the register, not on GitHub: the date, who asked, who confirmed, who does it.
+
+### 2. Add the helper account (on the server)
+
+**Do steps 2 to 4 in one sitting, with the Owner on the call.** Until step 4 the helper account is an Owner with a password you know, and nobody else can switch it off. When the call has to stop before step 4, the Owner first sets up two-factor sign-in on the helper account, and a time to finish goes in the register.
+
+Set `P`, `V` and `dc` as in [README.md](README.md). `H` is an address of the Owner that **works** and has no account in the admin, now or before. Type it in lower case, as sign-in expects it. Never use an account that somebody already works with: it would be Owner at once, in every open session.
+
+**a. Create the account.** The password is visible in the server's process list while this runs, so nobody else may be logged in on the server (`who`).
+
+```sh
+H=owner-second-address@example.com
+PW=$(openssl rand -hex 16)          # a one-time password
+dc run --rm --no-deps medusa-server medusa user -e "$H" -p "$PW"
+```
+
+Go on only after `User created successfully.` After any other answer do not use this address: start again at a. with another one. A failed attempt can leave an account without a role in Roles & staff: the Owner switches it off or deletes it in step 4.
+
+**b. Hand over the password** on the same call, or through the vault. Never by chat or email, and do not keep it. Without a role the account can do nothing yet.
+
+```sh
+echo "$PW"; unset PW
+```
+
+With `ADMIN_ACCESS=on` the new address must get through Cloudflare Access too: the staff sync adds it, without the sync add it by hand ([cloudflare-access.md](cloudflare-access.md)).
+
+**c. Look, without writing.**
+
+```sh
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H"
+```
+
+It lists the active Owners and the account. Compare both with the register. The account must show `role: none` and `Can sign in: yes, two-factor sign-in off`. `Refused: …` says why: no account with exactly this address, the account is switched off, or it is an Owner already.
+
+**d. Give the role**, last. Only when c. was right.
+
+```sh
+dc run --rm --no-deps medusa-server medusa exec ./src/scripts/grant-owner.js "$H" apply
+```
+
+- It ends with `… is an Owner now.` After an error, run c. again and look which role the account has before you try again.
+- Every Owner there was before gets an email. For each `NOT told by email` line, tell that person yourself.
+
+### 3. The Owner puts their account in order (on the call with you)
+
+The Owner does this, not we. First, in every case: sign in at `https://admin.<domain>/app` with the helper address and the one-time password.
+
+**Phone and codes lost, password known:**
+
+1. Settings → Roles & staff: switch the own account **off**, then **on** again. This removes the second step, ends every open session of the account, and cancels its unused reset links and the invites it sent that are still waiting (send those again later).
+2. Sign out. Sign in with the own address and password: no code is asked.
+3. In the profile, set up two-factor sign-in with the new phone, and put the new recovery codes in the vault.
+4. Sign out and in once more: now the code of the new app is asked. "Too many requests" means more than 5 two-factor steps in a minute: wait a minute.
+
+**Password forgotten and the shop sends no email:** repair the connector first (Settings → Business & legal → Integrations → transactional email). Then sign out and use *Forgot password* for the own address. Is the phone gone as well? Then do the four steps above too.
+
+**The mailbox of the own address is gone for good:** the helper account becomes the Owner's account. *Forgot password* needs the shop's email to work: if it does not, repair the connector first, as above. Then set a new password with *Forgot password*, set up two-factor sign-in, put the new recovery codes in the vault, and only then switch the **old** account off. It stays off.
+
+### 4. Finish
+
+1. Phone or password case: signed in with the own account, the Owner switches the **helper account off** in Settings → Roles & staff. An account that a failed attempt left without a role goes off too, or is deleted.
+2. Settings → Roles & staff: the list shows as Owner, switched on, only the people who should be. Check it together.
+3. Settings → Activity log: the Owner reads the new lines. `role.change` has the source *system* and no person (that was the server); then `user.disable`, `user.mfa_reset` (only when a second step was removed) and `user.enable`, by the helper account; at the end `user.disable` for the account that was switched off.
+4. Close the entry in the register: done, when, and that the Owner has checked the log.
+
+**Never switch the helper account on again:** it keeps the Owner role, and its one-time password would work again.
+
+**The second time:** the helper account of the first time still exists and is switched off, so its address cannot be used: `medusa user` fails and the script refuses it. Take another address.
+
+So that it is not needed again: a second Owner at the client, and the recovery codes in the vault.
+
+Run from start to finish on a local shop with made-up accounts on 25 Dec 2026 (phone and codes lost), the admin's steps through its API. **Unverified**: the other two cases, and all of it on a server.
 
 ## Staff sign-in log
 

@@ -10,7 +10,7 @@ import { localePath, localeUrl } from "../../../i18n/alternates.ts";
 import { asContentDoc } from "../../../lib/cms/page-source.ts";
 import { fillText, withoutTitle } from "../../../lib/content-doc.ts";
 import { contentValues, renderContent } from "../../../lib/content.ts";
-import { contentNav, resolveContentPage } from "../../../lib/data/cms-pages.ts";
+import { contentNav, resolveContentPage, unpublishedPages } from "../../../lib/data/cms-pages.ts";
 import { routes } from "../../../lib/routes.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { localBusiness } from "../../../lib/structured-data.ts";
@@ -58,6 +58,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
   const doc = asContentDoc(resolved);
   if (!doc) notFound();
   setRequestLocale(locale);
+  const hidden = await unpublishedPages();
   const [{ values, settings }, t, tCommon, tFooter, tCategory, messages] = await Promise.all([
     contentValues(locale),
     getTranslations({ locale, namespace: "contact" }),
@@ -164,7 +165,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
         )}
         // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
         dangerouslySetInnerHTML={{
-          __html: renderContent({ ...doc, body: withoutTitle(doc.body) }, values),
+          __html: renderContent({ ...doc, body: withoutTitle(doc.body) }, values, hidden),
         }}
       />
     </main>

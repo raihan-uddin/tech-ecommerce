@@ -244,7 +244,7 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
     await payload.findGlobal({ slug: "menus", depth: 0, ...read });
   }, 60_000);
 
-  it("answers the two questions deploy.sh asks (infra/scripts/cms-shop.sh)", async () => {
+  it("answers the questions deploy.sh asks (infra/scripts/cms-shop.sh)", async () => {
     const script = readFileSync(
       new URL("../../../infra/scripts/cms-shop.sh", import.meta.url),
       "utf8",
@@ -253,14 +253,20 @@ describe.skipIf(!admin)("the shop's role in the CMS database (Postgres)", () => 
     await as(shop, (client) =>
       client.query(/-c "(select 1 from public\.[^"]+)"/.exec(script)![1]!),
     );
-    // Which pages differ from the release while it cannot?
-    const pages = /-Atqc "(select coalesce\([^"]+)"/.exec(script)![1]!;
+    // Which pages are not shown, and which must stay 404, while it cannot?
+    const ask = async (after: string) => {
+      const query = new RegExp(`${after} "(select coalesce\\([^"]+)"`).exec(script)![1]!;
+      return Object.values((await root(query)).rows[0]!)[0];
+    };
+    const states = async () => [
+      await ask('pages=\\$\\(cms_list "\\$1"'),
+      await ask('list=\\$\\(cms_list "\\$1"'),
+    ];
     const { slug, id } = (await root("SELECT id, slug FROM pages WHERE _status = 'published'"))
       .rows[0]!;
-    const list = async () => Object.values((await root(pages)).rows[0]!)[0];
-    expect(await list()).toBe(`/${slug}`);
+    expect(await states()).toEqual([`/${slug}`, ""]);
     await root(`UPDATE pages SET _status = 'draft' WHERE id = ${id}`);
-    expect(await list()).toBe(`/${slug} (UNPUBLISHED in the CMS, now visible again)`);
+    expect(await states()).toEqual(["none", slug]);
     await root(`UPDATE pages SET _status = 'published' WHERE id = ${id}`);
   });
 
