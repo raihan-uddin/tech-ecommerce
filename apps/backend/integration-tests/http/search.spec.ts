@@ -12,7 +12,11 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
 import importPageContent from "../../src/scripts/import-page-content";
 import { banglaQuery } from "../../src/lib/search/bangla";
-import { reindexSearch, searchSettingsApplied } from "../../src/lib/search/sync";
+import {
+  reindexSearch,
+  searchSettingsApplied,
+  wantedSearchSettings,
+} from "../../src/lib/search/sync";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
 import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
@@ -425,31 +429,91 @@ medusaIntegrationTestRunner({
         expect(await found("আইপি ক্যামেরা")).toContain(productId);
       });
 
-      it("after an update the index gets the new settings and fields by itself (issues 2103, 2104)", async () => {
+      it("after an update the index gets the new settings and fields by itself; a rebuild that fails is repeated, one that changes nothing is not (issues 2103, 2104)", async () => {
         const container = getContainer();
-        expect(await searchSettingsApplied(container, cfg)).toBe(true);
-        // An index as the version before left it: no SKU field in the search, no Bangla spellings.
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
         const settings = `/indexes/${cfg.index}/settings`;
-        const old = await meili<{ searchableAttributes: string[]; synonyms: object }>(
-          cfg,
-          "GET",
-          settings,
-        );
-        await meili(cfg, "PATCH", settings, {
-          searchableAttributes: old.searchableAttributes.filter((a) => !a.startsWith("skus")),
-          synonyms: { সিসিটিভি: ["cctv"] },
-        });
-        const differs = async () =>
-          (await searchSettingsApplied(container, cfg)) ? undefined : true;
-        await waitFor(differs);
+        const applied = async () =>
+          searchSettingsApplied(cfg, await wantedSearchSettings(container));
+        const differs = async () => ((await applied()) ? undefined : true);
+        // An index as the version before left it: no SKU in the search, no Bangla spellings.
+        const asBefore = async () => {
+          const now = await meili<{ searchableAttributes: string[] }>(cfg, "GET", settings);
+          await meili(cfg, "PATCH", settings, {
+            searchableAttributes: now.searchableAttributes.filter((a) => !a.startsWith("skus")),
+            synonyms: { সিসিটিভি: ["cctv"] },
+          });
+          await waitFor(differs);
+        };
+        // The search server, with one request that fails once.
+        const realFetch = globalThis.fetch;
+        const failOnce = (method: string, urlPart: string) => {
+          let failed = false;
+          return jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+            if (!failed && (init?.method ?? "GET") === method && String(input).includes(urlPart)) {
+              failed = true;
+              throw new Error("search server not reachable");
+            }
+            return realFetch(input as never, init);
+          });
+        };
 
+        expect(await applied()).toBe(true);
+        await asBefore();
         await searchSettingsJob(container);
-        expect(await searchSettingsApplied(container, cfg)).toBe(true);
+        expect(await applied()).toBe(true);
         expect(await firstHit("UNV-1")).toBe(productId);
         expect(await firstHit("ইউনিভিউ")).toBe(productId);
-        // One synonym less than the list wants is a difference too.
-        await meili(cfg, "DELETE", `${settings}/synonyms`);
-        await waitFor(differs);
+
+        // Writing the documents fails once: the settings stay as before, so the next round
+        // repeats the rebuild.
+        await asBefore();
+        const errors = jest.spyOn(logger, "error");
+        let spy = failOnce("POST", "/documents?");
+        await searchSettingsJob(container);
+        spy.mockRestore();
+        expect(errors.mock.calls.map((c) => String(c[0])).join("\n")).toContain(
+          "[search] settings rebuild failed",
+        );
+        expect(await applied()).toBe(false);
+        await searchSettingsJob(container);
+        expect(await applied()).toBe(true);
+        expect(await firstHit("UNV-1")).toBe(productId);
+
+        // Writing the settings fails once: repeated too.
+        await asBefore();
+        spy = failOnce("PATCH", "/settings");
+        await searchSettingsJob(container);
+        spy.mockRestore();
+        expect(await applied()).toBe(false);
+        await searchSettingsJob(container);
+        expect(await applied()).toBe(true);
+        errors.mockRestore();
+
+        // A difference that a rebuild does not remove (the server answers with one synonym
+        // less): rebuilt once, then left alone with a warning.
+        let writes = 0;
+        const warnings = jest.spyOn(logger, "warn");
+        spy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+          const method = init?.method ?? "GET";
+          if (method === "POST" && String(input).includes("/documents?")) writes++;
+          const res = await realFetch(input as never, init);
+          if (method !== "GET" || !String(input).endsWith("/settings")) return res;
+          const body = (await res.json()) as { synonyms: Record<string, string[]> };
+          delete body.synonyms["সিসিটিভি"];
+          return Response.json(body);
+        });
+        expect(await applied()).toBe(false);
+        await searchSettingsJob(container);
+        expect(writes).toBe(1);
+        await searchSettingsJob(container);
+        await searchSettingsJob(container);
+        expect(writes).toBe(1);
+        expect(warnings.mock.calls.map((c) => String(c[0])).join("\n")).toContain(
+          "still differ after a rebuild",
+        );
+        spy.mockRestore();
+        warnings.mockRestore();
         expect(settingsJobConfig.schedule).toBe("*/5 * * * *");
       });
 

@@ -43,17 +43,27 @@ export async function syncSearchProducts(
  * Full reindex: applies the index settings, upserts every published product and removes every
  * other document. Idempotent; safe to run at any time (the scoped key cannot swap indexes, so
  * this updates in place: search keeps working throughout).
+ *
+ * `settingsLast` (the `search-settings` job): the documents are written before the settings, so
+ * an index that has the wanted settings also has every document; a run that stopped halfway
+ * still differs and is repeated.
  */
-export async function reindexSearch(container: MedusaContainer, cfg = meiliConfig()) {
+export async function reindexSearch(
+  container: MedusaContainer,
+  cfg = meiliConfig(),
+  { settingsLast = false }: { settingsLast?: boolean } = {},
+) {
   catalogueChanged();
   if (!cfg)
     throw new Error("Search is not configured: set MEILISEARCH_HOST and MEILISEARCH_API_KEY");
-  await updateSettings(cfg, indexSettings(undefined, await outOfStockListing(container)));
+  const settings = indexSettings(undefined, await outOfStockListing(container));
+  if (!settingsLast) await updateSettings(cfg, settings);
   const { docs } = await buildSearchDocuments(container);
   await upsertAll(cfg, docs);
   const keep = new Set(docs.map((d) => d.id));
   const stale = (await allDocumentIds(cfg)).filter((id) => !keep.has(id));
   await deleteDocuments(cfg, stale);
+  if (settingsLast) await updateSettings(cfg, settings);
   return { indexed: docs.length, removed: stale.length };
 }
 
@@ -84,12 +94,20 @@ function holds(want: unknown, got: unknown, ordered = false): boolean {
 }
 
 /**
+/** The settings this version wants for this shop. */
+export async function wantedSearchSettings(container: MedusaContainer) {
+  return indexSettings(undefined, await outOfStockListing(container));
+}
+
+/**
  * Whether the index has the settings this version wants (issues 2103, 2104). False after an
  * update that changed them (a new searchable field, new synonyms) and when there is no index:
  * the `search-settings` job then rebuilds it, so an update needs no step by hand.
  */
-export async function searchSettingsApplied(container: MedusaContainer, cfg: MeiliConfig) {
-  const want = indexSettings(undefined, await outOfStockListing(container));
+export async function searchSettingsApplied(
+  cfg: MeiliConfig,
+  want: Awaited<ReturnType<typeof wantedSearchSettings>>,
+) {
   const got = await meili<{ synonyms?: Record<string, string[]> }>(
     cfg,
     "GET",
