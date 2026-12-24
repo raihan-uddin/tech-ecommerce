@@ -21,7 +21,7 @@ On a customer page, the card **Customer summary** (below the Medusa sections) sh
 Every price and back-in-stock alert email has a link that stops them. If someone asks you to do it, or their link no longer works:
 
 1. Open **Customers** and go to **Stop alert emails** below the list.
-2. Type the email address the emails go to. The person does not need an account. Read it back to them: a wrong address stops the emails of someone else.
+2. Type the email address exactly as it stands in the "To" line of the email they got, including any "+" part (`name+shop@…` and `name@…` are two different addresses here). The person does not need an account. Read it back to them: a wrong address stops the emails of someone else.
 3. Stopping alerts also cancels alerts set without signing in; they cannot be brought back. Tell the person this first.
 4. Press **Stop these emails**.
 
