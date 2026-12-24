@@ -15,13 +15,18 @@ import {
   contentRoutePath,
   hasPageQuery,
   isInternalPath,
+  missingRoute,
+  NOT_FOUND_SEGMENT,
+  QUERY_SEGMENT,
 } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
-import { getTopCategoryHandles } from "./lib/top-categories.ts";
+import { categoryHandles, getTopCategoryHandles } from "./lib/top-categories.ts";
+import { productExists } from "./lib/product-exists.ts";
 import { productHandles } from "./lib/product-handles.ts";
+import { CMS_PREVIEW_COOKIE, isCmsPreviewPath } from "./lib/cms/preview-core.ts";
 import { knownGuides, knownStores } from "./lib/known-slugs.ts";
 import {
   BYPASS_COOKIE,
@@ -95,6 +100,37 @@ async function banglaOff(request: NextRequest): Promise<NextResponse | null> {
   return response;
 }
 
+/**
+ * The shop's 404 page with status 404, for a page path the catch-all route has nothing at (issue
+ * 1482, lib/query-route.ts `missingRoute`): complete server-rendered HTML in the path's locale.
+ * Any other 404 is decided by its page (notFound()), which Next answers with its error shell.
+ * After `getTopCategoryHandles()`, which loads the category list this reads.
+ */
+async function notFoundRoute(request: NextRequest): Promise<NextResponse | null> {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  // Documents only. The App Router's own requests (a navigation, or the prefetch of the language
+  // link on a 404) go to the page as before: the router drops an answer that is not 200 without
+  // reading it, which leaves the connection open. Next hides its router headers and `_rsc` from
+  // the proxy, so the browser's own Sec-Fetch-Dest tells them apart ("empty" for a fetch); a
+  // client that sends none (a crawler, curl) asks for a document.
+  const dest = request.headers.get("sec-fetch-dest");
+  if (dest && dest !== "document") return null;
+  const missing = missingRoute(
+    request.nextUrl.pathname,
+    routing.locales,
+    routing.defaultLocale,
+    categoryHandles(),
+    productHandles(),
+  );
+  if (!missing) return null;
+  if (missing.lookup !== null && (await productExists(missing.lookup)) !== false) return null;
+  const url = request.nextUrl.clone();
+  url.pathname = `/${missing.locale}/${QUERY_SEGMENT}/${NOT_FOUND_SEGMENT}`;
+  const headers = new Headers(request.headers);
+  headers.set("X-NEXT-INTL-LOCALE", missing.locale);
+  return NextResponse.rewrite(url, { request: { headers }, status: 404 });
+}
+
 /** Next's own header for a per-request page. */
 const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
@@ -129,12 +165,13 @@ async function catalogueRoute(
       );
   const path = catalogue ?? content;
   if (!path) {
+    const response = (await notFoundRoute(request)) ?? intlResponse;
     // next.config.ts lets the edge keep catalogue documents for 60 s (`edgeCacheRules`); a query
     // the page reads is never shared. This header wins over next.config's.
     if (hasPageQuery(searchParams)) {
-      intlResponse.headers.set("Cache-Control", NO_STORE);
+      response.headers.set("Cache-Control", NO_STORE);
     }
-    return intlResponse;
+    return response;
   }
   const url = request.nextUrl.clone();
   url.pathname = path;
@@ -182,14 +219,20 @@ export default async function proxy(request: NextRequest) {
   }
   // An admin's theme preview (issue 358): whatever this browser gets is its own, never shared
   // by a cache, never indexed. These win over next.config's edge `s-maxage` rules.
-  if (hasPreviewCookie(request.cookies)) {
+  // The same for a staff member's CMS draft preview (issue 580), and for its routes and page
+  // whoever asks (a visitor gets a 404 there, which must not be kept or indexed either).
+  const cmsPreview = isCmsPreviewPath(request.nextUrl.pathname);
+  if (hasPreviewCookie(request.cookies) || request.cookies.has(CMS_PREVIEW_COOKIE) || cmsPreview) {
     for (const [name, value] of Object.entries(PREVIEW_HEADERS)) response.headers.set(name, value);
     // Draft mode left over without its token (the token expired): end it, so this browser gets
     // cached pages again from the next request.
     // Not on the preview routes themselves: they set or clear it.
     if (
+      request.cookies.has(BYPASS_COOKIE) &&
       !request.cookies.has(PREVIEW_COOKIE) &&
-      !request.nextUrl.pathname.startsWith("/api/theme-preview")
+      !request.cookies.has(CMS_PREVIEW_COOKIE) &&
+      !request.nextUrl.pathname.startsWith("/api/theme-preview") &&
+      !request.nextUrl.pathname.startsWith("/api/cms-preview")
     ) {
       response.cookies.set({
         name: BYPASS_COOKIE,

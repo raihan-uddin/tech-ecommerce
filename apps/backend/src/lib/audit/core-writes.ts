@@ -226,6 +226,9 @@ export const SELF_AUDITED = [
   "/admin/demand/requests/:id",
   "/admin/reviews/:id", // review.moderate in its workflow (issue 903)
   "/admin/questions/:id", // question.answer in its workflow
+  "/admin/reviews/bulk/approve", // review.moderate per review (issue 326)
+  "/admin/review-blocks", // review_block.create in its workflow
+  "/admin/review-blocks/:id", // review_block.delete in its workflow
   "/admin/orders/:id/cod-call",
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)

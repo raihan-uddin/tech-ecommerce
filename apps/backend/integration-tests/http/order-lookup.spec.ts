@@ -35,12 +35,47 @@ medusaIntegrationTestRunner({
             },
             validateStatus: () => true,
           });
-        return { ...placed, lookup };
+        /** Staff fulfil the whole order and mark it shipped with this tracking number. */
+        const ship = async (orderId: string, trackingNumber: string) => {
+          const container = getContainer();
+          const query = container.resolve(ContainerRegistrationKeys.QUERY);
+          const manager = await staffUser(container, "order_manager");
+          const { data } = await query.graph({
+            entity: "order",
+            fields: ["items.id", "items.quantity"],
+            filters: { id: orderId },
+          });
+          const items = (
+            data[0] as unknown as { items: { id: string; quantity: number }[] }
+          ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+          await api.post(
+            `/admin/orders/${orderId}/fulfillments`,
+            { items },
+            { headers: manager.headers },
+          );
+          const { data: withF } = await query.graph({
+            entity: "order",
+            fields: ["fulfillments.id"],
+            filters: { id: orderId },
+          });
+          const fulfillmentId = (withF[0] as unknown as { fulfillments: { id: string }[] })
+            .fulfillments[0]!.id;
+          await api.post(
+            `/admin/orders/${orderId}/fulfillments/${fulfillmentId}/shipments`,
+            {
+              items,
+              labels: [{ tracking_number: trackingNumber, tracking_url: "", label_url: "" }],
+              additional_data: { courier: "pathao" },
+            },
+            { headers: manager.headers },
+          );
+          return { fulfillmentId, staff: manager.headers };
+        };
+        return { ...placed, lookup, ship };
       };
 
       it("the right number + phone shows status and tracking, with no personal data", async () => {
-        const container = getContainer();
-        const { order, lookup } = await setup();
+        const { order, lookup, ship } = await setup();
 
         const placed = await lookup({ display_id: order.display_id, phone: PHONE });
         expect(placed.status).toBe(200);
@@ -70,45 +105,16 @@ medusaIntegrationTestRunner({
         }
 
         // Shipped with a tracking number: courier and number appear.
-        const manager = await staffUser(container, "order_manager");
-        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["items.id", "items.quantity"],
-          filters: { id: order.id },
-        });
-        const items = (
-          data[0] as unknown as { items: { id: string; quantity: number }[] }
-        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
-        await api.post(
-          `/admin/orders/${order.id}/fulfillments`,
-          { items },
-          { headers: manager.headers },
-        );
-        const { data: withF } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["fulfillments.id"],
-          filters: { id: order.id },
-        });
-        const fulfillmentId = (withF[0] as unknown as { fulfillments: { id: string }[] })
-          .fulfillments[0]!.id;
-        await api.post(
-          `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
-          {
-            items,
-            labels: [{ tracking_number: "PA123", tracking_url: "", label_url: "" }],
-            additional_data: { courier: "pathao" },
-          },
-          { headers: manager.headers },
-        );
+        await ship(order.id, "PA1234");
         const shipped = await lookup({ display_id: order.display_id, phone: PHONE });
         expect(shipped.data.order).toMatchObject({
           status: "shipped",
-          shipments: [{ courier: "Pathao", tracking_number: "PA123" }],
+          shipments: [{ courier: "Pathao", tracking_number: "PA1234" }],
         });
 
         // Issue 505: the courier's tracking number + phone finds the same order. A parcel booked
         // by hand has no courier status.
-        const byNumber = await lookup({ tracking_number: " PA123 ", phone: PHONE });
+        const byNumber = await lookup({ tracking_number: " PA1234 ", phone: PHONE });
         expect(byNumber.status).toBe(200);
         expect(byNumber.data).toEqual(shipped.data);
         expect(shipped.data.order.shipments[0]).toMatchObject({
@@ -116,9 +122,9 @@ medusaIntegrationTestRunner({
           courier_status_at: null,
         });
         for (const body of [
-          { tracking_number: "PA123", phone: "01711111111" },
-          { tracking_number: "PA124", phone: PHONE },
-          { tracking_number: "pa123", phone: PHONE },
+          { tracking_number: "PA1234", phone: "01711111111" },
+          { tracking_number: "PA1235", phone: PHONE },
+          { tracking_number: "pa1234", phone: PHONE },
           { phone: PHONE },
         ]) {
           const miss = await lookup(body);
@@ -186,14 +192,111 @@ medusaIntegrationTestRunner({
         const { lookup } = await setup();
         for (let i = 0; i < 5; i++) {
           expect(
-            (await lookup({ tracking_number: "PA999", phone: `0171000000${i}` }, `198.51.100.${i}`))
-              .status,
+            (
+              await lookup(
+                { tracking_number: "PA9999", phone: `0171000000${i}` },
+                `198.51.100.${i}`,
+              )
+            ).status,
           ).toBe(404);
         }
-        const blocked = await lookup({ tracking_number: "PA999", phone: PHONE }, "198.51.100.50");
+        const blocked = await lookup({ tracking_number: "PA9999", phone: PHONE }, "198.51.100.50");
         expect(blocked.status).toBe(429);
         // Order number 999 has its own counter.
         expect((await lookup({ display_id: 999, phone: PHONE })).status).toBe(404);
+      });
+
+      // Issue 1619: hardening of the lookup by tracking number.
+      it("by tracking number: older than 60 days, a cancelled parcel and a too-short number get the same 404", async () => {
+        const { order, lookup, ship } = await setup();
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const { fulfillmentId, staff } = await ship(order.id, "PA1234");
+        const body = { tracking_number: "PA1234", phone: PHONE };
+        const miss = async (b: object) => {
+          resetRateLimits(); // 5 misses per phone
+          const res = await lookup(b);
+          expect(res.status).toBe(404);
+          expect(res.data).toEqual(NOT_FOUND);
+        };
+        expect((await lookup(body)).status).toBe(200);
+
+        // 59 days old: still found. 61 days old: gone.
+        const age = (days: number) =>
+          pg.raw(`update "order" set created_at = now() - make_interval(days => ?) where id = ?`, [
+            days,
+            order.id,
+          ]);
+        await age(59);
+        expect((await lookup(body)).status).toBe(200);
+        await age(61);
+        await miss(body);
+        await age(0);
+        expect((await lookup(body)).status).toBe(200);
+
+        // A number staff typed before the 6-character rule: never matched by the lookup, still
+        // shown on the order found by its number.
+        await pg.raw(
+          `update fulfillment_label set tracking_number = 'NA' where fulfillment_id = ?`,
+          [fulfillmentId],
+        );
+        for (const tracking_number of ["NA", "-", "PA123", " PA123 "]) {
+          await miss({ tracking_number, phone: PHONE });
+        }
+        // The rule is only for a new label: the old parcel can still be marked delivered.
+        const delivered = await api.post(
+          `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/mark-as-delivered`,
+          {},
+          { headers: staff, validateStatus: () => true },
+        );
+        expect(delivered.status).toBe(200);
+        const byOrder = await lookup({ display_id: order.display_id, phone: PHONE });
+        expect(byOrder.data.order).toMatchObject({
+          status: "delivered",
+          shipments: [{ tracking_number: "NA" }],
+        });
+        await pg.raw(
+          `update fulfillment_label set tracking_number = 'PA1234' where fulfillment_id = ?`,
+          [fulfillmentId],
+        );
+        expect((await lookup(body)).status).toBe(200);
+
+        // Our own partial index on core's label table (integrations migration).
+        const { rows } = await pg.raw(
+          `select indexdef from pg_indexes where indexname = 'IDX_technova_fulfillment_label_tracking_number'`,
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0].indexdef).toMatch(/\(tracking_number\) WHERE \(deleted_at IS NULL\)/);
+
+        // The parcel is cancelled: its number stops working.
+        await pg.raw(`update fulfillment set canceled_at = now() where id = ?`, [fulfillmentId]);
+        await miss(body);
+      });
+
+      it("an unknown tracking number and a real one with the wrong phone run the same queries", async () => {
+        const { order, lookup, ship } = await setup();
+        await ship(order.id, "PA1234");
+        const query = getContainer().resolve(ContainerRegistrationKeys.QUERY);
+        const graph = jest.spyOn(query, "graph");
+        const shape = async (body: object) => {
+          graph.mockClear();
+          expect((await lookup(body)).status).toBe(404);
+          return graph.mock.calls
+            .map(([q]) => q as unknown as { entity: string; fields: string[] })
+            .filter((q) => q.entity === "fulfillment" || q.entity === "order")
+            .map((q) => [q.entity, q.fields]);
+        };
+        try {
+          const unknown = await shape({ tracking_number: "PA9999", phone: PHONE });
+          const wrongPhone = await shape({ tracking_number: "PA1234", phone: "01711111111" });
+          expect(unknown.map(([entity]) => entity)).toEqual(["fulfillment", "order"]);
+          expect(wrongPhone).toEqual(unknown);
+          // The same for an order number that exists and one that does not.
+          expect(await shape({ display_id: order.display_id, phone: "01711111112" })).toEqual(
+            await shape({ display_id: order.display_id + 999, phone: PHONE }),
+          );
+        } finally {
+          graph.mockRestore();
+        }
       });
 
       it("429 after 30 failed tries from one IP", async () => {

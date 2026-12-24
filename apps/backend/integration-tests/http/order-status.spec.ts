@@ -79,7 +79,7 @@ medusaIntegrationTestRunner({
           `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
           {
             items: lines,
-            labels: [{ tracking_number: "PA123", tracking_url: "", label_url: "" }],
+            labels: [{ tracking_number: "PA1234", tracking_url: "", label_url: "" }],
             additional_data: { courier: "pathao" },
           },
         );
@@ -162,7 +162,7 @@ medusaIntegrationTestRunner({
         const fulfillmentId = (await statusOf(order.id, owner.headers)).order.fulfillments[0].id;
         await post(`/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`, {
           items: lines,
-          labels: [{ tracking_number: "PA124", tracking_url: "", label_url: "" }],
+          labels: [{ tracking_number: "PA1245", tracking_url: "", label_url: "" }],
         });
         await post(`/admin/orders/${order.id}/fulfillments/${fulfillmentId}/mark-as-delivered`);
         expect((await statusOf(order.id, owner.headers)).status).toBe("delivered");

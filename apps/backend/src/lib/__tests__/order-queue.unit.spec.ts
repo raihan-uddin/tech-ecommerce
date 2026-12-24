@@ -158,6 +158,26 @@ describe("order queue filters and counts (#342)", () => {
     expect(ids({ payment: "cod", delivery: "inside_dhaka" })).toEqual(["order_1", "o2"]);
   });
 
+  it('filters by courier; "none" is an order to deliver that has no courier yet', () => {
+    const shipped = toRow(
+      order({ id: "o5", fulfillments: [{ metadata: { courier: "pathao" } }] }),
+      codes,
+    );
+    const typed = toRow(
+      order({ id: "o6", fulfillments: [{ metadata: { courier: "Local Van" } }] }),
+      codes,
+    );
+    const of = (courier: string) =>
+      [...rows, shipped, typed].filter((r) => matchesFilters(r, { courier })).map((r) => r.id);
+    // A courier is asked for by code or by name; one staff typed, as typed.
+    expect(of("pathao")).toEqual(["o5"]);
+    expect(of("Pathao")).toEqual(["o5"]);
+    expect(of("Local Van")).toEqual(["o6"]);
+    expect(of("redx")).toEqual([]);
+    // The pickup order (o4) has no courier and never gets one.
+    expect(of("none")).toEqual(["order_1", "o2", "o3"]);
+  });
+
   it("counts one status per order", () => {
     expect(tabCounts(rows)).toEqual({
       all: 4,

@@ -161,16 +161,21 @@ describe("courier status on a shipment (issue 505)", () => {
 });
 
 describe("lookupInput tracking number (issue 505)", () => {
-  it("trimmed, used only without an order number, 64 characters at most", () => {
-    expect(lookupInput({ tracking_number: " PA123 ", phone: "01700000000" })).toEqual({
+  it("trimmed, used only without an order number, 6 to 64 characters", () => {
+    expect(lookupInput({ tracking_number: " PA1234 ", phone: "01700000000" })).toEqual({
       displayId: null,
-      trackingNumber: "PA123",
+      trackingNumber: "PA1234",
       phone: "01700000000",
     });
-    expect(lookupInput({ display_id: "#12", tracking_number: "PA123" }).trackingNumber).toBeNull();
-    expect(lookupInput({ display_id: "abc", tracking_number: "PA123" }).trackingNumber).toBe(
-      "PA123",
+    expect(lookupInput({ display_id: "#12", tracking_number: "PA1234" }).trackingNumber).toBeNull();
+    expect(lookupInput({ display_id: "abc", tracking_number: "PA1234" }).trackingNumber).toBe(
+      "PA1234",
     );
+    expect(lookupInput({ tracking_number: "x".repeat(64) }).trackingNumber).toHaveLength(64);
+    // Issue 1619: placeholders staff may have typed ("-", "NA") cannot be looked up.
+    for (const tracking_number of ["-", "NA", "PA123", "  PA123  "]) {
+      expect(lookupInput({ tracking_number }).trackingNumber).toBeNull();
+    }
     for (const tracking_number of ["", "   ", "x".repeat(65), 123, null]) {
       expect(lookupInput({ tracking_number }).trackingNumber).toBeNull();
     }

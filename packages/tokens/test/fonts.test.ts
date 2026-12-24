@@ -8,7 +8,10 @@ import {
   FONT_FILES,
   FONT_LICENSES,
   fontsCss,
+  INTER_FEATURES,
   TAKA,
+  textOfRange,
+  trimOptions,
   unicodeRangeOf,
 } from "../src/fonts.ts";
 import { baseCss, tailwindCss } from "../src/css.ts";
@@ -48,8 +51,31 @@ test("/bn font budget <= 120 KB: the three Bengali faces ship without hinting (i
   assert.ok(total <= 120 * 1024, `${total} bytes`);
 });
 
+const interFace = FONT_FILES.find((f) => f.family === "Inter")!;
+const trimmedInter = () =>
+  subsetFont(
+    readFileSync(pkg + interFace.from),
+    textOfRange(interFace.unicodeRange),
+    trimOptions(interFace.trim!),
+  );
+
+test("Inter ships cut to the weights and features in use, <= 32 KB (issue 1098)", async () => {
+  assert.equal(interFace.weight, "400 900");
+  assert.deepEqual(interFace.trim!.wght, { min: 400, max: 900 });
+  // tabular-nums (prices) needs tnum; the rest is what a browser applies on its own.
+  for (const f of ["kern", "calt", "ccmp", "tnum"]) assert.ok(INTER_FEATURES.includes(f), f);
+  const out = await trimmedInter();
+  // Under the budget, and not an empty shell: the Latin range with its kerning is over 20 KB.
+  assert.ok(out.length <= 32 * 1024 && out.length > 20 * 1024, `${out.length} bytes`);
+});
+
+test("textOfRange lists every character of a unicode-range", () => {
+  assert.equal(textOfRange("U+0041-0043, U+20AC"), "ABC€");
+  assert.equal(unicodeRangeOf(textOfRange("U+0131, U+0152-0153")), "U+0131, U+0152, U+0153");
+});
+
 test("English page font budget <= 120 KB (Inter + ৳ in 3 weights + Bangla UI subset)", async () => {
-  const inter = statSync(pkg + FONT_FILES[0]!.from).size;
+  const inter = (await trimmedInter()).length;
   let taka = 0;
   for (const f of FONT_FILES.filter((x) => x.subset)) {
     taka += (await subsetFont(readFileSync(pkg + f.from), f.subset!, { targetFormat: "woff2" }))

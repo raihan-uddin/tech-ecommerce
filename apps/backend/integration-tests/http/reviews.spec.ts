@@ -106,7 +106,7 @@ medusaIntegrationTestRunner({
           `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
           {
             items,
-            labels: [{ tracking_number: "T1", tracking_url: "", label_url: "" }],
+            labels: [{ tracking_number: "T10001", tracking_url: "", label_url: "" }],
             additional_data: { courier: "pathao" },
           },
           admin,
@@ -534,6 +534,353 @@ medusaIntegrationTestRunner({
           actor_user_id: sales.user.id,
           before: { status: "pending", answer: null },
           after: { status: "published", answer: "Three metres." },
+        });
+      });
+
+      /** `n` pending reviews of the product, each by another customer. */
+      const pendingReviews = (n: number, from = 0) =>
+        Promise.all(
+          Array.from({ length: n }, (_, k) => k + from).map((i) =>
+            reviews.createProductReviews({
+              product_id: productId,
+              customer_id: `cus_bulk_${i}`,
+              author_name: `Buyer ${i}`,
+              rating: 5,
+              text: `Works well, review number ${i}.`,
+            }),
+          ),
+        );
+
+      it("admin (issue 326): bulk approve takes 10 at once, audits each and reports a failure per id", async () => {
+        const container = getContainer();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const rows = await pendingReviews(11);
+        const ids = rows.map((r) => r.id);
+        const url = "/admin/reviews/bulk/approve";
+        const sales = await staffUser(container, "sales_showroom");
+        const yes = { headers: sales.headers, ...ok };
+
+        // No permission, no session, bad bodies: nothing is approved.
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const ten = { ids: ids.slice(0, 10) };
+        expect((await api.post(url, ten, { headers: warehouse.headers, ...ok })).status).toBe(403);
+        expect((await api.post(url, ten, { ...ok })).status).toBe(401);
+        for (const bad of [{}, { ids: [] }, { ids }, { ids: [ids[0], ids[0]] }, { ids: "all" }]) {
+          expect((await api.post(url, bad, yes)).status).toBe(400);
+        }
+        expect(await reviews.listProductReviews({ status: "approved" })).toHaveLength(0);
+
+        const done = await api.post(url, ten, yes);
+        expect(done.status).toBe(200);
+        expect(done.data.approved).toBe(10);
+        expect(done.data.results).toEqual(ten.ids.map((id) => ({ id, ok: true })));
+        expect(await reviews.listProductReviews({ status: "approved" })).toHaveLength(10);
+        const shown = await api.get(`${reviewsUrl()}?limit=50`, { headers: store });
+        expect(shown.data.count).toBe(10);
+        expect(shown.data.summary.count).toBe(10);
+        // One entry per review, by the staff member who pressed the button.
+        for (const id of ten.ids) {
+          const entries = await audit.listAuditEntries({ entity_id: id });
+          expect(entries).toHaveLength(1);
+          expect(entries[0]).toMatchObject({
+            action: "review.moderate",
+            actor_user_id: sales.user.id,
+            before: { status: "pending" },
+            after: { status: "approved" },
+          });
+        }
+
+        // One unknown id among good ones: reported for that id, the other is approved.
+        const mixed = await api.post(url, { ids: ["prev_missing", ids[10]] }, yes);
+        expect(mixed.status).toBe(200);
+        expect(mixed.data.approved).toBe(1);
+        expect(mixed.data.results).toEqual([
+          { id: "prev_missing", ok: false, message: expect.any(String) },
+          { id: ids[10], ok: true },
+        ]);
+        expect((await reviews.retrieveProductReview(ids[10]!)).status).toBe("approved");
+
+        // An audit entry that cannot be written fails that review only, and undoes it.
+        const [late] = await pendingReviews(1, 11);
+        jest.spyOn(audit, "createAuditEntries").mockRejectedValue(new Error("audit down"));
+        const failed = await api.post(url, { ids: [late!.id] }, yes);
+        jest.restoreAllMocks();
+        expect(failed.data).toMatchObject({ approved: 0, results: [{ id: late!.id, ok: false }] });
+        expect((await reviews.retrieveProductReview(late!.id)).status).toBe("pending");
+      });
+
+      it("admin (issue 326): Hide keeps the item and can be undone, Delete is final; each has its own permission; the store shows neither", async () => {
+        const container = getContainer();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const salma = await signUp("01711000110", "Salma", "Khatun");
+        const me = await api.get("/store/customers/me", { headers: salma });
+        const customer = me.data.customer as { id: string };
+        const review = await reviews.createProductReviews({
+          product_id: productId,
+          customer_id: customer.id,
+          author_name: "Salma K.",
+          rating: 4,
+          text: "Does what the box says.",
+          status: "approved",
+        });
+        const question = await reviews.createProductQuestions({
+          product_id: productId,
+          customer_id: customer.id,
+          author_name: "Salma K.",
+          question: "How long is the cable?",
+          answer: "Three metres.",
+          answered_at: new Date(),
+          status: "published",
+        });
+        const publicJson = async () => {
+          const [r, q] = await Promise.all([
+            api.get(reviewsUrl(), { headers: store }),
+            api.get(questionsUrl(), { headers: store }),
+          ]);
+          return { reviews: r.data, questions: q.data, json: JSON.stringify([r.data, q.data]) };
+        };
+        expect(await publicJson()).toMatchObject({
+          reviews: { count: 1, summary: { count: 1, average: 4 } },
+          questions: { count: 1 },
+        });
+
+        // Sales & showroom moderates (no content.publish): hides, cannot delete.
+        const sales = await staffUser(container, "sales_showroom");
+        const yes = { headers: sales.headers, ...ok };
+        expect((await api.delete(`/admin/reviews/${review.id}`, yes)).status).toBe(403);
+        expect((await api.delete(`/admin/questions/${question.id}`, yes)).status).toBe(403);
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const no = { headers: warehouse.headers, ...ok };
+        expect(
+          (await api.post(`/admin/reviews/${review.id}`, { status: "hidden" }, no)).status,
+        ).toBe(403);
+        expect((await api.delete(`/admin/reviews/${review.id}`, no)).status).toBe(403);
+        expect((await api.delete(`/admin/reviews/${review.id}`, { ...ok })).status).toBe(401);
+        expect((await publicJson()).reviews.count).toBe(1);
+
+        const hidden = await api.post(`/admin/reviews/${review.id}`, { status: "hidden" }, yes);
+        expect(hidden.status).toBe(200);
+        expect(hidden.data.review.status).toBe("hidden");
+        expect(
+          (await api.post(`/admin/questions/${question.id}`, { status: "hidden" }, yes)).status,
+        ).toBe(200);
+        // Off the page, out of the rating, and the word never reaches a shopper.
+        const off = await publicJson();
+        expect(off.reviews).toMatchObject({
+          reviews: [],
+          count: 0,
+          summary: { count: 0, average: null },
+        });
+        expect(off.questions).toMatchObject({ questions: [], count: 0 });
+        expect(off.json).not.toMatch(/hidden|Does what the box says|How long is the cable/);
+        const mine = await api.get(`${reviewsUrl()}/mine`, { headers: salma });
+        expect(mine.data.review).toMatchObject({ id: review.id, status: "rejected" });
+        expect(JSON.stringify(mine.data)).not.toContain("hidden");
+        // Kept for staff, under its own status.
+        const kept = await api.get("/admin/reviews?status=hidden", yes);
+        expect(kept.data).toMatchObject({ count: 1, reviews: [{ id: review.id }] });
+        expect((await api.get("/admin/questions?status=hidden", yes)).data.count).toBe(1);
+        expect((await audit.listAuditEntries({ entity_id: review.id }))[0]).toMatchObject({
+          action: "review.moderate",
+          before: { status: "approved" },
+          after: { status: "hidden" },
+        });
+
+        // Reversible: shown again.
+        expect(
+          (await api.post(`/admin/reviews/${review.id}`, { status: "approved" }, yes)).status,
+        ).toBe(200);
+        expect(
+          (await api.post(`/admin/questions/${question.id}`, { status: "published" }, yes)).status,
+        ).toBe(200);
+        expect(await publicJson()).toMatchObject({
+          reviews: { count: 1, summary: { count: 1 } },
+          questions: { count: 1 },
+        });
+
+        // Content & SEO (reviews.moderate + content.publish) deletes.
+        const content = await staffUser(container, "content_seo");
+        const del = { headers: content.headers, ...ok };
+        expect((await api.delete("/admin/reviews/prev_missing", del)).status).toBe(404);
+        const gone = await api.delete(`/admin/reviews/${review.id}`, del);
+        expect(gone.status).toBe(200);
+        expect(gone.data).toEqual({ id: review.id, deleted: true });
+        expect((await api.delete(`/admin/questions/${question.id}`, del)).status).toBe(200);
+        const after = await publicJson();
+        expect(after.reviews).toMatchObject({ count: 0, summary: { count: 0 } });
+        expect(after.questions.count).toBe(0);
+        expect((await api.get(`${reviewsUrl()}/mine`, { headers: salma })).data.review).toBeNull();
+        // Not in any admin list, and no admin route brings it back.
+        expect((await api.get("/admin/reviews", del)).data.count).toBe(0);
+        expect((await api.get("/admin/questions", del)).data.count).toBe(0);
+        expect(
+          (await api.post(`/admin/reviews/${review.id}`, { status: "approved" }, del)).status,
+        ).toBe(404);
+        expect((await api.delete(`/admin/reviews/${review.id}`, del)).status).toBe(404);
+        // Soft-deleted: the row is still in the database.
+        expect(
+          await reviews.listProductReviews({ id: review.id }, { withDeleted: true }),
+        ).toHaveLength(1);
+        const entries = await audit.listAuditEntries({ entity_id: review.id });
+        expect(entries.map((e) => e.action).sort()).toEqual([
+          "review.delete",
+          "review.moderate",
+          "review.moderate",
+        ]);
+        expect(entries.find((e) => e.action === "review.delete")).toMatchObject({
+          entity_type: "product_review",
+          actor_user_id: content.user.id,
+          before: { status: "approved" },
+          after: { deleted: true },
+        });
+        expect(await audit.listAuditEntries({ action: "question.delete" })).toHaveLength(1);
+
+        // An audit entry that cannot be written: the delete is undone.
+        const [other] = await pendingReviews(1);
+        jest.spyOn(audit, "createAuditEntries").mockRejectedValue(new Error("audit down"));
+        const failed = await api.delete(`/admin/reviews/${other!.id}`, del);
+        jest.restoreAllMocks();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        expect(await reviews.listProductReviews({ id: other!.id })).toHaveLength(1);
+      });
+
+      it("admin + store (issue 326): a blocked customer cannot review or ask again; what they sent stays for staff", async () => {
+        const container = getContainer();
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const salma = await signUp("01711000111", "Salma", "Khatun");
+        await buy(salma);
+        const ask = { question: "Does it work with a Dahua NVR?" };
+        const shopper = { headers: salma, ...ok };
+        expect((await api.post(reviewsUrl(), good, shopper)).status).toBe(201);
+        expect((await api.post(questionsUrl(), ask, shopper)).status).toBe(201);
+        const [review] = await reviews.listProductReviews({});
+        const [question] = await reviews.listProductQuestions({});
+
+        // Content & SEO moderates but has no customers.view: no block list, no blocking.
+        const content = await staffUser(container, "content_seo");
+        const no = { headers: content.headers, ...ok };
+        const blocksUrl = "/admin/review-blocks";
+        expect((await api.get(blocksUrl, no)).status).toBe(403);
+        expect((await api.post(blocksUrl, { review_id: review!.id }, no)).status).toBe(403);
+        expect((await api.get(blocksUrl, { ...ok })).status).toBe(401);
+        expect((await api.post(reviewsUrl(), good, shopper)).status).toBe(200); // still may edit
+
+        const sales = await staffUser(container, "sales_showroom");
+        const yes = { headers: sales.headers, ...ok };
+        for (const bad of [
+          {},
+          { customer_id: review!.customer_id },
+          { review_id: review!.id, question_id: question!.id },
+        ]) {
+          expect((await api.post(blocksUrl, bad, yes)).status).toBe(400);
+        }
+        expect((await api.post(blocksUrl, { review_id: "prev_missing" }, yes)).status).toBe(404);
+        const blocked = await api.post(blocksUrl, { question_id: question!.id }, yes);
+        expect(blocked.status).toBe(201);
+        const blockId = blocked.data.block.id as string;
+        // Twice is refused, by either of their items.
+        expect((await api.post(blocksUrl, { review_id: review!.id }, yes)).status).toBe(400);
+
+        const list = await api.get(blocksUrl, yes);
+        expect(list.data.blocks).toEqual([
+          {
+            id: blockId,
+            customer_id: review!.customer_id,
+            customer_name: "Salma Khatun",
+            created_at: expect.any(String),
+          },
+        ]);
+        expect(JSON.stringify(list.data)).not.toMatch(/01711000111|example\.test/);
+
+        // New submissions are refused: the same plain answer for both, with no word about a block.
+        const refusedReview = await api.post(reviewsUrl(), { ...good, rating: 1 }, shopper);
+        const refusedQuestion = await api.post(
+          questionsUrl(),
+          { question: "Is the power adapter in the box?" },
+          shopper,
+        );
+        expect(refusedReview.status).toBe(400);
+        expect(refusedQuestion.status).toBe(400);
+        expect(refusedReview.data.message).toBe(refusedQuestion.data.message);
+        expect(JSON.stringify([refusedReview.data, refusedQuestion.data])).not.toMatch(
+          /block|ban|suspend|staff/i,
+        );
+        // Their own review reads as before; nothing says "blocked".
+        const mine = await api.get(`${reviewsUrl()}/mine`, shopper);
+        expect(mine.data).toMatchObject({ can_review: true, review: { status: "pending" } });
+        expect(JSON.stringify(mine.data)).not.toMatch(/block/i);
+
+        // What they sent before stays, untouched, for staff to moderate.
+        expect(await reviews.listProductReviews({})).toHaveLength(1);
+        expect(await reviews.listProductQuestions({})).toHaveLength(1);
+        const pending = await api.get("/admin/reviews?status=pending", yes);
+        expect(pending.data.reviews[0]).toMatchObject({
+          id: review!.id,
+          rating: 5,
+          status: "pending",
+          author_blocked: true,
+        });
+        expect(pending.data.reviews[0]).not.toHaveProperty("customer_id");
+        expect((await api.get("/admin/questions", yes)).data.questions[0]).toMatchObject({
+          id: question!.id,
+          status: "pending",
+          author_blocked: true,
+        });
+        expect(
+          (await api.post(`/admin/reviews/${review!.id}`, { status: "approved" }, yes)).status,
+        ).toBe(200);
+
+        // The list comes a page at a time (20 unless asked), newest first, with the whole count.
+        await reviews.createReviewBlocks(
+          Array.from({ length: 22 }, (_, i) => ({ customer_id: `cus_blocked_${i}` })),
+        );
+        const first = (await api.get(blocksUrl, yes)).data;
+        expect(first).toMatchObject({ count: 23, limit: 20, offset: 0 });
+        expect(first.blocks).toHaveLength(20);
+        const rest = (await api.get(`${blocksUrl}?limit=20&offset=20`, yes)).data;
+        expect(rest).toMatchObject({ count: 23, limit: 20, offset: 20 });
+        expect(rest.blocks).toHaveLength(3);
+        const seen = [...first.blocks, ...rest.blocks].map((b: { id: string }) => b.id);
+        expect(new Set(seen).size).toBe(23);
+        expect(seen).toContain(blockId);
+        expect((await api.get(`${blocksUrl}?limit=2&offset=22`, yes)).data.blocks).toHaveLength(1);
+        for (const bad of ["limit=0", "limit=101", "offset=-1", "limit=x"]) {
+          expect((await api.get(`${blocksUrl}?${bad}`, yes)).status).toBe(400);
+        }
+        await reviews.deleteReviewBlocks(seen.filter((id: string) => id !== blockId));
+
+        // The store API never shows the list or who is on it.
+        const pub = await api.get(reviewsUrl(), { headers: store });
+        expect(pub.data.count).toBe(1);
+        expect(JSON.stringify(pub.data)).not.toMatch(/block|customer_id/i);
+        for (const path of ["/store/review-blocks", `/store/review-blocks/${blockId}`]) {
+          expect((await api.get(path, { headers: salma, ...ok })).status).toBe(404);
+        }
+
+        // Another customer is not affected.
+        const nadia = await signUp("01711000112", "Nadia", "Islam");
+        expect((await api.post(questionsUrl(), ask, { headers: nadia, ...ok })).status).toBe(201);
+
+        // Unblocking needs the same keys, and lets them write again.
+        expect((await api.delete(`${blocksUrl}/${blockId}`, no)).status).toBe(403);
+        expect((await api.delete(`${blocksUrl}/rblk_missing`, yes)).status).toBe(404);
+        expect((await api.delete(`${blocksUrl}/${blockId}`, yes)).status).toBe(200);
+        expect((await api.get(blocksUrl, yes)).data.blocks).toEqual([]);
+        expect((await api.post(questionsUrl(), ask, shopper)).status).toBe(201);
+        expect((await api.get("/admin/questions", yes)).data.questions[0].author_blocked).toBe(
+          false,
+        );
+
+        const entries = await audit.listAuditEntries({ entity_id: blockId });
+        expect(entries.map((e) => e.action).sort()).toEqual([
+          "review_block.create",
+          "review_block.delete",
+        ]);
+        expect(entries.find((e) => e.action === "review_block.create")).toMatchObject({
+          entity_type: "review_block",
+          actor_user_id: sales.user.id,
+          actor_role: "sales_showroom",
+          after: { customer_id: review!.customer_id },
         });
       });
 
