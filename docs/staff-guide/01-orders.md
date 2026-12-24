@@ -58,7 +58,7 @@ Do not use a refund to undo it. The order does not go back to "unpaid" after a r
 5. Pack the confirmed orders. Tick them in the queue and press **Mark packed**, or open an order and create the fulfilment. Do this only when the products are really packed.
    **The order shows the box "Pack this order here"?** Its products are kept at another location, or at more than one. Do not use Medusa's own form. Each location packs its own products with the button **Pack from …** in that box.
 6. Print the invoices: tick the orders and press **Print invoices**. One file opens with an invoice per order, in English or Bangla as each order was placed. At most 50 orders at once.
-   Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
+   Print the parcel labels too: tick packed orders and press **Print labels (100 × 150 mm)** for label paper, or **Print labels (A4)** for normal paper. At most 50 orders at once. If the buttons are grey, one of the ticked orders is not packed yet, or already delivered. Untick it.
 7. Book each parcel with the courier on the **courier's own website or app** (booking from the admin is switched off at launch). Then open the order, go to **Courier booking (manual)**, pick the courier, type the tracking number, and press **Mark as shipped**. The customer gets an email with the tracking details. `[screenshot]`
    **Your own people bring the parcel?** Choose **Own delivery** instead of a courier. There is no tracking number to type. You can write who brings it; only staff see that name. Press **Mark as sent**. The customer reads that your own team brings the order.
 
@@ -115,7 +115,7 @@ Sales / Showroom can do steps 2 and 3, but not press the buttons in steps 4 and 
 
 The box **Delivery timeline** on the order page is what the customer sees on **Track order**.
 
-1. Your own people leave with the parcel: switch on **Out for delivery**. The customer gets an email.
+1. Your own people leave with the parcel: switch on **Out for delivery**. The customer gets an email. Pack the order first: without a parcel no email is sent.
 2. You know the day: choose the **Estimated delivery date** and press **Save**.
 
 Once the order is delivered or cancelled, the box cannot be changed any more.
@@ -169,11 +169,11 @@ Customers with an account can ask for a return on their order page. This works o
 
 1. Open the order. At the top it says **Return initiated**.
 2. Check the claim: the time, the video, the box. Call the customer. Write the result in a note.
-3. Is the cash of this order recorded? If not, record it first with **Cash received**. If you accept the return first, the full amount can no longer be recorded.
+3. Is the cash of this order recorded? If not, look where the money is. It is in the shop: record it first with **Cash received** (showroom orders: **Payment received**). It is not in the shop yet: wait with accepting until it is. If you accept the return first, the full amount can no longer be recorded.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
-5. **Accept:** press **Continue**. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
-6. Does the order still say **Return initiated** after that? Load the page again and look under the product. If "return requested" is there, your return is accepted, and the message belongs to an empty second one: press **Cancel Return** once. If "return requested" is not there, the return is not accepted yet: do step 5 again.
-7. The product is back in the shop: press **Receive items**, check the number and press **Save**. The stock goes up. A faulty product must not be sold again: take it out of the stock afterwards ([chapter 2](02-stock.md)).
+5. **Accept:** press **Continue**. A window opens. **Do not close it with the cross or the Esc key, and do not go back: that deletes the request, and it counts as refused.** Not sure yet? Close the whole browser tab. The request then stays. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
+6. Does the order still say **Return initiated** after that? Load the page again, press **Continue** and look into the window. No products in it: this is an empty second return. Close the window with the cross. That removes it, and the accepted return stays. Products in it: this is a real request. Do step 5 again.
+7. The product is back in the shop: press **Receive items**. The number you enter goes back on sale at once. A faulty product must not be sold again: lower the normal number, press the button with the broken heart, and type the faulty number there. Then press **Save**.
 8. Replace the product, or refund it as the policy says.
 
 After two refused requests the customer can no longer ask on the website for this order and is told to call the shop.
@@ -184,7 +184,7 @@ Only if the owner has switched on a payment company. Those orders arrive already
 
 ## Order emails
 
-The customer gets an email when the order is placed, shipped, out for delivery, ready for pickup, delivered and cancelled. The shop gets an email about a new order, a cancellation by the customer and a return request, at the address set in Settings → Business & legal → Order alerts. If emails stop, tell the lead developer (`docs/runbooks/order-emails.md`). The orders themselves are safe.
+The customer gets an email when the order is placed, shipped, out for delivery, ready for pickup, delivered and cancelled. An order that the customer picks up gets no "delivered" email. The shop gets an email about a new order, a cancellation by the customer and a return request, at the address set in Settings → Business & legal → Order alerts. If emails stop, tell the lead developer (`docs/runbooks/order-emails.md`). The orders themselves are safe.
 
 ## Export
 
