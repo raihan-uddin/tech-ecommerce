@@ -140,6 +140,35 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
   }
 }
 
+/**
+ * The order this browser's cart became, when the answer to "Place order" never arrived (issue
+ * 1847); null when there is none to show. The backend checks the phone, or the customer's session
+ * (apps/backend src/api/store/orders/placed).
+ */
+async function orderOfThisCart(phone: string): Promise<{ order: Placed; pickup: boolean } | null> {
+  const cart_id = await cartInBrowser();
+  if (!cart_id) return null;
+  try {
+    const found = await medusa().client.fetch<{
+      order_id: string;
+      order_token: string | null;
+      pickup: boolean;
+    }>("/store/orders/placed", {
+      method: "POST",
+      body: { cart_id, phone },
+      headers: await backendClientHeaders(),
+    });
+    return {
+      order: { orderId: found.order_id, token: found.order_token, guestReturn: false },
+      pickup: found.pickup,
+    };
+  } catch (err) {
+    // 404: nothing to show. 429: asked too often. Neither says more to the shopper.
+    if (err instanceof FetchError && (err.status === 404 || err.status === 429)) return null;
+    throw err;
+  }
+}
+
 const hasPendingGatewayPayment = (cart: {
   payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] } | null;
 }) =>
@@ -157,9 +186,11 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
   // payment, so nobody pays twice for one cart.
   let paid: Placed | undefined;
   let busy = false;
+  let closed = false;
   let refused: ReturnType<typeof cartRefusal> = null;
   try {
     const cart = await getCart();
+    closed = !cart;
     if (cart && hasPendingGatewayPayment(cart)) {
       const completion = await completeGatewayCart(cart.id);
       if ("orderId" in completion) paid = completion;
@@ -191,6 +222,18 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
   if (paid) {
     const pickup = (await cookies()).get(PAY_COOKIE)?.value === "pickup";
     return finish(paid, pickup, v.locale);
+  }
+
+  if (closed) {
+    // Ordered already: pressed again after a lost answer, or in another tab.
+    let earlier: Awaited<ReturnType<typeof orderOfThisCart>>;
+    try {
+      earlier = await orderOfThisCart(v.phone);
+    } catch (err) {
+      console.error("place order: could not look up the order of this cart", err);
+      return { status: "noAnswer" };
+    }
+    return earlier ? finish(earlier.order, earlier.pickup, v.locale) : { status: "empty" };
   }
 
   let done: { order: Placed; pickup: boolean };

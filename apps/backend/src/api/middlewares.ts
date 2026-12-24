@@ -66,6 +66,7 @@ import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
+import { PlacedOrderBody, placedInput } from "./store/orders/placed/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { ReturnRequestBody } from "./store/orders/[id]/return-request/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
@@ -1201,6 +1202,34 @@ export default defineMiddlewares({
       matcher: "/store/orders/:id/tracking",
       methods: ["GET"],
       middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    // The order of this browser's own cart, when the answer to "Place order" was lost (issue 1847).
+    // Limited like the lookup: only failed tries count, 15 min: 30 per IP, 5 per cart, so a phone
+    // cannot be guessed for a known cart; 24 h: 5 per phone. Before them 120 of any kind per IP.
+    {
+      matcher: "/store/orders/placed",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "order-placed-all", windowSec: 900, perIp: 120 }),
+        rateLimit({
+          name: "order-placed",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 5,
+          countStatuses: [400, 404],
+          identifiers: (req) => [placedInput(req.body).cartId],
+        }),
+        rateLimit({
+          name: "order-placed-phone",
+          windowSec: 86400,
+          perIp: 200,
+          perIdentifier: 5,
+          countStatuses: [400, 404],
+          identifiers: (req) => [placedInput(req.body).phone],
+        }),
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(PlacedOrderBody),
+      ],
     },
     // Customer self-cancel (issue 1554): the order's customer, or a guest with the lookup's cancel
     // token; the route checks which and answers 404 to anyone else. 10 tries per IP in 15 min.
