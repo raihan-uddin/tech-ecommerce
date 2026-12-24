@@ -298,6 +298,12 @@ test("/bn cart: the coupon field, its messages and the applied line are in Bangl
   await expect(coupon.getByRole("alert")).toHaveText(
     "এই কুপনের জন্য কমপক্ষে ৳5,000 মূল্যের অর্ডার করতে হবে।",
   );
+  // Limited per customer, and this shopper is a guest.
+  await field.fill("ONCE10");
+  await coupon.getByRole("button", { name: "প্রয়োগ করুন" }).click();
+  await expect(coupon.getByRole("alert")).toHaveText(
+    "এই কুপন প্রতি গ্রাহক নির্দিষ্ট সংখ্যক বার ব্যবহার করতে পারেন। ব্যবহার করতে লগইন করুন।",
+  );
   await field.fill("SAVE10");
   await coupon.getByRole("button", { name: "প্রয়োগ করুন" }).click();
   await expect(coupon.getByRole("status")).toHaveText("SAVE10 প্রয়োগ হয়েছে — আপনার ৳320 সাশ্রয় হলো");
