@@ -249,7 +249,7 @@ medusaIntegrationTestRunner({
 
       describe("a big count is applied in parts (issue 1726)", () => {
         const START = 5;
-        const N = 2 * COUNT_CHUNK + 5; // two full parts and a small one
+        const N = 4 * COUNT_CHUNK + 5; // four full parts and a small one
         const skus = Array.from({ length: N }, (_, i) => `BIG-${String(i).padStart(4, "0")}`);
         const csv = `sku,quantity\n${skus.map((sku) => `${sku},9`).join("\n")}\n`;
         /** The big products in the order the parts are made: by inventory item id. */
@@ -329,7 +329,7 @@ medusaIntegrationTestRunner({
           const res = await apply((await preview()).token);
           expect(res.status).toBe(200);
           expect(res.data).toMatchObject({ updated: N, unchanged: 0, issues: [], not_applied: [] });
-          expect(sizes).toEqual([COUNT_CHUNK, COUNT_CHUNK, 5]);
+          expect(sizes).toEqual([...Array(4).fill(COUNT_CHUNK), 5]);
           expect(free).toBe(true);
           expect(await big()).toEqual(ordered.map(() => 9));
           expect(await trail()).toEqual(once);
@@ -406,6 +406,85 @@ medusaIntegrationTestRunner({
           const now = await stock();
           expect([now[busy], now[moved], now[ordered[COUNT_CHUNK + 1]!]]).toEqual([START, 7, 9]);
           expect(await trail()).toHaveLength(N - COUNT_CHUNK - 1);
+        });
+
+        it("a part saved before its lock was lost: the levels are read again and the truth is told", async () => {
+          const real = locking().execute.bind(locking()) as (...a: unknown[]) => Promise<unknown>;
+          const second = items[ordered[COUNT_CHUNK]!]!;
+          // What the Redis lock does when its lease is gone: it fails after the job has finished.
+          const lose = () =>
+            jest.spyOn(locking(), "execute").mockImplementation((async (
+              key: string,
+              ...rest: unknown[]
+            ) => {
+              const out = await real(key, ...rest);
+              if (key === second) throw new Error("Lost the lock");
+              return out;
+            }) as never);
+          lose();
+          const res = await apply((await preview()).token);
+          expect(res.status).toBe(200);
+          // The first two parts are saved, the others were not tried.
+          expect(res.data.updated).toBe(2 * COUNT_CHUNK);
+          const left = res.data.not_applied as { sku: string; problem: string }[];
+          expect(left.map((r) => r.sku)).toEqual(ordered.slice(2 * COUNT_CHUNK).sort());
+          expect(new Set(left.map((r) => r.problem))).toEqual(new Set(["write_failed"]));
+          expect(await trail()).toHaveLength(2 * COUNT_CHUNK);
+          jest.restoreAllMocks();
+
+          // The levels cannot be read again either: nobody can say, and nothing is claimed.
+          const rest = `sku,quantity\n${ordered.map((sku) => `${sku},12`).join("\n")}\n`;
+          const seen = await call("preview", { csv: rest });
+          lose();
+          const inventory = getContainer().resolve(Modules.INVENTORY);
+          const read = inventory.listInventoryLevels.bind(inventory) as (
+            ...a: unknown[]
+          ) => Promise<never>;
+          let reads = 0;
+          jest.spyOn(inventory, "listInventoryLevels").mockImplementation((async (
+            filter: { inventory_item_id?: unknown },
+            ...more: unknown[]
+          ) => {
+            // One read inside the lock per part, then the one after the failure.
+            if (
+              Array.isArray(filter?.inventory_item_id) &&
+              more.length &&
+              filter.inventory_item_id.includes(second)
+            ) {
+              if (++reads === 2) throw new Error("db down");
+            }
+            return read(filter, ...more);
+          }) as never);
+          const unsure = await call("apply", { csv: rest, token: seen.data.token });
+          expect(unsure.status).toBe(200);
+          expect(unsure.data.updated).toBe(COUNT_CHUNK);
+          const maybe = (unsure.data.not_applied as { sku: string; problem: string }[]).filter(
+            (r) => r.problem === "maybe_applied",
+          );
+          expect(maybe.map((r) => r.sku).sort()).toEqual(
+            ordered.slice(COUNT_CHUNK, 2 * COUNT_CHUNK).sort(),
+          );
+        });
+
+        it("three busy parts in a row: the count stops and returns the rest", async () => {
+          const { token } = await preview();
+          const held = [1, 2, 3].map((part) => items[ordered[part * COUNT_CHUNK]!]!);
+          for (const key of held) await locking().acquire(key, { ownerId: "test", expire: 60 });
+          const res = await apply(token);
+          for (const key of held) await locking().release(key, { ownerId: "test" });
+          expect(res.status).toBe(200);
+          expect(res.data.updated).toBe(COUNT_CHUNK);
+          const problems = new Map(
+            (res.data.not_applied as { sku: string; problem: string }[]).map((r) => [
+              r.sku,
+              r.problem,
+            ]),
+          );
+          expect(ordered.slice(COUNT_CHUNK).map((sku) => problems.get(sku))).toEqual([
+            ...Array(3 * COUNT_CHUNK).fill("stock_busy"),
+            ...Array(5).fill("write_failed"), // free, but not tried
+          ]);
+          expect(await trail()).toHaveLength(COUNT_CHUNK);
         });
 
         it("nothing written at all is an error, not an empty success", async () => {

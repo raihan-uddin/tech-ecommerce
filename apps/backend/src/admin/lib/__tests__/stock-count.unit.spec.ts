@@ -1,4 +1,4 @@
-import { difference, isCsvFile, problemText, remainingCsv } from "../stock-count";
+import { difference, isCsvFile, problemText, raisesStock, remainingCsv } from "../stock-count";
 
 describe("stock count screen (#318)", () => {
   it("every server problem code has its own English and বাংলা text", () => {
@@ -13,6 +13,7 @@ describe("stock count screen (#318)", () => {
       "stock_changed",
       "stock_busy",
       "write_failed",
+      "maybe_applied",
     ];
     const fallback = problemText("something_new");
     for (const code of codes) {
@@ -38,6 +39,22 @@ describe("stock count screen (#318)", () => {
     expect(remainingCsv(changes, [left(3), left(4)])).toBe(
       'sku,location,quantity\n"B,""1""",Showroom,0\nA,"Godown, 2nd floor",7\n',
     );
+    // Moved, or perhaps saved: the old counted number must not be offered again.
+    const again = (line: number, problem: string) => ({ ...left(line), problem });
+    expect(
+      remainingCsv(changes, [again(2, "stock_changed"), again(3, "maybe_applied"), left(4)]),
+    ).toBe('sku,location,quantity\nA,"Godown, 2nd floor",7\n');
+    expect(problemText("stock_changed").en).toMatch(/count it again/);
+  });
+
+  it("knows which rows would raise the stock", () => {
+    expect(
+      [
+        { from: 8, to: 9 },
+        { from: 9, to: 9 },
+        { from: 9, to: 8 },
+      ].map(raisesStock),
+    ).toEqual([true, false, false]);
   });
 
   it("accepts CSV files only", () => {

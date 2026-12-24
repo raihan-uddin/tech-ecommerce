@@ -14,9 +14,10 @@ import type { ApplyStockCountBody } from "../validators";
  *
  * Applied in parts, each under its own stock lock (issue 1726, `applyStockCount`). When some
  * changes could not be written the answer is still 200: `updated` counts what was written and
- * `not_applied` lists every change that was not, with the reason. When nothing was written it is
+ * `not_applied` lists every change that was not, or may not have been, with the reason. When nothing was written it is
  * an error: 409 "try again" (another stock write holds the products), 409 "preview again" (their
- * stock moved) or 500. Applying the same sheet again changes nothing that is already applied.
+ * stock moved) or 500. The quantities are absolute: applying the same sheet again sets a product
+ * that was sold since back to the counted number, so staff upload only the rows that are left.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof ApplyStockCountBody>>,
@@ -36,6 +37,6 @@ export async function POST(
     changes,
     actor: auditActor(req),
   });
-  if (!updated) return void moved();
+  if (!updated && not_applied.every((r) => r.problem === "stock_changed")) return void moved();
   res.json({ batch_id, updated, unchanged, issues, not_applied });
 }

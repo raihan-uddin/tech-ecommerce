@@ -63,9 +63,16 @@ export const applyStockCountWorkflow = createWorkflow("apply-stock-count", (inpu
 /** Changes written under one hold of the stock lock (numbers: issue 1726). */
 export const COUNT_CHUNK = 50;
 
-/** Why a previewed change was not written: its stock moved, it stayed locked, or the write failed. */
+/** Stop after this many parts in a row whose products stay locked: each one waits 3 s or more. */
+export const MAX_BUSY_PARTS = 3;
+
+/**
+ * Why a previewed change is not reported as applied: its stock moved, it stayed locked, or the
+ * count stopped before it. `maybe_applied`: the count stopped on its part and what was saved is
+ * not certain.
+ */
 export type NotApplied = Pick<CountChange, "line" | "sku" | "location"> & {
-  problem: "stock_changed" | "stock_busy" | "write_failed";
+  problem: "stock_changed" | "stock_busy" | "write_failed" | "maybe_applied";
 };
 
 /**
@@ -73,63 +80,91 @@ export type NotApplied = Pick<CountChange, "line" | "sku" | "location"> & {
  * lock (issues 1622, 1726), so a checkout never waits for a whole catalogue. A part is written
  * and audited whole or not at all; parts already written stay. Inside the lock the stock is read
  * again: a change whose level is no longer what staff previewed is left out. A part that stays
- * locked is left out and the next one runs; any other failure stops the count there. Every
- * change left out is in `not_applied`; the quantities are absolute, so previewing and applying
- * the sheet again only writes what still differs. Throws when nothing at all was written.
+ * locked is left out and the next one runs, up to MAX_BUSY_PARTS in a row; any other failure
+ * stops the count there. A part can also fail after it was saved (the lock was lost or not
+ * released), so its levels are read again before anything is said about it. Every change not
+ * known to be written is in `not_applied`. Throws when nothing at all was written.
  */
 export async function applyStockCount(
   container: MedusaContainer,
   { batch_id, changes, actor }: Input,
 ): Promise<{ updated: number; not_applied: NotApplied[] }> {
   const inventory = container.resolve(Modules.INVENTORY);
+  /** The level of each change now, by `item:location`. */
+  const levelsOf = async (rows: CountChange[]) => {
+    const levels = await inventory.listInventoryLevels(
+      { inventory_item_id: rows.map((c) => c.inventory_item_id) },
+      { take: null },
+    );
+    const byKey = new Map(levels.map((l) => [`${l.inventory_item_id}:${l.location_id}`, l]));
+    return (c: CountChange) => byKey.get(`${c.inventory_item_id}:${c.location_id}`);
+  };
   const sorted = [...changes].sort((a, b) => (a.inventory_item_id < b.inventory_item_id ? -1 : 1));
   const not_applied: NotApplied[] = [];
   const leave = (rows: CountChange[], problem: NotApplied["problem"]) =>
     not_applied.push(...rows.map(({ line, sku, location }) => ({ line, sku, location, problem })));
   let updated = 0;
+  let busy = 0;
   let failure: unknown;
   for (let i = 0; i < sorted.length; i += COUNT_CHUNK) {
     const part = sorted.slice(i, i + COUNT_CHUNK);
-    const items = part.map((c) => c.inventory_item_id);
+    // `still`: the changes whose stock has not moved, so to be written; unset until it is read.
+    const run: { still?: CountChange[]; saved: boolean } = { saved: false };
     try {
-      const same = await withStockLock(container, items, async () => {
-        const levels = await inventory.listInventoryLevels(
-          { inventory_item_id: items },
-          { take: null },
-        );
-        const now = new Map(levels.map((l) => [`${l.inventory_item_id}:${l.location_id}`, l]));
-        const still = part.filter((c) => {
-          const level = now.get(`${c.inventory_item_id}:${c.location_id}`);
-          return (
-            (level?.id ?? null) === c.level_id && Number(level?.stocked_quantity ?? 0) === c.from
+      await withStockLock(
+        container,
+        part.map((c) => c.inventory_item_id),
+        async () => {
+          const level = await levelsOf(part);
+          const same = part.filter(
+            (c) =>
+              (level(c)?.id ?? null) === c.level_id &&
+              Number(level(c)?.stocked_quantity ?? 0) === c.from,
           );
-        });
-        if (still.length) {
-          await applyStockCountWorkflow(container).run({
-            input: { batch_id, changes: still, actor },
-          });
-        }
-        return new Set(still);
-      });
-      updated += same.size;
-      leave(
-        part.filter((c) => !same.has(c)),
-        "stock_changed",
+          run.still = same;
+          if (same.length) {
+            await applyStockCountWorkflow(container).run({
+              input: { batch_id, changes: same, actor },
+            });
+          }
+          run.saved = true;
+        },
       );
+      updated += run.still!.length;
+      busy = 0;
     } catch (err) {
       failure = err;
       if (err instanceof StockBusyError) {
         leave(part, "stock_busy");
-        continue;
+        if (++busy < MAX_BUSY_PARTS) continue;
+      } else {
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(`[stock-count] ${batch_id} stopped after ${updated} changes: ${String(err)}`);
+        if (run.still) {
+          const level = await levelsOf(run.still).catch(() => null);
+          for (const c of run.still) {
+            const now = level && Number(level(c)?.stocked_quantity ?? 0);
+            if (run.saved && now === c.to) updated++;
+            else leave([c], !run.saved && now === c.from ? "write_failed" : "maybe_applied");
+          }
+        } else {
+          leave(part, "write_failed");
+        }
       }
-      container
-        .resolve(ContainerRegistrationKeys.LOGGER)
-        .error(`[stock-count] ${batch_id} stopped after ${updated} changes: ${String(err)}`);
-      leave(sorted.slice(i), "write_failed");
+      leave(sorted.slice(i + COUNT_CHUNK), "write_failed");
       break;
+    } finally {
+      if (run.still) {
+        const kept = new Set(run.still);
+        leave(
+          part.filter((c) => !kept.has(c)),
+          "stock_changed",
+        );
+      }
     }
   }
-  if (!updated && failure) throw failure;
+  if (failure && !updated && !not_applied.some((r) => r.problem === "maybe_applied")) throw failure;
   not_applied.sort((a, b) => a.line - b.line);
   return { updated, not_applied };
 }
