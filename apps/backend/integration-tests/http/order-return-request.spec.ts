@@ -1024,6 +1024,13 @@ medusaIntegrationTestRunner({
           return (tab.orders as { id: string }[]).map((o) => o.id).sort();
         };
 
+        // The customer asked and nobody answered yet: in the tab. Staff decline it: out of it.
+        const asked = await order(me);
+        const askedId = await askedFor(asked.id, asked.itemId, me);
+        expect(await inReturnsTab()).toEqual([asked.id]);
+        await api.delete(`/admin/returns/${askedId}/request`, opts(staff.headers));
+        expect(await inReturnsTab()).toEqual([]);
+
         const parts = await requested();
         const kept = await requested();
         const cancelled = await requested();
