@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { buildFeed } from "../../../lib/feed-report.ts";
-import { MedusaUnavailableError } from "../../../lib/data/store.ts";
 import { siteUrl } from "../../../lib/site.ts";
+import { isMedusaUnavailable } from "../../../lib/unavailable.ts";
 
 // Counts for the SEO Center (issues 504 and 510). Same products and fees as the feed files.
 // Counts only: no product ids. Not a feed file, so it is not one of FEEDS.
@@ -19,7 +19,7 @@ export async function GET() {
       outside: summary.outside,
     });
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
+    if (!isMedusaUnavailable(err)) throw err;
     await connection();
     console.error(err);
     return new Response("Feed temporarily unavailable", {
