@@ -146,6 +146,7 @@ medusaIntegrationTestRunner({
           "delivered_at",
           "display_id",
           "eta",
+          "exchanges",
           "fulfilment",
           "out_for_delivery_at",
           "packed_at",
