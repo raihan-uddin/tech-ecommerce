@@ -6,11 +6,14 @@
  *
  * Rules every answer keeps, on top of those in builder.ts:
  * - A glass door gets a U-bracket, or the package is `incomplete`.
+ * - A lock, bracket, exit button, power supply or battery is known to be one (`door_part`).
  * - A terminal for a door with a lock is known to drive a lock (`door_relay`); unknown = not
  *   suitable, and the answer says which values are missing.
  * - Only the lock may be offered while it is out of stock. It is then in `requested`, never in
  *   `lines`: it has no price there, is in no total and never goes into a cart.
  * - A door type without a lock in the settings is "Ask an engineer", never a guess.
+ * - So is whatever could shut people in: a lock that stays locked in a power cut (or not known to
+ *   open), no exit button, a fire or escape door.
  */
 import type { Check, InstallationAnswer, L10n, Line, Place, Swap, Totals } from "./builder.ts";
 
@@ -26,6 +29,11 @@ export const MAX_DOORS = 16;
  * The attribute definitions and the catalogue import take their values from here.
  */
 export const SECURITY_ATTRIBUTE_VALUES = {
+  /**
+   * What a product is on a door. A product chosen in the settings counts for a role only when this
+   * says so, and it says one thing, so no product fills two roles.
+   */
+  door_part: ["exit_button", "lock", "bracket", "power_supply", "backup_battery"],
   /** Locks: `fail_safe` opens when the power is cut, `fail_secure` stays locked. */
   lock_fail_mode: ["fail_safe", "fail_secure"],
   /** Lock brackets, by the letter in the maker's name for the shape. */
@@ -36,6 +44,7 @@ export const SECURITY_ATTRIBUTE_VALUES = {
 /** Yes/no: the terminal has a relay output that drives a door lock. */
 export const DOOR_RELAY = "door_relay";
 
+export type DoorPart = (typeof SECURITY_ATTRIBUTE_VALUES.door_part)[number];
 export type LockFailMode = (typeof SECURITY_ATTRIBUTE_VALUES.lock_fail_mode)[number];
 export type BracketType = (typeof SECURITY_ATTRIBUTE_VALUES.bracket_type)[number];
 export type TerminalFunction = (typeof SECURITY_ATTRIBUTE_VALUES.terminal_functions)[number];
@@ -56,6 +65,7 @@ export interface SecuritySettings {
   doors: Record<DoorType, DoorHardware>;
   /** Accessories per door (variant ids); null = not added, and the answer says so. */
   accessories: {
+    /** Without one a door is "Ask an engineer": it might not open from the inside. */
     exit_button: string | null;
     power_supply: string | null;
     /** Offered with a fail-safe lock, which opens in a power cut. */
@@ -90,8 +100,7 @@ export type SecurityAnswers = {
       /** Doors by type, each type at most once, 1 to MAX_DOORS in all. */
       doors: { type: DoorType; count: number }[];
       /**
-       * One of the doors is a fire or escape door: always adds advice to have an engineer check
-       * it. Always asked: an unanswered question must not read as "no".
+       * One of the doors is a fire or escape door: always ends in "Ask an engineer". Always asked: an unanswered question must not read as "no".
        */
       escape_door: boolean;
     }

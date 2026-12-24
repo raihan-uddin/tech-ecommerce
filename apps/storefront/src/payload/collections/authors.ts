@@ -2,7 +2,7 @@ import type { CollectionConfig } from "payload";
 import { bilingual } from "../../lib/cms/admin-text.ts";
 import { anyone, contentPublish, contentWrite } from "../access.ts";
 import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
-import { slugify, validateHttpsUrl, validateSlug } from "../text.ts";
+import { slugify, validateHttpsUrl, validatePublicName, validateSlug } from "../text.ts";
 
 // Author profiles (#516, page /author/{slug} in #525). Real staff only (technical-seo-spec §4):
 // the Article JSON-LD and the author box link here.
@@ -17,7 +17,19 @@ export const Authors: CollectionConfig = {
   access: { read: anyone, create: contentWrite, update: contentPublish, delete: contentPublish },
   hooks: { afterChange: [revalidateContent], afterDelete: [revalidateContentDelete] },
   fields: [
-    { name: "name", label: bilingual("Name", "নাম"), type: "text", required: true },
+    {
+      name: "name",
+      label: bilingual("Name", "নাম"),
+      type: "text",
+      required: true,
+      validate: validatePublicName,
+      admin: {
+        description: bilingual(
+          "Customers see this name. An email address is never shown.",
+          "গ্রাহকরা এই নামটি দেখেন। ইমেইল ঠিকানা কখনো দেখানো হয় না।",
+        ),
+      },
+    },
     {
       name: "slug",
       label: bilingual("Slug", "স্লাগ"),

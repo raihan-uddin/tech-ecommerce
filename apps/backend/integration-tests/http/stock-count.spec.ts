@@ -6,7 +6,7 @@ import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { STOCK_BUSY_MESSAGE } from "../../src/lib/stock-lock";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
-import { COUNT_CHUNK } from "../../src/workflows/stock/apply-stock-count";
+import { COUNT_CHUNK, countPart } from "../../src/workflows/stock/apply-stock-count";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -255,9 +255,13 @@ medusaIntegrationTestRunner({
 
       describe("a big count is applied in parts (issue 1726)", () => {
         const START = 5;
-        const N = 4 * COUNT_CHUNK + 5; // four full parts and a small one
-        const skus = Array.from({ length: N }, (_, i) => `BIG-${String(i).padStart(4, "0")}`);
-        const csv = `sku,quantity\n${skus.map((sku) => `${sku},9`).join("\n")}\n`;
+        // Four full parts of `size` and a small one: N products. Set by `products`.
+        let size: number;
+        let tail: number;
+        let N: number;
+        let skus: string[] = [];
+        let csv: string;
+        let once: (string | number)[][];
         /** The big products in the order the parts are made: by inventory item id. */
         let ordered: string[];
 
@@ -276,11 +280,16 @@ medusaIntegrationTestRunner({
               return [after.sku, before.stocked_quantity, after.stocked_quantity];
             })
             .sort((a, b) => (a[0]! < b[0]! ? -1 : 1));
-        const once = skus.map((sku) => [sku, START, 9]);
         const preview = async () => (await call("preview", { csv })).data;
         const apply = async (token: string) => call("apply", { csv, token });
 
-        beforeEach(async () => {
+        /** Creates the products of one test and sets the part size it runs with. */
+        async function products(partSize: number, rest: number) {
+          [size, tail, N] = [partSize, rest, 4 * partSize + rest];
+          countPart.size = size;
+          skus = Array.from({ length: N }, (_, i) => `BIG-${String(i).padStart(4, "0")}`);
+          csv = `sku,quantity\n${skus.map((sku) => `${sku},9`).join("\n")}\n`;
+          once = skus.map((sku) => [sku, START, 9]);
           const container = getContainer();
           await createProductsWorkflow(container).run({
             input: {
@@ -312,13 +321,16 @@ medusaIntegrationTestRunner({
               stocked_quantity: START,
             })),
           );
-        });
+        }
         afterEach(() => {
           jest.restoreAllMocks();
+          countPart.size = COUNT_CHUNK;
           for (const sku of skus) delete items[sku];
         });
 
         it("each part has its own lock: products of a finished part are free at once", async () => {
+          // The real size: 205 products, more than one page of every list on the way.
+          await products(COUNT_CHUNK, 5);
           const write = log().createAuditEntries.bind(log()) as (rows: unknown) => Promise<never>;
           const sizes: number[] = [];
           let free = false;
@@ -335,13 +347,15 @@ medusaIntegrationTestRunner({
           const res = await apply((await preview()).token);
           expect(res.status).toBe(200);
           expect(res.data).toMatchObject({ updated: N, unchanged: 0, issues: [], not_applied: [] });
-          expect(sizes).toEqual([...Array(4).fill(COUNT_CHUNK), 5]);
+          expect(sizes).toEqual([50, 50, 50, 50, 5]);
           expect(free).toBe(true);
           expect(await big()).toEqual(ordered.map(() => 9));
           expect(await trail()).toEqual(once);
         });
 
         it("a failure half way: written parts stay, the rest is listed; the sheet can be applied again", async () => {
+          // Parts of 16, more than one page of 15: the undo must reach every row of the part.
+          await products(16, 1);
           const write = log().createAuditEntries.bind(log()) as (rows: unknown) => Promise<never>;
           let calls = 0;
           const spy = jest.spyOn(log(), "createAuditEntries").mockImplementation((async (
@@ -352,9 +366,9 @@ medusaIntegrationTestRunner({
           }) as never);
           const res = await apply((await preview()).token);
           expect(res.status).toBe(200);
-          expect(res.data).toMatchObject({ updated: COUNT_CHUNK });
+          expect(res.data).toMatchObject({ updated: size });
           const left = res.data.not_applied as { sku: string; line: number; problem: string }[];
-          expect(left.map((r) => r.sku)).toEqual(ordered.slice(COUNT_CHUNK).sort());
+          expect(left.map((r) => r.sku)).toEqual(ordered.slice(size).sort());
           expect(left[0]).toMatchObject({
             line: skus.indexOf(left[0]!.sku) + 2,
             location,
@@ -363,24 +377,25 @@ medusaIntegrationTestRunner({
           expect(calls).toBe(2); // it stopped: the third part was not tried
           spy.mockRestore();
           // The part that failed was undone; stock and activity log agree row by row.
-          const written = new Set(ordered.slice(0, COUNT_CHUNK));
+          const written = new Set(ordered.slice(0, size));
           expect(await big()).toEqual(ordered.map((sku) => (written.has(sku) ? 9 : START)));
           expect(await trail()).toEqual(once.filter(([sku]) => written.has(sku as string)));
 
           // The same sheet again writes only what is missing: every row is audited once in all.
           const again = await preview();
-          expect(again.unchanged).toBe(COUNT_CHUNK);
-          expect(again.changes).toHaveLength(N - COUNT_CHUNK);
+          expect(again.unchanged).toBe(size);
+          expect(again.changes).toHaveLength(N - size);
           const second = await apply(again.token);
-          expect(second.data).toMatchObject({ updated: N - COUNT_CHUNK, not_applied: [] });
+          expect(second.data).toMatchObject({ updated: N - size, not_applied: [] });
           expect(await big()).toEqual(ordered.map(() => 9));
           expect(await trail()).toEqual(once);
         });
 
         it("a busy part and a row that moved are left out and named; the others are applied", async () => {
+          await products(2, 1);
           const { token } = await preview();
           const busy = ordered[0]!;
-          const moved = ordered[COUNT_CHUNK]!;
+          const moved = ordered[size]!;
           await locking().acquire(items[busy]!, { ownerId: "test", expire: 60 });
           // While the count waits for the busy product, a delivery changes one of the second part.
           const applying = apply(token);
@@ -397,26 +412,27 @@ medusaIntegrationTestRunner({
           const res = await applying;
           await locking().release(items[busy]!, { ownerId: "test" });
           expect(res.status).toBe(200);
-          expect(res.data.updated).toBe(N - COUNT_CHUNK - 1);
+          expect(res.data.updated).toBe(N - size - 1);
           const reasons = new Map(
             (res.data.not_applied as { sku: string; problem: string }[]).map((r) => [
               r.sku,
               r.problem,
             ]),
           );
-          expect(reasons.size).toBe(COUNT_CHUNK + 1);
+          expect(reasons.size).toBe(size + 1);
           expect(reasons.get(moved)).toBe("stock_changed");
-          for (const sku of ordered.slice(0, COUNT_CHUNK)) {
+          for (const sku of ordered.slice(0, size)) {
             expect(reasons.get(sku)).toBe("stock_busy");
           }
           const now = await stock();
-          expect([now[busy], now[moved], now[ordered[COUNT_CHUNK + 1]!]]).toEqual([START, 7, 9]);
-          expect(await trail()).toHaveLength(N - COUNT_CHUNK - 1);
+          expect([now[busy], now[moved], now[ordered[size + 1]!]]).toEqual([START, 7, 9]);
+          expect(await trail()).toHaveLength(N - size - 1);
         });
 
         it("a part saved before its lock was lost: the levels are read again and the truth is told", async () => {
+          await products(2, 1);
           const real = locking().execute.bind(locking()) as (...a: unknown[]) => Promise<unknown>;
-          const second = items[ordered[COUNT_CHUNK]!]!;
+          const second = items[ordered[size]!]!;
           // What the Redis lock does when its lease is gone: it fails after the job has finished.
           const lose = () =>
             jest.spyOn(locking(), "execute").mockImplementation((async (
@@ -431,11 +447,11 @@ medusaIntegrationTestRunner({
           const res = await apply((await preview()).token);
           expect(res.status).toBe(200);
           // The first two parts are saved, the others were not tried.
-          expect(res.data.updated).toBe(2 * COUNT_CHUNK);
+          expect(res.data.updated).toBe(2 * size);
           const left = res.data.not_applied as { sku: string; problem: string }[];
-          expect(left.map((r) => r.sku)).toEqual(ordered.slice(2 * COUNT_CHUNK).sort());
+          expect(left.map((r) => r.sku)).toEqual(ordered.slice(2 * size).sort());
           expect(new Set(left.map((r) => r.problem))).toEqual(new Set(["write_failed"]));
-          expect(await trail()).toHaveLength(2 * COUNT_CHUNK);
+          expect(await trail()).toHaveLength(2 * size);
           jest.restoreAllMocks();
 
           // The levels cannot be read again either: nobody can say, and nothing is claimed.
@@ -463,44 +479,44 @@ medusaIntegrationTestRunner({
           }) as never);
           const unsure = await call("apply", { csv: rest, token: seen.data.token });
           expect(unsure.status).toBe(200);
-          expect(unsure.data.updated).toBe(COUNT_CHUNK);
+          expect(unsure.data.updated).toBe(size);
           const maybe = (unsure.data.not_applied as { sku: string; problem: string }[]).filter(
             (r) => r.problem === "maybe_applied",
           );
-          expect(maybe.map((r) => r.sku).sort()).toEqual(
-            ordered.slice(COUNT_CHUNK, 2 * COUNT_CHUNK).sort(),
-          );
+          expect(maybe.map((r) => r.sku).sort()).toEqual(ordered.slice(size, 2 * size).sort());
         });
 
         // The free part (`free`) is the one written; the busy ones need not follow each other.
         it.each([[0, [1, 2, 3]] as const, [2, [0, 1, 3]] as const])(
           "three busy parts in all: the count stops and returns the rest (part %i free)",
           async (free, busy) => {
+            await products(2, 1);
             const { token } = await preview();
-            const held = busy.map((part) => items[ordered[part * COUNT_CHUNK]!]!);
+            const held = busy.map((part) => items[ordered[part * size]!]!);
             for (const key of held) await locking().acquire(key, { ownerId: "test", expire: 60 });
             const res = await apply(token);
             for (const key of held) await locking().release(key, { ownerId: "test" });
             expect(res.status).toBe(200);
-            expect(res.data.updated).toBe(COUNT_CHUNK);
+            expect(res.data.updated).toBe(size);
             const problems = new Map(
               (res.data.not_applied as { sku: string; problem: string }[]).map((r) => [
                 r.sku,
                 r.problem,
               ]),
             );
-            const written = ordered.slice(free * COUNT_CHUNK, (free + 1) * COUNT_CHUNK);
+            const written = ordered.slice(free * size, (free + 1) * size);
             expect(written.some((sku) => problems.has(sku))).toBe(false);
             const rest = ordered.filter((sku) => !written.includes(sku));
             expect(rest.map((sku) => problems.get(sku))).toEqual([
-              ...Array(3 * COUNT_CHUNK).fill("stock_busy"),
-              ...Array(5).fill("write_failed"), // free, but not tried
+              ...Array(3 * size).fill("stock_busy"),
+              ...Array(tail).fill("write_failed"), // free, but not tried
             ]);
-            expect(await trail()).toHaveLength(COUNT_CHUNK);
+            expect(await trail()).toHaveLength(size);
           },
         );
 
         it("nothing written at all is an error, not an empty success", async () => {
+          await products(2, 1);
           const { token } = await preview();
           const spy = jest
             .spyOn(log(), "createAuditEntries")

@@ -1,5 +1,6 @@
 // Small text helpers for CMS documents (issue 1303). Pure, so they are unit tested.
 
+import { publicStaffName } from "@technova/clients/staff-name";
 import { bilingual, say } from "../lib/cms/admin-text.ts";
 
 /** What Payload gives a field check: the request carries the admin's language. */
@@ -33,6 +34,18 @@ export function validateSlug(value: unknown, options?: Options): true | string {
           "শুধু a-z, 0-9 ও হাইফেন (-) ব্যবহার করুন। পরপর দুটি হাইফেন দেবেন না।",
         ),
       );
+}
+
+/** A person's name customers read (an author): never empty, an email address or a user id. */
+export function validatePublicName(value: unknown, options?: Options): true | string {
+  if (publicStaffName(value)) return true;
+  return say(
+    options?.req,
+    bilingual(
+      "Enter the person's name, not an email address: customers see it",
+      "ব্যক্তির নাম লিখুন, ইমেইল ঠিকানা নয়: গ্রাহকরা এটি দেখেন",
+    ),
+  );
 }
 
 /** `page` and `type` are listing routes under /guides, so a post cannot use them. */
