@@ -18,6 +18,8 @@ export interface CouponLabels {
   /** With `{amount}` where the minimum order goes. */
   minimum: string;
   notApplicable: string;
+  /** Limited per customer: the shopper is not logged in. */
+  login: string;
   rate: string;
   failed: string;
 }

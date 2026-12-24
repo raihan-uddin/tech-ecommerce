@@ -647,10 +647,24 @@ export function parcelFor(order: OrderRow, f: FulfilmentRow, sandbox = false): P
 }
 
 /**
+ * A parcel that has not left, without a booking that was cancelled at the courier: no parcel is
+ * there, so it is booked as if for the first time and collects what is right now, not what that
+ * booking was to collect. An attempt without an answer (`pendingOf`) stays.
+ */
+function withoutCancelled(f: FulfilmentRow): FulfilmentRow {
+  if (bookingOf(f)?.status !== "cancelled") return f;
+  const rest = Object.entries(f.metadata ?? {}).filter(
+    ([key]) => key !== "courier_booking" && key !== "cod_amount",
+  );
+  return { ...f, metadata: Object.fromEntries(rest) };
+}
+
+/**
  * Books one packed fulfilment with a courier and marks it shipped with the courier's tracking
  * number: the same result as the manual form (#624), so the shipped email and tracking follow.
  * The booking is saved on the fulfilment before the shipment step, so a second click after a
- * failure there reuses it and never books the parcel twice. Call it inside `withBookingLock`.
+ * failure there reuses it and never books the parcel twice. A booking cancelled at the courier is
+ * replaced by a new one. Call it inside `withBookingLock`.
  */
 export async function bookFulfilment(
   container: MedusaContainer,
@@ -683,10 +697,15 @@ export async function bookFulfilment(
     fields: ORDER_FIELDS,
     filters: { id: input.orderId },
   });
-  const order = data[0] as unknown as OrderRow | undefined;
-  const f = order?.fulfillments?.find((x) => x.id === input.fulfillmentId);
-  if (!order || !f) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
-  if (f.shipped_at || f.canceled_at) throw invalid(ALREADY_GONE);
+  const found = data[0] as unknown as OrderRow | undefined;
+  const saved = found?.fulfillments?.find((x) => x.id === input.fulfillmentId);
+  if (!found || !saved) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
+  if (saved.shipped_at || saved.canceled_at) throw invalid(ALREADY_GONE);
+  const f = withoutCancelled(saved);
+  const order: OrderRow = {
+    ...found,
+    fulfillments: found.fulfillments!.map((x) => (x.id === f.id ? f : x)),
+  };
 
   const fulfillments = container.resolve(Modules.FULFILLMENT);
   /** Inside the order's lock: it may have been shipped by hand or cancelled since it was read. */
@@ -1126,7 +1145,7 @@ export async function bookMany(
         fulfillment_id: p.fulfillment_id,
         ok: false,
         message: err.message,
-        ...(f && (pendingOf(f) || bookingOf(f)) && { unclear: true }),
+        ...(f && (pendingOf(f) || bookingOf(withoutCancelled(f))) && { unclear: true }),
       });
     }
   }
