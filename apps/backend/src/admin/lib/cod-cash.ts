@@ -47,16 +47,16 @@ export function takaTyped(text: string): number | null {
 /** Why an order was not recorded. */
 export const NOT_RECORDED: Record<Exclude<CodCashResult["result"], "recorded">, Text> = {
   nothing_open: {
-    en: "Nothing to record: the cash is already recorded, or the order has changed.",
-    bn: "রেকর্ড করার কিছু নেই: টাকা আগেই রেকর্ড হয়েছে, অথবা অর্ডারটি বদলেছে।",
+    en: "Nothing to record: the cash is already recorded, or the order was changed or cancelled. Open the order and look.",
+    bn: "রেকর্ড করার কিছু নেই: ক্যাশ আগেই রেকর্ড হয়েছে, অথবা অর্ডারটি বদলেছে বা বাতিল হয়েছে। অর্ডারটি খুলে দেখে নিন।",
   },
   changed: {
-    en: "The amount has changed. Check it in the list and confirm again.",
-    bn: "টাকার পরিমাণ বদলেছে। তালিকায় দেখে আবার কনফার্ম করুন।",
+    en: "The amount has changed. Look at the new amount in the list; if the shop has received it, tick the order and confirm again.",
+    bn: "টাকার অঙ্ক বদলেছে। তালিকায় নতুন অঙ্ক দেখুন; দোকান সেই টাকা পেয়ে থাকলে অর্ডারটিতে টিক দিয়ে আবার কনফার্ম করুন।",
   },
   check: {
     en: "The amount is no longer certain. Open the order and check it.",
-    bn: "টাকার পরিমাণ এখন আর নিশ্চিত নয়। অর্ডারটি খুলে দেখে নিন।",
+    bn: "টাকার অঙ্ক এখন আর নিশ্চিত নয়। অর্ডারটি খুলে দেখে নিন।",
   },
   failed: {
     en: "It could not be recorded. If the order is still in the list, try again.",

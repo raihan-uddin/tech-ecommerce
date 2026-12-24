@@ -37,7 +37,7 @@ import { apiGet, apiPost, errorText } from "../../lib/sdk";
 const ALL = "all";
 // 13 px links need 4.5:1 (#738), as on the order queue.
 const LINK = "text-ui-fg-interactive-hover hover:underline";
-const NOT_WRITTEN = { en: "Not written down", bn: "লেখা নেই" };
+const NOT_WRITTEN = { en: "Not written down", bn: "নাম লেখা নেই" };
 
 /**
  * Cash on Delivery money (#499): delivered orders whose cash is not recorded, by courier or
@@ -71,7 +71,7 @@ const CashOnDeliveryPage = () => {
       toast.success(
         t({
           en: `Cash recorded: ${recorded.length} orders, ${total}`,
-          bn: `টাকা রেকর্ড হয়েছে: ${recorded.length}টি অর্ডার, ${total}`,
+          bn: `ক্যাশ রেকর্ড হয়েছে: ${recorded.length}টি অর্ডার, মোট ${total}`,
         }),
       );
     },
@@ -104,11 +104,11 @@ const CashOnDeliveryPage = () => {
     difference > 0
       ? {
           en: `${formatTaka(difference)} more than the ticked orders`,
-          bn: `টিক দেওয়া অর্ডারের চেয়ে ${formatTaka(difference)} বেশি`,
+          bn: `গুনে পাওয়া ক্যাশ টিক দেওয়া অর্ডারের মোটের চেয়ে ${formatTaka(difference)} বেশি`,
         }
       : {
           en: `${formatTaka(-difference)} less than the ticked orders`,
-          bn: `টিক দেওয়া অর্ডারের চেয়ে ${formatTaka(-difference)} কম`,
+          bn: `গুনে পাওয়া ক্যাশ টিক দেওয়া অর্ডারের মোটের চেয়ে ${formatTaka(-difference)} কম`,
         };
   const toggle = (id: string, on: boolean) => {
     const next = new Set(selected);
@@ -125,8 +125,8 @@ const CashOnDeliveryPage = () => {
         bn: `${chosen.length}টি অর্ডারের ${formatTaka(total)} ক্যাশ পেয়েছেন?`,
       }),
       description: t({
-        en: `${difference ? `The cash in hand is ${differenceText.en}. ` : ""}Confirm only when the shop has the money. This marks the orders as paid and cannot be undone here.`,
-        bn: `${difference ? `হাতে থাকা ক্যাশ ${differenceText.bn}। ` : ""}টাকা দোকানে পৌঁছালে তবেই কনফার্ম করুন। অর্ডারগুলো পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।`,
+        en: `${difference ? `The cash in hand is ${differenceText.en}. Each ticked order is still recorded in full. ` : ""}Confirm only when the shop has the money. This marks the orders as paid and cannot be undone here.`,
+        bn: `${difference ? `${differenceText.bn}। কনফার্ম করলে তবুও টিক দেওয়া প্রতিটি অর্ডারের পুরো টাকা রেকর্ড হবে। ` : ""}টাকা দোকানে পৌঁছালে তবেই কনফার্ম করুন। টিক দেওয়া অর্ডারগুলো পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।`,
       }),
       confirmText: t({ en: "Cash received", bn: "ক্যাশ পেয়েছি" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -141,7 +141,7 @@ const CashOnDeliveryPage = () => {
           title={{ en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি" }}
           help={{
             en: "Delivered orders whose cash is not recorded yet, oldest first. Tick the orders whose cash the shop has received.",
-            bn: "ডেলিভারি হয়েছে কিন্তু টাকা এখনো রেকর্ড হয়নি এমন অর্ডার, পুরোনোগুলো আগে। যেসব অর্ডারের টাকা দোকান পেয়েছে সেগুলোতে টিক দিন।",
+            bn: "ডেলিভারি হয়েছে কিন্তু ক্যাশ এখনো রেকর্ড হয়নি এমন অর্ডার, পুরোনোগুলো আগে। যেসব অর্ডারের টাকা দোকানে পৌঁছেছে, শুধু সেগুলোতেই টিক দিন।",
           }}
         />
         <div className="flex flex-wrap items-end gap-3 px-6 py-4">
@@ -173,7 +173,7 @@ const CashOnDeliveryPage = () => {
           </div>
           <div className="flex flex-col gap-y-1">
             <Label size="xsmall" htmlFor="cod-cash-in-hand">
-              {t({ en: "Cash in hand (৳)", bn: "হাতে থাকা ক্যাশ (৳)" })}
+              {t({ en: "Cash in hand (৳)", bn: "গুনে পাওয়া ক্যাশ (৳)" })}
             </Label>
             <Input
               id="cod-cash-in-hand"
@@ -203,7 +203,7 @@ const CashOnDeliveryPage = () => {
             </Text>
             {badCash && (
               <Text size="small" className="text-ui-fg-error">
-                {t({ en: "Write the cash in whole taka.", bn: "ক্যাশ পুরো টাকায় লিখুন।" })}
+                {t({ en: "Write the cash in whole taka.", bn: "ক্যাশ পূর্ণ টাকায় লিখুন, যেমন 12500।" })}
               </Text>
             )}
             {inHand !== null && chosen.length > 0 && (
@@ -214,6 +214,19 @@ const CashOnDeliveryPage = () => {
                     : { en: "The cash matches the total.", bn: "ক্যাশ মোটের সাথে মিলেছে।" },
                 )}
               </Text>
+            )}
+            {difference !== 0 && chosen.length > 0 && (
+              <Help
+                {...(difference < 0
+                  ? {
+                      en: "Count again and compare the ticked orders. Do not confirm, unless the difference is exactly the courier's charge on its statement.",
+                      bn: "আবার গুনুন এবং টিক দেওয়া অর্ডারগুলো মিলিয়ে দেখুন। পার্থক্যটি কুরিয়ারের স্টেটমেন্টে লেখা চার্জের ঠিক সমান না হলে কনফার্ম করবেন না।",
+                    }
+                  : {
+                      en: "Count again and compare the ticked orders. Do not confirm until you know why it differs.",
+                      bn: "আবার গুনুন এবং টিক দেওয়া অর্ডারগুলো মিলিয়ে দেখুন। কেন মিলছে না তা না জেনে কনফার্ম করবেন না।",
+                    })}
+              />
             )}
             {chosen.length > MAX_ORDERS && (
               <Help
@@ -226,7 +239,7 @@ const CashOnDeliveryPage = () => {
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
         ) : (
-          <ScrollTable label={{ en: "Cash to record", bn: "যে টাকা রেকর্ড করতে হবে" }}>
+          <ScrollTable label={{ en: "Cash to record", bn: "যে ক্যাশ রেকর্ড করা বাকি" }}>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell className="w-10">
@@ -282,7 +295,7 @@ const CashOnDeliveryPage = () => {
                       formatTaka(r.amount)
                     ) : (
                       <Badge size="2xsmall" color="orange">
-                        {t({ en: "Check", bn: "যাচাই করুন" })}
+                        {t({ en: "Check", bn: "নিশ্চিত নয়" })}
                       </Badge>
                     )}
                   </Table.Cell>
@@ -295,15 +308,15 @@ const CashOnDeliveryPage = () => {
           <div className="px-6 py-4">
             <Help
               en="No delivered order is waiting for its cash."
-              bn="টাকা রেকর্ড করা বাকি এমন কোনো ডেলিভারি হওয়া অর্ডার নেই।"
+              bn="ক্যাশ রেকর্ড করা বাকি এমন কোনো ডেলিভারি হওয়া অর্ডার নেই।"
             />
           </div>
         )}
         {rows.length > open.length && (
           <div className="px-6 py-4">
             <Help
-              en="Check: our records do not say how much cash was collected, for example after the order was edited. Open the order and settle it there."
-              bn="যাচাই করুন: কত টাকা নেওয়া হয়েছে তা আমাদের রেকর্ড থেকে বোঝা যাচ্ছে না, যেমন অর্ডার বদলানোর পরে। অর্ডারটি খুলে সেখানে ঠিক করুন।"
+              en="Check: our records do not say how much cash was collected, for example after the order was edited, so the order cannot be ticked here. Ask the courier or the person who delivered it how much was collected, then record the payment on the order's page."
+              bn="নিশ্চিত নয়: কত ক্যাশ নেওয়া হয়েছে তা আমাদের রেকর্ড থেকে বোঝা যাচ্ছে না, যেমন অর্ডার এডিট করার পরে। তাই এখানে টিক দেওয়া যায় না। কত টাকা নেওয়া হয়েছে তা কুরিয়ার বা যিনি ডেলিভারি দিয়েছেন তাঁর কাছ থেকে জেনে নিন, তারপর অর্ডারের পেজে পেমেন্ট রেকর্ড করুন।"
             />
           </div>
         )}
@@ -314,7 +327,7 @@ const CashOnDeliveryPage = () => {
           <Text weight="plus">
             {t({
               en: `${left.length} orders were not recorded:`,
-              bn: `${left.length}টি অর্ডারের টাকা রেকর্ড হয়নি:`,
+              bn: `${left.length}টি অর্ডারের ক্যাশ রেকর্ড হয়নি:`,
             })}
           </Text>
           {left.map((r) => (
