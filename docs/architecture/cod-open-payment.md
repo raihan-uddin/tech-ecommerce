@@ -104,9 +104,8 @@ amount counts only while exactly these are out (`lib/cash-out.ts`):
 - Its parcel was cancelled, is coming back, or was sent again with another amount: the saved amount does
   not count any more, and "Cash received" records everything that is open.
 
-If the
-records do not say (an order with the old fault, whose parcel has no saved amount), nothing is changed
-and it stays "Check".
+If the records do not say (an order with the old fault, whose parcel has no saved amount), nothing is
+changed and it stays "Check".
 
 ## The change
 
