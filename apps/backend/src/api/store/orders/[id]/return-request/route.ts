@@ -1,6 +1,8 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import { orderAlertRecipients, queueEmail } from "../../../../../lib/email/order-emails";
 import {
   ownOrderForReturn,
   RETURN_NOTE_MAX,
@@ -24,6 +26,19 @@ export const ReturnRequestBody = z
     note: z.string().max(RETURN_NOTE_MAX).nullish(),
   })
   .strict();
+
+/** The staff "new order" recipients hear about it (template staff-return-request). */
+async function tellStaff(scope: MedusaContainer, orderId: string, returnId: string) {
+  for (const to of await orderAlertRecipients(scope)) {
+    await queueEmail(scope, {
+      to,
+      template: "staff-return-request",
+      ref: { order_id: orderId, locale: "en" },
+      idempotency_key: `staff-return-request:${returnId}:${to.toLowerCase()}`,
+      trigger: "order.return_request",
+    });
+  }
+}
 
 const notFound = (res: MedusaResponse) =>
   res.status(404).json({ type: "not_found", message: "Order not found" });
@@ -59,10 +74,12 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
  * POST /store/orders/:id/return-request {items: [{id, quantity}], reason_id, note?} (issue 230):
  * the signed-in customer asks to return delivered items of their own order. Rate-limited in
  * middlewares.ts. Checked under a lock per order, so two requests cannot both take the same unit.
- * - 200 `{return: {id, status: "requested"}}`: a native return, waiting for staff. No refund.
+ * - 200 `{return: {id, status: "open"}}`: a native return, open and not confirmed: staff confirm
+ *   or cancel it in the admin. No total, payment or stock changes, and staff are emailed.
  * - 404: not this customer's order.
- * - 409 `{code: "return_not_allowed", reason}`: `not_offered`, `not_delivered`, `window_closed`
- *   or `nothing_left`.
+ * - 409 `{code: "return_not_allowed", reason}`: `not_offered`, `not_delivered`, `window_closed`,
+ *   `nothing_left`, `request_pending` (their own request is waiting) or `change_open` (staff
+ *   have a change open on the order).
  * - 400: an item that is not on the order, more than can still be returned, or an unknown reason.
  */
 export async function POST(
@@ -111,7 +128,8 @@ export async function POST(
           items,
         },
       });
-      res.json({ return: { id: result, status: "requested" } });
+      await tellStaff(req.scope, id, result);
+      res.json({ return: { id: result, status: "open" } });
     },
     { timeout: 10 },
   );

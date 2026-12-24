@@ -75,4 +75,32 @@ describe("returnView", () => {
       returnView(item({ return_requested_quantity: 2, return_dismissed_quantity: 1 }), 7, now),
     ).toMatchObject({ block: "nothing_left", requested: true, items: [] });
   });
+
+  it("an open change: the customer's own request is pending, anyone else's blocks it", () => {
+    const now = at("2026-12-11T00:00:00.000Z");
+    const own = order({ open_change: { change_type: "return_request", created_by: "cus_1" } });
+    expect(returnView(own, 7, now)).toMatchObject({
+      block: "request_pending",
+      requested: true,
+      items: [],
+    });
+    // Still "pending" after the window closed; never when returns are not offered.
+    expect(returnView(own, 7, at("2026-12-30T00:00:00.000Z")).block).toBe("request_pending");
+    expect(returnView(own, null, now).block).toBe("not_offered");
+    for (const change of [
+      { change_type: "return_request", created_by: "user_staff" },
+      { change_type: "edit", created_by: "cus_1" },
+      { change_type: "exchange", created_by: null },
+    ]) {
+      expect(returnView(order({ open_change: change }), 7, now)).toMatchObject({
+        block: "change_open",
+        requested: false,
+        items: [],
+      });
+    }
+    expect(
+      returnView(order({ open_change: { change_type: "edit" } }), 7, at("2026-12-30T00:00:00Z"))
+        .block,
+    ).toBe("window_closed");
+  });
 });

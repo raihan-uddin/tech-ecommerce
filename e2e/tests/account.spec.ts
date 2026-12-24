@@ -1275,6 +1275,7 @@ for (const bn of [false, true]) {
           submit: "রিটার্নের অনুরোধ পাঠান",
           invalid: "অন্তত একটি পণ্য ও একটি কারণ বেছে নিন।",
           sent: /আপনার রিটার্নের অনুরোধ আমরা পেয়েছি/,
+          changeOpen: /এই অর্ডারে একটি পরিবর্তনের কাজ আগে থেকেই চলছে/,
           pending: /এই অর্ডারের জন্য রিটার্নের অনুরোধ করা হয়েছে/,
           closed: /রিটার্নের সময় শেষ হয়ে গেছে/,
         }
@@ -1289,6 +1290,7 @@ for (const bn of [false, true]) {
           submit: "Send return request",
           invalid: "Choose at least one item and a reason.",
           sent: /We have your return request/,
+          changeOpen: /We are already processing a change on this order\. Please call us\./,
           pending: /A return has been requested for this order/,
           closed: /The return period for this order has ended/,
         };
@@ -1321,6 +1323,18 @@ for (const bn of [false, true]) {
     await main.getByRole("button", { name: words.submit }).click();
     await expect(main.getByRole("alert")).toHaveText(words.invalid);
 
+    // Staff opened a change on the order meanwhile: a clear message, here and on the order page.
+    await staff(request, delivered.id, { change_open: true });
+    await rows.first().getByRole("checkbox").check();
+    await reason.selectOption({ label: words.wrong });
+    await main.getByRole("button", { name: words.submit }).click();
+    await expect(main.getByText(words.changeOpen)).toBeVisible();
+    await page.goto(orderPath(delivered.id));
+    await expect(block).toContainText(words.changeOpen);
+    await expect(button).toHaveCount(0);
+    await staff(request, delivered.id, { change_open: false });
+    await page.goto(`${orderPath(delivered.id)}/return`);
+
     // One of the two lines, with a reason and a note.
     await rows.first().getByRole("checkbox").check();
     await reason.selectOption({ label: words.wrong });
@@ -1330,16 +1344,7 @@ for (const bn of [false, true]) {
       (u) => u.pathname === orderPath(delivered.id) && u.searchParams.get("return") === "requested",
     );
     await expect(main.getByText(words.sent)).toBeVisible();
-    // The other line can still be returned.
-    await expect(button).toBeVisible();
-
-    // The second line: one row, already ticked. Then nothing is left to ask for.
-    await button.click();
-    await expect(rows).toHaveCount(1);
-    await expect(rows.getByRole("checkbox")).toBeChecked();
-    await reason.selectOption({ label: words.wrong });
-    await main.getByRole("button", { name: words.submit }).click();
-    await page.waitForURL((u) => u.searchParams.get("return") === "requested");
+    // One request at a time: it waits for staff, so nothing more can be asked for.
     await expect(block).toContainText(words.pending);
     await expect(button).toHaveCount(0);
     await expect(main).not.toContainText(/[০-৯]/);

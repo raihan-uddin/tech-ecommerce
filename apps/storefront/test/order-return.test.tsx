@@ -18,12 +18,19 @@ const res = (status: number, body: unknown = {}, headers: Record<string, string>
 
 describe("returnResultOf", () => {
   it("maps 200, 400, 404, 409 (with its reason), 429 and anything else", async () => {
-    expect(await returnResultOf(res(200, { return: { id: "r", status: "requested" } }))).toEqual({
+    expect(await returnResultOf(res(200, { return: { id: "r", status: "open" } }))).toEqual({
       status: "requested",
     });
     expect(await returnResultOf(res(400))).toEqual({ status: "invalid" });
     expect(await returnResultOf(res(404))).toEqual({ status: "notFound" });
-    for (const reason of ["not_offered", "not_delivered", "window_closed", "nothing_left"]) {
+    for (const reason of [
+      "not_offered",
+      "not_delivered",
+      "request_pending",
+      "window_closed",
+      "change_open",
+      "nothing_left",
+    ]) {
       expect(await returnResultOf(res(409, { code: "return_not_allowed", reason }))).toEqual({
         status: "refused",
         reason,

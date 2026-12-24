@@ -13,7 +13,7 @@ Do this before either action. A wrong erase cannot be undone, and an export sent
 
 ## 2. Export (access request)
 
-**Export customer data (JSON)** downloads `customer-<id>.json`: the customer record, sign-in logins (phone or email), saved addresses, orders (number, date, status, email, items, amounts, delivery and billing addresses), reviews and questions (those staff deleted too, marked `deleted_at`), whether staff blocked the account from reviews and questions (`review_blocks`), stock alerts, price alerts, product requests and contact tickets (ticket number, topic, message, file name, locale, status, date; not the file and not its storage key). Alerts and requests are found by the account and by its email and phone. A contact ticket has no account, so it is included only when its email or phone matches. Builder leads ("Book site survey", "Talk to an engineer", issue 610) have only a mobile, so they are included when the customer's phone matches.
+**Export customer data (JSON)** downloads `customer-<id>.json`: the customer record, sign-in logins (phone or email), saved addresses, orders (number, date, status, email, items, amounts, delivery and billing addresses), reviews and questions (those staff deleted too, marked `deleted_at`), whether staff blocked the account from reviews and questions (`review_blocks`), the notes they wrote when asking for a return (`return_notes`), stock alerts, price alerts, product requests and contact tickets (ticket number, topic, message, file name, locale, status, date; not the file and not its storage key). Alerts and requests are found by the account and by its email and phone. A contact ticket has no account, so it is included only when its email or phone matches. Builder leads ("Book site survey", "Talk to an engineer", issue 610) have only a mobile, so they are included when the customer's phone matches.
 
 Send the file to the customer by the channel you checked in step 1. Do not keep extra copies.
 
@@ -29,6 +29,7 @@ All of the following happens in one database transaction (all or nothing). Runni
 | Saved addresses | Emptied and deleted | Nothing |
 | Sign-in | Login (phone / email) and its password deleted; the customer can no longer sign in | Nothing. A new account with the same number is a new customer. |
 | Orders | Email removed; delivery and billing address: name, phone, company, street, postcode removed | Order number, date, items, prices, discounts, delivery fee, payments and totals (accounts and tax records, refunds, warranty claims). City, district and country stay: they set the delivery charge and the sales area in reports, and do not identify a person on their own. |
+| Returns | The note on each return, the customer's and any staff wrote, removed | The return, its items, reason and amounts |
 | Courier deliveries | The delivery address copied onto each shipment emptied the same way | Tracking numbers, courier, dates |
 | Carts | Email and addresses removed | Cart lines (stock and sales reports) |
 | Emails sent | The recipient address on each sent-email record replaced | Template, the order or alert id and the send status |

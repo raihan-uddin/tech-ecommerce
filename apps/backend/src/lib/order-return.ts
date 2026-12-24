@@ -8,8 +8,10 @@ import type ShopSettingsModuleService from "../modules/shop-settings/service";
  * delivered order while the return window is open. The window is Business settings → Support →
  * "Replacement period (days)", counted from the delivery; not set = returns by request are not
  * offered. The rule lives here so both routes (what may be returned, the request) and the tests
- * share it. Staff handle the request with Medusa's native return (receive, refund or exchange);
- * nothing is refunded automatically.
+ * share it. The request is Medusa's native return left open and unconfirmed (security review of
+ * PR 1680): it changes no total and no payment. Staff open the order's return in the admin, where
+ * the items, reason and note are filled in, and confirm or cancel it; then receive, refund or
+ * exchange as usual. While it waits the order has an open change, so one request at a time.
  */
 
 /** Order fields `returnView` reads (query.graph on "order"). */
@@ -59,6 +61,8 @@ export type ReturnOrderRow = {
         location_id?: string | null;
       } | null)[]
     | null;
+  /** The order's open (pending or requested) change, if any: `ownOrderForReturn` fills it in. */
+  open_change?: { change_type?: string | null; created_by?: string | null } | null;
 };
 
 /**
@@ -67,8 +71,16 @@ export type ReturnOrderRow = {
  * - `not_delivered`: nothing was delivered yet, or the order is cancelled.
  * - `window_closed`: the window after the (last) delivery has passed.
  * - `nothing_left`: every delivered unit is already in a return.
+ * - `request_pending`: this customer's own request is waiting for staff.
+ * - `change_open`: staff have a change open on the order (an edit, return, exchange or claim).
  */
-export type ReturnBlock = "not_offered" | "not_delivered" | "window_closed" | "nothing_left";
+export type ReturnBlock =
+  | "not_offered"
+  | "not_delivered"
+  | "request_pending"
+  | "window_closed"
+  | "change_open"
+  | "nothing_left";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -84,8 +96,9 @@ export async function returnWindowDays(container: MedusaContainer): Promise<numb
 /**
  * What the customer may return now. `items` are the lines with their returnable quantity:
  * delivered, less what is already in a return (requested, received or dismissed). `requested`
- * says a return already exists for some unit. `location_id` is where the order shipped from: a
- * request goes back there until staff choose another location.
+ * says a return already exists for some unit, or the customer's request is waiting for staff.
+ * `location_id` is where the order shipped from: a request goes back there until staff choose
+ * another location.
  */
 export function returnView(order: ReturnOrderRow, windowDays: number | null, now = new Date()) {
   const delivered = (order.fulfillments ?? []).filter((f) => f && !f.canceled_at && f.delivered_at);
@@ -106,22 +119,34 @@ export function returnView(order: ReturnOrderRow, windowDays: number | null, now
         n(i.detail?.return_dismissed_quantity),
     ),
   }));
+  const change = order.open_change;
+  const ownRequest =
+    !!change &&
+    change.change_type === "return_request" &&
+    !!order.customer_id &&
+    change.created_by === order.customer_id;
   const block: ReturnBlock | null = !windowDays
     ? "not_offered"
     : order.status === "canceled" || last === undefined
       ? "not_delivered"
-      : now.getTime() > last + windowDays * DAY_MS
-        ? "window_closed"
-        : items.every((i) => i.returnable_quantity === 0)
-          ? "nothing_left"
-          : null;
+      : ownRequest
+        ? "request_pending"
+        : now.getTime() > last + windowDays * DAY_MS
+          ? "window_closed"
+          : change
+            ? "change_open"
+            : items.every((i) => i.returnable_quantity === 0)
+              ? "nothing_left"
+              : null;
   return {
     block,
     window_days: windowDays,
     deadline,
-    requested: lines.some(
-      (i) => n(i.detail?.return_requested_quantity) + n(i.detail?.return_received_quantity) > 0,
-    ),
+    requested:
+      ownRequest ||
+      lines.some(
+        (i) => n(i.detail?.return_requested_quantity) + n(i.detail?.return_received_quantity) > 0,
+      ),
     items: block ? [] : items.filter((i) => i.returnable_quantity > 0),
     location_id: delivered[0]?.location_id ?? null,
   };
@@ -139,9 +164,17 @@ export async function ownOrderForReturn(
     filters: { id: orderId },
   });
   const order = data[0] as unknown as ReturnOrderRow | undefined;
-  return order && !order.is_draft_order && customerId && order.customer_id === customerId
-    ? order
-    : undefined;
+  if (!order || order.is_draft_order || !customerId || order.customer_id !== customerId) {
+    return undefined;
+  }
+  // Medusa allows one open change per order.
+  const [open] = await container
+    .resolve(Modules.ORDER)
+    .listOrderChanges(
+      { order_id: orderId, status: ["pending", "requested"] },
+      { select: ["id", "change_type", "created_by"], take: 1 },
+    );
+  return { ...order, open_change: open ?? null };
 }
 
 /** The reasons a customer picks from, with the Bangla label the seed stores (issue 348). */

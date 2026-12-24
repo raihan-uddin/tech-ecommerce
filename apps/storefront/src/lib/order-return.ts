@@ -6,7 +6,17 @@ import { serverEnv } from "./env.ts";
 // backend, for the signed-in customer's own delivered order while the shop's return window is
 // open. The backend decides; this maps its answers.
 
-export type ReturnBlock = "not_offered" | "not_delivered" | "window_closed" | "nothing_left";
+const BLOCKS = [
+  "not_offered",
+  "not_delivered",
+  /** This customer's own request is waiting for staff. */
+  "request_pending",
+  "window_closed",
+  /** Staff have a change open on the order. */
+  "change_open",
+  "nothing_left",
+] as const;
+export type ReturnBlock = (typeof BLOCKS)[number];
 
 /** What may be returned from one order now (the backend's `return_request`). */
 export type ReturnInfo = {
@@ -15,7 +25,7 @@ export type ReturnInfo = {
   window_days: number | null;
   /** The last moment of the return window (ISO), null when there is none. */
   deadline: string | null;
-  /** Some unit of this order is already in a return. */
+  /** Some unit of this order is already in a return, or a request is waiting for staff. */
   requested: boolean;
   items: { id: string; title: string; thumbnail: string | null; returnable_quantity: number }[];
   reasons: { id: string; value: string; label: { en: string; bn: string } }[];
@@ -23,7 +33,7 @@ export type ReturnInfo = {
 
 export type ReturnResult =
   | { status: "requested" }
-  /** 409: the window closed, nothing left to return, not delivered or not offered. */
+  /** 409: why the backend does not take the request (`ReturnBlock`). */
   | { status: "refused"; reason: ReturnBlock }
   /** Nothing chosen, no reason, or a quantity the backend refused (400). */
   | { status: "invalid" }
@@ -59,8 +69,6 @@ export function returnBody(form: FormData): ReturnBody | null {
   return { items, reason_id: reason.slice(0, 100), note: note || null };
 }
 
-const BLOCKS: readonly string[] = ["not_offered", "not_delivered", "window_closed", "nothing_left"];
-
 /** Maps the backend's answer to a request; exported for tests. */
 export async function returnResultOf(res: Response): Promise<ReturnResult> {
   if (res.ok) return { status: "requested" };
@@ -71,9 +79,8 @@ export async function returnResultOf(res: Response): Promise<ReturnResult> {
   }
   if (res.status === 409) {
     const { reason } = (await res.json().catch(() => ({}))) as { reason?: unknown };
-    if (typeof reason === "string" && BLOCKS.includes(reason)) {
-      return { status: "refused", reason: reason as ReturnBlock };
-    }
+    const block = BLOCKS.find((b) => b === reason);
+    if (block) return { status: "refused", reason: block };
   }
   return { status: "error" };
 }

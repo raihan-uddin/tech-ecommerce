@@ -24,10 +24,12 @@ jest.setTimeout(300 * 1000);
 
 // Customer return request (issue 230): GET and POST /store/orders/:id/return-request. A signed-in
 // customer asks to return delivered items of their own order while the shop's return window is
-// open; the result is a native return in "requested" that staff receive as usual. Test data only.
+// open; the result is a native return left open and unconfirmed, which changes no total and no
+// payment, and which staff confirm or cancel and then receive as usual. Test data only.
 
 const [client] = loadAllClients();
 const NOTE = "The camera never powered on";
+const NOTE_2 = "The second one failed too";
 
 medusaIntegrationTestRunner({
   env: {},
@@ -178,10 +180,64 @@ medusaIntegrationTestRunner({
         ]);
       });
 
-      it("a delivered order inside the window: the request becomes a native return staff can receive", async () => {
+      /** Totals and payment rows of the order: a request must leave every one of them alone. */
+      const money = async (orderId: string) => {
+        const o = (
+          await api.get(
+            `/admin/orders/${orderId}?fields=id,version,total,payment_status,*summary,*payment_collections,*payment_collections.payments,*payment_collections.payments.refunds`,
+            opts(staff.headers),
+          )
+        ).data.order;
+        return {
+          version: o.version,
+          total: o.total,
+          payment_status: o.payment_status,
+          current_order_total: o.summary.current_order_total,
+          collections: o.payment_collections.map(
+            (c: { id: string; status: string; amount: number; payments: object[] }) => ({
+              id: c.id,
+              status: c.status,
+              amount: c.amount,
+              payments: c.payments.map((p) => {
+                const pay = p as Record<string, unknown>;
+                return {
+                  id: pay.id,
+                  amount: pay.amount,
+                  canceled_at: pay.canceled_at,
+                  captured_at: pay.captured_at,
+                  refunds: pay.refunds,
+                };
+              }),
+            }),
+          ),
+        };
+      };
+
+      const preview = async (orderId: string) =>
+        (await api.get(`/admin/orders/${orderId}/preview`, opts(staff.headers))).data.order;
+
+      const rows = async (sql: string, bindings: unknown[]) =>
+        (
+          await (
+            container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+              raw: (s: string, b: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+            }
+          ).raw(sql, bindings)
+        ).rows;
+
+      it("an uncaptured COD order: the request is an open return staff confirm; totals and payment untouched", async () => {
         const me = await shopper();
         const { id, itemId } = await order(me);
         const reasonId = await reason();
+        expect(
+          (
+            await api.post(
+              "/admin/settings/order_alerts",
+              { value: { emails: ["orders@example.test"] } },
+              opts(staff.headers),
+            )
+          ).status,
+        ).toBe(200);
 
         const before = await api.get(path(id), opts(headers(me)));
         expect(before.status).toBe(200);
@@ -202,11 +258,23 @@ medusaIntegrationTestRunner({
           ],
         });
         expect(before.data.return_request).not.toHaveProperty("location_id");
+        expect(before.data.return_request).not.toHaveProperty("open_change");
         expect(
           before.data.return_request.reasons.map(
             (r: { value: string; label: { en: string; bn: string } }) => [r.value, r.label],
           ),
         ).toEqual(RETURN_REASONS.map((r) => [r.value, { en: r.label, bn: r.label_bn }]));
+
+        // Cash on delivery, delivered, not captured yet: one authorized collection and payment.
+        const moneyBefore = await money(id);
+        expect(moneyBefore.collections).toHaveLength(1);
+        expect(moneyBefore.collections[0]).toMatchObject({ status: "authorized" });
+        expect(moneyBefore.collections[0].payments).toHaveLength(1);
+        expect(moneyBefore.collections[0].payments[0]).toMatchObject({
+          canceled_at: null,
+          captured_at: null,
+          refunds: [],
+        });
 
         const res = await api.post(
           path(id),
@@ -214,39 +282,51 @@ medusaIntegrationTestRunner({
           opts(headers(me)),
         );
         expect(res.status).toBe(200);
-        expect(res.data).toEqual({ return: { id: expect.any(String), status: "requested" } });
+        expect(res.data).toEqual({ return: { id: expect.any(String), status: "open" } });
+        const returnId = res.data.return.id as string;
 
-        // The native return: requested, with the reason and the note, at the shipping location.
-        const returns = await returnsOf(id);
-        expect(returns).toHaveLength(1);
-        expect(returns[0]).toMatchObject({
-          id: res.data.return.id,
-          status: "requested",
+        // Security review of PR 1680: nothing about the money or the order moved.
+        expect(await money(id)).toEqual(moneyBefore);
+        expect(await stocked()).toBe(8);
+
+        // The native return, open and not confirmed, at the shipping location; the admin's
+        // "Request return" screen reads it from the order preview: item, quantity, reason, note.
+        const [open] = await returnsOf(id);
+        expect(await returnsOf(id)).toHaveLength(1);
+        expect(open).toMatchObject({
+          id: returnId,
+          status: "open",
           location_id: location,
           metadata: { requested_by: "customer" },
+          created_by: me.customerId,
+          items: [],
         });
-        expect(returns[0].items).toHaveLength(1);
-        expect(returns[0].items[0]).toMatchObject({
-          item_id: itemId,
-          quantity: 1,
-          note: NOTE,
-          reason: { value: "dead_on_arrival" },
+        const pending = await preview(id);
+        expect(pending.order_change).toMatchObject({
+          change_type: "return_request",
+          status: "pending",
+          return_id: returnId,
+        });
+        const action = pending.items
+          .flatMap((i: { actions?: object[] }) => i.actions ?? [])
+          .find((a: { action: string }) => a.action === "RETURN_ITEM");
+        expect(action).toMatchObject({
+          return_id: returnId,
+          internal_note: NOTE,
+          details: { reference_id: itemId, quantity: 1, reason_id: reasonId },
         });
 
-        // No refund, and nothing back in stock, until staff act.
-        const paid = (
-          await api.get(
-            `/admin/orders/${id}?fields=id,payment_status,*payment_collections.payments.refunds`,
-            opts(staff.headers),
-          )
-        ).data.order;
-        expect(paid.payment_status).not.toMatch(/refunded/);
-        expect(
-          paid.payment_collections.flatMap((c: { payments: { refunds: unknown[] }[] }) =>
-            c.payments.flatMap((p) => p.refunds),
-          ),
-        ).toEqual([]);
-        expect(await stocked()).toBe(8);
+        // Staff alert queued to the order-alert address, without the note.
+        const mails = (await container
+          .resolve(Modules.NOTIFICATION)
+          .listNotifications({ resource_id: id })) as unknown as {
+          to: string;
+          template: string;
+          data: unknown;
+        }[];
+        const alert = mails.find((m) => m.template === "staff-return-request");
+        expect(alert).toMatchObject({ to: "orders@example.test" });
+        expect(JSON.stringify(alert)).not.toContain(NOTE);
 
         // Audited as the shopper: what was asked, never the note's text, no IP or browser.
         const [entry] = await auditOf("order.return_request");
@@ -258,7 +338,7 @@ medusaIntegrationTestRunner({
           ip: null,
           user_agent: null,
           after: {
-            return_id: res.data.return.id,
+            return_id: returnId,
             reason_id: reasonId,
             items: [{ id: itemId, quantity: 1 }],
             note_given: true,
@@ -266,43 +346,77 @@ medusaIntegrationTestRunner({
         });
         expect(JSON.stringify(entry)).not.toContain(NOTE);
 
-        // Only one unit is left: two are refused, one more is taken, then nothing is left.
+        // While it waits for staff: no second request, and the page says it is pending.
+        const again = await api.post(
+          path(id),
+          { items: [{ id: itemId, quantity: 1 }], reason_id: reasonId },
+          opts(headers(me)),
+        );
+        expect(again.status).toBe(409);
+        expect(again.data).toMatchObject({ code: "return_not_allowed", reason: "request_pending" });
+        expect((await api.get(path(id), opts(headers(me)))).data.return_request).toMatchObject({
+          eligible: false,
+          block: "request_pending",
+          requested: true,
+          items: [],
+          reasons: [],
+        });
+        expect(await returnsOf(id)).toHaveLength(1);
+
+        // The personal-data export holds the customer's words (privacy data map, section 2).
+        const exported = await api.get(
+          `/admin/customers/${me.customerId}/personal-data`,
+          opts(staff.headers),
+        );
+        expect(exported.status).toBe(200);
+        expect(exported.data.return_notes).toEqual([
+          expect.objectContaining({ note: NOTE, order_number: expect.anything() }),
+        ]);
+
+        // Staff confirm it with Medusa's own route: now it is a requested return with the note.
+        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
+        expect((await post(`/admin/returns/${returnId}/request`)).status).toBe(200);
+        const [confirmed] = await returnsOf(id);
+        expect(confirmed).toMatchObject({ id: returnId, status: "requested" });
+        expect(confirmed.items).toHaveLength(1);
+        expect(confirmed.items[0]).toMatchObject({
+          item_id: itemId,
+          quantity: 1,
+          note: NOTE,
+          reason: { value: "dead_on_arrival" },
+        });
+
+        // One unit is left: two are refused, one more is asked for, and staff cancel that one.
+        resetRateLimits();
         const tooMany = await api.post(
           path(id),
           { items: [{ id: itemId, quantity: 2 }], reason_id: reasonId },
           opts(headers(me)),
         );
         expect(tooMany.status).toBe(400);
-        expect(
-          (await api.get(path(id), opts(headers(me)))).data.return_request.items[0]
-            .returnable_quantity,
-        ).toBe(1);
+        expect((await api.get(path(id), opts(headers(me)))).data.return_request).toMatchObject({
+          eligible: true,
+          requested: true,
+          items: [{ id: itemId, returnable_quantity: 1 }],
+        });
         const second = await api.post(
           path(id),
-          { items: [{ id: itemId, quantity: 1 }], reason_id: reasonId },
+          { items: [{ id: itemId, quantity: 1 }], reason_id: reasonId, note: NOTE_2 },
           opts(headers(me)),
         );
         expect(second.status).toBe(200);
-        const none = await api.post(
-          path(id),
-          { items: [{ id: itemId, quantity: 1 }], reason_id: reasonId },
-          opts(headers(me)),
-        );
-        expect(none.status).toBe(409);
-        expect(none.data).toMatchObject({ code: "return_not_allowed", reason: "nothing_left" });
+        expect(
+          (await api.delete(`/admin/returns/${second.data.return.id}/request`, opts(staff.headers)))
+            .status,
+        ).toBe(200);
+        expect((await preview(id)).order_change ?? null).toBeNull();
         expect((await api.get(path(id), opts(headers(me)))).data.return_request).toMatchObject({
-          eligible: false,
-          block: "nothing_left",
-          requested: true,
-          items: [],
-          reasons: [],
+          eligible: true,
+          items: [{ id: itemId, returnable_quantity: 1 }],
         });
-        expect(await returnsOf(id)).toHaveLength(2);
         expect(await auditOf("order.return_request")).toHaveLength(2);
 
-        // Staff receive the first one with Medusa's own flow: the unit is back in stock.
-        const returnId = res.data.return.id as string;
-        const post = (p: string, body: object = {}) => api.post(p, body, opts(staff.headers));
+        // Staff receive the confirmed one with Medusa's own flow: the unit is back in stock.
         expect((await post(`/admin/returns/${returnId}/receive`)).status).toBe(200);
         expect(
           (
@@ -313,10 +427,74 @@ medusaIntegrationTestRunner({
         ).toBe(200);
         expect((await post(`/admin/returns/${returnId}/receive/confirm`)).status).toBe(200);
         expect(await stocked()).toBe(9);
-        // A received unit cannot be asked for again.
-        expect((await api.get(path(id), opts(headers(me)))).data.return_request.block).toBe(
-          "nothing_left",
+
+        // Every note still held is exported once, the cancelled request's too.
+        const all = await api.get(
+          `/admin/customers/${me.customerId}/personal-data`,
+          opts(staff.headers),
         );
+        expect(all.data.return_notes.map((r: { note: string }) => r.note)).toEqual([NOTE, NOTE_2]);
+
+        // Erase: the notes are gone from the return item and from the changes' actions.
+        const noteRows = () =>
+          rows(
+            `select a.internal_note as note from order_change_action a
+              where a.order_id = ? and a.internal_note is not null
+             union all
+             select ri.note from return_item ri join "return" r on r.id = ri.return_id
+              where r.order_id = ? and ri.note is not null`,
+            [id, id],
+          );
+        expect((await noteRows()).map((r) => r.note).sort()).toEqual([NOTE, NOTE, NOTE_2]);
+        const erased = await post(`/admin/customers/${me.customerId}/erase`, { confirm: "ERASE" });
+        expect(erased.status).toBe(200);
+        expect(await noteRows()).toEqual([]);
+      });
+
+      it("a change staff already have open: a clear refusal, and nothing is created", async () => {
+        const me = await shopper();
+        const { id, itemId } = await order(me);
+        const body = { items: [{ id: itemId, quantity: 1 }], reason_id: await reason() };
+
+        // Staff start an order edit and leave it open.
+        const edit = await api.post("/admin/order-edits", { order_id: id }, opts(staff.headers));
+        expect(edit.status).toBe(200);
+        const moneyBefore = await money(id);
+
+        const res = await api.post(path(id), body, opts(headers(me)));
+        expect(res.status).toBe(409);
+        expect(res.data).toMatchObject({ code: "return_not_allowed", reason: "change_open" });
+        expect((await api.get(path(id), opts(headers(me)))).data.return_request).toMatchObject({
+          eligible: false,
+          block: "change_open",
+          requested: false,
+          items: [],
+        });
+        expect(await returnsOf(id)).toEqual([]);
+        expect(await auditOf("order.return_request")).toEqual([]);
+        expect(await money(id)).toEqual(moneyBefore);
+
+        // The edit is cancelled, and staff begin a return themselves: also "change open", not
+        // the customer's own request.
+        expect((await api.delete(`/admin/order-edits/${id}`, opts(staff.headers))).status).toBe(
+          200,
+        );
+        const begun = await api.post("/admin/returns", { order_id: id }, opts(staff.headers));
+        expect(begun.status).toBe(200);
+        expect((await api.post(path(id), body, opts(headers(me)))).data.reason).toBe("change_open");
+
+        // What staff write on a return of their own is not in the customer's export.
+        const added = await api.post(
+          `/admin/returns/${begun.data.return.id}/request-items`,
+          { items: [{ id: itemId, quantity: 1, internal_note: "Staff only" }] },
+          opts(staff.headers),
+        );
+        expect(added.status).toBe(200);
+        const exported = await api.get(
+          `/admin/customers/${me.customerId}/personal-data`,
+          opts(staff.headers),
+        );
+        expect(exported.data.return_notes).toEqual([]);
       });
 
       it("refuses another customer's order, an unknown order and a visitor, all without a trace", async () => {
@@ -423,15 +601,18 @@ medusaIntegrationTestRunner({
         expect(await auditOf("order.return_request")).toEqual([]);
       });
 
-      it("is rate-limited: the 11th request from one address in 15 minutes is refused", async () => {
+      it("is rate-limited: 5 requests per customer in an hour, 10 per address in 15 minutes", async () => {
         const me = await shopper();
+        const other = await shopper();
         const body = { items: [{ id: "ordli_x", quantity: 1 }], reason_id: "rr_x" };
-        for (let i = 0; i < 10; i++) {
-          expect((await api.post(path("order_x"), body, opts(headers(me)))).status).toBe(404);
-        }
-        const limited = await api.post(path("order_x"), body, opts(headers(me)));
-        expect(limited.status).toBe(429);
-        expect(limited.headers["retry-after"]).toBeDefined();
+        const ask = (who: typeof me) => api.post(path("order_x"), body, opts(headers(who)));
+        for (let i = 0; i < 5; i++) expect((await ask(me)).status).toBe(404);
+        const sixth = await ask(me);
+        expect(sixth.status).toBe(429);
+        expect(sixth.headers["retry-after"]).toBeDefined();
+        // Another customer from the same address still gets through, until the address's 10.
+        for (let i = 0; i < 4; i++) expect((await ask(other)).status).toBe(404);
+        expect((await ask(other)).status).toBe(429);
       });
     });
   },

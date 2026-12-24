@@ -1053,7 +1053,8 @@ export default defineMiddlewares({
       ],
     },
     // Customer return request (issue 230): the order's signed-in customer only; the route
-    // answers 404 to anyone else. 10 requests per IP in 15 min, like the self-cancel.
+    // answers 404 to anyone else. 10 requests per IP in 15 min, like the self-cancel, and 5 per
+    // customer in an hour whatever the address (after authenticate, which names the customer).
     {
       matcher: "/store/orders/:id/return-request",
       methods: ["GET"],
@@ -1065,6 +1066,7 @@ export default defineMiddlewares({
       middlewares: [
         rateLimit({ name: "order-return-request", windowSec: 900, perIp: 10 }),
         authenticate("customer", ["session", "bearer"]),
+        perCustomer("order-return-request-customer", 5),
         validateAndTransformBody(ReturnRequestBody),
       ],
     },

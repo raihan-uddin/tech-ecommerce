@@ -179,7 +179,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
       {returns?.requested && query.return === "requested" ? (
         <Alert variant="success">{tReturn("sent")}</Alert>
       ) : null}
-      {returns && (returns.eligible || returns.requested || returns.block === "window_closed") ? (
+      {returns &&
+      (returns.eligible ||
+        returns.requested ||
+        returns.block === "window_closed" ||
+        returns.block === "change_open") ? (
         <div
           data-testid="return-request"
           className={cx(card, "flex flex-wrap items-center justify-between gap-3 p-5")}
@@ -187,9 +191,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
           <p className="text-body text-fg-secondary">
             {returns.eligible && returns.deadline
               ? tReturn("until", { date: formatDate(returns.deadline, locale) })
-              : returns.requested
-                ? tReturn("pending")
-                : tReturn("closed")}
+              : returns.block === "change_open"
+                ? tReturn("change_open")
+                : returns.requested
+                  ? tReturn("pending")
+                  : tReturn("closed")}
             {policyHref ? (
               <>
                 {" "}

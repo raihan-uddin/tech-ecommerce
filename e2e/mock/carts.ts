@@ -96,8 +96,10 @@ type Order = Json & {
   /** Mock-only: what staff did (manual courier booking). Never sent as is. */
   _shipments: Shipment[];
   _pickup: boolean;
-  /** Mock-only: units per line item already in a return request (issue 230). */
-  _returned?: Record<string, number>;
+  /** Mock-only: the customer's return request is waiting for staff (issue 230). */
+  _return_requested?: boolean;
+  /** Mock-only: staff have a change open on the order (issue 230). */
+  _change_open?: boolean;
 };
 
 const carts = new Map<string, Cart>();
@@ -344,29 +346,30 @@ function returnRequest(o: Order) {
     .sort()
     .at(-1);
   const end = days && last ? new Date(last).getTime() + days * 86_400_000 : null;
-  const taken = o._returned ?? {};
   const lines = ((o.items ?? []) as (Json & { id: string; quantity: number })[]).map((i) => ({
     id: i.id,
     title: String(i.product_title ?? i.title ?? ""),
     thumbnail: (i.thumbnail as string | null | undefined) ?? null,
-    returnable_quantity: Math.max(0, i.quantity - (taken[i.id] ?? 0)),
+    returnable_quantity: i.quantity,
   }));
   const block = !days
     ? "not_offered"
     : o.status === "canceled" || !last
       ? "not_delivered"
-      : Date.now() > end!
-        ? "window_closed"
-        : lines.every((l) => l.returnable_quantity === 0)
-          ? "nothing_left"
-          : null;
+      : o._return_requested
+        ? "request_pending"
+        : Date.now() > end!
+          ? "window_closed"
+          : o._change_open
+            ? "change_open"
+            : null;
   return {
     eligible: block === null,
     block,
     window_days: days,
     deadline: end ? new Date(end).toISOString() : null,
-    requested: Object.values(taken).some((n) => n > 0),
-    items: block ? [] : lines.filter((l) => l.returnable_quantity > 0),
+    requested: !!o._return_requested,
+    items: block ? [] : lines,
     reasons: block ? [] : RETURN_REASONS,
   };
 }
@@ -669,6 +672,7 @@ export function handleCarts(
       const o = orders.get(staff[1]!);
       if (!o) return json(res, 404, { type: "not_found", message: "order" });
       if (body.canceled) o.status = "canceled";
+      if (typeof body.change_open === "boolean") o._change_open = body.change_open;
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
       }
@@ -806,9 +810,8 @@ export function handleCarts(
         ) &&
         RETURN_REASONS.some((r) => r.id === body.reason_id);
       if (!ok) return json(res, 400, { type: "invalid_data", message: "Invalid return request" });
-      o._returned = { ...o._returned };
-      for (const i of asked) o._returned[i.id] = (o._returned[i.id] ?? 0) + i.quantity;
-      json(res, 200, { return: { id: nextId("return"), status: "requested" } });
+      o._return_requested = true;
+      json(res, 200, { return: { id: nextId("return"), status: "open" } });
     });
   }
 
