@@ -51,6 +51,8 @@ export interface CartView {
   coupon?: string;
   /** Delivery fee; null until a delivery method is chosen. */
   shipping: number | null;
+  /** The chosen delivery or pickup option, if any. */
+  shippingOption?: string;
   total: number;
   items: CartLineView[];
 }
@@ -186,6 +188,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
     typeof cart.item_total === "number"
       ? cart.item_total - fee
       : items.reduce((s, i) => s + i.total, 0);
+  const shippingOption = cart.shipping_methods?.[0]?.shipping_option_id;
   const coupon = cart.promotions?.find((p) => p.code && !p.is_automatic)?.code;
   return {
     id: cart.id,
@@ -195,6 +198,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
     discount: (cart as { item_discount_total?: number | null }).item_discount_total ?? 0,
     ...(coupon ? { coupon } : {}),
     shipping: cart.shipping_methods?.length ? (cart.shipping_total ?? 0) : null,
+    ...(shippingOption ? { shippingOption } : {}),
     total: typeof cart.total === "number" ? cart.total - fee : subtotal,
     items,
   };
