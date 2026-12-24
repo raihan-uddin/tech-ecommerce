@@ -5,6 +5,21 @@
 
 cms_on() { [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && ",${COMPOSE_PROFILES:-}," == *,cms,* ]]; }
 
+# `up --remove-orphans` leaves the container of a switched-off profile alone, so the old CMS would run
+# on (issue 2001). Only stopped, not removed: without an R2 bucket its pictures are in the container.
+# Found by this installation's own labels, never by name. A new `up` with the profile starts it again.
+cms_stop_off() {
+  local ids
+  if [[ ",${COMPOSE_PROFILES:-}," == *,cms,* ]]; then return 0; fi
+  if ids=$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+    --filter label=com.docker.compose.service=storefront-cms) \
+    && { [ -z "$ids" ] || xargs docker stop <<< "$ids" > /dev/null; }; then
+    if [ -n "$ids" ]; then log "  ✔ the CMS is switched off: its container is stopped, its database and pictures stay"; fi
+  else
+    log "  ⚠⚠⚠ the CMS is switched off, but its container may still run: docker ps"
+  fi
+}
+
 # infra/postgres/payload-shop.sql with the shop's password in front: for psql's stdin, never an
 # argument. Letters and digits only: the password also stands in a URL (compose.prod.yaml), and
 # psql would print a line that a quote broke, password included.

@@ -290,3 +290,46 @@ describe("cms-signal.mjs", () => {
     expect(await signal({})).toMatch(/is not set/);
   });
 });
+
+describe("the CMS is switched off: its container stops (issue 2001)", () => {
+  // `docker` is a program here: xargs cannot run a shell function.
+  const stop = (env: Record<string, string> = {}) =>
+    bash(
+      `D=$(mktemp -d); trap 'rm -r "$D"' EXIT; export D PATH="$D:$PATH"
+       cat > "$D/docker" <<'SH'
+#!/bin/bash
+echo "$*" >> "$D/calls"
+case $1 in
+  ps) [ -z "$NO_PS" ] || exit 1; printf '%s' "$RUNNING" ;;
+  stop) [ -z "$NO_STOP" ] ;;
+esac
+SH
+       chmod +x "$D/docker"; cms_stop_off; [ ! -e "$D/calls" ] || cat "$D/calls"`,
+      { COMPOSE_PROFILES: "storefront", RUNNING: "", NO_PS: "", NO_STOP: "", ...env },
+    ).out;
+  const PS =
+    "ps -q --filter label=com.docker.compose.project=t --filter label=com.docker.compose.service=storefront-cms";
+
+  it("stops this installation's CMS and never removes it", () => {
+    expect(stop({ RUNNING: "abc123\n" })).toEqual([
+      "LOG   ✔ the CMS is switched off: its container is stopped, its database and pictures stay",
+      PS,
+      "stop abc123",
+    ]);
+  });
+
+  it("nothing to stop: says nothing", () => {
+    expect(stop()).toEqual([PS]);
+  });
+
+  it("the CMS is on, also without the shop's own reading: Docker is not asked", () => {
+    for (const COMPOSE_PROFILES of ["storefront,cms", "cms"]) {
+      expect(stop({ COMPOSE_PROFILES, RUNNING: "abc123\n" })).toEqual([""]);
+    }
+  });
+
+  it("a failure warns, and the deploy goes on", () => {
+    expect(stop({ NO_PS: "1" })[0]).toMatch(/⚠⚠⚠ .* may still run/);
+    expect(stop({ RUNNING: "abc123\n", NO_STOP: "1" })[0]).toMatch(/⚠⚠⚠ .* may still run/);
+  });
+});
