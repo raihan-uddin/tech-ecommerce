@@ -336,13 +336,13 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
 | `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `integrations.keys.edit` | ✔ | | | | | | | | | ✔ |
+| `integrations.keys.edit` (all connectors except the admin access one, which is Owner only) | ✔ | | | | | | | | | ✔ |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `audit.export` | ✔ | | | | | ✔ | | | | |
 
-\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
+\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`. The admin access connector (Cloudflare Access) is Owner only: changing it needs `staff.manage` as well as `integrations.keys.edit`.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 

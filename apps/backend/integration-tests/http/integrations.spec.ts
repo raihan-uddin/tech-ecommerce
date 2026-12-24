@@ -130,6 +130,82 @@ medusaIntegrationTestRunner({
         expect((await call("get", "/admin/integrations", sales.headers)).status).toBe(403);
         expect((await call("get", "/admin/integrations/email", sales.headers)).status).toBe(403);
       });
+
+      describe("the admin access connector is Owner only", () => {
+        const PATH = "/admin/integrations/cloudflare_access";
+        const ACCOUNT = "a".repeat(32);
+        const denials = () =>
+          getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "integration.denied" });
+        const row = () =>
+          getContainer()
+            .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+            .getRow("cloudflare_access");
+
+        it("refuses the Developer on every write, saves nothing and audits it", async () => {
+          const { headers, user } = await staffUser(getContainer(), "developer");
+          const attempts: [string, object][] = [
+            [PATH, { values: { account_id: ACCOUNT } }], // save
+            [PATH, { values: { account_id: "" } }], // clear
+            [PATH, { surprise: 1 }], // refused before the body is checked
+            [PATH.replace("_", "%5F"), { values: { account_id: ACCOUNT } }],
+            [PATH.replace("integrations", "Integrations"), { values: { account_id: ACCOUNT } }],
+          ];
+          for (const [path, body] of attempts) {
+            const res = await call("post", path, headers, body);
+            expect(res.status).toBe(403);
+            expect(res.data.required).toEqual(["staff.manage"]);
+          }
+          expect(await row()).toBeNull();
+
+          const entries = await denials();
+          expect(entries).toHaveLength(attempts.length);
+          for (const e of entries) {
+            expect(e).toMatchObject({
+              actor_user_id: user.id,
+              actor_role: "developer",
+              entity_type: "integration_connector",
+              entity_id: "cloudflare_access",
+              after: { method: "POST", required: "staff.manage" },
+            });
+          }
+          expect(JSON.stringify(entries)).not.toContain(ACCOUNT);
+          // Any route below the connector (for example a connection test) is refused as well.
+          expect((await call("post", `${PATH}/test`, headers, {})).status).toBe(403);
+
+          // It stays readable, and says which permission a change needs.
+          const seen = await call("get", PATH, headers);
+          expect(seen.status).toBe(200);
+          expect(seen.data.integration.edit_requires).toBe("staff.manage");
+        });
+
+        it("accepts a save and a clear from the Owner", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          // Not fully configured, so nothing is sent to Cloudflare.
+          const saved = await call("post", PATH, headers, { values: { account_id: ACCOUNT } });
+          expect(saved.status).toBe(200);
+          expect(saved.data.access_sync).toBe("not_configured");
+          expect(field(saved.data, "account_id")).toBe(ACCOUNT);
+          const cleared = await call("post", PATH, headers, { values: { account_id: "" } });
+          expect(cleared.status).toBe(200);
+          expect(await denials()).toHaveLength(0);
+        });
+
+        it("leaves the other connectors open to the Developer", async () => {
+          const { headers } = await staffUser(getContainer(), "developer");
+          const email = await call("post", "/admin/integrations/email", headers, {
+            values: VALUES,
+          });
+          expect(email.status).toBe(200);
+          expect(email.data.integration.edit_requires).toBeNull();
+          const ga4 = await call("post", "/admin/integrations/ga4", headers, {
+            values: { measurement_id: "G-ABC123XYZ9" },
+          });
+          expect(ga4.status).toBe(200);
+          expect(await denials()).toHaveLength(0);
+        });
+      });
     });
   },
 });

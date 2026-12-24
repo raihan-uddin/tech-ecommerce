@@ -19,7 +19,7 @@ Staff invited in the admin are let through Access by the shop itself. Switching 
 2. Access → Applications → the application for `admin.<domain>` → its **Allow** policy → *Include → Access groups* → `Shop staff`. Keep any emails already there.
 3. My Profile → API Tokens → Create token → Custom token: permission **Account · Access: Organizations, Identity Providers, and Groups · Edit (Write)**, account resources: this account only → Create. Copy the token (shown once).
 4. Copy the **Account ID** (Zero Trust or the account home page, right side).
-5. Admin → Settings → Business → Integrations → **Cloudflare Access (staff sync)**: paste the account ID, the group ID and the token → Save. The admin runs a sync at once and says *"Staff emails are in step with Cloudflare Access"*, or that Cloudflare refused (check the three values and the token permission).
+5. As the **Owner** (other roles see this card read-only): Admin → Settings → Business → Integrations → **Cloudflare Access (staff sync)**: paste the account ID, the group ID and the token → Save. The admin runs a sync at once and says *"Staff emails are in step with Cloudflare Access"*, or that Cloudflare refused (check the three values and the token permission).
 
 After that, invite people in the admin only. The audit log shows each sync as `staff.access_sync` (counts only). If the token is ever leaked: delete it in Cloudflare and save a new one ([rotate-secrets.md](rotate-secrets.md)).
 

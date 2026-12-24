@@ -89,6 +89,8 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
     slug,
     name: def.name,
     category: def.category,
+    // Lets the admin show the connector read-only; the server enforces it (connectorGuard).
+    edit_requires: def.edit_requires ?? null,
     configured: isConfigured(def, values),
     fields: def.fields.map((f) => ({
       key: f.key,

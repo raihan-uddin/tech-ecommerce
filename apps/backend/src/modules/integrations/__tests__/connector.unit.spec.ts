@@ -1,3 +1,4 @@
+import { MATRIX } from "../../../lib/rbac/matrix";
 import { decryptSecret } from "../../../lib/secrets/encryption";
 import { CONNECTORS, connectorDef } from "../catalog";
 import {
@@ -115,6 +116,18 @@ describe("integration connectors (#432)", () => {
     for (const bad of ["UA-12345-1", "GTM-ABC123", "G-abc</script>", "G-"]) {
       expect(prepareValues("ga4", ga4, { measurement_id: bad }).errors).toHaveLength(1);
     }
+  });
+
+  it("only the admin access connector needs a second permission, and it is a real key", () => {
+    const extra = Object.entries(CONNECTORS).flatMap(([slug, def]) =>
+      def.edit_requires ? [[slug, def.edit_requires]] : [],
+    );
+    expect(extra).toEqual([["cloudflare_access", "staff.manage"]]);
+    expect(MATRIX.keys).toContain("staff.manage");
+    expect(publicView("cloudflare_access", CONNECTORS.cloudflare_access!, null)).toMatchObject({
+      edit_requires: "staff.manage",
+    });
+    expect(publicView("email", email, null)).toMatchObject({ edit_requires: null });
   });
 
   it("knows only catalogued connectors", () => {
