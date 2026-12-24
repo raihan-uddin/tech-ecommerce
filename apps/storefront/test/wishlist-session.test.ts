@@ -2,7 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The session ended, but the browser still says "signed in" (the readable flag cookie stayed).
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, has: () => false }) }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined, has: () => false }),
+}));
 vi.mock("../src/lib/actions/wishlist.ts", () => ({
   addToWishlist: async () => ({ error: "signin" }),
   removeFromWishlist: async () => ({ error: "signin" }),

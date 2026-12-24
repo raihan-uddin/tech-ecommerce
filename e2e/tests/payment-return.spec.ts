@@ -442,7 +442,9 @@ test("the session ended after paying: the shopper is told, and goes on with an e
 
   // Back to the first case, and on with a new cart by choice.
   await gateway("problem");
-  await page.context().addCookies([{ name: "tn_cart", value: paid!, url: new URL(page.url()).origin }]);
+  await page
+    .context()
+    .addCookies([{ name: "tn_cart", value: paid!, url: new URL(page.url()).origin }]);
   await page.goto("/checkout/payment/return");
   await page.getByRole("button", { name: "View Cart" }).click();
   await page.waitForURL((u) => u.pathname === "/cart");
