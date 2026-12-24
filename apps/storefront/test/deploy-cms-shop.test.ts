@@ -195,7 +195,7 @@ describe("deploy.sh: the shop reads the CMS", () => {
     const script = read("scripts/deploy.sh");
     const fn = script.slice(script.indexOf("rollback() {"));
     const { out, err } = bash(
-      `docker() { echo 0; }; cms_switched_off_note() { :; }
+      `docker() { echo 0; }; cms_switched_off_note() { :; }; clear_half_made() { :; }
        VERSION=v2 PREVIOUS=v1 ENV_DIR=/srv/t; ${state && `CMS_SHOP=${state}`}
        ${fn.slice(0, fn.indexOf("\n}\n") + 3)}
        (rollback "smoke test failed") || echo "EXIT $?"`,

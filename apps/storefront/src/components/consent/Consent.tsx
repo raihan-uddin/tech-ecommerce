@@ -13,6 +13,7 @@ import {
   CONSENT_OPEN_EVENT,
   gtagQueue,
   isTagFreePath,
+  pauseGaOnPrivatePages,
   readConsent,
   shouldLoadGa,
   writeConsent,
@@ -22,10 +23,16 @@ import { aiReferralSource } from "../../lib/ai-referral.ts";
 import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
+import { WholeEnd } from "../shell/WholeEnd.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
 
-type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
+type GtagWindow = Window & {
+  dataLayer?: unknown[];
+  gtag?: (...args: unknown[]) => void;
+  /** The Meta Pixel's, where it runs. */
+  fbq?: unknown;
+};
 
 const storage = () => {
   try {
@@ -75,6 +82,7 @@ function GoogleAnalytics({ id, choice }: { id: string; choice: ConsentChoice | n
       flushTracked();
       return;
     }
+    pauseGaOnPrivatePages(window, id);
     const dataLayer = (w.dataLayer ??= []);
     // gtag.js only reads `arguments` objects from the queue, not arrays.
     w.gtag = function gtag() {
@@ -146,9 +154,16 @@ export function Consent({
   }, []);
 
   const pathname = usePathname();
+  const tagFree = isTagFreePath(pathname);
+  useEffect(() => {
+    // Reached from inside the site while tags run: load the page again, without them. The page
+    // opened after it then starts them afresh and they know nothing of this address.
+    const w = window as GtagWindow;
+    if (tagFree && (w.gtag || w.fbq)) window.location.reload();
+  }, [tagFree]);
   if (!measurementId) return null;
-  // No banner and no tag where the URL can hold a secret (reset token).
-  if (isTagFreePath(pathname)) return null;
+  // No banner and no tag on a page with a private address.
+  if (tagFree) return null;
 
   const decide = (next: ConsentChoice) => {
     writeConsent(storage(), next);
@@ -178,6 +193,7 @@ export function Consent({
         <section
           aria-label={labels.label}
           data-consent-banner
+          data-whole
           data-consent-pending={pending ? "" : undefined}
           className={cx(
             "fixed inset-x-0 bottom-16 z-50 pb-2 md:bottom-0 lg:pb-4",
@@ -224,6 +240,7 @@ export function Consent({
               </div>
             </div>
           </div>
+          <WholeEnd />
         </section>
       ) : null}
     </>

@@ -82,6 +82,10 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 - **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again. Pages unpublished in the CMS stay 404: `deploy.sh` reads their list from the CMS's database at each deploy, also with the `cms` profile off. A page that staff unpublish or publish later counts from the next deploy. If `deploy.sh` warns that the list could not be read, their old text is visible: fix that and deploy again.
 - **Switch the CMS itself off:** also take `cms` out of `COMPOSE_PROFILES`. The next deploy stops the `storefront-cms` container; its database and pictures stay. To have it back, add `cms` again and deploy.
 
+## Database versions
+
+A Postgres of one major version (17) cannot open the files of another (18, 19), and Meilisearch opens only files of exactly its own version. `deploy.sh` compares the files on the server with the images of the release **before it changes anything** and stops with one sentence when they do not fit; the shop keeps running. A new version of Postgres (first number) or Meilisearch (any number) is therefore never just a new tag in `infra/compose.prod.yaml`: the files have to be moved too. The check is in the `deploy.sh` that you run, so do not go back to an older clone in `~/tech-ecommerce` to deploy an older release.
+
 ## AVIF photos (issue 22)
 
 Off by default: the image optimiser answers WebP. A switch per installation turns AVIF on for browsers that accept it (WebP for the rest). It is **fixed when the storefront image is built**, not read from the env file, because the image carries the Next.js config it was built with.
