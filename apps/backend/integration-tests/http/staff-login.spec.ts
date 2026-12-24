@@ -690,31 +690,43 @@ medusaIntegrationTestRunner({
         const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
         const at = Date.parse("2026-12-24T11:59:00Z");
         staffClock.now = () => at;
-        const flood = (count: number) =>
+        const flood = (action: "auth.login_failed" | "auth.password_reset_requested", n: number) =>
           Promise.all(
-            Array.from({ length: count }, (_, i) =>
-              recordSignIn(req, i % 2 ? "auth.login_failed" : "auth.password_reset_requested", {
+            Array.from({ length: n }, (_, i) =>
+              recordSignIn(req, action, {
                 // Alike for a staff account and an unknown address.
-                userId: i % 3 ? null : "user_flood",
+                userId: i % 2 ? null : "user_flood",
                 emailHash: "0".repeat(32),
               }),
             ),
           );
-        const capped = async () =>
-          (await signIns("auth.login_failed")).length +
-          (await signIns("auth.password_reset_requested")).length;
+        const count = async (action: string) => (await signIns(action)).length;
 
-        await flood(SIGN_IN_LOG_HOURLY_CAP);
-        expect(await capped()).toBe(SIGN_IN_LOG_HOURLY_CAP);
+        await flood("auth.password_reset_requested", SIGN_IN_LOG_HOURLY_CAP);
         expect(await signIns(LEFT_OUT)).toEqual([]);
-        await flood(7);
-        await flood(5);
-        expect(await capped()).toBe(SIGN_IN_LOG_HOURLY_CAP);
-        const left = await signIns(LEFT_OUT);
-        expect(left).toHaveLength(1);
-        expect(left[0]).toMatchObject({ detail: "12", user_id: null, email_hash: null, ip: null });
+        await flood("auth.password_reset_requested", 7);
+        await flood("auth.password_reset_requested", 5);
+        expect(await count("auth.password_reset_requested")).toBe(SIGN_IN_LOG_HOURLY_CAP);
+        expect(await signIns(LEFT_OUT)).toEqual([
+          {
+            user_id: null,
+            email_hash: null,
+            detail: "auth.password_reset_requested 12",
+            ip: null,
+            user_agent: null,
+          },
+        ]);
         expect(errors).toHaveLength(1);
         expect(errors[0]).not.toContain("198.51.100");
+
+        // Counted apart: that flood does not hide a failed sign-in.
+        await flood("auth.login_failed", SIGN_IN_LOG_HOURLY_CAP + 3);
+        expect(await count("auth.login_failed")).toBe(SIGN_IN_LOG_HOURLY_CAP);
+        expect((await signIns(LEFT_OUT)).map((r) => r.detail).sort()).toEqual([
+          "auth.login_failed 3",
+          "auth.password_reset_requested 12",
+        ]);
+        expect(errors).toHaveLength(2);
 
         // These are written whatever the count.
         const always = [
@@ -730,9 +742,9 @@ medusaIntegrationTestRunner({
 
         // The next hour starts again.
         staffClock.now = () => at + 2 * MINUTE;
-        await flood(2);
-        expect(await capped()).toBe(SIGN_IN_LOG_HOURLY_CAP + 2);
-        expect(await signIns(LEFT_OUT)).toHaveLength(1);
+        await flood("auth.login_failed", 2);
+        expect(await count("auth.login_failed")).toBe(SIGN_IN_LOG_HOURLY_CAP + 2);
+        expect(await signIns(LEFT_OUT)).toHaveLength(2);
       });
 
       it("old sign-in log rows are deleted in batches; a prune that fails does not stop the others", async () => {

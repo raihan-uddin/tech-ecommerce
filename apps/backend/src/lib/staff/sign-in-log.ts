@@ -31,32 +31,37 @@ export type SignInAction =
   | "auth.session_expired";
 
 /**
- * Anyone can cause these two, so at most `SIGN_IN_LOG_HOURLY_CAP` rows of them together are
- * written in a clock hour, for the whole shop and alike for staff and unknown addresses. The
- * other actions need a right password, a reset link or a lock, and are always written.
+ * Anyone can cause these two, so at most `SIGN_IN_LOG_HOURLY_CAP` rows of each are written in a
+ * clock hour, for the whole shop and alike for staff and unknown addresses. Counted apart, so a
+ * flood of one does not hide the other. The other actions need a right password, a reset link or
+ * a lock, and are always written.
  */
 const CAPPED: SignInAction[] = ["auth.login_failed", "auth.password_reset_requested"];
-export const SIGN_IN_LOG_HOURLY_CAP = 200;
-/** The one row of an hour that says how many were left out (`detail`: the number). */
+export const SIGN_IN_LOG_HOURLY_CAP = 100;
+/** One row per kind and hour says how many were left out (`detail`: "auth.login_failed 12"). */
 export const LEFT_OUT = "auth.entries_left_out";
 
 /** Counts a capped entry. True when it is over the cap: it is then only counted in the hour's row. */
-async function overCap(req: MedusaRequest) {
+async function overCap(req: MedusaRequest, action: SignInAction) {
   const hour = new Date(staffClock.now()).toISOString().slice(0, 13); // UTC, 2026-12-24T11
-  if ((await hit(`rl:staff-sign-in-log:${hour}`, 3600)) <= SIGN_IN_LOG_HOURLY_CAP) return false;
+  const n = await hit(`rl:staff-sign-in-log:${action}:${hour}`, 3600);
+  if (n <= SIGN_IN_LOG_HOURLY_CAP) return false;
+  const first = `${action} 1`;
   const { rows } = await pgOf(req.scope).raw(
-    `insert into staff_sign_in_log as l (id, action, detail) values (?, ?, '1')
+    `insert into staff_sign_in_log as l (id, action, detail) values (?, ?, ?)
      on conflict (id) do update
-       set detail = (l.detail::bigint + 1)::text, updated_at = now()
+       set detail = split_part(l.detail, ' ', 1) || ' ' ||
+                    (split_part(l.detail, ' ', 2)::bigint + 1),
+           updated_at = now()
      returning detail`,
-    [`ssil_left_out_${hour}`, LEFT_OUT],
+    [`ssil_left_out_${action}_${hour}`, LEFT_OUT, first],
   );
-  if (rows[0]?.detail === "1") {
+  if (rows[0]?.detail === first) {
     req.scope
       .resolve(ContainerRegistrationKeys.LOGGER)
       .error(
-        `[staff login] more than ${SIGN_IN_LOG_HOURLY_CAP} failed sign-ins and reset requests ` +
-          `this hour (${hour} UTC): the rest are only counted`,
+        `[staff login] more than ${SIGN_IN_LOG_HOURLY_CAP} ${action} entries this hour ` +
+          `(${hour} UTC): the rest are only counted`,
       );
   }
   return true;
@@ -72,7 +77,7 @@ export async function recordSignIn(
   who: { userId: string | null; emailHash?: string | null; detail?: string | null },
 ) {
   try {
-    if (CAPPED.includes(action) && (await overCap(req))) return;
+    if (CAPPED.includes(action) && (await overCap(req, action))) return;
     await pgOf(req.scope).raw(
       `insert into staff_sign_in_log (id, action, user_id, email_hash, detail, ip, user_agent)
        values (?, ?, ?, ?, ?, ?, ?)`,
