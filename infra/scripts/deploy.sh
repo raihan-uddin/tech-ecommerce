@@ -274,15 +274,26 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
 if [ "$FIRST_INSTALL" = true ]; then
-  # Nightly backup at 02:00 server time (Asia/Dhaka) and the 5-minute log watch (#29).
+  # Nightly backup at 02:00 server time (Asia/Dhaka), the 5-minute log watch (#29) and the hourly
+  # missing-backup check (#27).
   # Installed once per installation, idempotent (existing lines for this env dir are replaced).
   backup="0 2 * * * $SCRIPTS/backup.sh $ENV_DIR nightly >> $ENV_DIR/backup.log 2>&1"
   alerts="*/5 * * * * $SCRIPTS/log-alerts.sh $ENV_DIR >> $ENV_DIR/log-alerts.log 2>&1"
+  fresh="30 * * * * $SCRIPTS/backup-freshness.sh $ENV_DIR >> $ENV_DIR/backup-freshness.log 2>&1"
   # (|| true: with no crontab yet, or nothing left after filtering, grep exits 1.)
   ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/backup.sh $ENV_DIR " \
-      | grep -vF "$SCRIPTS/log-alerts.sh $ENV_DIR "; } || true
-    echo "$backup"; echo "$alerts" ) | crontab -
-  log "cron installed: nightly backup, log alerts every 5 minutes"
+      | grep -vF "$SCRIPTS/log-alerts.sh $ENV_DIR " \
+      | grep -vF "$SCRIPTS/backup-freshness.sh $ENV_DIR "; } || true
+    echo "$backup"; echo "$alerts"; echo "$fresh" ) | crontab -
+  log "cron installed: nightly backup, log alerts every 5 minutes, missing-backup check every hour"
+fi
+
+if [ "$FIRST_INSTALL" = true ]; then
+  # The 15-minute disk watch (#31), which also keeps the cron logs to 7 days. Same rules as above.
+  disk="*/15 * * * * $SCRIPTS/disk-alert.sh $ENV_DIR >> $ENV_DIR/disk-alert.log 2>&1"
+  ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/disk-alert.sh $ENV_DIR "; } || true
+    echo "$disk" ) | crontab -
+  log "cron installed: disk watch every 15 minutes"
 fi
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"

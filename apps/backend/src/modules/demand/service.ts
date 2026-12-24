@@ -51,29 +51,30 @@ class DemandModuleService extends MedusaService({
   }
 
   /**
-   * Claims the waiting alerts of these variants for sending (`active` → `sending`) in one
-   * statement, oldest first (issue 857). Rows are locked in queue order, so a second run (another
-   * worker) waits for the first, then finds them no longer `active`: each alert is claimed once,
-   * a product's queue is never split between two runs, and two runs cannot deadlock.
+   * Claims these waiting alerts for sending (`active` → `sending`) in one statement, oldest
+   * first (issue 857). Rows are locked in queue order, so a second run (another worker) waits for
+   * the first, then finds them no longer `active`: each alert is claimed once, and two runs
+   * cannot deadlock. The caller names the alerts (the ones of restocked variants that may be
+   * emailed, issue 1588), so one that is held, or signed up meanwhile, waits for a later run.
    */
   @InjectManager()
   async claimStockAlerts(
-    variantIds: string[],
+    alertIds: string[],
     @MedusaContext() sharedContext: Context<EntityManager> = {},
   ): Promise<{ id: string; variant_id: string; product_id: string; email: string }[]> {
-    if (!variantIds.length) return [];
+    if (!alertIds.length) return [];
     const rows = await sharedContext.manager!.execute<
       { id: string; variant_id: string; product_id: string; email: string; created_at: Date }[]
     >(
       `update stock_alert set status = 'sending', updated_at = now()
         where id in (
           select id from stock_alert
-          where deleted_at is null and status = 'active' and variant_id in (${variantIds.map(() => "?").join(", ")})
+          where deleted_at is null and status = 'active' and id in (${alertIds.map(() => "?").join(", ")})
           order by created_at, id
           for update
         )
         returning id, variant_id, product_id, email, created_at`,
-      variantIds,
+      alertIds,
     );
     // RETURNING has no order: sign-up order, id as the tie-break.
     return rows

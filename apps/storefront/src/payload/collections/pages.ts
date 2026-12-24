@@ -9,7 +9,8 @@ import {
 } from "../access.ts";
 import { banglaStatusField } from "../bangla-status.ts";
 import { indexNowContent } from "../indexnow.ts";
-import { revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
+import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
+import { noteDraftSave, revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
 
 // Policy and info pages (issue 530, F-45). One slug for both languages. Drafts stay off
 // the site; publishing needs content.publish. The "In short" box and the numbered
@@ -39,6 +40,8 @@ export const Pages: CollectionConfig = {
     useAsTitle: "title",
     defaultColumns: ["title", "slug", "pageType", "_status", "bangla", "updatedAt"],
     group: "Content",
+    // "Preview": the draft on the shop, for this staff member only (issue 580).
+    preview: previewUrl("pages"),
     description:
       "A draft is not on the website. Write this shop's own words in English and বাংলা. Do not paste another shop's text.",
   },
@@ -49,12 +52,13 @@ export const Pages: CollectionConfig = {
     update: contentWrite,
     delete: contentPublish,
   },
+  endpoints: [previewLinkEndpoint("pages")],
   // "Schedule publish" (issue 580): a queued job publishes or unpublishes at the chosen time, as
   // the person who scheduled it (so it needs content.publish then and when it runs).
   versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
     beforeValidate: [knownPage],
-    beforeOperation: [draftsOnlyWithoutPublish],
+    beforeOperation: [draftsOnlyWithoutPublish, noteDraftSave],
     afterChange: [revalidatePages, indexNowContent],
     afterDelete: [revalidatePagesDelete],
   },
