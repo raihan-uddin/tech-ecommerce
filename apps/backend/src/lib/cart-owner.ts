@@ -313,6 +313,8 @@ async function settlePayment(
     const after = await readCart(scope, cart.id, ["payment_collection.payment_sessions.data"]);
     sessions = after?.payment_collection?.payment_sessions ?? [];
   }
+  // Lost while the order was made: nothing is wrong with it, and the shopper's next try places it.
+  stopIfRedisLost();
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
   let unplaced = false;
   for (const id of refs) {
