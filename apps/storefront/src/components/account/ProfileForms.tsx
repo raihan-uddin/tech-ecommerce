@@ -15,9 +15,11 @@ import {
   changePassword,
   confirmEmail,
   connectGoogleWithPassword,
+  requestAccountDeletion,
   requestEmailChange,
   updateProfile,
   type ConnectGoogleState,
+  type DeletionRequestState,
   type EmailChangeState,
   type EmailConfirmState,
   type PasswordChangeState,
@@ -523,6 +525,51 @@ export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
         className="self-start"
       >
         {t("connectGoogle")}
+      </Button>
+    </form>
+  );
+}
+
+/** "Delete account" on Profile & Security (issue 223): the password, then a request to staff. */
+export function DeleteAccountForm({ locale }: { locale: "en" | "bn" }) {
+  const t = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const [state, action, pending] = useActionState<DeletionRequestState, FormData>(
+    requestAccountDeletion,
+    { status: "idle" },
+  );
+  return (
+    <form action={action} noValidate className="flex flex-col gap-4">
+      <input type="hidden" name="locale" value={locale} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Input
+          label={t("currentPassword")}
+          name="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+          error={
+            state.status === "invalid"
+              ? tAuth("required")
+              : state.status === "wrong"
+                ? t("currentPasswordWrong")
+                : undefined
+          }
+        />
+      </div>
+      {state.status === "rate" || state.status === "error" ? (
+        <Alert variant={state.status === "rate" ? "warning" : "error"} live>
+          {t(state.status === "rate" ? "deletionRate" : "deletionFailed")}
+        </Alert>
+      ) : null}
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
+        {t("deletionSend")}
       </Button>
     </form>
   );

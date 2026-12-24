@@ -18,7 +18,7 @@ import {
 import { BackendError, post, SESSION_MAX_AGE } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { emailConfirmation } from "../email-confirmation.ts";
-import { startGoogle } from "../google-sign-in.ts";
+import { deletionWith, startGoogle } from "../google-sign-in.ts";
 import { medusa } from "../medusa.ts";
 import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
 import { postReturnRequest, returnBody, type ReturnResult } from "../order-return.ts";
@@ -477,4 +477,60 @@ export async function setEmailPreference(
     console.error("email preference failed", err instanceof BackendError ? err.status : err);
     return { status: "error", receive: prev.receive };
   }
+}
+
+export type DeletionRequestState = {
+  status: "idle" | "invalid" | "wrong" | "rate" | "error";
+};
+
+/**
+ * "Send request" on Profile's "Delete account" card (issue 223): the current password, then the
+ * request is open. Nothing is deleted by it; staff check and erase. Redirects on success.
+ */
+export async function requestAccountDeletion(
+  _prev: DeletionRequestState,
+  form: FormData,
+): Promise<DeletionRequestState> {
+  const locale = localeOf(form);
+  const raw = form.get("current_password");
+  const current_password = typeof raw === "string" ? raw.slice(0, 128) : "";
+  if (!current_password) return { status: "invalid" };
+  try {
+    await post(
+      "/store/customers/me/deletion-request",
+      { current_password, locale },
+      await backendClientHeaders(),
+    );
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 429) return { status: "rate" };
+    }
+    console.error("deletion request failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+  redirect(deletionWith("sent", localePath(routes.accountProfile, locale)));
+}
+
+/** The same request for an account without a password: Google confirms who asks. */
+export async function requestAccountDeletionWithGoogle(form: FormData): Promise<void> {
+  redirect(await startGoogle(localePath(routes.accountProfile, localeOf(form)), "delete"));
+}
+
+/** Takes the open request back; no password needed. Safe to press twice. */
+export async function withdrawAccountDeletion(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  let outcome: "withdrawn" | "failed" = "withdrawn";
+  try {
+    await medusa().client.fetch("/store/customers/me/deletion-request", {
+      method: "DELETE",
+      headers: await backendClientHeaders(),
+    });
+  } catch (err) {
+    if (status(err) === 401) toLogin(locale, routes.accountProfile);
+    console.error("withdraw deletion request failed", status(err));
+    outcome = "failed";
+  }
+  redirect(deletionWith(outcome, localePath(routes.accountProfile, locale)));
 }

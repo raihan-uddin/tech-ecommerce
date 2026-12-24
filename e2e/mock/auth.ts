@@ -63,6 +63,8 @@ const emailChanges = new Map<
   string,
   { customer: string; oldEmail: string | null; newEmail: string; locale: string }
 >();
+/** Open requests to delete the account (issue 223): when, per customer id. */
+const deletionRequests = new Map<string, string>();
 /** Addresses that turned price and stock alert emails off. */
 const alertsOff = new Set<string>();
 /** The pending confirm-your-email link per customer id. */
@@ -317,6 +319,36 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         : json(res, 401, { type: "unauthorized", message: "Unauthorized" }),
       true
     );
+  }
+
+  // A request to delete the account (issue 223): the password, or Google's answer (code "wrong":
+  // another Google account).
+  if (path === "/store/customers/me/deletion-request") {
+    const c = customerFor(req);
+    if (!c) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const open = () => {
+      const created_at = deletionRequests.get(c.id);
+      return { deletion_request: created_at ? { created_at } : null };
+    };
+    if (method === "GET") return (json(res, 200, open()), true);
+    if (method === "DELETE") {
+      deletionRequests.delete(c.id);
+      return (json(res, 200, open()), true);
+    }
+    return run((b) => {
+      const refuse = (status: number, code: string) =>
+        json(res, status, { type: "not_allowed", code, message: code });
+      if (b.google) {
+        if (c.password !== null) return refuse(409, "password_required");
+        if ((b.google as Json).code === "wrong") return refuse(403, "wrong_google");
+      } else {
+        if (c.password === null) return refuse(409, "no_password");
+        if (b.current_password !== c.password) return refuse(401, "wrong_password");
+      }
+      const isNew = !deletionRequests.has(c.id);
+      if (isNew) deletionRequests.set(c.id, new Date().toISOString());
+      json(res, isNew ? 201 : 200, open());
+    });
   }
 
   // Password change with current password (issue 789).

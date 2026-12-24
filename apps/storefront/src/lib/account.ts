@@ -66,6 +66,23 @@ export async function loginMethods(): Promise<{ password: boolean; google: boole
   }
 }
 
+/**
+ * When the signed-in customer asked to have the account deleted (issue 223); null when they did
+ * not. undefined when it can't be read: Profile then shows no "Delete account" card.
+ */
+export async function deletionRequestedAt(): Promise<string | null | undefined> {
+  try {
+    const { deletion_request } = await medusa().client.fetch<{
+      deletion_request: { created_at: string } | null;
+    }>("/store/customers/me/deletion-request", { headers: await backendClientHeaders() });
+    return deletion_request?.created_at ?? null;
+  } catch (err) {
+    if (!gone(err))
+      console.warn("deletion request unavailable", (err as { status?: number }).status);
+    return undefined;
+  }
+}
+
 /** The login page, which sends the shopper back to `path` (locale-free) after signing in. */
 function toLogin(locale: Locale, path: string): never {
   redirect(

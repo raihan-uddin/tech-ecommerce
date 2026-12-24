@@ -51,7 +51,7 @@ export async function addFromProductPage(
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 /** Test-only password for mock accounts (matches the 10+ characters with a digit rule). */
-const PASSWORD = `camera-${"pass"}1`;
+export const PASSWORD = `camera-${"pass"}1`;
 
 /** A customer ("Karim Ahmed") created straight on the mock Store API, and their session token. */
 export async function newCustomer(request: APIRequestContext, phone: string) {
