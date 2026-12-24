@@ -313,6 +313,7 @@
     "wishlistAdd": "Add to Wishlist",
     "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
     "wishlistError": "Could not update your wishlist. Try again.",
+    "wishlistSignIn": "Please sign in to change your wishlist.",
     "wishlistPriceDrop": "↓ {amount} since added",
     "wishlistSaveFor": "Save {title} to wishlist",
     "wishlistPriceAlert": "Alert me if the price drops",

@@ -148,6 +148,12 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/builder-settings.ts (issue 606)
   "A glass door needs a U-bracket, and this product's Bracket type is not set to U.":
     "কাচের দরজায় U-ব্র্যাকেট লাগে, কিন্তু এই পণ্যের ব্র্যাকেটের ধরন U দেওয়া নেই।",
+  // src/workflows/settings/update-shop-setting.ts (issue 606)
+  "Someone else changed these settings after you opened them. Press Cancel to load the new ones, then make your change again.":
+    "আপনি খোলার পরে অন্য কেউ এই সেটিংস বদলেছেন। নতুন সেটিংস দেখতে “বাতিল” বাটনে চাপুন, তারপর আপনার পরিবর্তনটি আবার করুন।",
+  // src/lib/builder/attribute-rules.ts (issue 606)
+  "Your role cannot change the door fields of a product. Ask the Owner if you need it.":
+    "আপনার রোলে পণ্যের দরজার ঘরগুলো বদলানো যায় না। দরকার হলে মালিককে বলুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -240,6 +246,11 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     /^Line (\d+): more than one location is called "(.+)"\. Nothing was read\./,
     (line, name) =>
       `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। শিটের location কলামে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটি খুললে পেজের ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
+  ],
+  // src/lib/builder-settings.ts (issue 566)
+  [
+    /^(\S+): this product variant does not exist$/,
+    (place) => `${place}: এই পণ্যটি আর নেই। অন্য পণ্য বেছে নিন।`,
   ],
   // src/lib/builder-settings.ts (issue 606): the labels of the `door_part` attribute
   [

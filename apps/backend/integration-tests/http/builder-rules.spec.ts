@@ -13,7 +13,8 @@ import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
-import { seedBuilderCatalogue } from "../helpers/builder";
+import { seedBuilderCatalogue, seedDoorProducts } from "../helpers/builder";
+import { SETTING_CHANGED_MESSAGE } from "../../src/workflows/settings/update-shop-setting";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -42,6 +43,7 @@ jest.mock("../../src/lib/client", () => {
 
 const [client] = loadAllClients();
 const TEST = "/admin/builder/cctv/run";
+const TEST_DOOR = "/admin/builder/security/run";
 const SAMPLE = { place: "home", indoor: 2, outdoor: 0 };
 
 /** A stand-in storefront that records the signed revalidation requests it gets. */
@@ -347,6 +349,132 @@ medusaIntegrationTestRunner({
             security: expect.objectContaining({ doors: expect.objectContaining(glass) }),
           }),
         );
+      });
+
+      it("save: refused with 409 when somebody else saved after the form was opened; nothing changes", async () => {
+        const container = getContainer();
+        const owner = (await staffUser(container, "owner")).headers;
+        const put = (body: object) => api.post("/admin/settings/builder", body, opts(owner));
+        const opened = await saved();
+        // A colleague saves the cable per door while the form is open.
+        const security = { ...(opened.security as object), cable_m_per_door: 25 };
+        expect((await put({ value: { ...opened, security }, base: opened })).status).toBe(200);
+        const colleagues = await saved();
+
+        const stale = await put({ value: { ...opened, target_days: 40 }, base: opened });
+        expect([stale.status, stale.data.message]).toEqual([409, SETTING_CHANGED_MESSAGE]);
+        expect((await put({ value: { ...opened, target_days: 40 }, base: null })).status).toBe(409);
+        expect(await saved()).toEqual(colleagues);
+        const log = () =>
+          container
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "settings.builder.update" });
+        expect(await log()).toHaveLength(1);
+
+        // From what is saved now it goes through, and two saves at once cannot both win.
+        const race = await Promise.all(
+          [41, 42].map((target_days) =>
+            put({ value: { ...colleagues, target_days }, base: colleagues }),
+          ),
+        );
+        expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(await log()).toHaveLength(2);
+        expect(await saved()).toMatchObject({ security: { cable_m_per_door: 25 } });
+      });
+
+      it("a CCTV product deleted later does not stop another change or its test", async () => {
+        const container = getContainer();
+        const owner = (await staffUser(container, "owner")).headers;
+        const put = (value: object) => api.post("/admin/settings/builder", { value }, opts(owner));
+        const before = await saved();
+        const accessories = before.accessories as Record<string, string | null>;
+        expect(accessories.balun).toBe(variant.balun);
+        const [row] = await container
+          .resolve(Modules.PRODUCT)
+          .listProductVariants({ id: [variant.balun!] }, { select: ["id", "product_id"] });
+        await container.resolve(Modules.PRODUCT).softDeleteProducts([row!.product_id!]);
+
+        const value = { ...before, target_days: 33 };
+        const run = await api.post(TEST, { settings: value, quick: [SAMPLE] }, opts(owner));
+        expect(run.status).toBe(200);
+        expect((await put(value)).status).toBe(200);
+        // Chosen again somewhere else, it is refused.
+        const moved = await put({
+          ...value,
+          accessories: { ...accessories, rack: accessories.balun },
+        });
+        expect([moved.status, moved.data.message]).toEqual([
+          400,
+          "accessories.rack: this product variant does not exist",
+        ]);
+        // The screen asks for the names of all chosen products and marks the one that is gone.
+        const names = await api.get(
+          `/admin/builder/variants?ids=${variant.balun},${variant.cam}`,
+          opts(owner),
+        );
+        expect(names.data.variants.map((v: { id: string }) => v.id)).toEqual([variant.cam]);
+      });
+
+      it("Test a door package (issue 606): saved or unsaved settings while the shop's switch is off; readers only", async () => {
+        const container = getContainer();
+        const owner = (await staffUser(container, "owner")).headers;
+        const [channel] = await container
+          .resolve(Modules.SALES_CHANNEL)
+          .listSalesChannels({}, { take: 1 });
+        const doors = await seedDoorProducts(container, channel!.id);
+        const before = await saved();
+        const evaluate = (type: string, escape_door = false) => ({
+          answers: { place: "office", purpose: "access", doors: [{ type, count: 1 }], escape_door },
+        });
+        const run = (body: object, headers = owner) => api.post(TEST_DOOR, body, opts(headers));
+
+        const status = await api.get("/admin/builder/status", opts(owner));
+        expect(status.data).toMatchObject({ security_builder: false, door_products: true });
+
+        const metal = await run({ evaluate: evaluate("metal") });
+        expect([metal.status, metal.data.result?.status]).toEqual([200, "ok"]);
+        expect(metal.data.result.lines.map((l: { variant_id: string }) => l.variant_id)).toEqual(
+          expect.arrayContaining([doors.terminal, doors.gate, doors.bracket, doors.button]),
+        );
+        expect(JSON.stringify(metal.data)).not.toMatch(/cost/i);
+        // A fire or escape door never ends in a finished package.
+        const escape = (await run({ evaluate: evaluate("metal", true) })).data.result;
+        expect(escape.status).not.toBe("ok");
+        expect(escape.actions).toContain("ask_engineer");
+
+        // The screen's unsaved settings: a shutter gets the metal door's lock.
+        expect((await run({ evaluate: evaluate("shutter") })).data.result.status).not.toBe("ok");
+        const security = before.security as { doors: Record<string, object> };
+        const withShutter = (part: object) => ({
+          ...before,
+          security: { ...security, doors: { ...security.doors, shutter: part } },
+        });
+        const settings = withShutter({ lock: doors.gate, bracket: doors.bracket });
+        const shutter = await run({ settings, evaluate: evaluate("shutter") });
+        expect([shutter.status, shutter.data.result?.status]).toEqual([200, "ok"]);
+        expect(await saved()).toEqual(before);
+
+        for (const body of [
+          {},
+          { settings, evaluate: { answers: { place: "office", purpose: "access" } } },
+          { settings: { ...before, extra: true }, evaluate: evaluate("metal") },
+          // A bracket is not a lock.
+          {
+            settings: withShutter({ lock: doors.bracket, bracket: null }),
+            evaluate: evaluate("metal"),
+          },
+        ]) {
+          expect((await run(body)).status).toBe(400);
+        }
+        const manager = (await staffUser(container, "manager")).headers;
+        expect((await run({ evaluate: evaluate("metal") }, manager)).status).toBe(200);
+        for (const role of ["writer", "sales_showroom", undefined]) {
+          const { headers } = await staffUser(container, role);
+          expect([role, (await run({ evaluate: evaluate("metal") }, headers)).status]).toEqual([
+            role,
+            403,
+          ]);
+        }
       });
 
       it("save: builder.edit only, audited with before and after, revalidates the ready-made prices; stored quotations keep their prices", async () => {
