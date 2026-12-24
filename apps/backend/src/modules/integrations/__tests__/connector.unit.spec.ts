@@ -119,7 +119,7 @@ describe("integration connectors (#432)", () => {
     }
   });
 
-  it("the email, admin access and payment connectors need a second permission, and it is a real key", () => {
+  it("the email, admin access, payment and courier connectors need a second permission, and it is a real key", () => {
     const extra = Object.entries(CONNECTORS).flatMap(([slug, def]) =>
       def.edit_requires ? [[slug, def.edit_requires]] : [],
     );
@@ -128,10 +128,15 @@ describe("integration connectors (#432)", () => {
       ["cloudflare_access", "staff.manage"],
       ["sslcommerz", "staff.manage"],
       ["bkash", "staff.manage"],
+      ["pathao", "staff.manage"],
+      ["steadfast", "staff.manage"],
     ]);
-    // A gateway added later must not forget it.
-    for (const def of Object.values(CONNECTORS)) {
-      if (def.category === "payments") expect(def.edit_requires).toBe("staff.manage");
+    // One added later must not forget it. "messaging" is email and SMS.
+    const ownerOnly = ["payments", "couriers", "messaging"];
+    for (const [slug, def] of Object.entries(CONNECTORS)) {
+      if (ownerOnly.includes(def.category)) {
+        expect([slug, def.edit_requires]).toEqual([slug, "staff.manage"]);
+      }
     }
     expect(MATRIX.keys).toContain("staff.manage");
     expect(publicView("cloudflare_access", CONNECTORS.cloudflare_access!, null)).toMatchObject({
