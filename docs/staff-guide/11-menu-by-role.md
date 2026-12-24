@@ -34,7 +34,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Brands | `/brands` | Brand names, logos and brand pages. | All roles |
 | Collections | `/collections` | Hand-picked groups of products. | All roles |
 | Categories | `/categories` | The category tree customers browse. | All roles |
-| Comparisons | `/comparisons` | Side-by-side comparison pages for two or more products. | All roles |
+| Comparisons | `/comparisons` | Side-by-side comparison pages for two products. | All roles |
 | Media library | `/media` | Every uploaded photo and file, to reuse or replace. | All roles |
 
 ## Stock
