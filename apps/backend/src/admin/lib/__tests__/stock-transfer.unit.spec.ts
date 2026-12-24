@@ -16,6 +16,23 @@ describe("stock transfer: the quantity box (issue 317)", () => {
   });
 });
 
+describe("stock transfer: the server's refusals in both languages (issue 1726)", () => {
+  it.each([
+    ["Only 6 can be moved from this location (stocked minus reserved).", "6টি"],
+    ["Only 0 can be moved from this location (stocked minus reserved).", "0টি"],
+    ["One stock change can name at most 500 products. Send it in smaller parts.", "500টি"],
+  ])("%s: বাংলা with the same number", (en, number) => {
+    const shown = errorText(new FetchError(en, "Bad Request", 400));
+    expect(shown.en).toBe(en);
+    expect(shown.bn).toContain(number);
+    expect(shown.bn).not.toMatch(/[A-Za-z]/);
+  });
+  it("a message that only looks like one of them keeps the server's English", () => {
+    const en = "Only some can be moved from this location (stocked minus reserved).";
+    expect(errorText(new FetchError(en, "Bad Request", 400))).toEqual({ en, bn: en });
+  });
+});
+
 describe("stock transfer: the product is busy (issue 1622)", () => {
   it("shows the server's 409 as a try-again message, in English and বাংলা", () => {
     const shown = errorText(new FetchError(STOCK_BUSY_MESSAGE, "Conflict", 409));
