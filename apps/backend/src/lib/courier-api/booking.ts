@@ -218,6 +218,8 @@ export const COD_UNSURE =
   "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.";
 export const PARCEL_MAYBE_THERE =
   "An earlier parcel of this order was cancelled here but may still be at the courier. Check the courier portal before booking again.";
+export const MODE_SWITCHED =
+  "The courier was switched between test and live mode since this page was opened. Nothing was booked: check the button and click it again.";
 export const OTHER_MODE =
   "This parcel was booked while the courier was in the other mode (test or live). Switch the mode back to go on with it, or handle it by hand on the courier's website.";
 
@@ -459,11 +461,16 @@ export async function bookFulfilment(
     checked?: boolean;
     /** Where the parcel goes, in the courier's own names, for a courier that asks for it. */
     destination?: Record<string, string>;
+    /** The mode staff saw on the button; refused when the courier was switched since. */
+    sandbox?: boolean;
   },
 ): Promise<CourierBooking> {
   const provider = await activeProvider(container, input.courier);
   if (!provider) {
     throw invalid("This courier is not set up for booking from here. Book by hand.");
+  }
+  if (input.sandbox !== undefined && input.sandbox !== provider.sandbox) {
+    throw invalid(MODE_SWITCHED);
   }
   const missing = (provider.destination ?? []).filter((k) => !input.destination?.[k]?.trim());
   if (missing.length) {
@@ -838,6 +845,7 @@ export async function bookMany(
   container: MedusaContainer,
   input: {
     courier: string;
+    sandbox?: boolean;
     parcels: {
       order_id: string;
       fulfillment_id: string;
@@ -856,6 +864,7 @@ export async function bookMany(
           courier: input.courier,
           actor: input.actor,
           destination: p.destination,
+          sandbox: input.sandbox,
         }),
       );
       results.push({ fulfillment_id: p.fulfillment_id, ok: true, booking });

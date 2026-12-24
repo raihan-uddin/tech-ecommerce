@@ -14,6 +14,8 @@ export const CourierBookingBody = z
     courier: z.string().trim().min(1).max(40),
     checked: z.boolean().optional(),
     destination: CourierDestination.optional(),
+    /** The mode the button showed: 400 when the courier was switched since. */
+    sandbox: z.boolean().optional(),
   })
   .strict();
 
@@ -45,6 +47,7 @@ export async function POST(
         courier: req.validatedBody.courier,
         checked: req.validatedBody.checked,
         destination: req.validatedBody.destination,
+        sandbox: req.validatedBody.sandbox,
         actor: auditActor(req),
       }),
     );

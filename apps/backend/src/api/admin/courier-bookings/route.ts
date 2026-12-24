@@ -9,6 +9,7 @@ export const BULK_BOOKING_MAX = 50;
 export const CourierBulkBody = z
   .object({
     courier: z.string().trim().min(1).max(40),
+    sandbox: z.boolean().optional(),
     parcels: z
       .array(
         z
@@ -40,6 +41,7 @@ export async function POST(
 ) {
   const results = await bookMany(req.scope, {
     courier: req.validatedBody.courier,
+    sandbox: req.validatedBody.sandbox,
     parcels: req.validatedBody.parcels,
     actor: auditActor(req),
   });

@@ -4,6 +4,7 @@ import {
   bookingOf,
   CANCEL_UNKNOWN,
   COD_UNSURE,
+  MODE_SWITCHED,
   OTHER_MODE,
   PARCEL_MAYBE_THERE,
   COURIER_PROVIDERS,
@@ -655,12 +656,16 @@ describe("parcelFor: the parcel sent to a courier", () => {
 });
 
 describe("the shared messages on the order page", () => {
-  it.each([COD_UNSURE, CANCEL_UNKNOWN, PARCEL_MAYBE_THERE, OTHER_MODE, BOOKING_UNDER_WAY])(
-    "has a Bangla text: %s",
-    (message) => {
-      const text = errorText(new Error(message));
-      expect(text.en).toBe(message);
-      expect(text.bn).toMatch(/[\u0980-\u09ff]/);
-    },
-  );
+  it.each([
+    COD_UNSURE,
+    CANCEL_UNKNOWN,
+    PARCEL_MAYBE_THERE,
+    OTHER_MODE,
+    BOOKING_UNDER_WAY,
+    MODE_SWITCHED,
+  ])("has a Bangla text: %s", (message) => {
+    const text = errorText(new Error(message));
+    expect(text.en).toBe(message);
+    expect(text.bn).toMatch(/[\u0980-\u09ff]/);
+  });
 });

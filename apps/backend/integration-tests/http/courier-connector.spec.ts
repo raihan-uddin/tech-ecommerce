@@ -5,6 +5,8 @@ import pruneJob from "../../src/jobs/webhook-events-prune";
 import {
   CANCEL_UNKNOWN,
   COD_UNSURE,
+  BOOKING_UNDER_WAY,
+  MODE_SWITCHED,
   OTHER_MODE,
   PARCEL_MAYBE_THERE,
   syncCourierStatuses,
@@ -699,6 +701,50 @@ medusaIntegrationTestRunner({
         await syncCourierStatuses(p.container);
         expect(asked()).toEqual([`track ${id}`]);
         expect(await p.booking()).toMatchObject({ status: "in_transit" });
+      });
+
+      it("a parcel being booked is not shipped by hand too", async () => {
+        const o = await twoParcels();
+        await configure(o.container, FAKE_VALUES);
+        courier.state.bookMs = 1500;
+        const booking = o.book(o.a);
+        while (!courier.calls.some((c) => c.startsWith("book "))) {
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        const byHand = await api.post(
+          `/admin/orders/${o.order.id}/fulfillments/${o.a}/shipments`,
+          {
+            items: [],
+            labels: [{ tracking_number: "PA10001", tracking_url: "", label_url: "" }],
+            additional_data: { courier: "Pathao" },
+          },
+          opts(o.manager.headers),
+        );
+        expect(byHand.status).toBe(400);
+        expect(byHand.data.message).toBe(BOOKING_UNDER_WAY);
+        expect((await booking).status).toBe(200);
+        expect(courier.parcels).toHaveLength(1);
+      });
+
+      it("the mode the button showed is the mode it books in; the page shows what a test sends", async () => {
+        const o = await twoParcels();
+        await configure(o.container, FAKE_VALUES); // switched to live after the page was opened
+        const stale = await o.book(o.a, { sandbox: true });
+        expect(stale.status).toBe(400);
+        expect(stale.data.message).toBe(MODE_SWITCHED);
+        expect(courier.calls).toEqual([]);
+
+        await configure(o.container, { ...FAKE_VALUES, mode: "sandbox" });
+        expect((await o.book(o.a, { sandbox: true })).status).toBe(200);
+        const { data } = await api.get(
+          `/admin/orders/${o.order.id}/parcel-cash`,
+          opts(o.manager.headers),
+        );
+        const shown = data.parcels.find((p: { id: string }) => p.id === o.b);
+        // A real parcel cannot count on a test parcel to collect; a second test parcel can.
+        expect(shown).toMatchObject({ cod_amount: null, test_cod_amount: 0 });
+        expect((await o.book(o.b, { sandbox: true })).status).toBe(200);
+        expect(courier.parcels.at(-1)!.cod_amount).toBe(shown.test_cod_amount);
       });
 
       it("a cancel waits for a booking of the same order", async () => {

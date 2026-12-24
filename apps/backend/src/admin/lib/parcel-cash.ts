@@ -3,14 +3,25 @@ import { formatTaka } from "./money";
 
 /** `GET /admin/orders/:id/parcel-cash`: whole taka; null = not certain. */
 export type ParcelCash = {
-  parcels: { id: string; cod_amount: number | null; sent: number | null }[];
+  parcels: {
+    id: string;
+    cod_amount: number | null;
+    /** The same for a booking in test mode. */
+    test_cod_amount?: number | null;
+    sent: number | null;
+  }[];
   uncollected: number | null;
 };
 
 /** What one parcel's courier collects, for the order page; null when the server names no such parcel. */
-export function parcelCashText(cash: ParcelCash | undefined, id: string): Text | null {
-  const p = cash?.parcels.find((x) => x.id === id);
-  if (!p) return null;
+export function parcelCashText(
+  cash: ParcelCash | undefined,
+  id: string,
+  test = false,
+): Text | null {
+  const found = cash?.parcels.find((x) => x.id === id);
+  if (!found) return null;
+  const p = test ? { ...found, cod_amount: found.test_cod_amount ?? null } : found;
   if (p.cod_amount === 0 && p.sent) {
     const amount = formatTaka(p.sent);
     return {

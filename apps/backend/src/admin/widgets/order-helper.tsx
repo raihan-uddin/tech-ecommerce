@@ -300,7 +300,7 @@ function CourierForm({
   data: Loaded;
   f: Fulfillment;
   couriers: Courier[];
-  cash: { en: string; bn: string } | null;
+  cash: ParcelCash | undefined;
 }) {
   const { t } = useLang();
   const qc = useQueryClient();
@@ -312,6 +312,8 @@ function CourierForm({
   const courier = couriers.find((c) => c.code === code);
   const destination = bookingDestination(courier, place);
   const label = courier && courierLabel(courier);
+  // As this courier would be booked: a test booking counts the order's other test parcels.
+  const cashText = parcelCashText(cash, f.id, !!courier?.sandbox);
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
   const numberError = trackingNumberError(tracking);
@@ -340,20 +342,23 @@ function CourierForm({
         courier: code,
         ...(mustCheck && { checked: true }),
         ...(destination && { destination }),
+        // What the button said: the server refuses when the mode was switched since.
+        sandbox: !!courier?.sandbox,
       }),
     onSuccess: done,
     onError: (e) => {
       toast.error(t(errorText(e)));
       // A lost answer leaves a "check the portal first" marker on the parcel: show it.
       qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: ["couriers"] });
     },
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
-      {cash && (
+      {cashText && (
         <div>
           <Text size="small" weight="plus" data-parcel-cash>
-            {t(cash)}
+            {t(cashText)}
           </Text>
           <Help
             en="This is saved when the parcel is shipped. If the order or its parcels changed after you printed the label, print it again."
@@ -627,7 +632,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
             data={data}
             f={f}
             couriers={couriersQ.data.couriers}
-            cash={parcelCashText(cash, f.id)}
+            cash={cash}
           />
         ))}
       {canFulfil && waiting.length === 0 && shipped.length === 0 && (
