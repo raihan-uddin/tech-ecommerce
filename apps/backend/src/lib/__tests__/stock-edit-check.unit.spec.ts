@@ -1,5 +1,13 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { checkStockEdit, stockChangedMessage, STOCK_QUANTITY_MESSAGE } from "../stock-edit-check";
+import { FetchError } from "@medusajs/js-sdk";
+import { errorText, stockNow } from "../../admin/lib/sdk";
+import { ambiguousLocationMessage } from "../stock-count";
+import {
+  checkStockEdit,
+  StockChangedError,
+  stockChangedMessage,
+  STOCK_QUANTITY_MESSAGE,
+} from "../stock-edit-check";
 
 const LEVEL = "/admin/inventory-items/iitem_1/location-levels/sloc_1";
 
@@ -64,5 +72,21 @@ describe("checkStockEdit (issue 1813)", () => {
     expect(await run("/admin/reservations", { stocked_quantity: -1 })).toBeUndefined();
     expect(await run(LEVEL, undefined)).toBeUndefined();
     expect(await run(LEVEL, { stocked_quantity: -1 }, "GET")).toBeUndefined();
+  });
+});
+
+describe("the admin knows these messages (issue 1813)", () => {
+  it("has them in বাংলা, and reads the new figure from the 409", () => {
+    const changed = new FetchError(new StockChangedError(7).message, "Conflict", 409);
+    expect(stockNow(changed)).toBe(7);
+    expect(errorText(changed).bn).toContain("এখন 7টি আছে");
+    // Only that refusal: another 409, or the same words with another status, is not a new figure.
+    expect(stockNow(new FetchError("Try again in a moment.", "Conflict", 409))).toBeNull();
+    expect(stockNow(new FetchError(stockChangedMessage(7), "Bad Request", 400))).toBeNull();
+
+    const twice = new FetchError(ambiguousLocationMessage(4, "Show room"), "Bad Request", 400);
+    expect(errorText(twice).bn).toMatch(/^লাইন 4: "Show room" নামে একাধিক লোকেশন আছে/);
+    const quantity = new FetchError(STOCK_QUANTITY_MESSAGE, "Bad Request", 400);
+    expect(errorText(quantity).bn).toMatch(/পূর্ণ সংখ্যা/);
   });
 });

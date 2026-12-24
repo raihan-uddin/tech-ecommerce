@@ -91,7 +91,7 @@ function LevelCell({
   const quantity = quantityText(text);
   return (
     <form
-      className="flex flex-wrap items-center gap-1"
+      className="flex flex-col gap-y-1"
       onSubmit={(e) => {
         e.preventDefault();
         if (quantity === null || !onSave) return;
@@ -108,27 +108,29 @@ function LevelCell({
           .finally(() => setSaving(false));
       }}
     >
-      <Input
-        size="small"
-        inputMode="numeric"
-        className="w-20"
-        aria-label={label}
-        aria-invalid={quantity === null}
-        autoFocus
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && close()}
-      />
-      <Button size="small" type="submit" disabled={quantity === null} isLoading={saving}>
-        {t({ en: "Save", bn: "সেভ" })}
-      </Button>
-      <Button size="small" type="button" variant="transparent" onClick={close}>
-        {t({ en: "Cancel", bn: "বাতিল" })}
-      </Button>
+      <div className="flex items-center gap-x-1">
+        <Input
+          size="small"
+          inputMode="numeric"
+          className="w-20"
+          aria-label={label}
+          aria-invalid={quantity === null}
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && close()}
+        />
+        <Button size="small" type="submit" disabled={quantity === null} isLoading={saving}>
+          {t({ en: "Save", bn: "সেভ" })}
+        </Button>
+        <Button size="small" type="button" variant="transparent" onClick={close}>
+          {t({ en: "Cancel", bn: "বাতিল" })}
+        </Button>
+      </div>
       {moved && (
         <Text
           size="xsmall"
-          className="text-ui-fg-error w-full max-w-64 whitespace-normal"
+          className="text-ui-fg-error max-w-56 whitespace-normal"
           role="alert"
           lang={lang}
         >

@@ -62,6 +62,8 @@ export const applyStockCountWorkflow = createWorkflow("apply-stock-count", (inpu
 
 /** Changes written under one hold of the stock lock (numbers: issue 1726). */
 export const COUNT_CHUNK = 50;
+/** The part size in use. Only tests change it: a few products then make several parts. */
+export const countPart = { size: COUNT_CHUNK };
 
 /** Stop after this many parts in all whose products stay locked: each one waits 3 s or more. */
 export const MAX_BUSY_PARTS = 3;
@@ -89,6 +91,7 @@ export async function applyStockCount(
   container: MedusaContainer,
   { batch_id, changes, actor }: Input,
 ): Promise<{ updated: number; not_applied: NotApplied[] }> {
+  const { size } = countPart;
   const inventory = container.resolve(Modules.INVENTORY);
   /** The level of each change now, by `item:location`. */
   const levelsOf = async (rows: CountChange[]) => {
@@ -114,8 +117,8 @@ export async function applyStockCount(
   let updated = 0;
   let busy = 0;
   let failure: unknown;
-  for (let i = 0; i < sorted.length; i += COUNT_CHUNK) {
-    const part = sorted.slice(i, i + COUNT_CHUNK);
+  for (let i = 0; i < sorted.length; i += size) {
+    const part = sorted.slice(i, i + size);
     // `still`: the changes whose stock has not moved, so to be written; unset until it is read.
     const run: { still?: CountChange[]; saved: boolean } = { saved: false };
     try {
@@ -159,7 +162,7 @@ export async function applyStockCount(
           leave(part, "write_failed");
         }
       }
-      leave(sorted.slice(i + COUNT_CHUNK), "write_failed");
+      leave(sorted.slice(i + size), "write_failed");
       break;
     } finally {
       if (run.still) {
