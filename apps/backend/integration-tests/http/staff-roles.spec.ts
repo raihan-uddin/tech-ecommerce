@@ -495,11 +495,18 @@ medusaIntegrationTestRunner({
                 "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Manage Inventory,Variant Allow Backorder,Variant Price BDT,Variant Option 1 Name,Variant Option 1 Value",
                 `${product.id},${product.handle},${title},${variant},Default,TRUE,${backorder},${amount},Default,Default`,
               ].join("\n");
+            const withMetadata = (column: string, metadata: object) => {
+              const cell = `"${JSON.stringify(metadata).replaceAll('"', '""')}"`;
+              return csv("A", "5000").replace("\n", `,${column} Metadata\n`) + `,${cell}`;
+            };
             for (const [content, missing] of [
               [csv("A", "1"), ["prices.edit"]],
               // An empty price in the file takes the price away.
               [csv("A", ""), ["prices.edit"]],
               [csv("A", "5000", "TRUE"), ["stock.edit"]],
+              // Piece or metre, set on the variant or on its product.
+              [withMetadata("Variant", { sold_by: "metre" }), ["prices.edit"]],
+              [withMetadata("Product", { unit: "m" }), ["prices.edit"]],
             ] as const) {
               const res = await upload(route, headers, content);
               expect([res.status, res.data.message]).toEqual([403, missingRights([...missing])]);

@@ -26,8 +26,7 @@ function parseMetres(text: string): number | undefined {
  * "Sold by" for one variant (issue 840): by the metre (the price is per metre; the shopper
  * enters a length, from a minimum upwards in steps) or as one piece (a box or coil). Saved with
  * `catalogue.edit` and `prices.edit` through POST /admin/variants/:id/sale-unit, audited, live on
- * the website at
- * once. A cable sold both ways has two variants, one of each.
+ * the website at once. A cable sold both ways has two variants, one of each.
  */
 const VariantSaleUnitWidget = ({ data: variant }: DetailWidgetProps<AdminProductVariant>) => {
   const { t } = useLang();
