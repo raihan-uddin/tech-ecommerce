@@ -466,20 +466,19 @@ medusaIntegrationTestRunner({
         const [stock] = await demand.listStockAlerts({});
         const [price] = await demand.listPriceAlerts({});
         const container = getContainer();
-        const { rows: address } = await pg().raw(
-          `insert into customer_address (id, customer_id) values ('cuaddr_1852', ?) returning id`,
-          [customer_id],
-        );
+        await pg().raw(`insert into customer_address (id, customer_id) values ('cuaddr_1852', ?)`, [
+          customer_id,
+        ]);
         const db = pg() as unknown as {
           transaction(fn: (trx: Pg) => Promise<void>): Promise<void>;
         };
         /** Waits until `n` statements wait for a row that another transaction holds. */
         const waiting = async (n: number) => {
           for (let i = 0; i < 100; i++) {
-            const { rows } = await pg().raw(
+            const { rows } = (await pg().raw(
               `select 1 from pg_stat_activity
                 where datname = current_database() and wait_event_type = 'Lock'`,
-            );
+            )) as { rows: unknown[] };
             if (rows.length >= n) return;
             await new Promise((r) => setTimeout(r, 50));
           }
@@ -489,7 +488,7 @@ medusaIntegrationTestRunner({
         let erase: Promise<unknown> = Promise.resolve();
         let moves: Promise<unknown> = Promise.resolve();
         await db.transaction(async (trx) => {
-          await trx.raw(`select 1 from customer_address where id = ? for update`, [address[0]!.id]);
+          await trx.raw(`select 1 from customer_address where id = 'cuaddr_1852' for update`);
           erase = erasePersonalData(container, customer_id, {
             actor: { user_id: null, role: null },
           });
