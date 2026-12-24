@@ -674,7 +674,10 @@ medusaIntegrationTestRunner({
           );
         expect(await statuses()).toEqual(["failure", "failure"]);
         await o.container.resolve(Modules.FULFILLMENT).updateFulfillment(parcel, {
-          metadata: { courier_booking: { courier: "pathao", status: "packed", sandbox: true } },
+          metadata: {
+            courier: null, // no longer our own delivery: there a test booking does not count
+            courier_booking: { courier: "pathao", status: "packed", sandbox: true },
+          },
         });
         sent = [];
         await retryFailedEmails(o.container, new Date(Date.now() + 10 * 60_000));
