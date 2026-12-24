@@ -8,7 +8,7 @@ import {
   type StartInput,
   type Verdict,
 } from "../../lib/payments/gateway-provider";
-import { storefrontUrl, text, webhookUrl } from "../../lib/payments/gateways";
+import { storefrontUrl, text, webhookUrl, whole } from "../../lib/payments/gateways";
 import { checkPayment, createSession, type SslConfig } from "../../lib/payments/sslcommerz";
 
 const sslConfig = (cfg: GatewayConfig): SslConfig => ({
@@ -37,8 +37,8 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       customer: {
         name: text(input.shopper.name, 50, "Customer"),
         // Required by SSLCOMMERZ; a shopper may check out with a mobile number only.
-        email: text(input.shopper.email, 50, `customer@${host}`),
-        phone: text(input.shopper.phone, 20, "00000000000"),
+        email: whole(input.shopper.email, 50, `customer@${host}`),
+        phone: whole(input.shopper.phone, 20, "00000000000"),
         address: text(input.shopper.address, 50, "Bangladesh"),
         city: text(input.shopper.city, 50, "Dhaka"),
       },
