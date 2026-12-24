@@ -172,7 +172,6 @@ const RUNNING_MS = 10 * 60_000;
 
 type LiveRefund = {
   id: string;
-  session_id: string;
   provider_id: string;
   amount: string;
   status: string;
@@ -186,14 +185,17 @@ type LiveRefund = {
 /** The payment's refunds that count in Medusa's books, `pending` ones included. */
 async function liveRefunds(paymentId: string, arrived: Date): Promise<LiveRefund[]> {
   const { rows } = await pg().raw(
-    `select r.id, p.payment_session_id as session_id, p.provider_id, r.status,
+    `select r.id, p.provider_id, r.status,
             round(r.amount, 2)::text as amount, r.updated_at > ? as meanwhile,
             extract(epoch from (now() - r.updated_at))::float * 1000 as age_ms,
             r.metadata -> 'gateway' as gateway,
             (opc.order_id is null or exists (
                select 1 from order_transaction ot
                 where ot.order_id = opc.order_id and ot.reference = 'refund'
-                  and ot.reference_id = r.id and ot.deleted_at is null)) as on_order
+                  and (ot.reference_id = r.id
+                       -- older cancels wrote their refund under the payment's id
+                       or ot.reference_id = r.payment_id and ot.created_at >= r.created_at)
+                  and ot.deleted_at is null)) as on_order
        from refund r
        join payment p on p.id = r.payment_id
        left join order_payment_collection opc
@@ -202,7 +204,7 @@ async function liveRefunds(paymentId: string, arrived: Date): Promise<LiveRefund
       order by r.created_at, r.id`,
     [arrived, paymentId],
   );
-  return (rows as LiveRefund[]).filter((r) => isGatewayProvider(r.provider_id));
+  return rows as LiveRefund[];
 }
 
 /**
@@ -231,19 +233,34 @@ const REFUND_REPEATED =
   "Another refund of this payment was just made, so this one was not sent or recorded. Reload the order and check. If you really mean a second refund, wait a minute and try again. / " +
   "এই পেমেন্টের একটি রিফান্ড এইমাত্র করা হয়েছে, তাই এটি পাঠানো বা রেকর্ড করা হয়নি। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।";
 const REFUND_RUNNING =
-  "An earlier refund of this payment has not finished. Nothing was sent or recorded now. Reload the order in 10 minutes and check before you try again. / " +
-  "এই পেমেন্টের আগের একটি রিফান্ড এখনো শেষ হয়নি। এখন কিছু পাঠানো বা রেকর্ড করা হয়নি। 10 মিনিট পরে অর্ডারটি রিলোড করে দেখুন, তারপর আবার চেষ্টা করুন।";
+  "Nothing was refunded now. An earlier refund has not finished. Wait 10 minutes and check Settings → Activity log before you try again. / " +
+  "এখন কোনো রিফান্ড হয়নি। আগের একটি রিফান্ড এখনো শেষ হয়নি। 10 মিনিট অপেক্ষা করুন, তারপর আবার চেষ্টার আগে সেটিংস → অ্যাক্টিভিটি লগ (Activity log) দেখুন।";
+
+/** An earlier refund was missing on the order; this request put it there and did nothing else. */
+export const refundFinished = (amounts: string[]): Refusal => {
+  const sum = amounts.reduce((total, a) => total + Number(a), 0).toFixed(2);
+  return {
+    code: "refund_finished",
+    message:
+      `No new refund was made. An earlier refund of ${sum} BDT was missing on the order and has been added now. Make sure the customer gets this money only once. Reload the order and check. If you really mean another refund, wait a minute and try again. / ` +
+      `নতুন কোনো রিফান্ড করা হয়নি। আগের ${sum} টাকার রিফান্ড অর্ডারে দেখা যাচ্ছিল না, এখন যোগ করা হয়েছে। গ্রাহক যেন এই টাকা একবারই পান, তা খেয়াল রাখুন। অর্ডারটি রিলোড করে দেখুন। সত্যিই আরেকটি রিফান্ড দিতে চাইলে এক মিনিট পরে আবার চেষ্টা করুন।`,
+  };
+};
+
 /**
- * Looks at the refunds already on the books of this gateway payment, with its lock held, before
- * another one starts. Refused:
+ * Looks at the refunds already on the books of this payment, whatever its method, with its lock
+ * held, before another one starts. Refused:
  *
  * - it repeats one made while it waited (a double click, or two staff members who both saw the
  *   money as not refunded), or one of the same amount in the last minute;
  * - one of any amount is `pending` and may still be running.
  *
- * One that was cut off (still `pending` long after, or sent by the gateway and not on the order)
- * is taken off the books. The provider sees its note and sends nothing before that is settled.
- * Refunds that failed are not live rows, so trying those again is never a repeat.
+ * One for the gateway's API that was cut off (still `pending` long after, or sent and not on the
+ * order) is taken off the books. The provider sees its note and sends nothing before that is
+ * settled.
+ * One of cash, or that staff send by hand, is finished instead: saved but not on the order, or
+ * `pending` long after. The route does that, under the order's lock, and makes no other. Refunds
+ * that failed are not live rows, so trying those again is never a repeat.
  */
 async function refundInTheWay(
   paymentId: string,
@@ -253,13 +270,17 @@ async function refundInTheWay(
   const cutOff: LiveRefund[] = [];
   for (const r of await liveRefunds(paymentId, arrived)) {
     const unrecorded = r.gateway?.state === "sent" && !r.on_order;
+    if (!r.on_order && !unrecorded && r.status === "succeeded") continue; // the route finishes it
     if (r.meanwhile || (r.age_ms < REPEAT_MS && (unrecorded || sameAmount(amount, r.amount)))) {
       return { code: "refund_repeated", message: REFUND_REPEATED };
     }
     if (r.status === "pending" && r.age_ms < RUNNING_MS) {
       return { code: "refund_running", message: REFUND_RUNNING };
     }
-    if (r.status === "pending" || unrecorded) cutOff.push(r);
+    // Without a note on it, a refund the gateway's API should send was never asked for.
+    const pendingAtGateway =
+      r.status === "pending" && (r.gateway || (await refundsByApi(r.provider_id)));
+    if (unrecorded || pendingAtGateway) cutOff.push(r);
   }
   for (const r of cutOff) await dropUnfinished(r);
   return null;

@@ -178,6 +178,14 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 
 **Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
 
+**A refund ended with an error, or you are not sure that it was saved.** Reload the order and press **Refund** again with the same amount. Admin never records the same refund twice in this way. It says one of these:
+
+- **No new refund was made. An earlier refund … has been added now.** Your first try was saved; it is on the order now. Give the customer the money only once.
+- **Another refund of this payment was just made.** The first try worked. Reload the order.
+- **Nothing was refunded now. An earlier refund has not finished.** Wait 10 minutes. Then open **Settings → Activity log** and choose **Payments and refunds** under **What changed**. Try again only if the earlier refund is not there. The order page can list a refund that has not finished; the activity log does not.
+
+Do you really want to refund the same amount a second time? Wait a minute and press **Refund** again.
+
 **Not covered.**
 
 - A product that works but is no longer wanted, or does not suit the customer's setup, is not taken back.
