@@ -1,6 +1,7 @@
 import type * as Security from "@technova/clients/builder-security" with {
   "resolution-mode": "import",
 };
+import { DOOR_PART_NAMES } from "../builder-settings";
 import { CATALOGUE_ATTRIBUTES } from "../catalogue-attributes";
 import { toAttributeInput } from "../import-catalogue";
 
@@ -21,6 +22,11 @@ describe("door access attributes (issue 606)", () => {
       expect(find(key)).toMatchObject({ is_filter: false, is_builder_attr: true });
       expect(find(key)!.label.bn).not.toBe("");
     }
+  });
+
+  it("the save check names the parts as the attribute does", () => {
+    const labels = find("door_part")!.options!.map((o) => [o.value, o.label.en]);
+    expect(DOOR_PART_NAMES).toEqual(Object.fromEntries(labels));
   });
 
   it("the import stores a terminal's functions as a list", () => {
