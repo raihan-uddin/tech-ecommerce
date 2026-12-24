@@ -54,6 +54,35 @@ const cases: [ImportProblem, string[]][] = [
     { kind: "number", row: 3, product: "Dome", sku: "CAM-1", column: bdt.column, value: "5,000" },
     ["3", '"Dome" (SKU CAM-1)', "Variant Price BDT", "5,000"],
   ],
+  [
+    {
+      kind: "damaged",
+      row: 3,
+      product: "Dome",
+      variant: "3 m",
+      column: "Variant Barcode",
+      what: "number",
+      value: "8.80E+12",
+    },
+    ["3", '"Dome" (3 m)', "Variant Barcode", "8.80E+12"],
+  ],
+  [
+    {
+      kind: "damaged",
+      row: 3,
+      product: "??? 1",
+      column: "Product Title",
+      what: "text",
+      value: "??? 1",
+    },
+    ["3", "Product Title", '"??? 1"', "CSV UTF-8"],
+  ],
+  [unknown("variant", "variant_1"), ["3", "Dome", "variant_1", "Variant Id"]],
+  [
+    { kind: "twice", column: "Variant Id", value: "variant_1", rows: [3, 7] },
+    ["3, 7", "variant_1", "Variant Id"],
+  ],
+  [{ kind: "twice", column: "Variant Id", value: "variant_1" }, ["variant_1", "Variant Id"]],
   [{ kind: "tag", row: 3, product: "Dome", tag: "sun" }, ["3", "Dome", "sun"]],
   [
     { kind: "option", product: "Dome", option: "Colour", free: 2, columnsCanGo: true },

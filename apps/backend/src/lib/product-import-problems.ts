@@ -17,9 +17,9 @@ export const IMPORT_RUNNING = "product_import_running";
 export type LostPrice = { column: string; currency: string; amount: number };
 export type PricedProduct = { product: string; currency: string; amount: number };
 export type VariantName = { product: string; sku?: string; variant?: string };
-export type ImportColumn = "Product Handle" | "Variant Sku" | "Variant Barcode";
+export type ImportColumn = "Product Handle" | "Variant Sku" | "Variant Barcode" | "Variant Id";
 export type ImportList = "sales channels" | "categories" | "tags" | "images";
-export type UnknownId = "category" | "collection" | "type" | "product";
+export type UnknownId = "category" | "collection" | "type" | "product" | "variant";
 export type Website = { id: string; name: string };
 
 // `row` as a spreadsheet counts it: the header is row 1. Not known at the second check.
@@ -28,6 +28,14 @@ export type ImportProblem =
   | { kind: "rows"; count: number }
   | { kind: "example"; row: number }
   | ({ kind: "number"; row: number; column: string; value: string } & VariantName)
+  | ({
+      kind: "damaged";
+      row: number;
+      column: string;
+      /** A long number that was shortened, or a text that lost its letters. */
+      what: "number" | "text";
+      value: string;
+    } & VariantName)
   | { kind: "variants"; variants: VariantName[]; more: number }
   | ({ kind: "price"; row?: number; prices: LostPrice[] } & VariantName)
   | { kind: "price_column"; column: string; products: PricedProduct[]; count: number }
@@ -64,7 +72,13 @@ export type ImportProblem =
     }
   | { kind: "profile"; product: string; profile: string }
   | { kind: "used"; column: ImportColumn; value: string; product: string }
-  | { kind: "twice"; column: ImportColumn; value: string };
+  | {
+      kind: "twice";
+      column: ImportColumn;
+      value: string;
+      /** Only for "Variant Id", and not known at the second check. */
+      rows?: number[];
+    };
 
 export type ImportRefusal = { problems: ImportProblem[]; more: number };
 
@@ -81,8 +95,8 @@ const money = (p: { currency: string; amount: number }) =>
 
 /** Names with "and 5 more" when there are more than the list has. */
 const list = (names: string[], more: number): Pair => ({
-  en: names.join(", ") + (more ? ` and ${number(more)} more` : ""),
-  bn: names.join(", ") + (more ? ` এবং আরও ${number(more)}টি` : ""),
+  en: names.join(", ") + (more > 0 ? ` and ${number(more)} more` : ""),
+  bn: names.join(", ") + (more > 0 ? ` এবং আরও ${number(more)}টি` : ""),
 });
 
 const EMPTIED: Record<ImportList, { column: string; bn: string }> = {
@@ -120,9 +134,19 @@ export function importProblemText(p: ImportProblem): Pair {
       };
     case "number":
       return {
-        en: `${rowEn(p)}${nameOf(p)}: the shop can't read the price "${p.value}" under "${p.column}". Type only the number, without a comma, letters or a currency sign, for example 4500.`,
-        bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের দাম "${p.value}" দোকান পড়তে পারছে না। কমা, অক্ষর বা টাকার চিহ্ন ছাড়া শুধু সংখ্যাটি লিখুন, যেমন 4500।`,
+        en: `${rowEn(p)}${nameOf(p)}: the shop can't use the price "${p.value}" under "${p.column}". Type only a number above 0, with at most two digits after the point and without a comma, letters or a currency sign, for example 4500 or 4500.50.`,
+        bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের দাম "${p.value}" দোকান নিতে পারছে না। কমা, অক্ষর বা টাকার চিহ্ন ছাড়া শুধু 0-এর চেয়ে বড় একটি সংখ্যা লিখুন, দশমিকের পরে সর্বোচ্চ দুটি অঙ্ক, যেমন 4500 বা 4500.50।`,
       };
+    case "damaged":
+      return p.what === "number"
+        ? {
+            en: `${rowEn(p)}${nameOf(p)}: "${p.value}" under "${p.column}" is damaged. Excel shortened a long number when the file was opened. Type the whole number again, or start again from the copy of your file and open it as the staff guide describes.`,
+            bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের "${p.value}" নষ্ট হয়ে গেছে। ফাইলটি খোলার সময় Excel লম্বা সংখ্যাটি ছোট করে ফেলেছে। পুরো সংখ্যাটি আবার লিখুন, অথবা ফাইলের কপিটি থেকে আবার শুরু করুন এবং স্টাফ গাইডের নিয়মে ফাইলটি খুলুন।`,
+          }
+        : {
+            en: `${rowEn(p)}${nameOf(p)}: letters under "${p.column}" are damaged: "${p.value}". The file was not saved as "CSV UTF-8". Start again from the copy of your file and save it as "CSV UTF-8". Did you type "???" yourself? Use one question mark.`,
+            bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের লেখা নষ্ট হয়ে গেছে: "${p.value}"। ফাইলটি "CSV UTF-8" হিসেবে সেভ করা হয়নি। ফাইলের কপিটি থেকে আবার শুরু করুন এবং "CSV UTF-8" হিসেবে সেভ করুন। "???" কি আপনি নিজে লিখেছেন? তাহলে একটি প্রশ্নচিহ্ন দিন।`,
+          };
     case "variants": {
       const names = list(p.variants.map(nameOf), p.more);
       return {
@@ -220,6 +244,12 @@ export function importProblemText(p: ImportProblem): Pair {
           bn: `${rowBn(p)}"${p.product}": "${p.id}" ID-র কোনো পণ্য দোকানে নেই ("Product Id" কলাম)। Products → Export থেকে পণ্যটি আবার এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ID-টি কপি করুন। সেখানে পণ্যটি না পেলে সেটি মুছে ফেলা হয়েছে: এই ফাইল থেকে তার সারিগুলো বাদ দিন। শুধু ঘরটি খালি করবেন না: তাহলে ইমপোর্ট একটি নতুন পণ্য তৈরি করবে।`,
         };
       }
+      if (p.what === "variant") {
+        return {
+          en: `${rowEn(p)}"${p.product}": this product has no variant with the ID "${p.id}" (column "Variant Id"). Export the product again under Products → Export, and copy the ID from that file. Is it a new variant? Then leave the cell empty.`,
+          bn: `${rowBn(p)}"${p.product}": এই পণ্যে "${p.id}" ID-র কোনো ভ্যারিয়েন্ট নেই ("Variant Id" কলাম)। Products → Export থেকে পণ্যটি আবার এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ID-টি কপি করুন। এটি কি নতুন ভ্যারিয়েন্ট? তাহলে ঘরটি খালি রাখুন।`,
+        };
+      }
       const orEmpty = p.canBeEmpty
         ? { en: " Or leave the cell empty.", bn: " অথবা ঘরটি খালি রাখুন।" }
         : { en: "", bn: "" };
@@ -247,6 +277,15 @@ export function importProblemText(p: ImportProblem): Pair {
         bn: `"${p.column}" কলামের "${p.value}" দোকানের অন্য একটি পণ্যে আগে থেকেই আছে: "${p.product}"। প্রতিটি পণ্যের আলাদা হতে হবে। দুটো কি একই পণ্য? তাহলে সেটি দোকানে আগে থেকেই আছে: এই ফাইল থেকে তার সারিগুলো বাদ দিন।`,
       };
     case "twice":
+      if (p.column === "Variant Id") {
+        const rows = p.rows?.length
+          ? list(p.rows.slice(0, MAX_COLUMN_NAMES).map(String), p.rows.length - MAX_COLUMN_NAMES)
+          : undefined;
+        return {
+          en: `${rows ? `Rows ${rows.en}: ` : ""}"${p.value}" is in the file more than once under "Variant Id". Every variant has only one row. Is one of these rows a new variant? Then leave the cell empty there. If not, export the product again under Products → Export, and copy the right IDs from that file.`,
+          bn: `${rows ? `${rows.bn} নম্বর সারি: ` : ""}"Variant Id" কলামে "${p.value}" একাধিকবার আছে। প্রতিটি ভ্যারিয়েন্টের শুধু একটি সারি থাকে। এর কোনো সারি কি নতুন ভ্যারিয়েন্টের? তাহলে সেখানে ঘরটি খালি রাখুন। না হলে Products → Export থেকে পণ্যটি আবার এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ঠিক ID-গুলো কপি করুন।`,
+        };
+      }
       return p.column === "Product Handle"
         ? {
             en: `Two different products in the file have the same "Product Handle": "${p.value}". Every product needs its own. Only the rows of one product share it.`,

@@ -199,7 +199,9 @@ The shop refuses a file that:
 
 - has more than 1,000 rows
 - has new products and products of the shop together
-- has a price with a comma, letters or a currency sign
+- has a price with a comma, letters or a currency sign, a price of 0 or less, or one with more than two digits after the point
+- has a SKU, barcode or **Handle** that Excel shortened, such as `8.80E+12`, or a title or description with damaged letters, such as `???`
+- has a **Variant Id** twice, or one that the product does not have
 - would remove a price, a variant or an option of a product
 - uses an option value that the product does not have, for example "a" instead of "A"
 - would remove all photos, categories, tags or sales channels of a product
@@ -208,13 +210,15 @@ The shop refuses a file that:
 - names a sales channel, category, collection, type, tag or product that is not in the shop
 - gives a product a shipping profile that our checkout cannot use
 
+**If the file leaves out only some photos, tags or categories of a product, the import removes them.** The shop does not stop that.
+
 **The shop can't see a price that is only wrong**, for example 450 instead of 4500. Check a few prices after the import.
 
 **If it goes wrong:**
 
 - **A window "Nothing was imported" opens:** nothing in the shop was changed. Correct the file and choose it again. Does the window say that another import is still running? Your file is fine: wait a few minutes and press **Import** again.
 - **Only a short message with a row number appears:** nothing was saved. Correct that row and choose the file again.
-- **"Failed to import products from file":** none of the products were saved. Ask support: the reason is in the server log.
+- **"Failed to import products from file":** Some changes may have been saved. Check the products, or import the corrected file again. Ask support for the reason: it is in the server log.
 - **The import worked, but a product is not on the shop:** open the product. Does the box **Sales Channels** say "Not available in any sales channels"? The channel in the file was wrong. Press **Edit** there, tick the channel of the website (**Web**) and press **Save**. Also check that the product is **Published** and has a price.
 
 ### Only specifications
