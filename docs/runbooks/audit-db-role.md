@@ -115,9 +115,9 @@ The app role is no longer the table's owner, so such a migration fails with `mus
 
 `infra/scripts/restore.sh` handles it:
 
-- It runs `audit-owner-release.sql` before `pg_restore --clean`.
-- It leaves the superuser-only guards out of the restore.
-- It runs `audit-owner.sql` again on exit, whether the restore worked or not. If that fails it prints `⚠⚠⚠ the audit log is NOT protected`: run **Run the setup by hand**.
+- It restores into a new database, without the superuser-only guards. The protection of the live audit log is not touched.
+- It runs `audit-owner.sql` on the new database before that one becomes the live one.
+- At the end it asks the database whether the audit log is protected, whether the restore worked or not. If it prints `⚠⚠⚠ the audit log is NOT protected`: run the deploy, or **Run the setup by hand**.
 
 Run **Check** after the restore.
 
