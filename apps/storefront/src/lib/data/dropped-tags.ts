@@ -45,17 +45,21 @@ export function saveDroppedTags(): void {
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
-// Stopped inside that moment (a deploy): saved on the way out.
-const saveWaiting = () => {
-  if (timer) saveDroppedTags();
+const saveNow = () => {
+  clearTimeout(timer);
+  timer = undefined;
+  process.off("exit", saveNow);
+  saveDroppedTags();
 };
-
-/** After `revalidateTag`: several drops at once are saved once. */
+/**
+ * After `revalidateTag`: several drops at once are saved once. A stop before that (a deploy) saves on
+ * the way out. That is asked for here, not at start: the build gives each caller its own copy of
+ * this file's variables.
+ */
 export function saveDroppedTagsSoon(): void {
-  timer ??= setTimeout(() => {
-    timer = undefined;
-    saveDroppedTags();
-  }, SAVE_AFTER_MS);
+  if (timer) return;
+  timer = setTimeout(saveNow, SAVE_AFTER_MS);
+  process.once("exit", saveNow);
 }
 
 const time = z.number().positive();
@@ -66,7 +70,6 @@ const savedTags = z.record(
 
 /** At start (instrumentation-node.ts). */
 export function loadDroppedTags(): void {
-  process.once("exit", saveWaiting);
   try {
     const saved = savedTags.parse(JSON.parse(readFileSync(file(), "utf8")));
     for (const [tag, times] of Object.entries(saved)) tagsManifest.set(tag, times);

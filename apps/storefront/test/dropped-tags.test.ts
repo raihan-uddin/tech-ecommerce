@@ -73,16 +73,15 @@ describe("tags dropped before a restart", () => {
 
   it("the shop stops right after a drop: it is saved on the way out", async () => {
     const shop = await start();
-    const before = new Set(process.listeners("exit"));
-    shop.loadDroppedTags();
-    const leave = process.listeners("exit").find((l) => !before.has(l))!;
-    leave(0);
-    expect(existsSync(file)).toBe(false);
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     shop.saveDroppedTagsSoon();
     await shop.drop("a");
-    leave(0);
+    expect(existsSync(file)).toBe(false);
+    const waiting = process.listeners("exit").at(-1)!;
+    waiting(0);
     vi.useRealTimers();
+    // Once only: nothing is left to do at the next stop.
+    expect(process.listeners("exit")).not.toContain(waiting);
     expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["a"]);
   });
 
