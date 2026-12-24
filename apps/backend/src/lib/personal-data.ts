@@ -349,25 +349,33 @@ export async function erasePersonalData(
     const out: EraseResult = {};
 
     // An address typed again at checkout makes a new row and leaves the old one without a cart.
-    // Nothing names its customer, so it is found by the mobile, or by name and street, that this
-    // customer's own addresses have. Rows of any cart, theirs or another's, are not touched here.
+    // Nothing names its customer, so the versions are followed one by one: each has the mobile, or
+    // the name and street, of one already found. Only rows without a cart are removed.
     out.old_cart_addresses = await run(
-      `delete from cart_address a
-        where not exists (select 1 from cart c
-                           where a.id in (c.shipping_address_id, c.billing_address_id))
-          and (a.phone = :phone or exists (
-            select 1 from (
-              select phone, first_name, address_1 from customer_address where customer_id = :id
-              union all
-              select x.phone, x.first_name, x.address_1 from order_address x join "order" o
-                on x.id in (o.shipping_address_id, o.billing_address_id) where o.customer_id = :id
-              union all
-              select x.phone, x.first_name, x.address_1 from cart_address x join cart c
-                on x.id in (c.shipping_address_id, c.billing_address_id) where c.customer_id = :id
-            ) own
-            where own.phone = a.phone
-               or (lower(own.first_name) = lower(a.first_name)
-                   and lower(own.address_1) = lower(a.address_1))))`,
+      `with recursive loose as (
+         select a.id, nullif(a.phone, '') as phone, lower(nullif(a.first_name, '')) as name,
+                lower(nullif(a.address_1, '')) as street
+           from cart_address a
+          where not exists (select 1 from cart c
+                             where a.id in (c.shipping_address_id, c.billing_address_id))
+       ), own as (
+         select '' as id, cast(:phone as text) as phone, null as name, null as street
+         union
+         select id, nullif(phone, ''), lower(nullif(first_name, '')), lower(nullif(address_1, ''))
+           from (
+             select id, phone, first_name, address_1 from customer_address where customer_id = :id
+             union all
+             select x.id, x.phone, x.first_name, x.address_1 from order_address x join "order" o
+               on x.id in (o.shipping_address_id, o.billing_address_id) where o.customer_id = :id
+             union all
+             select x.id, x.phone, x.first_name, x.address_1 from cart_address x join cart c
+               on x.id in (c.shipping_address_id, c.billing_address_id) where c.customer_id = :id
+           ) known
+         union
+         select l.id, l.phone, l.name, l.street from loose l join own
+           on l.phone = own.phone or (l.name = own.name and l.street = own.street)
+       )
+       delete from cart_address where id in (select id from loose) and id in (select id from own)`,
       who,
     );
     out.order_addresses = await run(
