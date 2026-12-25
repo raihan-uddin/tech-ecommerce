@@ -106,6 +106,15 @@ admin_off_problem() { # <cms users> <no mfa>
   return 0
 }
 
+# AUTH_MFA_ENCRYPTION_KEY empty (issue 2138): staff cannot set up two-factor sign-in. deploy.sh says
+# so in every deploy and goes on: a shop that already runs must stay deployable. Only
+# ADMIN_ACCESS=off is refused without the key (admin_off_problem). Never prints the key.
+warn_mfa_key() { # <env file>
+  [ -z "${AUTH_MFA_ENCRYPTION_KEY:-}" ] || return 0
+  log "  ⚠⚠⚠ AUTH_MFA_ENCRYPTION_KEY is empty: staff cannot set up two-factor sign-in"
+  log "  ⚠⚠⚠ Put a new key in the vault and in $1 (infra/README.md §2 step 4), then deploy this version again"
+}
+
 # Reminder after deploy.sh started the previous release again (docs/runbooks/rollback.md, issue 1741):
 # a release from before the CMS account switch does not know it. Prints nothing for "0", or when
 # there is no count (no CMS, or its database has no such column yet).
@@ -121,6 +130,26 @@ db_app_role() {
   role=$(printf '%s' "${DATABASE_URL:-}" | sed -nE 's#^postgres(ql)?://([^:@/]+)[:@].*#\2#p')
   [[ $role =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || { echo "✖ cannot read the app role from DATABASE_URL" >&2; return 1; }
   echo "$role"
+}
+
+# Docker itself (issue 1897). Compose 5.0.2: before it, `up --wait` ends with an error for a container
+# whose health check is switched off (medusa-worker), and a good release would count as failed.
+# Engine 25: the first that knows `start_interval`. Prints what is wrong and returns 1, else returns 0.
+docker_version_problem() { # <docker compose version --short> <docker version: the engine's>
+  local update="sudo apt-get update && sudo apt-get install" bad=""
+  _version_from "$1" 5 0 2 \
+    || bad="Docker Compose ${1:-(none found)}, needed is 5.0.2 or newer ($update docker-compose-plugin)"
+  _version_from "$2" 25 0 0 \
+    || bad="${bad:+$bad; }Docker Engine ${2:-(no answer)}, needed is 25 or newer ($update docker-ce docker-ce-cli)"
+  [ -z "$bad" ] && return 0
+  echo "this server has $bad. See docs/runbooks/deploy.md"
+  return 1
+}
+_version_from() { # <version> <major> <minor> <patch>
+  local v=${1#v} a b c
+  IFS=. read -r a b c _ <<< "${v%%[-+~]*}"
+  [[ "$a.${b:-0}.${c:-0}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [ $((10#$a * 1000000 + 10#${b:-0} * 1000 + 10#${c:-0})) -ge $(($2 * 1000000 + $3 * 1000 + $4)) ]
 }
 
 # --- The way in from the internet: Cloudflare -> cloudflared -> Caddy (issue 1846) ---
@@ -200,4 +229,30 @@ check_outside() { # <before>
   fi
   log "  ⚠⚠⚠ MANUAL CHECK NEEDED: https://api.$DOMAIN/health → ${got:-no answer} from outside (${1:-no answer} before this release). The release stays."
   log "  ⚠⚠⚠ Open it in a browser. No answer: infra/README.md §2, the tunnel's public hostnames."
+}
+
+# --- The databases' files and the images that open them (Dependabot PRs 1720 to 1724) ---
+
+# Why the release's Postgres or Meilisearch cannot open the installation's files, and returns 1;
+# else returns 0. Postgres opens files of its own major version only, Meilisearch of exactly its
+# own version. "" = no files yet (first install), or not known: nothing to say.
+data_version_problem() { # <Postgres of the files> <of the release> <Meilisearch of the files> <of the release>
+  if [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ]; then
+    echo "this shop's database files are from Postgres $1, but this release brings Postgres $2, which cannot open them. Nothing was changed and the shop keeps running. Deploy a release with Postgres $1 (docs/runbooks/deploy.md, \"Database versions\")"
+    return 1
+  fi
+  if [ -n "$3" ] && [ -n "$4" ] && [ "$3" != "$4" ]; then
+    echo "this shop's search files are from Meilisearch $3, but this release brings Meilisearch $4, which cannot open them. Nothing was changed and the shop keeps running. Deploy a release with Meilisearch $3 (docs/runbooks/deploy.md, \"Database versions\")"
+    return 1
+  fi
+}
+
+# A deploy that was stopped in the middle of the switch leaves new containers that were never started,
+# still under Compose's own passing name (<12 characters>_<name>). With them the next `up` removes the
+# new one, does not start the old one, and fails (seen with Compose 5.8.1). So before every `up` that
+# may follow such a stop, the way back too. Never a reason to stop.
+clear_half_made() {
+  docker ps -a --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter status=created \
+    --format '{{.ID}} {{.Names}}' | awk '$2 ~ /^[0-9a-f]+_/ { print $1 }' | xargs -r docker rm > /dev/null \
+    || log "  ⚠ could not remove half-made containers of an earlier deploy"
 }

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { axeViolations, lowContrast } from "./helpers.ts";
+import { axeViolations, lowContrast, newCustomer, signIn } from "./helpers.ts";
 
 // Guest order lookup on /track-order (#710) on the mock Store API (E2E_MOCK=1): order number +
 // the mobile number given when ordering, no account. The mock follows the backend's
@@ -422,6 +422,13 @@ for (const prefix of ["", "/bn"] as const) {
     for (const [state, text] of [
       ["accepted", prefix ? /এই রিটার্নের পণ্য ফেরত দিতে পারবেন/ : /This return has been accepted/],
       ["received", prefix ? /এই রিটার্নের পণ্য আমরা পেয়েছি/ : /We have received products/],
+      // A refund is recorded (issue 2098): it does not say that the money was sent.
+      [
+        "refund_noted",
+        prefix
+          ? /টাকা পাঠানো হয়েছে কি না, তা এখানে দেখা যায় না/
+          : /does not show whether the money/,
+      ],
       ["declined", prefix ? /অনুরোধটি আমরা গ্রহণ করতে পারিনি/ : /We could not accept this return/],
     ] as const) {
       expect((await staff({ return_state: state })).ok()).toBe(true);
@@ -430,7 +437,179 @@ for (const prefix of ["", "/bn"] as const) {
       await expect(states).toContainText(text);
       await expect(states).not.toContainText(/[০-৯]/);
     }
+    // Staff's own words with a refusal (issue 1835), and a received return they are done with.
+    const message = "The lens is scratched.\nPlease call us.";
+    await staff({ return_state: "declined", return_message: message });
+    await look();
+    await expect(states).toContainText(prefix ? "দোকানের মেসেজ" : "Message from the shop");
+    await expect(states.getByText("The lens is scratched.")).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=return-states]")).toEqual([]);
+    await staff({ return_state: "finished" });
+    await look();
+    await expect(states).toContainText(prefix ? /আমাদের টিমের কাজ শেষ হয়েছে/ : /finished its work/);
+    await expect(states).not.toContainText("The lens is scratched.");
     expect(await axeViolations(page)).toEqual([]);
     expect(await lowContrast(page, "[data-testid=return-states]")).toEqual([]);
   });
 }
+
+// An exchange (issue 2098): the guest reads how the replacement stands, never which product it is.
+for (const prefix of ["", "/bn"] as const) {
+  test(`${prefix || "/en"}: the lookup shows the exchange and the replacement's own parcel`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const order = await guestOrder(request, phone);
+    const at = "2026-12-20T06:00:00.000Z";
+    const parcel = {
+      courier: "Pathao",
+      tracking_url: null,
+      shipped_at: at,
+      delivered_at: null,
+      own_delivery: false,
+    };
+    const exchange = {
+      type: "exchange",
+      begun_at: at,
+      replacement: [{ item_id: "new", title: "Secret camera", quantity: 2 }],
+      to_return: [{ item_id: "old", title: "Secret camera", quantity: 2, received: 0 }],
+      parcels: [] as Json[],
+      waiting: 2,
+      pickup: false,
+      pickup_ready: false,
+    };
+    const main = page.locator("main");
+    const block = main.getByTestId("exchange-states");
+    const parcels = block.getByTestId("replacement-parcel");
+    const look = async (over: Json) => {
+      const data = {
+        shipments: [{ ...parcel, tracking_number: "PA-FIRST", delivered_at: at }],
+        exchanges: [{ ...exchange, ...over }],
+      };
+      expect((await request.post(`${MOCK}/__mock/orders/${order.id}`, { data })).ok()).toBe(true);
+      await page.goto(`${prefix}/track-order`);
+      const fields = main.getByRole("textbox");
+      await fields.nth(0).fill(String(order.display_id));
+      await fields.nth(1).fill(phone);
+      await main.locator('button[type="submit"]').click();
+      await expect(main.getByTestId("track-result")).toContainText(`#${order.display_id}`);
+      await expect(main).not.toContainText("Secret camera");
+      await expect(block).not.toContainText(/[০-৯]/);
+    };
+
+    await look({});
+    await expect(block).toContainText(
+      prefix
+        ? "যে 2টি পণ্য বদলাচ্ছেন, সেগুলো ফেরত দিন।"
+        : "Please return the 2 products you are exchanging.",
+    );
+    await expect(parcels).toHaveText([
+      prefix ? "রিপ্লেসমেন্ট পণ্য এখনো পাঠানো হয়নি।" : "The replacement has not been sent yet.",
+    ]);
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=exchange-states]")).toEqual([]);
+
+    // Two parcels, each with its own state; one of the two products came back.
+    await look({
+      to_return: [{ ...exchange.to_return[0]!, received: 1 }],
+      parcels: [
+        { ...parcel, tracking_number: "PA-NEW-1", delivered_at: at },
+        { ...parcel, tracking_number: "PA-NEW-2" },
+      ],
+      waiting: 0,
+    });
+    await expect(block).toContainText(
+      prefix
+        ? "ফেরত দেওয়ার 2টি পণ্যের মধ্যে 1টি আমরা পেয়েছি।"
+        : "We have received 1 of the 2 products to be returned.",
+    );
+    await expect(parcels).toHaveCount(2);
+    await expect(parcels.nth(0)).toContainText(
+      prefix ? "ডেলিভারি হয়েছে" : "The replacement has been delivered.",
+    );
+    await expect(parcels.nth(0)).toContainText("PA-NEW-1");
+    await expect(parcels.nth(1)).toContainText(
+      prefix ? "কুরিয়ারে দেওয়া হয়েছে" : "The replacement has been handed to the courier.",
+    );
+    await expect(parcels.nth(1)).toContainText("PA-NEW-2");
+
+    // At the showroom, and everything returned.
+    await look({
+      to_return: [{ ...exchange.to_return[0]!, received: 2 }],
+      pickup: true,
+      pickup_ready: true,
+    });
+    await expect(block).toContainText(
+      prefix ? "আপনার ফেরত দেওয়া পণ্য আমরা পেয়েছি।" : "We have received the products you returned.",
+    );
+    await expect(parcels).toHaveText([
+      prefix
+        ? "রিপ্লেসমেন্ট পণ্য শোরুম থেকে নেওয়ার জন্য প্রস্তুত।"
+        : "The replacement is ready for pickup at the showroom.",
+    ]);
+  });
+}
+
+// Issue 2112: a delivered order says how to ask for a return (the shop's phone from the business
+// settings), and the sign-in hint under the form is for visitors who are not signed in.
+for (const prefix of ["", "/bn"] as const) {
+  test(`${prefix || "/en"}: a delivered order says how to ask for a return`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const order = await guestOrder(request, phone);
+    const main = page.locator("main");
+    const line = main.getByTestId("track-return");
+    const look = async () => {
+      await page.goto(`${prefix}/track-order`);
+      const fields = main.getByRole("textbox");
+      await fields.nth(0).fill(String(order.display_id));
+      await fields.nth(1).fill(phone);
+      await main.locator('button[type="submit"]').click();
+      await expect(main.getByTestId("track-result")).toContainText(`#${order.display_id}`);
+    };
+    await look();
+    await expect(line).toHaveCount(0);
+    await request.post(`${MOCK}/__mock/orders/${order.id}`, {
+      data: {
+        shipments: [
+          {
+            courier: "Pathao",
+            tracking_number: "PX-2112",
+            tracking_url: null,
+            shipped_at: "2026-12-04T06:00:00.000Z",
+            delivered_at: "2026-12-05T06:00:00.000Z",
+          },
+        ],
+      },
+    });
+    await look();
+    await expect(line).toContainText(
+      prefix ? "এই অর্ডারের কোনো পণ্য রিটার্ন করতে চান?" : "Want to return something from this order?",
+    );
+    await expect(line.getByRole("link", { name: "01700-000000" })).toHaveAttribute(
+      "href",
+      "tel:01700000000",
+    );
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=track-return]")).toEqual([]);
+  });
+}
+
+test("the sign-in hint under the form is not shown to a signed-in customer", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/track-order");
+  const hint = page.getByTestId("track-sign-in");
+  await expect(hint).toContainText("Sign in to see every order");
+  const phone = newPhone();
+  await newCustomer(request, phone);
+  await signIn(page, phone, "/account");
+  await page.goto("/track-order");
+  await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});

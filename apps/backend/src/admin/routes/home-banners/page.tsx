@@ -340,6 +340,7 @@ function ItemCard({
         )}
         <div className="flex items-center gap-x-2">
           <Switch
+            className="shrink-0"
             id={`${id}-enabled`}
             checked={on}
             disabled={!canEdit}
@@ -569,6 +570,7 @@ function ItemCard({
             <div className="flex flex-col gap-y-1 md:col-span-2">
               <div className="flex items-center gap-x-2">
                 <Switch
+                  className="shrink-0"
                   id={`${id}-artwork`}
                   checked={item.artwork === true}
                   disabled={!canEdit || !item.image || (list === "heroSlides" && !item.imageMobile)}

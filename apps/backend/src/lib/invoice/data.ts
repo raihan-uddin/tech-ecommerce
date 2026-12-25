@@ -2,8 +2,14 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { contactLines, fulfilmentType, orderCoupon } from "../email/order-emails";
 import type { Locale } from "../email/templates";
+import {
+  exchangeMoneyOf,
+  orderExchanges,
+  type ExchangeMoney,
+  type OrderExchange,
+} from "../order-exchange";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { withoutPaymentFee } from "../settings/schemas";
+import { returnedItems, withoutPaymentFee } from "../settings/schemas";
 
 /**
  * What one printed invoice shows (#345). Built from the order and from `shop_settings`
@@ -33,18 +39,34 @@ export type InvoiceData = {
     quantity: number;
     unit_price: number;
     total: number;
+    /** Units the shop has received back (issue 2047); `quantity` and `total` are as ordered. */
+    returned: number;
+    remaining: number;
+    /** Sent for another product in an exchange or a claim (issue 2098). */
+    replacement: boolean;
+    /** Units the customer still has to return for one. */
+    to_return: number;
   }[];
-  /** The items before the coupon; `discount` is what the coupon took off them. */
+  /** The items as ordered, before the coupon; `discount` is what the coupon took off them. */
   subtotal: number;
   discount: number;
   /** The code the shopper typed (issue 1162): "Coupon (CODE)"; null prints "Discount". */
   coupon: string | null;
+  /** What the returned items took off the order (issue 2047); 0 without a return. */
+  returned: number;
+  /**
+   * What the shop took off the total beyond the returned items (Medusa's credit lines), such as
+   * the delivery charge given back: below 0. Above 0 when it was added to the total; 0 without.
+   */
+  adjustment: number;
   shipping: number;
   /** The online-payment fee (issue 494), or null when the order has none. */
   payment_fee: { amount: number; percent: number } | null;
   /** null when the shop's VAT rate is 0: the invoice then has no VAT line. */
   vat: { rate_pct: number; amount: number; included: boolean } | null;
   total: number;
+  /** After an exchange (issue 2098); null without one, or when our records are not certain. */
+  money: ExchangeMoney | null;
 };
 
 export type LegalId = "trade_licence" | "tin" | "bin" | "dbid";
@@ -70,6 +92,7 @@ export type InvoiceOrder = {
   item_discount_total?: number | null;
   shipping_total: number;
   tax_total: number;
+  credit_line_total?: number | null;
   total: number;
   promotions?: { code?: string | null; is_automatic?: boolean | null }[] | null;
   items?: {
@@ -83,6 +106,11 @@ export type InvoiceOrder = {
     /** Before the coupon (issue 1162); `total` is after it. */
     subtotal?: number | null;
     total: number;
+    adjustments?: { amount?: number | null }[] | null;
+    detail?: {
+      return_received_quantity?: number | null;
+      return_dismissed_quantity?: number | null;
+    } | null;
     metadata?: Record<string, unknown> | null;
   }[];
   shipping_address?: Record<string, string | null> | null;
@@ -100,6 +128,7 @@ export const INVOICE_ORDER_FIELDS = [
   "item_discount_total",
   "shipping_total",
   "tax_total",
+  "credit_line_total",
   "total",
   "promotions.code",
   "promotions.is_automatic",
@@ -112,6 +141,9 @@ export const INVOICE_ORDER_FIELDS = [
   "items.unit_price",
   "items.subtotal",
   "items.total",
+  "items.adjustments.amount",
+  "items.detail.return_received_quantity",
+  "items.detail.return_dismissed_quantity",
   "items.metadata",
   "shipping_address.first_name",
   "shipping_address.last_name",
@@ -155,6 +187,8 @@ export function invoiceOf(
   business: BusinessSetting | null,
   tax: TaxSetting,
   locale: Locale,
+  exchanges: OrderExchange[] = [],
+  money: ExchangeMoney | null = null,
 ): InvoiceData {
   const a = order.shipping_address ?? {};
   const providers = (order.payment_collections ?? []).flatMap((c) =>
@@ -166,6 +200,13 @@ export function invoiceOf(
   const { items, fee, percent } = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ ...i, total: Number(i.total) })),
   );
+  const back = returnedItems(items);
+  const replacements = new Set(exchanges.flatMap((e) => e.replacement.map((i) => i.item_id)));
+  const toReturn = (id: string) =>
+    exchanges
+      .flatMap((e) => e.to_return)
+      .filter((i) => i.item_id === id)
+      .reduce((n, i) => n + Math.max(0, i.quantity - i.received), 0);
   return {
     seller: sellerOf(business, locale),
     number: order.display_id,
@@ -186,9 +227,9 @@ export function invoiceOf(
         ? "showroom"
         : "other",
     // By line id (a time-ordered ULID), so an invoice prints its lines in the same order every time.
-    items: [...items]
-      .sort((x, y) => x.id.localeCompare(y.id))
-      .map((i) => ({
+    items: [...back.items]
+      .sort((x, y) => x.line.id.localeCompare(y.line.id))
+      .map(({ line: i, returned, remaining, ordered }) => ({
         title: [
           i.product_title ?? i.title,
           i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
@@ -199,11 +240,17 @@ export function invoiceOf(
         quantity: Number(i.quantity),
         unit_price: Number(i.unit_price),
         // Before the coupon, like the subtotal: the coupon is its own line.
-        total: Number(i.subtotal ?? i.total),
+        total: ordered,
+        returned,
+        remaining,
+        replacement: replacements.has(i.id),
+        to_return: toReturn(i.id),
       })),
-    subtotal: Number(order.item_subtotal) - fee,
-    discount,
+    subtotal: Number(order.item_subtotal) - fee + back.subtotal,
+    discount: discount + back.discount,
     coupon,
+    returned: back.total,
+    adjustment: 0 - Number(order.credit_line_total ?? 0),
     shipping: Number(order.shipping_total),
     payment_fee: fee > 0 ? { amount: fee, percent } : null,
     vat:
@@ -211,6 +258,7 @@ export function invoiceOf(
         ? { rate_pct: rate, amount: Number(order.tax_total), included: !!tax?.prices_include_tax }
         : null,
     total: Number(order.total),
+    money,
   };
 }
 
@@ -239,12 +287,29 @@ export async function buildInvoices(
     settings.getSetting("business"),
     settings.getSetting("tax"),
   ])) as [BusinessSetting | null, TaxSetting];
+  const exchanges = orders.length
+    ? await orderExchanges(
+        container,
+        orders.map((o) => o.id),
+      )
+    : [];
+  const money = await exchangeMoneyOf(container, exchanges);
   const byId = new Map(orders.map((o) => [o.id, o]));
   const invoices: InvoiceData[] = [];
   for (const id of orderIds) {
     const order = byId.get(id);
     if (!order) continue;
-    invoices.push(invoiceOf(order, await fulfilmentType(container, order), business, tax, locale));
+    invoices.push(
+      invoiceOf(
+        order,
+        await fulfilmentType(container, order),
+        business,
+        tax,
+        locale,
+        exchanges.filter((e) => e.order_id === id),
+        money.get(id),
+      ),
+    );
   }
   return invoices;
 }

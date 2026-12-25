@@ -11,6 +11,7 @@ import type { SecurityResult } from "@technova/clients/builder-security" with {
 import { engine, engineInput } from "./index";
 import { packageLabel, securityLabel } from "./label";
 import { reopenPicks } from "./quote";
+import { keptRequest } from "./kinds";
 import {
   evaluateSecurityPackage,
   RequestContactBody,
@@ -103,18 +104,39 @@ export function editState(
 }
 
 /**
+ * What a cart line from an accepted quotation carries (issue 2054). The customer accepted this
+ * price: Medusa takes no promotion off a line that is not discountable, automatic or typed.
+ * Other lines of the cart keep theirs. `quotation_accept` is the attempt that added the line.
+ */
+export const quotationLine = (attempt: string) => ({
+  is_discountable: false,
+  metadata: { quotation_accept: attempt },
+});
+
+/** The accept attempt that added a quotation's line (`quotationLine`); null for any other line. */
+export const quotationOf = (line: {
+  is_discountable?: boolean | null;
+  metadata?: Record<string, unknown> | null;
+}) => {
+  const attempt = line.metadata?.quotation_accept;
+  return line.is_discountable === false && typeof attempt === "string" ? attempt : null;
+};
+
+/**
  * Prices the package and adds it to the cart; returns its id. Not ready (status ≠ ok): throws.
  * With `replace`, that package's lines (in this cart) are removed once the new one is in: on a
- * failure in between the cart has both, never neither.
+ * failure in between the cart has both, never neither. `quotation`: the attempt to accept a
+ * quotation that adds it (`quotationLine`).
  */
 export async function addPackage(
   container: MedusaContainer,
   cartId: string,
   body: AddPackageBody,
   customerId: string | null = null,
+  quotation?: string,
 ): Promise<{ package_id: string; requested: SecurityResult["requested"] }> {
   if (body.source.kind === "security") {
-    return addSecurityPackage(container, cartId, body.source, body.replace, customerId);
+    return addSecurityPackage(container, cartId, body.source, body.replace, customerId, quotation);
   }
   const { catalogue, ctx } = await engineInput(container);
   const result =
@@ -136,7 +158,7 @@ export async function addPackage(
     ),
     install: result.installation.mode,
   };
-  await addLines(container, cartId, pkg, result.lines, body.replace);
+  await addLines(container, cartId, pkg, result.lines, body.replace, quotation);
   return { package_id: id, requested: [] };
 }
 
@@ -150,6 +172,7 @@ async function addSecurityPackage(
   { request, contact }: Extract<AddPackageBody["source"], { kind: "security" }>,
   replace: string | undefined,
   customerId: string | null,
+  quotation?: string,
 ) {
   const { answers } = request;
   const result = await evaluateSecurityPackage(container, request);
@@ -157,20 +180,14 @@ async function addSecurityPackage(
   const { requested, lines } = result;
   await requestLocks(container, cartId, { answers, requested, contact, customerId });
   const id = newPackageId();
-  const terminal = lines.find((l) => l.role === "terminal");
-  const state = {
-    builder: "security",
-    answers,
-    ...(terminal && { picks: { terminal: { variant_id: terminal.variant_id } } }),
-    replace: id,
-  };
+  const state = { builder: "security", ...keptRequest(request, result), replace: id };
   const pkg: PackageMeta = {
     id,
     label: securityLabel(answers),
     edit: Buffer.from(JSON.stringify(state)).toString("base64url"),
     install: result.installation.mode,
   };
-  await addLines(container, cartId, pkg, lines, replace);
+  await addLines(container, cartId, pkg, lines, replace, quotation);
   return { package_id: id, requested };
 }
 
@@ -184,14 +201,17 @@ async function addLines(
   pkg: PackageMeta,
   lines: { variant_id: string; quantity: number; role: string }[],
   replace: string | undefined,
+  quotation?: string,
 ) {
+  const quoted = quotation ? quotationLine(quotation) : undefined;
   await addToCartWorkflow(container).run({
     input: {
       cart_id: cartId,
       items: lines.map((l) => ({
         variant_id: l.variant_id,
         quantity: l.quantity,
-        metadata: { package: { ...pkg, role: l.role } },
+        ...quoted,
+        metadata: { ...quoted?.metadata, package: { ...pkg, role: l.role } },
       })),
       // The stock check leaves out the package that goes (issue 1775).
       ...(replace && { additional_data: { replaces_package: replace } }),

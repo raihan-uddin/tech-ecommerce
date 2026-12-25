@@ -3,9 +3,14 @@
 
 import { addToWishlist, removeFromWishlist, type WishlistResult } from "./actions/wishlist.ts";
 import { SIGNED_IN_COOKIE } from "./signed-in.ts";
-import { batches, GUEST_KEY, parseGuestList, toggleGuest } from "./wishlist.ts";
+import { batches, GUEST_KEY, parseGuestList, toggleGuest, WISHLIST_MAX } from "./wishlist.ts";
+import { settle } from "./safe-action.ts";
 
 export const WISHLIST_CHANGED = "tn-wishlist";
+/** Products saved before sign-in did not fit on the account's list; `detail` is how many. */
+export const WISHLIST_LEFT = "tn-wishlist-left";
+/** Said once per browser session, not on every page. */
+const LEFT_TOLD = "tn-wishlist-left-told";
 
 let current: readonly string[] | null = null;
 /** Goes up with every heart tap published, so a list asked for before it is not used after it. */
@@ -49,10 +54,31 @@ let refreshing: Promise<void> | null = null;
 let loadedSignedIn: boolean | null = null;
 
 /**
+ * Products of the guest list are waiting for room on the account's list. They are not tried
+ * again on every page: only after a product was removed, or when the shop is opened again.
+ */
+let waitingForRoom = false;
+
+/** Tells the customer, once per browser session, that `count` products did not fit. */
+function tellLeft(count: number) {
+  try {
+    if (!count) return window.sessionStorage.removeItem(LEFT_TOLD);
+    if (window.sessionStorage.getItem(LEFT_TOLD)) return;
+    window.sessionStorage.setItem(LEFT_TOLD, "1");
+  } catch {
+    // Storage blocked: said on each try, which `waitingForRoom` keeps rare.
+    if (!count) return;
+  }
+  window.dispatchEvent(new CustomEvent(WISHLIST_LEFT, { detail: count }));
+}
+
+/**
  * Loads the list: the guest's from storage, or the account's. A guest list left from before
  * sign-in is merged into the account first (the backend fills the room left up to 100), and
- * storage is cleared after the attempt, so it is not tried again on every page. Only a backend
- * that did not answer (down, offline) keeps it for the next page.
+ * storage is cleared after the attempt, so it is not tried again on every page. It is kept when
+ * the products are not on the account (issue 2113): the backend did not answer (down, offline),
+ * the session had ended, or the account's list was full. Then what did not fit stays, the
+ * customer is told, and it is added once there is room.
  */
 export function refreshWishlist(): Promise<void> {
   if (refreshing) return refreshing;
@@ -64,21 +90,37 @@ export function refreshWishlist(): Promise<void> {
         return;
       }
       const guest = readGuest();
-      if (guest.length) {
-        let unanswered = false;
-        for (const ids of batches(guest)) {
-          const res = await addToWishlist(ids);
-          if ("error" in res && res.error === "failed") unanswered = true;
+      /** What the merge was answered: `kept` = the products stay in the browser as they are. */
+      let merge: "done" | "kept" | "full" = "done";
+      for (const ids of batches(guest)) {
+        const res = await addToWishlist(ids);
+        if (!("error" in res)) continue;
+        if (res.error === "signin") {
+          // The flag cookie was stale: this is a guest, and the list is still theirs.
+          document.cookie = `${SIGNED_IN_COOKIE}=; Max-Age=0; Path=/`;
+          loadedSignedIn = false;
+          apply(guest);
+          return;
         }
-        if (!unanswered) writeGuest([]);
+        if (res.error === "failed") merge = "kept";
+        else if (res.error === "full" && merge === "done") merge = "full";
       }
       const before = taps;
       const res = await fetch("/api/wishlist", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as { variant_ids?: unknown };
-      if (Array.isArray(data.variant_ids)) {
+      const data = res.ok ? ((await res.json()) as { variant_ids?: unknown }) : {};
+      const account = Array.isArray(data.variant_ids) ? data.variant_ids.map(String) : null;
+      if (guest.length && merge !== "kept") {
+        // On a full list, what is not on the account stays here. Without the account's list
+        // nobody knows what that is: after "full" everything stays.
+        const full = merge === "full" || (account?.length ?? 0) >= WISHLIST_MAX;
+        const left = full ? guest.filter((id) => !account?.includes(id)) : [];
+        writeGuest(left);
+        waitingForRoom = left.length > 0;
+        tellLeft(left.length);
+      }
+      if (account) {
         // A heart was tapped while this was on its way: that answer is the newer list.
-        if (taps === before) apply(data.variant_ids.map(String));
+        if (taps === before) apply(account);
         loadedSignedIn = true;
       }
     } catch {
@@ -98,7 +140,9 @@ export function refreshWishlist(): Promise<void> {
  * visitor's list is read from storage (no request). Hearts publish their own changes.
  */
 export function refreshWishlistIfNeeded(): Promise<void> | void {
-  if (!signedIn() || loadedSignedIn !== true || readGuest().length) return refreshWishlist();
+  if (!signedIn() || loadedSignedIn !== true || (readGuest().length && !waitingForRoom)) {
+    return refreshWishlist();
+  }
 }
 
 /** `signin`: the session ended, so the account keeps the product; the shopper must sign in. */
@@ -120,12 +164,10 @@ export async function toggleWishlist(
     apply(next);
     return saved ? "removed" : "added";
   }
-  let res: WishlistResult;
-  try {
-    res = saved ? await removeFromWishlist(variantId) : await addToWishlist([variantId]);
-  } catch {
-    return "error";
-  }
+  const res = await settle<WishlistResult>(
+    () => (saved ? removeFromWishlist(variantId) : addToWishlist([variantId])),
+    () => ({ error: "failed" }),
+  );
   if ("error" in res) {
     // Signed out meanwhile: the flag cookie was stale; keep it as a guest item instead. A removal
     // cannot be kept: the account still has the product.
@@ -138,6 +180,8 @@ export async function toggleWishlist(
   }
   taps++;
   apply(res.variant_ids);
+  // Room was made: the next page tries the products that are waiting for it.
+  if (saved) waitingForRoom = false;
   return saved ? "removed" : "added";
 }
 

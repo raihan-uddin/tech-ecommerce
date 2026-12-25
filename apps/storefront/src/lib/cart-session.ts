@@ -1,9 +1,8 @@
 import "server-only";
-import { FetchError } from "@medusajs/js-sdk";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { localePath } from "../i18n/alternates.ts";
-import { CART_COOKIE, cartId, cartRefusal, hasPayment } from "./cart.ts";
+import { CART_COOKIE, cartGone, cartId, cartRefusal, hasPayment } from "./cart.ts";
 import { getRegion } from "./data/regions.ts";
 import { medusa } from "./medusa.ts";
 import { routes } from "./routes.ts";
@@ -19,7 +18,7 @@ export async function newCart(headers: Record<string, string>): Promise<string> 
   return cart.id;
 }
 
-async function keepCart(id: string) {
+export async function keepCart(id: string) {
   (await cookies()).set(CART_COOKIE, id, {
     httpOnly: true,
     sameSite: "lax",
@@ -96,7 +95,7 @@ export async function usableCart(headers: Record<string, string>): Promise<strin
       if (!cart.completed_at) return cart.id;
     } catch (err) {
       // Gone (completed or deleted): start a new one. Anything else is a real failure.
-      if (!(err instanceof FetchError && err.status === 404)) throw err;
+      if (!cartGone(err)) throw err;
     }
   }
   return newCart(headers);

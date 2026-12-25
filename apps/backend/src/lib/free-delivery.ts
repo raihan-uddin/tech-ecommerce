@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { deliveryPrices } from "./delivery-prices";
 
 /**
  * Free home delivery over a threshold (issue 964). The amount lives in one place only: Medusa's
@@ -35,14 +36,6 @@ export type WaiverSnapshot = {
 }[];
 
 const isConditional = (p: Price) => (p.price_rules ?? []).some((r) => r.attribute === WAIVER_RULE);
-/** The price's other rules (its region), as one comparable string. */
-const scope = (p: Price) =>
-  `${p.currency_code}|${(p.price_rules ?? [])
-    .filter((r) => r.attribute !== WAIVER_RULE)
-    .map((r) => `${r.attribute}=${r.value}`)
-    .sort()
-    .join("&")}`;
-
 /** The prices of every home-delivery shipping option, one list per option. */
 async function homeDeliveryPrices(container: MedusaContainer): Promise<Price[][]> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -71,27 +64,22 @@ async function homeDeliveryPrices(container: MedusaContainer): Promise<Price[][]
 
 /**
  * The amount from which home delivery is free, or null. An amount only when checkout really
- * waives every fee from it: each home-delivery option has, for each of its fees, a 0 price with
- * `item_total ≥ amount` in the same scope, and the amount is the same everywhere. Anything else
- * (no option, a fee without a waiver, two amounts, another kind of conditional price) is null, so
- * the shop never promises what checkout would not do.
+ * waives every fee from it: the home-delivery options have 0 prices with `item_total ≥ amount`, the
+ * amount is the same everywhere, and checkout prices each option at 0 for a cart of that amount.
+ * Anything else (no option, an option that still costs something, two amounts, another kind of
+ * conditional price) is null, so the shop never promises what checkout would not do.
  */
 export async function readFreeDelivery(container: MedusaContainer): Promise<number | null> {
-  const options = await homeDeliveryPrices(container);
   const amounts = new Set<number>();
-  for (const prices of options) {
-    const conditional = prices.filter(isConditional);
-    const fees = prices.filter((p) => !isConditional(p));
-    for (const p of conditional) {
-      const rules = (p.price_rules ?? []).filter((r) => r.attribute === WAIVER_RULE);
-      if (Number(p.amount) !== 0 || rules.length !== 1 || rules[0]!.operator !== "gte") return null;
-      amounts.add(Number(rules[0]!.value));
-    }
-    const waived = new Set(conditional.map(scope));
-    if (!fees.length || fees.some((fee) => !waived.has(scope(fee)))) return null;
+  for (const p of (await homeDeliveryPrices(container)).flat().filter(isConditional)) {
+    const rules = (p.price_rules ?? []).filter((r) => r.attribute === WAIVER_RULE);
+    if (Number(p.amount) !== 0 || rules.length !== 1 || rules[0]!.operator !== "gte") return null;
+    amounts.add(Number(rules[0]!.value));
   }
   const [amount] = amounts;
-  return amounts.size === 1 && Number.isFinite(amount) && amount! > 0 ? amount! : null;
+  if (amounts.size !== 1 || !Number.isFinite(amount) || !(amount! > 0)) return null;
+  const home = (await deliveryPrices(container, amount)).filter((p) => p.kind === "shipping");
+  return home.every((p) => p.amount === 0) ? amount! : null;
 }
 
 async function removeConditional(container: MedusaContainer): Promise<WaiverSnapshot> {

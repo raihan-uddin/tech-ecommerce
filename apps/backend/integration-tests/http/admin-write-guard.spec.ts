@@ -5,6 +5,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { staffUser } from "../helpers/staff";
+import { IMPORT_NEEDS_STORAGE } from "../../src/lib/upload-types";
 
 jest.setTimeout(120 * 1000);
 
@@ -116,13 +117,35 @@ medusaIntegrationTestRunner({
         expect(read.status).toBe(200);
 
         // DELETE without a body type passes the guard.
+        const { items } = (
+          await api.post(
+            "/admin/media",
+            { files: [{ filename: "a.png", content: PNG.toString("base64") }] },
+            { headers: owner.headers },
+          )
+        ).data;
+        const del = await api.delete(`/admin/media/${items[0].id}`, { headers, ...ok });
+        expect(del.status).toBe(200);
+      });
+
+      it("the same check for every way to delete a file: Medusa's own route is closed (issue 1970)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
         const { files } = (
           await api.post("/admin/uploads", uploadForm(PNG, "a.png", "image/png"), {
             headers: owner.headers,
           })
         ).data;
-        const del = await api.delete(`/admin/uploads/${files[0].id}`, { headers, ...ok });
-        expect(del.status).toBe(200);
+        const id = encodeURIComponent(files[0].id);
+        for (const path of [
+          `/admin/uploads/${id}`,
+          `/admin/uploads/${id}/`,
+          `/ADMIN/Uploads/${id}`,
+        ]) {
+          const res = await api.delete(path, { headers: owner.headers, ...ok });
+          expect([path, res.status]).toEqual([path, 403]);
+        }
+        const stored = await getContainer().resolve(Modules.FILE).getAsBuffer(files[0].id);
+        expect(stored.equals(PNG)).toBe(true);
       });
 
       function uploadForm(content: Buffer, name: string, type: string) {
@@ -165,6 +188,14 @@ medusaIntegrationTestRunner({
           { headers: writer.headers, ...ok },
         );
         expect(presigned.status).toBe(400);
+
+        // The product import: without file storage, as here, it says so.
+        const imported = await api.post(
+          "/admin/uploads/presigned-urls",
+          { originalname: "products.csv", mime_type: "text/csv", size: 10 },
+          { headers: writer.headers, ...ok },
+        );
+        expect([imported.status, imported.data.message]).toEqual([400, IMPORT_NEEDS_STORAGE]);
       });
 
       it("staff login still works as JSON from the admin; a form login is refused", async () => {

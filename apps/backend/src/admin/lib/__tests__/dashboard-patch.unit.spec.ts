@@ -1,0 +1,126 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+/**
+ * Our changes to Medusa's dashboard (`patches/@medusajs__dashboard@*.patch`) are still in the
+ * installed copy. A Medusa upgrade needs a new patch file: a part left out of it fails here.
+ */
+const dist = dirname(require.resolve("@medusajs/dashboard"));
+const files = readdirSync(dist).filter((f) => /\.m?js$/.test(f));
+const read = (file: string) => readFileSync(join(dist, file), "utf8");
+const app = read("app.js"); // everything in one file, for `require`
+
+/** Each page that begins a change of an order, and how its form confirms it. */
+const PAGES = {
+  "order-create-return": "confirmReturnRequest",
+  "order-receive-return": "confirmReturnReceive",
+  "order-create-exchange": "confirmExchangeRequest",
+  "order-create-claim": "confirmClaimRequest",
+  "order-create-edit": "requestOrderEdit",
+};
+
+/** The forms that cancel their change while the page is still open. The others do it later. */
+const CANCELS = {
+  "order-create-return": "cancelReturnRequest",
+  "order-receive-return": "cancelReceiveReturn",
+  "order-create-edit": "cancelOrderEditRequest",
+};
+
+describe("after a confirmed or cancelled change the page may not begin another one (issue 1941)", () => {
+  const confirmed = (confirm: string) =>
+    new RegExp(
+      `await ${confirm}\\([\\s\\S]{0,300}?// technova patch \\(issue 1941\\)[^\\n]*\\n\\s*CHANGE_ENDED\\d? = true;\\n`,
+    );
+  const refuses = /if \(CHANGE_ENDED\d? \|\| IS_REQUEST_RUNNING\d? \|\| !preview/g;
+  const reset = /useEffect\d*\)?\(\(\) => \{\s*CHANGE_ENDED\d? = false;\s*\}, \[\]\);/g;
+
+  it.each(Object.entries(PAGES))("%s", (page, confirm) => {
+    const [file, ...more] = files.filter((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"));
+    expect(more).toEqual([]);
+    const code = read(file!);
+    expect(code).toMatch(confirmed(confirm));
+    expect(code.match(refuses)).toHaveLength(1);
+    expect(code.match(reset)).toHaveLength(1);
+    expect(app).toMatch(confirmed(confirm));
+  });
+
+  it.each(Object.entries(CANCELS))("%s, closed without confirming", (page, cancel) => {
+    const closed = new RegExp(`CHANGE_ENDED\\d? = true;\\n\\s*(?:await )?${cancel}\\(`);
+    expect(read(files.find((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"))!)).toMatch(
+      closed,
+    );
+    expect(app).toMatch(closed);
+  });
+
+  it.each(Object.entries(CANCELS))("%s asks before it cancels", (page, cancel) => {
+    const asks = new RegExp(
+      `if \\(isSubmitSuccessful === undefined && form\\.formState\\.isDirty\\) return;\\n[\\s\\S]{0,300}?${cancel}\\(`,
+    );
+    expect(read(files.find((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"))!)).toMatch(asks);
+    expect(app).toMatch(asks);
+  });
+
+  it("no other page begins a change this way", () => {
+    const begins = files.filter(
+      (f) => f.endsWith(".mjs") && read(f).includes("IS_REQUEST_RUNNING"),
+    );
+    expect(begins).toHaveLength(Object.keys(PAGES).length);
+    expect(app.match(refuses)).toHaveLength(Object.keys(PAGES).length);
+    expect(app.match(reset)).toHaveLength(Object.keys(PAGES).length);
+  });
+});
+
+it("logging out goes to the sign-in page (medusajs/medusa#17285)", () => {
+  const patched =
+    /await (?:logoutMutation|mutateAsync)\(void 0\); \/\* patched: medusajs\/medusa#17285/g;
+  expect(app.match(patched)).toHaveLength(3); // the shortcut and both menus
+});
+
+it('the order page has no "Copy payment link" (issue 2097)', () => {
+  // Medusa copies `/payment-collection/…` without the shop's address, and the shop has no such page.
+  const drawn = /(\w+) && \/\* @__PURE__ \*\/ [^\n]*\(\n\s*CopyPaymentLink,/g;
+  const page = files.filter((f) => f.endsWith(".mjs") && read(f).includes("CopyPaymentLink,"));
+  expect(page).toHaveLength(1);
+  for (const code of [app, read(page[0]!)]) {
+    expect([...code.matchAll(drawn)].map((m) => m[1])).toEqual(["false"]);
+  }
+});
+
+describe('"Send notification" shows only where an email goes out (issue 2089)', () => {
+  // Each switch of the installed copy, and whether our patch hides it.
+  const drawn =
+    /\n([^\n]*)"div", \{ className: "[^"\n]*", children: [^\n]*\(\n\s*Form\.Field,\n\s*\{\n\s*control: form\.control,\n\s*name: "send_notification",/g;
+  const hidden = (code: string) =>
+    [...code.matchAll(drawn)].map(
+      (m) => m[1]!.includes("(issue 2089)") && m[1]!.includes("false && "),
+    );
+
+  it.each([
+    ["order-create-return", true],
+    ["order-receive-return", true],
+    ["order-create-claim", true],
+    ["order-create-exchange", true],
+    ["order-create-fulfillment", true],
+    ["order-create-shipment", false],
+    ["order-create-edit", false],
+  ])("%s: hidden %s", (page, hide) => {
+    const [file, ...more] = files.filter((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"));
+    expect(more).toEqual([]);
+    expect(hidden(read(file!))).toEqual([hide]);
+  });
+
+  it("packing says so to the server too; it began at the order's setting", () => {
+    const starts = /send_notification: (.*?)(?:,|$)/gm;
+    const page = files.find((f) => f.startsWith("order-create-fulfillment-") && f.endsWith(".mjs"));
+    const off = "false // technova patch (issue 2089): no email goes out for this";
+    const own = (code: string) => [...code.matchAll(starts)].map((m) => m[1]);
+    expect(own(read(page!))).toContain(off);
+    expect(own(app).filter((v) => v === off)).toHaveLength(1);
+  });
+
+  it("the same in the one-file copy", () => {
+    const all = hidden(app);
+    expect(all).toHaveLength(7);
+    expect(all.filter(Boolean)).toHaveLength(5);
+  });
+});
