@@ -26,7 +26,10 @@ let provider = "pp_system_default";
 const cart = () => ({
   id: "cart_1",
   currency_code: "bdt",
-  items: [{ id: "line_1", quantity: 1 }],
+  items: [{ id: "line_1", quantity: 1, unit_price: 100, total: 100 }],
+  item_total: 100,
+  shipping_total: 0,
+  total: 100,
   payment_collection: {
     payment_sessions: [{ provider_id: provider, status: "pending" }],
   },
