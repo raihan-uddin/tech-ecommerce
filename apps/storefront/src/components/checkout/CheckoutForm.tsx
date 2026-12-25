@@ -127,6 +127,8 @@ export interface CheckoutDefaults {
 }
 
 const FORM_ID = "checkout-form";
+/** An order that takes longer than this: the shopper is asked to keep the page open. */
+const SLOW_MS = 5000;
 /** The heading id of step 3 (`Section`), where "Change Payment Method" goes. */
 const PAYMENT_STEP = "step-3";
 const FIELD_ORDER: CheckoutField[] = [
@@ -222,7 +224,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     safeAction(
       placeOrder,
       // Without an answer, now or to an earlier press, the order may exist all the same.
-      (prev, lost) => ({ status: lost || answerLost(prev) ? "noAnswer" : "error" }),
+      (prev, lost) => ({ status: answerLost(prev) ?? (lost ? "noAnswer" : "error") }),
       reloadWithDetails,
     ),
     {
@@ -331,6 +333,16 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     if (gatewayUrl) window.location.assign(gatewayUrl);
   }, [gatewayUrl]);
   const busy = pending || !!gatewayUrl;
+
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [pending]);
 
   const errors = clientErrors ?? (state.status === "invalid" ? state.errors : {});
   // "Terms, Refund & Privacy policies" (Figma 198:7906). A page the client does not have is left
@@ -533,8 +545,10 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
           ? t("error")
           : state.status === "unavailable"
             ? t("unavailable", { products: state.products.join(", ") })
-            : state.status === "noAnswer"
-              ? t("noAnswer")
+            : state.status === "noAnswer" ||
+                state.status === "unsure" ||
+                state.status === "unfinished"
+              ? t(state.status)
               : state.status === "gateway"
                 ? t("gateway")
                 : state.status === "empty"
@@ -873,12 +887,30 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
           {failure ? (
             <Alert variant="error" live>
               {failure}
+              {(state.status === "unsure" || state.status === "unfinished") && p.help?.phone ? (
+                <>
+                  {" "}
+                  <a
+                    href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
+                    className="font-semibold whitespace-nowrap underline"
+                  >
+                    {p.help.phone}
+                  </a>
+                </>
+              ) : null}
             </Alert>
           ) : p.reloaded ? (
             <Alert variant="info" live>
               {t("reloaded")}
             </Alert>
           ) : null}
+          {/* Phones: above the sticky bar, where the pressed button is. */}
+          <div
+            role="status"
+            className="empty:sr-only max-md:fixed max-md:inset-x-gutter max-md:bottom-24 max-md:z-30"
+          >
+            {slow ? <Alert variant="info">{t("slow")}</Alert> : null}
+          </div>
           {/* Desktop and tablet (TT-04 full-width bottom CTA); phones use the 84 px sticky bar. */}
           <div className="hidden md:block">{place("w-full")}</div>
           {p.vatNote ? (

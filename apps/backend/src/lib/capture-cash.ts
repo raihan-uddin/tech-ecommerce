@@ -84,7 +84,7 @@ export type Balance = {
 
 /**
  * Adds a capture that is missing in the order's balance, when it is the only one and the last. Any other
- * is left to people (docs/runbooks/half-cancelled-orders.md, section 5). Records no new money. The caller
+ * is left to people (docs/runbooks/half-cancelled-orders.md, section 6). Records no new money. The caller
  * holds the order's lock. When it fails, the owner gets an email (infra/scripts/log-alerts.sh).
  */
 export async function bookCaptures(

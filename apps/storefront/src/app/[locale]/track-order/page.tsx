@@ -2,8 +2,10 @@ import { cx } from "@technova/ui";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { contentRoute } from "../../../components/content/ContentPage.tsx";
+import { SignedIn } from "../../../components/shell/SignedIn.tsx";
 import { TrackOrderForm } from "../../../components/track/TrackOrderForm.tsx";
 import { localePath } from "../../../i18n/alternates.ts";
+import { getBusinessSettings } from "../../../lib/data/settings.ts";
 import { RETURN_STATE_MESSAGE_KEYS, TRACKING_MESSAGE_KEYS } from "../../../lib/orders.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
 
@@ -23,9 +25,10 @@ const focus =
 export default async function TrackOrderPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [tAccount, messages] = await Promise.all([
+  const [tAccount, messages, settings] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getMessages({ locale }),
+    getBusinessSettings(),
   ]);
 
   return (
@@ -46,18 +49,30 @@ export default async function TrackOrderPage({ params }: { params: Promise<{ loc
           ) as unknown as typeof messages.returnRequest,
         }}
       >
-        <TrackOrderForm />
+        <TrackOrderForm
+          hotline={settings?.hotline?.trim() || undefined}
+          contactHref={localePath(routes.contact, locale)}
+        />
       </NextIntlClientProvider>
       {accountsLive ? (
-        <p className="mt-6 max-w-track text-center text-body text-fg-secondary">
-          {tAccount("seeOrdersText")}{" "}
-          <a
-            href={localePath(routes.accountOrders, locale)}
-            className={cx("rounded-xs font-semibold text-brand-primary-text underline", focus)}
-          >
-            {tAccount("seeOrders")}
-          </a>
-        </p>
+        // Only for a visitor who is not signed in; the cached page is the same for everybody.
+        <SignedIn
+          yes={null}
+          no={
+            <p
+              data-testid="track-sign-in"
+              className="mt-6 max-w-track text-center text-body text-fg-secondary"
+            >
+              {tAccount("seeOrdersText")}{" "}
+              <a
+                href={localePath(routes.accountOrders, locale)}
+                className={cx("rounded-xs font-semibold text-brand-primary-text underline", focus)}
+              >
+                {tAccount("seeOrders")}
+              </a>
+            </p>
+          }
+        />
       ) : null}
     </main>
   );

@@ -146,7 +146,7 @@ put right in the same press, or else at the next one or at the next change of th
 `[jobs] ALERT recorded cash not in the order's balance: ids=<order>`. This covers an advance, "Cash
 received", the "Cash on delivery" page, and Medusa's "Capture" and "Mark as paid". Only a single, last
 missing capture is added. Another one may be the same money twice, so people look first
-(`docs/runbooks/half-cancelled-orders.md`, section 5): with more than one missing, nothing is recorded.
+(`docs/runbooks/half-cancelled-orders.md`, section 6): with more than one missing, nothing is recorded.
 
 The lock is new on these routes: before, only _beginning_ a change took it, so a capture or a parcel
 marked shipped could land in the middle of the confirm.

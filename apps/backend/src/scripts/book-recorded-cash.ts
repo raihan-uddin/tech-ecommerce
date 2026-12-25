@@ -9,7 +9,7 @@ import { withOrderMetadataLock } from "../lib/order-metadata";
  * For an order whose cash is recorded on the payment but not in the order's own balance, so that it
  * still asks for the money: adds it to the balance. Records no new money and refunds nothing; a
  * second run changes nothing. Which orders, and what to look at first:
- * docs/runbooks/half-cancelled-orders.md, section 5.
+ * docs/runbooks/half-cancelled-orders.md, section 6.
  */
 export default async function bookRecordedCash({ container, args }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
