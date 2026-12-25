@@ -393,6 +393,9 @@ medusaIntegrationTestRunner({
       });
 
       describe("somebody holds the product's stock lock, from right after the reservation", () => {
+        let timer: NodeJS.Timeout | undefined;
+        const release = () =>
+          getContainer().resolve(Modules.LOCKING).release(item, { ownerId: "staff" });
         const hold = (ms: number, camerasAt?: string) => {
           const locking = getContainer().resolve(Modules.LOCKING);
           const service = inventory();
@@ -405,14 +408,17 @@ medusaIntegrationTestRunner({
                 await service.updateReservationItems([{ id, location_id: camerasAt! }]);
               }
               await locking.acquire(item, { ownerId: "staff", expire: 60 });
-              setTimeout(() => void locking.release(item, { ownerId: "staff" }), ms);
+              timer = setTimeout(() => void release(), ms);
             })();
             await held;
             return list(...args);
           });
           return () => held;
         };
-        afterEach(() => jest.restoreAllMocks());
+        afterEach(() => {
+          clearTimeout(timer);
+          jest.restoreAllMocks();
+        });
 
         it("nothing to arrange: the order is placed at once", async () => {
           await setStock(20);
@@ -448,7 +454,7 @@ medusaIntegrationTestRunner({
           expect(await getContainer().resolve(Modules.ORDER).listOrders({})).toHaveLength(0);
           jest.restoreAllMocks();
           expect(await inventory().listReservationItems({})).toHaveLength(0);
-          await getContainer().resolve(Modules.LOCKING).release(item, { ownerId: "staff" });
+          await release();
           expect((await complete()).data.type).toBe("order");
         });
       });
