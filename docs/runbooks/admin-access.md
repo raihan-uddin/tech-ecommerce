@@ -50,12 +50,24 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 ## First login: every other staff member
 
 1. The Owner opens **Settings → Roles & staff**, invites the person with **their own** email address and picks one role (staff guide chapter 9). A **Manager** can do this too, but only for the Sales / Showroom and Warehouse / Stock roles. Nobody can be invited as Owner: invite with another role, then the Owner changes it. No shared mailboxes and no shared logins: the audit log and the Access log record the person.
-2. The person gets an invite email with a link that works once. No email: the Owner uses *Resend*, or Settings → Users → Invite → … → *Copy invite link* and sends it another way.
+2. The person gets an invite email with a link that works once. So set up email first (the Owner's own steps above). No email: *Resend*, or *Copy link* under *Waiting invites* on the same page and send it another way; copying is in the activity log.
 3. The person opens the link, sets their password, and signs in at `https://admin.<domain>/app`. With Access on, they first type their email and the code Cloudflare sends.
 4. They enrol two-factor sign-in in their profile.
 5. Content writers also need a CMS account, made by the Owner in `/cms`. The two admins have separate accounts.
 
-Our own support account has the Developer role and stays switched off. The Owner switches it on for a support session and off afterwards.
+Our own support account has the Developer role and works only while the Owner gives it support access: a reason and 1, 24 or 72 hours. It ends by itself, or earlier when the Owner ends it. **It covers the shop admin only:** `/cms` has its own accounts, so a CMS account for our support is made and removed there by the Owner.
+
+- **Rolling back to a release without support access (#291):** the older release keeps the support account off, also while a support access is stored. Once it is live, undo the schema change as well. Use the **newer** version's image: the older one does not have this migration.
+  ```sh
+  # P and dc: see README.md. dc uses the version in V.
+  V=<newer version>                             # the release you rolled back from
+  dc run --rm --no-deps medusa-server medusa db:rollback staff_rbac
+  V=$(cat /srv/$P/current-release)              # back to the live version
+  ```
+  It undoes only the module's newest migration: the output must name `Migration20261224233500`. Take a backup first; the command has not been tried on a server yet.
+- **Rolled back without that:** *Enable* on the support account ends in a database error while a support access is stored. That is on purpose: leave the account off, or run the command above.
+- **On the older release the Developer still lacks two rights** (`settings.edit`, `integrations.keys.edit`): the step that took them away stays done. The Owner makes such changes until the newer release is back.
+- **The Owner pressed *Disable* on the older release, without the command:** once the new release is back, end the support access by hand. Otherwise it runs again until its end time.
 
 ## Password reset
 

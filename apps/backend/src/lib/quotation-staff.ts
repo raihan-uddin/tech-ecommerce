@@ -46,7 +46,7 @@ export const CreateQuotationBody = z.strictObject({
 });
 export type CreateQuotationBody = z.infer<typeof CreateQuotationBody>;
 
-/** POST /admin/quotations/:id/cancel: no body fields. */
+/** POST /admin/quotations/:id/cancel and /share-link(/withdraw): no body fields. */
 export const CancelQuotationBody = z.strictObject({});
 
 export type LineProblem = {

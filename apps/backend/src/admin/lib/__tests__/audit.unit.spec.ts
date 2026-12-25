@@ -15,6 +15,7 @@ describe("auditQuery", () => {
       entity_type: undefined,
       entity_id: undefined,
       source: undefined,
+      breakglass: undefined,
       from: undefined,
       to: undefined,
       limit: 50,
@@ -28,6 +29,7 @@ describe("auditQuery", () => {
         entity_type: " product_variant ",
         entity_id: "variant_1",
         source: "medusa",
+        support: "",
         from: "2026-12-03",
         to: "2026-12-10",
       },
@@ -80,6 +82,7 @@ describe("auditExportUrl & activityLogUrl (#732)", () => {
       entity_type: " product_variant ",
       entity_id: "variant_1",
       source: "medusa",
+      support: "",
       from: "2026-12-03",
       to: "2026-12-10",
     });
@@ -100,5 +103,15 @@ describe("auditExportUrl & activityLogUrl (#732)", () => {
       filters: { ...NO_FILTERS, entity_id: "order_1", source: "" },
       entry: "aud_9",
     });
+  });
+});
+
+describe("support access filter (issue 291)", () => {
+  it("goes to the list, the file and back from the address", () => {
+    const only = { ...NO_FILTERS, support: "true" as const };
+    expect(auditQuery(only, 50, 0).breakglass).toBe("true");
+    expect(auditExportUrl(only)).toBe("/admin/audit/export?breakglass=true");
+    expect(filtersFromSearch("?breakglass=true").filters).toEqual(only);
+    expect(filtersFromSearch("?breakglass=nope").filters).toEqual(NO_FILTERS);
   });
 });

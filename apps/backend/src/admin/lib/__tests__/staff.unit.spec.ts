@@ -1,4 +1,5 @@
 import matrix from "@technova/permissions/default-matrix.json";
+import { SUPPORT_EXTRAS as SERVER_EXTRAS } from "../../../lib/rbac/matrix";
 import {
   assignableRoles,
   canCant,
@@ -6,6 +7,9 @@ import {
   isLastActiveOwner,
   needsLocation,
   rowActions,
+  SUPPORT_DURATIONS,
+  SUPPORT_EXTRAS,
+  supportReasonOk,
   type RoleInfo,
   type StaffRow,
 } from "../staff";
@@ -110,5 +114,53 @@ describe("needsLocation (#752)", () => {
     expect(needsLocation("accounts")).toBe(false);
     expect(needsLocation(null)).toBe(false);
     expect(needsLocation(undefined)).toBe(false);
+  });
+});
+
+describe("support access (issue 291)", () => {
+  const dev: StaffRow = {
+    id: "u9",
+    email: "d@x",
+    role: "developer",
+    disabled: true,
+    support: null,
+  };
+  const support = {
+    started_at: "2026-12-24T06:00:00Z",
+    ends_at: "2026-12-24T07:00:00Z",
+    reason: "Import fails",
+    granted_by: "u1",
+    extras: [],
+  };
+  it("a Developer has no on/off switch: the Owner gives or ends support access", () => {
+    expect(rowActions(dev, [owner, dev], ownerMe, "u1")).toEqual({
+      changeRole: true,
+      toggleActive: false,
+      support: "give",
+    });
+    expect(rowActions({ ...dev, disabled: false, support }, [owner, dev], ownerMe, "u1")).toEqual({
+      changeRole: false, // the server refuses it while support access runs
+      toggleActive: false,
+      support: "end",
+    });
+  });
+  it("others get no action on it", () => {
+    for (const me of [managerMe, supportMe]) {
+      expect(rowActions(dev, [owner, dev], me, "m")).toEqual({
+        changeRole: false,
+        toggleActive: false,
+      });
+    }
+  });
+  it("offers the same extras as the server, none of them part of the role, never refunds", () => {
+    expect(SUPPORT_EXTRAS).toEqual([...SERVER_EXTRAS]);
+    for (const key of SUPPORT_EXTRAS) expect(role("developer").permissions).not.toContain(key);
+    expect(SUPPORT_EXTRAS).not.toContain("refunds.create");
+    expect(SUPPORT_DURATIONS.map((d) => d.value)).toEqual(["1h", "24h", "72h"]);
+  });
+  it("the reason has 10 to 500 characters, spaces around it not counted", () => {
+    expect(supportReasonOk("   short    ")).toBe(false);
+    expect(supportReasonOk("Import fails")).toBe(true);
+    expect(supportReasonOk("x".repeat(501))).toBe(false);
   });
 });

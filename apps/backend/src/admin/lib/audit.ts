@@ -15,6 +15,7 @@ export const ACTION_GROUPS: { value: string; label: Text }[] = [
   { value: "products.", label: { en: "Products", bn: "পণ্য" } },
   { value: "role.", label: { en: "Roles", bn: "রোল" } },
   { value: "user.", label: { en: "Staff accounts", bn: "স্টাফ অ্যাকাউন্ট" } },
+  { value: "breakglass.", label: { en: "Support access given", bn: "সাপোর্ট অ্যাক্সেস দেওয়া" } },
   { value: "settings.", label: { en: "Settings", bn: "সেটিংস" } },
   { value: "tax_rate.", label: { en: "VAT", bn: "ভ্যাট" } },
   { value: "audit.", label: { en: "Exports", bn: "এক্সপোর্ট" } },
@@ -30,6 +31,7 @@ export type AuditFilters = {
   entity_type: string;
   entity_id: string;
   source: "" | "medusa" | "payload" | "system";
+  support: "" | "true" | "false"; // support access only, or everything else (issue 291)
   from: string; // yyyy-mm-dd, Dhaka day
   to: string;
 };
@@ -39,6 +41,7 @@ export const NO_FILTERS: AuditFilters = {
   entity_type: "",
   entity_id: "",
   source: "",
+  support: "",
   from: "",
   to: "",
 };
@@ -50,6 +53,7 @@ export function auditQuery(f: AuditFilters, limit: number, offset: number) {
     entity_type: f.entity_type.trim() || undefined,
     entity_id: f.entity_id.trim() || undefined,
     source: f.source || undefined,
+    breakglass: f.support || undefined,
     from: f.from ? `${f.from}T00:00:00.000+06:00` : undefined,
     to: f.to ? `${f.to}T23:59:59.999+06:00` : undefined,
     limit,
@@ -64,6 +68,7 @@ export function auditExportUrl(f: AuditFilters): string {
   if (f.entity_type.trim()) params.set("entity_type", f.entity_type.trim());
   if (f.entity_id.trim()) params.set("entity_id", f.entity_id.trim());
   if (f.source) params.set("source", f.source);
+  if (f.support) params.set("breakglass", f.support);
   if (f.from) params.set("from", `${f.from}T00:00:00.000+06:00`);
   if (f.to) params.set("to", `${f.to}T23:59:59.999+06:00`);
   const qs = params.toString();
@@ -93,12 +98,14 @@ export function filtersFromSearch(search: string): {
 } {
   const params = new URLSearchParams(search);
   const rawSource = (params.get("source") ?? "") as AuditFilters["source"];
+  const support = params.get("breakglass");
   return {
     filters: {
       action: params.get("action") ?? "",
       entity_type: params.get("entity_type") ?? "",
       entity_id: params.get("entity_id") ?? "",
       source: VALID_SOURCES.has(rawSource) ? rawSource : "",
+      support: support === "true" || support === "false" ? support : "",
       from: params.get("from") ?? "",
       to: params.get("to") ?? "",
     },

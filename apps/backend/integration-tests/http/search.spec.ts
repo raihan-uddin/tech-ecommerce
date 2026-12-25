@@ -12,6 +12,7 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
 import importPageContent from "../../src/scripts/import-page-content";
 import { banglaQuery } from "../../src/lib/search/bangla";
+import { flushSearch, resetSearchGathering } from "../../src/lib/search/gather";
 import {
   reindexSearch,
   searchSettingsApplied,
@@ -190,6 +191,9 @@ medusaIntegrationTestRunner({
           .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
           .createVariantCosts({ variant_id: variantId, cost_amount: 4321, source: "manual" });
 
+        // A write cut off by the clean-up after the test before pauses the next ones for a minute.
+        await flushSearch(container, { force: true });
+        resetSearchGathering();
         await reindexSearch(container);
       });
 

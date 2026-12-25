@@ -4,6 +4,10 @@ import { createRequire } from "node:module";
 import type { Payload } from "payload";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+// Every test here talks to a real database: on a busy machine one can take longer than Vitest's
+// 5 s without anything being wrong (issue 2084). Tests with their own limit keep it.
+vi.setConfig({ testTimeout: 30_000 });
+
 // The shop's read-only role in the CMS database (issue 586): infra/postgres/payload-shop.sql on a
 // real Postgres, after all migrations. Skipped unless PAYLOAD_ROLE_DATABASE_URL is a superuser's
 // URL to a THROWAWAY Postgres server (the SQL changes rights of the whole server, not of one

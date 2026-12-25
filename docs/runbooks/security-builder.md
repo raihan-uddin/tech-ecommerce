@@ -33,8 +33,11 @@ update quotation set deleted_at = null where builder = 'security' and deleted_at
 update shared_package s set deleted_at = null
  where s.builder = 'security' and s.deleted_at is not null
    and s.fingerprint not like 'withdrawn:%'
+   and (s.fingerprint not like 'quotation:%'
+        or exists (select 1 from quotation q
+                    where q.share_code = s.code and q.deleted_at is null))
    and not exists (select 1 from shared_package n
                     where n.fingerprint = s.fingerprint and n.deleted_at is null);
 commit;
 ```
-One other thing hides security rows: a share link that staff withdrew (issue 1786). Its fingerprint starts with `withdrawn:`, and the line above leaves it withdrawn. Customers and the cleanup job delete theirs for real, so the rest is exactly what the down hid. A link also stays hidden when the same package was shared again since.
+One other thing hides security rows: a share link that staff withdrew (issue 1786). Its fingerprint starts with `withdrawn:`, and the SQL leaves it withdrawn. A quotation's own link (`quotation:`) comes back only with its quotation, so not when the customer's data was erased in between. Customers and the cleanup job delete theirs for real, so the rest is exactly what the down hid. A link also stays hidden when the same package was shared again since.

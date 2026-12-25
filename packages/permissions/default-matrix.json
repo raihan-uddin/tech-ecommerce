@@ -439,8 +439,8 @@
         "bn": "ডেভেলপার / আমাদের সাপোর্ট"
       },
       "description": {
-        "en": "Our technical support. The account stays off until the Owner switches it on for a support session.",
-        "bn": "আমাদের টেকনিক্যাল সাপোর্ট। মালিক সাপোর্টের জন্য চালু না করা পর্যন্ত অ্যাকাউন্টটি বন্ধ থাকে।"
+        "en": "Our technical support. The account works only while the Owner gives it support access, for a set time.",
+        "bn": "আমাদের টেকনিক্যাল সাপোর্ট। মালিক নির্দিষ্ট সময়ের জন্য সাপোর্ট অ্যাক্সেস দিলেই শুধু অ্যাকাউন্টটি কাজ করে।"
       },
       "permissions": [
         "audit.view",
@@ -455,7 +455,6 @@
         "customers.view",
         "demand.edit",
         "demand.view",
-        "integrations.keys.edit",
         "integrations.keys.view_status",
         "media.view",
         "orders.create",
@@ -465,7 +464,6 @@
         "prices.edit",
         "prices.view",
         "reviews.moderate",
-        "settings.edit",
         "settings.view",
         "stock.edit",
         "stock.view",
