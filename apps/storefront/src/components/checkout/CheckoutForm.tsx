@@ -40,7 +40,13 @@ import {
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
-import { dropUnsent, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
+import {
+  dropUnsent,
+  formDetails,
+  keepUnsent,
+  openedByReload,
+  takeUnsent,
+} from "../../lib/unsent-checkout.ts";
 import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
@@ -112,6 +118,8 @@ export interface CheckoutFormProps {
   defaults?: CheckoutDefaults | undefined;
   /** Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */
   paymentFailed?: boolean;
+  /** Somebody is signed in: details kept over a reload are not shown after that changed. */
+  signedIn?: boolean;
 }
 
 export interface CheckoutDefaults {
@@ -127,6 +135,8 @@ export interface CheckoutDefaults {
 }
 
 const FORM_ID = "checkout-form";
+/** An order that takes longer than this: the shopper is asked to keep the page open. */
+const SLOW_MS = 5000;
 /** The heading id of step 3 (`Section`), where "Change Payment Method" goes. */
 const PAYMENT_STEP = "step-3";
 const FIELD_ORDER: CheckoutField[] = [
@@ -179,35 +189,46 @@ function Section({ n, title, children }: { n: number; title: string; children: R
  * no order was placed. The page loads again with what was filled in (issue 1847).
  */
 function reloadWithDetails(form: FormData): boolean {
-  const text = (name: string) => String(form.get(name) ?? "");
-  const address = {
-    division: text("address.division"),
-    district: text("address.district"),
-    area: text("address.area"),
-    line: text("address.line"),
-  };
-  const details: CheckoutDefaults = {
-    name: text("name"),
-    phone: text("phone"),
-    email: text("email"),
-    note: text("note"),
-    method: text("method"),
-    ...(form.has("payment") ? { payment: text("payment") as PaymentCode } : {}),
-    ...(Object.values(address).every(Boolean) ? { address } : {}),
-  };
   // Without storage a reload would lose what was typed: the page stays, with the error text.
-  if (keepUnsent(details) && reloadOnce()) return true;
+  if (keepUnsent(formDetails(form)) && reloadOnce()) return true;
   dropUnsent();
   return false;
 }
 
 export function CheckoutForm(p: CheckoutFormProps) {
-  const [unsent, setUnsent] = useState<CheckoutDefaults | null>(null);
+  // `auto`: the page loaded again by itself, and says so. The shopper's own reload says nothing.
+  const [unsent, setUnsent] = useState<{ details: CheckoutDefaults; auto: boolean } | null>(null);
   useEffect(() => {
-    const kept = takeUnsent<CheckoutDefaults>();
-    if (wasReloaded() && kept) setUnsent(kept);
-  }, []);
-  return unsent ? <Form key="unsent" {...p} defaults={unsent} reloaded /> : <Form {...p} />;
+    const auto = wasReloaded();
+    // Deleted here in every case, and used only after a reload: the checkout opened by a link,
+    // the address bar or Back never shows what somebody typed before.
+    const kept = takeUnsent<CheckoutDefaults>(p.signedIn);
+    if (kept && openedByReload()) setUnsent({ details: kept, auto });
+    // The shopper loads the page again (issue 2106): what is typed is kept for that moment. The
+    // browser does not say where the page goes, so this also runs on the way to another website
+    // (lib/unsent-checkout.ts says what remains of that). Not for a page the browser keeps
+    // whole for Back, and not while the order is being sent (the way to a payment page).
+    const keep = (event: PageTransitionEvent) => {
+      const form = document.getElementById(FORM_ID);
+      if (event.persisted || !(form instanceof HTMLFormElement)) return;
+      if (document.querySelector(`button[form="${FORM_ID}"][aria-busy="true"]`)) return;
+      keepUnsent(formDetails(new FormData(form)), p.signedIn);
+    };
+    window.addEventListener("pagehide", keep);
+    return () => window.removeEventListener("pagehide", keep);
+    // Whether somebody is signed in does not change while the page is open.
+  }, [p.signedIn]);
+  return unsent ? (
+    <Form
+      key="unsent"
+      {...p}
+      defaults={{ ...p.defaults, ...unsent.details }}
+      reloaded={unsent.auto}
+      restored
+    />
+  ) : (
+    <Form {...p} />
+  );
 }
 
 /**
@@ -215,14 +236,17 @@ export function CheckoutForm(p: CheckoutFormProps) {
  * (home delivery only), the payment method the choice allows, note, summary and Place order.
  * Validated in the browser for instant messages and again by the server action.
  */
-function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
+function Form(
+  // `restored`: the same visit of the page, shown again with what was typed.
+  p: CheckoutFormProps & { reloaded?: boolean; restored?: boolean },
+) {
   const t = useTranslations("checkout");
   const tCart = useTranslations("cart");
   const [state, action, pending] = useActionState<PlaceOrderState, FormData>(
     safeAction(
       placeOrder,
       // Without an answer, now or to an earlier press, the order may exist all the same.
-      (prev, lost) => ({ status: lost || answerLost(prev) ? "noAnswer" : "error" }),
+      (prev, lost) => ({ status: answerLost(prev) ?? (lost ? "noAnswer" : "error") }),
       reloadWithDetails,
     ),
     {
@@ -310,7 +334,7 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
   const ga = useRef({ shipping: "", payment: "" });
   const gaCart = () => cartParams({ items: p.items, subtotal: p.subtotal, coupon: p.coupon });
   useEffect(() => {
-    if (!p.reloaded) track("begin_checkout", gaCart());
+    if (!p.restored) track("begin_checkout", gaCart());
     // Once, on arrival.
   }, []);
   const reportShipping = (m: string) => {
@@ -331,6 +355,16 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
     if (gatewayUrl) window.location.assign(gatewayUrl);
   }, [gatewayUrl]);
   const busy = pending || !!gatewayUrl;
+
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [pending]);
 
   const errors = clientErrors ?? (state.status === "invalid" ? state.errors : {});
   // "Terms, Refund & Privacy policies" (Figma 198:7906). A page the client does not have is left
@@ -533,8 +567,10 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
           ? t("error")
           : state.status === "unavailable"
             ? t("unavailable", { products: state.products.join(", ") })
-            : state.status === "noAnswer"
-              ? t("noAnswer")
+            : state.status === "noAnswer" ||
+                state.status === "unsure" ||
+                state.status === "unfinished"
+              ? t(state.status)
               : state.status === "gateway"
                 ? t("gateway")
                 : state.status === "empty"
@@ -873,12 +909,30 @@ function Form(p: CheckoutFormProps & { reloaded?: boolean }) {
           {failure ? (
             <Alert variant="error" live>
               {failure}
+              {(state.status === "unsure" || state.status === "unfinished") && p.help?.phone ? (
+                <>
+                  {" "}
+                  <a
+                    href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
+                    className="font-semibold whitespace-nowrap underline"
+                  >
+                    {p.help.phone}
+                  </a>
+                </>
+              ) : null}
             </Alert>
           ) : p.reloaded ? (
             <Alert variant="info" live>
               {t("reloaded")}
             </Alert>
           ) : null}
+          {/* Phones: above the sticky bar, where the pressed button is. */}
+          <div
+            role="status"
+            className="empty:sr-only max-md:fixed max-md:inset-x-gutter max-md:bottom-24 max-md:z-30"
+          >
+            {slow ? <Alert variant="info">{t("slow")}</Alert> : null}
+          </div>
           {/* Desktop and tablet (TT-04 full-width bottom CTA); phones use the 84 px sticky bar. */}
           <div className="hidden md:block">{place("w-full")}</div>
           {p.vatNote ? (

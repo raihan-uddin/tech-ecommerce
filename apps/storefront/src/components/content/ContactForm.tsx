@@ -1,8 +1,17 @@
 "use client";
 
-import { Alert, Button, cx, Input, PhoneInput, Select, useKeptForm } from "@technova/ui";
+import {
+  Alert,
+  Button,
+  cx,
+  Input,
+  PhoneInput,
+  Select,
+  toLatinDigits,
+  useKeptForm,
+} from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { sendContact, type ContactState } from "../../lib/actions/contact.ts";
 import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import {
@@ -18,6 +27,7 @@ import { track } from "../analytics/track.ts";
 // honeypot). Strings come from the "contact" messages.
 
 const IDLE: ContactState = { status: "idle" };
+const TOPICS = ["order", "product", "warranty", "other"];
 
 export function ContactForm({ hotline }: { hotline?: string }) {
   const t = useTranslations("contact");
@@ -30,6 +40,29 @@ export function ContactForm({ hotline }: { hotline?: string }) {
     safeAction(sendContact, () => ({ status: "failed" }), keepTyped),
     IDLE,
   );
+  // A link from the account names what the message is about (the warranty page's "Claim", issue
+  // 2113): `?topic=&order=&product=` fill the empty fields. Read in the browser, because the page
+  // is cached and the same for everyone; the values only ever become field values.
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const fields = formRef.current?.elements;
+    if (!fields) return;
+    const asked = new URLSearchParams(window.location.search);
+    const fill = (name: string, value: string) => {
+      const field = fields.namedItem(name);
+      if (value && field && "value" in field && !field.value) field.value = value;
+    };
+    const topic = asked.get("topic") ?? "";
+    fill("topic", TOPICS.includes(topic) ? topic : "");
+    fill(
+      "order_number",
+      toLatinDigits(asked.get("order") ?? "")
+        .replace(/\D/g, "")
+        .slice(0, 12),
+    );
+    const product = (asked.get("product") ?? "").trim().slice(0, 200);
+    fill("message", product ? `${product}\n` : "");
+  }, []);
   // GA4 generate_lead (issue 552): a message the shop received. Nothing the shopper typed is sent.
   useEffect(() => {
     if (state.status === "sent") track("generate_lead", { lead_source: "contact" });
@@ -74,6 +107,7 @@ export function ContactForm({ hotline }: { hotline?: string }) {
   const messageError = err("message");
   return (
     <form
+      ref={formRef}
       action={dispatch}
       onSubmit={onSubmit}
       onInput={onInput}
