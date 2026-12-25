@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
@@ -755,6 +757,20 @@ medusaIntegrationTestRunner({
         const live = (table: string) =>
           rows(`select id from ${table} where deleted_at is null order by id`);
 
+        // A link that staff withdrew (issue 1786): hidden, and its fingerprint says so.
+        const withdrawn = await api.post(
+          "/store/builder/security/share",
+          { request: attendance },
+          guest,
+        );
+        expect(said(withdrawn)).toMatch(/^201 /);
+        await pg().raw(
+          `update shared_package set deleted_at = now(), fingerprint = 'withdrawn:' || id where code = ?`,
+          [withdrawn.data.code],
+        );
+        const [kept] = await rows(
+          `select code from shared_package where builder = 'security' and deleted_at is null`,
+        );
         await migrate("down");
         try {
           expect(await live("saved_package")).toHaveLength(1);
@@ -781,6 +797,19 @@ medusaIntegrationTestRunner({
           { builder: "cctv", hidden: false },
           { builder: "security", hidden: true },
         ]);
+
+        // The runbook's own SQL: everything the down hid is back, the withdrawn link is not.
+        const link = async (code: string) => (await api.get(`${SHARE}/${code}`, guest)).status;
+        expect(await link(kept.code)).toBe(404);
+        const runbook = readFileSync(
+          join(__dirname, "../../../../docs/runbooks/security-builder.md"),
+          "utf8",
+        );
+        const sql = /## Bringing the hidden rows back[^]*?```sql\n([^]*?)```/.exec(runbook)![1]!;
+        await pg().raw(sql);
+        expect(await live("quotation")).toHaveLength(2);
+        expect(await live("saved_package")).toHaveLength(2);
+        expect([await link(kept.code), await link(withdrawn.data.code)]).toEqual([200, 404]);
       });
     });
   },
