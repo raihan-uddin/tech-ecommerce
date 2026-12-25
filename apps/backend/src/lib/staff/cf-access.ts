@@ -134,7 +134,13 @@ export async function syncAccessGroup(
     running = null;
     if (again) {
       again = false;
-      void syncAccessGroup(container, opts);
+      // Nobody waits for this run: its failure is logged here. Only the error's kind, because
+      // a database error's text can hold an email address.
+      void syncAccessGroup(container, opts).catch((e: unknown) =>
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .error(`cloudflare access sync: the follow-up run failed (${(e as Error)?.name})`),
+      );
     }
   }
 }
