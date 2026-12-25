@@ -237,6 +237,10 @@ export async function fulfilmentType(
     : ("delivery" as const);
 }
 
+/**
+ * null: no such order. `order.email` is null when the customer gave none (issue 2135): each customer
+ * email then skips itself, the staff emails go out.
+ */
 export async function buildOrderEmailData(
   container: MedusaContainer,
   orderId: string,
@@ -248,7 +252,7 @@ export async function buildOrderEmailData(
     filters: { id: orderId },
   });
   const order = data[0] as unknown as OrderRow | undefined;
-  if (!order?.email) return null;
+  if (!order) return null;
 
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
@@ -271,7 +275,7 @@ export async function buildOrderEmailData(
     order: {
       id: order.id,
       display_id: order.display_id,
-      email: order.email,
+      email: order.email || null,
       customer_name: name,
       phone: a.phone ?? null,
       fulfilment,
@@ -544,7 +548,11 @@ export async function emailDataFor(
   if (!ref?.order_id) throw new Error("Email has no order_id");
   const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
   const data = await buildOrderEmailData(container, ref.order_id, locale);
-  if (!data) throw new Error(`Order ${ref.order_id} has no email address`);
+  if (!data) throw new Error(`Order ${ref.order_id} not found`);
+  // Also a customer email that still waited when their data was erased: it never goes out.
+  if (!data.order.email && !template.startsWith("staff-")) {
+    throw new Error(`Order ${ref.order_id} has no email address`);
+  }
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
   if (!found) throw new Error("Shipment not found");

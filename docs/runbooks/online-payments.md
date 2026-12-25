@@ -94,7 +94,9 @@ Search the backend log for `[payments]`.
 
 **An order that is already cancelled**, or a payment that never became an order, cannot be refunded in admin. Send the money from the merchant panel.
 
-**The same refund twice.** A second refund of a payment made at the same moment (a double click, two staff members), or of the same amount within a minute, is refused: "Another refund of this payment was just made". Reload the order and check before trying again.
+**The same refund twice.** A second refund of a payment made at the same moment (a double click, two staff members), or of the same amount within a minute, is refused: "Another refund of this payment was just made". This holds for every payment method, cash included. Reload the order and check before trying again; a real second refund of the same amount is possible a minute later.
+
+**A refund that ended with an error.** Look in Settings → Activity log, "Payments and refunds", before anybody presses Refund again: a line `payment.refund` at that time means that the refund is recorded, whatever the order page says. Without that line, press Refund again: "An earlier refund of … was missing on the order and has been added now" means that the first one was finished and no new one was made; "An earlier refund has not finished" means: wait 10 minutes and look again. The steps for staff are in `docs/staff-guide/01-orders.md`; `half-cancelled-orders.md` finds such orders.
 
 **Limits on requests** (per 15 minutes): 30 gateway payments started per address and 5 per cart; 300 SSLCOMMERZ notifications per address and 5 per transaction. A shopper over the limit sees "could not reach the payment provider" and can still pay cash on delivery. A refused bKash login is not retried for 10 minutes; saving corrected keys retries at once.
 

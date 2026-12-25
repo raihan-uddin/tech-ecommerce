@@ -40,6 +40,17 @@ export function cartRefusal(err: unknown): "other" | "paying" | "paid" | "open" 
   return /payment for this cart is in progress/i.test(err.message) ? "paying" : null;
 }
 
+/**
+ * The backend knows no such cart: only then may a new one take its place (issue 2060). Any other
+ * 404 (a proxy's, or a backend without the route) says nothing about the cart. The texts are those
+ * of apps/backend src/lib/cart-owner.ts and of Medusa ("Cart with id: … not found", "Cart id not
+ * found: …"): the SDK's error keeps no `code`.
+ */
+export const cartGone = (err: unknown) =>
+  err instanceof FetchError &&
+  err.status === 404 &&
+  /^cart (with )?id\b.*not found/i.test(err.message);
+
 /** Another customer's cart is refused for its payment, open or received: the payment return page takes over. */
 export const hasPayment = (err: unknown) => ["paying", "paid"].includes(cartRefusal(err) ?? "");
 

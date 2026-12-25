@@ -1,9 +1,15 @@
 import "server-only";
-import { FetchError } from "@medusajs/js-sdk";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { localePath } from "../i18n/alternates.ts";
-import { CART_COOKIE, cartId, CartPaymentOpen, cartRefusal, hasPayment } from "./cart.ts";
+import {
+  CART_COOKIE,
+  cartGone,
+  cartId,
+  CartPaymentOpen,
+  cartRefusal,
+  hasPayment,
+} from "./cart.ts";
 import { gatewayPayment } from "./checkout.ts";
 import { getRegion } from "./data/regions.ts";
 import { medusa } from "./medusa.ts";
@@ -102,7 +108,7 @@ export async function usableCart(headers: Record<string, string>): Promise<strin
       }
     } catch (err) {
       // Gone (completed or deleted): start a new one. Anything else is a real failure.
-      if (!(err instanceof FetchError && err.status === 404)) throw err;
+      if (!cartGone(err)) throw err;
     }
   }
   return newCart(headers);
