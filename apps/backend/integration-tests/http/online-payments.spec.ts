@@ -660,6 +660,8 @@ medusaIntegrationTestRunner({
           expect(logged()).toContainEqual(
             expect.stringMatching(new RegExp(`REFUND NEEDED BY HAND.*${cart.total} BDT.*${ref}`)),
           );
+          // Their choice: the entry of the payment they gave up does not stop the cash order.
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
           expect((await cart.complete()).type).toBe("order");
         });
 

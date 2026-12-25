@@ -26,15 +26,16 @@ export type RefundNeeded = {
 /**
  * Staff still have to decide about a payment of this cart (`tellRefundNeeded`): they place the
  * order by hand or send the money back. Until they settle the entry, or record the whole refund of
- * a saved payment, the shopper must not pay for the cart again, in cash neither.
+ * a saved payment, the shopper must not pay for the cart again, in cash neither. A payment that the
+ * shopper gave up (its session is gone) does not count: they chose to order in another way.
  */
 export async function refundOpen(collectionId: string): Promise<boolean> {
   const pg = appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
   const { rows } = await pg.raw(
-    `select 1 from audit_entry e
-       join cart_payment_collection cpc on cpc.cart_id = e.after ->> 'cart_id'
-      where cpc.payment_collection_id = ? and cpc.deleted_at is null
-        and e.entity_type = 'payment' and e.action = 'payment.refund_needed'
+    `select 1 from payment_session ps
+       join audit_entry e on e.entity_type = 'payment' and e.entity_id = ps.id
+                         and e.action = 'payment.refund_needed'
+      where ps.payment_collection_id = ? and ps.deleted_at is null
         and not exists (
           select 1 from audit_entry s
            where s.entity_type = e.entity_type and s.entity_id = e.entity_id
