@@ -6,4 +6,4 @@ const format = require("@technova/ui/format") as typeof import("@technova/ui/for
   with: { "resolution-mode": "import" },
 });
 
-export const { formatPrice, formatDate } = format;
+export const { formatPrice, formatPriceExact, formatDate } = format;
