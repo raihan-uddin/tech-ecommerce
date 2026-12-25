@@ -200,6 +200,7 @@ export async function placeOrder(
   owner: APIRequestContext,
   store: APIRequestContext,
   variantId: string,
+  email = "shopper@e2e.invalid",
 ) {
   const { regions } = await ok<{ regions: { id: string }[] }>(
     await owner.get("/admin/regions?limit=1"),
@@ -208,7 +209,7 @@ export async function placeOrder(
     await store.post("/store/carts", {
       data: {
         region_id: regions[0]!.id,
-        email: "shopper@e2e.invalid",
+        email,
         shipping_address: {
           first_name: "Test",
           last_name: "Shopper",
