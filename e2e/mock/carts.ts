@@ -860,7 +860,9 @@ export function handleCarts(
       const view: Json = { ...tracking(o) };
       // A guest reads no product names (issue 2098).
       const unnamed = (units: unknown) =>
-        (units as Json[]).map(({ item_id: _id, title: _title, ...rest }) => rest);
+        (units as Json[]).map(({ quantity, received }) =>
+          received === undefined ? { quantity } : { quantity, received },
+        );
       view.exchanges = (o._exchanges ?? []).map((e) => ({
         ...e,
         replacement: unnamed(e.replacement),
