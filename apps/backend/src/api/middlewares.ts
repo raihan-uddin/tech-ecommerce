@@ -124,6 +124,7 @@ import {
 } from "../lib/cart-owner";
 import { cartPriceGuard, CartPricesBody, priceRefusalStatus } from "../lib/cart-price";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { refuseDeadPromotion } from "../lib/promotion-settings";
 import { refuseTwoDeliveryDiscounts } from "../lib/draft-delivery-discounts";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
@@ -1025,6 +1026,9 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // Settings Medusa saves but that never work in the shop (issue 2051).
+    { matcher: "/admin/promotions", methods: ["POST"], middlewares: [refuseDeadPromotion] },
+    { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [refuseDeadPromotion] },
     // Two discounts on the delivery of a staff order can't be saved (issue 2108).
     {
       matcher: "/admin/draft-orders/:id/edit/confirm",
