@@ -84,3 +84,34 @@ test("every gateway off: cash on delivery and pay at showroom only, EN and /bn",
   await expect(marks(page, "পেমেন্ট পদ্ধতি")).toHaveCount(2);
   await expect(page.locator("footer").getByText(/bKash|VISA|AMEX|দ্বারা সুরক্ষিত/)).toHaveCount(0);
 });
+
+// Issue 2106: the product page says "online" only while a gateway is on, and a phone shows what
+// a sale cost before (fixtures.ts, i = 2: 3,600 down to 3,200).
+test("product page: 'cash' without a gateway, 'cash / online' with one; a phone shows the old price", async ({
+  request,
+  page,
+}) => {
+  const SALE = "/hikvision-ipc2102-4mp";
+  const main = page.locator("main");
+  await switchGateways(request, {});
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(SALE);
+  await expect(main.getByText("cash", { exact: true })).toBeVisible();
+  await expect(main.getByText("cash / online", { exact: true })).toHaveCount(0);
+  const card = main.getByText("cash", { exact: true }).locator("xpath=ancestor::div[1]");
+  await expect(card).toContainText("৳3,200");
+  await expect(card.locator("s")).toHaveText("Previous price: ৳3,600");
+  await page.goto(`/bn${SALE}`);
+  await expect(main.getByText("ক্যাশ", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(SALE);
+  await expect(main.locator("dl > div").filter({ hasText: "Cash Price" })).toContainText("৳3,200");
+  await expect(main.getByText("Cash / Online Price")).toHaveCount(0);
+
+  await switchGateways(request, { bkash: true });
+  await page.goto(SALE);
+  await expect(main.getByText("Cash / Online Price")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(SALE);
+  await expect(main.getByText("cash / online", { exact: true })).toBeVisible();
+});

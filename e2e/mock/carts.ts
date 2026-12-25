@@ -126,6 +126,10 @@ type Order = Json & {
   _return_requested?: boolean;
   /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
   _returns?: { state: string; begun_at: string; message?: string }[];
+  /** Mock-only: its accepted exchanges as the account's tracking answer shows them (issue 2098). */
+  _exchanges?: Json[];
+  /** Mock-only: their money, signed in only (issue 2098). */
+  _money?: Json;
   /** Mock-only: staff have a change open on the order (issue 230). */
   _change_open?: boolean;
   /** Mock-only: staff declined two requests, so the next one is by phone (issue 230). */
@@ -344,6 +348,8 @@ function tracking(o: Order) {
     // Customer self-cancel (issue 1554): until packed; any fulfilment also ends it.
     can_cancel: status === "placed" && o._shipments.length === 0,
     returns: o._returns ?? [],
+    exchanges: o._exchanges ?? [],
+    money: o._money ?? null,
   };
 }
 
@@ -763,6 +769,7 @@ export function handleCarts(
   // courier_status?, courier_status_at?}],
   // return_state?: "accepted" | "received" | "declined" | "closed" (issue 230),
   // return_message? (issue 1835), return_limit? (two requests declined),
+  // exchanges?, money? (issue 2098, as in the account's tracking answer),
   // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
@@ -781,6 +788,8 @@ export function handleCarts(
           typeof body.return_message === "string" ? { message: body.return_message } : {};
         o._returns = [{ state: body.return_state, begun_at, ...message }, ...older];
       }
+      if (Array.isArray(body.exchanges)) o._exchanges = body.exchanges as Json[];
+      if (body.money) o._money = body.money as Json;
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
       }
@@ -849,7 +858,18 @@ export function handleCarts(
       }
       const ready = (o.metadata?.pickup_ready as { at?: string } | undefined)?.at;
       const view: Json = { ...tracking(o) };
+      // A guest reads no product names (issue 2098).
+      const unnamed = (units: unknown) =>
+        (units as Json[]).map(({ quantity, received }) =>
+          received === undefined ? { quantity } : { quantity, received },
+        );
+      view.exchanges = (o._exchanges ?? []).map((e) => ({
+        ...e,
+        replacement: unnamed(e.replacement),
+        to_return: unnamed(e.to_return),
+      }));
       delete view.id;
+      delete view.money;
       json(res, 200, {
         order: {
           ...view,
@@ -869,7 +889,12 @@ export function handleCarts(
       const own = o?.customer_id
         ? customerFor(req)?.id === o.customer_id
         : (o?.shipping_address as Json | null | undefined)?.phone === body.phone;
-      if (!o || !own) return json(res, 404, { type: "not_found", message: "Order not found" });
+      if (!o || !own)
+        return json(res, 404, {
+          type: "not_found",
+          code: "no_placed_order",
+          message: "Order not found",
+        });
       json(res, 200, { order_id: o.id, order_token: orderToken(o.id), pickup: o._pickup });
     });
   }
@@ -991,7 +1016,14 @@ export function handleCarts(
   if (!m) return false;
   const c = carts.get(m[1]!);
   if (!c)
-    return (json(res, 404, { type: "not_found", message: `Cart id ${m[1]} not found` }), true);
+    return (
+      json(res, 404, {
+        type: "not_found",
+        ...(m[2] === "prices" && { code: "no_open_cart" }),
+        message: `Cart id ${m[1]} not found`,
+      }),
+      true
+    );
   const [, , sub, lineId] = m;
 
   // Like the backend (its src/lib/cart-owner.ts): a customer's cart is theirs alone. Anyone else

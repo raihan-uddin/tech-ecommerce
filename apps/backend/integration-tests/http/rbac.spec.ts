@@ -340,12 +340,20 @@ medusaIntegrationTestRunner({
         expect((await assign(owner.headers, newbie.user.id, "nope")).status).toBe(400);
         expect((await assign(owner.headers, newbie.user.id, "")).status).toBe(400);
 
-        // Developer: created disabled, refused everywhere until the Owner enables it.
+        // Developer: created disabled, refused everywhere until the Owner gives support access.
         const dev = await staffUser(container);
         expect((await assign(owner.headers, dev.user.id, "developer")).status).toBe(200);
         expect((await call("get", "/admin/products", dev.headers)).status).toBe(403);
         expect(
           (await call("post", `/admin/users/${dev.user.id}/enable`, owner.headers)).status,
+        ).toBe(400);
+        expect(
+          (
+            await call("post", `/admin/users/${dev.user.id}/support-access`, owner.headers, {
+              duration: "1h",
+              reason: "Checking the product import",
+            })
+          ).status,
         ).toBe(200);
         // Switching off ended the earlier sessions (#290): the Developer signs in again, after
         // the second of the switch-off.

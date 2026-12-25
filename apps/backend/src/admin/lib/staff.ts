@@ -24,9 +24,38 @@ export type StaffRow = {
   disabled?: boolean; // undefined = unknown (GET /admin/staff pending)
   /** Sign-in locked after wrong passwords (issue 288): until when, and whether on every network. */
   locked?: { locked_until: string; everywhere: boolean } | null;
+  /** Developer accounts, for `staff.manage` only (issue 291): the running support access. */
+  support?: SupportAccess | null;
+  /** Developer accounts, for `staff.manage` only: the second sign-in step is set up. */
+  two_factor?: boolean;
+};
+export type SupportAccess = {
+  started_at: string;
+  ends_at: string;
+  reason: string;
+  granted_by: string;
+  extras: string[];
 };
 
 export const OWNER_ROLE = "owner";
+export const DEVELOPER_ROLE = "developer";
+
+/** Choices of the "Give support access" form; the server checks them again and sets the end. */
+export const SUPPORT_DURATIONS: { value: string; label: Text }[] = [
+  { value: "1h", label: { en: "1 hour", bn: "1 ঘণ্টা" } },
+  { value: "24h", label: { en: "24 hours", bn: "24 ঘণ্টা" } },
+  { value: "72h", label: { en: "72 hours", bn: "72 ঘণ্টা" } },
+];
+/** Keys the Owner may add to one support access; same list as the backend's matrix.ts. */
+export const SUPPORT_EXTRAS = ["integrations.keys.edit", "settings.edit", "customers.export"];
+export const SUPPORT_REASON_MIN = 10;
+export const SUPPORT_REASON_MAX = 500;
+
+/** Whether the reason is long enough (and not too long), as the server counts it. */
+export function supportReasonOk(reason: string): boolean {
+  const n = reason.trim().length;
+  return n >= SUPPORT_REASON_MIN && n <= SUPPORT_REASON_MAX;
+}
 /** Roles a Manager (`staff.invite_limited`) may give; same list as the backend's matrix.ts. */
 export const LIMITED_INVITE_ROLES = ["sales_showroom", "warehouse_stock"];
 /** Roles that require a showroom / warehouse location scope (#752). */
@@ -68,6 +97,9 @@ export const missingNeeds = (keys: string[]): string[] => [
 /** The Owner and Developer roles have no copies. */
 export const canDuplicate = (role: RoleInfo) => !["owner", "developer"].includes(role.key);
 
+/** The sentence for a permission key, as in the "can / can't" lists. */
+export const keyLabel = (key: string): Text => LABELS[key] ?? { en: key, bn: key };
+
 /** "This person can / can't …" sentences for a role, in matrix key order. */
 export function canCant(role: RoleInfo, locale: Lang): { can: string[]; cannot: string[] } {
   const granted = new Set(role.permissions);
@@ -98,7 +130,13 @@ export function isLastActiveOwner(row: StaffRow, staff: StaffRow[]): boolean {
   return staff.filter((s) => s.role === OWNER_ROLE && s.disabled === false).length === 1;
 }
 
-export type RowActions = { changeRole: boolean; toggleActive: boolean; note?: Text };
+export type RowActions = {
+  changeRole: boolean;
+  toggleActive: boolean;
+  /** Developer accounts have no on/off switch: support access is given or ended instead. */
+  support?: "give" | "end";
+  note?: Text;
+};
 
 export function rowActions(
   row: StaffRow,
@@ -121,9 +159,16 @@ export function rowActions(
     !manage &&
     hasAll(me, "staff.invite_limited") &&
     (row.role === null || LIMITED_INVITE_ROLES.includes(row.role));
+  if (row.role === DEVELOPER_ROLE) {
+    return {
+      changeRole: manage && !row.support,
+      toggleActive: false,
+      ...(manage ? { support: row.support ? ("end" as const) : ("give" as const) } : {}),
+    };
+  }
   return {
     changeRole: manage || limited,
-    // Switching accounts on/off (incl. Developer support access) is Owner-only (staff.manage).
+    // Switching accounts on/off is Owner-only (staff.manage).
     toggleActive: manage && row.id !== myUserId,
   };
 }

@@ -19,6 +19,7 @@ import {
 import { CancelOrder } from "../account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../account/OrderStatusBadge.tsx";
 import { GuestStepper } from "./GuestStepper.tsx";
+import { ExchangeStates } from "./ExchangeStates.tsx";
 import { ReturnStates } from "./ReturnStates.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 
@@ -28,7 +29,20 @@ import { Turnstile } from "../Turnstile.tsx";
 // TRACKING_MESSAGE_KEYS, the "returnRequest" ones in RETURN_STATE_MESSAGE_KEYS (lib/orders.ts) and
 // "cancelOrder" (issue 1554) in a NextIntlClientProvider.
 
-export function TrackOrderForm() {
+const link =
+  "rounded-xs font-semibold text-brand-primary-text underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+/**
+ * `hotline` (the shop's phone from the business settings) and `contactHref` (the contact page) are
+ * for the return line of a delivered order.
+ */
+export function TrackOrderForm({
+  hotline,
+  contactHref,
+}: {
+  hotline?: string;
+  contactHref: string;
+}) {
   const t = useTranslations("track");
   const tAccount = useTranslations("account");
   const tBot = useTranslations("turnstile");
@@ -213,6 +227,7 @@ export function TrackOrderForm() {
               eta={etaDate(order, locale)}
             />
             <ReturnStates returns={orderReturns(order)} locale={locale} />
+            <ExchangeStates exchanges={order.exchanges ?? []} locale={locale} />
             {found?.cancel ? (
               <CancelOrder
                 key={found.cancel.token}
@@ -220,6 +235,26 @@ export function TrackOrderForm() {
                 cancel={cancelGuestOrder.bind(null, found.cancel.order_id, found.cancel.token)}
                 onCancelled={() => setCancelledIn(state)}
               />
+            ) : null}
+            {status === "delivered" ? (
+              <p data-testid="track-return" className="text-body text-fg-secondary">
+                {hotline
+                  ? t.rich("returnCall", {
+                      phone: hotline,
+                      a: (c) => (
+                        <a href={`tel:${hotline.replace(/[^\d+]/g, "")}`} className={link}>
+                          {c}
+                        </a>
+                      ),
+                    })
+                  : t.rich("returnContact", {
+                      a: (c) => (
+                        <a href={contactHref} className={link}>
+                          {c}
+                        </a>
+                      ),
+                    })}
+              </p>
             ) : null}
           </section>
         ) : null}

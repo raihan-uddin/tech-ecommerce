@@ -1,4 +1,5 @@
 import { expect, test as setup, type APIRequestContext } from "@playwright/test";
+import { giveSupportAccess, staffApi, supportAccount } from "../api.ts";
 import { ROLES, staffEmail, staffPassword, staffState } from "../staff.ts";
 
 // One sign-in per role, saved for the specs. Staff sign-in allows 10 per minute per IP
@@ -31,6 +32,14 @@ async function signInPost(
   await new Promise((r) => setTimeout(r, (wait + 1) * 1000));
   return request.post(path, options);
 }
+
+// The Developer signs in only while the Owner gives support access (issue 291). A repeated run on
+// the same shop may find it given already. tests/changes/support-access.spec.ts checks the rule.
+setup("the Owner gives the Developer support access", async () => {
+  const owner = await staffApi("owner");
+  const { id, support } = await supportAccount(owner);
+  if (!support) await giveSupportAccess(owner, id);
+});
 
 for (const role of ROLES.filter((r) => r !== "owner")) {
   setup(`${role} signs in`, async ({ request }) => {

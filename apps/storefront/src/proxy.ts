@@ -13,6 +13,7 @@ import { gonePageHtml } from "./lib/gone-page.ts";
 import {
   catalogueRoutePath,
   contentRoutePath,
+  EDGE_AWAY,
   EDGE_STALE,
   EDGE_STALE_HEADER,
   edgePage,
@@ -35,6 +36,7 @@ import {
 import { productExists } from "./lib/product-exists.ts";
 import { productHandles } from "./lib/product-handles.ts";
 import { CMS_PREVIEW_COOKIE, isCmsPreviewPath } from "./lib/cms/preview-core.ts";
+import { madeFromOldAnswers } from "./lib/unavailable.ts";
 import { knownGuides, knownStores } from "./lib/known-slugs.ts";
 import {
   BYPASS_COOKIE,
@@ -218,7 +220,10 @@ function allowStaleAtEdge(request: NextRequest, response: NextResponse): void {
     categoryHandles(),
     productHandles(),
   );
-  if (page && edgeStalePages(process.env.EDGE_STALE_PAGES).has(page)) {
+  // Made while the backend is away: nothing purges it at the return, so the edge keeps it shortly.
+  if (page && madeFromOldAnswers()) {
+    response.headers.set("Cache-Control", EDGE_AWAY);
+  } else if (page && edgeStalePages(process.env.EDGE_STALE_PAGES).has(page)) {
     response.headers.set(EDGE_STALE_HEADER, EDGE_STALE);
   }
 }
