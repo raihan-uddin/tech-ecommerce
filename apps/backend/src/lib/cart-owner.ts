@@ -20,7 +20,7 @@ import {
   completeCartWorkflowId,
   createCartWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { packageOf } from "./builder/cart-package";
+import { packageOf, quotationLine, quotationOf } from "./builder/cart-package";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { sessionRef } from "./payments/gateway-provider";
 import { paymentFeeOf } from "./settings/schemas";
@@ -79,6 +79,7 @@ type Line = {
   variant_id?: string | null;
   quantity: BigNumberInput;
   metadata?: Record<string, unknown> | null;
+  is_discountable?: boolean | null;
   total?: BigNumberInput | null;
 };
 type CartRow = {
@@ -353,7 +354,8 @@ async function settlePayment(
 
 /**
  * A new cart for `actor` (or a guest) with the products of a cart that is not theirs. Copied:
- * products, quantities, and which lines make up a builder package. Worked out again by Medusa:
+ * products, quantities, which lines make up a builder package, and which come from an accepted
+ * quotation (no discount comes on those, issue 2054). Worked out again by Medusa:
  * prices (for this shopper), automatic promotions, taxes, stock. Left behind: the customer, email,
  * addresses, notes, any other line metadata, the coupon (a code may be personal), the delivery or
  * pickup choice (it goes with the address), the payment and its fee line. The old cart is not
@@ -376,6 +378,7 @@ export async function renewCart(
           "items.variant_id",
           "items.quantity",
           "items.metadata",
+          "items.is_discountable",
           "items.total",
         ]);
       const key = `${id}|${actor ?? ""}`;
@@ -414,10 +417,13 @@ async function copyLines(
   const lines = (old.items ?? []).filter((l) => l.variant_id && !paymentFeeOf(l));
   const item = (l: Line) => {
     const pkg = packageOf(l);
+    const attempt = quotationOf(l);
+    const quoted = attempt ? quotationLine(attempt) : undefined;
     return {
       variant_id: l.variant_id!,
       quantity: new BigNumber(l.quantity).numeric,
-      ...(pkg && { metadata: { package: pkg } }),
+      ...quoted,
+      ...((pkg || quoted) && { metadata: { ...quoted?.metadata, ...(pkg && { package: pkg }) } }),
     };
   };
   const create = async (items: ReturnType<typeof item>[]) =>
@@ -461,10 +467,18 @@ async function copyLines(
 
   const made = await scope
     .resolve<ICartModuleService>(Modules.CART)
-    .listLineItems({ cart_id: cartId }, { select: ["id", "variant_id", "metadata"] });
+    .listLineItems(
+      { cart_id: cartId },
+      { select: ["id", "variant_id", "metadata", "is_discountable"] },
+    );
   const sameLine = (l: Line, m: { variant_id?: string | null; metadata?: unknown }) => {
     const [a, b] = [packageOf(l), packageOf(m as Line)];
-    return l.variant_id === m.variant_id && a?.id === b?.id && a?.role === b?.role;
+    return (
+      l.variant_id === m.variant_id &&
+      a?.id === b?.id &&
+      a?.role === b?.role &&
+      quotationOf(l) === quotationOf(m as Line)
+    );
   };
   const free = new Set(made);
   const map: Record<string, string> = {};

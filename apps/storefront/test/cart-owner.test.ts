@@ -35,7 +35,7 @@ let calls: string[] = [];
 /** What the backend says about cart_old; anything else is the shopper's own cart. */
 let old: "other" | "paying" | "paid" | "gone";
 /** The backend finds out on a renewal that the old payment arrived. */
-let renewal: { skipped: number; status: number; paid?: boolean };
+let renewal: { skipped: number; status: number; paid?: boolean; body?: string };
 let completion: { status: number; body: unknown };
 
 const json = (body: unknown, status = 200) =>
@@ -67,6 +67,7 @@ beforeEach(() => {
     if (pathname === "/store/carts/cart_old/renew") {
       if (renewal.paid) old = "paid";
       if (old === "paying" || old === "paid") return refusal(old);
+      if (renewal.body) return new Response(renewal.body, { status: renewal.status });
       if (renewal.status !== 200) return json({ message: "down" }, renewal.status);
       return json({
         cart_id: "cart_new",
@@ -75,12 +76,18 @@ beforeEach(() => {
         total_changed: false,
       });
     }
+    if (pathname === "/store/regions")
+      return json({
+        regions: [{ id: "reg_1", currency_code: "bdt", countries: [{ iso_2: "bd" }] }],
+      });
     if (pathname === "/store/customers/me/wishlist") return json({ items: [], count: 0 });
     if (pathname === "/store/carts/cart_old/complete") {
       return json(completion.body, completion.status);
     }
     if (pathname.startsWith("/store/carts/cart_old")) {
-      return old === "gone" ? json({ message: "not found" }, 404) : refusal(old);
+      return old === "gone"
+        ? json({ type: "not_found", message: "Cart id not found: cart_old" }, 404)
+        : refusal(old);
     }
     return json({
       cart: { id: "cart_new", items: [{ id: "line_new", quantity: 1 }], currency_code: "bdt" },
@@ -149,6 +156,32 @@ describe("another customer's cart", () => {
     renewal.status = 500;
     expect(await renew("page=cart&locale=en")).toBe("/");
     expect(await renew("page=https://evil.test&locale=//evil.test")).toBe("/");
+  });
+});
+
+describe("a 404 to the renewal (issue 2060)", () => {
+  const add = () => addToCart({ status: "idle" }, form({ variant_id: "variant_1", quantity: "1" }));
+  const addAll = () => addWishlistToCart({ status: "idle" }, form({ locale: "en" }));
+  const answer = (message: string) => JSON.stringify({ type: "not_found", message });
+
+  it("the backend's own: the cart is gone, so a new one is started", async () => {
+    renewal = { skipped: 0, status: 404, body: answer("Cart with id: cart_old not found") };
+    expect((await add()).status).toBe("added");
+    expect(jar.get("tn_cart")?.value).toBe("cart_new");
+    jar.set("tn_cart", { value: "cart_old" });
+    expect((await addAll()).status).not.toBe("error");
+    expect(jar.get("tn_cart")?.value).toBe("cart_new");
+  });
+
+  it.each([
+    ["another one", answer("Not found")],
+    ["with an HTML body", "<html>Cannot POST /store/carts/cart_old/renew</html>"],
+  ])("%s: the cart stays, and the shopper can try again", async (_name, body) => {
+    renewal = { skipped: 0, status: 404, body };
+    expect((await add()).status).toBe("error");
+    expect((await addAll()).status).toBe("error");
+    expect(jar.get("tn_cart")?.value).toBe("cart_old");
+    expect(calls).not.toContain("POST /store/carts");
   });
 });
 
