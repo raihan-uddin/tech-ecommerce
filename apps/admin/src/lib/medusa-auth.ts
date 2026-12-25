@@ -26,14 +26,6 @@ export function medusaOrigin(raw: string | undefined): string | null {
   }
 }
 
-/** The first address in X-Forwarded-For, when it looks like an IP. */
-export function clientAddress(header: string | null): string | undefined {
-  const first = header?.split(",")[0]?.trim() ?? "";
-  if (first.length === 0 || first.length > 64) return undefined;
-  if (!/^[0-9a-fA-F:.]+$/.test(first)) return undefined;
-  return first;
-}
-
 export async function signIn(
   fetchImpl: FetchLike,
   origin: string,
@@ -80,25 +72,26 @@ export async function refreshToken(
 
 /**
  * Bearer sign-out does not end the staff session row. Medusa ends it on DELETE /auth/session
- * when the request carries the cookie session made from this token. A failure still leaves
- * the caller free to drop the local cookie.
+ * when the request carries the cookie session made from this token. True when the API confirmed
+ * it; after false the caller still drops the local cookie.
  */
 export async function endRemoteSession(
   fetchImpl: FetchLike,
   origin: string,
   token: string,
   ip: string | undefined,
-): Promise<void> {
+): Promise<boolean> {
   const opened = await call(fetchImpl, `${origin}/auth/session`, {
     method: "POST",
     headers: authHeaders(ip, token),
   });
-  if (opened.kind === "throw" || opened.status < 200 || opened.status >= 300) return;
+  if (opened.kind === "throw" || opened.status < 200 || opened.status >= 300) return false;
   const cookie = cookiePair(opened.setCookies);
-  if (!cookie) return;
+  if (!cookie) return false;
   const headers = authHeaders(ip);
   headers.set("cookie", cookie);
-  await call(fetchImpl, `${origin}/auth/session`, { method: "DELETE", headers });
+  const ended = await call(fetchImpl, `${origin}/auth/session`, { method: "DELETE", headers });
+  return ended.kind === "ok" && ended.status >= 200 && ended.status < 300;
 }
 
 export function parsePermissions(body: unknown): StaffPermissions | null {
@@ -161,7 +154,10 @@ async function call(fetchImpl: FetchLike, url: string, init: RequestInit): Promi
 }
 
 function authHeaders(ip: string | undefined, token?: string): Headers {
-  const headers = new Headers({ accept: "application/json" });
+  // The API is asked over plain http inside the installation. In production it sets its session
+  // cookie only on requests marked https, which is how the staff member reached this app
+  // (Caddy marks the same way: infra/caddy/Caddyfile, `upstream`).
+  const headers = new Headers({ accept: "application/json", "x-forwarded-proto": "https" });
   if (ip) headers.set("x-forwarded-for", ip);
   if (token) headers.set("authorization", `Bearer ${token}`);
   return headers;

@@ -57,11 +57,13 @@ const server = createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && url.pathname === "/auth/session") {
+    // As in production: the session cookie is Secure, so it is set only on a request marked https.
+    const https = req.headers["x-forwarded-proto"] === "https";
     return send(
       res,
       200,
       { user: { id: "user_1" } },
-      { "set-cookie": "connect.sid=test-session; Path=/; HttpOnly" },
+      https ? { "set-cookie": "connect.sid=test-session; Path=/; HttpOnly; Secure" } : {},
     );
   }
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { knownError } from "../lib/messages.ts";
 import { safeNext } from "../lib/paths.ts";
+import { useReady } from "./use-ready.ts";
 
 export function LoginForm({
   initialError,
@@ -14,6 +15,7 @@ export function LoginForm({
   nextPath: string | null;
 }) {
   const router = useRouter();
+  const ready = useReady();
   const [error, setError] = useState(initialError);
   const [pending, setPending] = useState(false);
 
@@ -52,8 +54,9 @@ export function LoginForm({
     }
   }
 
+  // method="post" and the button that waits for the script: the fields never go into the address.
   return (
-    <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
+    <form method="post" onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
       <Input label="Email" name="email" type="email" autoComplete="username" size="lg" required />
       <Input
         label="Password"
@@ -68,7 +71,7 @@ export function LoginForm({
           {error}
         </p>
       ) : null}
-      <Button type="submit" variant="primary" size="xl" block loading={pending}>
+      <Button type="submit" variant="primary" size="xl" block disabled={!ready} loading={pending}>
         Sign in
       </Button>
     </form>

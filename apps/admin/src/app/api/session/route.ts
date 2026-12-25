@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
-import { requestHttps } from "../../../lib/https.ts";
-import { clientAddress, medusaOrigin, signIn } from "../../../lib/medusa-auth.ts";
+import { medusaOrigin, signIn } from "../../../lib/medusa-auth.ts";
 import { SIGN_IN_ERRORS, type SignInError } from "../../../lib/messages.ts";
 import { safeNext } from "../../../lib/paths.ts";
+import { clientIp, requestHttps, sameOriginJson } from "../../../lib/request.ts";
 import { SESSION_COOKIE, sessionCookie } from "../../../lib/session-cookie.ts";
 
 const STATUS: Record<SignInError, number> = {
   missing: 400,
+  refused: 403,
   credentials: 401,
   rate: 429,
   incomplete: 409,
@@ -15,19 +16,16 @@ const STATUS: Record<SignInError, number> = {
 };
 
 export async function POST(request: Request) {
+  if (!sameOriginJson(request.headers)) {
+    return NextResponse.json({ error: SIGN_IN_ERRORS.refused }, { status: STATUS.refused });
+  }
   const body = await readLogin(request);
   if (!body) return NextResponse.json({ error: SIGN_IN_ERRORS.missing }, { status: 400 });
   const origin = medusaOrigin(process.env.MEDUSA_BACKEND_URL);
   if (!origin) {
     return NextResponse.json({ error: SIGN_IN_ERRORS.unavailable }, { status: 503 });
   }
-  const result = await signIn(
-    fetch,
-    origin,
-    body.email,
-    body.password,
-    clientAddress(request.headers.get("x-forwarded-for")),
-  );
+  const result = await signIn(fetch, origin, body.email, body.password, clientIp(request.headers));
   if (!result.ok) {
     return NextResponse.json(
       { error: SIGN_IN_ERRORS[result.error] },
@@ -42,8 +40,6 @@ export async function POST(request: Request) {
 async function readLogin(
   request: Request,
 ): Promise<{ email: string; password: string; next?: string } | null> {
-  const type = request.headers.get("content-type") ?? "";
-  if (!type.includes("application/json")) return null;
   const text = await request.text();
   if (text.length > 8_000) return null;
   try {
