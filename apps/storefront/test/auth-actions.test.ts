@@ -142,6 +142,17 @@ describe("auth server actions", () => {
     });
   });
 
+  it("register: 429 from the customer call tells the wait, like the other calls (issue 2164)", async () => {
+    answers["/auth/customer/phonepass/register"] = [200, { token: "reg-1" }];
+    answers["/store/customers"] = [429, {}, { "retry-after": "900" }];
+    const fields = { first_name: "Rahim", phone: "01712345678", password: pass, terms: "on" };
+    expect(await register({ status: "idle" }, form(fields))).toEqual({
+      status: "rate",
+      minutes: 15,
+    });
+    expect(setCookies.get("tn_auth")).toBeUndefined();
+  });
+
   it("register: 409 phone_taken offers sign in with the number", async () => {
     answers["/auth/customer/phonepass/register"] = [409, { code: "phone_taken" }];
     const state = await register(

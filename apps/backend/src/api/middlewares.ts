@@ -2354,6 +2354,18 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+        // Limit on POST /store/customers (issue 2164): every request counts, per login and per
+        // address, whatever the answer. The address number is the register call's.
+        rateLimit({
+          name: "customer-create",
+          windowSec: 900,
+          perIp: 20,
+          perIdentifier: 10,
+          identifiers: (req) => [
+            (req as { auth_context?: { auth_identity_id?: string } }).auth_context
+              ?.auth_identity_id,
+          ],
+        }),
         refuseGoogleSelfCreate,
         customerPhoneGuard,
       ],
