@@ -2,14 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { localePath } from "../i18n/alternates.ts";
-import {
-  CART_COOKIE,
-  cartGone,
-  cartId,
-  CartPaymentOpen,
-  cartRefusal,
-  hasPayment,
-} from "./cart.ts";
+import { CART_COOKIE, cartGone, cartId, CartPaymentOpen, cartRefusal, hasPayment } from "./cart.ts";
 import { gatewayPayment } from "./checkout.ts";
 import { getRegion } from "./data/regions.ts";
 import { medusa } from "./medusa.ts";
