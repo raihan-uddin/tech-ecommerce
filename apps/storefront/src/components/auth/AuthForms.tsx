@@ -16,6 +16,7 @@ import {
   type RegisterState,
   type ResetState,
 } from "../../lib/actions/auth.ts";
+import { keepTyped, safeAction } from "../../lib/safe-action.ts";
 import {
   parseForgot,
   parseLogin,
@@ -29,6 +30,9 @@ import { Turnstile } from "../Turnstile.tsx";
 // Sign-in forms (#214-#216; F-21c 252:47619, F-22c 252:48073, F-24c 252:48953, M13 135:508,
 // M15 135:586). Need the "auth" messages in a NextIntlClientProvider.
 
+/** Every form here has this state. */
+const FAILED = { status: "error" };
+
 type Parse = (f: FormData) => { ok: true } | { ok: false; errors: Record<string, FieldError> };
 
 /**
@@ -41,7 +45,10 @@ function useAuthForm<S extends { status: string }>(
   initial: S,
   parse: Parse,
 ) {
-  const [state, dispatch, pending] = useActionState<S, FormData>(action, initial as Awaited<S>);
+  const [state, dispatch, pending] = useActionState<S, FormData>(
+    safeAction(action, () => FAILED as unknown as S, keepTyped),
+    initial as Awaited<S>,
+  );
   const [local, setLocal] = useState<Record<string, FieldError> | null>(null);
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

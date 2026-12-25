@@ -1,6 +1,7 @@
 import "server-only";
-import { MedusaUnavailableError, storeGet } from "./store.ts";
+import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
+import { isMedusaUnavailable } from "../unavailable.ts";
 
 // Facet labels for listings (#155, #156). Brand names come from GET /store/brands; spec facets
 // from GET /store/categories/:handle/facets (modules-and-apis §1.3, #712): `is_facet` attributes
@@ -35,16 +36,21 @@ export interface Brand {
   content?: Record<string, unknown> | null;
 }
 
-/** Active brands (handle → name), or an empty list when Medusa is down. */
+/** Active brands (handle → name). Throws when Medusa is down: for a page that is a 404 without its brand. */
+export async function readBrands(): Promise<Brand[]> {
+  const res = await storeGet<{ brands: Brand[] }>("/store/brands", {
+    query: { limit: 200 },
+    tags: [tags.catalog],
+  });
+  return res?.brands ?? [];
+}
+
+/** Active brands, or an empty list when Medusa is down. */
 export async function listBrands(): Promise<Brand[]> {
   try {
-    const res = await storeGet<{ brands: Brand[] }>("/store/brands", {
-      query: { limit: 200 },
-      tags: [tags.catalog],
-    });
-    return res?.brands ?? [];
+    return await readBrands();
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return [];
+    if (isMedusaUnavailable(err)) return [];
     throw err;
   }
 }
@@ -73,7 +79,7 @@ export async function getCategoryMeta(handle: string): Promise<CategoryMeta> {
       pricesUpdatedAt: typeof res?.prices_updated_at === "string" ? res.prices_updated_at : null,
     };
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return { facets: [], pricesUpdatedAt: null };
+    if (isMedusaUnavailable(err)) return { facets: [], pricesUpdatedAt: null };
     throw err;
   }
 }

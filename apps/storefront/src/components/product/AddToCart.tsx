@@ -4,6 +4,7 @@ import { Button, QuantityStepper } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { safeAdd } from "../../lib/safe-action.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 import { StickyBuyBar, type StickyProduct } from "./StickyBuyBar.tsx";
 import { useReportAdding } from "./Variants.tsx";
@@ -57,7 +58,7 @@ export function AddToCart({
 }) {
   const formId = useId();
   const form = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(safeAdd(addToCart), {
     status: "idle",
   });
   // While this submit is in flight the option chips ignore input, so this form stays mounted
@@ -93,6 +94,7 @@ export function AddToCart({
         ref={form}
         id={formId}
         action={action}
+        data-once=""
         className="flex flex-col gap-3 max-md:hidden md:max-lg:col-start-2 md:max-lg:row-start-5 md:max-lg:in-data-variants:row-start-6"
       >
         <input type="hidden" name="variant_id" value={variantId} />
