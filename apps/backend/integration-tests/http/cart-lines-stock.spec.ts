@@ -422,6 +422,16 @@ medusaIntegrationTestRunner({
           expect(await camera()).toEqual({ stocked: 20, reserved: 2 });
         });
 
+        it("sold on backorder: placed at once, with more reserved than there is", async () => {
+          await sellAnyway({ allow_backorder: true });
+          const cart = await cartOf([{ variant_id: cam, quantity: 5 }]);
+          const complete = await checkout(cart);
+          const held = hold(4_500);
+          expect((await complete()).data.type).toBe("order");
+          expect(held()).toBeDefined();
+          expect(await camera()).toEqual({ stocked: 3, reserved: 5 });
+        });
+
         it("a set to move to one location: try again (503), nothing reserved, then it is ordered", async () => {
           await twoLocations([2, 0], [2, 1]);
           const cart = await cartOf([{ variant_id: set, quantity: 1 }]);

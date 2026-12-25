@@ -188,32 +188,6 @@ function giveBack(free: Map<string, Map<string, number>>, own: Reserved[]) {
 }
 
 /**
- * Nothing to arrange: each line is at one location, and no location holds more reservations of
- * these products than it has pieces, so nothing was taken twice.
- */
-async function isSettled(container: MedusaContainer, own: Reserved[]) {
-  const at = new Map<string | null | undefined, string>();
-  for (const r of own) {
-    if ((at.get(r.line_item_id) ?? r.location_id) !== r.location_id) return false;
-    at.set(r.line_item_id, r.location_id);
-  }
-  const levels = await container
-    .resolve(Modules.INVENTORY)
-    .listInventoryLevels(
-      { inventory_item_id: [...new Set(own.map((r) => r.inventory_item_id))] },
-      { take: null },
-    );
-  return own.every((r) =>
-    levels.some(
-      (l) =>
-        l.inventory_item_id === r.inventory_item_id &&
-        l.location_id === r.location_id &&
-        Number(l.reserved_quantity) <= Number(l.stocked_quantity),
-    ),
-  );
-}
-
-/**
  * Medusa reserves every part of every line on its own, from the first location that has enough
  * for that part alone: two lines can take the same units, and a set's parts can end up at two
  * locations. This moves the reservations of an order's lines so that each line comes from one
@@ -229,17 +203,26 @@ export async function settleReservations<L extends StockLine>(
   lines: L[],
 ): Promise<Shortage<L>[]> {
   if (!salesChannelId) return [];
+  const variantIds = lines.flatMap((l) => l.variant_id ?? []);
   const reserved = await reservationsOf(container, lines);
-  if (!reserved.length || (await isSettled(container, reserved))) return [];
+  if (!reserved.length) return [];
+  const now = await readStock(container, salesChannelId, variantIds);
+  // Settled: each line at one location, and no more reserved there than it has.
+  const unsettled = lines.some((line) => {
+    if (!now.unitOf(line).size) return false;
+    const own = reserved.filter((x) => x.line_item_id === line.id);
+    return own.some(
+      (x) =>
+        x.location_id !== own[0]!.location_id ||
+        (now.free.get(x.location_id)?.get(x.inventory_item_id) ?? -1) < 0,
+    );
+  });
+  if (!unsettled) return [];
   const items = reserved.map((r) => r.inventory_item_id);
   // Alone on these products, so of two orders that together took too much the later one sees it.
   return withStockLock(container, items, async () => {
     const [{ free, unitOf }, own] = await Promise.all([
-      readStock(
-        container,
-        salesChannelId,
-        lines.flatMap((l) => l.variant_id ?? []),
-      ),
+      readStock(container, salesChannelId, variantIds),
       reservationsOf(container, lines),
     ]);
     giveBack(free, own);
