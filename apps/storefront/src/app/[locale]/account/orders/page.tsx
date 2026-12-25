@@ -69,7 +69,11 @@ export default async function OrdersPage({ params, searchParams }: Props) {
 
   return (
     <AccountShell locale={locale} customer={customer} active="orders" orders={all}>
-      {one(sp.again) === "failed" ? <Alert variant="warning">{t("againFailed")}</Alert> : null}
+      {one(sp.again) === "failed" ? (
+        <Alert variant="warning">{t("againFailed")}</Alert>
+      ) : one(sp.again) === "error" ? (
+        <Alert variant="error">{t("againError")}</Alert>
+      ) : null}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-h1 text-fg-primary">{t("orders")}</h1>
@@ -217,9 +221,8 @@ function OrderCard({
         </ButtonLink>
       ) : action === "invoice" ? (
         <ButtonLink
-          href={`/api/account/orders/${encodeURIComponent(o.id)}/invoice?locale=${locale}`}
+          href={`/api/account/orders/${encodeURIComponent(o.id)}/invoice?locale=${locale}&back=order`}
           variant="secondary"
-          download
           aria-label={t("invoiceFor", { number })}
         >
           {t("invoice")}
@@ -253,7 +256,20 @@ function OrderCard({
         <div className="flex min-w-0 items-center gap-3">
           <CartThumb src={o.thumbnail} card />
           <p className="flex min-w-0 flex-col gap-1">
-            <span className="truncate text-body text-fg-primary">{o.titles[0]}</span>
+            <span className="flex min-w-0 gap-1 text-body text-fg-primary">
+              <span className="truncate">{o.titles[0]}</span>
+              {o.titles.length > 1 ? (
+                <span className="shrink-0 text-fg-secondary">
+                  {t("orderMore", { count: o.titles.length - 1 })}
+                </span>
+              ) : null}
+            </span>
+            <span className="text-caption text-fg-secondary">
+              {t("orderMeta", {
+                date: formatOrderDate(o.placedAt, locale),
+                count: o.itemCount,
+              })}
+            </span>
             <span className="text-body text-fg-secondary">
               {method ? `${price} · ${method}` : price}
             </span>

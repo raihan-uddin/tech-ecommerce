@@ -340,6 +340,8 @@ Other keys: `stock {in_stock_min, out_of_stock_listing?}` (`last` | `natural` | 
 
 Their `notification.idempotency_key` (unique in Medusa) is `<template>:<fulfillment id>`, so each parcel gets each of these emails once; `notification.data` holds ids and the language only (`order_id`, `fulfillment_id`, `locale`).
 
+`order_edited` (issue 2089, `order-edited`; `customer_name`, `order_no`, `total`, `store_name`) is about one confirmed order edit: key `order-edited:<order id>:<order version>`, data `order_id`, `locale`, `version`.
+
 Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overwrites a key that exists; the admin edits it. `GET /store/settings/storefront` adds the delivery fees from the shipping options.
 
 ### 2.9 `rbac`: roles and permissions (#281–#291) · LAUNCH (minimal)
@@ -371,7 +373,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
 | | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
 | | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned by the daily job once the sign-in is more than two days ago (so within three days) |
-| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. At most 100 rows an hour, for the whole shop, on each of three counters: every row without a staff user whatever its action (`no_staff_user`), and `auth.login_failed` and `auth.password_reset_requested` of staff accounts; the rest of that hour is one row `auth.entries_left_out` per counter (`detail`: which and how many). Other rows of staff accounts are always written. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
+| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. At most 100 rows an hour, for the whole shop, on each counter: every row without a staff user whatever its action (`no_staff_user`), `auth.login_failed` of a staff account (a counter for each account), and `auth.password_reset_requested` of staff accounts; the rest of that hour is one row `auth.entries_left_out` per counter (`detail`: which and how many). Other rows of staff accounts are always written. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
 | | user_id, email_hash | text, null | the staff user; for an address that is no staff account only the keyed hash |
 | | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused), `switched_off` (`auth.login`: password or code right, but the account is switched off) |
 | | ip, user_agent | text, null | of whoever submitted the form |
@@ -387,6 +389,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 **Launch enforcement (minimal, lead decision 3 Dec):**
 - a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)
 - cost and margin stripped from every response, export and search document for roles without `cost.view`
+- a list answers only with data the role may view (`apps/backend/src/lib/rbac/answer-fields.ts`: a permission for each type; a new module, link or route needs its line there before anyone but the Owner sees it). `GET /ready` answers 503 with `staff_lists: "down"` when that check cannot work
 - 10 roles seeded; one role per user
 - Developer accounts are created **disabled**. The Owner enables one when support is needed (audited). This manual step stands in for the break-glass flow until after launch.
 

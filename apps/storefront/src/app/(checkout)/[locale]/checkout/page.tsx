@@ -226,6 +226,7 @@ export default async function CheckoutPage({ params }: Props) {
               pickup: pickupOn ? paymentOptions(payment.by_shipping.pickup) : [],
             }}
             paymentFailed={failed}
+            signedIn={account.signedIn}
             installationPhone={tBuilder("installationPhone")}
             packageInstallations={installations}
             // What the shopper typed for this cart comes first (it is read before a failed session

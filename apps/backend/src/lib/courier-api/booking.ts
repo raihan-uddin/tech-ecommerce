@@ -11,6 +11,7 @@ import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS, isOwnDelivery, parcelBooking } from "../couriers";
 import { isFailedAttempt, queueParcelStatusEmail } from "../email/delivery-status-emails";
 import { COD_PROVIDER } from "../seed-store";
+import { endEmptyChange } from "../order-empty-change";
 import { withOrderMetadataLock } from "../order-metadata";
 import { paymentFeeOf } from "../settings/schemas";
 import { ecourierProvider } from "./ecourier";
@@ -392,7 +393,7 @@ export function parcelOf(order: Pick<OrderRow, "display_id" | "fulfillments">, f
   };
 }
 
-type CodOrder = Pick<
+export type CodOrder = Pick<
   OrderRow,
   "fulfillments" | "payment_collections" | "summary" | "returns" | "version"
 > & {
@@ -907,6 +908,7 @@ export async function bookFulfilment(
   await withOrderMetadataLock(container, order.id, async () => {
     await refuseGone();
     if (!isNew) await audit();
+    await endEmptyChange(container, order.id, input.actor);
     await createOrderShipmentWorkflow(container).run({
       input: {
         order_id: order.id,
@@ -1020,8 +1022,12 @@ export async function refreshStatus(
         );
     }
     if (next === "delivered" && f.order?.id && !f.delivered_at) {
+      const orderId = f.order.id;
+      await withOrderMetadataLock(container, orderId, () =>
+        endEmptyChange(container, orderId, { user_id: null, role: null }),
+      );
       await markOrderFulfillmentAsDeliveredWorkflow(container).run({
-        input: { orderId: f.order.id, fulfillmentId: f.id },
+        input: { orderId, fulfillmentId: f.id },
       });
       await recordAuditWithRetry(container, {
         actor: { user_id: null, role: null },

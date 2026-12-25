@@ -465,10 +465,12 @@ export default async function CartPage({ params, searchParams }: Props) {
                   expired: t("couponExpired"),
                   minimum: t("couponMinimum", { amount: "{amount}" }),
                   notApplicable: t("couponNotApplicable"),
+                  buyGet: t("couponBuyGet"),
                   login: t("couponLogin"),
                   quotation: t("couponQuotation"),
                   rate: t("couponRate"),
                   failed: t("error"),
+                  dropped: t("couponDropped", { code: "{code}" }),
                 }}
               />
             </>

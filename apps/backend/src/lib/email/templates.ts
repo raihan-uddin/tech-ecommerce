@@ -1,5 +1,6 @@
 import { formatPrice } from "./format";
 import type { EmailMessage } from "./brevo";
+import type { LineChange, OrderEdit } from "./order-edit";
 
 /**
  * Order email templates, EN + বাংলা (#487). Words follow docs/l10n/glossary.md §4; digits are
@@ -44,6 +45,8 @@ export type OrderEmailData = {
     }[];
     subtotal: number;
     shipping_total: number;
+    /** The order has a delivery method: only then does a delivery charge of 0 read "Free". */
+    delivery_method?: boolean;
     /** The online-payment fee (issue 494); null when the order has none. */
     payment_fee?: { amount: number; percent: number } | null;
     /** What a coupon took off the items (issue 912); 0 or absent when the order has none. */
@@ -64,14 +67,17 @@ export type OrderEmailData = {
   own_delivery?: boolean;
   /**
    * Parcel status emails (issue 508): parcel `n` of `count`, and the cash it collects (0 =
-   * nothing, null = not certain: neither is ever written). `partial`: it is the only parcel so far and other units of the order are not packed yet.
+   * nothing, null = not certain: the email names no amount). `partial`: it is the only parcel so far and other units of the order are not packed yet.
    */
   parcel?: PartOf & { cod_amount: number | null };
+  /** Order edited (issue 2089). */
+  edit?: OrderEdit;
 };
 type PartOf = { n: number; count: number; partial?: boolean };
 
 export const TEMPLATES = [
   "order-placed",
+  "order-edited",
   "order-shipped",
   "order-out-for-delivery",
   "order-delivered",
@@ -91,6 +97,21 @@ const T = {
     callToConfirm: "We'll call you to confirm your order before we send it.",
     tellWhenReady: "We'll tell you when your order is ready to collect at our showroom.",
     payCod: "Pay cash when it is delivered.",
+    payParcel: (amount: string) => `Please keep ${amount} in cash ready for this parcel.`,
+    editedSubject: (n: number) => `Your order #${n} was changed`,
+    editedHeading: "Your order was changed",
+    editedBody:
+      "We changed your order as shown below. If you did not agree to this, please contact us.",
+    editAdded: (n: number) => `added, quantity ${n}`,
+    editRemoved: "removed",
+    editQuantity: (before: number, after: number) => `quantity now ${after} (was ${before})`,
+    editPrice: (before: string, after: string) => `price now ${after} (was ${before})`,
+    newTotal: "New total",
+    stillToPay: "Still to pay",
+    nothingToPay: "Nothing more to pay.",
+    askAboutPayment: "Please contact us about your payment.",
+    payPerParcel:
+      "Your order comes in more than one parcel. If you have to pay cash for a parcel, the email about it says how much.",
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
     ownShippedSubject: (n: number) => `Order #${n} is on its way`,
@@ -131,6 +152,7 @@ const T = {
     returnedItems: "Returned items",
     adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
+    free: "Free",
     paymentFee: "Payment fee",
     total: "Total",
     deliveryMethod: "Delivery method",
@@ -233,6 +255,21 @@ const T = {
     callToConfirm: "পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব।",
     tellWhenReady: "অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে জানাব।",
     payCod: "পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।",
+    payParcel: (amount: string) => `এই পার্সেলের জন্য ${amount} ক্যাশ প্রস্তুত রাখুন।`,
+    editedSubject: (n: number) => `অর্ডার #${n}-এ পরিবর্তন করা হয়েছে`,
+    editedHeading: "আপনার অর্ডারে পরিবর্তন করা হয়েছে",
+    editedBody:
+      "আমরা আপনার অর্ডারে নিচের পরিবর্তনগুলো করেছি। আপনি এতে রাজি না থাকলে আমাদের সাথে যোগাযোগ করুন।",
+    editAdded: (n: number) => `যোগ করা হয়েছে, পরিমাণ ${n}`,
+    editRemoved: "বাদ দেওয়া হয়েছে",
+    editQuantity: (before: number, after: number) => `পরিমাণ এখন ${after} (আগে ছিল ${before})`,
+    editPrice: (before: string, after: string) => `দাম এখন ${after} (আগে ছিল ${before})`,
+    newTotal: "নতুন মোট",
+    stillToPay: "দেওয়া বাকি",
+    nothingToPay: "আর কোনো টাকা দিতে হবে না।",
+    askAboutPayment: "পেমেন্টের বিষয়ে আমাদের সাথে যোগাযোগ করুন।",
+    payPerParcel:
+      "আপনার অর্ডারটি একাধিক পার্সেলে আসবে। কোনো পার্সেলের জন্য ক্যাশ দিতে হলে কত টাকা, তা সেই পার্সেলের ইমেইলে লেখা থাকবে।",
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
@@ -274,6 +311,7 @@ const T = {
     returnedItems: "ফেরত দেওয়া পণ্য",
     adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
+    free: "ফ্রি",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
     deliveryMethod: "ডেলিভারি পদ্ধতি",
@@ -442,9 +480,16 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
     ...(o.returned
       ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])
       : []),
-    ...(o.fulfilment === "delivery"
-      ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
-      : []),
+    // Free delivery reads "Free", as on the confirmation page (issue 2106), not ৳0: only for an
+    // order with a delivery method whose charge is exactly 0. Any other amount that is not a
+    // charge has no line.
+    ...(o.fulfilment !== "delivery"
+      ? []
+      : o.shipping_total > 0
+        ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
+        : o.shipping_total === 0 && o.delivery_method
+          ? ([[t.deliveryCharge, t.free]] as [string, string][])
+          : []),
     ...(o.payment_fee
       ? ([[`${t.paymentFee} (${o.payment_fee.percent}%)`, formatPrice(o.payment_fee.amount)]] as [
           string,
@@ -506,14 +551,39 @@ function parcel(t: Strings, data: OrderEmailData): Block[] {
   ];
 }
 
+/** One changed line: the product, and what is different now. */
+function changeRow(t: Strings, c: LineChange): [string, string] {
+  const { before, after } = c.quantity;
+  if (after === null) return [c.title, t.editRemoved];
+  if (before === null) return [c.title, t.editAdded(after)];
+  return [
+    c.title,
+    [
+      before !== after && t.editQuantity(before, after),
+      c.price && t.editPrice(formatPrice(c.price.before), formatPrice(c.price.after)),
+    ]
+      .filter(Boolean)
+      .join(", "),
+  ];
+}
+
+/** The sentence about paying. Not certain, or paid more than the total: the customer asks us. */
+function editPayment(t: Strings, data: OrderEmailData): string | null {
+  const { to_pay, parcels } = data.edit!;
+  if (to_pay === null || to_pay < 0) return t.askAboutPayment;
+  if (to_pay === 0) return t.nothingToPay;
+  return data.order.payment === "cod" && parcels > 1 ? t.payPerParcel : null;
+}
+
 /**
- * The cash sentence of "out for delivery": only for the parcel that collects it. Left out when this
- * parcel collects nothing (0) and when the store is not certain (null).
+ * The cash sentence of "shipped" and "out for delivery": the amount for the parcel that collects it,
+ * nothing for one that collects nothing (0), and "contact us" when the store is not certain (null).
  */
 function parcelCash(t: Strings, data: OrderEmailData): string | null {
   const p = data.parcel;
-  if (data.order.payment !== "cod" || (p && !p.cod_amount)) return null;
-  return t.payCod;
+  if (data.order.payment !== "cod" || !p || p.cod_amount === 0) return null;
+  if (p.cod_amount === null) return t.askAboutPayment;
+  return t.payParcel(formatPrice(p.cod_amount));
 }
 
 /** Subject, HTML and text for one template. Staff alerts are always in English. */
@@ -551,15 +621,46 @@ export function renderEmail(
         ],
         data.store,
       );
-    case "order-shipped":
+    case "order-edited": {
+      if (!data.edit) throw new Error("Email has no order edit");
+      const { changes, to_pay } = data.edit;
+      const pay = editPayment(t, data);
+      return render(
+        locale,
+        t.editedSubject(o.display_id),
+        [
+          { h: t.editedHeading },
+          { p: t.editedBody },
+          ...(changes.length ? [{ rows: changes.map((c) => changeRow(t, c)) }] : []),
+          {
+            rows: [
+              [t.newTotal, formatPrice(o.total)],
+              ...(to_pay !== null && to_pay > 0
+                ? ([[t.stillToPay, formatPrice(to_pay)]] as [string, string][])
+                : []),
+            ],
+          },
+          ...(pay ? [{ p: pay }] : []),
+          ...contact(t, data.store, false),
+        ],
+        data.store,
+      );
+    }
+    case "order-shipped": {
+      const cash = parcelCash(t, data);
       return render(
         locale,
         data.own_delivery ? t.ownShippedSubject(o.display_id) : t.shippedSubject(o.display_id),
         data.own_delivery
-          ? [{ h: t.ownShippedHeading }, { p: t.ownShippedBody }, ...parcel(t, data)]
-          : [{ h: t.shippedHeading }, ...parcel(t, data)],
+          ? [
+              { h: t.ownShippedHeading },
+              { p: [t.ownShippedBody, cash].filter(Boolean).join(" ") },
+              ...parcel(t, data),
+            ]
+          : [{ h: t.shippedHeading }, ...(cash ? [{ p: cash }] : []), ...parcel(t, data)],
         data.store,
       );
+    }
     // Parcel status emails (issue 508): the same rows as the shipped email, then the hotline.
     case "order-out-for-delivery":
       return render(
