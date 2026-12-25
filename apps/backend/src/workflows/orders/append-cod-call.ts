@@ -56,7 +56,10 @@ const appendCodCallStep = createStep(
   },
 );
 
-/** Appends one call and writes the audit entry (fail-closed: no entry, no change). */
+/**
+ * Appends one call and writes the audit entry (fail-closed: no entry, no change). The entry has the
+ * outcome and the time, never the note's text (see append-staff-note.ts).
+ */
 export const appendCodCallWorkflow = createWorkflow("append-cod-call", (input: Input) => {
   const result = appendCodCallStep(input);
   recordAuditStep(
@@ -66,7 +69,7 @@ export const appendCodCallWorkflow = createWorkflow("append-cod-call", (input: I
       entity_type: "order",
       entity_id: result.order_id,
       before: null,
-      after: result.call,
+      after: { outcome: result.call.outcome, at: result.call.at },
     })),
   );
   return new WorkflowResponse(result);

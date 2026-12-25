@@ -9,7 +9,8 @@ import { getOrderDetail, requireCustomer } from "../../../../../../lib/account.t
 import { requestReturn } from "../../../../../../lib/actions/account.ts";
 import { backendClientHeaders } from "../../../../../../lib/backend-headers.ts";
 import { href } from "../../../../../../lib/catalog/categories.ts";
-import { hasContentPage, returnFormNote } from "../../../../../../lib/content.ts";
+import { returnFormNote } from "../../../../../../lib/content.ts";
+import { linkablePages } from "../../../../../../lib/data/cms-pages.ts";
 import { getReturnInfo } from "../../../../../../lib/order-return.ts";
 import { routes } from "../../../../../../lib/routes.ts";
 
@@ -37,6 +38,7 @@ export default async function ReturnRequestPage({ params }: Props) {
   const { tracking } = await getOrderDetail(locale, path, id);
   const info = await getReturnInfo(id, await backendClientHeaders());
   if (!info?.eligible) redirect(localePath(orderPath, locale));
+  const linkable = await linkablePages(locale);
   const [t, tAccount, messages] = await Promise.all([
     getTranslations({ locale, namespace: "returnRequest" }),
     getTranslations({ locale, namespace: "account" }),
@@ -70,9 +72,7 @@ export default async function ReturnRequestPage({ params }: Props) {
               label: (locale === "bn" && r.label.bn) || r.label.en,
             }))}
             backHref={orderHref}
-            policyHref={
-              hasContentPage("warranty", locale) ? href(routes.warranty, locale) : undefined
-            }
+            policyHref={linkable("warranty") ? href(routes.warranty, locale) : undefined}
             policyCondition={returnFormNote(locale)}
             request={requestReturn.bind(null, id)}
           />

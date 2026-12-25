@@ -200,6 +200,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
             />
           </div>
           <Switch
+            className="shrink-0"
             id="merchant_feed"
             checked={extra.merchant_feed}
             disabled={!canEdit}
@@ -217,6 +218,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
             />
           </div>
           <Switch
+            className="shrink-0"
             id="seo_noindex"
             checked={noindex}
             disabled={!canNoindex}

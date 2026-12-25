@@ -517,6 +517,70 @@ medusaIntegrationTestRunner({
         }
       });
 
+      it("one use per email address, in whatever letters it is typed or kept (issue 2050)", async () => {
+        await createCoupon("ONCEMAIL", {
+          campaign: {
+            name: "Once per email",
+            campaign_identifier: "once-per-email",
+            budget: { type: "use_by_attribute", attribute: "customer_email", limit: 1 },
+          },
+        });
+        const items = [{ variant_id: (await productAt(5000)).variantId, quantity: 1 }];
+        const emailOf = async (cartId: string) =>
+          (await getContainer().resolve(Modules.CART).retrieveCart(cartId)).email;
+        const tryCode = async (cartId: string, headers: object = store) => {
+          const res = await apply(cartId, "ONCEMAIL", headers);
+          return res.status === 200 ? "applied" : res.data.code;
+        };
+
+        // Typed when the cart is made, and typed later at checkout.
+        const first = await cartWith(items, { email: "Guest.One@Example.TEST" });
+        expect(await emailOf(first)).toBe("guest.one@example.test");
+        expect(await tryCode(first)).toBe("applied");
+        await chooseDelivery(first);
+        expect((await placeCod(first)).discount_total).toBe(500);
+        const second = await cartWith(items, { email: undefined });
+        await api.post(
+          `/store/carts/${second}`,
+          { email: "GUEST.ONE@example.test" },
+          { headers: store },
+        );
+        expect(await emailOf(second)).toBe("guest.one@example.test");
+        expect(await tryCode(second)).toBe("coupon_not_applicable");
+
+        // The coupon is on the cart already when the used address is typed: it goes.
+        const swapped = await cartWith(items, { email: "other@example.test" });
+        expect(await tryCode(swapped)).toBe("applied");
+        await api.post(
+          `/store/carts/${swapped}`,
+          { email: "Guest.One@example.test" },
+          { headers: store },
+        );
+        expect(await read(swapped)).toMatchObject({ discount: 0 });
+
+        // An account whose record has capitals: its own cart, and a guest's cart at sign-in.
+        const customer = await newCustomer(api, store, "guest.one@example.test");
+        const customers = getContainer().resolve(Modules.CUSTOMER);
+        const [record] = await customers.listCustomers({
+          email: "guest.one@example.test",
+          has_account: true,
+        });
+        await customers.updateCustomers(record!.id, { email: "Guest.One@Example.test" });
+        const own = (
+          await api.post(
+            "/store/carts",
+            { region_id: regionId, items },
+            { headers: customer.headers },
+          )
+        ).data.cart.id as string;
+        expect(await emailOf(own)).toBe("guest.one@example.test");
+        expect(await tryCode(own, customer.headers)).toBe("coupon_not_applicable");
+        const taken = await cartWith(items, { email: undefined });
+        await api.post(`/store/carts/${taken}/customer`, {}, { headers: customer.headers });
+        expect(await emailOf(taken)).toBe("guest.one@example.test");
+        expect(await tryCode(taken, customer.headers)).toBe("coupon_not_applicable");
+      });
+
       it("a code reaches a cart only through the coupon route", async () => {
         await createCoupon("SAVE10");
         const camera = await productAt(5000);

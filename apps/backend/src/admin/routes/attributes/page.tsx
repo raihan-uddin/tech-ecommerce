@@ -392,11 +392,12 @@ const AttributesPage = () => {
   const canEdit = can("catalogue.edit");
   const q = useQuery({
     queryKey: ["attributes"],
-    queryFn: () => apiGet<{ attributes: Attribute[] }>("/admin/attributes"),
+    queryFn: () => apiGet<{ attributes: Attribute[]; read_only: string[] }>("/admin/attributes"),
     enabled: allowed,
   });
   if (!isLoading && !allowed) return <NoAccess />;
   const rows = q.data?.attributes ?? [];
+  const readOnly = q.data?.read_only ?? [];
 
   return (
     <Container className="divide-y p-0">
@@ -427,7 +428,7 @@ const AttributesPage = () => {
           {rows.map((a) => (
             <Table.Row key={a.id}>
               <Table.Cell>
-                {canEdit ? (
+                {canEdit && !readOnly.includes(a.id) ? (
                   <button
                     type="button"
                     className="text-left hover:underline"

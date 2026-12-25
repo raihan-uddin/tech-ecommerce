@@ -8,10 +8,10 @@ Status: **foundation in PR for #1303** (16 Dec 2026). Owner decision 15 Dec 2026
 
 | Check | Result | Source |
 |---|---|---|
-| Latest Payload 3.x | **3.96.0** (10 Dec 2026). 4.0 is still beta (4.0.0-beta.14): not used | `npm view payload dist-tags`; https://github.com/payloadcms/payload/releases |
-| Next.js range of `@payloadcms/next@3.96.0` | `>=16.4.5 <17` (we run **16.5.0**) | `npm view @payloadcms/next@3.96.0 peerDependencies` |
-| React range of the Lexical editor | `^19.3.1` (we run 19.3.1) | `npm view @payloadcms/richtext-lexical@3.96.0 peerDependencies` |
-| Node | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` (image: 26.14.0) | `npm view payload@3.96.0 engines`; https://payloadcms.com/docs/getting-started/installation |
+| Latest Payload 3.x | **3.97.0** (16 Dec 2026; checked again 24 Dec). 4.0 is still beta (4.0.0-beta.15): not used | `npm view payload dist-tags`; https://github.com/payloadcms/payload/releases |
+| Next.js range of `@payloadcms/next@3.97.0` | `>=16.4.5 <17` (we run **16.5.3**) | `npm view @payloadcms/next@3.97.0 peerDependencies` |
+| React range of the Lexical editor | `^19.3.1` (we run 19.3.1) | `npm view @payloadcms/richtext-lexical@3.97.0 peerDependencies` |
+| Node | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` (image: 26.14.0) | `npm view payload@3.97.0 engines`; https://payloadcms.com/docs/getting-started/installation |
 | Existing app | Supported: the `(payload)` route group needs its own `<html>`; our root layout is already a pass-through (`[locale]/layout.tsx` renders `<html>`), so nothing moves | https://payloadcms.com/docs/getting-started/installation, https://payloadcms.com/docs/admin/overview |
 | Cache Components | Still "not guaranteed"; ours stays off (ADR 0006) | installation docs |
 
@@ -137,3 +137,10 @@ Phase 4 moves them: an import script reads each client's Markdown and creates Pa
    - `PAYLOAD_S3_ENDPOINT`, `PAYLOAD_S3_BUCKET`, `PAYLOAD_S3_ACCESS_KEY_ID`, `PAYLOAD_S3_SECRET_ACCESS_KEY`, `PAYLOAD_S3_FILE_URL`
    - optional: `STOREFRONT_CMS_MEM_LIMIT` (default 1024m), `STOREFRONT_CMS_HEAP_MB` (default 640)
    - `PAYLOAD_SERVER_URL`, `PAYLOAD_ENABLED` and `PAYLOAD_ADMIN` are set by compose for `storefront-cms`; nothing to add.
+
+**Staging run with real R2, before the CMS is switched on for any shop.** CI tries images against MinIO only.
+
+- [ ] With all five `PAYLOAD_S3_*` values set: no `CMS image storage: …` line in `dc logs storefront-cms`, and no warning at the end of the deploy.
+- [ ] In the admin: upload an image, crop it, duplicate it, delete it. The files appear in and disappear from the bucket; the public addresses work.
+- [ ] Deploy again: the images are still there.
+- [ ] Take one image through every step of "Deleting an image for privacy or legal reasons" (`docs/runbooks/deploy.md`).

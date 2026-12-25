@@ -1,6 +1,6 @@
 # UAT script: the pre-launch Cloudflare Access lock
 
-Issue #628. Before launch the whole shop sits behind Cloudflare Access: only people whose email is on the list can open it. At launch the lock is taken off the shop and stays on the admin. This script proves both states. Steps to take the lock off: [go-live-arvex.md](../runbooks/go-live-arvex.md). Background: [cloudflare-access.md](../runbooks/cloudflare-access.md).
+Issue #628. Before launch the whole shop sits behind Cloudflare Access: only people whose email is on the list can open it. At launch the lock is taken off the shop and stays on the admin. This script proves both states. Steps to take the lock off: [go-live.md](../runbooks/go-live.md). Background: [cloudflare-access.md](../runbooks/cloudflare-access.md).
 
 Variables: `{SHOP}`, `{ADMIN}`, `{CMS}`, `{API}` (`https://api.<domain>`) as in [README.md](README.md).
 

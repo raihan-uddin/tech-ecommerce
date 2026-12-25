@@ -35,7 +35,7 @@ import {
 import { toCardProduct } from "../../../../lib/catalog/products.ts";
 import { getBrandBestSellers } from "../../../../lib/data/brand-best-sellers.ts";
 import { listCategories } from "../../../../lib/data/categories.ts";
-import { listBrands } from "../../../../lib/data/facets.ts";
+import { readBrands } from "../../../../lib/data/facets.ts";
 import { catalogProducts } from "../../../../lib/data/catalog-memory.ts";
 import { getFilterPages } from "../../../../lib/data/filter-pages.ts";
 import { getCardProductsByHandles } from "../../../../lib/data/products.ts";
@@ -78,7 +78,7 @@ function hubProduct(p: SitemapProduct): BrandHubProduct {
 const loadBrand = cache(async (locale: Locale, key: string) => {
   const [handle, query] = JSON.parse(key) as [string, Awaited<Props["searchParams"]>];
   const state = parseListing(query);
-  const brand = (await listBrands()).find((b) => b.handle === handle);
+  const brand = (await readBrands()).find((b) => b.handle === handle);
   if (!state || !brand) notFound();
   const listing = await listBrand(handle, state, isCleanQuery(query));
   // No products at all: no page. "In stock only" with none in stock keeps the page.

@@ -279,7 +279,9 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
       });
       return deny(req, res, "Your role can change stock at your own location only.");
     }
-    if ("blocked" in need) return deny(req, res, need.blocked);
+    if ("blocked" in need) {
+      return deny(req, res, (access.role === OWNER_ROLE && need.ownerReads) || need.blocked);
+    }
     return "owner" in need
       ? deny(req, res, "Only the Owner can do this.")
       : deny(req, res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));

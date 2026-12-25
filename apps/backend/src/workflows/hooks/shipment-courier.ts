@@ -22,7 +22,7 @@ export function courierName(value: unknown): string | null {
 
 createOrderShipmentWorkflow.hooks.shipmentCreated(
   async ({ shipment, additional_data }, { container }) => {
-    const cod_amount = await codToSave(container, shipment.id);
+    const cod = await codToSave(container, shipment.id);
     const fulfillments = container.resolve(Modules.FULFILLMENT);
     const current = await fulfillments.retrieveFulfillment(shipment.id, {
       select: ["id", "metadata"],
@@ -30,7 +30,7 @@ createOrderShipmentWorkflow.hooks.shipmentCreated(
     const typed = courierName(additional_data?.courier);
     const courier = bookedCourier(current) ?? (isOwnDelivery(typed) ? OWN_DELIVERY : typed);
     const carried_by = courier === OWN_DELIVERY ? courierName(additional_data?.carried_by) : null;
-    if (!courier && cod_amount === null) return new StepResponse(undefined, null);
+    if (!courier && cod.cod_amount === undefined) return new StepResponse(undefined, null);
     const previous = (current.metadata ?? null) as Record<string, unknown> | null;
     await fulfillments.updateFulfillment(shipment.id, {
       metadata: {
@@ -38,8 +38,8 @@ createOrderShipmentWorkflow.hooks.shipmentCreated(
         ...(courier && { courier }),
         ...(carried_by && { carried_by }),
         // With its amount known, an earlier booking attempt without an answer is settled too.
-        ...(cod_amount !== null && { cod_amount }),
-        ...(cod_amount !== null && previous?.courier_booking_pending
+        ...cod,
+        ...(typeof cod.cod_amount === "number" && previous?.courier_booking_pending
           ? { courier_booking_pending: null }
           : {}),
       },

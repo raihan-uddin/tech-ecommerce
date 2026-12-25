@@ -35,23 +35,34 @@ const FREE_MS = 50;
 
 /**
  * Runs `job` alone on these inventory items: read the stock levels inside it, then write. Run a
- * whole workflow in it, so its compensation is covered too. Keys are taken one at a time in
- * sorted order (the locking providers take a list of keys in the order given, or all at once,
- * and keep what they got while they wait), so two writes that share items cannot deadlock.
- * Throws StockBusyError (409) when the items cannot all be taken after waiting WAIT_MS in all.
+ * whole workflow in it, so its compensation is covered too. Throws StockBusyError (409) when the
+ * items cannot all be taken after waiting WAIT_MS in all.
  */
-export async function withStockLock<T>(
+export const withStockLock = <T>(
   container: MedusaContainer,
   inventoryItemIds: string[],
   job: () => Promise<T>,
+): Promise<T> => withLocks(container, inventoryItemIds, job, () => new StockBusyError());
+
+/**
+ * Runs `job` while holding all `ids`. Keys are taken one at a time in sorted order (the locking
+ * providers take a list of keys in the order given, or all at once, and keep what they got while
+ * they wait), so two jobs that share keys cannot deadlock. Throws `busy()` when they cannot all be
+ * taken after waiting WAIT_MS in all; `job` has not started then.
+ */
+export async function withLocks<T>(
+  container: MedusaContainer,
+  ids: string[],
+  job: () => Promise<T>,
+  busy: () => Error,
 ): Promise<T> {
   const locking = container.resolve(Modules.LOCKING);
-  const keys = [...new Set(inventoryItemIds)].sort();
+  const keys = [...new Set(ids)].sort();
   let waited = 0;
   let started = false;
   const run = keys.reduceRight<() => Promise<T>>(
     (inner, key) => () => {
-      if (waited >= WAIT_MS) throw new StockBusyError();
+      if (waited >= WAIT_MS) throw busy();
       const asked = Date.now();
       const taken = () => {
         const took = Date.now() - asked;
@@ -68,6 +79,6 @@ export async function withStockLock<T>(
   try {
     return await run();
   } catch (err) {
-    throw started ? err : new StockBusyError();
+    throw started ? err : busy();
   }
 }

@@ -164,6 +164,7 @@ function PageFields({
           />
         </div>
         <Switch
+          className="shrink-0"
           id={`${id}_published`}
           checked={draft.published}
           disabled={disabled}

@@ -120,6 +120,36 @@ medusaIntegrationTestRunner({
         throw new Error("The import did not write both products");
       };
 
+      /**
+       * Imports the new products of these lines and then the existing ones: one file holds only one
+       * kind (issue 1964), and one import runs at a time.
+       */
+      const importLines = async (path: string, headers: Headers, content: string) => {
+        const [header, ...lines] = content.split("\n");
+        const summaries: unknown[] = [];
+        for (const file of [
+          lines.filter((line) => line.startsWith(",")),
+          lines.filter((line) => !line.startsWith(",")),
+        ]) {
+          const upload = await routes[path]!(
+            api as Api,
+            headers,
+            [header, ...file].join("\n"),
+            getContainer(),
+          );
+          expect(upload.status).toBe(202);
+          summaries.push(upload.data.summary);
+          let status = 409;
+          for (let i = 0; i < 100 && status === 409; i++) {
+            if (i) await new Promise((r) => setTimeout(r, 100));
+            const url = `${path}/${upload.data.transaction_id}/confirm`;
+            status = (await api.post(url, {}, { headers, ...ok })).status;
+          }
+          expect(status).toBe(202);
+        }
+        return summaries;
+      };
+
       it.each(Object.keys(routes))(
         "%s strips them from new and existing products",
         async (path) => {
@@ -135,23 +165,17 @@ medusaIntegrationTestRunner({
             note: "before",
           });
 
-          const upload = await routes[path]!(
-            api as Api,
+          const summaries = await importLines(
+            path,
             manager.headers,
             // The deprecated route's CSV reader turns a plain JSON cell into an object, which
             // the normaliser then drops; behind a no-break space the cell stays text and is read.
             csv(tag, existing.id, target.id, tag === "legacy" ? "\u00a0" : ""),
-            getContainer(),
           );
-          expect(upload.status).toBe(202);
-          expect(upload.data.summary).toEqual({ toCreate: 1, toUpdate: 1 });
-
-          const confirm = await api.post(
-            `${path}/${upload.data.transaction_id}/confirm`,
-            {},
-            { headers: manager.headers, ...ok },
-          );
-          expect(confirm.status).toBe(202);
+          expect(summaries).toEqual([
+            { toCreate: 1, toUpdate: 0 },
+            { toCreate: 0, toUpdate: 1 },
+          ]);
 
           // Other columns of the row are written; the stored successor values stay as they were.
           const { created, updated } = await imported(
@@ -172,15 +196,19 @@ medusaIntegrationTestRunner({
             content_status: "unique",
           });
 
-          // One entry for the whole file, by the person who uploaded it (issue 1627).
+          // One entry for each file, by the person who uploaded it (issue 1627).
           const entries = await stripAudits();
-          expect(entries).toHaveLength(1);
-          expect(entries[0]).toMatchObject({
-            actor_user_id: manager.user.id,
-            actor_role: "manager",
-            entity_type: "products",
-            after: { count: 2, handles: [`imported-${tag}`, `existing-${tag}`] },
-          });
+          expect(entries).toHaveLength(2);
+          for (const handle of [`imported-${tag}`, `existing-${tag}`]) {
+            expect(entries).toContainEqual(
+              expect.objectContaining({
+                actor_user_id: manager.user.id,
+                actor_role: "manager",
+                entity_type: "products",
+                after: expect.objectContaining({ count: 1, handles: [handle] }),
+              }),
+            );
+          }
         },
       );
 
@@ -217,23 +245,15 @@ medusaIntegrationTestRunner({
         const before = { manufacturer_discontinued: true, in_stock_min: 3, note: "before" };
         const existing = await make("existing-empty", before);
 
-        const upload = await routes[path as string]!(
-          api as Api,
+        await importLines(
+          path as string,
           manager.headers,
           [
             HEADER,
             `,imported-empty,Imported,draft,,One,Size,One`,
             `${existing.id},existing-empty,Renamed,published,${jsonCell(value, legacy ? "\u00a0" : "")},One,Size,One`,
           ].join("\n"),
-          getContainer(),
         );
-        expect(upload.status).toBe(202);
-        const confirm = await api.post(
-          `${path}/${upload.data.transaction_id}/confirm`,
-          {},
-          { headers: manager.headers, ...ok },
-        );
-        expect(confirm.status).toBe(202);
 
         const { updated } = await imported("imported-empty", existing.id, "Renamed");
         expect(updated.metadata).toEqual(before);
@@ -270,8 +290,8 @@ medusaIntegrationTestRunner({
             ]);
             ids[handle] = p!.id;
           }
-          const upload = await routes[path]!(
-            api as Api,
+          await importLines(
+            path,
             manager.headers,
             [
               "Product Id,Product Handle,Product Title,Product Status,Product Description,Product Metadata,Variant Title,Variant Option 1 Name,Variant Option 1 Value",
@@ -281,15 +301,7 @@ medusaIntegrationTestRunner({
               ),
               `,imported-marks,Imported,draft,Words.,,One,Size,One`,
             ].join("\n"),
-            getContainer(),
           );
-          expect(upload.status).toBe(202);
-          const confirm = await api.post(
-            `${path}/${upload.data.transaction_id}/confirm`,
-            {},
-            { headers: manager.headers, ...ok },
-          );
-          expect(confirm.status).toBe(202);
           await imported("imported-marks", ids.changed!, "changed new");
           const read = async (h: string) => {
             const p = await products().retrieveProduct(ids[h]!);
