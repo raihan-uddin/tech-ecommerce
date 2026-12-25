@@ -206,7 +206,7 @@ There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on 
 - **New product cheaper:** collect nothing. The Owner decides about the difference.
 - **New product dearer:** collect only the difference, plus the delivery charge if you added one for this parcel.
 
-**Exchange accepted after packing, but before the first parcel was sent or booked from our admin?** Then the first parcel collects the new total, and the replacement parcel collects nothing. Tell the customer when you call. Did you already print the label of the first parcel? Print it again. Was the first parcel already booked from our admin? Then both parcels say **Check with the office**: ask the Owner before one leaves.
+**Exchange accepted after packing, but before the first parcel was sent or booked from our admin?** Then the first parcel collects the new total, and the replacement parcel collects nothing. Tell the customer when you call. Did you already print the label of the first parcel? Print it again. Was the first parcel already booked from our admin? Then the labels of both parcels say **Check with the office**: ask the Owner before one leaves.
 
 **The label of the replacement parcel says "Check with the office"?** Then the shop cannot work out the amount by itself. This happens when the first parcel brought cash. Do not send the parcel yet:
 
