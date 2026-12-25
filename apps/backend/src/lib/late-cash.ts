@@ -97,15 +97,20 @@ export async function recordLateCash(
     const opened = (await readCash(container, orderId))!.open.find(isFor(payment_id))!;
     await captureCash(container, orderId, { payment_id: opened.id, amount }, actor);
   } catch (err) {
-    // No money was saved (`captureCash`): nothing may stay that "Mark as paid" or staff could record.
-    const left = (await readCash(container, orderId))!.open.filter(isFor(payment_id));
-    await closePayments(payments, left);
-    if (collection && !left.length) {
-      const status = PaymentCollectionStatus.CANCELED;
-      await payments.updatePaymentCollections(collection, { status });
+    const now = (await readCash(container, orderId))!;
+    const made = paymentsOf(now).filter((p) => p.payment_collection_id === collection);
+    if (!made.some((p) => p.captures?.length)) {
+      // No money was saved: nothing may stay that "Mark as paid" or staff could record.
+      await closePayments(payments, now.open.filter(isFor(payment_id)));
+      if (collection && !made.length) {
+        const status = PaymentCollectionStatus.CANCELED;
+        await payments.updatePaymentCollections(collection, { status });
+      }
+      if (err instanceof LookFirstError) return "look_first";
+      throw err;
     }
-    if (err instanceof LookFirstError) return "look_first";
-    throw err;
+    // The money was saved, and only looking at it afterwards failed (`captureCash`): it is recorded.
+    await bookCaptures(container, orderId, actor).catch(() => undefined);
   }
   await recordAuditWithRetry(container, {
     actor,
