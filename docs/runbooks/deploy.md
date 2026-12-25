@@ -32,6 +32,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
    - Reindex search if the release changed products, attributes or the indexed document: [search-reindex.md](search-reindex.md). Changed search settings are applied by the worker itself within five minutes.
    - **Launch check:** the storefront container must have `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` set (compose sets the host; the key comes from `MEILI_SEARCH_KEY` in the env file). Without them category pages silently use the Store API fallback and the spec facets (Resolution, Audio, price range) do not show. Check: open a camera category on the live shop and confirm the Resolution filter shows.
    - **Once per shop, after the first release with #1845 and #1921:** run the two read-only queries for cash orders ([half-cancelled-orders.md](half-cancelled-orders.md), sections 3 and 4) and send **both results to the Owner**, also when a list is empty. They change nothing. The results hold order numbers and amounts: do not put them on GitHub.
+   - **Once per shop, after the first release with "cash is recorded once" (#1921):** run the read-only query in [half-cancelled-orders.md](half-cancelled-orders.md), section 6, **right after the deploy, before staff record any cash**, in the same way.
    - Open the shop and the admin once. If error tracking is on, watch for new errors for 15 minutes.
    - **No internal headers** (Caddy strips them, `infra/caddy/Caddyfile`; CI checks Caddy alone, this checks the whole path). From any machine, through Cloudflare:
      ```sh
