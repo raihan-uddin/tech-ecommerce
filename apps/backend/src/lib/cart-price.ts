@@ -12,6 +12,7 @@ import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { isGatewayProvider } from "./payments/gateways";
+import { dropTakenCoupons, PRICES_CHANGED_TEXT, recheckDiscounts } from "./payments/kept-discount";
 
 /**
  * An order is placed at today's price, and the customer has seen it (issue 1814). Medusa keeps
@@ -30,7 +31,7 @@ import { isGatewayProvider } from "./payments/gateways";
 export const PRICE_CHANGED = "price_changed";
 export const LINES_UNAVAILABLE = "lines_unavailable";
 const MESSAGE = {
-  [PRICE_CHANGED]: "Prices in this cart have changed. Confirm today's total to continue.",
+  [PRICE_CHANGED]: PRICES_CHANGED_TEXT,
   [LINES_UNAVAILABLE]: "Some products in this cart are not sold now.",
 };
 
@@ -195,6 +196,10 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
       const { prices, unavailable } = await todaysPrices(container, before);
       if (unavailable.length) return refusal(LINES_UNAVAILABLE, { lines: unavailable.map(named) });
 
+      // A limited coupon whose last use is in another payment that is open: told here, so the
+      // customer reads why the total is another one.
+      if (codes(before).length) await dropTakenCoupons(container, cartId);
+
       const saved = savedPrices(before);
       let cart = before;
       const repriced = changesOf(before.items, saved, prices).length > 0;
@@ -254,6 +259,17 @@ export async function cartPriceGuard(
       filters: { id: req.params.id! },
     });
     const cartId = (data[0] as { cart?: { id?: string } | null } | undefined)?.cart?.id;
+    // A coupon that ended, or one kept for an earlier payment only.
+    if (cartId && (await recheckDiscounts(req.scope, cartId))) {
+      return void res.status(409).json(refusal(PRICE_CHANGED, { changes: [] }).body);
+    }
+    // A limited coupon whose last use is in another payment that is open.
+    const [coupon_removed] = cartId ? await dropTakenCoupons(req.scope, cartId) : [];
+    if (coupon_removed) {
+      return void res
+        .status(409)
+        .json(refusal(PRICE_CHANGED, { changes: [], coupon_removed }).body);
+    }
     const problem = cartId ? await priceProblem(req.scope, cartId) : null;
     if (problem) return void res.status(problem.status).json(problem.body);
     next();

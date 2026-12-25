@@ -189,4 +189,14 @@ sed -i 's/^[0-9]* search-reindex$/1 search-reindex/' "$T/env/log-alerts.own-sent
 run $((before + 2)) "after an hour it is emailed again, also when the first try could not be sent"
 grep -qx 'search-reindex' "$T/sent/mail.$((before + 1))" || fail "the job's name is not in the email"
 
+# A product the search index refuses for about an hour (apps/backend/src/lib/search/gather.ts):
+# one "[jobs] ALERT" line with its id, emailed like a failed event.
+before=$(mails)
+echo '{"level":"error","message":"[jobs] ALERT search: a product cannot be indexed after 7 tries: ids=prod_01TEST"}' > "$FAKE_LOG"
+run $((before + 1)) "a product the search refuses for an hour: one email"
+grep -qF 'search: a product cannot be indexed after 7 tries: ids=prod_01TEST' "$T/sent/mail.$before" \
+  || fail "the refused product is not in the email"
+echo '{"level":"warn","message":"[search] a product that cannot be indexed (try 3): prod_01TEST: someone@example.test"}' > "$FAKE_LOG"
+run $((before + 1)) "its other tries are warnings: quiet"
+
 echo "log-alerts.sh: all checks passed"

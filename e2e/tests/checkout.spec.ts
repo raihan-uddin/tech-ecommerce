@@ -545,6 +545,7 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   const phone = newPhone();
   await toCheckout(page, isMobile);
   await contact(page, phone);
+  await page.getByLabel("Email (optional)").fill("rahim@example.com");
   await page.getByRole("radio", { name: /Store Pickup/ }).check();
   await expect(page.getByLabel("Division")).toBeHidden();
   await expect(page.getByRole("radio", { name: /Pay at showroom/ })).toBeChecked();
@@ -559,6 +560,12 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   ).toBeVisible();
   await expect(
     page.getByText(`We'll call ${phone} when your order is ready to collect.`),
+  ).toBeVisible();
+  // A pickup is never "sent" (issue 2106).
+  await expect(
+    page.getByText(
+      "A confirmation is on its way to rahim@example.com. We will email you when your order is ready to collect.",
+    ),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Our showroom" })).toBeVisible();
   // A pickup order is never shipped or delivered: its own three steps.
@@ -686,6 +693,66 @@ for (const bn of [false, true]) {
     expect(orders.map((o) => o.total)).toEqual([6400]);
   });
 }
+
+test("issue 2106: the shopper's own reload keeps what was typed, and says nothing about it", async ({
+  page,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await toCheckout(page, isMobile);
+  await contact(page, phone);
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await address(page, "dhaka");
+  await page.getByLabel("Special instructions").fill("Call before 5 PM");
+  await page.reload();
+  await expect(page.getByLabel("Full name")).toHaveValue("Rahim Ahmed");
+  await expect(page.getByLabel("Mobile number")).toHaveValue(phone);
+  await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4, Section 10");
+  await expect(page.getByLabel("Special instructions")).toHaveValue("Call before 5 PM");
+  // Not the note of a page that loaded again by itself, and the terms are not ticked for them.
+  await expect(page.getByLabel(/I agree to the/)).not.toBeChecked();
+  await expect(page.getByText(/has not been placed yet/)).toHaveCount(0);
+  // Kept for a reload only. Left for another address and opened again directly: empty.
+  await page.goto(`${MOCK}/__mock/orders?phone=0`);
+  await page.goto("/checkout");
+  // Long enough for the page to have put kept details back, if it wrongly did.
+  await page.waitForTimeout(1000);
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+  await expect(page.getByLabel("Mobile number")).toHaveValue("");
+  await expect(page.getByLabel("Special instructions")).toHaveValue("");
+  // And after another page of the shop.
+  await contact(page, phone);
+  await page.goto("/cart");
+  await page.goto("/checkout");
+  // Long enough for the page to have put kept details back, if it wrongly did.
+  await page.waitForTimeout(1000);
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+});
+
+test("issue 2106: an order cancelled since no longer reads as confirmed", async ({
+  page,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await toCheckout(page, isMobile);
+  await contact(page, phone);
+  await page.getByRole("radio", { name: /Store Pickup/ }).check();
+  await page.getByLabel(/I agree to the/).check();
+  await placeOrder(page);
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  const res = await page.request.get(`${MOCK}/__mock/orders?phone=${phone}`);
+  const [order] = ((await res.json()) as { orders: { id: string; display_id: number }[] }).orders;
+  await page.request.post(`${MOCK}/__mock/orders/${order!.id}`, { data: { canceled: true } });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    `Order #${order!.display_id} was cancelled`,
+  );
+  await expect(page).toHaveTitle(/^Order cancelled/);
+  await expect(
+    page.getByText("This order was cancelled. Call us if you did not expect this."),
+  ).toBeVisible();
+  await expect(page.getByTestId("order-hero")).toHaveCount(0);
+});
 
 test("an empty cart cannot check out; no order shows no confirmation", async ({ page }) => {
   await page.goto("/checkout");

@@ -445,6 +445,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                   quotation: t("couponQuotation"),
                   rate: t("couponRate"),
                   failed: t("error"),
+                  dropped: t("couponDropped", { code: "{code}" }),
                 }}
               />
             </>

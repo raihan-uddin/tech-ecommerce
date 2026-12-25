@@ -1,0 +1,23 @@
+name: Issue milestone
+# A new issue gets a milestone from its labels, or one comment asking for them (docs/WORKFLOW.md §6).
+on:
+  issues:
+    types: [opened, labeled]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: issue-milestone-${{ github.event.issue.number }}
+jobs:
+  milestone:
+    if: github.event.issue.milestone == null
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/issues
+      - name: Set the milestone
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: python3 tools/issues/milestone.py "$NUMBER"

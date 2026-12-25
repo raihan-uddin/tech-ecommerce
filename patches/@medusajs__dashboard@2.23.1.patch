@@ -1,5 +1,5 @@
 diff --git a/dist/app.js b/dist/app.js
-index 64b45e9f496c4075631a8670211189aaf7d29bce..8679c6ae32af0c6d142b7b93a9c5b5fc04c1e2e3 100644
+index 64b45e9f496c4075631a8670211189aaf7d29bce..e485bc05833b4dc255c9a324207c6d15a170048e 100644
 --- a/dist/app.js
 +++ b/dist/app.js
 @@ -151299,12 +151299,7 @@ var init_hooks = __esm({
@@ -54,6 +54,24 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..8679c6ae32af0c6d142b7b93a9c5b5fc
              CopyPaymentLink,
              {
                paymentCollection: unpaidPaymentCollection,
+@@ -197206,7 +197192,7 @@ function OrderCreateFulfillmentForm({
+         },
+         {}
+       ),
+-      send_notification: !order.no_notification
++      send_notification: false // technova patch (issue 2089): no email goes out for this
+     },
+     resolver: (0, import_zod32.zodResolver)(CreateFulfillmentSchema)
+   });
+@@ -197433,7 +197419,7 @@ function OrderCreateFulfillmentForm({
+               }
+             )
+           ] }),
+-          /* @__PURE__ */ (0, import_jsx_runtime311.jsx)("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ (0, import_jsx_runtime311.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime311.jsx)("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ (0, import_jsx_runtime311.jsx)(
+             Form.Field,
+             {
+               control: form.control,
 @@ -197772,6 +197758,8 @@ function OrderReceiveReturnForm({
    const handleSubmit = form.handleSubmit(async (data) => {
      try {
@@ -76,6 +94,15 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..8679c6ae32af0c6d142b7b93a9c5b5fc
          await cancelReceiveReturn();
        }
      } catch (e) {
+@@ -197940,7 +197932,7 @@ function OrderReceiveReturnForm({
+             ] })
+           ] }),
+           /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(import_ui211.Alert, { className: "rounded-xl", variant: "warning", children: t5("orders.returns.receive.inventoryWarning") }),
+-          /* @__PURE__ */ (0, import_jsx_runtime314.jsx)("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime314.jsx)("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ (0, import_jsx_runtime314.jsx)(
+             Form.Field,
+             {
+               control: form.control,
 @@ -198027,10 +198019,13 @@ function OrderReceiveReturn() {
      return_id ?? "",
      id2 ?? ""
@@ -121,6 +148,15 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..8679c6ae32af0c6d142b7b93a9c5b5fc
                cancelReturnRequest();
              }
            },
+@@ -200248,7 +200249,7 @@ var init_return_create_form = __esm({
+                   /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
+                 ] })
+               ] }),
+-              /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime325.jsx)(
++              /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime325.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime325.jsx)(
+                 Form.Field,
+                 {
+                   control: form.control,
 @@ -200308,7 +200309,7 @@ var init_return_create_form2 = __esm({
  });
  
@@ -153,6 +189,15 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..8679c6ae32af0c6d142b7b93a9c5b5fc
                handleSuccess();
              },
              onError: (error) => {
+@@ -202542,7 +202548,7 @@ var init_claim_create_form = __esm({
+               }
+             }
+           ) }),
+-          /* @__PURE__ */ (0, import_jsx_runtime335.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime335.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime335.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime335.jsx)(
+             Form.Field,
+             {
+               control: form.control,
 @@ -202609,7 +202615,7 @@ var init_claim_create_form2 = __esm({
  });
  
@@ -185,6 +230,15 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..8679c6ae32af0c6d142b7b93a9c5b5fc
            handleSuccess();
          } catch (e) {
            import_ui233.toast.error(t5("general.error"), {
+@@ -204731,7 +204742,7 @@ var init_exchange_create_form = __esm({
+               }
+             }
+           ) }),
+-          /* @__PURE__ */ (0, import_jsx_runtime345.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime345.jsx)(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ (0, import_jsx_runtime345.jsx)("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ (0, import_jsx_runtime345.jsx)(
+             Form.Field,
+             {
+               control: form.control,
 @@ -204798,7 +204809,7 @@ var init_exchange_create_form2 = __esm({
  });
  
@@ -449,7 +503,7 @@ index 5430892fdae6e42b0d7326b9044e72241dbe8cba..089fb356e40d6560f0be7088945768f1
                    placeholder: t("fields.email")
                  }
 diff --git a/dist/order-create-claim-GS7GV3OS.mjs b/dist/order-create-claim-GS7GV3OS.mjs
-index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..1142ce6b116d9d1028e782ba25dfa807d308a8f6 100644
+index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..7a3965eb62492981a930e5ed5a1104780645f05a 100644
 --- a/dist/order-create-claim-GS7GV3OS.mjs
 +++ b/dist/order-create-claim-GS7GV3OS.mjs
 @@ -1582,6 +1582,8 @@ var ClaimCreateForm = ({
@@ -461,6 +515,15 @@ index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..1142ce6b116d9d1028e782ba25dfa807
            handleSuccess();
          },
          onError: (error) => {
+@@ -2112,7 +2114,7 @@ var ClaimCreateForm = ({
+           }
+         }
+       ) }),
+-      /* @__PURE__ */ jsx8("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx8(
++      /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx8("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx8(
+         Form.Field,
+         {
+           control: form.control,
 @@ -2171,6 +2173,7 @@ var ClaimCreateForm = ({
  // src/routes/orders/order-create-claim/claim-create.tsx
  import { jsx as jsx9 } from "react/jsx-runtime";
@@ -531,7 +594,7 @@ index 06482f9c8abbb0847d54c3a04dc922301076cdf3..6830946850eb9bef718a30b689992b11
        }
        if (preview.order_change) {
 diff --git a/dist/order-create-exchange-DH74MY6C.mjs b/dist/order-create-exchange-DH74MY6C.mjs
-index a88f27f17e2d2076f3af9e142d55f3f592546d63..6003872ca3aa4a77df59ac4ea9ff5823fe1ad9f7 100644
+index a88f27f17e2d2076f3af9e142d55f3f592546d63..42d13438a7799886574480f75599d9573c77e402 100644
 --- a/dist/order-create-exchange-DH74MY6C.mjs
 +++ b/dist/order-create-exchange-DH74MY6C.mjs
 @@ -1795,6 +1795,8 @@ var ExchangeCreateForm = ({
@@ -543,6 +606,15 @@ index a88f27f17e2d2076f3af9e142d55f3f592546d63..6003872ca3aa4a77df59ac4ea9ff5823
        handleSuccess();
      } catch (e) {
        toast3.error(t("general.error"), {
+@@ -2057,7 +2059,7 @@ var ExchangeCreateForm = ({
+           }
+         }
+       ) }),
+-      /* @__PURE__ */ jsx9("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx9(
++      /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx9("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx9(
+         Form.Field,
+         {
+           control: form.control,
 @@ -2116,6 +2118,7 @@ var ExchangeCreateForm = ({
  // src/routes/orders/order-create-exchange/exchange-create.tsx
  import { jsx as jsx10 } from "react/jsx-runtime";
@@ -565,8 +637,30 @@ index a88f27f17e2d2076f3af9e142d55f3f592546d63..6003872ca3aa4a77df59ac4ea9ff5823
          return;
        }
        if (preview.order_change) {
+diff --git a/dist/order-create-fulfillment-5AJW533P.mjs b/dist/order-create-fulfillment-5AJW533P.mjs
+index 6f5991a5854f300b5160f89c4598189a6be6f568..0aad8b290cf3d78bc7b4cbfcc51de4847c3b4e9e 100644
+--- a/dist/order-create-fulfillment-5AJW533P.mjs
++++ b/dist/order-create-fulfillment-5AJW533P.mjs
+@@ -323,7 +323,7 @@ function OrderCreateFulfillmentForm({
+         },
+         {}
+       ),
+-      send_notification: !order.no_notification
++      send_notification: false // technova patch (issue 2089): no email goes out for this
+     },
+     resolver: zodResolver(CreateFulfillmentSchema)
+   });
+@@ -550,7 +550,7 @@ function OrderCreateFulfillmentForm({
+               }
+             )
+           ] }),
+-          /* @__PURE__ */ jsx2("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ jsx2(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx2("div", { className: "mt-8 pt-8", children: /* @__PURE__ */ jsx2(
+             Form.Field,
+             {
+               control: form.control,
 diff --git a/dist/order-create-return-RWZLRVKI.mjs b/dist/order-create-return-RWZLRVKI.mjs
-index 677c81d45cf0475e073b1e0f08cad5511177b760..932815fd65ba55062cbe50bb4d94512f49d255c1 100644
+index 677c81d45cf0475e073b1e0f08cad5511177b760..7ce311cc7648c1484302ab1d6158010bff2d3533 100644
 --- a/dist/order-create-return-RWZLRVKI.mjs
 +++ b/dist/order-create-return-RWZLRVKI.mjs
 @@ -848,6 +848,8 @@ var ReturnCreateForm = ({
@@ -590,6 +684,15 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..932815fd65ba55062cbe50bb4d94512f
            cancelReturnRequest();
          }
        },
+@@ -1202,7 +1208,7 @@ var ReturnCreateForm = ({
+               /* @__PURE__ */ jsx4("span", { className: "txt-small font-medium", children: getStylizedAmount(estimatedDifference, order.currency_code) })
+             ] })
+           ] }),
+-          /* @__PURE__ */ jsx4("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx4(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx4("div", { className: "mt-8 rounded-lg border bg-ui-bg-field py-2 pl-2 pr-4", children: /* @__PURE__ */ jsx4(
+             Form.Field,
+             {
+               control: form.control,
 @@ -1254,6 +1260,7 @@ var ReturnCreateForm = ({
  // src/routes/orders/order-create-return/return-create.tsx
  import { jsx as jsx5 } from "react/jsx-runtime";
@@ -627,7 +730,7 @@ index af19f60ff68ee271509befea54ca44db54f7fb18..0091f6430333c32cf12edf84d61ee250
          {
            paymentCollection: unpaidPaymentCollection,
 diff --git a/dist/order-receive-return-Q6I2BXZ2.mjs b/dist/order-receive-return-Q6I2BXZ2.mjs
-index 01545d447729ea6447ce5862e286215711acdd31..76f41dd1571cbf494a318be0c56bb2975f0bbd77 100644
+index 01545d447729ea6447ce5862e286215711acdd31..6b0f6dc6dcdc6cc1907dc5ea07e582fdc1870612 100644
 --- a/dist/order-receive-return-Q6I2BXZ2.mjs
 +++ b/dist/order-receive-return-Q6I2BXZ2.mjs
 @@ -298,6 +298,8 @@ function OrderReceiveReturnForm({
@@ -652,6 +755,15 @@ index 01545d447729ea6447ce5862e286215711acdd31..76f41dd1571cbf494a318be0c56bb297
          await cancelReceiveReturn();
        }
      } catch (e) {
+@@ -466,7 +472,7 @@ function OrderReceiveReturnForm({
+             ] })
+           ] }),
+           /* @__PURE__ */ jsx2(Alert, { className: "rounded-xl", variant: "warning", children: t("orders.returns.receive.inventoryWarning") }),
+-          /* @__PURE__ */ jsx2("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ jsx2(
++          /* technova patch (issue 2089): no email goes out for this */ false && /* @__PURE__ */ jsx2("div", { className: "my-2 rounded-xl bg-ui-bg-subtle p-3 shadow-elevation-card-rest", children: /* @__PURE__ */ jsx2(
+             Form.Field,
+             {
+               control: form.control,
 @@ -507,6 +513,7 @@ function OrderReceiveReturnForm({
  // src/routes/orders/order-receive-return/order-receive-return.tsx
  import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
