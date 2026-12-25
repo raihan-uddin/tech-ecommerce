@@ -1350,6 +1350,7 @@ medusaIntegrationTestRunner({
             gw.unanswered = n;
             expect((await cart.complete()).type).toBe("refused");
             expect([n, cart.payment.executed]).toEqual([n, 0]);
+            gw.unanswered = 0;
           }
           gw.down = true;
           // A session from before the note.
