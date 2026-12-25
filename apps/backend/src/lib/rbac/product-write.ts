@@ -115,13 +115,11 @@ function pricesChanged(sent: unknown, stored: StoredPrice[]): boolean {
 const flagChanged = (sent: unknown, stored: boolean | undefined) =>
   sent !== undefined && String(sent).toLowerCase() !== String(stored);
 
-/** Medusa merges metadata: a key left out stays, an empty text removes it. */
-function metadataChanged(sent: unknown, stored: Fields | null | undefined, key: string): boolean {
-  const now = stored?.[key] ?? "";
-  if (sent === undefined) return false;
-  if (!sent || typeof sent !== "object") return now !== "";
-  return key in sent && ((sent as Fields)[key] ?? "") !== now;
-}
+/** Medusa merges metadata: a key left out stays, an empty text removes it, null removes all. */
+const setsKey = (sent: unknown, key: string) =>
+  sent === null || (typeof sent === "object" && key in sent);
+const keyChanged = (sent: unknown, stored: Fields | null | undefined, key: string) =>
+  setsKey(sent, key) && (fields(sent)[key] ?? "") !== (stored?.[key] ?? "");
 
 const hasEntries = (value: unknown) =>
   value !== undefined && (!Array.isArray(value) || value.length > 0);
@@ -136,7 +134,7 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
     if (flagChanged(v.allow_backorder, false) || hasEntries(v.inventory_items)) rights.add(STOCK);
   }
   const query = scope.resolve(ContainerRegistrationKeys.QUERY);
-  const products = (variants.products ?? []).filter((p) => p.metadata !== undefined);
+  const products = (variants.products ?? []).filter((p) => setsKey(p.metadata, "unit"));
   if (products.length) {
     const { data } = await query.graph({
       entity: "product",
@@ -145,14 +143,14 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
     });
     const stored = new Map(data.map((p) => [p.id, p.metadata]));
     // Variants without a `sold_by` of their own follow it.
-    if (products.some((p) => metadataChanged(p.metadata, stored.get(String(p.id)), "unit"))) {
+    if (products.some((p) => keyChanged(p.metadata, stored.get(String(p.id)), "unit"))) {
       rights.add(PRICES);
     }
   }
   const asked = variants.update.filter(
     (v) =>
       v.prices !== undefined ||
-      v.metadata !== undefined ||
+      setsKey(v.metadata, "sold_by") ||
       v.manage_inventory !== undefined ||
       v.allow_backorder !== undefined ||
       v.inventory_items !== undefined,
@@ -175,7 +173,7 @@ export async function extraRights(scope: MedusaContainer, variants: Variants): P
     // A variant that is not found has nothing to compare with: every value counts as changed.
     const old = stored.get(String(v.id));
     const own = (old?.price_set?.prices ?? []).filter((p) => p && !p.price_list_id);
-    if (pricesChanged(v.prices, own) || metadataChanged(v.metadata, old?.metadata, "sold_by")) {
+    if (pricesChanged(v.prices, own) || keyChanged(v.metadata, old?.metadata, "sold_by")) {
       rights.add(PRICES);
     }
     if (
