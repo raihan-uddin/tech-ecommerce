@@ -144,6 +144,9 @@ export function satisfies(access: StaffAccess, need: ResolvedNeed): boolean {
   return need.anyOf.some((group) => group.every((k) => can(access, k)));
 }
 
+/** Asked again and again by an open page. */
+const ASKED_BY_ITSELF = ["/admin/notifications", "/admin/me/permissions"];
+
 const ACCESS = Symbol("staffAccess");
 type WithAccess = { [ACCESS]?: StaffAccess };
 
@@ -257,9 +260,9 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
   const fromCookie = session?.auth_context === actor ? session : undefined;
   if (issuedBeforeRevoke(access.sessions_revoked_at, actor, fromCookie))
     return deny(req, res, "Your session has ended. Sign in again.", [], 401);
-  // Idle for too long, or signed in too long ago (issue 288). The admin's own polling of the
-  // notification list does not count as the person being there.
-  const active = !(req.method === "GET" && path.toLowerCase() === "/admin/notifications");
+  // Idle for too long, or signed in too long ago (issue 288). What the admin asks by itself
+  // (new notifications, and whether two-factor is set up by now) is not the person being there.
+  const active = !(req.method === "GET" && ASKED_BY_ITSELF.includes(path.toLowerCase()));
   if (await sessionProblem(req, actor, { bearer: !fromCookie, active }))
     return deny(req, res, "Your session has ended. Sign in again.", [], 401);
   if (!access.role)

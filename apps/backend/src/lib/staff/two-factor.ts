@@ -7,6 +7,7 @@ import type {
 } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { pgOf } from "./login-lockout";
+import { beforeAnswer } from "./login-settings";
 
 /**
  * What someone whose role requires two-factor authentication still has to do (issue 289): set it
@@ -40,7 +41,7 @@ export async function twoFactorStep(
  * `POST /auth/mfa/recovery-codes`: only the first codes of a setup, within 10 minutes after it was
  * switched on, as the last step of Medusa's own window. Core asks for no code here, so a session
  * left open could otherwise make codes and remove the setup with one. New codes come with a new
- * setup: removing the old one asks for a code from the app. Both times are the database's own.
+ * setup: removing the old one asks for a code from the app. The switch-on time is the stored one, never one the browser sends.
  */
 export async function firstRecoveryCodesOnly(
   req: MedusaRequest,
@@ -60,8 +61,30 @@ export async function firstRecoveryCodesOnly(
   res.status(403).json({
     type: "not_allowed",
     message:
-      'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again.',
+      'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again. No phone any more? Ask another Owner to remove the setup.',
   });
+}
+
+/**
+ * `DELETE /auth/mfa/factors/:id`: core leaves the recovery codes there, and they would work again
+ * after a new set-up whose window was closed before its last step.
+ */
+export function oldRecoveryCodesOut(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  beforeAnswer(res, async (body) => {
+    if (res.statusCode === 200) {
+      await pgOf(req.scope).raw(
+        `update auth_mfa_recovery_code set deleted_at = now()
+          where auth_identity_id = ? and deleted_at is null`,
+        [(req as AuthenticatedMedusaRequest).auth_context.auth_identity_id],
+      );
+    }
+    return body;
+  });
+  next();
 }
 
 /** The staff accounts that have it set up. */

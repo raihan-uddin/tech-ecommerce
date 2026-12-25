@@ -121,8 +121,8 @@ const KNOWN_BN: Record<string, string> = {
     "আগে নিজের টু-ফ্যাক্টর সেটআপ করে কোড দিয়ে লগইন করুন। তারপর মালিকের রোলে এটি বাধ্যতামূলক করা যাবে।",
   'You cannot remove your own two-factor setup here. Use "Disable" in your profile.':
     'নিজের টু-ফ্যাক্টর সেটআপ এখান থেকে মুছে ফেলা যায় না। আপনার প্রোফাইলে "Disable" চাপুন।',
-  'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again.':
-    'নতুন রিকভারি কোড তৈরি হয়নি: এগুলো শুধু সেটআপের সময় একবারই দেখানো হয়। নতুন কোড পেতে আপনার প্রোফাইলে "Two-factor authentication" অংশে "Disable" চাপুন, অ্যাপের কোড লিখুন, তারপর আবার টু-ফ্যাক্টর সেটআপ করুন।',
+  'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again. No phone any more? Ask another Owner to remove the setup.':
+    'নতুন রিকভারি কোড তৈরি হয়নি: কোডগুলো শুধু একবার, সেটআপের সময় দেখানো হয়। নতুন কোড পেতে আপনার প্রোফাইলে "Two-factor authentication"-এর নিচে "Disable" চাপুন, অ্যাপের একটি কোড লিখুন, তারপর টু-ফ্যাক্টর আবার সেটআপ করুন। ফোনটি আর নেই? অন্য কোনো মালিককে সেটআপটি মুছে দিতে বলুন।',
   "This person has not set up two-factor authentication.": "তিনি এখনো টু-ফ্যাক্টর সেটআপ করেননি।",
   "Your session has ended. Sign in again.": "আপনার সেশন শেষ হয়ে গেছে। আবার লগইন করুন।",
   "This account has no role yet. Ask the Owner to assign one.":

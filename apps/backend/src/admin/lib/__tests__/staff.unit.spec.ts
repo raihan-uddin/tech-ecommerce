@@ -21,7 +21,7 @@ type MatrixRole = {
   permissions: string[];
 };
 const roles: RoleInfo[] = Object.entries(matrix.roles as Record<string, MatrixRole>).map(
-  ([key, r]) => ({ key, ...r, is_default: true, base_role_key: null }),
+  ([key, r]) => ({ key, ...r, is_default: true, base_role_key: null, mfa_required: false }),
 );
 const role = (key: string) => roles.find((r) => r.key === key)!;
 const ownerMe = { role: "owner", permissions: role("owner").permissions };

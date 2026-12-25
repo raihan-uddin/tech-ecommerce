@@ -27,6 +27,7 @@ medusaIntegrationTestRunner({
       type Role = { key: string; mfa_required: boolean };
       type Answer = {
         status: number;
+        headers: Record<string, unknown>;
         data: {
           token?: string;
           message?: string;
@@ -257,10 +258,11 @@ medusaIntegrationTestRunner({
         };
         const refused = [
           403,
-          'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again.',
+          'No new recovery codes were made: they are shown only once, during setup. To get new ones, press "Disable" under "Two-factor authentication" in your profile, type a code from the app, then set up two-factor authentication again. No phone any more? Ask another Owner to remove the setup.',
         ];
         const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
-        const stored = () => pg("auth_mfa_recovery_code").orderBy("id").pluck("id");
+        const stored = () =>
+          pg("auth_mfa_recovery_code").whereNull("deleted_at").orderBy("id").pluck("id");
         const before = await stored();
         expect(before).toHaveLength(10);
         expect(await make(boss.headers)).toEqual(refused);
@@ -268,6 +270,17 @@ medusaIntegrationTestRunner({
         expect(anywhere.status).toBe(403);
         // Nothing was made or replaced: the codes of before still work.
         expect(await stored()).toEqual(before);
+        // An open session, as the admin has it, cannot remove the setup with codes of its own.
+        const session = await call("post", "/auth/session", boss.headers);
+        const cookie = { cookie: String(session.headers["set-cookie"]).split(";")[0]! };
+        expect((await call("get", "/admin/products", cookie)).status).toBe(200);
+        expect(await make(cookie)).toEqual(refused);
+        const byHand = await call("delete", `/auth/mfa/factors/${boss.factor}`, cookie, {
+          method: "recovery_code",
+          code: "AAAA-BBBB-CCCC",
+        });
+        expect(byHand.status).toBe(400);
+        expect((await login(boss.email)).data.mfa_required).toBe(true);
         expect((await codeLogin(boss.email, boss.recovery[0]!, "recovery_code")).status).toBe(200);
 
         // Disable and set up again, with the role requiring it, in the same session.
@@ -276,6 +289,7 @@ medusaIntegrationTestRunner({
           code: totp(boss.secret),
         });
         expect(disabled.status).toBe(200);
+        expect(await stored()).toEqual([]);
         expect((await call("get", "/admin/products", boss.headers)).data.code).toBe(
           "two_factor_setup",
         );
