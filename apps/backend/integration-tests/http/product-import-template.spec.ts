@@ -100,7 +100,7 @@ medusaIntegrationTestRunner({
             "prices.view",
             "stock.view",
             "catalogue.edit",
-            "stock.adjust",
+            "stock.edit",
           ];
           const saved = await api.post(`/admin/roles/${key}/permissions`, { permissions }, owner);
           expect(saved.status).toBe(200);
