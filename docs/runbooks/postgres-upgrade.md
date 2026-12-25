@@ -8,7 +8,7 @@ Postgres 18 cannot open the files of Postgres 17. A release that brings a new ma
 
 ## What the shop notices
 
-- **Closed for about 3 to 8 minutes; plan for 15.** Visitors see the "back in a few minutes" page, and for the last part of it Cloudflare's own error page. `api.` and `admin.` answer with an error. Payment companies and couriers send their messages again later.
+- **Closed for about 2 to 8 minutes; plan for 15.** Visitors see the "back in a few minutes" page, and for the last part of it Cloudflare's own error page. `api.` and `admin.` answer with an error. Payment companies and couriers send their messages again later.
 - Do it at a quiet hour, but **not between 01:45 and 02:30 Asia/Dhaka**: the nightly backup runs at 02:00.
 - Nobody should work in the admin or the CMS while it runs. What was typed but not saved is lost.
 
@@ -16,11 +16,13 @@ Measured in the rehearsal (made-up data: 21,892 orders, 1,200 products, database
 
 | Shop closed for | Computer | What happened |
 |---|---|---|
+| 129 and 132 s | calm | upgrade |
 | 172 and 189 s | busy | upgrade |
 | 429 to 469 s (three runs) | very busy | upgrade |
-| 79 to 443 s (six runs), 820 s (one) | busy to hardly moving | something failed on purpose, and it went back by itself |
+| 136 and 183 s | calm | connection lost during the migrations; smoke test failed. It went back by itself |
+| 79 to 443 s (seven runs), 820 s (one) | busy to hardly moving | something failed on purpose, and it went back by itself |
 | 294 s | busy | a real fault, repaired since: the new Postgres needed longer to stop than Docker waited. It went back by itself |
-| 96 to 212 s (four runs, the whole command) | busy to very busy | `--back` later |
+| 56 to 212 s (seven runs, the whole command) | calm to very busy | `--back` later |
 
 Most of the time goes into stopping and starting the programs, the migrations and the smoke test. Copying the data took 7 to 23 s (89 s in the first run), comparing it 14 to 90 s. Only these two grow with the shop's data.
 
@@ -51,7 +53,7 @@ What it does:
 2. **Shop open:** makes a backup as before every deploy, opens it again and reads it to the end. Starts the new Postgres beside the old one, on a **new volume** (`<project>_postgres-data-18`).
 3. **Shop closed:** stops everything that writes, copies the data, and compares both sides: the rows of every table (number and content), sequences, extensions, roles and their rights (the CMS role and the audit owner too), settings and collation.
 4. **Shop closed:** starts the release on the new Postgres and runs the smoke test. The tunnel, Medusa's worker and the CMS's scheduled publishing stay off, so no email goes out and no job is taken from the queue.
-5. **Opens the shop** with those three, checks it from outside, and checks half a minute later that the worker keeps running.
+5. **Opens the shop** with those three, checks it from outside, and checks half a minute later that the worker keeps running and that the database, Redis and the shop's address answer.
 
 It ends with `✔ <project> runs <version> on Postgres 18; the shop was closed for … s`.
 
