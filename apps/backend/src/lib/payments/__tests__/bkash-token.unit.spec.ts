@@ -45,9 +45,9 @@ const stored = (id_token: string, expires_at: number) =>
 /** The tokens the payment calls used, and how many new ones bKash was asked for. */
 let used: string[] = [];
 let grants = 0;
-/** One look at a payment. */
+/** One look at a payment that was started and not paid. */
 const ask = () =>
-  settlePayment(cfg, "TR1", "10.00", false).then((v) => expect(v).toEqual({ state: "failed" }));
+  settlePayment(cfg, "TR1", "10.00", false).then((v) => expect(v).toEqual({ state: "pending" }));
 
 const before = process.env.REDIS_URL;
 beforeAll(async () => {
