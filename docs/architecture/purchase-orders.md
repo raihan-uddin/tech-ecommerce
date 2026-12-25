@@ -120,10 +120,11 @@ Forward only. A status is not moved backward.
 | `confirmed` | `partially_received` | Some units are received, and not all of them | 430 |
 | `confirmed` or `partially_received` | `received` | Every line has `received_quantity = quantity`. Sets `received_at` | 430 |
 | `received` or `partially_received` | `closed` | Staff close it, including a delivery that will not be completed. Sets `closed_at` | 430 |
+| `confirmed` | `closed` | Only for an order whose units staff already put into stock by hand. Adds no stock, leaves `received_quantity` as it is, sets `closed_at` | 430 |
 
-A `draft` can be archived (soft-deleted). An order that was sent cannot; it is cancelled, or later closed. A cancelled order is history: nothing about it can be changed.
+A `draft` can be archived (soft-deleted). An order that was sent cannot; it is cancelled, or later closed. A cancelled order is history: nothing about it can be changed, except that the text of its reason can be replaced by a neutral one on request, because it can name a person.
 
-**Receiving is left to issue 430.** This issue has no `/receive` route, and none that sets `received_quantity`, `partially_received`, `received` or `closed`: a closed order can only come from a received one. Issue 430 writes the quantity and the stock in one transaction (`inStockTransaction` under `withStockLock`), so nothing can be added twice. Nothing in this issue changes `inventory_level`, reservations, `incoming_quantity` or `expected_restock`.
+**Receiving is left to issue 430.** This issue has no `/receive` route, and none that sets `received_quantity`, `partially_received`, `received` or `closed`: closing comes with issue 430, also for a `confirmed` order that arrived before it. Issue 430 writes the quantity and the stock in one transaction (`inStockTransaction` under `withStockLock`), so nothing can be added twice. Nothing in this issue changes `inventory_level`, reservations, `incoming_quantity` or `expected_restock`.
 
 ### One change at a time
 
@@ -205,7 +206,7 @@ At the expected date the screen says, in both languages: "This date is for staff
 
 - Supplier records: issue 420. This order stores `supplier_id`, and the name from the moment it is sent.
 - Landed cost and `variant_cost`: issue 426. Freight and unit cost sit here so that issue can read them. This issue does not allocate them. Who may cause a change of a cost price is a decision for that issue.
-- Receiving into stock, and closing an order: issue 430. Until it is there, an order that has arrived stays `confirmed`, and staff put the units into stock as they do today. Issue 430 must therefore offer a way to close such an order **without** adding its units again.
+- Receiving into stock, and closing an order: issue 430. Until it is there, an order that has arrived stays `confirmed`, and staff put the units into stock as they do today. Until then staff do not cancel an order that has arrived; the order screen says so. Issue 430 must therefore offer a way to close such an order **without** adding its units again. Issue 430 records on such an order that its stock was entered by hand, so that landed cost (426) and the forecast (433) do not read `received_quantity` 0 as "never arrived". If that needs a column, issue 430 adds it.
 - The shop's expected date from open purchase orders, and moving the expected-restock records: open in issues 423 and 417.
 - Drafting an order from a forecast: issue 433.
 - Owner approval above a threshold, and the owner app: issue 455. That issue adds its own table. It does not add a column here.
