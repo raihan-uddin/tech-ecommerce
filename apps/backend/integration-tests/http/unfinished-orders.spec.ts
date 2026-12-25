@@ -116,6 +116,23 @@ medusaIntegrationTestRunner({
         return cart;
       }
 
+      /** While `run` runs, the database refuses every new row in `table`. */
+      async function refusing(table: string, run: () => Promise<void>) {
+        await rows(
+          `create function refuse_insert() returns trigger language plpgsql as
+           $$ begin raise exception 'refused by the test'; end $$`,
+        );
+        try {
+          await rows(
+            `create trigger refuse_insert before insert on ${table}
+             for each row execute function refuse_insert()`,
+          );
+          await run();
+        } finally {
+          await rows(`drop function refuse_insert() cascade`);
+        }
+      }
+
       /** What the shop learns about the order of a cart (POST /store/orders/placed). */
       const asked = async (cart: { cartId: string; headers: object }, phone = "01700000000") => {
         const { status, data } = await api.post(
@@ -228,19 +245,9 @@ medusaIntegrationTestRunner({
         "the database refused to write %s: the next press places one order, with its payment (issue 2119)",
         async (table) => {
           const cart = await cartWithStock();
-          await rows(
-            `create function refuse_link() returns trigger language plpgsql as
-             $$ begin raise exception 'refused by the test'; end $$`,
-          );
-          try {
-            await rows(
-              `create trigger refuse_link before insert on ${table}
-               for each row execute function refuse_link()`,
-            );
+          await refusing(table, async () => {
             expect((await cart.complete()).type).toBe("refused");
-          } finally {
-            await rows(`drop function refuse_link() cascade`);
-          }
+          });
           const { order } = await cart.complete();
           expect(order?.id).toEqual(expect.any(String));
           expect(await cart.orders()).toBe(1);
@@ -261,16 +268,23 @@ medusaIntegrationTestRunner({
         },
       );
 
+      it("no activity log entry, no repair: the shopper is not told that an order was placed", async () => {
+        const cart = await broken("link");
+        await refusing("audit_entry", async () => {
+          const { data } = await api.post(
+            `/store/carts/${cart.cartId}/complete`,
+            {},
+            { headers: cart.headers, validateStatus: () => true },
+          );
+          expect(data).toEqual({ type: "order", order_progress: "unfinished" });
+        });
+        expect(await cart.orders()).toBe(0);
+      });
+
       it("such a cart is left alone while somebody may be paying, or while it is in use", async () => {
         const cart = await broken("link");
         await rows(`update payment_session set provider_id = 'pp_sslcommerz_default'`);
-        // The shopper is never told "order" without one (issue 2119).
-        const { data } = await api.post(
-          `/store/carts/${cart.cartId}/complete`,
-          {},
-          { headers: cart.headers, validateStatus: () => true },
-        );
-        expect(data).toEqual({ type: "order", order_progress: "unfinished" });
+        await cart.complete();
         expect(await audited()).toEqual([]);
         expect(await tidyUpUnfinished(container, later())).toEqual(NOTHING);
         await rows(`update payment_session set created_at = now() - interval '25 hours'`);
