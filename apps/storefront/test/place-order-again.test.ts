@@ -74,7 +74,9 @@ beforeEach(() => {
     if (answer) return answer();
     if (pathname === "/store/shipping-options") {
       const service_zone = { fulfillment_set: { type: "pickup" } };
-      return json({ shipping_options: [{ id: "so_1", name: "Showroom", service_zone }] });
+      return json({
+        shipping_options: [{ id: "so_1", name: "Showroom", amount: 0, service_zone }],
+      });
     }
     if (pathname === `${CART}/payment-methods`) {
       return json({ payment_methods: [{ provider_id: "pp_system_default", code: "showroom" }] });
@@ -174,6 +176,12 @@ describe("Place Order", () => {
     answers[`POST ${CART}/complete`] = () =>
       json({ type: "order", order: { id: "order_1" }, order_token: "t", order_progress: p });
     expect(await press("idle")).toBe(shown);
+    expect(jar.has("tn_order")).toBe(false);
+  });
+
+  it('an answer "order" without an order number is no order (issue 2119)', async () => {
+    answers[`POST ${CART}/complete`] = () => json({ type: "order" });
+    expect(await press("idle")).toBe("unfinished");
     expect(jar.has("tn_order")).toBe(false);
   });
 

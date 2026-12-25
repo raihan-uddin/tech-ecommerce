@@ -8,6 +8,7 @@ import { resetBuilderCache } from "../../src/lib/builder";
 import { customerActor } from "../../src/lib/builder/account";
 import { resetRenderWindow } from "../../src/lib/builder/quote";
 import { erasePersonalData, exportPersonalData } from "../../src/lib/personal-data";
+import { newQuotationLink, withdrawQuotationLink } from "../../src/lib/quotation-link";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -17,6 +18,8 @@ import { Migration20261225030000 } from "../../src/modules/builder-account/migra
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import {
   seedBuilderCatalogue,
   seedDoorProducts,
@@ -679,6 +682,65 @@ medusaIntegrationTestRunner({
         expect((await api.get(`${SHARE}/${"x".repeat(22)}`, guest)).status).toBe(404);
       });
 
+      it("a quotation's own link, withdrawn and made anew, is still a security link (issue 1786)", async () => {
+        const me = await signUp("01711060923");
+        const pkg = await save(me, door("metal"));
+        const made = await quote(me, pkg.id, { escape_door: false });
+        const { id, number } = made.data.quotation as { id: string; number: string };
+        const linkOf = async () =>
+          (
+            await pg().raw(
+              `select s.code, s.builder, s.fingerprint, s.request, s.lines_at_share
+                 from quotation q join shared_package s on s.code = q.share_code
+                where q.id = ? and s.deleted_at is null`,
+              [id],
+            )
+          ).rows[0];
+        const open = async (code: string): Promise<Res> => api.get(`${SHARE}/${code}`, guest);
+        const old = await linkOf();
+        expect(old).toMatchObject({ builder: "security", fingerprint: `quotation:${number}` });
+
+        await withdrawQuotationLink(getContainer(), id, customerActor());
+        expect((await open(old.code)).status).toBe(404);
+        await newQuotationLink(getContainer(), id, customerActor());
+        const { code, ...again } = await linkOf();
+        const { code: was, ...before } = old;
+        expect(code).not.toBe(was);
+        // The same answers, parts, prices and builder as the first one.
+        expect(again).toEqual(before);
+        const page = await open(code);
+        expect(page.data.share).toMatchObject({
+          builder: "security",
+          ask_escape_door: true,
+          current: { status: "ok" },
+          price_changes: [],
+        });
+        expect(JSON.stringify(page.data)).not.toContain('"escape_door"');
+
+        // The PDF still has the withdrawn link: asking again makes a new quotation, then keeps it.
+        const next = await quote(me, pkg.id, { escape_door: false });
+        expect([next.status, next.data.quotation.id === id]).toEqual([201, false]);
+        const kept = await quote(me, pkg.id, { escape_door: false });
+        expect([kept.status, kept.data.quotation.id]).toEqual([200, next.data.quotation.id]);
+
+        // The end that staff can set counts for this builder's links too, on every route.
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const ends = await settings.createShopSettings({
+          key: "quotations",
+          value: { link_days: 30 },
+        });
+        expect((await open(code)).status).toBe(200);
+        const past = "now() - interval '40 days'";
+        await pg().raw(`update quotation set expires_at = ${past} where id = ?`, [id]);
+        await pg().raw(`update shared_package set created_at = ${past} where code = ?`, [code]);
+        expect((await open(code)).status).toBe(404);
+        await settings.deleteShopSettings(ends.id);
+        expect((await open(code)).status).toBe(200);
+
+        await setPackageBuilderSwitch(getContainer(), false, "security_builder");
+        expect((await open(code)).status).toBe(404);
+      });
+
       it("the PDF quote of a security package, and none for a door that people escape by", async () => {
         const path = "/store/builder/security/quote";
         const pdf = await api.post(
@@ -768,9 +830,14 @@ medusaIntegrationTestRunner({
           `update shared_package set deleted_at = now(), fingerprint = 'withdrawn:' || id where code = ?`,
           [withdrawn.data.code],
         );
-        const [kept] = await rows(
-          `select code from shared_package where builder = 'security' and deleted_at is null`,
-        );
+        const linkOf = async (who: { id: string }) =>
+          (
+            await rows(
+              `select share_code from quotation where builder = 'security' and customer_id = '${who.id}'`,
+            )
+          )[0].share_code as string;
+        const kept = await linkOf(me);
+        const erased = await linkOf(other);
         await migrate("down");
         try {
           expect(await live("saved_package")).toHaveLength(1);
@@ -798,9 +865,10 @@ medusaIntegrationTestRunner({
           { builder: "security", hidden: true },
         ]);
 
-        // The runbook's own SQL: everything the down hid is back, the withdrawn link is not.
+        // The runbook's own SQL: everything the down hid is back, but not a withdrawn link, nor the
+        // link of a quotation that was erased in between.
         const link = async (code: string) => (await api.get(`${SHARE}/${code}`, guest)).status;
-        expect(await link(kept.code)).toBe(404);
+        expect(await link(kept)).toBe(404);
         const runbook = readFileSync(
           join(__dirname, "../../../../docs/runbooks/security-builder.md"),
           "utf8",
@@ -809,7 +877,9 @@ medusaIntegrationTestRunner({
         await pg().raw(sql);
         expect(await live("quotation")).toHaveLength(2);
         expect(await live("saved_package")).toHaveLength(2);
-        expect([await link(kept.code), await link(withdrawn.data.code)]).toEqual([200, 404]);
+        expect([await link(kept), await link(withdrawn.data.code), await link(erased)]).toEqual([
+          200, 404, 404,
+        ]);
       });
     });
   },

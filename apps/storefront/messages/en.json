@@ -1052,6 +1052,8 @@
     "formError": "Please check the highlighted fields.",
     "stock": "Some items are no longer available in that quantity. Please review your cart.",
     "pickupOff": "Store pickup is not available right now. Please choose home delivery.",
+    "zoneOff": "We cannot deliver to this district right now. Choose store pickup if it is offered here, or contact us.",
+    "noMethods": "Sorry, ordering on our website is not possible right now. Your cart is saved. Please contact us and we will help you order.",
     "error": "We could not place your order. Please try again or call us.",
     "unfinished": "We could not finish your order. Please call us before you order again.",
     "unsure": "Your order may already have been placed. Please call us before you order again.",
@@ -1104,6 +1106,7 @@
     "discount": "Discount",
     "delivery": "Delivery",
     "paymentFee": "Payment fee ({percent}%)",
+    "vatIncluded": "VAT ({rate}%, included in prices)",
     "total": "Total",
     "free": "Free",
     "homeDelivery": "Home delivery",
@@ -1491,6 +1494,7 @@
     "discount": "Discount",
     "delivery": "Delivery",
     "paymentFee": "Payment fee ({percent}%)",
+    "vatIncluded": "VAT ({rate}%, included in prices)",
     "free": "Free",
     "total": "Total",
     "seeOrders": "See your orders",
@@ -2320,7 +2324,11 @@
     "addAll": "Add all to cart",
     "openInBuilder": "Open & change in builder",
     "askWhatsapp": "Ask on WhatsApp",
-    "whatsappText": "About this shared CCTV package:"
+    "whatsappText": "About this shared CCTV package:",
+    "deadTitle": "This package link does not work any more",
+    "deadText": "The link may have ended, or it was not copied completely. Please call us and we will help you with the package. If you saved the quotation in your account, you can still find it there.",
+    "deadBuild": "Make a package",
+    "deadQuotations": "My quotations"
   },
   "emailStop": {
     "title": "Emails from us",

@@ -43,7 +43,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | Quotation | never | |
 
 ## Checks, in order
-0. **How many?** Admin → Settings → System status shows how many emails wait for their next try, and how many of the last 7 days were not sent and will not be tried again. Emails of customers whose data was erased are not counted.
+0. **How many?** Admin → Settings → System status shows how many emails wait for their next try, and how many of the last 7 days were not sent and will not be tried again. Staff invites and staff password resets that did not go out count as not sent, also while email is not set up. Emails of customers whose data was erased are not counted.
 1. **Is it one customer or everyone?** One: ask them to look in spam, and check the address on the order. Everyone: go on.
 2. **Is the worker running?** (helper `dc`: [README.md](README.md))
    ```sh

@@ -57,6 +57,8 @@ export type OrderEmailData = {
     returned?: number;
     /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
     adjustment?: number;
+    /** The VAT inside the total, as `InvoiceData.vat`. */
+    vat?: { rate_pct: number; amount: number }[];
     total: number;
     address: string | null; // delivery address, one line
     /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
@@ -151,6 +153,7 @@ const T = {
     remaining: "Kept",
     returnedItems: "Returned items",
     adjustment: "Adjustment",
+    vatIncluded: (pct: number) => `VAT (${pct}%, included in prices)`,
     deliveryCharge: "Delivery charge",
     free: "Free",
     paymentFee: "Payment fee",
@@ -310,6 +313,7 @@ const T = {
     remaining: "রেখেছেন",
     returnedItems: "ফেরত দেওয়া পণ্য",
     adjustment: "সমন্বয়",
+    vatIncluded: (pct: number) => `ভ্যাট (${pct}%, দামে অন্তর্ভুক্ত)`,
     deliveryCharge: "ডেলিভারি চার্জ",
     free: "ফ্রি",
     paymentFee: "পেমেন্ট ফি",
@@ -502,6 +506,11 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
         ] as [string, string][])
       : []),
     [t.total, formatPrice(o.total)],
+    // Under the total: it is part of it, not added to it (issue 2122).
+    ...(o.vat ?? []).map((v): [string, string] => [
+      t.vatIncluded(v.rate_pct),
+      formatPrice(v.amount),
+    ]),
   ];
   const method: [string, string][] = [
     [t.deliveryMethod, o.fulfilment === "pickup" ? t.storePickup : t.homeDelivery],
@@ -1238,7 +1247,7 @@ export function renderStaffInvite(data: {
   role: string | null;
   expires_at: Date;
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
-  const subject = `You're invited to the ${data.store.name} admin`;
+  const subject = `${data.store.name}: your staff invite`;
   const until = data.expires_at.toLocaleString("en-GB", {
     timeZone: "Asia/Dhaka",
     day: "numeric",
@@ -1275,7 +1284,7 @@ export function renderStaffPasswordReset(data: {
   reset_url: string;
   ttl_minutes: number;
 }): Pick<EmailMessage, "subject" | "html" | "text"> {
-  const subject = `Reset your ${data.store.name} admin password`;
+  const subject = `${data.store.name}: reset your admin password`;
   return render(
     "en",
     subject,
@@ -1296,11 +1305,11 @@ export function renderStaffPasswordReset(data: {
 
 const OWNER_NOTICES = {
   "owner-added": {
-    subject: (store: string) => `A new Owner was added to the ${store} admin`,
+    subject: (store: string) => `${store}: a new Owner was added to the admin`,
     text: (account: string) => `The account ${account} now has the Owner role.`,
   },
   "account-off": {
-    subject: (store: string) => `A staff account of the ${store} admin was switched off`,
+    subject: (store: string) => `${store}: a staff account was switched off`,
     text: (account: string) =>
       `The account ${account} is switched off. It is signed out everywhere and cannot sign in any more.`,
   },

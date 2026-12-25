@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { sendBrevoEmail, type BrevoConfig } from "../email/brevo";
 import { storeInfo } from "../email/order-emails";
+import { countUnsentEmail } from "../email/outbox";
 import { renderStaffPasswordReset } from "../email/templates";
 import {
   dispatchTextChannels,
@@ -14,6 +15,7 @@ import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { accountOff } from "../../modules/staff-rbac/service";
 import { adminAppUrl } from "./invite-email";
 import { loginUserOf } from "./login-lockout";
 
@@ -42,7 +44,7 @@ export async function sendStaffPasswordReset(
   const [security] = await container
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
     .listStaffSecurities({ user_id: user.id });
-  if (security?.disabled) return "skipped";
+  if (accountOff(security)) return "skipped";
 
   const saved = await loadNotifications(container);
   const need = emailOverrideNeeded(saved, "staff_password_reset", "en");
@@ -75,11 +77,13 @@ export async function sendStaffPasswordReset(
     .getConfig("email");
   if (!connector) {
     logger.warn("staff password reset: the email connector is not configured; no link sent");
+    await countUnsentEmail(container, "staff-password-reset");
     if (textOn && url) await sides((await storeInfo(container, "en")).name);
     return "no_connector";
   }
   if (!url) {
     logger.error("staff password reset: STOREFRONT_URL is not set; no link sent");
+    await countUnsentEmail(container, "staff-password-reset");
     return "no_url";
   }
   const store = await storeInfo(container, "en");
@@ -110,6 +114,9 @@ export async function sendStaffPasswordReset(
     to: [{ email: user.email }],
     ...message,
     tags: ["staff-password-reset"],
+  }).catch(async (e) => {
+    await countUnsentEmail(container, "staff-password-reset");
+    throw e;
   });
   await sides(store.name);
   return "sent";

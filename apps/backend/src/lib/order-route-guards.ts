@@ -89,8 +89,8 @@ export function dropServerParcelKeys(
  * Holds the order's one lock (`orderMetadataLockKey`, the one the customer cancel, the customer
  * return request and the packed milestone take) until the core handler has answered. On:
  * - creating a fulfilment: not between the customer cancel's check and its cancel (L1);
- * - marking a parcel shipped and cancelling one: which parcel collects the cash is saved at that
- *   moment and depends on the order's other parcels (#495);
+ * - marking a parcel shipped or delivered and cancelling one: which parcel collects the cash is
+ *   saved at that moment and depends on the order's other parcels (#495);
  * - everything that BEGINS an order change (edit, return, receiving a return, claim, exchange,
  *   transfer): core checks for an open change and then writes without a lock, so two at once
  *   could both open and one confirm the other (security review of PR 1680);
@@ -172,19 +172,6 @@ export const stepOfOpenChange = (
     });
   },
 ];
-
-/** The same on a route whose handler takes the order's lock itself, or runs without it. */
-export const endEmptyChangeFirst =
-  (orderIdOf: OrderIdOf) =>
-  async (req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) => {
-    const orderId = await orderIdOf(req);
-    if (orderId) {
-      await withOrderMetadataLock(req.scope, orderId, () =>
-        endEmptyChange(req.scope, orderId, auditActor(req)),
-      );
-    }
-    next();
-  };
 
 /** What staff have to finish first, by Medusa's `change_type`. */
 const OPEN_CHANGE: Record<string, [en: string, bn: string]> = {

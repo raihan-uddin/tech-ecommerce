@@ -42,6 +42,8 @@ type Cart = {
   gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
+  /** Options without a price for this cart (POST /__mock/carts/:id/no-price, codes). */
+  noPrice?: string[];
   /** Completing takes this long (ms; test hook), and holds the cart meanwhile. */
   slow?: number;
   completing?: boolean;
@@ -89,12 +91,24 @@ type Cart = {
 /** The mock shop's coupon codes: percent or fixed taka off the items. */
 const COUPONS: Record<
   string,
-  { percent?: number; fixed?: number; minimum?: number; expired?: true; perCustomer?: true }
+  {
+    percent?: number;
+    fixed?: number;
+    minimum?: number;
+    expired?: true;
+    perCustomer?: true;
+    /** Only for a cart with a product of this category (id); one unit of it gets the discount. */
+    category?: string;
+  }
 > = {
   SAVE10: { percent: 10 },
   BIG500: { fixed: 500, minimum: 5000 },
   OLD10: { percent: 10, expired: true },
   ONCE10: { percent: 10, perCustomer: true },
+  // The two sample coupons of the design (issue 351). The mock sells no laptops: its recorders
+  // (NVR) stand in for them.
+  WINTER500: { fixed: 500, minimum: 20000 },
+  LAPTOP2K: { fixed: 2000, perCustomer: true, category: "pcat_nvr" },
 };
 const couponProblem = (code: string, message: string, minimum?: number) => ({
   type: "invalid_data",
@@ -636,6 +650,17 @@ export function handleCarts(
     });
   }
 
+  // Test hook (checkout.spec.ts): staff left both price boxes of these options (type codes) empty.
+  const noPrice = /^\/__mock\/carts\/([^/]+)\/no-price$/.exec(path);
+  if (noPrice && method === "POST") {
+    return run((body) => {
+      const c = carts.get(noPrice[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      c.noPrice = (body.codes as string[]).map(String);
+      json(res, 200, { ok: true });
+    });
+  }
+
   // Test hook (#1847): completing this cart takes `ms`. GET says whether it is being completed.
   const slow = /^\/__mock\/carts\/([^/]+)\/slow$/.exec(path);
   if (slow) {
@@ -692,7 +717,13 @@ export function handleCarts(
 
   if (path === "/store/carts" && method === "POST") {
     return run(() => {
-      const c: Cart = { id: nextId("cart"), items: [] };
+      // Like Medusa: a signed-in shopper's new cart is theirs from the start.
+      const who = customerFor(req);
+      const c: Cart = {
+        id: nextId("cart"),
+        items: [],
+        ...(who && { customer_id: who.id, email: who.email ?? undefined }),
+      };
       carts.set(c.id, c);
       json(res, 200, { cart: serialize(c) });
     });
@@ -706,7 +737,10 @@ export function handleCarts(
       json(res, 200, {
         shipping_options: shippingOptions
           .filter((o) => pickupOn || o.service_zone.fulfillment_set.type !== "pickup")
-          .map((o) => ({ ...o, amount: feeFor(o, item_total) })),
+          .map((o) => ({
+            ...o,
+            amount: cart.noPrice?.includes(o.type.code) ? null : feeFor(o, item_total),
+          })),
       }),
       true
     );
@@ -1254,6 +1288,11 @@ export function handleCarts(
       }
       if (coupon.minimum && productsTotal(c) < coupon.minimum) {
         return json(res, 400, couponProblem("coupon_min_spend", "Below.", coupon.minimum));
+      }
+      const inCategory = (l: Cart["items"][number]) =>
+        stockOf(l.variant_id)!.p.categories.some((x) => x.id === coupon.category);
+      if (coupon.category && !c.items.some(inCategory)) {
+        return json(res, 400, couponProblem("coupon_not_applicable", "Not for this cart."));
       }
       c.coupon = code;
       c.fee = undefined;

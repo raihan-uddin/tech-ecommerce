@@ -10,7 +10,7 @@ import type { SecurityResult } from "@technova/clients/builder-security" with {
 import { BUILDERS, type BuilderKind } from "../../modules/builder-account/builders";
 import { engine } from "./index";
 import { packageLabel, securityLabel } from "./label";
-import { reopenPicks } from "./quote";
+import { reopenPicks, type Priced } from "./quote";
 import { evaluateSecurity, withoutDoorAnswer, type SecurityEvaluateBody } from "./security";
 import type { EvaluateBody } from "./validators";
 
@@ -56,9 +56,15 @@ export const evaluateKind = (
     ? evaluateSecurity(request as z.infer<typeof SecurityEvaluateBody>, catalogue, ctx)
     : engine.evaluate(request as z.infer<typeof EvaluateBody>, catalogue, ctx);
 
-/** The answers with the parts the rules chose, so that it opens as the same package. */
-export function keptRequest(request: PackageRequest, result: PackageResult): PackageRequest {
-  if (!isSecurity(result)) {
+/**
+ * The answers with the parts the rules chose, so that it opens as the same package; `result` may
+ * be a stored quotation's lines (issue 1786).
+ */
+export function keptRequest(
+  request: PackageRequest,
+  result: Priced & { builder?: string },
+): PackageRequest {
+  if (result.builder !== "security") {
     const { answers, picks } = request as z.infer<typeof EvaluateBody>;
     // "No PoE switch" (`poe_switch: null`) is a choice: reopenPicks keeps it, or pricing again
     // adds one back (the same rule as every link that reopens a package).
