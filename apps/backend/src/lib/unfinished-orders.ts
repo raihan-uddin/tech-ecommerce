@@ -160,6 +160,17 @@ async function removeDeadLinksOf(
               source: "system",
             });
           }
+          if (dead.length) {
+            // Also the mark, if undoing left it: a marked cart skips the check of today's prices.
+            await trx.raw(
+              `update cart set completed_at = null, updated_at = now()
+                where id = ? and completed_at is not null
+                  and not exists (
+                    select 1 from order_cart oc join "order" o on o.id = oc.order_id
+                     where oc.cart_id = cart.id and oc.deleted_at is null)`,
+              [cart_id],
+            );
+          }
           return dead.length > 0;
         }),
       { timeout: 1 },
