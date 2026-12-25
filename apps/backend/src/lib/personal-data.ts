@@ -392,7 +392,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
       )
     : [];
   const quotations = await q(
-    `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
+    `select number, title, builder, lines, requested, subtotal, total, locale, status, quoted_at, expires_at,
             accepted_at
        from quotation where customer_id = ? and deleted_at is null order by quoted_at`,
     [customerId],
