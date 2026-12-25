@@ -4,7 +4,7 @@ import { deliverParcelWorkflow } from "../../../../../../../workflows/orders/del
 
 /**
  * Replaces core's route, with its body and answer: the parcel's cash is saved with the delivery
- * (issue 1890). Behind `holdOrderLock`, because the amount depends on the order's other parcels.
+ * (issue 1890). Behind `nextOrderStep`, because the amount depends on the order's other parcels.
  */
 export async function POST(
   req: AuthenticatedMedusaRequest<{ no_notification?: boolean }>,

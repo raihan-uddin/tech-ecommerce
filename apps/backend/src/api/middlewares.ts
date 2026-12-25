@@ -99,7 +99,6 @@ import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import {
   dropServerParcelKeys,
-  endEmptyChangeFirst,
   holdOrderLock,
   nextOrderStep,
   orderInBody,
@@ -1457,7 +1456,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderInPath)],
+      middlewares: nextOrderStep(orderInPath),
     },
     // The order of each reservation, for Medusa's "Order ID" column (issue 1779).
     { matcher: "/admin/reservations", methods: ["GET"], middlewares: [addReservationOrders] },
@@ -1527,11 +1526,6 @@ export default defineMiddlewares({
       matcher: "/admin/returns/:id/receive",
       methods: ["POST"],
       middlewares: nextOrderStep(orderOfReturn),
-    },
-    {
-      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
-      methods: ["POST"],
-      middlewares: [endEmptyChangeFirst(orderInPath)],
     },
     {
       // Takes the order's lock: no second `holdOrderLock` on this path or on `edit/confirm` below.

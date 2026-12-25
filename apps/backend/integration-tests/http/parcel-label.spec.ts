@@ -232,6 +232,9 @@ medusaIntegrationTestRunner({
             {},
             { headers: as, validateStatus: () => true },
           );
+        /** An order edit nobody filled in. */
+        const beginEdit = () =>
+          api.post("/admin/order-edits", { order_id: placed.order.id }, { headers });
         const saved = async (id: string) => {
           const { data: rows } = await query.graph({
             entity: "fulfillment",
@@ -261,6 +264,7 @@ medusaIntegrationTestRunner({
           ship,
           cancel,
           deliver,
+          beginEdit,
           saved,
           cash,
           amount,
@@ -345,6 +349,16 @@ medusaIntegrationTestRunner({
         expect(await o.saved(c)).toMatchObject({ cod_amount: o.total });
       });
 
+      it("cash: delivered without being shipped, with an empty change open: it ends, the amount is saved", async () => {
+        const o = await parcels(1);
+        const a = await o.pack();
+        await o.beginEdit();
+        expect((await o.deliver(a)).status).toBe(200);
+        expect(await o.saved(a)).toMatchObject({ cod_amount: o.total });
+        const open = { order_id: o.id, status: ["pending", "requested"] };
+        expect(await o.container.resolve(Modules.ORDER).listOrderChanges(open)).toEqual([]);
+      });
+
       it("cash: one parcel is delivered and the other shipped at the same moment: one has it", async () => {
         const o = await parcels(2);
         const a = await o.pack();
@@ -367,8 +381,11 @@ medusaIntegrationTestRunner({
         await pg.raw(
           `alter table fulfillment add constraint test_1890 check (delivered_at is null) not valid`,
         );
-        expect((await o.deliver(a)).status).toBe(500);
-        await pg.raw(`alter table fulfillment drop constraint test_1890`);
+        try {
+          expect((await o.deliver(a)).status).toBe(500);
+        } finally {
+          await pg.raw(`alter table fulfillment drop constraint test_1890`);
+        }
         expect((await o.saved(a))?.cod_amount ?? null).toBeNull();
         expect(await o.amount(a)).toMatchObject({ cod_amount: o.total, sent: null });
 
