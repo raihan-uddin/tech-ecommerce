@@ -11,6 +11,7 @@ import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
+import { eraseCustomer, readOpenPoints } from "../helpers/erase";
 import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
 import { pdfText } from "../helpers/pdf-text";
 import { mockSslcommerz, SSL_KEYS } from "../helpers/sslcommerz-mock";
@@ -619,6 +620,57 @@ medusaIntegrationTestRunner({
         expect(await list()).toEqual([]);
         expect(await booked(orderId)).toEqual([-100, -(total - 100)]);
         expect(ssl.requests).toHaveLength(asked);
+      });
+
+      describe("erasing the customer: money no order counts is a refund to check", () => {
+        const customerOf = async (cartId: string) =>
+          (await sql(`select customer_id from cart where id = ?`, [cartId]))[0]!
+            .customer_id as string;
+        const refusedUntilSeen = async (customer: string, owed: object[]) => {
+          const { points, tick } = await readOpenPoints(api, customer, owner);
+          expect(points.owed).toEqual(owed);
+          const unseen = await eraseCustomer(api, customer, owner);
+          expect(unseen.status).toBe(409);
+          return tick;
+        };
+
+        it("a cancelled order that did not count it", async () => {
+          const { cart, id, total, orderId } = await paidTwice();
+          const cancelled = await post(`/admin/orders/${orderId}/cancel`);
+          expect([cancelled.status, cancelled.data.message]).toEqual([200, undefined]);
+          const customer = await customerOf(cart.cartId);
+          const [order] = await sql(`select display_id from "order" where id = ?`, [orderId]);
+          const before = await refusedUntilSeen(customer, [
+            { order: order!.display_id, amount: total },
+          ]);
+          // Partly sent back since the Owner looked: the old tick no longer counts.
+          expect((await sent(id, 100)).status).toBe(200);
+          expect((await eraseCustomer(api, customer, owner, before)).status).toBe(409);
+          await refusedUntilSeen(customer, [{ order: order!.display_id, amount: total - 100 }]);
+          expect((await sent(id, total - 100, owner, "RF-124")).status).toBe(200);
+          expect((await readOpenPoints(api, customer, owner)).points.owed).toEqual([]);
+          expect((await eraseCustomer(api, customer, owner)).status).toBe(200);
+        });
+
+        it("paid, no order, and the cart was changed since", async () => {
+          const { cart, id, total } = await taken();
+          await setQuantity(cart.cartId, 3);
+          expect(await list()).toMatchObject([{ id, order: null }]);
+          const customer = await customerOf(cart.cartId);
+          const tick = await refusedUntilSeen(customer, [{ order: null, amount: total }]);
+          expect((await eraseCustomer(api, customer, owner, tick)).status).toBe(200);
+        });
+
+        it("money the order did count is named once", async () => {
+          const { orderId, total } = await paidOrder();
+          await sql(`update "order" set status = 'canceled', canceled_at = now() where id = ?`, [
+            orderId,
+          ]);
+          const [order] = await sql(`select display_id, customer_id from "order" where id = ?`, [
+            orderId,
+          ]);
+          await refusedUntilSeen(order!.customer_id, [{ order: order!.display_id, amount: total }]);
+        });
       });
 
       describe("a refund the gateway never confirmed", () => {

@@ -6,6 +6,7 @@ import {
   requestEmail,
   type DeletionRequest,
 } from "./account-deletion-request";
+import { uncountedOf } from "./payments/unsettled-payments";
 import {
   ADDRESSES_WITH_PHONE,
   keptForOthers,
@@ -42,8 +43,11 @@ export type OpenPoints = {
   warranty: { order: number; title: string; until: string }[];
   /** Whole taka the customer still has to pay, per order (cancelled orders never). */
   unpaid: { order: number; amount: number }[];
-  /** Whole taka the shop holds above the order's total, per order: a refund to check. */
-  owed: { order: number; amount: number }[];
+  /**
+   * Whole taka the shop holds above the order's total, per order: a refund to check. Also online
+   * money that no order counts; `order` is null when it was paid and no order was made.
+   */
+  owed: { order: number | null; amount: number }[];
   /** Names exactly the returns, warranties and amounts above; null when there are none. */
   fingerprint: string | null;
   /** Other customer records with the same email or mobile, also only on their order or address. */
@@ -160,6 +164,7 @@ export async function customerOpenPoints(
     ),
     keptForOthers(container, customer),
   ]);
+  const uncounted = await uncountedOf(customerId);
 
   const amounts = money.map((r) => ({ order: Number(r.display_id), amount: Number(r.due) }));
   const warnings: Warnings = {
@@ -170,7 +175,10 @@ export async function customerOpenPoints(
       until: String(r.until),
     })),
     unpaid: amounts.filter((a) => a.amount > 0),
-    owed: amounts.filter((a) => a.amount < 0).map((a) => ({ ...a, amount: -a.amount })),
+    owed: [
+      ...amounts.filter((a) => a.amount < 0).map((a) => ({ ...a, amount: -a.amount })),
+      ...uncounted.map((u) => ({ ...u, amount: Math.ceil(u.amount) })),
+    ],
   };
   return {
     deleted: !!customer.deleted_at,

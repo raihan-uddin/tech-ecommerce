@@ -101,13 +101,21 @@ export const newerOrder = (since: string, when: string) => `left join lateral (
           order by n.created_at limit 1
        ) newer on true`;
 
-type Filter = { paymentId?: string; orderIds?: string[]; now?: boolean; settled?: boolean };
+type Filter = {
+  paymentId?: string;
+  orderIds?: string[];
+  customerId?: string;
+  now?: boolean;
+  settled?: boolean;
+};
 
 /**
  * Gateway payments with money left that no order needs, oldest first. `now`: do not wait;
  * `settled`: also a payment with nothing left.
  */
-async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise<Row[]> {
+async function rows({ paymentId, orderIds, customerId, now, settled }: Filter = {}): Promise<
+  Row[]
+> {
   const found = await pg().raw(
     `select p.id, p.payment_session_id as session_id, p.provider_id, p.data,
             p.captured_at as paid_at,
@@ -146,6 +154,7 @@ async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise
         and p.captured_at <= now() - make_interval(mins => case when o.id is null then ?::int else ?::int end)
         and (?::text is null or p.id = ?)
         and (?::text[] is null or o.id = any(?))
+        and (?::text is null or coalesce(o.customer_id, cart.customer_id) = ?)
         and (?::boolean or m.taken > m.returned + m.needed)
       order by p.captured_at, p.id`,
     [
@@ -156,6 +165,8 @@ async function rows({ paymentId, orderIds, now, settled }: Filter = {}): Promise
       paymentId ?? null,
       orderIds ?? null,
       orderIds ?? null,
+      customerId ?? null,
+      customerId ?? null,
       !!settled,
     ],
   );
@@ -203,6 +214,18 @@ export async function unsettledOf(orderIds: string[]): Promise<Map<string, numbe
   }
   return sums;
 }
+
+/**
+ * The customer's online money that no order counts, in taka; `order` is null when there is none.
+ * Money of a cancelled order that the order did count is on its own books, so it is not in here.
+ */
+export const uncountedOf = async (customerId: string) =>
+  (await rows({ customerId, now: true }))
+    .map((row) => ({
+      order: row.order_id ? Number(row.display_id) : null,
+      amount: Number(row.uncounted),
+    }))
+    .filter((r) => r.amount > 0);
 
 /** The warning on the label, the order page and a refused booking. */
 export const settleFirst = (amount: number) => ({
