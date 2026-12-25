@@ -69,6 +69,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { ReturnNoticeBody } from "./admin/returns/[id]/notice/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
+import { ParcelEventBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/events/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
 import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
@@ -88,6 +89,7 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { AdvanceBody } from "./admin/orders/[id]/advance/route";
 import { CashCollectedBody } from "./admin/orders/[id]/cash-collected/route";
+import { LateCashBody } from "./admin/orders/[id]/late-cash/route";
 import { DraftPaymentMethodBody } from "./admin/draft-orders/[id]/payment-method/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
@@ -178,6 +180,9 @@ import { staffLoginLockout } from "../lib/staff/login-lockout";
 import { staffPasswordRules, staffResetRequested } from "../lib/staff/password-policy";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import { staffSessions } from "../lib/staff/sessions";
+import { authenticatorName } from "../lib/staff/authenticator-name";
+import { staffRegisterLimit } from "../lib/staff/invite-limit";
+import { hideInviteToken } from "../lib/staff/invite-link";
 import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import {
   attachLoginPhone,
@@ -532,8 +537,6 @@ export const staffMfaLimits = [
   rateLimit({ name: "staff-mfa-minute", windowSec: 60, perIp: 5 }),
   rateLimit({ name: "staff-mfa-hour", windowSec: 3600, perIp: 20 }),
 ];
-/** Creating a staff sign-in only follows an invite, which an owner sends: a few an hour. */
-export const staffRegisterLimit = rateLimit({ name: "staff-register", windowSec: 3600, perIp: 5 });
 export const staffVerificationLimit = rateLimit({
   name: "staff-verification",
   windowSec: 900,
@@ -551,6 +554,8 @@ export const staffResetUpdateLimit = rateLimit({
   name: "staff-reset-update",
   windowSec: 900,
   perIp: 10,
+  message:
+    "Too many tries. Wait 15 minutes, then try again. / অনেকবার চেষ্টা করা হয়েছে। 15 মিনিট পর আবার চেষ্টা করুন।",
 });
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
@@ -1343,6 +1348,9 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CreateStaffInviteBody)],
     },
+    { matcher: "/admin/invites", methods: ["GET"], middlewares: [hideInviteToken] },
+    { matcher: "/admin/invites/:id", methods: ["GET"], middlewares: [hideInviteToken] },
+    { matcher: "/admin/invites/:id/resend", methods: ["POST"], middlewares: [hideInviteToken] },
     // The new staff account always gets the invited email (the role is recorded per invite).
     { matcher: "/admin/invites/accept", methods: ["POST"], middlewares: [inviteEmailOnly] },
     {
@@ -1552,6 +1560,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(AdvanceBody), holdOrderLock(orderInPath)],
     },
     {
+      matcher: "/admin/orders/:id/late-cash",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(LateCashBody), holdOrderLock(orderInPath)],
+    },
+    {
       // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
       matcher: "/admin/cod-cash",
       methods: ["POST"],
@@ -1744,6 +1757,17 @@ export default defineMiddlewares({
     },
     {
       matcher: "/admin/quotations/:id/cancel",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CancelQuotationBody)],
+    },
+    // A quotation's share link (issue 1786): no body fields either.
+    {
+      matcher: "/admin/quotations/:id/share-link",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CancelQuotationBody)],
+    },
+    {
+      matcher: "/admin/quotations/:id/share-link/withdraw",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CancelQuotationBody)],
     },
@@ -2420,6 +2444,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [staffResetLimit, staffResetRequested],
     },
+    // Creating a staff sign-in follows an invite, which an owner or manager sends.
     {
       matcher: "/auth/user/emailpass/register",
       methods: ["POST"],
@@ -2434,6 +2459,7 @@ export default defineMiddlewares({
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
     { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    { matcher: "/auth/mfa/factors", methods: ["POST"], middlewares: [authenticatorName] },
     {
       matcher: "/auth/mfa/challenges/:id/verify",
       methods: ["POST"],
@@ -2575,6 +2601,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CourierCancelBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/events",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ParcelEventBody)],
     },
     {
       matcher: "/admin/courier-bookings",

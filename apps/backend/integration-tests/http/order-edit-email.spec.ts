@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
@@ -178,8 +179,15 @@ medusaIntegrationTestRunner({
         expect(mail!.text).not.toMatch(/to pay/i);
         expect(mail!.text).toContain("Please contact us about your payment.");
 
-        await pack(order.id, 3);
-        await post(`/admin/orders/${order.id}/tracking`, { out_for_delivery: true });
+        const parcel = await pack(order.id, 3);
+        const path = `/admin/orders/${order.id}/fulfillments/${parcel.id}`;
+        await post(`${path}/shipments`, {
+          items: parcel.items,
+          labels: [],
+          no_notification: true,
+          additional_data: { courier: "own_delivery" },
+        });
+        await post(`${path}/events`, { key: randomUUID(), status: "out_for_delivery" });
         const out = await waitFor(() => sent.find((s) => s.subject.includes("out for delivery")));
         expect(out!.text).not.toMatch(/cash/i);
         expect(out!.text).toContain("Please contact us about your payment.");

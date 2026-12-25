@@ -610,6 +610,12 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/staff/invites",
     need: any("staff.manage", "staff.invite_limited"),
   },
+  // "Copy link" (issue 2137): the same rule as inviting, checked in the route.
+  {
+    methods: ["POST"],
+    path: "/admin/staff/invites/:id/link",
+    need: any("staff.manage", "staff.invite_limited"),
+  },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
   // Support access for a Developer account, given and ended by the Owner (issue 291).
@@ -653,6 +659,18 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/mark-as-delivered",
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
+  // What staff enter about a parcel (issue 483): adding and withdrawing at the parcel's location.
+  { methods: ["GET"], path: "/admin/orders/:id/parcel-events", need: key("orders.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/events/:event_id",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
   // Several parcels at once: the same key at every parcel's own location.
   {
     methods: ["POST"],
@@ -679,6 +697,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Money a customer paid before the delivery (issue 1921).
   { methods: ["GET"], path: "/admin/orders/:id/advance", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/orders/:id/advance", need: key("payments.mark_paid") },
+  // Money that came in after "the customer paid less" (issue 1965).
+  { methods: ["POST"], path: "/admin/orders/:id/late-cash", need: key("payments.mark_paid") },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
   // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
@@ -943,6 +963,14 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/quotations/:id", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/quotations/:id/pdf", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/quotations/:id/cancel", need: key("demand.edit") },
+  // Issue 1786: a quotation's share link, as the quotation; the count is for the settings form.
+  { methods: ["POST"], path: "/admin/quotations/:id/share-link", need: key("demand.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/quotations/:id/share-link/withdraw",
+    need: key("demand.edit"),
+  },
+  { methods: ["GET"], path: "/admin/quotation-links/ending", need: key("settings.view") },
   // Reviews and questions (issue 903): one key reads the lists and moderates.
   { methods: ["GET"], path: "/admin/reviews", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },

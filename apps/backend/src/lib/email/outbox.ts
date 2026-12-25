@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, generateEntityId } from "@medusajs/framework/utils";
 import { KEY_MS } from "./interrupted";
 import { ERASED_RECIPIENT } from "../personal-data";
 import { EMAIL_RETRY_WINDOW_MS, MAX_EMAIL_ATTEMPTS } from "./order-emails";
@@ -9,6 +9,26 @@ import { RETRIED } from "./templates";
 export const FAILED_DAYS = 7;
 
 type Pg = { raw(sql: string, bindings: unknown[]): Promise<{ rows: Record<string, string>[] }> };
+
+/**
+ * Counts a staff email that did not go out among the failed ones (issue 2137). Staff invites and
+ * password resets go straight to the email service, so nothing is stored about them: this row
+ * holds no address and no link, and the retry job does not know its template.
+ */
+export async function countUnsentEmail(container: MedusaContainer, template: string) {
+  try {
+    const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+    await pg.raw(
+      `insert into notification (id, "to", channel, template, data, status)
+       values (?, 'staff', 'email', ?, '{}', 'failure')`,
+      [generateEntityId(undefined, "noti"), template],
+    );
+  } catch (e) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`unsent email not counted: ${(e as Error).name}`);
+  }
+}
 
 /**
  * How many stored emails still wait to go out, and how many never will. The same limits as the

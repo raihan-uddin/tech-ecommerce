@@ -268,6 +268,19 @@ medusaIntegrationTestRunner({
         },
       );
 
+      it("such a cart is open again: its prices are checked before the next order", async () => {
+        const cart = await broken("cart", "link");
+        const open = async () =>
+          (await rows(`select completed_at from cart where id = ?`, cart.cartId))[0]
+            .completed_at === null;
+        expect(await open()).toBe(false);
+        expect(await tidyUpUnfinished(container, later())).toEqual({ carts: 1, holds: 0 });
+        expect(await open()).toBe(true);
+        expect((await cart.complete()).type).toBe("order");
+        expect(await open()).toBe(false);
+        expect(await cart.orders()).toBe(1);
+      });
+
       it("no activity log entry, no repair: the shopper is not told that an order was placed", async () => {
         const cart = await broken("link");
         await refusing("audit_entry", async () => {

@@ -125,6 +125,7 @@ medusaIntegrationTestRunner({
             "campaign_pages",
             "shop_by_need",
             "notifications",
+            "quotations",
             "staff_login",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).

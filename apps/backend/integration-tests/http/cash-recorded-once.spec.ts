@@ -148,6 +148,28 @@ medusaIntegrationTestRunner({
         expect(await logged("payment.balance_corrected")).toBe(1);
       });
 
+      /** Delivered with 10,080 to collect; the customer paid 5,080. 5,000 may still come in later. */
+      const paidLess = async () => {
+        await deliver();
+        const credit = { amount: 5000, reference: "test", reference_id: "test" };
+        expect((await send(`/admin/orders/${id}/credit-lines`, credit)).status).toBe(200);
+        const less = await send(`/admin/orders/${id}/cash-collected`, {
+          amount: 5080,
+          open: 10080,
+        });
+        expect(less.status).toBe(200);
+        const { data } = await api.get("/admin/cod-cash", { headers });
+        const { payment_id } = data.paid_less[0];
+        // As the page showed it: what is missing of the 10,080, and the order's recorded cash.
+        return (amount: number, missing: number) =>
+          send(`/admin/orders/${id}/late-cash`, {
+            payment_id,
+            amount,
+            missing,
+            recorded: 10080 - missing,
+          });
+      };
+
       // Once: put right at the same press. Five times: at the next one.
       describe.each([1, 5])("the order's booking fails %i times", (times) => {
         const pressTwice = async (press: () => Promise<{ status: number }>) => {
@@ -197,6 +219,15 @@ medusaIntegrationTestRunner({
           const path = `/admin/payment-collections/${collection}/mark-as-paid`;
           await pressTwice(() => send(path, { order_id: id }));
           expect(await money()).toEqual({ payments: 10080, balance: 10080, owed: 0 });
+        });
+
+        it("money that comes in later (#1965)", async () => {
+          const late = await paidLess();
+          expect(await pressTwice(() => late(1000, 5000))).toEqual([200, 409]);
+          expect(await money()).toEqual({ payments: 6080, balance: 6080, owed: -1000 });
+          expect(await logged("payment.late_cash_received")).toBe(1);
+          expect((await late(4000, 4000)).status).toBe(200);
+          expect(await money()).toEqual({ payments: 10080, balance: 10080, owed: -5000 });
         });
 
         it("the cash of several orders at once", async () => {
@@ -293,6 +324,16 @@ medusaIntegrationTestRunner({
         await edit();
         expect(await label()).toBeNull();
         expect(await money()).toEqual(missing);
+      });
+
+      it("two missing, and money comes in later: nothing is recorded (#1965)", async () => {
+        const late = await paidLess();
+        expect((await late(1000, 5000)).status).toBe(200);
+        await knex()("order_transaction").where({ order_id: id }).del();
+        const refused = await late(1000, 4000);
+        expect([refused.status, refused.data.code]).toEqual([409, "look_first"]);
+        expect(await money()).toMatchObject({ payments: 6080, balance: 0 });
+        expect(await logged("payment.late_cash_received")).toBe(1);
       });
 
       it("the runbook: its query lists such an order, and its script puts the balance right once", async () => {
