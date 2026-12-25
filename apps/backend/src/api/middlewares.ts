@@ -25,6 +25,7 @@ import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { ShareBody } from "../lib/builder/share";
 import {
+  anyBuilderOn,
   builderOn,
   EvaluateBody,
   packageBuilderOn,
@@ -32,7 +33,11 @@ import {
   QuickQuotesBody,
   securityBuilderOn,
 } from "../lib/builder/validators";
-import { SecurityEvaluateBody } from "../lib/builder/security";
+import {
+  SecurityEvaluateBody,
+  SecurityQuoteBody,
+  SecurityShareBody,
+} from "../lib/builder/security";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -189,6 +194,7 @@ import { refuseRefundOfUnsettled } from "../lib/payments/unsettled-payments";
 import { RefundSentBody } from "./admin/unsettled-payments/[id]/refund-sent/route";
 import { UnclearRefundBody } from "./admin/unsettled-payments/[id]/refunds/[refund_id]/answer/route";
 import { SettleNoteBody } from "./admin/unsettled-payments/notes/[id]/settle/route";
+import { hideMark, refuseMarkedCode } from "../lib/payments/kept-discount";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
@@ -425,9 +431,12 @@ maskRequestLog();
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
 type Contact = { email?: string; phone?: string };
-/** The contact a Security package sends with a requested lock (issue 606). */
-const packageContact = (body: unknown) =>
-  (body as { source?: { contact?: Contact } } | undefined)?.source?.contact;
+/** The contact sent with a requested lock: a Security package into the cart (issue 606), or its
+ * quotation accepted (issue 609). */
+const packageContact = (body: unknown) => {
+  const b = body as { source?: { contact?: Contact }; contact?: Contact } | undefined;
+  return b?.source?.contact ?? b?.contact;
+};
 /** Product requests, from their own form and from a Security package: counted together. */
 const demandRequestLimit = rateLimit({
   name: "demand-request",
@@ -929,6 +938,35 @@ export default defineMiddlewares({
         builderLimit,
         validateAndTransformBody(SecurityEvaluateBody),
       ],
+    },
+    // Its PDF quote and shared link (issue 609): the same caps as the CCTV ones.
+    {
+      matcher: "/store/builder/security/quote",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        quoteLimit,
+        validateAndTransformBody(SecurityQuoteBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/security/share",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        shareLimit,
+        validateAndTransformBody(SecurityShareBody),
+      ],
+    },
+    // A shared link of any builder; the route answers 404 for one that is switched off.
+    {
+      matcher: "/store/builder/share/:code",
+      methods: ["GET"],
+      middlewares: [anyBuilderOn, builderBurst, builderLimit],
     },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
@@ -1744,6 +1782,7 @@ export default defineMiddlewares({
         showroomSessionGuard,
         gatewaySessionGuard,
         sessionStartData,
+        priceRefusalStatus,
         cartPriceGuard,
         paymentFeeOnSession,
       ],
@@ -1902,13 +1941,13 @@ export default defineMiddlewares({
     },
     // Saved packages and quotations (issues 607, 225): signed in only; every route reads and
     // changes only the session customer's rows (another customer's id: 404). Packages are part
-    // of the builder (404 while it is off) and every call prices them, so the builder limits
-    // apply. Quotations stay readable while the builder is off; Accept checks the switch itself.
+    // of the builders (404 while all are off, and per package while its own is) and every call
+    // prices them, so the builder limits apply. Quotations stay readable while the builder is off; Accept checks the switch itself.
     {
       matcher: "/store/customers/me/packages",
       methods: ["GET"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         builderBurst,
         builderLimit,
@@ -1918,7 +1957,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(SavePackageBody),
         builderBurst,
@@ -1930,7 +1969,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["GET"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         builderBurst,
         builderLimit,
@@ -1940,7 +1979,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(UpdatePackageBody),
         builderBurst,
@@ -1952,7 +1991,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id",
       methods: ["DELETE"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("saved-package-write")),
       ],
@@ -1961,7 +2000,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/packages/:id/quote",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        anyBuilderOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(QuotePackageBody),
         builderBurst,
@@ -1997,7 +2036,10 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         authenticate("customer", ["session", "bearer"]),
+        withContact(demandIpGuard),
+        withContact(turnstile),
         validateAndTransformBody(AcceptQuotationBody),
+        withContact(demandRequestLimit),
         builderBurst,
         rateLimit(wishlistLimit("quotation-accept")),
       ],
@@ -2499,6 +2541,10 @@ export default defineMiddlewares({
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.
+    // No answer shows how a coupon is kept for an open payment (issue 1814).
+    { matcher: "/store/carts*", middlewares: [hideMark] },
+    { matcher: "/store/payment-collections*", middlewares: [hideMark] },
+    { matcher: "/admin/promotions*", methods: ["POST"], middlewares: [refuseMarkedCode] },
     // The two marks must stay above "/store/carts/:id/*", and "/store/carts/:id" needs its
     // `methods`: without them it would also match, and run before, everything below it.
     { matcher: "/store/carts/:id/renew", middlewares: [markCartRenew] },

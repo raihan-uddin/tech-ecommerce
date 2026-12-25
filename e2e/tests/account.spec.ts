@@ -1551,3 +1551,66 @@ for (const bn of [false, true]) {
     expect((await page.goto(`${orderPath(theirs.id)}/return`))?.status()).toBe(404);
   });
 }
+
+// An exchange (issue 2098): signed in, the replacement and the product to return are named, and
+// marked on the order's own lines.
+for (const bn of [false, true]) {
+  test(`${bn ? "/bn " : ""}order detail: the replacement and the product to return`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await customer(request, phone);
+    const order = await placeOrder(request, token, { variants: ["variant_2", "variant_6"] });
+    const { order: read } = (await (
+      await request.get(`${MOCK}/store/orders/${order.id}`, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+    ).json()) as { order: { items: { id: string; title: string }[] } };
+    const [old, fresh] = read.items;
+    const at = "2026-12-20T06:00:00.000Z";
+    const parcel = { courier: "Pathao", tracking_url: null, shipped_at: at, delivered_at: null };
+    await staff(request, order.id, {
+      shipments: [{ ...parcel, tracking_number: "PA-FIRST", delivered_at: at }],
+      exchanges: [
+        {
+          type: "exchange",
+          begun_at: at,
+          replacement: [{ item_id: fresh!.id, title: "New camera", quantity: 1 }],
+          to_return: [{ item_id: old!.id, title: "Old camera", quantity: 1, received: 0 }],
+          parcels: [{ ...parcel, tracking_number: "PA-NEW" }],
+          waiting: 0,
+          pickup: false,
+          pickup_ready: false,
+        },
+      ],
+      money: { to_return: 5000, paid: 5080, due: 2000 },
+    });
+    await signIn(page, phone, `${bn ? "/bn" : ""}/account/orders/${order.id}`, bn);
+    const main = page.locator("main");
+    const block = main.getByTestId("exchange-states");
+    await expect(block).toContainText(
+      bn ? "ফেরত দিন: Old camera (1টি)" : "Please return: Old camera (1)",
+    );
+    await expect(block).toContainText(
+      bn ? "রিপ্লেসমেন্ট: New camera (1টি)" : "Replacement: New camera (1)",
+    );
+    await expect(block.getByTestId("replacement-parcel")).toContainText("PA-NEW");
+    // The first delivery keeps its own parcel only.
+    await expect(main.getByTestId("shipment")).toHaveCount(1);
+    const lines = main.getByTestId("order-item");
+    await expect(lines.nth(0)).toContainText(bn ? "ফেরত দিতে হবে: 1" : "To return: 1");
+    await expect(lines.nth(1)).toContainText(bn ? "রিপ্লেসমেন্ট পণ্য" : "Replacement");
+    await expect(lines.nth(0)).not.toContainText(bn ? "রিপ্লেসমেন্ট" : "Replacement");
+    // What is paid and still to pay, under the total.
+    const totals = main.locator("section[aria-labelledby=payment]");
+    await expect(totals).toContainText(
+      bn ? "যে পণ্য ফেরত দেবেন− ৳5,000" : "Items to return− ৳5,000",
+    );
+    await expect(totals).toContainText(bn ? "পেমেন্ট হয়েছে৳5,080" : "Paid৳5,080");
+    await expect(totals).toContainText(bn ? "দেওয়া বাকি৳2,000" : "Still to pay৳2,000");
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=exchange-states]")).toEqual([]);
+    expect(await lowContrast(page, "section[aria-labelledby=payment]")).toEqual([]);
+  });
+}

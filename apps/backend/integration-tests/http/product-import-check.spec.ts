@@ -495,6 +495,36 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("our template: refused with its example row, imported when filled in (issue 1994)", async () => {
+        const { csv } = (await api.get("/admin/products/import-template", { headers })).data;
+        for (const route of ROUTES) await refused(csv, [{ kind: "example", row: 2 }], route);
+
+        const [columns, example] = csv.split("\r\n");
+        const mine = example
+          .replace("sample-camera", "ptz")
+          .replace("Sample camera 4MP", "PTZ ক্যামেরা")
+          .replace("SAMPLE-1", "PTZ-1")
+          .replace(/[^,]*$/, "5500");
+        const res = await upload(`${columns}\r\n${mine}\r\n`);
+        expect([res.status, res.data.summary]).toEqual([202, { toCreate: 1, toUpdate: 0 }]);
+        expect((await confirm(res.data.transaction_id)).status).toBe(202);
+        await ended(res.data.transaction_id);
+        expect(await find("ptz")).toMatchObject({
+          title: "PTZ ক্যামেরা",
+          description: "Example: describe the product here. / উদাহরণ: পণ্যের বর্ণনা এখানে লিখুন।",
+          status: "draft",
+          sales_channels: [{ id: website.id }],
+          variants: [
+            {
+              sku: "PTZ-1",
+              manage_inventory: true,
+              allow_backorder: false,
+              price_set: { prices: [{ amount: 5500, currency_code: "bdt" }] },
+            },
+          ],
+        });
+      });
+
       it("Medusa's export comes back in: only the changed title changes, also during a sale", async () => {
         const owner = (await staffUser(getContainer(), "owner")).headers;
         const products = getContainer().resolve(Modules.PRODUCT);
@@ -846,6 +876,7 @@ medusaIntegrationTestRunner({
               }),
             ),
             newRow("e", { "Product Title": "???????? 1" }),
+            newRow("f", { "Product Description": "\u00E0\u00A6\u2022\u00E0\u00A7\u20AC" }),
           ];
           const damaged = (row: number, column: string, what: string, value: string) =>
             expect.objectContaining({ kind: "damaged", row, column, what, value });
@@ -859,6 +890,7 @@ medusaIntegrationTestRunner({
               damaged(5, "Product Title", "text", "???????? 1"),
               damaged(5, "Product Description", "text", `${"x".repeat(20)}\uFFFD\uFFFD`),
               damaged(7, "Product Title", "text", "???????? 1"),
+              damaged(8, "Product Description", "text", "\u00E0\u00A6\u2022\u00E0\u00A7\u20AC"),
             ],
             route,
           );
@@ -885,6 +917,105 @@ medusaIntegrationTestRunner({
             ["007", "0070"],
             ["12", "120"],
           ]);
+        });
+
+        it("refuses a column that is there twice, and two prices in one currency", async () => {
+          const rows = domeRows();
+          const withLast = (column: string) =>
+            [
+              [...Object.keys(rows[0]!), column].join(","),
+              ...rows.map((r) => [...Object.values(r), "4000"].join(",")),
+            ].join("\n");
+          const same = { kind: "columns", columns: ["Variant Price BDT"] };
+          await refused(withLast("Variant Price BDT"), [same], route);
+          // Medusa reads the last word as the currency.
+          await refused(
+            withLast("Variant Price old BDT"),
+            [
+              {
+                ...same,
+                columns: ["Variant Price BDT", "Variant Price old BDT"],
+                wrong: ["Variant Price old BDT"],
+                currency: "bdt",
+              },
+            ],
+            route,
+          );
+
+          // The price of a region would replace the normal one: only when the shop has it already.
+          const container = getContainer();
+          const [region] = await container.resolve(Modules.REGION).listRegions({}, { take: 1 });
+          const column = `Variant Price ${region!.name} [BDT]`;
+          const both = {
+            ...same,
+            columns: ["Variant Price BDT", column],
+            wrong: [column],
+            currency: "bdt",
+          };
+          await refused(domeRows({ [column]: 4000 }), [both], route);
+          expect((await upload(domeRows({ [column]: "" }), route)).status).toBe(202);
+          const owner = (await staffUser(container, "owner")).headers;
+          const saved = await admin(
+            `/admin/products/${dome.id}/variants/${dome.variants[0]!.id}`,
+            {
+              prices: [
+                { currency_code: "bdt", amount: 5000 },
+                { currency_code: "usd", amount: 50 },
+                { currency_code: "bdt", amount: 4000, rules: { region_id: region!.id } },
+              ],
+            },
+            owner,
+          );
+          expect([saved.status, saved.data.message]).toEqual([200, undefined]);
+          const [a, b] = domeRows();
+          expect((await upload([{ ...a!, [column]: 4000 }, b!], route)).status).toBe(202);
+          // The other variant of the file does not have that price.
+          const more = {
+            kind: "region_price",
+            row: 3,
+            product: "Dome / camera",
+            sku: "CAM-B",
+            column,
+            currency: "bdt",
+          };
+          await refused(domeRows({ [column]: 4000 }), [more], route);
+        });
+
+        it("takes the export of a product sold by the metre, and its details stay", async () => {
+          const container = getContainer();
+          const metadata = { sold_by: "metre", metre_min: 5, metre_step: 1 };
+          await container
+            .resolve(Modules.PRODUCT)
+            .updateProductVariants(dome.variants[0]!.id, { metadata });
+          const rows = domeRows({
+            "Variant Metadata.sold_by": "piece",
+            "Variant Metadata.metre_min": 9,
+            " variant metadata.metre_step": "",
+          });
+          const res = await upload(rows, route);
+          expect([res.status, res.data.message]).toEqual([202, undefined]);
+          expect((await confirm(res.data.transaction_id, route)).status).toBe(202);
+          await ended(res.data.transaction_id);
+          const [variant] = await container
+            .resolve(Modules.PRODUCT)
+            .listProductVariants({ id: dome.variants[0]!.id });
+          expect(variant!.metadata).toEqual(metadata);
+        });
+
+        it("takes only TRUE or FALSE where Medusa does", async () => {
+          const rows = ["yes", "1", "TRUE", "false", ""].map((value, i) =>
+            newRow(`p${i}`, { "Variant Manage Inventory": value }),
+          );
+          const wrong = (row: number, value: string) => ({
+            kind: "true_false",
+            row,
+            product: `New p${row - 2}`,
+            sku: `NEW-p${row - 2}`,
+            column: "Variant Manage Inventory",
+            value,
+          });
+          await refused(rows, [wrong(2, "yes"), wrong(3, "1")], route);
+          expect((await upload(rows.slice(2), route)).status).toBe(202);
         });
 
         it("refuses a Variant Id that the product does not have, or that is there twice", async () => {

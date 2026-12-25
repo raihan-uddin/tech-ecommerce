@@ -3,7 +3,8 @@
 #   - any line containing "[audit] ALERT": a lost activity log row. Each one is reported, at most
 #     one email an hour with up to 500 lines: the rest wait in <env-dir>/log-alerts.audit-held,
 #   - any line containing "[jobs] ALERT": an event whose subscribers still failed after the last
-#     retry (each one is reported; the line has names and record ids only),
+#     retry, or a product the search index has refused for about an hour (each one is reported;
+#     the line has names and record ids only),
 #   - "Scheduled job <name> failed" (Medusa's own line; only the job names are reported, because
 #     the rest of that line is the error's message),
 #   - a job that catches its own error and logs it (own_failures below; the email has our own words
@@ -51,6 +52,8 @@ own_failures() {
     s/.*\[staff login\] prune of [^ ]+ failed.*/prune-staff-login-locks/p
     s/.*\[stock\] reorder point cleanup failed:.*/reorder-report: points of deleted variants/p
     s/.*\[stock\] reorder list failed.*/reorder-report: the list/p
+    s/.*\[payments\] coupon repair failed.*/repair-kept-discounts/p
+    s/.*\[payments\] order [^ ]+: the use of a coupon is not counted yet.*/repair-kept-discounts: a coupon is not counted yet/p
     s/.*\[search\] nightly reindex failed.*/search-reindex/p
     s/.*\[search\] settings rebuild failed.*/search-settings: the rebuild after an update/p
     s/.*\[search\] the index settings still differ after a rebuild.*/search-settings: the settings still differ after a rebuild/p
