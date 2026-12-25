@@ -286,8 +286,35 @@ medusaIntegrationTestRunner({
         });
         await pg().raw(`update order_change set status = 'confirmed' where id = ?`, [transfer.id]);
 
-        expect(await join(me.id)).toEqual([open]);
+        // The newer order can never join: it does not take the one place of this run.
+        expect(await joinGuestOrders(getContainer(), me.id, "sign_in", 1)).toEqual([open]);
         expect(await ownerOf(moved)).not.toBe(me.id);
+      });
+
+      it("an account with a Google login for another address joins nothing", async () => {
+        const email = "google-other@example.test";
+        const me = await holder("01711211218", email);
+        const orderId = await guestOrder(email, "01711211218");
+        const auth = getContainer().resolve(Modules.AUTH);
+        const login = (entity_id: string, address: string) =>
+          auth.createAuthIdentities({
+            app_metadata: { customer_id: me.id },
+            provider_identities: [
+              {
+                provider: "google",
+                entity_id,
+                user_metadata: { email: address, email_verified: true },
+              },
+            ],
+          });
+        await login("g-join-other", "someone@example.test");
+        expect(await join(me.id)).toEqual([]);
+        expect(await ownerOf(orderId)).not.toBe(me.id);
+
+        // Only a Google login for the account's own email is left.
+        await pg().raw(`delete from provider_identity where entity_id = 'g-join-other'`);
+        await login("g-join-own", "Google-Other@example.test");
+        expect(await join(me.id)).toEqual([orderId]);
       });
 
       it("an order of another account never moves; two accounts with one email or number get nothing", async () => {

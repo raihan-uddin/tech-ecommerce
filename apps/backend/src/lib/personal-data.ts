@@ -246,7 +246,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     [customerId],
   );
   const emailConfirmation = await q(
-    `select email, confirmed_at, source, token_email, token_expires_at
+    `select email, confirmed_at, source, holder_email, token_email, token_expires_at
        from customer_email_confirmation where customer_id = ? and deleted_at is null`,
     [customerId],
   );
