@@ -22,6 +22,7 @@ ENV_FILE="$ENV_DIR/.env"
 REPO_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 SCRIPTS="$REPO_DIR/infra/scripts"
 LOG="$ENV_DIR/deploy.log"
+DIE_LOG=$LOG
 RECORD="$ENV_DIR/postgres-upgrade" # "<from release> <to release> <time the shop opened on it>"
 load_env "$ENV_FILE"
 P=${COMPOSE_PROJECT_NAME:?set in $ENV_FILE}
@@ -52,8 +53,8 @@ sql() { # <container> <database> <query>
   docker exec -e PGOPTIONS="-c search_path=pg_catalog" "$1" psql -U postgres -d "$2" -v ON_ERROR_STOP=1 -AtqX -c "$3"
 }
 set_state() { # <volume, without the project> <state>
-  # Written beside it and renamed: a full disk must not leave an empty mark.
-  docker run --rm --network none -v "${P}_$1:/files" --entrypoint sh "$IMAGE" \
+  # Written beside it and renamed: a full disk must not leave an empty mark. One at a time, by name.
+  docker run --rm --name "$P-postgres-mark" --network none -v "${P}_$1:/files" --entrypoint sh "$IMAGE" \
     -c 'echo "$1" > /files/upgrade-state.new && mv /files/upgrade-state.new /files/upgrade-state' sh "$2"
 }
 confirm() { # <what is asked for> <the answer that goes on>
@@ -62,9 +63,25 @@ confirm() { # <what is asked for> <the answer that goes on>
   [ "$answer" = "$2" ] || die "Cancelled. Nothing was changed."
 }
 
+# Of the shop's programs that run now. Not of a CMS that is switched off: cms-shop.sh stopped it.
+restart_policy() { # <policy>
+  local label=com.docker.compose service ids
+  for service in medusa-server medusa-worker storefront storefront-cms cloudflared; do
+    ids=$(docker ps -q -f "label=$label.project=$P" -f "label=$label.service=$service") || return 1
+    [ -z "$ids" ] || xargs docker update --restart "$1" <<< "$ids" > /dev/null || return 1
+  done
+}
+# After every start of the shop, whichever version: containers that Compose did not make new.
+shop_restarts() {
+  restart_policy always \
+    || log "  ⚠ the shop's programs may not start again by themselves after Docker or the server restarts: docker update --restart always <container> (docker ps)"
+}
 # The shop's pages answer "back in a few minutes" (Caddy); everything that writes is stopped. api.
 # and admin. answer an error meanwhile: payment companies and couriers send their messages again.
+# They stay down when the server restarts meanwhile (compose.prod.yaml has `restart: always`): the old
+# worker and server would write into the old database. shop_restarts puts it back.
 close_shop() { # <version>
+  restart_policy unless-stopped
   MAINTENANCE=on compose "$1" up -d --no-deps --wait caddy
   compose "$1" --profile storefront --profile cms stop -t 60 storefront storefront-cms medusa-worker medusa-server
 }
@@ -156,6 +173,9 @@ EOF
       log "✖ stopped before anything was changed: opening $CURRENT again"
       clear_half_made
       compose "$CURRENT" up -d --wait --wait-timeout 300 || log "✖ it did not start: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT"
+      shop_restarts
+    elif [ "$STAGE" = marking ]; then
+      log "✖ THE SHOP STAYS CLOSED: ${P}_$FROM_VOLUME could not be marked as left, and two databases must not both count as the shop's. Is the disk full? Repair it, then run this again: $0 $ENV_DIR --back. If that says the data is in Postgres $(postgres_major "$old_image") already, the mark was written: $SCRIPTS/deploy.sh $ENV_DIR $BACK_TO"
     elif [ "$STAGE" = after ]; then
       log "✖ $BACK_TO is not running yet. Its data is untouched. Next: $SCRIPTS/deploy.sh $ENV_DIR $BACK_TO"
     fi
@@ -170,8 +190,9 @@ EOF
     log "  ⚠ no backup of the newer data: it is only in the volume ${P}_$FROM_VOLUME. Do not delete that one"
   fi
   if [ -n "$PG" ]; then (stop_postgres "$PG") || log "  ⚠ Postgres $FROM_MAJOR did not shut down cleanly"; fi
-  STAGE=after
+  STAGE=marking
   set_state "$FROM_VOLUME" left
+  STAGE=after
   echo "$BACK_TO" > "$ENV_DIR/current-release"
   echo "$CURRENT" > "$ENV_DIR/previous-release"
   mv "$RECORD" "$RECORD.undone"
@@ -179,6 +200,7 @@ EOF
   clear_half_made
   compose "$BACK_TO" up -d --wait --wait-timeout 300 --remove-orphans
   STAGE=done
+  shop_restarts
   check_outside 200 || log "  ✖ the shop does not answer from outside: check the tunnel"
   log "✔ $BACK_TO is live again with the data of $SINCE. Rebuild search now (docs/runbooks/search-reindex.md); orders to enter again: $LOST"
   exit 0
@@ -228,14 +250,14 @@ confirm "Type the project name ($P) to continue" "$P"
 PHASE=open
 copied=false
 opened_at=""
-# From here on the new volume is the shop's.
-mark_opened() {
-  set_state "$TO_VOLUME" live
+# Only after the volume is marked `live`: that mark decides which database is the shop's, for
+# deploy.sh too. These files follow it, and a full disk must not stop the opening for them.
+record_opened() {
   [ -n "$opened_at" ] || opened_at=$(date -u +%FT%TZ)
-  echo "$CURRENT $VERSION $opened_at" > "$RECORD"
-  # Not deploy.sh: until the volume is marked, the release that has the shop's data is the old one.
-  echo "$VERSION" > "$ENV_DIR/current-release"
-  echo "$CURRENT" > "$ENV_DIR/previous-release"
+  { echo "$CURRENT $VERSION $opened_at" > "$RECORD" \
+    && echo "$VERSION" > "$ENV_DIR/current-release" \
+    && echo "$CURRENT" > "$ENV_DIR/previous-release"; } \
+    || log "  ⚠ $RECORD, current-release or previous-release could not be written: is the disk full? They must say \"$CURRENT $VERSION $opened_at\", \"$VERSION\" and \"$CURRENT\""
 }
 # Every way out of this script before the end comes through here, a lost connection too.
 on_exit() {
@@ -244,7 +266,7 @@ on_exit() {
   trap '' INT TERM HUP
   set +e
   keep_output
-  docker rm -f "$NEW" > /dev/null 2>&1
+  docker rm -f "$NEW" "$P-postgres-mark" > /dev/null 2>&1
   if [ "$PHASE" = open ]; then
     log "✖ stopped before the shop was closed (exit $code): nothing was changed, $CURRENT keeps running"
     exit 1
@@ -252,22 +274,36 @@ on_exit() {
   # Never back by itself once the shop was opened: orders, payments and jobs are then on the new
   # version only. It finishes the opening instead and leaves --back to a person.
   if [ "$PHASE" = opened ]; then
-    mark_opened
+    record_opened
     if compose "$VERSION" up -d --wait --wait-timeout 300; then
       log "⚠ stopped after the shop was opened (exit $code): it stays on $VERSION with Postgres $TO_MAJOR. All containers were started: check the shop now"
     else
       log "✖ $VERSION is not fully running. The shop's data is in Postgres $TO_MAJOR and stays there. Next: $SCRIPTS/deploy.sh $ENV_DIR $VERSION"
     fi
+    shop_restarts
     log "  It does not go back by itself any more. Back, without everything new since the opening: $0 $ENV_DIR --back"
     exit 1
   fi
-  log "✖ the upgrade failed (exit $code): starting $CURRENT again on Postgres $FROM_MAJOR"
+  log "✖ the upgrade failed (exit $code): going back to $CURRENT on Postgres $FROM_MAJOR"
   # An unfinished copy goes: a full disk may be the reason, and the old version needs space to start.
   if [ "$copied" = true ]; then set_state "$TO_VOLUME" copying
   else docker volume rm "${P}_$TO_VOLUME" > /dev/null || log "  ⚠ the unfinished copy ${P}_$TO_VOLUME could not be deleted"; fi
   remove_writers "$CURRENT" || exit 1
+  # The last look before the old version starts: never with a copy that counts as the shop's.
+  state=$(read_volume "$IMAGE" "$TO_VOLUME" upgrade-state) || state=unreadable
+  case "$copied $state" in
+    "true copying" | "true ready" | "false copying" | "false ready" | "false ") ;;
+    *" live")
+      record_opened
+      log "✖ THE SHOP STAYS CLOSED: ${P}_$TO_VOLUME is marked as the shop's data and that could not be undone. It is complete and compared, and nothing was opened yet. Is the disk full? Repair it, then open the shop on Postgres $TO_MAJOR: $SCRIPTS/deploy.sh $ENV_DIR $VERSION"
+      exit 1 ;;
+    *)
+      log "✖ THE SHOP STAYS CLOSED: the mark in ${P}_$TO_VOLUME cannot be read ($state), so nothing says which database is the shop's. Repair Docker or the disk, then: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT (it looks at the mark first)"
+      exit 1 ;;
+  esac
   clear_half_made
   if compose "$CURRENT" up -d --wait --wait-timeout 300 --remove-orphans; then
+    shop_restarts
     log "✔ back on $CURRENT with Postgres $FROM_MAJOR and all data as it was when the shop closed. The shop was closed for $((SECONDS - closed_at)) s"
   else
     log "✖ $CURRENT did not start either. The data is untouched in ${P}_$FROM_VOLUME. Next: $SCRIPTS/deploy.sh $ENV_DIR $CURRENT"
@@ -357,10 +393,14 @@ log "starting $VERSION, still closed to visitors"
 # DEPLOY_SESSION: not in a session of its own, or it would go on while this script goes back.
 DEPLOY_SESSION=1 DEPLOY_CLOSED=yes "$SCRIPTS/deploy.sh" "$ENV_DIR" "$VERSION"
 
+# Still "closed": if the mark cannot be written, everything goes back. No program that takes orders or
+# jobs starts on the new version before its volume is marked.
+set_state "$TO_VOLUME" live
 PHASE=opened
-mark_opened
+record_opened
 log "opening the shop, with the worker and the CMS's jobs"
 compose "$VERSION" up -d --wait --wait-timeout 300
+shop_restarts
 closed_for=$((SECONDS - closed_at))
 check_outside "$outside_before" || die "not reachable from outside any more"
 # The worker has no health check: one that fails at its start is started again and again.
@@ -372,7 +412,10 @@ sleep "${WORKER_WAIT:-30}"
 compose "$VERSION" exec -T medusa-server node -e \
   "fetch('http://127.0.0.1:9000/ready',{signal:AbortSignal.timeout(20000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" \
   || die "the shop is open but its database or Redis does not answer (dc ps, dc logs postgres)"
-[ "$outside_before" != 200 ] || [ "$(outside_status)" = 200 ] || die "the shop is open but does not answer from outside"
+if [ "$outside_before" = 200 ]; then
+  for _ in $(seq 6); do outside=$(outside_status); [ "$outside" != 200 ] || break; sleep 5; done
+  [ "$outside" = 200 ] || die "the shop is open but does not answer from outside (${outside:-no answer})"
+fi
 PHASE=done
 log "✔ $P runs $VERSION on Postgres $TO_MAJOR; the shop was closed for $closed_for s"
 log "  The old data stays in ${P}_$FROM_VOLUME. Back to it: $0 $ENV_DIR --back (loses what is new since now)."

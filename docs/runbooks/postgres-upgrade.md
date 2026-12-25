@@ -52,8 +52,8 @@ What it does:
 1. **Shop open:** checks the versions (Docker's too), the free disk space, that everything runs, and that nothing is in the database which it would not carry over. Then it asks for the project name.
 2. **Shop open:** makes a backup as before every deploy, opens it again and reads it to the end. Starts the new Postgres beside the old one, on a **new volume** (`<project>_postgres-data-18`).
 3. **Shop closed:** stops everything that writes, copies the data, and compares both sides: the rows of every table (number and content), sequences, extensions, roles and their rights (the CMS role and the audit owner too), settings and collation.
-4. **Shop closed:** starts the release on the new Postgres and runs the smoke test. The tunnel, Medusa's worker and the CMS's scheduled publishing stay off, so no email goes out and no job is taken from the queue.
-5. **Opens the shop** with those three, checks it from outside, and checks half a minute later that the worker keeps running and that the database, Redis and the shop's address answer.
+4. **Shop closed:** starts the release on the new Postgres and runs the smoke test. Medusa's worker and the CMS's scheduled publishing stay off, so no email goes out and no job is taken from the queue. The old tunnel runs, with the "back in a few minutes" page, until the new release's own containers are made; it is stopped before they start, so no visitor reaches them.
+5. **Opens the shop**: marks the new volume as the shop's data, starts the tunnel, the worker and the CMS's jobs, checks it from outside, and checks half a minute later that the worker keeps running and that the database, Redis and the shop's address answer.
 
 It ends with `✔ <project> runs <version> on Postgres 18; the shop was closed for … s`.
 
@@ -61,9 +61,22 @@ It ends with `✔ <project> runs <version> on Postgres 18; the shop was closed f
 
 **From step 5 on it never goes back by itself**, because orders, payments and emails may already be on the new version. If something fails then, it starts what is missing, stays on Postgres 18 and says so. Look at the shop first; `--back` is your decision.
 
-Before the old version starts, the script removes every program of the shop that is still alive, a migration after a lost connection for example: it would go on in the old database. If one cannot be removed, the shop **stays closed**, and the script says which one and what to do.
+Before the old version starts, the script removes every program of the shop that is still alive, a migration after a lost connection for example: it would go on in the old database. If one cannot be removed, the shop **stays closed**, and the script says which one and what to do. It stays closed too when the mark that says which volume is the shop's cannot be written or read (a full disk): the line in `deploy.log` has the next command.
 
-If the server itself went down in the middle, run `deploy.sh /srv/<client>-prod "$(cat /srv/<client>-prod/current-release)"`: it starts the version that has the shop's data.
+**If the server itself went down in the middle**, nothing goes back by itself. The shop stays closed after the restart: the old programs do not start again. First remove what may be left of the new release, then start the version that has the shop's data:
+
+```sh
+DIR=/srv/<client>-prod
+P=<project>
+docker ps -aq -f label=com.docker.compose.project=$P -f label=com.docker.compose.oneoff=True | xargs -r docker rm -f
+for s in medusa-server medusa-worker storefront storefront-cms; do
+  docker ps -aq -f label=com.docker.compose.project=$P -f label=com.docker.compose.service=$s
+done | xargs -r docker rm -f
+docker rm -f $P-postgres-upgrade   # "No such container" is fine
+~/tech-ecommerce/infra/scripts/deploy.sh $DIR "$(cat $DIR/current-release)"
+```
+
+If `deploy.sh` stops and says that the data is in Postgres 18, the opening had begun: deploy the new version instead.
 
 ## Afterwards
 

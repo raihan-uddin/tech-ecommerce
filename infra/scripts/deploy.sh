@@ -51,6 +51,7 @@ ENV_FILE="$ENV_DIR/.env"
 REPO_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 SCRIPTS="$REPO_DIR/infra/scripts"
 LOG="$ENV_DIR/deploy.log"
+DIE_LOG=$LOG
 # yes = started by upgrade-postgres.sh, which has just made the backup: everything but the tunnel is
 # started and tested, so no visitor and no webhook reaches the new database before the script has
 # decided to keep it. It opens the shop, or goes back, itself.
@@ -512,6 +513,8 @@ if [ "${CLOSED:-no}" = yes ]; then
   not_yet=(--scale cloudflared=0 --scale medusa-worker=0)
   check_outside() { :; } # nobody gets in yet: upgrade-postgres.sh looks from outside itself
   warm_up() { :; }
+  # Compose starts the new Caddy, without the maintenance page, before it takes the old tunnel away.
+  compose "$VERSION" rm -sf cloudflared || die "the tunnel could not be stopped"
 fi
 cms_stop_off  # cms-shop.sh: only while the CMS is switched off
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans "${not_yet[@]}" || rollback "containers not healthy"

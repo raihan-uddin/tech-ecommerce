@@ -219,11 +219,28 @@ describe("upgrade-postgres.sh", () => {
     );
   });
 
-  /** Runs the script's own way out, as if it stopped in this phase; its calls to Compose and log. */
+  /**
+   * Runs the script's own way out, as if it stopped in this phase; its calls to Compose and log.
+   * `opening`: runs the opening itself instead, which may then stop.
+   */
   function stopIn(
-    phase: "closed" | "opened",
-    { composeFails = false, alive = [] as string[], stuck = false, copied = true } = {},
+    phase: "closed" | "opened" | "opening",
+    {
+      composeFails = false,
+      alive = [] as string[],
+      stuck = false,
+      copied = true,
+      /** The mark of the new volume, and which marks cannot be written. */
+      mark = "ready",
+      unwritable = "",
+      unreadable = false,
+    } = {},
   ) {
+    const opening = text.slice(
+      text.indexOf('set_state "$TO_VOLUME" live\n'),
+      text.indexOf("closed_for="),
+    );
+    writeFileSync(join(dir, "mark"), copied ? mark : "copying");
     const from = text.indexOf("PHASE=open\n");
     const block = text.slice(from, text.indexOf("trap on_exit EXIT", from));
     const remove = text.slice(text.indexOf("writers() {"), text.indexOf("stop_postgres() {"));
@@ -249,11 +266,18 @@ describe("upgrade-postgres.sh", () => {
       keep_output() { :; }; clear_half_made() { :; }; timeout() { :; }
       LOG=/dev/null
       sql() { echo "ASKED" ; return 1; } # the database does not answer
-      log() { echo "LOG $*"; }; set_state() { echo "STATE $*"; }
+      log() { echo "LOG $*"; }
+      set_state() {
+        case " ${unwritable} " in *" $2 "*) echo "STATE FAILS $2"; return 1 ;; esac
+        echo "STATE $*"; echo "$2" > ${dir}/mark
+      }
+      read_volume() { ${unreadable ? "return 1" : `cat ${dir}/mark`}; }; IMAGE=pg
+      shop_restarts() { echo "RESTARTS always"; }
       compose() { echo "COMPOSE $* alive=$(wc -l < ${dir}/alive)"; ${composeFails ? "return 1" : ":"}; }
       ${remove}
       ${block}
-      PHASE=${phase}; copied=${copied}; (exit 130) || on_exit`;
+      copied=${copied}
+      ${phase === "opening" ? `PHASE=closed; trap on_exit EXIT; ${opening}\nexit 1` : `PHASE=${phase}; (exit 130) || on_exit`}`;
     const res = spawnSync("bash", ["-c", stubs, "upgrade"], { encoding: "utf8" });
     expect(res.stderr).toBe("");
     expect(res.status).toBe(1);
@@ -263,7 +287,7 @@ describe("upgrade-postgres.sh", () => {
   it("never goes back by itself once the shop was opened, whatever the database answers", () => {
     const out = stopIn("opened");
     expect(out).toContain("COMPOSE v2 up -d");
-    expect(out).toContain("STATE postgres-data-18 live");
+    expect(out).toContain("RESTARTS always");
     expect(out).toMatch(/it stays on v2 with Postgres 18[^]*--back/);
     expect(out).not.toMatch(/COMPOSE v1|ASKED|STATE \S+ (left|copying)/);
     expect(readFileSync(join(dir, "current-release"), "utf8")).toBe("v2\n");
@@ -278,8 +302,74 @@ describe("upgrade-postgres.sh", () => {
     const out = stopIn("closed");
     expect(out).toContain("COMPOSE v1 up -d");
     expect(out).toContain("STATE postgres-data-18 copying");
+    expect(out).toMatch(/COMPOSE v1[^]*RESTARTS always/);
     expect(out).not.toContain("COMPOSE v2");
     expect(readFileSync(join(dir, "current-release"), "utf8")).toBe("v1\n");
+  });
+
+  it("opens only after the new volume is marked, and goes back when the mark cannot be written", () => {
+    expect(stopIn("opening")).toMatch(/^STATE postgres-data-18 live\n[^]*COMPOSE v2 up -d/);
+    const out = stopIn("opening", { unwritable: "live" });
+    expect(out).toContain("STATE FAILS live");
+    expect(out).not.toContain("COMPOSE v2");
+    expect(out).toContain("COMPOSE v1 up -d");
+  });
+
+  it("starts neither version while the copy may count as the shop's data", () => {
+    // Marked, then stopped before the opening, and the mark cannot be taken back.
+    const live = stopIn("closed", { mark: "live", unwritable: "copying" });
+    expect(live).not.toContain("COMPOSE");
+    expect(live).toMatch(/THE SHOP STAYS CLOSED[^]*nothing was opened yet[^]*deploy\.sh \S+ v2/);
+    expect(readFileSync(join(dir, "current-release"), "utf8")).toBe("v2\n");
+    writeFileSync(join(dir, "current-release"), "v1\n");
+    const unknown = stopIn("closed", { unreadable: true });
+    expect(unknown).not.toContain("COMPOSE");
+    expect(unknown).toMatch(/THE SHOP STAYS CLOSED[^]*cannot be read[^]*deploy\.sh \S+ v1/);
+    // Only the other mark failed: the copy was never the shop's.
+    expect(stopIn("closed", { unwritable: "copying" })).toContain("COMPOSE v1 up -d");
+  });
+
+  it("keeps the closed programs down when the server restarts, and puts that back", () => {
+    const from = text.indexOf("restart_policy() {");
+    const functions = text.slice(from, text.indexOf("# Both versions of Postgres have", from));
+    const res = spawnSync(
+      "bash",
+      [
+        "-c",
+        `set -euo pipefail; P=shop; log() { echo "LOG $*"; }
+        docker() { local all="$*"; echo "docker $all" >> ${dir}/order
+          case "$*" in *service=storefront-cms*) ;; "ps -q"*) echo "id-\${all##*service=}" ;; esac; }
+        xargs() { echo "$* $(cat)" >> ${dir}/order; }
+        compose() { echo "compose $*" >> ${dir}/order; }
+        ${functions}
+        close_shop v1; echo OPEN >> ${dir}/order; shop_restarts`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect([res.status, res.stderr, res.stdout]).toEqual([0, "", ""]);
+    const order = readFileSync(join(dir, "order"), "utf8").replace(/^docker ps.*\n/gm, "");
+    const programs = ["medusa-server", "medusa-worker", "storefront", "cloudflared"];
+    const update = (policy: string) =>
+      programs.map((p) => `docker update --restart ${policy} id-${p}`);
+    expect(order.trim().split("\n")).toEqual([
+      ...update("unless-stopped"),
+      "compose v1 up -d --no-deps --wait caddy",
+      expect.stringMatching(/^compose v1 .* stop -t 60 /),
+      "OPEN",
+      ...update("always"),
+    ]);
+    // After every start of a version: opened, both ways back by itself, --back and its own way out.
+    expect(text.match(/^ *shop_restarts$/gm)).toHaveLength(5);
+  });
+
+  it("--back: the old version starts only after the newer volume is marked as left", () => {
+    expect(text).toContain('STAGE=marking\n  set_state "$FROM_VOLUME" left\n  STAGE=after\n');
+    expect(text).toMatch(/"\$STAGE" = marking \]; then\n {6}log "✖ THE SHOP STAYS CLOSED/);
+  });
+
+  it("writes the reason of a stop into deploy.log too", () => {
+    run("v2", "no");
+    expect(readFileSync(join(dir, "deploy.log"), "utf8")).toMatch(/Z ✖ Cancelled\. Nothing/);
   });
 
   it("starts the old Postgres only when no migration or app of the new release is left", () => {
@@ -314,11 +404,13 @@ describe("upgrade-postgres.sh", () => {
   });
 
   it("counts as opened before anything starts that takes jobs or orders", () => {
-    const opening = text.slice(text.indexOf("\nPHASE=opened\n"));
-    expect(opening.indexOf("mark_opened")).toBeLessThan(opening.indexOf('compose "$VERSION" up'));
     // Until then the worker, the tunnel and the CMS's jobs are off.
     const deploy = readFileSync(join(infra, "scripts/deploy.sh"), "utf8");
     expect(deploy).toContain("not_yet=(--scale cloudflared=0 --scale medusa-worker=0)");
+    // The old tunnel is gone before the new Caddy, which has no maintenance page, starts.
+    const noTunnel = deploy.indexOf('compose "$VERSION" rm -sf cloudflared');
+    expect(noTunnel).toBeGreaterThan(deploy.indexOf("not_yet=(--scale"));
+    expect(noTunnel).toBeLessThan(deploy.indexOf('"${not_yet[@]}"'));
     expect(deploy.indexOf("export PAYLOAD_JOBS=off")).toBeLessThan(
       deploy.indexOf('\ncms_for_shop "$VERSION"'),
     );

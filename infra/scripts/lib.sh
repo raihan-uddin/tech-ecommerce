@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Shared helpers for deploy.sh, backup.sh and restore.sh. Source it; do not run it.
 
-die() { echo "✖ $*" >&2; exit 1; }
+# With DIE_LOG (deploy.sh, upgrade-postgres.sh: deploy.log) the reason stands there too.
+die() {
+  echo "✖ $*" >&2
+  if [ -n "${DIE_LOG:-}" ]; then { echo "$(date -u +%FT%TZ) ✖ $*" >> "$DIE_LOG"; } 2> /dev/null || true; fi
+  exit 1
+}
 
 file_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 
