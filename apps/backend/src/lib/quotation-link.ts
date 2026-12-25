@@ -3,7 +3,8 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import type { AuditActor } from "./audit/record";
 import { actorEmail, recordAuditInTransaction } from "./audit/record";
 import { accountService } from "./builder/account";
-import { isOwnLink, shareLink, storeShare, type ShareRequest } from "./builder/share";
+import { builderOf, knownBuilder, type PackageRequest } from "./builder/kinds";
+import { isOwnLink, shareLink, storeShare } from "./builder/share";
 import { linkEndsAt, type StoredLine } from "./quotation";
 import { linkDays } from "./quotation-settings";
 
@@ -151,6 +152,7 @@ export async function newQuotationLink(scope: MedusaContainer, id: string, actor
     throw notAllowed("A cancelled quotation cannot have a new share link.");
   }
   if (!canShare(q)) throw notAllowed("Only a package builder quotation can have a share link.");
+  const kind = knownBuilder(builderOf(q)!);
   const now = (await staffShareLinks(scope, [q])).get(id);
   if (now && !now.ended) return q;
   const pg = pgOf(scope);
@@ -158,7 +160,8 @@ export async function newQuotationLink(scope: MedusaContainer, id: string, actor
   if (old) await pg.transaction((trx) => endLink(trx, old));
   const { code } = await storeShare(
     scope,
-    q.request as unknown as ShareRequest,
+    kind,
+    q.request as unknown as PackageRequest,
     q.lines as unknown as StoredLine[],
     q.total,
     q.number,

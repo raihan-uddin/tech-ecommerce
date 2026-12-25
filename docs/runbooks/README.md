@@ -10,6 +10,7 @@ Short step lists for running one client installation. Design and background: `in
 | [monitoring.md](monitoring.md) | How the free uptime checks work, adding a live shop, getting the alert email (issue 110) |
 | [deploy.md](deploy.md) | Releasing a version to staging, then production |
 | [rollback.md](rollback.md) | A release is bad |
+| [security-builder.md](security-builder.md) | Before switching on the Security builder, and before going back to a release that does not have its saved packages (issue 609) |
 | [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
 | [backups.md](backups.md) | The "no successful backup" email arrived; setting up backup retention in R2; checking that backups run |
 | [restore.md](restore.md) | Data is lost or wrong, or for the restore drill |
@@ -23,6 +24,7 @@ Short step lists for running one client installation. Design and background: `in
 | [rotate-secrets.md](rotate-secrets.md) | Someone leaves, a secret may have leaked, or once a year |
 | [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
 | [half-cancelled-orders.md](half-cancelled-orders.md) | A cancel or refund ended with an error; once after deploying the fix for it (issue 230) |
+| [unfinished-orders.md](unfinished-orders.md) | Staff are told that an order was not finished (issue 1976) |
 | [products-without-shipping-profile.md](products-without-shipping-profile.md) | A product, and every cart with it, cannot be ordered; once after deploying the fix for it (issue 1866) |
 | [unused-private-files.md](unused-private-files.md) | List files in the private storage that no ticket or quotation uses (only lists, issue 1954) |
 | [courier-api.md](courier-api.md) | Switching Pathao or Steadfast booking on or off; a booking fails |

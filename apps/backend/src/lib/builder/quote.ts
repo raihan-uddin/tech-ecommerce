@@ -4,7 +4,10 @@ import path from "node:path";
 import { z } from "@medusajs/framework/zod";
 import qrcode from "qrcode-generator";
 import SVGtoPDF from "svg-to-pdfkit";
-import type { BuildResult, Picks } from "@technova/clients/builder" with {
+import type { BuildResult, L10n, Picks } from "@technova/clients/builder" with {
+  "resolution-mode": "import",
+};
+import type { SecurityResult } from "@technova/clients/builder-security" with {
   "resolution-mode": "import",
 };
 import { formatDate, formatPrice } from "../email/format";
@@ -19,7 +22,8 @@ import {
   type Doc,
   type Style,
 } from "../invoice/pdf";
-import { packageLabel } from "./label";
+import { packageLabel, securityLabel } from "./label";
+import { withoutDoorAnswer, type SecurityQuoteBody } from "./security";
 import { EvaluateBody } from "./validators";
 
 /**
@@ -250,7 +254,7 @@ export type QuoteData = {
 };
 
 /** The part of a priced package its picks come from; a stored quotation has its lines too. */
-type Priced = {
+export type Priced = {
   lines: readonly { role: string; variant_id: string; quantity: number; mount?: string }[];
 };
 
@@ -306,7 +310,7 @@ export function packageLink(
 }
 
 /** "ARV-Q-2612-7K3F": the shop's short name, year and month (Dhaka), and a code of the package. */
-export function quoteNumber(shortName: string, result: BuildResult): string {
+export function quoteNumber(shortName: string, result: BuildResult | SecurityResult): string {
   const prefix =
     shortName
       .replace(/[^A-Za-z]/g, "")
@@ -334,8 +338,8 @@ export function quoteNumber(shortName: string, result: BuildResult): string {
 type Business = BusinessSetting & { whatsapp?: string | null };
 
 export function quoteData(
-  result: BuildResult,
-  body: QuoteBody,
+  result: BuildResult | SecurityResult,
+  body: QuoteBody | SecurityQuoteBody,
   business: Business | null,
   storefront: string,
   /** A quotation saved to the account (#607): its own number and the last day Accept works. */
@@ -347,7 +351,11 @@ export function quoteData(
   const t = T[locale];
   const seller = { ...sellerOf(business, locale), whatsapp: business?.whatsapp?.trim() || null };
   const inst = result.installation;
-  const mode = inst.mode;
+  // What differs between the builders (issue 609); the rest of the page is one layout.
+  const own =
+    result.builder === "security"
+      ? securityParts(result, (body as SecurityQuoteBody).request, storefront, locale)
+      : cctvParts(result, (body as QuoteBody).request, storefront, locale);
   const rows: QuoteRow[] = result.lines.map((l) => ({
     title: l.title,
     quantity: l.quantity,
@@ -355,11 +363,12 @@ export function quoteData(
     amount: l.total,
     ...(l.role === "cable" || l.role === "conduit" ? { metres: true } : {}),
   }));
+  rows.push(...own.requested);
   const totals: QuoteData["totals"] = [[t.partsSubtotal, result.totals.items, false]];
   let call: string | null = null;
-  if (mode === "band" && inst.amount !== null) {
+  if ((inst.mode === "band" || inst.mode === "per_door") && inst.amount !== null) {
     rows.push({ title: t.installation, quantity: 1, unit: inst.amount, amount: inst.amount });
-    for (const e of inst.extras) {
+    for (const e of own.extras) {
       rows.push({
         title: `+ ${e.label[locale]}`,
         quantity: null,
@@ -369,7 +378,7 @@ export function quoteData(
       });
     }
     totals.push([t.installationLabel, inst.amount, false]);
-  } else if (mode === "phone") {
+  } else if (inst.mode === "phone") {
     rows.push({ title: t.installationPhone, quantity: null, unit: null, amount: null });
     totals.push([t.installationLabel, t.phonePrice, false]);
     const lines = [
@@ -377,36 +386,103 @@ export function quoteData(
       seller.whatsapp && `${t.whatsapp} ${seller.whatsapp}`,
     ].filter((x): x is string => !!x);
     if (lines.length) call = t.call(lines);
-  } else if (mode === "survey") {
+  } else if (inst.mode === "survey") {
     rows.push({ title: t.survey, quantity: null, unit: null, amount: null });
     totals.push([t.installationLabel, t.surveyPrice, false]);
   }
   totals.push([t.vat, t.vatText, false]);
   totals.push([t.total, result.totals.total, true]);
-  const days = result.storage?.days_motion;
   return {
     number: stored?.number ?? quoteNumber(business?.short_name ?? seller.name, result),
     date: formatDate(result.quote.priced_at, locale),
     seller,
-    label: packageLabel(result.answers)[locale],
-    summary: [t.built, ...(days ? [t.days(days)] : [])].join(" · "),
+    label: own.label[locale],
+    summary: [t.built, ...(own.days ? [t.days(own.days)] : [])].join(" · "),
     rows,
     totals,
     total: result.totals.total,
     in_words: t.inWords(amountInWords(result.totals.total, locale)),
     call,
     note: result.quote.note[locale],
-    warnings: result.checks
-      .filter((c) => c.id === "wireless" && c.level !== "ok")
-      .map((c) => c.message[locale]),
+    warnings: own.warnings,
     terms: [
       ...(stored ? [t.validUntil(formatDate(stored.expires_at.toISOString(), locale))] : []),
       t.termDate,
       ...inst.quoted_separately.map((q) => q[locale]),
-      ...(result.storage ? [t.termEstimate] : []),
+      ...(own.estimate ? [t.termEstimate] : []),
     ],
-    link: shared ?? packageLink(storefront, locale, result, body.request),
+    link: shared ?? own.link,
     scan: t.scan,
+  };
+}
+
+type OwnParts = {
+  label: L10n;
+  /** What the package asks for and does not charge: a row without a price. */
+  requested: QuoteRow[];
+  extras: { label: L10n; amount: number }[];
+  warnings: string[];
+  days: number | null;
+  /** The recording days are an estimate: the page says so. */
+  estimate: boolean;
+  link: string;
+};
+
+function cctvParts(
+  result: BuildResult,
+  request: QuoteBody["request"],
+  storefront: string,
+  locale: Locale,
+): OwnParts {
+  return {
+    label: packageLabel(result.answers),
+    requested: [],
+    extras: result.installation.extras,
+    warnings: result.checks
+      .filter((c) => c.id === "wireless" && c.level !== "ok")
+      .map((c) => c.message[locale]),
+    days: result.storage?.days_motion ?? null,
+    estimate: !!result.storage,
+    link: packageLink(storefront, locale, result, request),
+  };
+}
+
+/**
+ * Shop notes that are not about the package itself: the staff's margin guard, prices since the
+ * customer last looked, and travel, which is already under the terms.
+ */
+const NOT_ON_PAPER: readonly string[] = ["margin", "price_changed", "outside_dhaka"];
+
+/**
+ * A Security package (issue 609): every warning of its checks is printed in the approved words
+ * the builder shows (what the lock does in a power cut among them), so nothing about safety is
+ * only on the screen.
+ */
+function securityParts(
+  result: SecurityResult,
+  request: SecurityQuoteBody["request"],
+  storefront: string,
+  locale: Locale,
+): OwnParts {
+  // The door question is asked again whenever a package is opened: its answer is not in a link.
+  const answers = withoutDoorAnswer(request.answers);
+  const state = { builder: "security", answers, ...(request.picks && { picks: request.picks }) };
+  const p = Buffer.from(JSON.stringify(state)).toString("base64url");
+  return {
+    label: securityLabel(request.answers),
+    requested: result.requested.map((r) => ({
+      title: r.title,
+      quantity: r.quantity,
+      unit: null,
+      amount: null,
+    })),
+    extras: [],
+    warnings: result.checks
+      .filter((c) => c.level !== "ok" && !NOT_ON_PAPER.includes(c.id))
+      .map((c) => c.message[locale]),
+    days: null,
+    estimate: false,
+    link: `${storefront.replace(/\/+$/, "")}${locale === "bn" ? "/bn" : ""}/package-builder/security?p=${p}`,
   };
 }
 
@@ -633,7 +709,8 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: C
 
   // QR code to the package online (left) beside the totals (right); then the amount in words,
   // the installation call line and the note.
-  if (y > doc.page.height - MARGIN - 300) {
+  // Room for all of it on one page: 300 with two warnings, 30 more for each one after that.
+  if (y > doc.page.height - MARGIN - 300 - 30 * Math.max(0, q.warnings.length - 2)) {
     doc.addPage();
     y = MARGIN;
   }
